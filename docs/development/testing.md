@@ -42,6 +42,7 @@ Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `ge
 | `GEPPIO_TEST_FREEZE` | A frozen clock inside a motion, for example `collapse@0.5` |
 | `GEPPIO_TEST_SCRIPT` | A scripted motion scenario |
 | `GEPPIO_TEST_TRACE` | File name of a JSON-lines state trace inside the test profile (names only, never paths) |
+| `GEPPIO_TEST_CRASH` | `1`: a background thread panics shortly after the window opens, to exercise the crash report |
 
 Remove the `geppio-test-*` folders you create.
 

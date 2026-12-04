@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.4
+
+- When the application hits an unexpected error it now says so and saves a report (version, time, error and location, no file contents) in the `diagnostics` folder of its data folder, keeping the ten most recent. If the main window cannot be opened, it explains instead of closing silently.
+
 ## 0.2.0-beta.3
 
 - Continuous integration: lint and policy, tests, and the release build run as parallel jobs, with a dependency cache that a version change does not invalidate, plus a secret scan of the history.

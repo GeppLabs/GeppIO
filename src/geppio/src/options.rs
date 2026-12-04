@@ -28,6 +28,9 @@ pub struct Options {
     /// before its checks and write (`GEPPIO_TEST_REPLACE_HOLD`, at most 5,000): the
     /// flows' deterministic "in flight" window.
     pub replace_hold: Option<u64>,
+    /// `GEPPIO_TEST_CRASH=1`: a background thread panics shortly after the window opens,
+    /// to exercise the crash report.
+    pub crash: bool,
     /// `--geppio-demo-fixtures`: the demonstration widgets. Without it the first run is
     /// empty and stored demo widgets are retired.
     pub demo_fixtures: bool,
@@ -298,6 +301,7 @@ impl Options {
             replace_hold: get("GEPPIO_TEST_REPLACE_HOLD")
                 .and_then(|v| v.parse().ok())
                 .filter(|ms: &u64| (1..=5000).contains(ms)),
+            crash: get("GEPPIO_TEST_CRASH").as_deref() == Some("1"),
             profile: Some(test_profile),
             demo_fixtures: false,
         }
@@ -395,10 +399,12 @@ mod tests {
                 ("APPDATA", r"C:\Users\x\AppData\Roaming"),
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
+                ("GEPPIO_TEST_CRASH", "1"),
             ]),
             temp,
             identity,
         );
+        assert!(!owner.crash, "the crash hook needs a test profile");
         assert_eq!(
             owner.replace_hold, None,
             "the replacement hold needs a test profile"
@@ -427,10 +433,12 @@ mod tests {
                 ("GEPPIO_TEST_SCRIPT", "peek"),
                 ("GEPPIO_TEST_TRACE", "trace.jsonl"),
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
+                ("GEPPIO_TEST_CRASH", "1"),
             ]),
             temp,
             identity,
         );
+        assert!(test.crash);
         assert_eq!(test.replace_hold, Some(900));
         assert_eq!(test.zoom, 1.25);
         assert_eq!(test.size, Some((1280.0, 800.0)));

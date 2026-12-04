@@ -7,6 +7,7 @@ mod bars;
 mod catalog;
 mod code_view;
 mod compositions_view;
+mod crash;
 mod document_fs;
 mod document_view;
 mod draft_fs;
@@ -93,6 +94,14 @@ fn main() {
     );
     options.demo_fixtures = options::demo_requested(std::env::args_os());
     let prefs = Prefs::load(options.profile.as_deref());
+    i18n::preset(
+        i18n::I18n {
+            preference: prefs.locale(),
+            system: i18n::system_locale(),
+        }
+        .locale(),
+    );
+    crash::install(options.profile.clone());
     let mut appearance = Appearance::new(options.theme.unwrap_or(prefs.theme()));
     // The emulated comparison zoom times the user's page zoom (View → Zoom).
     appearance.zoom = options.zoom * prefs.zoom_factor();
@@ -128,11 +137,22 @@ fn main() {
                 app_id: Some("GeppLabs.GeppIO".into()),
                 ..Default::default()
             };
+            let crash_test = options.crash;
             let options = options.clone();
-            cx.open_window(window, move |window, cx| {
+            let opened = cx.open_window(window, move |window, cx| {
                 cx.new(|cx| Workbench::new(&options, window, cx))
-            })
-            .expect("open the main window");
-            cx.activate(true);
+            });
+            match opened {
+                Ok(_) => {
+                    cx.activate(true);
+                    if crash_test {
+                        crash::test_panic();
+                    }
+                }
+                Err(error) => {
+                    crash::window_failed(&error.to_string());
+                    cx.quit();
+                }
+            }
         });
 }

@@ -196,14 +196,23 @@ pub fn install(cx: &mut App, i18n: I18n) {
     cx.set_global(i18n);
 }
 
-/// The phrase in the current language, for render helpers.
-pub fn t(key: &str) -> SharedString {
+/// The translator for the current language, for code that has no `App`.
+pub fn current() -> Tr {
     Tr(if CURRENT.load(Ordering::Relaxed) == 1 {
         Locale::En
     } else {
         Locale::PtBr
     })
-    .t(key)
+}
+
+/// Sets the language before the application exists, so that early messages use it.
+pub fn preset(locale: Locale) {
+    CURRENT.store(u8::from(locale == Locale::En), Ordering::Relaxed);
+}
+
+/// The phrase in the current language, for render helpers.
+pub fn t(key: &str) -> SharedString {
+    current().t(key)
 }
 
 /// The system language: Portuguese display language → pt-BR, otherwise English.
