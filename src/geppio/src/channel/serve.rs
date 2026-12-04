@@ -1,0 +1,364 @@
+//! The running channel: its threads, the UI task and the commands.
+use std::{
+    cell::RefCell,
+    future::Future,
+    io::Write as _,
+    path::{Path, PathBuf},
+    pin::Pin,
+    rc::Rc,
+    sync::mpsc,
+    task::{Context as TaskContext, Poll, Waker},
+    time::{Duration, Instant},
+};
+
+use gpui::{App, AppContext as _, AsyncApp, Bounds, FutureExt as _, Pixels, WindowHandle};
+use serde_json::{Value, json};
+
+use super::input;
+use super::lines::{self, Line};
+use super::protocol::{self, Command, MAX_LINE, Request};
+use crate::workbench::Workbench;
+
+/// Consecutive idle frames `wait_idle` asks for.
+const QUIET_FRAMES: u32 = 2;
+/// The longest wait for one frame. A window that draws none (minimised) fails the request
+/// instead of holding the channel, which then still sees its input end.
+const FRAME_LIMIT: Duration = Duration::from_secs(5);
+
+/// Starts the channel for `window`, serving the test profile `profile` (see
+/// [`super::profile_for`]).
+pub fn start(profile: PathBuf, window: WindowHandle<Workbench>, cx: &mut App) {
+    let (sender, receiver) = lines::queue();
+    let reader = std::thread::Builder::new()
+        .name("automation-input".into())
+        .spawn(move || {
+            let stdin = std::io::stdin().lock();
+            lines::read_lines(stdin, MAX_LINE, |line| sender.send(line));
+        });
+    let (out, replies) = mpsc::channel::<String>();
+    let writer = std::thread::Builder::new()
+        .name("automation-output".into())
+        .spawn(move || {
+            let mut stdout = std::io::stdout().lock();
+            for reply in replies {
+                if writeln!(stdout, "{reply}")
+                    .and_then(|()| stdout.flush())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    let (Ok(_), Ok(writer)) = (reader, writer) else {
+        // Without its threads the channel cannot serve; the test run sees no ready line.
+        return;
+    };
+    cx.spawn(async move |cx| {
+        let _ = out.send(protocol::ready());
+        while let Some(line) = receiver.next().await {
+            let request = match line {
+                Line::Text(text) => protocol::parse(&text),
+                Line::Oversized => Err(protocol::Refusal {
+                    id: None,
+                    message: format!("the line is longer than {MAX_LINE} bytes"),
+                }),
+                Line::NotUtf8 => Err(protocol::Refusal {
+                    id: None,
+                    message: "the line is not UTF-8".into(),
+                }),
+            };
+            let (reply, quit) = match request {
+                Err(refusal) => (protocol::error(refusal.id, &refusal.message, None), false),
+                Ok(Request { id, command }) => {
+                    let quit = command == Command::Quit;
+                    let reply = match run(command, &profile, window, cx).await {
+                        Ok(result) => protocol::ok(id, result),
+                        Err((message, details)) => protocol::error(Some(id), &message, details),
+                    };
+                    (reply, quit)
+                }
+            };
+            if out.send(reply).is_err() || quit {
+                break;
+            }
+        }
+        // The input ended (the runner is gone) or `quit` was asked: the replies are written,
+        // then the application closes.
+        drop(out);
+        let _ = cx.background_spawn(async move { writer.join() }).await;
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+/// A failed command: its message and optional details for the error object.
+type Failure = (String, Option<Value>);
+
+fn fail(message: impl Into<String>) -> Failure {
+    (message.into(), None)
+}
+
+async fn run(
+    command: Command,
+    profile: &Path,
+    window: WindowHandle<Workbench>,
+    cx: &mut AsyncApp,
+) -> Result<Value, Failure> {
+    let gone = || fail("the window is closed");
+    match command {
+        Command::Tree => on_window(window, cx, |window, _| tree(window)),
+        Command::State => window
+            .update(cx, |workbench, window, cx| {
+                let now = geppui::now(cx);
+                workbench.app_state(now, window, cx)
+            })
+            .map_err(|_| gone()),
+        Command::Click(target) => {
+            pointer(&target, true, window, cx)?;
+            drawn(window, cx).await
+        }
+        Command::Hover(target) => {
+            pointer(&target, false, window, cx)?;
+            drawn(window, cx).await
+        }
+        Command::Press(keys) => {
+            let strokes = cx
+                .update(|cx| input::keystrokes(&keys, cx))
+                .ok_or_else(|| fail(format!("`{keys}` is not a keystroke sequence")))?;
+            for stroke in strokes {
+                on_window(window, cx, |window, cx| input::press(stroke, window, cx))?;
+            }
+            drawn(window, cx).await
+        }
+        Command::Type(text) => {
+            for c in text.chars() {
+                on_window(window, cx, |window, cx| {
+                    input::press(input::typed(c), window, cx)
+                })?;
+            }
+            drawn(window, cx).await
+        }
+        Command::WaitIdle { timeout_ms } => wait_idle(window, timeout_ms, cx).await,
+        Command::Capture(relative) => capture(profile, &relative, window, cx).await,
+        Command::Quit => Ok(json!({})),
+    }
+}
+
+/// A click on, or the pointer over, the centre of the element `target`.
+fn pointer(
+    target: &str,
+    click: bool,
+    window: WindowHandle<Workbench>,
+    cx: &mut AsyncApp,
+) -> Result<Value, Failure> {
+    on_window(window, cx, |window, cx| {
+        let bounds = locate(target, window)?;
+        if click {
+            input::click(bounds, window, cx);
+        } else {
+            input::hover(bounds, window, cx);
+        }
+        Ok(json!({}))
+    })?
+}
+
+/// Replies once the window drew a frame after the input: hover and other per-frame effects
+/// of the input are then applied.
+async fn drawn(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<Value, Failure> {
+    next_frame(window, cx).await?;
+    Ok(json!({}))
+}
+
+/// Draws a frame and waits until it is drawn, for at most [`FRAME_LIMIT`].
+async fn next_frame(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<(), Failure> {
+    let drawn = FrameDrawn::default();
+    let signal = drawn.clone();
+    on_window(window, cx, |window, _| {
+        window.on_next_frame(move |_, _| signal.set());
+        window.refresh();
+    })?;
+    let executor = cx.background_executor().clone();
+    drawn
+        .with_timeout(FRAME_LIMIT, &executor)
+        .await
+        .map_err(|_| fail("the window drew no frame within 5 s"))
+}
+
+/// Runs `f` on the window without holding its root view: the input `f` dispatches reaches
+/// the view's own handlers, which update it.
+fn on_window<R>(
+    window: WindowHandle<Workbench>,
+    cx: &mut AsyncApp,
+    f: impl FnOnce(&mut gpui::Window, &mut App) -> R,
+) -> Result<R, Failure> {
+    cx.update_window(window.into(), |_, window, cx| f(window, cx))
+        .map_err(|_| fail("the window is closed"))
+}
+
+/// Logical pixels, rounded to hundredths for stable output.
+fn px(value: Pixels) -> f64 {
+    (f64::from(f32::from(value)) * 100.0).round() / 100.0
+}
+
+fn tree(window: &gpui::Window) -> Value {
+    let elements: Vec<Value> = geppui::automation::elements(window)
+        .into_iter()
+        .map(|e| {
+            let b = e.bounds;
+            json!({
+                "id": e.id.as_ref(),
+                "bounds": [px(b.origin.x), px(b.origin.y), px(b.size.width), px(b.size.height)],
+                "role": e.role.map(geppui::automation::role_name),
+                "name": e.name.as_ref().map(|n| n.as_ref()),
+                "states": e.states,
+            })
+        })
+        .collect();
+    json!({ "elements": elements })
+}
+
+/// The bounds of the one element `target` on screen, inside the window.
+fn locate(target: &str, window: &gpui::Window) -> Result<Bounds<Pixels>, Failure> {
+    let shown = geppui::automation::elements(window);
+    let matches: Vec<Bounds<Pixels>> = shown
+        .iter()
+        .filter(|e| e.id == target)
+        .map(|e| e.bounds)
+        .collect();
+    let viewport = Bounds::new(gpui::Point::default(), window.viewport_size());
+    let ids = || {
+        let mut ids: Vec<&str> = shown.iter().map(|e| e.id.as_ref()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Some(json!({ "ids": ids }))
+    };
+    match matches.as_slice() {
+        [bounds] if viewport.contains(&bounds.center()) && !bounds.is_empty() => Ok(*bounds),
+        [_] => Err((format!("`{target}` is outside the window"), ids())),
+        [] => Err((format!("no element `{target}` on screen"), ids())),
+        _ => Err((format!("`{target}` is on screen more than once"), ids())),
+    }
+}
+
+/// Replies once two consecutive frames found the window idle ([`super::busy_reasons`]):
+/// each round draws a frame and waits until it is drawn, so the wait follows the frames and
+/// never sleeps.
+async fn wait_idle(
+    window: WindowHandle<Workbench>,
+    timeout_ms: u64,
+    cx: &mut AsyncApp,
+) -> Result<Value, Failure> {
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let (mut quiet, mut frames) = (0, 0u32);
+    loop {
+        next_frame(window, cx).await?;
+        frames += 1;
+        let reasons = window
+            .update(cx, |workbench, window, cx| {
+                let now = geppui::now(cx);
+                let state = workbench.app_state(now, window, cx);
+                let mut reasons = super::busy_reasons(workbench.automation.animating, &state);
+                // A Git query deferred until the disk is free starts on the next frame.
+                if workbench.git_wants_drain() {
+                    reasons.push("git");
+                }
+                reasons
+            })
+            .map_err(|_| fail("the window is closed"))?;
+        quiet = if reasons.is_empty() { quiet + 1 } else { 0 };
+        if quiet >= QUIET_FRAMES {
+            return Ok(json!({ "frames": frames }));
+        }
+        if Instant::now() >= deadline {
+            return Err((
+                format!("not idle after {timeout_ms} ms"),
+                Some(json!({ "busy": reasons })),
+            ));
+        }
+    }
+}
+
+/// Resolves once the frame it was handed to is drawn.
+#[derive(Clone, Default)]
+struct FrameDrawn(Rc<RefCell<(bool, Option<Waker>)>>);
+
+impl FrameDrawn {
+    fn set(&self) {
+        let mut state = self.0.borrow_mut();
+        state.0 = true;
+        if let Some(waker) = state.1.take() {
+            waker.wake();
+        }
+    }
+}
+
+impl Future for FrameDrawn {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<()> {
+        let mut state = self.0.borrow_mut();
+        if state.0 {
+            Poll::Ready(())
+        } else {
+            state.1 = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
+/// Writes the window's last frame as a PNG file at `relative` inside the test profile.
+async fn capture(
+    profile: &Path,
+    relative: &str,
+    window: WindowHandle<Workbench>,
+    cx: &mut AsyncApp,
+) -> Result<Value, Failure> {
+    let path = protocol::capture_path(profile, relative).map_err(fail)?;
+    let image = window
+        .update(cx, |_, window, _| window.render_to_image())
+        .map_err(|_| fail("the window is closed"))?
+        .map_err(|e| fail(format!("the frame could not be captured: {e}")))?;
+    let (width, height) = image.dimensions();
+    let rgba = image.into_raw();
+    let profile = profile.to_path_buf();
+    let written = cx
+        .background_spawn(async move { write_capture(&profile, &path, width, height, &rgba) })
+        .await;
+    written.map_err(fail)?;
+    Ok(json!({ "path": relative, "width": width, "height": height }))
+}
+
+/// Encodes and writes the capture: every folder between the profile and the file is a plain
+/// folder (created when missing; a link or junction is refused) and the file is new.
+fn write_capture(
+    profile: &Path,
+    path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> Result<(), String> {
+    let png = super::png::encode_rgba(width, height, rgba)
+        .map_err(|e| format!("the frame could not be encoded: {e:?}"))?;
+    let relative = path
+        .strip_prefix(profile)
+        .map_err(|_| "the capture path left the profile".to_owned())?;
+    let mut folder = profile.to_path_buf();
+    if let Some(parent) = relative.parent() {
+        for part in parent.components() {
+            folder.push(part);
+            match std::fs::symlink_metadata(&folder) {
+                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+                Ok(_) => return Err("a folder of the capture path is not a plain folder".into()),
+                Err(_) => std::fs::create_dir(&folder)
+                    .map_err(|e| format!("the capture folder could not be created: {e}"))?,
+            }
+        }
+    }
+    let mut file = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| format!("the capture file could not be created: {e}"))?;
+    file.write_all(&png)
+        .map_err(|e| format!("the capture could not be written: {e}"))
+}

@@ -48,7 +48,7 @@ use geppio_core::terminal::{
     mouse::{self, Action as MouseAction, Button as MouseReportButton, Protocol},
     scrollbar,
 };
-use geppui::{Metrics, Theme, ThemeName, button, css_weight, titled};
+use geppui::{Accessible, AutomationId, Metrics, Theme, ThemeName, button, css_weight, titled};
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, Corners,
     CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler, Entity,
@@ -2092,7 +2092,8 @@ impl Workbench {
         let toolbar_bar = classic_hbar(&self.terminal, &toolbar_scroll, inert, m, t);
         let view = self.terminal.clone();
         let host = div()
-            .id("terminal-host")
+            .automation_id("terminal-host")
+            .accessible_role(gpui::Role::Terminal)
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -2115,8 +2116,7 @@ impl Workbench {
             });
         div()
             .id("terminal-view")
-            .role(gpui::Role::Region)
-            .aria_label(model::VIEW_LABEL)
+            .accessible(gpui::Role::Region, model::VIEW_LABEL)
             .size_full()
             .flex()
             .flex_col()
@@ -2132,7 +2132,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id("terminal-feedback")
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         .flex_none()
                         .my(m.px(1.0))
                         .max_h(m.px(36.0))
@@ -2194,7 +2194,7 @@ fn classic_hbar(
     let arrow_button = |id: &'static str, left: bool| {
         let scroll = scroll.clone();
         div()
-            .id(id)
+            .automation_id(id)
             .absolute()
             .top_0()
             .when(left, |el| el.left_0())

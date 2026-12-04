@@ -1,11 +1,18 @@
 # GeppIO workspace. One version line for every member: CHANGELOG.md mirrors it.
 [workspace]
 resolver = "3"
-members = ["src/geppui-board", "src/geppui", "src/geppio-core", "src/geppio", "xtask"]
+members = [
+    "src/geppui-board",
+    "src/geppui",
+    "src/geppio-core",
+    "src/geppio",
+    "xtask",
+    "uitest",
+]
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.5"
+version = "0.2.0-beta.6"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -48,3 +55,8 @@ debug = 0
 
 [profile.release]
 debug = 0
+
+# The test-only automation build of the application (`--features automation`): its own
+# folder, `target/uitest/`, so it never overwrites the normal executable.
+[profile.uitest]
+inherits = "dev"

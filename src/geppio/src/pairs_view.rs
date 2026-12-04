@@ -5,7 +5,7 @@ use geppio_core::layout::{Axis, Region};
 use geppio_core::workbench::commands::{ResizePair, resize_pair, swap_views};
 use geppio_core::workbench::model::{WorkbenchSnapshot, active_placements};
 use geppio_core::workbench::presentations::panel_ids;
-use geppui::{Metrics, Rect, Theme};
+use geppui::{Accessible, AutomationId, Metrics, Rect, Theme};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -427,7 +427,7 @@ impl Workbench {
                     continue;
                 }
                 let p = m.place(local);
-                let id = SharedString::from(format!("pair-{key}"));
+                let id = SharedString::from(format!("pair-{}", crate::identity::kebab(&key)));
                 let handle = geppui::button::registered_focus(&id, cx);
                 let group = SharedString::from(format!("pair-group-{key}"));
                 // `:focus-visible`: focus that arrived from the keyboard.
@@ -451,10 +451,10 @@ impl Workbench {
                 };
                 children.push(
                     div()
-                        .id(id)
+                        .automation_id(id)
                         .group(group.clone())
-                        .role(gpui::Role::Splitter)
-                        .aria_label(crate::i18n::t("Redimensionar widgets em conjunto"))
+                        .accessible_role(gpui::Role::Splitter)
+                        .accessible_name(crate::i18n::t("Redimensionar widgets em conjunto"))
                         .aria_value(format!("{}", if horizontal { a.width } else { a.height }))
                         .track_focus(&handle)
                         .absolute()
@@ -689,7 +689,7 @@ impl Workbench {
         if p.selected.len() < 2 || !p.selected.iter().any(|s| s == id) {
             return None;
         }
-        let key = format!("swap-{id}");
+        let key = format!("swap-{}", crate::identity::kebab(id));
         let (down_id, click_id) = (id.to_owned(), id.to_owned());
         let label: SharedString = crate::i18n::t("Trocar widget de {0}")
             .replace("{0}", title)
@@ -699,10 +699,9 @@ impl Workbench {
         let ring = t.ring;
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let el = div()
-            .id(SharedString::from(key.clone()))
-            .role(gpui::Role::Button)
-            .aria_label(label)
-            .aria_toggled(gpui::Toggled::True)
+            .automation_id(key.clone())
+            .accessible(gpui::Role::Button, label)
+            .accessible_toggled(gpui::Toggled::True)
             .track_focus(&handle)
             .focus_visible(move |s| {
                 s.shadow(vec![
@@ -812,7 +811,7 @@ impl Workbench {
             out.push(
                 gpui::deferred(
                     div()
-                        .id("pairs-drag-cover")
+                        .automation_id("pairs-drag-cover")
                         .absolute()
                         .left_0()
                         .top_0()

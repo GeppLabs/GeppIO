@@ -16,9 +16,9 @@ use geppio_core::workbench::{
     HOME, UserBar, WorkbenchSnapshot, delete_bar, reorder_bar, update_bar,
 };
 use geppui::{
-    AnchorHandle, AutomationId, DialogButtonKind, Placement, TextField, Transition, anchor_probe,
-    checkbox, css_weight, dialog, dialog_button, icon, icon_button, menu_item, popover,
-    popover_heading, select, text_action,
+    Accessible, AnchorHandle, AutomationId, DialogButtonKind, Placement, TextField, Transition,
+    anchor_probe, checkbox, css_weight, dialog, dialog_button, icon, icon_button, menu_item,
+    popover, popover_heading, select, text_action,
 };
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, KeyDownEvent,
@@ -27,6 +27,8 @@ use gpui::{
 };
 
 use crate::i18n::Tr;
+use crate::identity::kebab;
+pub use crate::identity::uuid;
 use crate::panels::search_box;
 use crate::workbench::Workbench;
 
@@ -136,9 +138,21 @@ pub struct BarsUi {
 
 impl BarsUi {
     pub fn new(cx: &mut Context<Workbench>) -> Self {
-        let name_field = cx.new(|cx| TextField::new(cx).max_length(40).font(13.0, 18.0));
-        let widget_search = cx.new(|cx| TextField::new(cx).font(12.0, 16.0).search());
-        let library_search = cx.new(|cx| TextField::new(cx).font(12.0, 16.0).search());
+        let name_field = cx.new(|cx| {
+            TextField::new("bar-name", cx)
+                .max_length(40)
+                .font(13.0, 18.0)
+        });
+        let widget_search = cx.new(|cx| {
+            TextField::new("bar-widget-search", cx)
+                .font(12.0, 16.0)
+                .search()
+        });
+        let library_search = cx.new(|cx| {
+            TextField::new("bar-library-search", cx)
+                .font(12.0, 16.0)
+                .search()
+        });
         cx.subscribe(&name_field, |this, _, event, cx| match event {
             geppui::TextFieldEvent::Submitted => this.submit_bar(cx),
             geppui::TextFieldEvent::Changed => cx.notify(),
@@ -748,7 +762,7 @@ impl Workbench {
             let current = bar.id == active;
             let label = this.bar_label(bar, tr);
             icon_button(
-                SharedString::from(format!("bar-{}", bar.id)),
+                SharedString::from(format!("bar-{}", kebab(&bar.id))),
                 bar_icon(&bar.icon),
             )
             .label(label)
@@ -780,7 +794,7 @@ impl Workbench {
                     _ => (flip.get(&bar.id).copied().unwrap_or(0.0), false),
                 };
                 div()
-                    .id(SharedString::from(format!("rail-bar-{}", bar.id)))
+                    .automation_id(format!("rail-bar-{}", kebab(&bar.id)))
                     .absolute()
                     .left(m.px(8.0))
                     .top(m.px(natural + dy))
@@ -875,7 +889,7 @@ impl Workbench {
         // Home has the same "Opções da barra" (Editar only) as custom bars.
         let header = home_button.map(|b| {
             div()
-                .id("rail-home")
+                .automation_id("rail-home")
                 .absolute()
                 .left(m.px(7.0))
                 .top(m.px(HOME_TOP))
@@ -964,9 +978,8 @@ impl Workbench {
         let avatar = geppui::titled(
             div()
                 .automation_id("rail-profile")
-                .role(gpui::Role::Button)
-                .aria_label(tr.t("Abrir menu do perfil"))
-                .aria_expanded(profile_open)
+                .accessible(gpui::Role::Button, tr.t("Abrir menu do perfil"))
+                .accessible_expanded(profile_open)
                 .track_focus(&self.triggers.profile)
                 .relative()
                 .mt(m.px(2.0))
@@ -1367,7 +1380,7 @@ impl Workbench {
             .map(|bar| {
                 let mut handle = |kind: &str| {
                     geppui::button::registered_focus(
-                        &SharedString::from(format!("bar-card-{kind}-{}", bar.id)),
+                        &SharedString::from(format!("bar-card-{kind}-{}", kebab(&bar.id))),
                         cx,
                     )
                 };
@@ -1392,14 +1405,10 @@ impl Workbench {
                 .map(|(_, h)| h.clone())
                 .expect("a focus handle per filter");
             div()
-                .id(SharedString::from(format!("bar-filter-{id}")))
-                .role(gpui::Role::Button)
-                .aria_label(format!("{} {}", tr.t(label), count(id)))
-                .aria_toggled(if pressed {
-                    gpui::Toggled::True
-                } else {
-                    gpui::Toggled::False
-                })
+                .automation_id(format!("bar-filter-{id}"))
+                .accessible_role(gpui::Role::Button)
+                .accessible_name(format!("{} {}", tr.t(label), count(id)))
+                .accessible_toggled(pressed.into())
                 .track_focus(&focus)
                 .focus_visible(move |s| {
                     s.shadow(vec![
@@ -1481,9 +1490,9 @@ impl Workbench {
                 });
                 let action_enabled = !archived || can_restore;
                 let action = div()
-                    .id(SharedString::from(format!("bar-card-action-{}", bar.id)))
-                    .role(gpui::Role::Button)
-                    .aria_label(tr.t(if archived { "Restaurar" } else { "Editar" }))
+                    .automation_id(format!("bar-card-action-{}", kebab(&bar.id)))
+                    .accessible_role(gpui::Role::Button)
+                    .accessible_name(tr.t(if archived { "Restaurar" } else { "Editar" }))
                     .when(action_enabled, |el| el.track_focus(&action_focus))
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1527,7 +1536,7 @@ impl Workbench {
                     .child(tr.t(if archived { "Restaurar" } else { "Editar" }));
                 let small_button = |id: String| {
                     div()
-                        .id(SharedString::from(id))
+                        .automation_id(id)
                         .flex_none()
                         .flex()
                         .items_center()
@@ -1575,9 +1584,9 @@ impl Workbench {
                     .child(action)
                     .when(archived && editing, |el| {
                         el.child(
-                            small_button(format!("bar-card-grip-{grip_id}"))
-                                .role(gpui::Role::Button)
-                                .aria_label(
+                            small_button(format!("bar-card-grip-{}", kebab(&grip_id)))
+                                .accessible_role(gpui::Role::Button)
+                                .accessible_name(
                                     tr.t("Arrastar {0} para a barrinha")
                                         .replace("{0}", &grip_label),
                                 )
@@ -1605,10 +1614,10 @@ impl Workbench {
                     })
                     .when(bar.id != HOME, |el| {
                         el.child(
-                            small_button(format!("bar-card-more-{more_id}"))
-                                .role(gpui::Role::Button)
-                                .aria_label(tr.t("Opções de {0}").replace("{0}", &more_label))
-                                .aria_expanded(more_open)
+                            small_button(format!("bar-card-more-{}", kebab(&more_id)))
+                                .accessible_role(gpui::Role::Button)
+                                .accessible_name(tr.t("Opções de {0}").replace("{0}", &more_label))
+                                .accessible_expanded(more_open)
                                 .track_focus(&more_focus)
                                 .relative()
                                 .cursor_pointer()
@@ -2005,7 +2014,7 @@ impl Workbench {
                     ty.description.clone().into()
                 };
                 div()
-                    .id(SharedString::from(format!("bar-widget-{toggle_id2}")))
+                    .automation_id(format!("bar-widget-{}", kebab(&toggle_id2)))
                     .flex_1()
                     .flex()
                     .items_center()
@@ -2027,7 +2036,7 @@ impl Workbench {
                     })
                     .child(
                         checkbox(
-                            SharedString::from(format!("bar-widget-check-{toggle_id2}")),
+                            SharedString::from(format!("bar-widget-check-{}", kebab(&toggle_id2))),
                             checked,
                         )
                         .disabled(too_wide)
@@ -2104,7 +2113,8 @@ impl Workbench {
                             let chosen = icon_name == *name;
                             let pick = (*name).to_owned();
                             div()
-                                .id(SharedString::from(format!("bar-icon-{name}")))
+                                .automation_id(format!("bar-icon-{name}"))
+                                .accessible(gpui::Role::Button, tr.t(label))
                                 .flex_1()
                                 .min_w_0()
                                 .h(m.px(32.0))
@@ -2225,7 +2235,8 @@ impl Workbench {
                                             )
                                             .child(
                                                 div()
-                                                    .id("bar-icon-picker")
+                                                    .automation_id("bar-icon-picker")
+                                                    .accessible(gpui::Role::Button, tr.t("Ícone"))
                                                     .track_focus(&summary_focus)
                                                     .hover(move |s| s.bg(t.control_hover))
                                                     .h(m.px(36.0))
@@ -2433,7 +2444,8 @@ fn primary_button(
     t: geppui::Theme,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(SharedString::from(id.to_owned()))
+        .automation_id(id.to_owned())
+        .accessible(gpui::Role::Button, label.clone())
         .flex()
         .items_center()
         .gap(m.px(7.0))
@@ -2453,27 +2465,4 @@ fn primary_button(
             el.child(icon(g, m).size(15.0).color(t.primary_foreground))
         })
         .child(label)
-}
-
-/// A random-enough identity for new bars (`bar:<uuid>`).
-pub fn uuid() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(nanos);
-    let a = h.finish();
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u64(a ^ 0x9e37_79b9_7f4a_7c15);
-    let b = h.finish();
-    format!(
-        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
-        (a >> 32) as u32,
-        (a >> 16) as u16,
-        a as u16 & 0x0fff,
-        ((b >> 48) as u16 & 0x3fff) | 0x8000,
-        b & 0xffff_ffff_ffff
-    )
 }

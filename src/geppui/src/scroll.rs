@@ -13,7 +13,7 @@ use gpui::{
     size,
 };
 
-use crate::{AutomationId, Metrics, metrics};
+use crate::{Accessible, Metrics, metrics};
 
 #[derive(IntoElement)]
 pub struct ScrollArea {
@@ -351,14 +351,15 @@ impl RenderOnce for ScrollArea {
             },
         };
         let keys = self.handle.clone();
-        let base = div()
-            .automation_id(self.id.clone())
+        // The scrolling element is named; its wrapper, which does not scroll, records the
+        // bounds.
+        let base = crate::automation::name_only(div().id(self.id.clone()), &self.id)
             .when_some(self.keyboard.clone(), |el, (focus, role, label)| {
                 let step = f32::from(m.px(40.0));
                 let own = focus.clone();
                 el.track_focus(&focus.tab_stop(true))
-                    .role(role)
-                    .aria_label(label)
+                    .accessible_role(role)
+                    .accessible_name(label)
                     .on_key_down(move |e: &KeyDownEvent, window, cx| {
                         let k = &e.keystroke;
                         if !own.is_focused(window)
@@ -417,6 +418,7 @@ impl RenderOnce for ScrollArea {
             .when(fit, |el| el.w_full())
             .when(!fit, |el| el.size_full())
             .child(scroller)
+            .children(crate::automation::bounds_probe(self.id.clone()))
             .child(
                 canvas(
                     |_, _, _| {},

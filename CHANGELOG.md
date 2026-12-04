@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.6
+
+- Every interactive element of the application has a stable automation id and, where its text names it, an accessible role and name; text fields, code editors and their find widgets get an id per instance.
+- A test-only build of the application (`target/uitest/`) can be driven by element id over its standard input and output, and `geppio-uitest` runs application cases against it and compares their semantic snapshots with recorded baselines. The release build is checked to contain none of it.
+
 ## 0.2.0-beta.5
 
 - GeppUI's controls expose their id to assistive technology as a stable automation id.

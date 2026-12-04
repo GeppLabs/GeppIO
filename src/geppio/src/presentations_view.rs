@@ -12,6 +12,7 @@ use geppio_core::workbench::presentations::{
     point_object, presentation_for,
 };
 use geppui::motion::{self, Tween};
+use geppui::{Accessible, AutomationId};
 use geppui::{AnchorHandle, Metrics, Rect, Theme, anchor_probe, menu_item, popover};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
@@ -598,15 +599,14 @@ impl Workbench {
         let open = self.panel_menu_open(id);
         let recovery = self.session.recovery();
         let view = id.to_owned();
-        let key = format!("presentation-{id}");
+        let key = format!("presentation-{}", crate::identity::kebab(id));
         let text = crate::i18n::t(mode_label(state.presentation)).to_string();
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let ring = t.ring;
         let el = div()
-            .id(SharedString::from(key.clone()))
-            .role(gpui::Role::Button)
-            .aria_label(label)
-            .aria_expanded(open)
+            .automation_id(key.clone())
+            .accessible(gpui::Role::Button, label)
+            .accessible_expanded(open)
             .when(!recovery, |el| el.track_focus(&handle))
             .focus_visible(move |s| {
                 s.shadow(vec![
@@ -812,7 +812,8 @@ impl Workbench {
             // (the chosen row is replaced and must not keep the keys).
             popover(
                 SharedString::from(format!(
-                    "presentation-menu-{id}-{}",
+                    "presentation-menu-{}-{}",
+                    crate::identity::kebab(&id),
                     choice.map_or("modes", Presentation::as_str)
                 )),
                 &anchor,
@@ -854,9 +855,8 @@ impl Workbench {
     /// target after the chosen row goes away.
     pub(crate) fn close_presentation_menu(&mut self, id: &str) {
         self.edit.panel.menu = None;
-        self.edit.focus = Some(crate::edit::FocusRequest::Control(format!(
-            "presentation-{id}"
-        )));
+        let key = format!("presentation-{}", crate::identity::kebab(id));
+        self.edit.focus = Some(crate::edit::FocusRequest::Control(key));
     }
 
     /// The panels of Main: frames at their arranged rectangles, closed bars, the docked
@@ -999,9 +999,8 @@ impl Workbench {
             // (`presentation.open === false && focusInside`).
             if !shown && self.edit.panel.focused.contains(id) {
                 self.edit.panel.focused.remove(id);
-                self.edit.focus = Some(crate::edit::FocusRequest::Control(format!(
-                    "panel-bar-{id}"
-                )));
+                let bar = format!("panel-bar-{}", crate::identity::kebab(id));
+                self.edit.focus = Some(crate::edit::FocusRequest::Control(bar));
                 cx.notify();
             }
             let frame = widgets::frame(
@@ -1046,15 +1045,15 @@ impl Workbench {
             if compact || free {
                 let (down_id, key_id) = (id.clone(), id.clone());
                 let title = crate::i18n::t(widgets::title(&fixture));
-                let key = format!("panel-bar-{id}");
+                let key = format!("panel-bar-{}", crate::identity::kebab(id));
                 let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
                 let bar_focus = handle.clone();
                 let ring = t.ring;
                 let bar = div()
-                    .id(SharedString::from(key))
-                    .role(gpui::Role::Button)
-                    .aria_label(crate::i18n::t("Painel de {0}").replace("{0}", &title))
-                    .aria_expanded(shown)
+                    .automation_id(key)
+                    .accessible_role(gpui::Role::Button)
+                    .accessible_name(crate::i18n::t("Painel de {0}").replace("{0}", &title))
+                    .accessible_expanded(shown)
                     .track_focus(&handle)
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1099,9 +1098,9 @@ impl Workbench {
                 let rid = id.clone();
                 let title = crate::i18n::t(widgets::title(&fixture));
                 let remove = div()
-                    .id(SharedString::from(format!("panel-remove-{id}")))
-                    .role(gpui::Role::Button)
-                    .aria_label(crate::i18n::t("Remover {0}").replace("{0}", &title))
+                    .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
+                    .accessible_role(gpui::Role::Button)
+                    .accessible_name(crate::i18n::t("Remover {0}").replace("{0}", &title))
                     .flex_none()
                     .size(m.px(24.0))
                     .flex()
@@ -1181,7 +1180,7 @@ impl Workbench {
             out.push(
                 gpui::deferred(
                     div()
-                        .id("panel-drag-cover")
+                        .automation_id("panel-drag-cover")
                         .absolute()
                         .left_0()
                         .top_0()
@@ -1235,7 +1234,7 @@ impl Workbench {
             .unwrap_or_default();
         let label = crate::i18n::t(if h { "Altura de {0}" } else { "Largura de {0}" })
             .replace("{0}", &title);
-        let key = format!("panel-divider-{id}");
+        let key = format!("panel-divider-{}", crate::identity::kebab(id));
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let active = self.edit.panel.drag.as_ref().is_some_and(|d| d.id == id);
         let divider_focus = handle.clone();
@@ -1257,11 +1256,10 @@ impl Workbench {
                 .w(m.px(2.0))
         };
         div()
-            .id(SharedString::from(key))
+            .automation_id(key)
             .group(group.clone())
-            .role(gpui::Role::Splitter)
-            .aria_label(label)
-            .aria_expanded(true)
+            .accessible(gpui::Role::Splitter, label)
+            .accessible_expanded(true)
             .track_focus(&handle)
             .absolute()
             .left(p.left)

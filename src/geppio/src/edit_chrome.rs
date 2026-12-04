@@ -3,10 +3,13 @@
 //! Board component's edit outline (`geppui::board_view::edit_outline`).
 use std::rc::Rc;
 
-use geppui::{Metrics, Shadow, Theme, ThemeName, button::hover_state, css_weight, icon};
+use geppui::{
+    Accessible, AutomationId, Metrics, Shadow, Theme, ThemeName, button::hover_state, css_weight,
+    icon,
+};
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px, rgb, rgba,
 };
 
@@ -84,7 +87,8 @@ fn history_button(
         (Some(b.control), b.foreground)
     };
     div()
-        .id(ElementId::Name(key.clone()))
+        .automation_id(key.clone())
+        .accessible(gpui::Role::Button, label.clone())
         .track_focus(&geppui::button::focus_handle(
             &key,
             focus.clone(),
@@ -129,7 +133,8 @@ fn action(
     let key = SharedString::from(id);
     let (state, hovered, _) = hover_state(&key, window, cx);
     div()
-        .id(ElementId::Name(key.clone()))
+        .automation_id(key.clone())
+        .accessible(gpui::Role::Button, label.clone())
         .track_focus(&geppui::button::focus_handle(
             &key,
             focus.clone(),

@@ -27,7 +27,9 @@ use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_FILES, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, TEXT,
 };
 use geppio_core::git::{self, GitComparison, GitError, GitFailure, GitStatus};
-use geppui::{Metrics, Theme, ThemeName, button, css_weight, dialog, icon, titled};
+use geppui::{
+    Accessible, AutomationId, Metrics, Theme, ThemeName, button, css_weight, dialog, icon, titled,
+};
 use gpui::{
     AnyElement, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -319,8 +321,8 @@ fn plain_control(
     let ring = t.ring;
     let focus: FocusHandle = geppui::button::registered_focus(&id, cx);
     div()
-        .id(id)
-        .role(gpui::Role::Button)
+        .automation_id(id)
+        .accessible_role(gpui::Role::Button)
         .when(!disabled, |el| el.track_focus(&focus).cursor_pointer())
         .focus_visible(move |s| {
             s.shadow(vec![
@@ -974,8 +976,7 @@ impl Workbench {
         };
         let modes = div()
             .id(id("modes"))
-            .role(gpui::Role::Group)
-            .aria_label("Conteúdo Git")
+            .accessible(gpui::Role::Group, "Conteúdo Git")
             .flex()
             .flex_none()
             .flex_wrap()
@@ -992,8 +993,7 @@ impl Workbench {
         };
         let mut panel = div()
             .id(id("panel"))
-            .role(gpui::Role::Region)
-            .aria_label(git::TITLE)
+            .accessible(gpui::Role::Region, git::TITLE)
             .size_full()
             .flex()
             .flex_col()
@@ -1014,7 +1014,7 @@ impl Workbench {
             panel = panel.child(
                 div()
                     .id(id("busy"))
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .flex_none()
                     .child(labels::QUERYING),
             );
@@ -1027,7 +1027,7 @@ impl Workbench {
             panel = panel.child(
                 div()
                     .id(id("error"))
-                    .role(gpui::Role::Alert)
+                    .accessible_role(gpui::Role::Alert)
                     .flex_none()
                     .child(SharedString::from(error.clone())),
             );
@@ -1039,7 +1039,7 @@ impl Workbench {
                 panel = panel.child(
                     div()
                         .id(id("history-error"))
-                        .role(gpui::Role::Alert)
+                        .accessible_role(gpui::Role::Alert)
                         .flex_none()
                         .child(SharedString::from(error.clone())),
                 );
@@ -1127,7 +1127,7 @@ impl Workbench {
                 )))
                 .mt(m.px(10.0))
                 .mb(m.px(4.0))
-                .role(gpui::Role::Heading)
+                .accessible_role(gpui::Role::Heading)
                 .child(format!("{title} ({})", members.len())),
         );
         for change in members {
@@ -1143,7 +1143,7 @@ impl Workbench {
             let (id, trigger) = (change.id, file_id.clone());
             let from_window = surface == Surface::Window;
             let file = plain_control(file_id.clone(), disabled, t, cx)
-                .aria_label(SharedString::from(change.name.clone()))
+                .accessible_name(SharedString::from(change.name.clone()))
                 .flex()
                 .flex_1()
                 .min_w_0()
@@ -1175,7 +1175,7 @@ impl Workbench {
             let action_disabled = disabled || !allowed;
             let stage = layer == Layer::Working;
             let action = plain_control(action_id.clone(), action_disabled, t, cx)
-                .aria_label(SharedString::from(format!("{label} {}", change.name)))
+                .accessible_name(SharedString::from(format!("{label} {}", change.name)))
                 .flex_none()
                 .p(m.px(4.0))
                 .text_size(m.px(10.0))
@@ -1226,8 +1226,8 @@ impl Workbench {
                 entry.subject.clone()
             };
             let row = plain_control(entry_id, disabled, t, cx)
-                .aria_expanded(expanded.is_some())
-                .aria_label(SharedString::from(format!("{} {subject}", entry.hash)))
+                .accessible_expanded(expanded.is_some())
+                .accessible_name(SharedString::from(format!("{} {subject}", entry.hash)))
                 .w_full()
                 .flex()
                 .flex_col()
@@ -1281,8 +1281,8 @@ impl Workbench {
                         "git-{key}-detail-{}",
                         detail.id
                     )))
-                    .role(gpui::Role::Region)
-                    .aria_label(SharedString::from(format!(
+                    .accessible_role(gpui::Role::Region)
+                    .accessible_name(SharedString::from(format!(
                         "Detalhes do commit {}",
                         detail.hash
                     )))
@@ -1301,7 +1301,7 @@ impl Workbench {
                 section = section.child(
                     div()
                         .id(SharedString::from(format!("git-{key}-files-{}", detail.id)))
-                        .role(gpui::Role::Heading)
+                        .accessible_role(gpui::Role::Heading)
                         .child(format!("Arquivos alterados ({})", detail.files.len())),
                 );
                 for file in &detail.files {
@@ -1310,7 +1310,7 @@ impl Workbench {
                     let status = geppio_core::git::labels::change_label(file.status)
                         .map_or_else(|| file.status.to_string(), str::to_owned);
                     let control = plain_control(file_id.clone(), disabled, t, cx)
-                        .aria_label(SharedString::from(file.name.clone()))
+                        .accessible_name(SharedString::from(file.name.clone()))
                         .w_full()
                         .flex()
                         .gap(m.px(6.0))
@@ -1363,7 +1363,7 @@ impl Workbench {
             list = list.child(
                 div()
                     .id(SharedString::from(format!("git-{key}-limited")))
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .child("O limite desta consulta foi atingido. Há histórico além dos commits exibidos."),
             );
         }
@@ -1577,9 +1577,8 @@ impl Workbench {
                 .bg(colors.edge)
         };
         let host = div()
-            .id("git-diff")
-            .role(gpui::Role::Group)
-            .aria_label("Comparação Git somente leitura")
+            .automation_id("git-diff")
+            .accessible(gpui::Role::Group, "Comparação Git somente leitura")
             .relative()
             .w_full()
             .h(m.px(host_h))

@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use crate::{
-    AutomationId, UI_FONT, appearance,
+    Accessible, AutomationId, UI_FONT, appearance,
     button::{hover_listener, hover_state, registered_focus, toggled, tooltip},
     css_weight, icon, metrics,
     motion::{self, Transition},
@@ -355,9 +355,10 @@ impl RenderOnce for SegmentedControl {
             buttons.push(
                 div()
                     .automation_id(seg.id.clone())
-                    .role(gpui::Role::Button)
-                    .aria_label(name.clone())
-                    .aria_toggled(toggled(pressed == Some(i)))
+                    .accessible_role(gpui::Role::Button)
+                    .when(self.disabled, |el| el.accessible_disabled())
+                    .accessible_name(name.clone())
+                    .accessible_toggled(toggled(pressed == Some(i)))
                     .when(!self.disabled, |el| el.track_focus(&focus[i]))
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -426,8 +427,8 @@ impl RenderOnce for SegmentedControl {
         let keys = focus.clone();
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Group)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
+            .accessible_role(gpui::Role::Group)
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
             .relative()
             .flex_none()
             .w(m.px(layout.width + 2.0))

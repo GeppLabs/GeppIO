@@ -142,6 +142,15 @@ impl<V: 'static> ViewTest<V> {
             .collect()
     }
 
+    /// Every element with an automation id that the last frame drew, with its bounds, role,
+    /// name and states, in paint order; a duplicate id appears twice
+    /// ([`crate::automation::elements`]).
+    #[cfg(any(test, feature = "automation"))]
+    pub fn elements(&mut self) -> Vec<crate::automation::Shown> {
+        self.cx
+            .update(|window, _| crate::automation::elements(window))
+    }
+
     /// The registered GeppUI control that holds focus (see
     /// [`crate::button::focused_control`]).
     pub fn focused_control(&mut self) -> Option<SharedString> {

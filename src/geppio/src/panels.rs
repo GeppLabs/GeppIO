@@ -14,8 +14,9 @@ use geppio_core::workbench::notifications::{
     Notification, NotificationAction, reduce_notifications, unread,
 };
 use geppui::{
-    AnchorHandle, DialogButtonKind, TextField, ThemeName, checkbox, css_weight, dialog,
-    dialog_button, icon, menu_item, popover, popover_heading, select, switch, text_action,
+    Accessible, AnchorHandle, AutomationId, DialogButtonKind, TextField, ThemeName, checkbox,
+    css_weight, dialog, dialog_button, icon, menu_item, popover, popover_heading, select, switch,
+    text_action,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
@@ -70,8 +71,16 @@ pub struct Panels {
 
 impl Panels {
     pub fn new(cx: &mut Context<Workbench>) -> Self {
-        let rename_field = cx.new(|cx| TextField::new(cx).max_length(60).font(13.0, 18.0));
-        let plugin_search = cx.new(|cx| TextField::new(cx).font(12.0, 16.0).search());
+        let rename_field = cx.new(|cx| {
+            TextField::new("rename-name", cx)
+                .max_length(60)
+                .font(13.0, 18.0)
+        });
+        let plugin_search = cx.new(|cx| {
+            TextField::new("plugins-search", cx)
+                .font(12.0, 16.0)
+                .search()
+        });
         cx.subscribe(&rename_field, |this, _, event, cx| {
             if *event == geppui::TextFieldEvent::Submitted {
                 this.submit_rename(cx);
@@ -135,14 +144,9 @@ pub(crate) fn chip(
         (11.0, 5.0, 7.0, 6.0, 0.0)
     };
     div()
-        .id(id)
-        .role(gpui::Role::Button)
-        .aria_label(label.clone())
-        .aria_toggled(if pressed {
-            gpui::Toggled::True
-        } else {
-            gpui::Toggled::False
-        })
+        .automation_id(id)
+        .accessible(gpui::Role::Button, label.clone())
+        .accessible_toggled(pressed.into())
         .track_focus(&focus)
         .focus_visible(move |s| {
             s.shadow(vec![
@@ -218,8 +222,7 @@ fn as_button(
 ) -> gpui::Stateful<Div> {
     let handle = geppui::button::registered_focus(&SharedString::from(id.to_owned()), cx);
     let ring = t.ring;
-    el.role(gpui::Role::Button)
-        .aria_label(label)
+    el.accessible(gpui::Role::Button, label)
         .track_focus(&handle)
         .focus_visible(move |s| {
             s.shadow(vec![
@@ -475,7 +478,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let done = div()
-            .id("about-done")
+            .automation_id("about-done")
             .mt(m.px(27.0))
             .w_full()
             .min_h(m.px(36.0))
@@ -580,7 +583,7 @@ impl Workbench {
             let theme_card = |light: bool| {
                 let pressed = light != dark;
                 div()
-                    .id(if light {
+                    .automation_id(if light {
                         "settings-theme-light"
                     } else {
                         "settings-theme-dark"
@@ -633,12 +636,8 @@ impl Workbench {
                     t,
                     cx,
                 )
-                .role(gpui::Role::RadioButton)
-                .aria_toggled(if pressed {
-                    gpui::Toggled::True
-                } else {
-                    gpui::Toggled::False
-                })
+                .accessible_role(gpui::Role::RadioButton)
+                .accessible_toggled(pressed.into())
             };
             let light_card = wrap(light_card, true);
             let dark_card = wrap(dark_card, false);
@@ -665,7 +664,7 @@ impl Workbench {
                         .child(legend("Redimensionamento"))
                         .child(
                             div()
-                                .id("settings-snap-row")
+                                .automation_id("settings-snap-row")
                                 .flex()
                                 .items_center()
                                 .justify_between()
@@ -744,8 +743,7 @@ impl Workbench {
                 .child(
                     div()
                         .id("settings-development")
-                        .role(gpui::Role::Region)
-                        .aria_label(tr.t("Desenvolvimento"))
+                        .accessible(gpui::Role::Region, tr.t("Desenvolvimento"))
                         .pb(m.px(16.0))
                         .border_b(m.border(1.0))
                         .border_color(t.border)
@@ -754,7 +752,7 @@ impl Workbench {
                         .child(div().child(tr.t("Desenvolvimento")))
                         .child(
                             div()
-                                .id("settings-expansion-row")
+                                .automation_id("settings-expansion-row")
                                 .flex()
                                 .items_center()
                                 .cursor_pointer()
@@ -790,10 +788,9 @@ impl Workbench {
                         )
                         .child(
                             div()
-                                .id("settings-import-layout")
+                                .automation_id("settings-import-layout")
                                 .when(!self.editing(), |el| {
-                                    el.role(gpui::Role::Button)
-                                        .aria_label(tr.t("Importar layout"))
+                                    el.accessible(gpui::Role::Button, tr.t("Importar layout"))
                                         .track_focus(&geppui::button::registered_focus(
                                             &"settings-import-layout".into(),
                                             cx,
@@ -880,9 +877,9 @@ impl Workbench {
                 })
                 .child(
                     div()
-                        .id(SharedString::from(format!("notification-{id}")))
-                        .role(gpui::Role::Button)
-                        .aria_label(tr.f("Marcar como lida: {0}", &[&title]))
+                        .automation_id(format!("notification-{id}"))
+                        .accessible_role(gpui::Role::Button)
+                        .accessible_name(tr.f("Marcar como lida: {0}", &[&title]))
                         .track_focus(&geppui::button::registered_focus(
                             &SharedString::from(format!("notification-{id}")),
                             cx,
@@ -980,8 +977,7 @@ impl Workbench {
                     .child(
                         div()
                             .id("notification-filters")
-                            .role(gpui::Role::Group)
-                            .aria_label(tr.t("Filtrar notificações"))
+                            .accessible(gpui::Role::Group, tr.t("Filtrar notificações"))
                             .flex()
                             .gap(m.px(4.0))
                             .child(
@@ -1134,8 +1130,7 @@ impl Workbench {
             .child(
                 div()
                     .id("project-folder")
-                    .role(gpui::Role::Group)
-                    .aria_label("Projeto local")
+                    .accessible(gpui::Role::Group, "Projeto local")
                     .flex()
                     .flex_col()
                     .children(section),

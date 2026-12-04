@@ -9,7 +9,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::{AutomationId, button::focus_handle, css_weight, icon, metrics};
+use crate::{Accessible, AutomationId, button::focus_handle, css_weight, icon, metrics};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -112,8 +112,9 @@ impl RenderOnce for TextAction {
         let handler = self.on_click.clone().filter(|_| !self.disabled);
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Button)
-            .aria_label(self.aria.clone().unwrap_or_else(|| self.label.clone()))
+            .accessible_role(gpui::Role::Button)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .accessible_name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
             .when(!self.disabled, |el| el.track_focus(&focus))
             .focus_visible(move |s| s.shadow(vec![ring(t, m)]))
             .flex()
@@ -239,8 +240,9 @@ impl RenderOnce for DialogButton {
         let handler = self.on_click.clone().filter(|_| !self.disabled);
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Button)
-            .aria_label(self.label.clone())
+            .accessible_role(gpui::Role::Button)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .accessible_name(self.label.clone())
             .when(!self.disabled, |el| el.track_focus(&focus))
             .focus_visible(move |s| s.shadow(vec![ring(t, m)]))
             .flex()

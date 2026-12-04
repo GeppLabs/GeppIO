@@ -72,6 +72,12 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_unsafe(path, text));
         violations.extend(sources::check_terminal_modules(path, text));
     }
+    let protocol = inputs
+        .rust_sources
+        .iter()
+        .find(|(path, _)| path == crate::release_binary::PROTOCOL_MODULE)
+        .map(|(_, text)| text.as_str());
+    violations.extend(crate::release_binary::check_protocol(protocol));
     violations
 }
 

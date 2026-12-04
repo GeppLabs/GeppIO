@@ -21,10 +21,17 @@ gpui_platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# The view-test kit and the UI framework's test platform, for tests only.
+# The view-test kit, the record of the elements on screen and the UI framework's test
+# platform, for tests only.
 [dev-dependencies]
-geppui = { workspace = true, features = ["test-support"] }
+geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# The test-only automation channel (docs/development/testing.md): built only into
+# `target/uitest/`, never into a shipped executable. Frame captures need the UI framework's
+# test support.
+automation = ["geppui/automation", "gpui/test-support", "gpui_platform/test-support"]
 
 [lints]
 workspace = true

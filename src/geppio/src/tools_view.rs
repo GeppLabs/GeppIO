@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use geppio_core::workspace_tools::{Block, ReadResult, Session, format_pt_br, texts};
-use geppui::{Metrics, Theme, button, select};
+use geppui::{Accessible, Metrics, Theme, button, select};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -199,7 +199,7 @@ impl Workbench {
         let status = (!lines.is_empty()).then(|| {
             div()
                 .id("tools-status")
-                .role(gpui::Role::Status)
+                .accessible_role(gpui::Role::Status)
                 .flex()
                 .flex_col()
                 .gap(m.px(8.0))
@@ -215,15 +215,15 @@ impl Workbench {
                 .collect();
             div()
                 .id("tools-article")
-                .role(gpui::Role::Article)
-                .aria_label(SharedString::from(report.title.clone()))
+                .accessible_role(gpui::Role::Article)
+                .accessible_name(SharedString::from(report.title.clone()))
                 .flex()
                 .flex_col()
                 .gap(m.px(8.0))
                 .child(
                     div()
                         .id("tools-title")
-                        .role(gpui::Role::Heading)
+                        .accessible_role(gpui::Role::Heading)
                         .aria_level(3)
                         .child(SharedString::from(report.title.clone())),
                 )
@@ -268,7 +268,7 @@ impl Workbench {
                 .into_any_element(),
             Block::List(items) => div()
                 .id(SharedString::from(format!("tools-list-{index}")))
-                .role(gpui::Role::List)
+                .accessible_role(gpui::Role::List)
                 .flex()
                 .flex_col()
                 .children(items.iter().map(|item| {
@@ -347,8 +347,7 @@ impl Workbench {
                     .children(rows.iter().map(|r| row(r, false)));
                 div()
                     .id(key)
-                    .role(gpui::Role::Region)
-                    .aria_label(texts::TABLE)
+                    .accessible(gpui::Role::Region, texts::TABLE)
                     .track_focus(&focus)
                     .focus_visible(move |s| {
                         s.shadow(vec![

@@ -9,8 +9,7 @@ use gpui::{
 
 use super::ViewTest;
 use crate::{
-    AnchorHandle, AutomationId, Segment, TextField, anchor_probe, button, menu_item, popover,
-    segmented, switch,
+    AnchorHandle, Segment, TextField, anchor_probe, button, menu_item, popover, segmented, switch,
 };
 
 /// A host root: it holds the window's focus at first and moves it with Tab and Shift+Tab,
@@ -114,12 +113,7 @@ struct Fields {
 
 impl Render for Fields {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        host(&self.focus).child(
-            div()
-                .automation_id("name")
-                .w(px(200.0))
-                .child(self.field.clone()),
-        )
+        host(&self.focus).child(div().w(px(200.0)).child(self.field.clone()))
     }
 }
 
@@ -127,7 +121,7 @@ impl Render for Fields {
 fn a_text_field_takes_typed_text_and_replaces_a_selection(cx: &mut TestAppContext) {
     let mut view = ViewTest::open(cx, (320.0, 200.0), |window, cx| Fields {
         focus: root_focus(window, cx),
-        field: cx.new(TextField::new),
+        field: cx.new(|cx| TextField::new("name", cx)),
     });
     let text = |view: &ViewTest<Fields>| view.read(|v, cx| v.field.read(cx).text().to_owned());
     view.click("name");

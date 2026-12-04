@@ -17,7 +17,7 @@ use crate::editor::find::{
     FindOptions, HistoryCursor, InputHistory, MATCHES_LIMIT, Matcher, escape, within,
 };
 use crate::metrics::UI_FONT;
-use crate::{TextField, TextFieldEvent, titled};
+use crate::{Accessible, AutomationId, TextField, TextFieldEvent, titled};
 
 /// Widget width, its right offset (twice the scrollbar) and its heights.
 const WIDTH: f32 = 419.0;
@@ -315,14 +315,15 @@ impl CodeEditor {
         if let Some(fields) = &self.find.fields {
             return fields.clone();
         }
+        let (query_id, replace_id) = (self.part_id("find-input"), self.part_id("replace-input"));
         let query = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new(query_id, cx)
                 .placeholder(FIND_LABEL)
                 .label(FIND_LABEL)
                 .font(13.0, 19.0)
         });
         let replace = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new(replace_id, cx)
                 .placeholder(REPLACE_LABEL)
                 .label(REPLACE_LABEL)
                 .font(13.0, 19.0)
@@ -822,7 +823,7 @@ impl CodeEditor {
         let entity = cx.entity();
 
         let button =
-            |id: &'static str,
+            |id: SharedString,
              tip: &'static str,
              icon: Glyph,
              enabled: bool,
@@ -834,7 +835,7 @@ impl CodeEditor {
                 let color = if enabled { w.icon } else { w.disabled };
                 titled(
                     div()
-                        .id(id)
+                        .automation_id(id.clone())
                         .absolute()
                         .left(m.px(x))
                         .top(m.px(y))
@@ -844,8 +845,7 @@ impl CodeEditor {
                         .items_center()
                         .justify_center()
                         .rounded(m.px(5.0))
-                        .role(gpui::Role::Button)
-                        .aria_label(tip)
+                        .accessible(gpui::Role::Button, tip)
                         .when(enabled, |el| el.hover(|s| s.bg(w.toolbar_hover)))
                         .child(glyph(icon, color, m, 16.0))
                         .on_click(move |_: &ClickEvent, window, cx| {
@@ -858,7 +858,7 @@ impl CodeEditor {
                 )
             };
 
-        let toggle = |id: &'static str,
+        let toggle = |id: SharedString,
                       tip: &'static str,
                       text: &'static str,
                       checked: bool,
@@ -878,7 +878,7 @@ impl CodeEditor {
             };
             titled(
                 div()
-                    .id(id)
+                    .automation_id(id.clone())
                     .absolute()
                     .left(m.px(x))
                     .top(m.px(top + 3.0))
@@ -895,9 +895,8 @@ impl CodeEditor {
                     })
                     .when(checked, |el| el.bg(w.option_active_background))
                     .when(!checked, |el| el.hover(|s| s.bg(w.option_hover)))
-                    .role(gpui::Role::CheckBox)
-                    .aria_label(tip)
-                    .aria_toggled(if checked {
+                    .accessible(gpui::Role::CheckBox, tip)
+                    .accessible_toggled(if checked {
                         gpui::Toggled::True
                     } else {
                         gpui::Toggled::False
@@ -965,7 +964,7 @@ impl CodeEditor {
         let invalid = find.invalid;
 
         let mut widget = div()
-            .id("geppui-find-widget")
+            .automation_id(self.part_id("find"))
             .occlude()
             .absolute()
             .top(m.px(4.0))
@@ -976,8 +975,7 @@ impl CodeEditor {
             .text_color(w.foreground)
             .font_family(UI_FONT)
             .text_size(m.px(12.0))
-            .role(gpui::Role::Dialog)
-            .aria_label(DIALOG_LABEL)
+            .accessible(gpui::Role::Dialog, DIALOG_LABEL)
             .capture_key_down(cx.listener(Self::find_key))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
@@ -991,7 +989,7 @@ impl CodeEditor {
             )
             .child(titled(
                 div()
-                    .id("geppui-find-toggle-replace")
+                    .automation_id(self.part_id("find-toggle-replace"))
                     .absolute()
                     .left(m.px(5.0))
                     .top(m.px(4.0))
@@ -1001,9 +999,8 @@ impl CodeEditor {
                     .items_center()
                     .justify_center()
                     .rounded(m.px(3.0))
-                    .role(gpui::Role::Button)
-                    .aria_label(TOGGLE_REPLACE)
-                    .aria_expanded(replace_open)
+                    .accessible(gpui::Role::Button, TOGGLE_REPLACE)
+                    .accessible_expanded(replace_open)
                     .hover(|s| s.bg(w.toolbar_hover))
                     .child(glyph(
                         if replace_open {
@@ -1020,7 +1017,7 @@ impl CodeEditor {
                         editor.set_zone(editor.find.height());
                         cx.notify();
                     })),
-                "geppui-find-toggle-replace",
+                self.part_id("find-toggle-replace"),
                 Some(TOGGLE_REPLACE.into()),
             ))
             .child(input(
@@ -1031,7 +1028,7 @@ impl CodeEditor {
                 invalid || no_results,
             ))
             .child(toggle(
-                "geppui-find-case",
+                self.part_id("find-case"),
                 MATCH_CASE,
                 "Aa",
                 options.match_case,
@@ -1040,7 +1037,7 @@ impl CodeEditor {
                 FindToggle::MatchCase,
             ))
             .child(toggle(
-                "geppui-find-word",
+                self.part_id("find-word"),
                 WHOLE_WORD,
                 "ab",
                 options.whole_word,
@@ -1049,7 +1046,7 @@ impl CodeEditor {
                 FindToggle::WholeWord,
             ))
             .child(toggle(
-                "geppui-find-regex",
+                self.part_id("find-regex"),
                 REGEX,
                 ".*",
                 options.regex,
@@ -1072,11 +1069,11 @@ impl CodeEditor {
                     } else {
                         w.foreground
                     })
-                    .aria_label(count.clone())
+                    .accessible_name(count.clone())
                     .child(count),
             )
             .child(button(
-                "geppui-find-previous",
+                self.part_id("find-previous"),
                 PREVIOUS,
                 Glyph::ArrowUp,
                 has_matches,
@@ -1086,7 +1083,7 @@ impl CodeEditor {
                 |editor, _, cx| editor.find_step(false, cx),
             ))
             .child(button(
-                "geppui-find-next",
+                self.part_id("find-next"),
                 NEXT,
                 Glyph::ArrowDown,
                 has_matches,
@@ -1099,7 +1096,7 @@ impl CodeEditor {
                 let entity = entity.clone();
                 titled(
                     div()
-                        .id("geppui-find-in-selection")
+                        .automation_id(self.part_id("find-in-selection"))
                         .absolute()
                         .left(m.px(368.0))
                         .top(m.px(FIND_TOP + 1.5))
@@ -1116,9 +1113,8 @@ impl CodeEditor {
                         })
                         .when(in_selection, |el| el.bg(w.option_active_background))
                         .when(!in_selection, |el| el.hover(|s| s.bg(w.toolbar_hover)))
-                        .role(gpui::Role::CheckBox)
-                        .aria_label(IN_SELECTION)
-                        .aria_toggled(if in_selection {
+                        .accessible(gpui::Role::CheckBox, IN_SELECTION)
+                        .accessible_toggled(if in_selection {
                             gpui::Toggled::True
                         } else {
                             gpui::Toggled::False
@@ -1138,12 +1134,12 @@ impl CodeEditor {
                                 editor.toggle_find(FindToggle::InSelection, cx)
                             });
                         }),
-                    "geppui-find-in-selection",
+                    self.part_id("find-in-selection"),
                     Some(IN_SELECTION.into()),
                 )
             })
             .child(button(
-                "geppui-find-close",
+                self.part_id("find-close"),
                 CLOSE,
                 Glyph::Close,
                 true,
@@ -1163,7 +1159,7 @@ impl CodeEditor {
                     false,
                 ))
                 .child(toggle(
-                    "geppui-replace-preserve-case",
+                    self.part_id("replace-preserve-case"),
                     PRESERVE_CASE,
                     "AB",
                     preserve_case,
@@ -1172,7 +1168,7 @@ impl CodeEditor {
                     FindToggle::PreserveCase,
                 ))
                 .child(button(
-                    "geppui-replace-one",
+                    self.part_id("replace-one"),
                     REPLACE_ONE,
                     Glyph::Replace,
                     has_matches && editable,
@@ -1182,7 +1178,7 @@ impl CodeEditor {
                     |editor, _, cx| editor.replace_one(cx),
                 ))
                 .child(button(
-                    "geppui-replace-all",
+                    self.part_id("replace-all"),
                     REPLACE_ALL,
                     Glyph::ReplaceAll,
                     has_matches && editable,

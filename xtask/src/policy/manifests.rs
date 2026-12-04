@@ -13,7 +13,14 @@ const ROOT_TABLES: &[&str] = &[
     "workspace.lints.clippy",
     "profile.dev",
     "profile.release",
+    UITEST_PROFILE,
 ];
+/// The one extra build profile: the test-only automation build of the application, which
+/// lands in `target/uitest/` and never overwrites the normal executable.
+const UITEST_PROFILE: &str = "profile.uitest";
+/// Member features that may enable test support (the UI framework's or GeppUI's): the
+/// test-only builds. A shipped build enables neither.
+const TEST_ONLY_FEATURES: [&str; 2] = ["test-support", "automation"];
 const MEMBER_TABLES: &[&str] = &[
     "package",
     "lib",
@@ -89,6 +96,15 @@ pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
         }
     }
     let pin = framework_pin(path, &revisions, &mut violations);
+    if let Some(table) = manifest.table(UITEST_PROFILE)
+        && table.get("inherits").and_then(manifest::string).as_deref() != Some("dev")
+    {
+        violations.push(Violation::at(
+            path,
+            table.line,
+            "`[profile.uitest]` must contain `inherits = \"dev\"`",
+        ));
+    }
     (violations, pin)
 }
 
@@ -257,6 +273,7 @@ pub fn check_member(path: &str, text: &str) -> Vec<Violation> {
             }
         }
     }
+    violations.extend(check_test_only_features(path, &manifest));
     let lints = manifest.table("lints");
     if lints.and_then(|table| table.get("workspace")) != Some("true") {
         let line = lints.map_or(1, |table| table.line);
@@ -323,6 +340,66 @@ pub fn check_consumer(path: &str, base: &str, text: &str, pin: Option<&str>) -> 
                 ));
             }
             _ => {}
+        }
+    }
+    violations
+}
+
+/// Test support stays in test-only builds: only the `test-support` and `automation` features
+/// may enable a `test-support` or `automation` feature of a dependency, `default` enables
+/// neither, and a normal dependency never asks for them.
+fn check_test_only_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
+    let test_only = |feature: &str| {
+        let name = feature.rsplit('/').next().unwrap_or(feature);
+        TEST_ONLY_FEATURES.contains(&name)
+    };
+    let mut violations = Vec::new();
+    for entry in manifest
+        .table("features")
+        .map(|table| table.entries.as_slice())
+        .unwrap_or_default()
+    {
+        let Some(enabled) = manifest::string_array(&entry.value) else {
+            violations.push(Violation::at(
+                path,
+                entry.line,
+                format!("feature `{}` must be a list of strings", entry.key),
+            ));
+            continue;
+        };
+        let key = entry.key.as_str();
+        let reaches = enabled.iter().any(|feature| test_only(feature));
+        if reaches && !TEST_ONLY_FEATURES.contains(&key) {
+            violations.push(Violation::at(
+                path,
+                entry.line,
+                format!(
+                    "feature `{key}` enables test support; only `test-support` and `automation` may, and `default` never does"
+                ),
+            ));
+        }
+    }
+    for entry in manifest
+        .table("dependencies")
+        .map(|table| table.entries.as_slice())
+        .unwrap_or_default()
+    {
+        let asks = manifest::inline_table(&entry.value)
+            .into_iter()
+            .flatten()
+            .filter(|(key, _)| key == "features")
+            .filter_map(|(_, value)| manifest::string_array(&value))
+            .flatten()
+            .any(|feature| test_only(&feature));
+        if asks {
+            violations.push(Violation::at(
+                path,
+                entry.line,
+                format!(
+                    "`{}` enables test support in `[dependencies]`; use `[dev-dependencies]` or the `automation` feature",
+                    entry.key
+                ),
+            ));
         }
     }
     violations

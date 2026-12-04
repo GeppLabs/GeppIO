@@ -6,10 +6,11 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use geppui::{Accessible, AutomationId};
 use geppui::{AnchorHandle, Metrics, Theme, anchor_probe, css_weight, icon, titled};
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, ScrollHandle, SharedString, Stateful,
+    AnyElement, App, ClickEvent, Div, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, ParentElement, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
@@ -369,10 +370,9 @@ pub fn render(
         let last = tab_handles[1].clone();
         let ring = t.ring;
         div()
-            .id(ElementId::Name(tab_ids[index].into()))
-            .role(gpui::Role::Tab)
-            .aria_label(crate::i18n::t(label))
-            .aria_selected(selected)
+            .automation_id(tab_ids[index])
+            .accessible(gpui::Role::Tab, crate::i18n::t(label))
+            .accessible_selected(selected)
             // A roving tab stop: only the selected tab is in the Tab order.
             .track_focus(&tab_handles[index].clone().tab_stop(selected))
             .focus_visible(move |s| {
@@ -433,8 +433,8 @@ pub fn render(
     ];
     let root = div()
         .id("editor-panel")
-        .role(gpui::Role::Complementary)
-        .aria_label(crate::i18n::t("Editor de layout"))
+        .accessible_role(gpui::Role::Complementary)
+        .accessible_name(crate::i18n::t("Editor de layout"))
         .size_full()
         .flex()
         .flex_col()
@@ -490,12 +490,11 @@ pub fn render(
                          cx: &mut App| {
         let current = state.category == key;
         let choose = a.choose_category.clone();
-        let id = format!("catalog-category-{}", key.unwrap_or("all"));
+        let id = format!("catalog-category-{}", crate::edit_view::category_key(key));
         let el = div()
-            .id(ElementId::Name(id.clone().into()))
-            .role(gpui::Role::Button)
-            .aria_label(crate::i18n::t(label))
-            .aria_selected(current)
+            .automation_id(id.clone())
+            .accessible(gpui::Role::Button, crate::i18n::t(label))
+            .accessible_selected(current)
             .flex()
             .flex_none()
             .items_center()
@@ -566,12 +565,11 @@ pub fn render(
             tile.unavailable.clone()
         };
         let shake = extra.motion.shake.filter(|(s, _)| *s == id).map(|(_, o)| o);
-        let key = format!("catalog-tile-{id}");
+        let key = format!("catalog-tile-{}", crate::identity::kebab(id));
         let anchor = extra.anchors.get(id).cloned().unwrap_or_default();
         let el = div()
-            .id(ElementId::Name(key.clone().into()))
-            .role(gpui::Role::Button)
-            .aria_label(title.clone())
+            .automation_id(key.clone())
+            .accessible(gpui::Role::Button, title.clone())
             .relative()
             .flex()
             .flex_col()
@@ -634,15 +632,14 @@ pub fn render(
             let remove = a.remove_presence.clone();
             let keep = a.inside.clone();
             let view = view.clone();
-            let pid = format!("catalog-presence-{view}");
+            let pid = format!("catalog-presence-{}", crate::identity::kebab(&view));
             let label: SharedString = crate::i18n::t("Remover {0} da área {1}")
                 .replace("{0}", &title)
                 .replace("{1}", &crate::i18n::t(area.label()))
                 .into();
             let el = div()
-                .id(ElementId::Name(pid.clone().into()))
-                .role(gpui::Role::Button)
-                .aria_label(label.clone())
+                .automation_id(pid.clone())
+                .accessible(gpui::Role::Button, label.clone())
                 .size(m.px(18.0))
                 .flex()
                 .items_center()
@@ -660,8 +657,8 @@ pub fn render(
         });
         let presence_row = div()
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
-            .role(gpui::Role::Group)
-            .aria_label(
+            .accessible(
+                gpui::Role::Group,
                 crate::i18n::t("Presenças de {0}").replace("{0}", &crate::i18n::t(tile.title)),
             )
             .absolute()
@@ -693,10 +690,9 @@ pub fn render(
             .into(),
         };
         let el = div()
-            .id(ElementId::Name(id.clone().into()))
-            .role(gpui::Role::Button)
-            .aria_label(label.clone())
-            .aria_toggled(if pressed {
+            .automation_id(id.clone())
+            .accessible(gpui::Role::Button, label.clone())
+            .accessible_toggled(if pressed {
                 gpui::Toggled::True
             } else {
                 gpui::Toggled::False
@@ -735,7 +731,9 @@ pub fn render(
         .collect();
     let funnel = focusable(
         div()
-            .id("catalog-plugin-filter")
+            .automation_id("catalog-plugin-filter")
+            .accessible_role(gpui::Role::Button)
+            .accessible_name(crate::i18n::t("Filtrar widgets por plugin"))
             .relative()
             .size(m.px(32.0))
             .flex_none()
@@ -782,7 +780,9 @@ pub fn render(
         let close = titled(
             focusable(
                 div()
-                    .id("catalog-slot-cancel")
+                    .automation_id("catalog-slot-cancel")
+                    .accessible_role(gpui::Role::Button)
+                    .accessible_name(crate::i18n::t("Cancelar seleção de widget"))
                     .size(m.px(28.0))
                     .flex()
                     .flex_none()
@@ -846,7 +846,8 @@ pub fn render(
         let explore = a.explore.clone();
         focusable(
             div()
-                .id("catalog-explore")
+                .automation_id("catalog-explore")
+                .accessible(gpui::Role::Button, crate::i18n::t("Explore plugins"))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -983,9 +984,8 @@ pub fn render(
                         .into()
                 });
                 let el = div()
-                    .id(ElementId::Name(id.clone().into()))
-                    .role(gpui::Role::Button)
-                    .aria_label(crate::i18n::t(area.label()))
+                    .automation_id(id.clone())
+                    .accessible(gpui::Role::Button, crate::i18n::t(area.label()))
                     .flex_1()
                     .flex()
                     .items_center()
@@ -1011,7 +1011,7 @@ pub fn render(
             })
             .collect();
         div()
-            .id("catalog-destination")
+            .automation_id("catalog-destination")
             .flex_none()
             .border_t(m.border(1.0))
             .border_color(t.border)
@@ -1026,8 +1026,7 @@ pub fn render(
             .child(
                 div()
                     .id("catalog-destination-areas")
-                    .role(gpui::Role::Group)
-                    .aria_label(crate::i18n::t("Área de destino"))
+                    .accessible(gpui::Role::Group, crate::i18n::t("Área de destino"))
                     .flex()
                     .gap(m.px(6.0))
                     .children(buttons),
@@ -1036,7 +1035,7 @@ pub fn render(
     let close_destination = a.close_destination.clone();
     root.child(
         div()
-            .id("widgets-menu")
+            .automation_id("widgets-menu")
             .flex_1()
             .min_h_0()
             .flex()
@@ -1089,8 +1088,8 @@ pub fn render(
                             .child(
                                 div()
                                     .id("catalog-categories-nav")
-                                    .role(gpui::Role::Navigation)
-                                    .aria_label(crate::i18n::t("Categorias de widgets"))
+                                    .accessible_role(gpui::Role::Navigation)
+                                    .accessible_name(crate::i18n::t("Categorias de widgets"))
                                     .flex_1()
                                     .min_h_0()
                                     .child(

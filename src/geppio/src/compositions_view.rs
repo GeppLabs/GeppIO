@@ -23,8 +23,9 @@ use geppio_core::workbench::portable_compositions::{
 };
 use geppio_core::workbench::{ApplyMode, Composition, CompositionMode, WorkbenchSnapshot};
 use geppui::{
-    AnchorHandle, DialogButtonKind, Metrics, Placement, TextField, Theme, Transition, anchor_probe,
-    checkbox, css_weight, dialog, dialog_button, icon, menu_item, popover, text_action,
+    Accessible, AnchorHandle, AutomationId, DialogButtonKind, Metrics, Placement, TextField, Theme,
+    Transition, anchor_probe, checkbox, css_weight, dialog, dialog_button, icon, menu_item,
+    popover, text_action,
 };
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
@@ -32,7 +33,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
+use crate::compositions_controls::{restore_button, tile_control, tool_button};
 use crate::i18n::Tr;
+use crate::identity::kebab;
 use crate::workbench::Workbench;
 
 /// The library tab.
@@ -146,14 +149,18 @@ pub struct CompositionsUi {
 impl CompositionsUi {
     pub fn new(cx: &mut Context<Workbench>) -> Self {
         let search = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new("compositions-search", cx)
                 .font(12.0, 16.0)
                 .max_length(1024)
                 .search()
         });
-        let name_field = cx.new(|cx| TextField::new(cx).max_length(40).font(13.0, 18.0));
+        let name_field = cx.new(|cx| {
+            TextField::new("composition-name", cx)
+                .max_length(40)
+                .font(13.0, 18.0)
+        });
         let import_name = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new("composition-import-name", cx)
                 .max_length(100)
                 .font(13.0, 18.0)
                 .label("Nome da composição")
@@ -1394,115 +1401,6 @@ fn section_label(text: SharedString, m: Metrics, t: Theme, color: gpui::Hsla) ->
         .letter_spacing_em(0.09)
 }
 
-/// `.tool-button` at 36px (`.layout-menu-footer`).
-#[allow(clippy::too_many_arguments)]
-fn tool_button(
-    id: &str,
-    glyph: &'static str,
-    label: SharedString,
-    primary: bool,
-    disabled: bool,
-    grow: bool,
-    m: Metrics,
-    t: Theme,
-) -> gpui::Stateful<Div> {
-    let (bg, fg, border, hover) = if primary {
-        (
-            t.accent,
-            t.primary_foreground,
-            t.primary_border,
-            t.primary_hover,
-        )
-    } else {
-        (t.surface, t.text, t.input_border, t.control_hover)
-    };
-    div()
-        .id(SharedString::from(id.to_owned()))
-        .when(grow, |el| el.flex_1())
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(m.px(6.0))
-        .h(m.px(36.0))
-        .px(m.px(8.0))
-        .rounded(m.px(10.0))
-        .border(m.border(1.0))
-        .border_color(border)
-        .bg(bg)
-        .text_color(fg)
-        .text_size(m.px(12.0))
-        .whitespace_nowrap()
-        .when(disabled, |el| el.opacity(0.5))
-        .when(!disabled, |el| {
-            el.cursor_pointer().hover(move |s| s.bg(hover))
-        })
-        .child(icon(glyph, m).size(16.0).color(fg))
-        .child(label)
-}
-
-/// A 24px tile control (`.composition-control`).
-#[allow(clippy::too_many_arguments)]
-fn tile_control(
-    id: SharedString,
-    glyph: &'static str,
-    pressed: Option<bool>,
-    boxed: bool,
-    rotate: f32,
-    filled: bool,
-    label: SharedString,
-    m: Metrics,
-    t: Theme,
-    cx: &mut gpui::App,
-) -> gpui::Stateful<Div> {
-    let focus = geppui::button::registered_focus(&id, cx);
-    let toggled = pressed;
-    let pressed = pressed.unwrap_or(false);
-    let color = if glyph == "pin" || pressed {
-        t.accent
-    } else {
-        t.text_muted
-    };
-    div()
-        .id(id)
-        .role(gpui::Role::Button)
-        .aria_label(label)
-        .when_some(toggled, |el, on| {
-            el.aria_toggled(if on {
-                gpui::Toggled::True
-            } else {
-                gpui::Toggled::False
-            })
-        })
-        .track_focus(&focus)
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
-        .size(m.px(24.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(m.px(7.0))
-        .border(m.border(1.0))
-        .border_color(if boxed {
-            t.border
-        } else {
-            gpui::transparent_black()
-        })
-        .when(boxed, |el| el.bg(t.surface))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .cursor_pointer()
-        .hover(move |s| s.bg(t.control_hover).border_color(t.border))
-        .child(
-            icon(if filled { "star-filled" } else { glyph }, m)
-                .size(14.0)
-                .color(color)
-                .rotate_half_turns(rotate / 180.0),
-        )
-}
-
 impl Workbench {
     /// The library panel shown under the catalog tabs.
     pub(crate) fn compositions_panel(
@@ -1707,9 +1605,9 @@ impl Workbench {
                     .child(anchor_probe(&anchor))
                     .child(
                         div()
-                            .id(SharedString::from(format!("composition-tile-{tile_id}")))
-                            .role(gpui::Role::Button)
-                            .aria_label(tr.t("Aplicar formato de {0}").replace("{0}", &name))
+                            .automation_id(kebab(&format!("composition-tile-{tile_id}")))
+                            .accessible_role(gpui::Role::Button)
+                            .accessible_name(tr.t("Aplicar formato de {0}").replace("{0}", &name))
                             .w_full()
                             .flex()
                             .flex_col()
@@ -1958,7 +1856,7 @@ impl Workbench {
                                             t,
                                             cx,
                                         )
-                                        .aria_expanded(options_open)
+                                        .accessible_expanded(options_open)
                                         .on_click(
                                             cx.listener(move |this, _, _, cx| {
                                                 let m = this.metrics;
@@ -2014,7 +1912,9 @@ impl Workbench {
         let tab_button = |value: LibraryTab, label: &str| {
             let selected = tab == value;
             div()
-                .id(SharedString::from(format!("layout-menu-tab-{value:?}")))
+                .automation_id(kebab(&format!("layout-menu-tab-{value:?}")))
+                .accessible(gpui::Role::Tab, tr.t(label))
+                .accessible_selected(selected)
                 .flex_1()
                 .min_w_0()
                 .min_h(m.px(38.0))
@@ -2455,7 +2355,8 @@ impl Workbench {
                 let toggle = std::rc::Rc::new(toggle);
                 let (t1, t2) = (toggle.clone(), toggle);
                 div()
-                    .id(id)
+                    .automation_id(id)
+                    .accessible_name(tr.t(label))
                     .flex()
                     .items_center()
                     .gap(m.px(11.0))
@@ -2594,13 +2495,13 @@ impl Workbench {
                 let key = SharedString::from(format!("composition-replace-{id}"));
                 let focus = geppui::button::registered_focus(&key, cx);
                 div()
-                    .id(key)
-                    .role(gpui::Role::Button)
-                    .aria_label(
+                    .automation_id(kebab(&key))
+                    .accessible_role(gpui::Role::Button)
+                    .accessible_name(
                         tr.t("Substituir {0}")
                             .replace("{0}", &display_name(item, tr)),
                     )
-                    .aria_toggled(if pressed {
+                    .accessible_toggled(if pressed {
                         gpui::Toggled::True
                     } else {
                         gpui::Toggled::False
@@ -2957,7 +2858,7 @@ impl Workbench {
                     .child(d.label.clone())
                     .child(
                         geppui::select(
-                            SharedString::from(format!("composition-map-{key}")),
+                            SharedString::from(format!("composition-map-{}", kebab(&key))),
                             options,
                             value,
                         )
@@ -3036,54 +2937,6 @@ fn text_input(field: &Entity<TextField>, focused: bool, m: Metrics, t: Theme) ->
             ])
         })
         .child(div().flex_1().min_w_0().child(field.clone()))
-}
-
-/// `.composition-restore-button`: 22px, 9px/600.
-fn restore_button(
-    id: SharedString,
-    label: SharedString,
-    disabled: bool,
-    aria: SharedString,
-    m: Metrics,
-    t: Theme,
-    cx: &mut gpui::App,
-) -> gpui::Stateful<Div> {
-    let focus = geppui::button::registered_focus(&id, cx);
-    div()
-        .id(id)
-        .role(gpui::Role::Button)
-        .aria_label(aria)
-        .when(!disabled, |el| el.track_focus(&focus))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
-        .flex_1()
-        .min_w_0()
-        .h(m.px(22.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .px(m.px(1.0))
-        .rounded(m.px(5.0))
-        .border(m.border(1.0))
-        .border_color(t.border)
-        .bg(t.surface)
-        .text_color(t.text)
-        .text_size(m.px(9.0))
-        .font_weight(css_weight(600.0))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .when(disabled, |el| el.opacity(0.45))
-        .when(!disabled, |el| {
-            el.cursor_pointer().hover(move |s| {
-                s.bg(t.accent_soft)
-                    .border_color(t.accent_border)
-                    .text_color(t.accent)
-            })
-        })
-        .child(label)
 }
 
 #[cfg(test)]

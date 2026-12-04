@@ -8,13 +8,12 @@ use std::rc::Rc;
 use geppui_board::{AlignmentGuide, Axis, Direction, GuideKind};
 use gpui::{
     AnyElement, App, Div, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder,
+    MouseDownEvent, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use super::drag::DragKind;
 use super::geometry::{CORNER, EDGE, ZONE_OUTSET, outset};
-use crate::automation::AutomationId;
+use crate::automation::{Accessible, AutomationId};
 use crate::metrics::{Metrics, Rect, css_weight};
 use crate::outline::dashed_outline;
 use crate::theme::Theme;
@@ -153,7 +152,7 @@ pub fn chrome(
     };
     out.push(
         div()
-            .automation_id(format!("heading-{id}"))
+            .automation_id(format!("heading-{}", crate::automation::id_part(&id)))
             .absolute()
             .top_0()
             .left_0()
@@ -168,7 +167,7 @@ pub fn chrome(
     );
     let ring = t.ring;
     for d in c.zones.iter().copied() {
-        let key = format!("resize-{id}-{}", d.as_str());
+        let key = format!("resize-{}-{}", crate::automation::id_part(&id), d.as_str());
         let mut zone = div().automation_id(key.clone()).absolute();
         zone = match d {
             Direction::N => zone
@@ -231,8 +230,8 @@ pub fn chrome(
         if let (Some(k), Some(focus)) = (&c.keyboard, focus) {
             zone = zone
                 .track_focus(&focus)
-                .role(gpui::Role::Button)
-                .aria_label((k.zone_label)(d))
+                .accessible_role(gpui::Role::Button)
+                .accessible_name((k.zone_label)(d))
                 // A zone has no background, so its focus ring is a border.
                 .focus_visible(move |s| s.border_2().border_color(ring).rounded(gpui::px(2.0)))
                 .on_key_down(key_listener(press, k.on_key.clone()));
@@ -245,7 +244,7 @@ pub fn chrome(
             kind: DragKind::Move,
             handle: true,
         };
-        let key = format!("grip-{id}");
+        let key = format!("grip-{}", crate::automation::id_part(&id));
         let focus = c.keyboard.as_ref().map(|_| {
             crate::button::focus_handle(&SharedString::from(key.clone()), None, window, cx)
         });
@@ -273,8 +272,8 @@ pub fn chrome(
             grip = grip
                 .when(focused, |el| el.opacity(1.0))
                 .track_focus(&focus)
-                .role(gpui::Role::Button)
-                .aria_label(k.grip_label.clone())
+                .accessible_role(gpui::Role::Button)
+                .accessible_name(k.grip_label.clone())
                 .focus_visible(move |s| {
                     s.shadow(vec![
                         gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)

@@ -10,7 +10,7 @@ use crate::tree::Entry;
 pub const PLATFORM_MODULE: &str = "src/geppio/src/platform.rs";
 
 /// Folders whose `.rs` files the source rules read.
-pub const SOURCE_FOLDERS: [&str; 3] = ["src/", "xtask/", "examples/"];
+pub const SOURCE_FOLDERS: [&str; 4] = ["src/", "xtask/", "examples/", "uitest/"];
 
 /// Identifiers that mark `unsafe` code or FFI.
 const MARKER_WORDS: [&str; 3] = ["unsafe", "no_mangle", "export_name"];

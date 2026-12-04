@@ -24,7 +24,7 @@
 //!   and the docked panels' splitters are hidden meanwhile.
 use geppio_core::layout::Region;
 use geppio_core::workbench::maximize::{Maximize, Phase, maximizable_surface};
-use geppui::{Metrics, Rect, Theme, Tween, icon, motion};
+use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, Tween, icon, motion};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div,
@@ -218,13 +218,12 @@ impl Workbench {
         })
         .replace("{0}", &title)
         .into();
-        let key = SharedString::from(format!("maximize-{id}"));
+        let key = SharedString::from(format!("maximize-{}", crate::identity::kebab(id)));
         let surface = id.to_owned();
         let ring = t.ring;
         let button = div()
-            .id(key.clone())
-            .role(gpui::Role::Button)
-            .aria_label(label.clone())
+            .automation_id(key.clone())
+            .accessible(gpui::Role::Button, label.clone())
             .track_focus(&geppui::button::registered_focus(&key, cx))
             .focus_visible(move |s| {
                 s.shadow(vec![

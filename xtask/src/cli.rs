@@ -1,4 +1,5 @@
-//! The command line: `check [policy|repo|size]`, `size --update`, `deps-hash`, `help`.
+//! The command line: `check [policy|repo|size]`, `check release-binary <path>`,
+//! `size --update`, `deps-hash`, `help`.
 
 use crate::error::Error;
 
@@ -24,6 +25,8 @@ impl Check {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Check(Vec<Check>),
+    /// The executable at the path holds no part of the automation channel.
+    ReleaseBinary(String),
     /// Lowers the size allowances to the current counts.
     SizeUpdate,
     /// Writes the first size allowances; refused once the file exists.
@@ -41,6 +44,8 @@ Commands:
   check repo       required files, licence, changelog, Markdown links, symbolic links,
                    machine paths, Git authority paragraph
   check size       lines of code per file against the limit and xtask/size-allowances.txt
+  check release-binary <path>
+                   the executable holds no part of the test-only automation channel
   size --update    lower the size allowances to the current counts
   deps-hash        SHA-256 of the lockfile entries that are not workspace members
   help             this text
@@ -54,6 +59,7 @@ pub fn parse(args: &[String]) -> Result<Command, Error> {
         ["check", "policy"] => Ok(Command::Check(vec![Check::Policy])),
         ["check", "repo"] => Ok(Command::Check(vec![Check::Repo])),
         ["check", "size"] => Ok(Command::Check(vec![Check::Size])),
+        ["check", "release-binary", path] => Ok(Command::ReleaseBinary((*path).to_owned())),
         ["size", "--update"] => Ok(Command::SizeUpdate),
         ["size", "--init"] => Ok(Command::SizeInit),
         ["deps-hash"] => Ok(Command::DepsHash),
@@ -98,6 +104,10 @@ mod tests {
         );
         assert_eq!(parse_words(&["size", "--init"]).unwrap(), Command::SizeInit);
         assert_eq!(parse_words(&["deps-hash"]).unwrap(), Command::DepsHash);
+        assert_eq!(
+            parse_words(&["check", "release-binary", "target/release/geppio.exe"]).unwrap(),
+            Command::ReleaseBinary("target/release/geppio.exe".into())
+        );
         assert_eq!(parse_words(&[]).unwrap(), Command::Help);
     }
 
@@ -109,6 +119,8 @@ mod tests {
             &["size"],
             &["size", "--raise"],
             &["deps"],
+            &["check", "release-binary"],
+            &["check", "release-binary", "a", "b"],
         ] {
             assert!(
                 matches!(parse_words(words), Err(Error::Usage(_))),

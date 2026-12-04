@@ -45,7 +45,8 @@ use geppui::editor::{
     ChangeKind, CodeEditor, CodeEditorEvent, Editing, EditorChange, EditorColors, EditorStyle,
 };
 use geppui::{
-    AnchorHandle, Metrics, Theme, anchor_probe, button, css_weight, menu_item, popover, titled,
+    Accessible, AnchorHandle, AutomationId, Metrics, Theme, anchor_probe, button, css_weight,
+    menu_item, popover, titled,
 };
 use gpui::{
     AnyElement, App, AppContext, AsyncApp, ClipboardItem, Context, Div, Entity, FocusHandle,
@@ -691,14 +692,16 @@ impl Workbench {
     fn document_new_view(
         &mut self,
         id: DocumentId,
+        side: Side,
         source: Option<Entity<CodeEditor>>,
         cx: &mut Context<Self>,
     ) -> Entity<CodeEditor> {
         let colors = EditorColors::standard(geppui::theme(cx).name);
+        let view_id = format!("editor-{side:?}-{}", id.0).to_lowercase();
         let editor = match source {
-            Some(source) => cx.new(|cx| CodeEditor::shared_view(&source, cx)),
+            Some(source) => cx.new(|cx| CodeEditor::shared_view(view_id, &source, cx)),
             None => cx.new(|cx| {
-                let mut editor = CodeEditor::new(cx).label(EDITOR_LABEL);
+                let mut editor = CodeEditor::new(view_id, cx).label(EDITOR_LABEL);
                 editor.set_style(
                     EditorStyle {
                         colors: Some(colors),
@@ -720,13 +723,13 @@ impl Workbench {
     /// model). It belongs to the focused group, where the view synchronisation puts a new
     /// document.
     pub(crate) fn document_editor(&mut self, id: DocumentId, text: &str, cx: &mut Context<Self>) {
-        let editor = self.document_new_view(id, None, cx);
+        let side = self.documents.groups.active;
+        let editor = self.document_new_view(id, side, None, cx);
         editor.update(cx, |e, cx| e.set_text(text, cx));
         let version = editor.read(cx).alternative_version();
         self.documents
             .ledgers
             .insert(id, EndingsLedger::new(version, text));
-        let side = self.documents.groups.active;
         self.documents.views.entry(id).or_default()[side.index()] = Some(editor);
         // Mode, colours and highlighting from the start.
         self.document_sync_editing(cx);
@@ -762,7 +765,7 @@ impl Workbench {
                     && self.documents.view(*id, side).is_none()
                     && let Some(source) = self.documents.any_view(*id).cloned()
                 {
-                    let view = self.document_new_view(*id, Some(source), cx);
+                    let view = self.document_new_view(*id, side, Some(source), cx);
                     self.documents.views.entry(*id).or_default()[side.index()] = Some(view);
                 }
             }
@@ -2325,7 +2328,7 @@ impl Workbench {
         let show_copy = active.as_ref().is_some_and(|d| d.error.is_some());
         let feedback_row = div()
             .id("code-editor-feedback")
-            .role(gpui::Role::Status)
+            .accessible_role(gpui::Role::Status)
             .flex()
             .flex_none()
             .flex_wrap()
@@ -2418,8 +2421,7 @@ impl Workbench {
         let organize_open = self.menu == Some(Menu::OrganizeTabs);
         div()
             .id("code-editor-groups")
-            .role(gpui::Role::Group)
-            .aria_label(groups::GROUP_TOOLS)
+            .accessible(gpui::Role::Group, groups::GROUP_TOOLS)
             .flex()
             .flex_none()
             .items_center()
@@ -2515,8 +2517,7 @@ impl Workbench {
             .child(
                 div()
                     .id("organize-tabs-menu")
-                    .role(gpui::Role::Menu)
-                    .aria_label(groups::ORGANIZE_TABS)
+                    .accessible(gpui::Role::Menu, groups::ORGANIZE_TABS)
                     .flex()
                     .flex_col()
                     // `.file-editor-group-tools button { font-size: 12px }` also reaches the
@@ -2583,9 +2584,8 @@ impl Workbench {
             .flex_1();
         let accent = t.accent;
         let divider = div()
-            .id("code-editor-divider")
-            .role(gpui::Role::Splitter)
-            .aria_label(groups::DIVIDER)
+            .automation_id("code-editor-divider")
+            .accessible(gpui::Role::Splitter, groups::DIVIDER)
             .aria_orientation(gpui::Orientation::Vertical)
             .aria_min_numeric_value(geometry.value_min)
             .aria_max_numeric_value(geometry.value_max)
@@ -2642,7 +2642,7 @@ impl Workbench {
                     Side::Left => "file-editor-document-panel",
                     Side::Right => "file-editor-second-panel",
                 })
-                .role(gpui::Role::TabPanel)
+                .accessible_role(gpui::Role::TabPanel)
                 .relative()
                 .flex_1()
                 .min_h_0()
@@ -2664,8 +2664,7 @@ impl Workbench {
                 Side::Left => "code-editor-group-left",
                 Side::Right => "code-editor-group-right",
             })
-            .role(gpui::Role::Region)
-            .aria_label(side.label())
+            .accessible(gpui::Role::Region, side.label())
             .flex()
             .flex_col()
             .min_h_0()
@@ -2785,10 +2784,9 @@ impl Workbench {
             let tab_id = format!("document-tab-{prefix}{}", id.0);
             let tab =
                 div()
-                    .id(SharedString::from(tab_id.clone()))
-                    .role(gpui::Role::Tab)
-                    .aria_label(name.clone())
-                    .aria_selected(selected)
+                    .automation_id(SharedString::from(tab_id.clone()))
+                    .accessible(gpui::Role::Tab, name.clone())
+                    .accessible_selected(selected)
                     .aria_keyshortcuts(groups::REORDER_SHORTCUTS)
                     .when(pinned, |el| el.aria_description(groups::PINNED_TAB))
                     .when(!disabled, |el| el.track_focus(&focus.tab_stop(selected)))
@@ -2845,7 +2843,7 @@ impl Workbench {
                         el.child(
                             div()
                                 .id(SharedString::from(format!("{tab_id}-dirty")))
-                                .aria_label(UNSAVED_MARK)
+                                .accessible_name(UNSAVED_MARK)
                                 .flex_none()
                                 .text_size(m.px(9.0))
                                 .child("●"),
@@ -2866,7 +2864,7 @@ impl Workbench {
                 }));
             tabs.push(
                 div()
-                    .id(SharedString::from(format!("{tab_id}-box")))
+                    .automation_id(SharedString::from(format!("{tab_id}-box")))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -2915,8 +2913,7 @@ impl Workbench {
                 Side::Left => "code-editor-tabs-strip",
                 Side::Right => "code-editor-tabs-strip-right",
             })
-            .role(gpui::Role::TabList)
-            .aria_label(side.tablist_label(split))
+            .accessible(gpui::Role::TabList, side.tablist_label(split))
             .flex()
             .flex_none()
             .min_h(m.px(30.0))
@@ -3232,7 +3229,7 @@ fn empty_state(m: Metrics) -> Div {
                 .child(
                     div()
                         .id("code-editor-heading")
-                        .role(gpui::Role::Heading)
+                        .accessible_role(gpui::Role::Heading)
                         .aria_level(2)
                         .text_size(m.px(20.0))
                         .line_height(m.px((20.0f32 * 1.33).round()))

@@ -2,21 +2,27 @@
 //! `bottom_offset` CSS pixels above it, surface colours, 10px radius, no hit testing.
 //! The host decides the lifetime (3.2s is typical).
 use gpui::{
-    App, Font, FontFeatures, FontStyle, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, TextRun, Window, deferred, div,
-    rgba,
+    App, Font, FontFeatures, FontStyle, FontWeight, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, TextRun, Window, deferred, div, rgba,
 };
 
-use crate::{Shadow, metrics};
+use crate::{Accessible, AutomationId, Shadow, metrics};
 
 #[derive(IntoElement)]
 pub struct Toast {
+    id: SharedString,
     message: SharedString,
     bottom_offset: f32,
 }
 
-pub fn toast(message: impl Into<SharedString>, bottom_offset: f32) -> Toast {
+/// A toast whose automation id is `id`.
+pub fn toast(
+    id: impl Into<SharedString>,
+    message: impl Into<SharedString>,
+    bottom_offset: f32,
+) -> Toast {
     Toast {
+        id: id.into(),
         message: message.into(),
         bottom_offset,
     }
@@ -72,9 +78,9 @@ impl RenderOnce for Toast {
                 .child(
                     div()
                         // `role="status"`, `aria-live="polite"`.
-                        .id("geppui-toast")
-                        .role(gpui::Role::Status)
-                        .aria_label(self.message.clone())
+                        .automation_id(self.id.clone())
+                        .accessible_role(gpui::Role::Status)
+                        .accessible_name(self.message.clone())
                         .w(gpui::px(width))
                         .px(m.px(16.0))
                         .py(m.px(10.0))

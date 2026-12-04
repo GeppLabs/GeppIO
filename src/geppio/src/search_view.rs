@@ -43,7 +43,7 @@ use geppio_core::search::text::utf16_to_byte;
 use geppio_core::search::{
     self, Filters, SEARCH_LIMITS, Status, excluded_directories, inside_git, texts, valid_query,
 };
-use geppui::{Metrics, TextField, Theme, button, checkbox, disclosure};
+use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, button, checkbox, disclosure};
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
     IntoElement, ParentElement, Rgba, ScrollHandle, SharedString, StatefulInteractiveElement,
@@ -202,7 +202,8 @@ impl SearchUi {
                          label: &'static str,
                          placeholder: Option<&'static str>| {
                 let entity = cx.new(|cx| {
-                    let field = TextField::new(cx)
+                    let id = format!("{}-{which:?}", surface.key()).to_lowercase();
+                    let field = TextField::new(id, cx)
                         .font(12.0, 16.0)
                         .max_length(max)
                         .label(label);
@@ -387,7 +388,8 @@ fn field_label(
 ) -> impl IntoElement {
     let field = field.clone();
     div()
-        .id(id)
+        .automation_id(id)
+        .accessible(gpui::Role::Label, text)
         .child(text)
         .on_click(cx.listener(move |_, _, window, cx| {
             let handle = gpui::Focusable::focus_handle(&field, cx);
@@ -1347,7 +1349,7 @@ impl Workbench {
                 )
             });
         let select_all = div()
-            .id(id("all-row"))
+            .automation_id(id("all-row"))
             .flex()
             .items_center()
             .gap(m.px(6.0))
@@ -1377,7 +1379,7 @@ impl Workbench {
             Some(
                 div()
                     .id(id("preparing"))
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .my(m.px(8.0))
                     .child(replace::texts::PREPARING)
                     .into_any_element(),
@@ -1428,7 +1430,7 @@ impl Workbench {
                 .map(|file| {
                     div()
                         .id(SharedString::from(format!("{key}-replace-row-{}", file.id)))
-                        .role(gpui::Role::ListItem)
+                        .accessible_role(gpui::Role::ListItem)
                         .child(SharedString::from(replace::row_text(
                             file,
                             review.outcomes.get(&file.id),
@@ -1463,8 +1465,7 @@ impl Workbench {
             // The paragraphs' 8px margins collapse: one 8px gap between them and the list.
             div()
                 .id(id("region"))
-                .role(gpui::Role::Region)
-                .aria_label(replace::texts::REGION)
+                .accessible(gpui::Role::Region, replace::texts::REGION)
                 .flex()
                 .flex_col()
                 .pt(m.px(8.0))
@@ -1478,7 +1479,7 @@ impl Workbench {
                         .child(
                             div()
                                 .id(id("rows"))
-                                .role(gpui::Role::List)
+                                .accessible_role(gpui::Role::List)
                                 .flex()
                                 .flex_col()
                                 .children(rows),
@@ -1602,7 +1603,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id(id("filters-alert"))
-                        .role(gpui::Role::Alert)
+                        .accessible_role(gpui::Role::Alert)
                         .my(m.px(8.0))
                         .child(texts::FILTERS_INVALID),
                 )
@@ -1655,7 +1656,7 @@ impl Workbench {
             })
             .child(
                 div()
-                    .id(id("option"))
+                    .automation_id(id("option"))
                     .flex()
                     .items_center()
                     .gap(m.px(6.0))
@@ -1707,8 +1708,7 @@ impl Workbench {
                 .collect();
             div()
                 .id(id("results"))
-                .role(gpui::Role::List)
-                .aria_label(texts::RESULTS)
+                .accessible(gpui::Role::List, texts::RESULTS)
                 .my(m.px(8.0))
                 .flex()
                 .flex_col()
@@ -1748,7 +1748,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id(id("status"))
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         .mt(m.px(8.0))
                         .child(SharedString::from(line)),
                 )
@@ -1757,7 +1757,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id(id("feedback"))
-                        .role(gpui::Role::Alert)
+                        .accessible_role(gpui::Role::Alert)
                         .mt(m.px(8.0))
                         .child(SharedString::from(feedback)),
                 )
@@ -1766,8 +1766,7 @@ impl Workbench {
             .children(results);
         div()
             .id(id(""))
-            .role(gpui::Role::Region)
-            .aria_label(texts::TITLE)
+            .accessible(gpui::Role::Region, texts::TITLE)
             .size_full()
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
@@ -1841,10 +1840,7 @@ fn result_row(
     };
     let id = found.id;
     let include = div()
-        .id(SharedString::from(format!(
-            "{}-include-row-{index}",
-            surface.key()
-        )))
+        .automation_id(format!("{}-include-row-{index}", surface.key()))
         .flex()
         .items_center()
         .gap(m.px(6.0))
@@ -1920,9 +1916,8 @@ fn result_button(
     let id = found.id;
     let ring = t.ring;
     div()
-        .id(key)
-        .role(gpui::Role::Button)
-        .aria_label(SharedString::from(label))
+        .automation_id(key)
+        .accessible(gpui::Role::Button, SharedString::from(label))
         .when(!locked, |el| {
             el.track_focus(&focus)
                 .cursor_pointer()

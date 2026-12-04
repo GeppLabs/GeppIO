@@ -1,10 +1,10 @@
 //! Deterministic hooks for visual comparisons, enabled only by `GEPPIO_TEST_*`:
 //! a frozen clock inside a motion (`state@fraction`), scripted input scenarios and a
 //! per-frame JSON-lines trace written inside the validated test profile.
-use std::{fs::File, io::Write as _, time::Duration};
+use std::{fs::File, future::Future, io::Write as _, path::PathBuf, time::Duration};
 
 use geppui::{Appearance, motion::duration};
-use gpui::Context;
+use gpui::{App, Context, PathPromptOptions};
 
 use crate::{
     options::{Freeze, Options, Script},
@@ -68,6 +68,10 @@ impl Trace {
 
 pub struct Automation {
     pub reduced_override: Option<bool>,
+    /// The Workbench's last frame asked for another one: something it draws still moves.
+    pub animating: bool,
+    /// The folder "Abrir pasta" opens without asking (`GEPPIO_TEST_PROJECT`).
+    pub project: Option<PathBuf>,
     /// How long each replaced file holds its transaction before its checks (test profiles
     /// only).
     pub replace_hold: Option<std::time::Duration>,
@@ -80,6 +84,8 @@ impl Automation {
     pub fn new(options: &Options) -> Self {
         Self {
             reduced_override: options.reduced_motion,
+            animating: false,
+            project: options.project.clone(),
             replace_hold: options.replace_hold.map(std::time::Duration::from_millis),
             trace: options
                 .trace
@@ -201,5 +207,74 @@ impl Automation {
             }
         })
         .detach();
+    }
+}
+
+/// The folder "Abrir pasta" opens: the test project (`GEPPIO_TEST_PROJECT`) when there is
+/// one, else the one picked in the system's folder dialog, which keeps its own title.
+pub fn pick_folder(
+    test: Option<PathBuf>,
+    cx: &mut App,
+) -> impl Future<Output = Option<PathBuf>> + 'static {
+    let dialog = test.is_none().then(|| {
+        cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Abrir pasta".into()),
+        })
+    });
+    async move {
+        match dialog {
+            None => test,
+            Some(dialog) => match dialog.await {
+                Ok(Ok(Some(paths))) if paths.len() == 1 => paths.into_iter().next(),
+                _ => None,
+            },
+        }
+    }
+}
+
+impl Workbench {
+    /// The trace's frame line (`GEPPIO_TEST_TRACE` only): the regions, the dragged picture
+    /// and the drop flight, the rail gear's hover and the app switcher's pill.
+    pub(crate) fn trace_frame(&mut self, now: f64, frame: &Frame, animating: bool, cx: &App) {
+        if self.automation.trace.is_none() {
+            return;
+        }
+        let reduced = geppui::appearance(cx).reduced_motion;
+        let mut motion = Vec::new();
+        if let Some(g) = self
+            .edit
+            .gesture
+            .as_ref()
+            .filter(|g| g.lifted && !matches!(g.kind, crate::edit::GestureKind::Resize(_)))
+        {
+            motion.push(("picture", g.picture(now, reduced)));
+        }
+        if let Some(f) = self.edit.flight.as_ref() {
+            motion.push(("flight", f.tween.at(now)));
+        }
+        // The theme toggle's icon hover (GeppUI's own animation frames): its progress
+        // joins the frame lines, and it alone also writes them.
+        let hover = geppui::button::probed_hover("rail-settings", now, cx);
+        let hover_animating = hover.is_some_and(|(_, a)| a);
+        let hover: Vec<(&str, f32)> = hover
+            .map(|(p, _)| ("rail-settings", p))
+            .into_iter()
+            .collect();
+        // The app switcher's pill (x and width from the track's inner edge, CSS px).
+        let pill = geppui::segmented::probed_indicator(crate::app_host::SWITCHER, now, cx);
+        let pill_animating = pill.is_some_and(|p| p.animating);
+        if let Some(trace) = self.automation.trace.as_mut() {
+            trace.frame(
+                now,
+                frame,
+                animating || hover_animating || pill_animating,
+                &motion,
+                &hover,
+                pill.map(|p| (p.x, p.width)),
+            );
+        }
     }
 }

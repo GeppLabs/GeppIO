@@ -11,6 +11,7 @@ mod inputs;
 mod manifest;
 mod metadata;
 mod policy;
+mod release_binary;
 mod repo;
 mod report;
 mod rust_source;
@@ -65,6 +66,12 @@ fn run(command: Command) -> Result<bool, Error> {
                 clean &= violations.is_empty();
             }
             Ok(clean)
+        }
+        Command::ReleaseBinary(path) => {
+            let bytes = std::fs::read(root.join(&path)).map_err(|e| Error::io(&path, e))?;
+            let violations = release_binary::check(&path, &bytes);
+            print_group("check release-binary", &violations);
+            Ok(violations.is_empty())
         }
         Command::SizeUpdate => size_update(&root),
         Command::SizeInit => size_init(&root),

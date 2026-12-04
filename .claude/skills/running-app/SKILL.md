@@ -31,7 +31,9 @@ Remove-Item -Recurse -Force $profile
 Remove-Item Env:GEPPIO_TEST_*
 ```
 
-Use `target\release\geppio.exe` after a release build when timing or appearance matters. Theme, scale, reduced motion and scripted motion have their own hooks.
+Use `target\release\geppio.exe` after a release build when timing or appearance matters. Theme, scale, language, reduced motion, a project folder and scripted motion have their own hooks.
+
+To drive the application by element id rather than by hand, use the application cases: build `cargo build --locked --profile uitest -p geppio --features automation` (it lands in `target\uitest\`, beside the normal executable, never over it) and run `cargo run --locked -p geppio-uitest -- run [case...]`. The runner creates and removes its own profile and quits the application; its captures go to `.local/ui/<run>/`.
 
 ## What to report
 

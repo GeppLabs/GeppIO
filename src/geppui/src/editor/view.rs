@@ -55,7 +55,9 @@ use crate::scroll::{bars_needed, thumb_geometry};
 
 #[path = "find_widget.rs"]
 mod find_widget;
-use crate::{Metrics, appearance, metrics};
+#[path = "view_ids.rs"]
+mod ids;
+use crate::{Accessible, AutomationId, Metrics, appearance, metrics};
 use find_widget::{FindState, FindToggle};
 
 /// Caret blink phase, as the GeppUI text field.
@@ -402,9 +404,12 @@ pub(crate) struct Shared {
     views: Vec<WeakEntity<CodeEditor>>,
 }
 
-/// One view of a multi-line code editor. Create it with `cx.new(CodeEditor::new)`, and a
-/// second view of the same document with `cx.new(|cx| CodeEditor::shared_view(&first, cx))`.
+/// One view of a multi-line code editor. Create it with
+/// `cx.new(|cx| CodeEditor::new("notes-editor", cx))`, and a second view of the same document
+/// with `cx.new(|cx| CodeEditor::shared_view("notes-editor-2", &first, cx))`.
 pub struct CodeEditor {
+    /// The view's automation id; its parts' ids extend it ([`Self::part_id`]).
+    id: SharedString,
     focus: FocusHandle,
     model: Rc<RefCell<Shared>>,
     cursors: Cursors,
@@ -470,18 +475,24 @@ impl Focusable for CodeEditor {
 
 impl CodeEditor {
     /// A view of a new, empty document.
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    /// A view of a new, empty document; `id` is its automation id, unique in the window.
+    pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let model = Rc::new(RefCell::new(Shared {
             doc: Document::default(),
             views: vec![cx.weak_entity()],
         }));
-        Self::with_model(model, cx)
+        Self::with_model(id.into(), model, cx)
     }
 
     /// Another view of `source`'s document: it shares the text, history, versions, editing
     /// mode, indentation and language, and starts with `source`'s style, label, selections
     /// and scroll.
-    pub fn shared_view(source: &Entity<CodeEditor>, cx: &mut Context<Self>) -> Self {
+    /// `id` is the new view's automation id, unique in the window.
+    pub fn shared_view(
+        id: impl Into<SharedString>,
+        source: &Entity<CodeEditor>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let source = source.read(cx);
         let model = source.model.clone();
         let (style, label, cursors, scroll) = (
@@ -491,7 +502,7 @@ impl CodeEditor {
             source.scroll,
         );
         model.borrow_mut().views.push(cx.weak_entity());
-        let mut view = Self::with_model(model, cx);
+        let mut view = Self::with_model(id.into(), model, cx);
         view.style = style;
         view.label = label;
         view.cursors = cursors;
@@ -500,7 +511,7 @@ impl CodeEditor {
         view
     }
 
-    fn with_model(model: Rc<RefCell<Shared>>, cx: &mut Context<Self>) -> Self {
+    fn with_model(id: SharedString, model: Rc<RefCell<Shared>>, cx: &mut Context<Self>) -> Self {
         // A cheap 2Hz repaint while focused keeps the caret blinking.
         cx.spawn(async move |this, cx| {
             loop {
@@ -520,6 +531,7 @@ impl CodeEditor {
         .detach();
         let version = model.borrow().doc.version();
         Self {
+            id,
             focus: cx.focus_handle(),
             model,
             cursors: Cursors::default(),
@@ -555,15 +567,6 @@ impl CodeEditor {
         }
     }
 
-    /// Accessible name (`aria-label`).
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.label = Some(label.into());
-        cx.notify();
-    }
     pub fn style(&self) -> &EditorStyle {
         &self.style
     }
@@ -1998,9 +2001,9 @@ impl Render for CodeEditor {
             None
         };
         div()
-            .id(ElementId::Name("geppui-code-editor".into()))
-            .role(gpui::Role::MultilineTextInput)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
+            .automation_id(self.id.clone())
+            .accessible_role(gpui::Role::MultilineTextInput)
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
             .aria_value(self.accessible_line())
             .track_focus(&self.focus)
             .key_context("CodeEditor")

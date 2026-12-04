@@ -34,6 +34,17 @@ pub struct Options {
     /// `--geppio-demo-fixtures`: the demonstration widgets. Without it the first run is
     /// empty and stored demo widgets are retired.
     pub demo_fixtures: bool,
+    /// `GEPPIO_TEST_LANGUAGE` (`pt-BR` or `en`): the interface language, whatever the
+    /// stored preference and the system language say.
+    pub language: Option<crate::i18n::Preference>,
+    /// `GEPPIO_TEST_PROJECT`: the folder "Abrir pasta" opens instead of asking the system's
+    /// folder dialog; a `geppio-test-*` folder directly under the system temp folder, other
+    /// than the test profile.
+    pub project: Option<PathBuf>,
+    /// `GEPPIO_TEST_AUTOMATION=1`: serve the automation channel on standard input and output.
+    /// Only a build with the `automation` feature has the channel; every other build ignores
+    /// this.
+    pub automation: bool,
 }
 
 /// Whether the command line asks for the demonstration widgets (`--geppio-demo-fixtures`).
@@ -302,6 +313,18 @@ impl Options {
                 .and_then(|v| v.parse().ok())
                 .filter(|ms: &u64| (1..=5000).contains(ms)),
             crash: get("GEPPIO_TEST_CRASH").as_deref() == Some("1"),
+            language: get("GEPPIO_TEST_LANGUAGE")
+                .as_deref()
+                .and_then(crate::i18n::Preference::parse)
+                .filter(|p| *p != crate::i18n::Preference::Auto),
+            project: get("GEPPIO_TEST_PROJECT")
+                .and_then(|p| validated_test_profile(Path::new(&p), temp, &canonical))
+                .filter(|p| canonical(p).is_some_and(|resolved| !inside_app_data(&resolved)))
+                .filter(|p| match (canonical(p), canonical(&test_profile)) {
+                    (Some(project), Some(profile)) => !within(&project, &profile),
+                    _ => false,
+                }),
+            automation: get("GEPPIO_TEST_AUTOMATION").as_deref() == Some("1"),
             profile: Some(test_profile),
             demo_fixtures: false,
         }
@@ -405,6 +428,11 @@ mod tests {
             identity,
         );
         assert!(!owner.crash, "the crash hook needs a test profile");
+        assert!(
+            !owner.automation,
+            "the automation channel needs a test profile"
+        );
+        assert_eq!((owner.language, owner.project), (None, None));
         assert_eq!(
             owner.replace_hold, None,
             "the replacement hold needs a test profile"
@@ -419,11 +447,16 @@ mod tests {
                 ("APPDATA", r"C:\Users\x\AppData\Roaming"),
                 ("GEPPIO_TEST_PROFILE", r"C:\Users\x\AppData\Roaming\geppio"),
                 ("GEPPIO_TEST_SCRIPT", "theme"),
+                ("GEPPIO_TEST_AUTOMATION", "1"),
             ]),
             temp,
             identity,
         );
         assert_eq!((rejected.profile, rejected.script), (None, None));
+        assert!(
+            !rejected.automation,
+            "a rejected test profile starts no channel"
+        );
         let test = Options::from_env(
             env(&[
                 ("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a"),
@@ -434,11 +467,20 @@ mod tests {
                 ("GEPPIO_TEST_TRACE", "trace.jsonl"),
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
                 ("GEPPIO_TEST_CRASH", "1"),
+                ("GEPPIO_TEST_AUTOMATION", "1"),
+                ("GEPPIO_TEST_LANGUAGE", "en"),
+                ("GEPPIO_TEST_PROJECT", r"C:\Temp\geppio-test-a-project"),
             ]),
             temp,
             identity,
         );
         assert!(test.crash);
+        assert!(test.automation);
+        assert_eq!(test.language, Some(crate::i18n::Preference::En));
+        assert_eq!(
+            test.project.unwrap(),
+            Path::new(r"C:\Temp\geppio-test-a-project")
+        );
         assert_eq!(test.replace_hold, Some(900));
         assert_eq!(test.zoom, 1.25);
         assert_eq!(test.size, Some((1280.0, 800.0)));
@@ -531,5 +573,57 @@ mod tests {
         }
         assert_eq!(Script::parse("unknown"), None);
         assert_eq!(Script::parse("app-switch"), Some(Script::AppSwitch));
+    }
+
+    #[test]
+    fn language_project_and_automation_hooks_are_validated() {
+        let temp = Path::new(r"C:\Temp");
+        let with = |pairs: Vec<(&'static str, &'static str)>| {
+            let mut all = vec![("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a")];
+            all.extend(pairs);
+            Options::from_env(
+                move |k: &str| {
+                    all.iter()
+                        .find(|(key, _)| *key == k)
+                        .map(|(_, v)| v.to_string())
+                },
+                temp,
+                identity,
+            )
+        };
+        // Only the two interface languages, never the system default or another value.
+        for (value, expected) in [
+            ("pt-BR", Some(crate::i18n::Preference::PtBr)),
+            ("en", Some(crate::i18n::Preference::En)),
+            ("auto", None),
+            ("fr", None),
+            ("EN", None),
+        ] {
+            assert_eq!(
+                with(vec![("GEPPIO_TEST_LANGUAGE", value)]).language,
+                expected
+            );
+        }
+        // The project is another disposable folder directly under temp: never the profile,
+        // a nested folder, a relative path or anything outside temp.
+        for bad in [
+            r"C:\Temp\geppio-test-a",
+            r"C:\Temp\GEPPIO-TEST-A",
+            r"C:\Temp\geppio-test-a\project",
+            r"C:\Temp\project",
+            r"C:\Users\x\geppio-test-p",
+            "geppio-test-p",
+            r"C:\Temp\geppio-test-p\..\..\x",
+        ] {
+            let project = with(vec![("GEPPIO_TEST_PROJECT", bad)]).project;
+            assert_eq!(project, None, "{bad}");
+        }
+        // Only the exact value `1` starts the channel.
+        for value in ["0", "true", "yes", ""] {
+            assert!(
+                !with(vec![("GEPPIO_TEST_AUTOMATION", value)]).automation,
+                "{value}"
+            );
+        }
     }
 }

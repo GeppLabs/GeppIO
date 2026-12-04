@@ -37,6 +37,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppio` | The desktop application. |
 | `examples/geppui-consumer` | A small program that uses GeppUI from outside the workspace. |
 | `xtask` | The repository checks. |
+| `uitest` | The runner of the application cases (`geppio-uitest`). |
 
 More in [docs](docs/README.md).
 

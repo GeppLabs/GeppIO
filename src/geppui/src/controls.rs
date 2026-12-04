@@ -12,7 +12,8 @@ use gpui::{
 };
 
 use crate::{
-    AnchorHandle, AutomationId, anchor_probe, button::focus_handle, css_weight, icon, metrics,
+    Accessible, AnchorHandle, AutomationId, anchor_probe, button::focus_handle, css_weight, icon,
+    metrics,
 };
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -74,9 +75,10 @@ impl RenderOnce for Switch {
         let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Switch)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
-            .aria_toggled(if on {
+            .accessible_role(gpui::Role::Switch)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
+            .accessible_toggled(if on {
                 gpui::Toggled::True
             } else {
                 gpui::Toggled::False
@@ -176,9 +178,10 @@ impl RenderOnce for Checkbox {
         let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::CheckBox)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
-            .aria_toggled(if on {
+            .accessible_role(gpui::Role::CheckBox)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
+            .accessible_toggled(if on {
                 gpui::Toggled::True
             } else {
                 gpui::Toggled::False
@@ -340,9 +343,9 @@ impl RenderOnce for Select {
                         format!("{}::option::{value}", self.id).into(),
                     ))
                     .automation_id(format!("{}-option-{value}", self.id))
-                    .role(gpui::Role::ListBoxOption)
-                    .aria_label(label.clone())
-                    .aria_selected(chosen)
+                    .accessible_role(gpui::Role::ListBoxOption)
+                    .accessible_name(label.clone())
+                    .accessible_selected(chosen)
                     .when(pointed && !chosen, |el| el.bg(t.control_hover))
                     .px(m.px(9.0))
                     .py(m.px(5.0))
@@ -392,10 +395,10 @@ impl RenderOnce for Select {
         });
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::ComboBox)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
+            .accessible_role(gpui::Role::ComboBox)
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
             .aria_value(current.clone())
-            .aria_expanded(open)
+            .accessible_expanded(open)
             .track_focus(&focus)
             .focus_visible(move |s| s.shadow(vec![ring(t.ring, m, 0.0)]))
             // `<select>` keys: arrows change the value while closed; with the list open they

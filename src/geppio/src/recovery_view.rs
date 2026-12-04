@@ -29,11 +29,11 @@ use geppio_core::document::recovery::editor::{
 };
 use geppio_core::document::recovery::{Draft, RecoveryStatus, controls};
 use geppio_core::document::registry::{DocumentId, Registry};
-use geppui::{AnchorHandle, Metrics, anchor_probe, button, popover};
+use geppui::{Accessible, AnchorHandle, Metrics, anchor_probe, button, popover};
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity,
-    Window, div, prelude::FluentBuilder as _,
+    ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div,
+    prelude::FluentBuilder as _,
 };
 
 use crate::document_view::ask;
@@ -671,8 +671,7 @@ impl Workbench {
             .child(
                 div()
                     .id("draft-recovery-content")
-                    .role(gpui::Role::Region)
-                    .aria_label(content.title)
+                    .accessible(gpui::Role::Region, content.title)
                     .flex()
                     .flex_col()
                     .text_size(m.px(13.0))
@@ -682,7 +681,7 @@ impl Workbench {
                         el.child(
                             div()
                                 .id("draft-recovery-message")
-                                .role(gpui::Role::Status)
+                                .accessible_role(gpui::Role::Status)
                                 .child(message),
                         )
                     })

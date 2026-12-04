@@ -27,7 +27,7 @@ use geppio_core::search::quick_open::{
 };
 use geppio_core::search::scan::{Job, QuickData, QuickPage, Slot, SystemClock};
 use geppio_core::search::{SEARCH_LIMITS, Status, valid_query};
-use geppui::{Metrics, TextField, Theme, css_weight, dialog};
+use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -69,7 +69,7 @@ fn row_id(i: usize) -> SharedString {
 impl QuickOpenUi {
     pub fn new(cx: &mut Context<Workbench>) -> Self {
         let field = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new("quick-open-query", cx)
                 .font(13.0, 17.0)
                 .max_length(SEARCH_LIMITS.query)
                 .label(FIELD)
@@ -577,9 +577,8 @@ impl Workbench {
                 let id = *id;
                 let focus = geppui::button::registered_focus(&row_id(i), cx);
                 div()
-                    .id(row_id(i))
-                    .role(gpui::Role::Button)
-                    .aria_label(SharedString::from(file.clone()))
+                    .automation_id(row_id(i))
+                    .accessible(gpui::Role::Button, SharedString::from(file.clone()))
                     .when(!busy, |el| {
                         el.track_focus(&focus).cursor_pointer().on_click(
                             cx.listener(move |this, _, _, cx| this.quick_open_open(id, cx)),
@@ -637,9 +636,8 @@ impl Workbench {
                 )
             });
         let list = div()
-            .id("quick-open-results")
-            .role(gpui::Role::List)
-            .aria_label(LIST)
+            .automation_id("quick-open-results")
+            .accessible(gpui::Role::List, LIST)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 this.quick_open_list_key(e, window, cx)
             }))
@@ -669,7 +667,7 @@ impl Workbench {
                 .child(
                     div()
                         .id("quick-open-status")
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         .mt(m.px(8.0))
                         .mb(m.px(8.2))
                         .text_color(t.text_muted)

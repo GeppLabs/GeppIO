@@ -20,7 +20,7 @@ use geppui::board::{Pointer, Refusal};
 use geppui::board_view::{
     self, BoardModel, Chrome, EdgeScroll, Entering, Grip, Landing, Preview, WidgetFrame,
 };
-use geppui::{Metrics, Rect, Theme, motion};
+use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, motion};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -36,6 +36,7 @@ use crate::edit::{
     region,
 };
 use crate::edit_chrome::{self, BannerActions};
+use crate::identity::kebab;
 use crate::search_view::Surface;
 use crate::widgets::{self, Properties};
 use crate::workbench::Workbench;
@@ -127,6 +128,17 @@ pub fn scene(
         .map(|f| f.rect.bottom())
         .fold(0.0f32, f32::max);
     (view, frames, sidebar_world)
+}
+
+/// The automation id word of a catalog category, `all` for every category: its letters and
+/// digits without accents, in lower case, joined by hyphens (`Organização` → `organizacao`).
+pub(crate) fn category_key(category: Option<&str>) -> String {
+    let text = catalog::normalize(category.unwrap_or("all"));
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.join("-")
 }
 
 /// GeppIO's model seam: the Board component's gestures over the edit session, measured at
@@ -429,7 +441,10 @@ impl Workbench {
     pub(crate) fn cancel_slot_choice(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.edit.catalog.slot.clone() {
             self.choose_slot(None, cx);
-            self.edit.focus = Some(FocusRequest::Control(format!("session-slot-{id}")));
+            self.edit.focus = Some(FocusRequest::Control(format!(
+                "session-slot-{}",
+                kebab(&id)
+            )));
         }
     }
 
@@ -1372,7 +1387,7 @@ impl Workbench {
     }
 
     /// The destination box of the chosen tile or of a view being moved (`destinationReason`).
-    fn destination(&self, tiles: &[Tile]) -> Option<Destination> {
+    pub(crate) fn destination(&self, tiles: &[Tile]) -> Option<Destination> {
         let disabled = self.plugin_disabled_owners();
         let id = self.edit.catalog.destination?;
         let tile = tiles.iter().find(|t| t.id == id)?;
@@ -1695,10 +1710,8 @@ impl Workbench {
         let row = |owner: Option<&'static str>| {
             let checked = selected == owner;
             div()
-                .id(SharedString::from(format!(
-                    "catalog-plugin-{}",
-                    owner.unwrap_or("all")
-                )))
+                .automation_id(format!("catalog-plugin-{}", kebab(owner.unwrap_or("all"))))
+                .accessible(gpui::Role::MenuItem, catalog::owner_name(owner))
                 .flex()
                 .items_center()
                 .gap(m.px(11.0))
@@ -1804,12 +1817,13 @@ impl Workbench {
                 let id = slot.id.clone();
                 let color = if selected { t.accent } else { t.text_muted };
                 let group = SharedString::from(format!("slot-{id}"));
-                let key = format!("session-slot-{id}");
+                let key = format!("session-slot-{}", kebab(&id));
                 let focus = catalog::control_focus(&key, window, cx);
                 let ring = t.ring;
                 let spread = pulse.filter(|_| chosen.as_deref() == Some(slot.id.as_str()));
                 div()
-                    .id(SharedString::from(key))
+                    .automation_id(key)
+                    .accessible(gpui::Role::Button, tr.t("Adicionar widget"))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -2010,6 +2024,7 @@ impl Workbench {
             // New frames of an applied composition fade in (opacity, 8px up).
             let enter = entering.as_ref().and_then(|e| e.offset(&id, now));
             let mut el = board_view::frame_box(m, local, group.clone(), enter, hidden)
+                .automation_id(format!("frame-{}", kebab(&id)))
                 .child(frame)
                 .children(maximize);
             if editing {
@@ -2103,9 +2118,9 @@ impl Workbench {
                             .children(presentation)
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("remove-{id}")))
-                                    .role(gpui::Role::Button)
-                                    .aria_label(
+                                    .automation_id(format!("remove-{}", kebab(&id)))
+                                    .accessible_role(gpui::Role::Button)
+                                    .accessible_name(
                                         crate::i18n::t("Remover {0}").replace("{0}", &title),
                                     )
                                     .size(m.px(24.0))
@@ -2239,7 +2254,7 @@ impl Workbench {
                     this.edit.flips = flips_between(&before, &after, now, reduced, None);
                     this.edit.focus = Some(FocusRequest::Control(
                         match type_id.filter(|_| this.edit.catalog_open) {
-                            Some(t) => format!("catalog-tile-{t}"),
+                            Some(t) => format!("catalog-tile-{}", kebab(&t)),
                             None => "catalog-toggle".to_owned(),
                         },
                     ));
@@ -2500,9 +2515,15 @@ impl Workbench {
             let open = self.edit.catalog_open;
             let toggle_x = s.viewport.w - s.catalog.w - 6.0 - 30.0;
             let toggle_y = s.main.y + (s.status.y - s.main.y) / 2.0 - 15.0;
+            let tip = crate::i18n::t(if open {
+                "Recolher editor"
+            } else {
+                "Mostrar editor"
+            });
             let toggle = catalog::focusable(
                 div()
-                    .id("catalog-toggle")
+                    .automation_id("catalog-toggle")
+                    .accessible(gpui::Role::Button, tip.clone())
                     .absolute()
                     .left(m.px(toggle_x as f32))
                     .top(m.px(toggle_y as f32))
@@ -2549,18 +2570,8 @@ impl Workbench {
                     ])
                 }
             });
-            below_header.push(
-                geppui::titled(
-                    toggle,
-                    "catalog-toggle",
-                    Some(crate::i18n::t(if open {
-                        "Recolher editor"
-                    } else {
-                        "Mostrar editor"
-                    })),
-                )
-                .into_any_element(),
-            );
+            below_header
+                .push(geppui::titled(toggle, "catalog-toggle", Some(tip)).into_any_element());
             top.push(board_view::edit_outline(&t, m).into_any_element());
             let view = cx.entity().downgrade();
             let handler = |command: &'static str| -> catalog::Click {
@@ -2746,7 +2757,9 @@ impl Workbench {
             .collect();
         let text = (!parts.is_empty()).then(|| parts.join(" "));
         if let Some(text) = text {
-            top.push(geppui::toast(text, (shell::STATUS + 16.0) as f32).into_any_element());
+            top.push(
+                geppui::toast("toast", text, (shell::STATUS + 16.0) as f32).into_any_element(),
+            );
         }
         (below_header, top)
     }
@@ -2754,7 +2767,7 @@ impl Workbench {
 
 impl Workbench {
     /// What holds keyboard focus, by control id (automated flows only).
-    fn focus_name(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+    pub(crate) fn focus_name(&self, window: &Window, cx: &gpui::App) -> Option<String> {
         if let Some(id) = geppui::button::focused_control(window, cx) {
             return Some(id.to_string());
         }
@@ -2833,196 +2846,6 @@ impl Workbench {
             return Some("terminal".to_owned());
         }
         None
-    }
-
-    /// The edit state for the automated flows (`GEPPIO_TEST_TRACE` only).
-    pub(crate) fn trace_edit_state(
-        &mut self,
-        now: f64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let tiles = self.tiles();
-        let c = &self.edit.catalog;
-        let visible: Vec<&str> = tiles
-            .iter()
-            .filter(|t| c.matches(t) && c.category.is_none_or(|k| t.category == k))
-            .map(|t| t.id)
-            .collect();
-        let destination = self.destination(&tiles).map(|d| {
-            d.reasons
-                .iter()
-                .map(|r| r.as_ref().map(|r| r.to_string()))
-                .collect::<Vec<_>>()
-        });
-        let mut candidates: Vec<String> = vec!["catalog-toggle".into()];
-        candidates.extend(Area::ALL.map(|a| format!("catalog-place-{}", a.key())));
-        candidates.extend(tiles.iter().map(|t| format!("catalog-tile-{}", t.id)));
-        candidates.extend(
-            self.session_slots()
-                .into_iter()
-                .map(|s| format!("session-slot-{}", s.id)),
-        );
-        candidates.extend([
-            "catalog-tab-widgets".into(),
-            "catalog-tab-compositions".into(),
-        ]);
-        let focused = if self.edit.search_focused {
-            Some("catalog-search".to_owned())
-        } else {
-            candidates
-                .into_iter()
-                .find(|id| catalog::control_focus(id, window, cx).is_focused(window))
-        };
-        let gesture = self.edit.gesture.as_ref().map(|g| {
-            serde_json::json!({
-                "kind": match &g.kind {
-                    GestureKind::Move => "move".to_owned(),
-                    GestureKind::Resize(d) => d.as_str().to_owned(),
-                    GestureKind::External(t) => format!("catalog:{t}"),
-                },
-                "lifted": g.lifted,
-                "zones": g.zones.iter().map(|r| area(*r).key()).collect::<Vec<_>>(),
-                "slot": g.data.hover_slot,
-                "moving": g.data.moving,
-            })
-        });
-        let placements: Vec<serde_json::Value> = self
-            .session
-            .draft()
-            .placements
-            .iter()
-            .map(|p| serde_json::json!([p.id, area(p.region).key(), p.x, p.y, p.width, p.height]))
-            .collect();
-        let state = serde_json::json!({
-            "editing": self.editing(),
-            "open": self.edit.catalog_open,
-            "tab": format!("{:?}", c.tab),
-            "search": c.search,
-            "areas": c.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
-            "category": c.category,
-            "plugin": c.plugin,
-            "slot": c.slot,
-            "destination": c.destination,
-            "moving": c.moving,
-            "reasons": destination,
-            "visible": visible,
-            "available": tiles.iter().map(|t| (t.id, t.available.iter().map(|a| a.key()).collect::<Vec<_>>())).collect::<HashMap<_, _>>(),
-            "gesture": gesture,
-            "blocked": self.edit.blocked,
-            "removing": self.removing,
-            "focused": focused,
-            "toast": self.edit.toast_text(now),
-            "activeBar": self.session.draft().organization.active_bar,
-            "undo": self.session.can_undo(),
-            "redo": self.session.can_redo(),
-            "flight": self.edit.flight.is_some(),
-            "insertion": self.edit.insertion,
-            "peek": self.regions.peek,
-            "sidebarScroll": -self.metrics.css(self.sidebar_scroll.offset().y),
-            "mainScrollX": -self.metrics.css(self.main_scroll.offset().x),
-            "gridScroll": -self.metrics.css(self.edit.grid_scroll.offset().y),
-            "name": self.properties.name,
-            "comfortable": self.properties.comfortable,
-            "focus": self.focus_name(window, cx),
-            "placements": placements,
-            "ports": Region::ALL.map(|r| {
-                let p = self.ports.port(r);
-                (area(r).key(), [p.x, p.y, p.w, p.h])
-            }).into_iter().collect::<HashMap<_, _>>(),
-            "frames": self.frame_rects().into_iter().map(|(id, r)| (id, [r.x, r.y, r.w, r.h])).collect::<HashMap<_, _>>(),
-        });
-        // C2b fields, outside the macro (its recursion limit).
-        let mut state = state;
-        state["panels"] = self.trace_panels();
-        state["pairs"] = serde_json::json!(
-            self.pairs()
-                .1
-                .iter()
-                .map(|p| format!(
-                    "{}|{}|{}",
-                    p.first,
-                    p.second,
-                    if p.axis == geppio_core::layout::Axis::X {
-                        "x"
-                    } else {
-                        "y"
-                    }
-                ))
-                .collect::<Vec<_>>()
-        );
-        state["pairDrag"] =
-            serde_json::json!(self.edit.pairs.drag.as_ref().map(|d| serde_json::json!({
-                "first": d.pair.first,
-                "second": d.pair.second,
-                "delta": d.delta,
-                "snapped": self.edit.pairs.snapped,
-            })));
-        state["swapSelected"] = serde_json::json!(self.edit.pairs.selected);
-        state["swapSelection"] = serde_json::json!(self.edit.pairs.selection);
-        state["swapDrag"] =
-            serde_json::json!(self.edit.pairs.swap.as_ref().map(|d| serde_json::json!({
-                "id": d.id,
-                "started": d.started,
-                "target": d.target,
-            })));
-        state["preview"] = serde_json::json!(self.session.shown() != self.session.draft());
-        state["required"] = serde_json::json!(self.required.map(|(field, _)| format!("{field:?}")));
-        let rename_empty = self.panels.rename_field.read(cx).text().is_empty();
-        let name_empty = self.compositions.name_field.read(cx).text().is_empty();
-        state["requiredShown"] = serde_json::json!([
-            self.required_bubble(crate::workbench::RequiredField::Rename, rename_empty)
-                .is_some(),
-            self.required_bubble(crate::workbench::RequiredField::CompositionName, name_empty)
-                .is_some(),
-        ]);
-        state["demo"] = serde_json::json!(self.session.demo_fixtures());
-        // The plugin manager (identities, phases, messages; never a folder path).
-        state["plugins"] = self.plugins_trace(cx);
-        state["notificationTitles"] = serde_json::json!(
-            self.panels
-                .notifications
-                .iter()
-                .map(|n| [n.title.clone(), n.message.clone()])
-                .collect::<Vec<_>>()
-        );
-        state["theme"] = serde_json::json!(format!("{:?}", geppui::theme(cx).name));
-        state["catalogTypes"] =
-            serde_json::json!(self.tiles().iter().map(|t| t.id).collect::<Vec<_>>());
-        // The App Host: the experience and GeppIO Code's session state (never a path).
-        state["experience"] = serde_json::json!(self.apps.experience.id());
-        state["codeActivity"] = serde_json::json!(self.apps.code.activity.id());
-        state["codeSidebar"] = serde_json::json!(self.code_sidebar_presence().as_str());
-        // The open folder's name and the visible tree (names only, never a path).
-        state["project"] = serde_json::json!(self.explorer.root_name());
-        state["explorer"] = self.trace_explorer();
-        // The documents (names, dirty marks, scopes, feedback and status; never a path).
-        state["documents"] = self.trace_documents(cx);
-        // Draft recovery: the control's phase (`data-draft-state`), whether it is enabled
-        // and the copies waiting (names only).
-        state["recovery"] = self.documents.recovery.trace();
-        // The remembered project (names only), the name form and the maximized surface.
-        state["workspace"] = self.trace_workspace();
-        state["explorerForm"] = self.trace_form(cx);
-        // The terminal: phase, shell name, size and exit code (never a path or output).
-        state["terminal"] = self.trace_terminal(cx);
-        state["maximized"] = serde_json::json!(self.maximized_surface());
-        // Git: repository, branch, counts, mode and the floating window (names only).
-        state["git"] = self.trace_git();
-        // The project search, Quick Open and the floating windows' stack (names only).
-        state["projectSearch"] = self.trace_search();
-        state["quickOpen"] = self.trace_quick_open(window, cx);
-        state["windows"] = self.trace_windows();
-        // The project reports (titles and status; never a path).
-        state["tools"] = self.trace_tools();
-        state["maximizePhase"] = serde_json::json!(
-            self.maximized_surface()
-                .and(self.maximize.state.state())
-                .map(|s| s.phase.as_str())
-        );
-        if let Some(trace) = self.automation.trace.as_mut() {
-            trace.state(now, &state);
-        }
     }
 }
 

@@ -20,6 +20,9 @@ gpui = { workspace = true, features = ["test-support"] }
 [features]
 # `geppui::testing`, the view-test kit, for other crates' tests.
 test-support = ["gpui/test-support"]
+# The per-window record of the elements on screen (`geppui::automation::elements`), for the
+# application's test-only automation build and view tests; never part of a shipped build.
+automation = []
 
 [lints]
 workspace = true

@@ -8,7 +8,7 @@ The rules every task follows are in `AGENTS.md`. The pieces below load when they
 | --- | --- |
 | `structuring-crates` | Decide where code belongs, keep crate directions and module shape |
 | `verifying-changes` | Choose and run the checks for a change and report them honestly |
-| `testing-ui` | Test screens by element id and compare with baselines |
+| `testing-ui` | Test screens by element id, record semantic baselines and compare captures |
 | `building-ui` | Build screens with GeppUI components, focus and accessibility |
 | `writing-text` | Add or change user-facing text in both languages with the glossary |
 | `storing-data` | Change anything that is persisted: folder, formats, versions, safe writes |
@@ -30,7 +30,7 @@ All are read-only: they report, the executor fixes.
 | --- | --- |
 | `security-reviewer` | Changes at a security boundary |
 | `architecture-reviewer` | Crate directions, placement, module shape, library APIs |
-| `visual-reviewer` | Candidate captures against the repository's baselines |
+| `visual-reviewer` | Candidate captures against a baseline commit's captures |
 | `text-reviewer` | User-facing text in both languages and the written voice |
 | `test-reviewer` | Whether tests prove the acceptance, by id and deterministically |
 | `plugin-reviewer` | Plugin work against the security model and the stability contract |

@@ -23,8 +23,8 @@ use geppio_core::plugins::{
 use geppio_core::workbench::notifications::Notification;
 use geppio_core::workbench::{InstalledPlugin, PluginWidget, Registry, WorkbenchSnapshot};
 use geppui::{
-    DialogButtonKind, Placement, css_weight, dialog, dialog_button, disclosure, icon, popover,
-    popover_heading, select, switch, text_action,
+    Accessible, AutomationId, DialogButtonKind, Placement, css_weight, dialog, dialog_button,
+    disclosure, icon, popover, popover_heading, select, switch, text_action,
 };
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
@@ -1217,7 +1217,7 @@ impl Workbench {
         let empty = shown.is_empty();
         let clear_focus =
             geppui::button::registered_focus(&SharedString::from("plugins-clear-filters"), cx);
-        popover("plugins", &self.panels.plugins_anchor)
+        popover("plugins-panel", &self.panels.plugins_anchor)
             .placement(Placement::Below)
             .width(650.0)
             .height(620.0)
@@ -1262,7 +1262,7 @@ impl Workbench {
             )
             .child(
                 div()
-                    .id("plugins-developer-row")
+                    .automation_id("plugins-developer-row")
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1296,7 +1296,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id("plugins-status")
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         .flex_none()
                         // The list follows the 17px line directly.
                         .text_size(m.px(13.0))
@@ -1347,9 +1347,9 @@ impl Workbench {
                                                 )))
                                                 .child(
                                                     div()
-                                                        .id("plugins-clear-filters")
-                                                        .role(gpui::Role::Button)
-                                                        .aria_label(tr.t("Limpar filtros"))
+                                                        .automation_id("plugins-clear-filters")
+                                                        .accessible_role(gpui::Role::Button)
+                                                        .accessible_name(tr.t("Limpar filtros"))
                                                         .track_focus(&clear_focus)
                                                         .focus_visible(move |s| {
                                                             s.shadow(vec![
@@ -1400,7 +1400,7 @@ impl Workbench {
                     .child(
                         div()
                             .id("plugins-counts")
-                            .role(gpui::Role::Status)
+                            .accessible_role(gpui::Role::Status)
                             .flex()
                             .flex_col()
                             // `line-height: normal` of Segoe UI, rounded: 15px at
@@ -1562,7 +1562,7 @@ impl Workbench {
             .child(
                 div()
                     .id("plugin-details-detail")
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .mt(m.px(9.0))
                     .text_size(m.px(12.0))
                     .line_height(m.px(19.0))
@@ -1600,7 +1600,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id("plugin-details-unavailable")
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         // A bare `<p role=status>` right below the `details` (no margin).
                         .text_size(m.px(13.0))
                         .line_height(m.px(17.0))
@@ -1759,7 +1759,7 @@ impl Workbench {
                             .child(
                                 div()
                                     .id(SharedString::from(format!("settings-plugin-detail-{id}")))
-                                    .role(gpui::Role::Status)
+                                    .accessible_role(gpui::Role::Status)
                                     .child(tr.t(&phase.map(|p| p.detail).unwrap_or_default())),
                             ),
                     )
@@ -1769,7 +1769,7 @@ impl Workbench {
                                 .id(SharedString::from(format!(
                                     "settings-plugin-unavailable-{id}"
                                 )))
-                                .role(gpui::Role::Status)
+                                .accessible_role(gpui::Role::Status)
                                 .child(tr.t(text)),
                         )
                     })
@@ -1889,8 +1889,7 @@ impl Workbench {
         }
         div()
             .id("settings-plugins")
-            .role(gpui::Role::Region)
-            .aria_label("Plugins")
+            .accessible(gpui::Role::Region, "Plugins")
             .flex()
             .flex_col()
             .child(div().child("Plugins"))
@@ -1907,7 +1906,7 @@ impl Workbench {
             )
             .child(
                 div()
-                    .id("settings-developer-row")
+                    .automation_id("settings-developer-row")
                     .flex()
                     .items_center()
                     .justify_between()
@@ -1944,7 +1943,7 @@ impl Workbench {
             .child(
                 div()
                     .id("settings-plugins-status")
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     // An empty `<p role=status>` takes no height.
                     .when(!status.is_empty(), |el| el.child(status)),
             )
@@ -2000,18 +1999,14 @@ impl Workbench {
                     .mt(m.px(2.0))
                     .flex()
                     .flex_col()
-                    .children(names.into_iter().map(
-                        |(plugin, template, provider, version, recipe)| {
+                    .children(names.into_iter().enumerate().map(
+                        |(ix, (plugin, template, provider, version, recipe))| {
                             let label: SharedString = format!("Ver modelo {recipe}").into();
-                            let key = format!("plugin-template-{plugin}-{template}");
+                            let key = SharedString::from(format!("plugin-template-{ix}"));
                             div()
-                                .id(SharedString::from(key.clone()))
-                                .role(gpui::Role::Button)
-                                .aria_label(label)
-                                .track_focus(&geppui::button::registered_focus(
-                                    &SharedString::from(key),
-                                    cx,
-                                ))
+                                .automation_id(key.clone())
+                                .accessible(gpui::Role::Button, label)
+                                .track_focus(&geppui::button::registered_focus(&key, cx))
                                 .flex()
                                 .flex_col()
                                 .gap(m.px(2.0))

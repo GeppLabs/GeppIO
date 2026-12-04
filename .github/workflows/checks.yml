@@ -134,6 +134,8 @@ jobs:
         run: rustup toolchain install && rustc --version
       - name: Release build
         run: cargo build --locked --release -p geppio
+      - name: No automation channel in the release executable
+        run: cargo run --locked -p xtask -- check release-binary target/release/geppio.exe
       - name: Example outside the workspace
         working-directory: examples/geppui-consumer
         run: cargo build --locked --target-dir ../../target

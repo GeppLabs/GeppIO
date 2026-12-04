@@ -1,9 +1,11 @@
 //! The seven demonstration widgets. All content is synthetic; geometry and type are
 //! measured at 1280×800.
-use geppui::{Metrics, Theme, css_weight, icon, scroll_area, spaced_text};
+use geppui::{
+    Accessible, AutomationId, Metrics, Theme, css_weight, icon, scroll_area, spaced_text,
+};
 use gpui::{
-    AnyElement, Div, Hsla, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    AnyElement, Div, Hsla, IntoElement, ParentElement, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
 /// Demo widget identity and title.
@@ -311,11 +313,14 @@ pub fn frame(
                     div().flex_1().min_h_0().overflow_hidden().child(content)
                 } else {
                     div().flex_1().min_h_0().child(
-                        scroll_area(SharedString::from(format!("widget-scroll-{id}")), scroll)
-                            .thin()
-                            .arrows(true)
-                            .locked(look.locked)
-                            .child(content),
+                        scroll_area(
+                            format!("widget-scroll-{}", crate::identity::kebab(id)),
+                            scroll,
+                        )
+                        .thin()
+                        .arrows(true)
+                        .locked(look.locked)
+                        .child(content),
                     )
                 }
                 .relative(),
@@ -735,7 +740,10 @@ fn properties(
         ))
         .child(
             div()
-                .id("properties-details")
+                .automation_id("properties-details")
+                .accessible_role(gpui::Role::CheckBox)
+                .accessible_name(crate::i18n::t("Mostrar detalhes de exemplo"))
+                .accessible_toggled(props.details.into())
                 .mt(m.px(15.0))
                 .flex()
                 .items_center()

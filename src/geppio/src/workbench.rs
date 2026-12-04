@@ -6,8 +6,8 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    AnchorHandle, Appearance, AutomationId, Metrics, Rect, TextField, Transition, anchor_probe,
-    button, css_weight, icon, icon_button,
+    Accessible, AnchorHandle, Appearance, AutomationId, Metrics, Rect, TextField, Transition,
+    anchor_probe, button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
 };
@@ -214,7 +214,7 @@ impl Workbench {
         crate::i18n::install(
             cx,
             crate::i18n::I18n {
-                preference: prefs.locale(),
+                preference: options.language.unwrap_or(prefs.locale()),
                 system: crate::i18n::system_locale(),
             },
         );
@@ -292,7 +292,7 @@ impl Workbench {
             .detach();
         }
         let search = cx.new(|cx| {
-            TextField::new(cx)
+            TextField::new("catalog-search", cx)
                 .font(12.0, 16.0)
                 .search()
                 .placeholder(crate::i18n::t("Buscar widgets…"))
@@ -307,7 +307,7 @@ impl Workbench {
         .detach();
         let properties = Properties::default();
         let name_field = cx.new(|cx| {
-            let mut field = TextField::new(cx)
+            let mut field = TextField::new("properties-name", cx)
                 .font(10.0, 14.0)
                 .label(crate::i18n::t("Nome de exemplo"));
             field.set_text(&properties.name, cx);
@@ -1100,9 +1100,8 @@ impl Workbench {
         let ring = t.ring;
         let chip = div()
             .automation_id("project-chip")
-            .role(gpui::Role::Button)
-            .aria_label(tr.f("Projeto atual: {0}", &[&name]))
-            .aria_expanded(project_open)
+            .accessible(gpui::Role::Button, tr.f("Projeto atual: {0}", &[&name]))
+            .accessible_expanded(project_open)
             .track_focus(&self.triggers.project)
             .focus_visible(move |s| {
                 s.shadow(vec![
@@ -1176,8 +1175,7 @@ impl Workbench {
             .child(
                 div()
                     .id("product-glyph")
-                    .role(gpui::Role::Image)
-                    .aria_label("GeppIO")
+                    .accessible(gpui::Role::Image, "GeppIO")
                     .flex_none()
                     .size(m.px(18.0))
                     .mr(m.px(4.0))
@@ -1308,8 +1306,7 @@ impl Workbench {
             .child(
                 div()
                     .id("window-controls")
-                    .role(gpui::Role::Group)
-                    .aria_label(tr.t("Controles da janela"))
+                    .accessible(gpui::Role::Group, tr.t("Controles da janela"))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1383,9 +1380,8 @@ impl Workbench {
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("{id}-choose")))
-                    .role(gpui::Role::Button)
-                    .aria_label(crate::i18n::t("Escolher widgets"))
+                    .automation_id(format!("{id}-choose"))
+                    .accessible(gpui::Role::Button, crate::i18n::t("Escolher widgets"))
                     .when(!disabled, |el| el.track_focus(&choose_focus))
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1529,8 +1525,7 @@ impl Workbench {
                         .child(
                             div()
                                 .id("sidebar-port")
-                                .role(gpui::Role::Region)
-                                .aria_label(region_label("sidebar"))
+                                .accessible(gpui::Role::Region, region_label("sidebar"))
                                 .relative()
                                 .w(m.px(width - 30.0))
                                 .h(m.px(world.max(port_h)))
@@ -1606,9 +1601,8 @@ impl Workbench {
                         s.status.y - s.work.y,
                     ),
                 )
-                .id("sidebar-splitter")
-                .role(gpui::Role::Splitter)
-                .aria_label(crate::i18n::t("Largura da Sidebar"))
+                .automation_id("sidebar-splitter")
+                .accessible(gpui::Role::Splitter, crate::i18n::t("Largura da Sidebar"))
                 .aria_orientation(gpui::Orientation::Vertical)
                 .aria_numeric_value(sidebar_aria.0)
                 .aria_min_numeric_value(sidebar_aria.1)
@@ -1651,9 +1645,8 @@ impl Workbench {
         let y = s.bottom_clip.y - 9.0;
         out.push(
             abs(m, rect(s.bottom_clip.x, y, s.bottom_clip.w, 9.0))
-                .id("bottom-splitter")
-                .role(gpui::Role::Splitter)
-                .aria_label(crate::i18n::t("Altura da Bottom"))
+                .automation_id("bottom-splitter")
+                .accessible(gpui::Role::Splitter, crate::i18n::t("Altura da Bottom"))
                 .aria_orientation(gpui::Orientation::Horizontal)
                 .aria_numeric_value(bottom_aria.0)
                 .aria_min_numeric_value(bottom_aria.1)
@@ -1718,9 +1711,8 @@ impl Workbench {
         // `[data-failed="true"]` shows a failure in the danger colour.
         let terminal = geppui::titled(
             div()
-                .id("status-terminal")
-                .role(gpui::Role::Button)
-                .aria_label(SharedString::from(label.clone()))
+                .automation_id("status-terminal")
+                .accessible(gpui::Role::Button, SharedString::from(label.clone()))
                 .when(failed, |el| el.text_color(Self::terminal_danger()))
                 .when(!locked, |el| el.track_focus(&terminal_focus))
                 .flex()
@@ -1741,8 +1733,7 @@ impl Workbench {
         );
         abs(m, s.status.into())
             .id("status-bar")
-            .role(gpui::Role::ContentInfo)
-            .aria_label("Barra de estado")
+            .accessible(gpui::Role::ContentInfo, "Barra de estado")
             .bg(t.status_surface)
             .border_t(m.border(1.0))
             .border_color(t.border)
@@ -1860,42 +1851,8 @@ impl Render for Workbench {
         if animating && !geppui::appearance(cx).clock.frozen() {
             window.request_animation_frame();
         }
-        if self.automation.trace.is_some() {
-            let reduced = geppui::appearance(cx).reduced_motion;
-            let mut motion = Vec::new();
-            if let Some(g) = self
-                .edit
-                .gesture
-                .as_ref()
-                .filter(|g| g.lifted && !matches!(g.kind, crate::edit::GestureKind::Resize(_)))
-            {
-                motion.push(("picture", g.picture(now, reduced)));
-            }
-            if let Some(f) = self.edit.flight.as_ref() {
-                motion.push(("flight", f.tween.at(now)));
-            }
-            // The theme toggle's icon hover (GeppUI's own animation frames): its progress
-            // joins the frame lines, and it alone also writes them.
-            let hover = geppui::button::probed_hover("rail-settings", now, cx);
-            let hover_animating = hover.is_some_and(|(_, a)| a);
-            let hover: Vec<(&str, f32)> = hover
-                .map(|(p, _)| ("rail-settings", p))
-                .into_iter()
-                .collect();
-            // The app switcher's pill (x and width from the track's inner edge, CSS px).
-            let pill = geppui::segmented::probed_indicator(crate::app_host::SWITCHER, now, cx);
-            let pill_animating = pill.is_some_and(|p| p.animating);
-            if let Some(trace) = self.automation.trace.as_mut() {
-                trace.frame(
-                    now,
-                    &frame,
-                    animating || hover_animating || pill_animating,
-                    &motion,
-                    &hover,
-                    pill.map(|p| (p.x, p.width)),
-                );
-            }
-        }
+        self.automation.animating = animating;
+        self.trace_frame(now, &frame, animating, cx);
         let (w, h) = self.viewport;
         let tracks = Tracks {
             sidebar: frame.track,
@@ -2006,7 +1963,7 @@ impl Render for Workbench {
             abs(m, main_rect)
                 .id("main-region")
                 .when(!keyboard, |el| {
-                    el.role(gpui::Role::Region).aria_label(region_label("main"))
+                    el.accessible(gpui::Role::Region, region_label("main"))
                 })
                 .child(
                     port.child(
@@ -2062,8 +2019,7 @@ impl Render for Workbench {
                             } else {
                                 div()
                                     .id("bottom-port")
-                                    .role(gpui::Role::Region)
-                                    .aria_label(region_label("bottom"))
+                                    .accessible(gpui::Role::Region, region_label("bottom"))
                                     .relative()
                                     .size_full()
                                     .children(bottom_frames)
@@ -2184,7 +2140,7 @@ impl Render for Workbench {
             let inner_h = (f.h - 2.0) as f32;
             layers.push(
                 abs(m, rect(f.x + frame.peek_x, f.y, f.w, f.h))
-                    .id("sidebar-floating")
+                    .automation_id("sidebar-floating")
                     .track_focus(&self.peek_focus)
                     .occlude()
                     .opacity(frame.peek_opacity as f32)
@@ -2213,8 +2169,8 @@ impl Render for Workbench {
         layers.push(
             self.rail(m, t, s.rail, cx)
                 .id("rail-nav")
-                .role(gpui::Role::Navigation)
-                .aria_label(if code {
+                .accessible_role(gpui::Role::Navigation)
+                .accessible_name(if code {
                     SharedString::from("Atividades do Editor")
                 } else {
                     crate::i18n::t("Barras do usuário")
@@ -2257,7 +2213,7 @@ impl Render for Workbench {
         if let Some(drag) = self.splitter.filter(|_| self.regions.resizing.is_some()) {
             let cover =
                 div()
-                    .id("splitter-drag-cover")
+                    .automation_id("splitter-drag-cover")
                     .absolute()
                     .left_0()
                     .top_0()
@@ -2290,7 +2246,7 @@ impl Render for Workbench {
         let status_rect = s.status;
         let peek_open = self.regions.peek;
         div()
-            .id("workbench")
+            .automation_id("workbench")
             .relative()
             .size_full()
             .overflow_hidden()

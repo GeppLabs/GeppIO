@@ -2,10 +2,18 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod app_host;
+mod app_state;
 mod automation;
 mod bars;
 mod catalog;
+#[cfg(any(test, feature = "automation"))]
+mod channel;
+// The automation channel is test-only: it builds only into the `uitest` profile, which keeps
+// debug assertions, and never into an optimised (shipped) build.
+#[cfg(all(feature = "automation", not(debug_assertions)))]
+compile_error!("the `automation` feature is test-only: build it with `--profile uitest`");
 mod code_view;
+mod compositions_controls;
 mod compositions_view;
 mod crash;
 mod document_fs;
@@ -21,6 +29,7 @@ mod git_fs;
 mod git_process;
 mod git_view;
 mod i18n;
+mod identity;
 mod maximize_view;
 mod options;
 mod pairs_view;
@@ -98,7 +107,7 @@ fn main() {
     let prefs = Prefs::load(options.profile.as_deref());
     i18n::preset(
         i18n::I18n {
-            preference: prefs.locale(),
+            preference: options.language.unwrap_or(prefs.locale()),
             system: i18n::system_locale(),
         }
         .locale(),
@@ -140,12 +149,18 @@ fn main() {
                 ..Default::default()
             };
             let crash_test = options.crash;
+            #[cfg(feature = "automation")]
+            let channel_profile = channel::profile_for(&options);
             let options = options.clone();
             let opened = cx.open_window(window, move |window, cx| {
                 cx.new(|cx| Workbench::new(&options, window, cx))
             });
             match opened {
-                Ok(_) => {
+                Ok(_window) => {
+                    #[cfg(feature = "automation")]
+                    if let Some(profile) = channel_profile {
+                        channel::start(profile, _window, cx);
+                    }
                     cx.activate(true);
                     if crash_test {
                         crash::test_panic();

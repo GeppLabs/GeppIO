@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use crate::{
-    AnchorHandle, AutomationId, appearance, button::focus_handle, button::hover_state, css_weight,
-    icon, icon_button, metrics, motion, scroll_area,
+    Accessible, AnchorHandle, AutomationId, appearance, button::focus_handle, button::hover_state,
+    css_weight, icon, icon_button, metrics, motion, scroll_area,
 };
 
 /// Where a popover opens.
@@ -314,11 +314,15 @@ impl RenderOnce for Popover {
                 .read(cx)
                 .clone()
         });
-        let scroller_id = format!("{}::scroller", self.id);
+        let scroller_id = format!("{}-scroller", self.id);
         deferred(
             anchored().position(point(px(left), px(top + lift))).child(
-                div()
-                    .automation_id(self.id.clone())
+                // A panel that scrolls its own content is named but not recorded on screen: a
+                // bounds probe inside it would scroll with the content.
+                crate::automation::name_only(div().id(self.id.clone()), &self.id)
+                    .when(contained || scroll.is_some(), |el| {
+                        el.children(crate::automation::bounds_probe(self.id.clone()))
+                    })
                     .occlude()
                     .relative()
                     .w(px(width))
@@ -435,7 +439,7 @@ pub fn popover_heading(
         )
         .child(
             div().mt(m.px(-4.0)).mr(m.px(-4.0)).child(
-                icon_button(SharedString::from(format!("{id}::close")), "x-mark")
+                icon_button(SharedString::from(format!("{id}-close")), "x-mark")
                     .label(close_label.into())
                     .size(32.0, 18.0)
                     .color(t.text_muted)
@@ -547,10 +551,11 @@ impl RenderOnce for MenuItem {
         let hovered = hovered && !self.disabled;
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::MenuItem)
-            .aria_label(self.aria.clone().unwrap_or_else(|| self.label.clone()))
+            .accessible_role(gpui::Role::MenuItem)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .accessible_name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
             .when(self.checked || self.mark == Some(true), |el| {
-                el.aria_toggled(gpui::Toggled::True)
+                el.accessible_toggled(gpui::Toggled::True)
             })
             .when(!self.disabled, |el| {
                 el.track_focus(&crate::button::focus_handle(&self.id, None, window, cx))

@@ -1,5 +1,6 @@
 //! The Workbench in a test window: title bar, rail, edit mode, the Sidebar, Settings, the app
-//! switcher and the Tab order, reached by automation id.
+//! switcher and the Tab order, reached by automation id; and the ids on screen in the main
+//! states.
 use std::time::Duration;
 
 use geppui::testing::ViewTest;
@@ -102,4 +103,56 @@ fn tab_from_a_fresh_window_reaches_the_title_bar_and_shift_tab_goes_back(cx: &mu
     assert!(!on_project(&mut app));
     app.press("shift-tab");
     assert!(on_project(&mut app));
+}
+
+/// Every automation id on screen is well-formed and appears once; the frame shows some.
+fn assert_ids_are_sound(app: &mut ViewTest<Workbench>, state: &str) {
+    let shown = app.elements();
+    assert!(!shown.is_empty(), "{state}: no automation id on screen");
+    let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+    for element in &shown {
+        *counts.entry(element.id.to_string()).or_default() += 1;
+    }
+    let malformed: Vec<&String> = counts
+        .keys()
+        .filter(|id| !geppui::automation::well_formed(id))
+        .collect();
+    let repeated: Vec<(&String, &usize)> = counts.iter().filter(|(_, n)| **n > 1).collect();
+    assert!(
+        malformed.is_empty() && repeated.is_empty(),
+        "{state}: malformed ids {malformed:?}, ids on screen more than once {repeated:?}"
+    );
+}
+
+#[gpui::test]
+fn the_ids_on_screen_are_unique_and_well_formed_in_the_main_states(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    assert_ids_are_sound(&mut app, "the Workbench at rest");
+    app.click("edit-layout");
+    assert!(app.read(|wb, _| wb.editing() && wb.edit.catalog_open));
+    assert_ids_are_sound(&mut app, "edit mode with the catalog");
+    app.press("escape");
+    app.click("rail-settings");
+    assert_eq!(app.read(|wb, _| wb.menu), Some(Menu::Settings));
+    assert_ids_are_sound(&mut app, "Settings");
+    app.press("escape");
+    app.click("plugins");
+    assert_ids_are_sound(&mut app, "the Plugins panel");
+    app.press("escape");
+    app.click("bell");
+    assert_ids_are_sound(&mut app, "the notifications");
+    app.press("escape");
+    app.click("rail-profile");
+    app.click("menu-about");
+    assert!(app.exists("about"), "the About dialog is open");
+    assert_ids_are_sound(&mut app, "the About dialog");
+    app.press("escape");
+    app.click("app-geppio-code");
+    app.advance(Duration::from_millis(SWITCH_DEFER_MS));
+    assert!(app.read(|wb, _| wb.code_active()));
+    assert_ids_are_sound(&mut app, "GeppIO Code with the Explorer");
+    app.click("code-activity-search");
+    assert_ids_are_sound(&mut app, "GeppIO Code with Search");
+    app.click("code-activity-git");
+    assert_ids_are_sound(&mut app, "GeppIO Code with Git");
 }

@@ -7,7 +7,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::{AutomationId, appearance, css_weight, icon, metrics, motion, motion::Transition};
+use crate::{
+    Accessible, AutomationId, appearance, css_weight, icon, metrics, motion, motion::Transition,
+};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -412,13 +414,16 @@ impl RenderOnce for IconButton {
         let ring = t.ring;
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Button)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
-            .when(self.selected, |el| el.aria_selected(true))
+            .accessible_role(gpui::Role::Button)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
+            .when(self.selected, |el| el.accessible_selected(true))
             .when_some(self.pressed, |el, pressed| {
-                el.aria_toggled(toggled(pressed))
+                el.accessible_toggled(toggled(pressed))
             })
-            .when_some(self.expanded, |el, expanded| el.aria_expanded(expanded))
+            .when_some(self.expanded, |el, expanded| {
+                el.accessible_expanded(expanded)
+            })
             .when(!self.disabled, |el| el.track_focus(&focus))
             .focus_visible(move |s| {
                 s.shadow(vec![
@@ -686,12 +691,15 @@ impl RenderOnce for Button {
             .or(self.tooltip.clone());
         div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::Button)
-            .when_some(name, |el, name| el.aria_label(name))
+            .accessible_role(gpui::Role::Button)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .when_some(name, |el, name| el.accessible_name(name))
             .when_some(self.pressed, |el, pressed| {
-                el.aria_toggled(toggled(pressed))
+                el.accessible_toggled(toggled(pressed))
             })
-            .when_some(self.expanded, |el, expanded| el.aria_expanded(expanded))
+            .when_some(self.expanded, |el, expanded| {
+                el.accessible_expanded(expanded)
+            })
             .when(!self.disabled, |el| el.track_focus(&focus))
             .focus_visible(move |s| {
                 s.shadow(vec![

@@ -23,14 +23,14 @@ use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, Node
 use geppio_core::git;
 use geppio_core::workspace::{self, Project, WorkspaceStatus};
 use geppui::{
-    DialogButtonKind, Metrics, TextField, Theme, button, css_weight, dialog, dialog_button, icon,
-    icon_button, titled,
+    Accessible, AutomationId, DialogButtonKind, Metrics, TextField, Theme, button, css_weight,
+    dialog, dialog_button, icon, icon_button, titled,
 };
 use gpui::{
     AnyElement, AnyWindowHandle, AppContext, ClickEvent, Context, Entity, FocusHandle,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
-    prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder,
+    px,
 };
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
@@ -158,7 +158,7 @@ impl ExplorerUi {
         profile: Option<PathBuf>,
         cx: &mut Context<Workbench>,
     ) -> Self {
-        let form_field = cx.new(|cx| TextField::new(cx).font(13.0, 18.0));
+        let form_field = cx.new(|cx| TextField::new("explorer-form-name", cx).font(13.0, 18.0));
         cx.subscribe(&form_field, |this, _, event, cx| match event {
             geppui::TextFieldEvent::Submitted => this.explorer_form_submit(cx),
             geppui::TextFieldEvent::Changed => cx.notify(),
@@ -299,18 +299,9 @@ impl Workbench {
             return;
         }
         self.explorer.busy = true;
-        // The OS dialog keeps its own title.
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Abrir pasta".into()),
-        });
+        let picked = crate::automation::pick_folder(self.automation.project.clone(), cx);
         cx.spawn(async move |this, cx| {
-            let pick = match picked.await {
-                Ok(Ok(Some(paths))) if paths.len() == 1 => paths.into_iter().next(),
-                _ => None,
-            };
+            let pick = picked.await;
             let _ = this.update(cx, |this, cx| match pick {
                 // The picker is modal for the window only: Edit may have started meanwhile,
                 // or the window may be closing; the pick is dropped (nothing opens or is
@@ -1246,8 +1237,7 @@ impl Workbench {
             });
         let mut panel = div()
             .id("explorer")
-            .role(gpui::Role::Region)
-            .aria_label("Explorador de arquivos")
+            .accessible(gpui::Role::Region, "Explorador de arquivos")
             .w(m.px(width))
             .h(m.px(height))
             .flex()
@@ -1292,8 +1282,7 @@ impl Workbench {
             panel = panel.child(
                 div()
                     .id("explorer-write-actions")
-                    .role(gpui::Role::Group)
-                    .aria_label("Ações do item selecionado")
+                    .accessible(gpui::Role::Group, "Ações do item selecionado")
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1361,7 +1350,7 @@ impl Workbench {
             panel = panel.child(titled(
                 div()
                     .id("explorer-git-status")
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .flex_none()
                     .max_h(m.px(max))
                     .border_b(m.border(1.0))
@@ -1475,8 +1464,7 @@ impl Workbench {
             }
             div()
                 .id("explorer-tree")
-                .role(gpui::Role::Tree)
-                .aria_label("Arquivos da pasta")
+                .accessible(gpui::Role::Tree, "Arquivos da pasta")
                 .flex()
                 .flex_col()
                 .children(items)
@@ -1506,7 +1494,7 @@ impl Workbench {
         let line = |id: &'static str, text: SharedString| {
             div()
                 .id(id)
-                .role(gpui::Role::Status)
+                .accessible_role(gpui::Role::Status)
                 .flex_none()
                 .max_h(m.px((height * 0.2).min(64.0)))
                 .overflow_hidden()
@@ -1569,18 +1557,17 @@ impl Workbench {
         };
         let group = SharedString::from(format!("explorer-row-{}", id.0));
         let element = div()
-            .id(key.clone())
+            .automation_id(key.clone())
             .group(group.clone())
-            .role(gpui::Role::TreeItem)
-            .aria_label(SharedString::from(node.name.clone()))
+            .accessible(gpui::Role::TreeItem, SharedString::from(node.name.clone()))
             .when_some(decoration, |el, d| {
                 el.aria_description(SharedString::from(d.description.clone()))
             })
             .aria_level(row.level)
             .aria_position_in_set(row.position)
             .aria_size_of_set(row.count)
-            .when(folder, |el| el.aria_expanded(expanded))
-            .aria_selected(selected)
+            .when(folder, |el| el.accessible_expanded(expanded))
+            .accessible_selected(selected)
             .flex()
             .flex_none()
             .items_center()
@@ -1636,7 +1623,7 @@ impl Workbench {
                     titled(
                         div()
                             .id(badge_id.clone())
-                            .aria_label(SharedString::from(d.description.clone()))
+                            .accessible_name(SharedString::from(d.description.clone()))
                             .flex_none()
                             .flex()
                             .justify_center()
@@ -1678,9 +1665,8 @@ impl Workbench {
                                 })
                                 .child(titled(
                                     div()
-                                        .id(pencil.clone())
-                                        .role(gpui::Role::Button)
-                                        .aria_label(label)
+                                        .automation_id(pencil.clone())
+                                        .accessible(gpui::Role::Button, label)
                                         .flex()
                                         .items_center()
                                         .px(m.px(3.0))
@@ -1729,7 +1715,7 @@ impl Workbench {
     ) -> AnyElement {
         div()
             .id(SharedString::from(format!("explorer-error-{}", id.0)))
-            .role(gpui::Role::Alert)
+            .accessible_role(gpui::Role::Alert)
             .flex()
             .flex_wrap()
             .items_end()
@@ -1880,7 +1866,7 @@ impl Workbench {
                 el.child(
                     div()
                         .id("explorer-name-status")
-                        .role(gpui::Role::Status)
+                        .accessible_role(gpui::Role::Status)
                         .whitespace_normal()
                         .child(message),
                 )

@@ -16,7 +16,7 @@
 //!   when it was inside. A press on a background window's close button closes it without
 //!   moving the focus.
 use geppio_core::shell::{HEADER, RAIL, STATUS};
-use geppui::{Metrics, Theme, icon_button};
+use geppui::{Accessible, AutomationId, Metrics, Theme, icon_button};
 use gpui::{
     AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -367,7 +367,7 @@ impl Workbench {
     pub(crate) fn floating_drag_cover(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.floating.dragging()?;
         let cover = div()
-            .id("floating-window-drag-cover")
+            .automation_id("floating-window-drag-cover")
             .absolute()
             .left_0()
             .top_0()
@@ -502,7 +502,8 @@ impl Workbench {
         let grip_focus = frame_focus.clone();
         let frame_inside = frame_focus.clone();
         let grip = div()
-            .id(kind.id("grip"))
+            .automation_id(kind.id("grip"))
+            .accessible_name(title)
             .flex()
             .flex_1()
             .min_w_0()
@@ -579,11 +580,10 @@ impl Workbench {
         // from the right edge), for the background-close rule.
         let close_rect = (ax + x + w - 1.0 - 4.0 - 32.0, ay + y + 1.0, 32.0, 36.0);
         let frame = div()
-            .id(kind.id(""))
+            .automation_id(kind.id(""))
             .track_focus(&frame_focus)
             .key_context("FloatingWindow")
-            .role(gpui::Role::Dialog)
-            .aria_label(title)
+            .accessible(gpui::Role::Dialog, title)
             .aria_description(MOVE_HINT)
             .absolute()
             .left(m.px(x))

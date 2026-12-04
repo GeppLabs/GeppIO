@@ -15,8 +15,8 @@ use geppio_core::apps::{
 };
 use geppio_core::workbench::WorkbenchChrome;
 use geppui::{
-    AnchorHandle, Metrics, Segment, Theme, anchor_probe, checkbox, css_weight, icon, icon_button,
-    menu_item, popover, segmented,
+    Accessible, AnchorHandle, AutomationId, Metrics, Segment, Theme, anchor_probe, checkbox,
+    css_weight, icon, icon_button, menu_item, popover, segmented,
 };
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -426,10 +426,9 @@ impl Workbench {
                             .child(tr.t(e.description())),
                     );
                 let opener = div()
-                    .id(open_id)
-                    .role(gpui::Role::MenuItem)
-                    .aria_label(tr.t(e.name()))
-                    .when(is_current, |el| el.aria_selected(true))
+                    .automation_id(open_id)
+                    .accessible(gpui::Role::MenuItem, tr.t(e.name()))
+                    .when(is_current, |el| el.accessible_selected(true))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -495,14 +494,9 @@ impl Workbench {
                         let label = tr.t(if on { "Fixado" } else { "Fixar" });
                         let pin_focus = geppui::button::registered_focus(&pin_id, cx);
                         geppui::titled(
-                            trailing(div().id(pin_id.clone()))
-                                .role(gpui::Role::Button)
-                                .aria_label(label.clone())
-                                .aria_toggled(if on {
-                                    gpui::Toggled::True
-                                } else {
-                                    gpui::Toggled::False
-                                })
+                            trailing(div().automation_id(pin_id.clone()))
+                                .accessible(gpui::Role::Button, label.clone())
+                                .accessible_toggled(on.into())
                                 .when(!full, |el| el.track_focus(&pin_focus))
                                 .focus_visible(move |s| {
                                     s.shadow(vec![
@@ -577,8 +571,7 @@ impl Workbench {
             .child(
                 div()
                     .id("apps-rows")
-                    .role(gpui::Role::Menu)
-                    .aria_label(tr.t("Aplicativos"))
+                    .accessible(gpui::Role::Menu, tr.t("Aplicativos"))
                     .flex()
                     .flex_col()
                     .gap(m.px(2.0))
@@ -800,7 +793,7 @@ impl Workbench {
             out.push(
                 div()
                     .id("workspace-status")
-                    .role(gpui::Role::Status)
+                    .accessible_role(gpui::Role::Status)
                     .px(m.px(11.0))
                     .pt(m.px(4.0))
                     .child(note_text(status, m))

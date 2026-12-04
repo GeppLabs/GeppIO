@@ -19,7 +19,7 @@ use gpui::{
     TextRun, UTF16Selection, Window, div, fill, point, prelude::FluentBuilder, px, relative, size,
 };
 
-use crate::{appearance, metrics, metrics::UI_FONT};
+use crate::{Accessible, AutomationId, appearance, metrics, metrics::UI_FONT};
 
 /// Caret blink phase (the Windows system caret blink time is 530ms by default; this
 /// uses about 500ms).
@@ -34,8 +34,10 @@ pub enum TextFieldEvent {
     Submitted,
 }
 
-/// The field state. Create it with `cx.new(|cx| TextField::new(cx))`.
+/// The field state. Create it with `cx.new(|cx| TextField::new("profile-name", cx))`.
 pub struct TextField {
+    /// The automation id, unique in the window; the search clear button is `{id}-clear`.
+    id: SharedString,
     focus: FocusHandle,
     text: String,
     /// Byte range; `reversed` puts the head at `start`.
@@ -191,7 +193,8 @@ pub fn clamp_insert(rest: &str, insert: &str, max: Option<usize>) -> String {
 }
 
 impl TextField {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    /// An empty field whose automation id is `id`.
+    pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         // A cheap 2Hz repaint while focused keeps the caret blinking.
         cx.spawn(async move |this, cx| {
             loop {
@@ -210,6 +213,7 @@ impl TextField {
         })
         .detach();
         Self {
+            id: id.into(),
             focus: cx.focus_handle(),
             text: String::new(),
             selection: 0..0,
@@ -690,9 +694,9 @@ impl Render for TextField {
         }
         self.focused = focused;
         div()
-            .id(ElementId::Name("geppui-text-field".into()))
-            .role(gpui::Role::TextInput)
-            .when_some(self.label.clone(), |el, label| el.aria_label(label))
+            .automation_id(self.id.clone())
+            .accessible_role(gpui::Role::TextInput)
+            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
             .aria_value(SharedString::from(self.text.clone()))
             .when(!self.placeholder.is_empty(), |el| {
                 el.aria_placeholder(self.placeholder.clone())
@@ -727,7 +731,7 @@ impl Render for TextField {
                 )
                 .child(
                     div()
-                        .id("geppui-text-field-clear")
+                        .automation_id(SharedString::from(format!("{}-clear", self.id)))
                         .flex_none()
                         .ml(m.px(1.0))
                         .size(m.px(self.size))
@@ -742,39 +746,11 @@ impl Render for TextField {
                                         this.replace(all, "", cx);
                                     }),
                                 )
-                                .child(clear_glyph(dark, m))
+                                .child(crate::icon::clear_glyph(dark, m))
                         }),
                 )
             })
     }
-}
-
-/// The search clear "×": two strokes over the box's middle 7/12, white on a dark
-/// colour scheme and navy on a light one.
-fn clear_glyph(dark: bool, m: crate::Metrics) -> impl IntoElement {
-    let color: gpui::Hsla = if dark {
-        gpui::rgb(0xfbfbfb).into()
-    } else {
-        gpui::rgb(0x2b4c81).into()
-    };
-    let stroke = f32::from(m.px(1.5));
-    gpui::canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            let side = f32::from(bounds.size.width);
-            let (a, b) = (side * 2.5 / 12.0, side * 9.5 / 12.0);
-            for (from, to) in [((a, a), (b, b)), ((b, a), (a, b))] {
-                let mut path = gpui::PathBuilder::stroke(px(stroke));
-                path.move_to(point(px(x + from.0), px(y + from.1)));
-                path.line_to(point(px(x + to.0), px(y + to.1)));
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
-            }
-        },
-    )
-    .size_full()
 }
 
 struct TextLine {

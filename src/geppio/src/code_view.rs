@@ -12,10 +12,10 @@
 //! [`crate::quick_open_view`]; "Abrir relatórios do projeto" opens the reports window
 //! ([`crate::tools_view`]).
 use geppio_core::apps::code::CodeActivity;
-use geppui::{Metrics, Rect, Theme, icon_button};
+use geppui::{Accessible, Metrics, Rect, Theme, icon_button};
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div,
+    SharedString, Styled, Window, div,
 };
 
 use crate::bars::{BAR_PITCH, HOME_TOP};
@@ -169,8 +169,7 @@ impl Workbench {
             .child(
                 card(m, t)
                     .id("code-editor")
-                    .role(gpui::Role::Region)
-                    .aria_label("Arquivos & Editor")
+                    .accessible(gpui::Role::Region, "Arquivos & Editor")
                     .size_full()
                     .child(content),
             )

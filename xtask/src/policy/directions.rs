@@ -23,6 +23,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         ],
     ),
     ("xtask", &["serde_json", "geppio-core"]),
+    ("geppio-uitest", &["serde_json"]),
 ];
 
 const CRATES_DOC: &str = "docs/architecture/crates.md";

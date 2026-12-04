@@ -222,3 +222,56 @@ fn the_consumer_keeps_both_framework_crates_and_its_tables() {
     let found = messages(&check_consumer("c/Cargo.toml", base, &patched, Some(PIN)));
     assert_eq!(found.len(), 2, "{found:#?}");
 }
+
+#[test]
+fn the_uitest_profile_must_inherit_dev() {
+    let ok = root("", "[profile.uitest]\ninherits = \"dev\"\n");
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &ok).0),
+        Vec::<String>::new()
+    );
+    for body in ["inherits = \"release\"\n", "debug = 0\n", ""] {
+        let text = root("", &format!("[profile.uitest]\n{body}"));
+        let found = messages(&check_root("Cargo.toml", &text).0);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("must contain `inherits = \"dev\"`"),
+            "{found:#?}"
+        );
+    }
+    let other = root("", "[profile.bench]\ninherits = \"dev\"\n");
+    let found = messages(&check_root("Cargo.toml", &other).0);
+    assert!(
+        found[0].contains("`[profile.bench]` is not allowed"),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn only_test_only_features_enable_test_support() {
+    let ok = format!(
+        "{MEMBER}[dev-dependencies]\ngpui = {{ workspace = true, features = [\"test-support\"] }}\n\
+         [features]\ntest-support = [\"gpui/test-support\"]\n\
+         automation = [\"geppui/automation\", \"gpui/test-support\"]\nquiet = []\n"
+    );
+    assert_eq!(
+        messages(&check_member("src/a/Cargo.toml", &ok)),
+        Vec::<String>::new()
+    );
+    let bad = format!(
+        "{MEMBER}[features]\nfast = [\"gpui/test-support\"]\ndefault = [\"automation\"]\n\
+         odd = \"automation\"\n"
+    );
+    let found = messages(&check_member("src/a/Cargo.toml", &bad));
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert!(found[0].contains("feature `fast` enables test support"));
+    assert!(found[1].contains("feature `default` enables test support"));
+    assert!(found[2].contains("feature `odd` must be a list of strings"));
+    let shipped = MEMBER.replace(
+        "c = { workspace = true, features = [\"x\"] }",
+        "c = { workspace = true, features = [\"test-support\"] }",
+    );
+    let found = messages(&check_member("src/a/Cargo.toml", &shipped));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].contains("`c` enables test support in `[dependencies]`"));
+}

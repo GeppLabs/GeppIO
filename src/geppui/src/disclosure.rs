@@ -9,7 +9,7 @@ use gpui::{
     point, prelude::FluentBuilder, px,
 };
 
-use crate::{AutomationId, button::focus_handle, metrics};
+use crate::{Accessible, AutomationId, button::focus_handle, metrics};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
@@ -113,9 +113,10 @@ impl RenderOnce for Disclosure {
         let ring = t.ring;
         let summary = div()
             .automation_id(self.id.clone())
-            .role(gpui::Role::DisclosureTriangle)
-            .aria_label(self.summary.clone())
-            .aria_expanded(open)
+            .accessible_role(gpui::Role::DisclosureTriangle)
+            .when(self.disabled, |el| el.accessible_disabled())
+            .accessible_name(self.summary.clone())
+            .accessible_expanded(open)
             .when(!self.disabled, |el| el.track_focus(&focus).cursor_pointer())
             .focus_visible(move |s| {
                 s.shadow(vec![
