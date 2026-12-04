@@ -1,0 +1,91 @@
+use super::super::sources::*;
+use super::messages;
+use crate::tree::{Entry, Kind};
+
+#[test]
+fn unsafe_outside_the_platform_module_fails_with_its_line() {
+    let source = "fn f() {}\nfn g() {\n    unsafe { h() }\n}\n";
+    assert_eq!(
+        messages(&check_unsafe("src/geppui/src/a.rs", source)),
+        vec!["src/geppui/src/a.rs: line 3: `unsafe` is allowed only in src/geppio/src/platform.rs"]
+    );
+    assert!(check_unsafe(PLATFORM_MODULE, source).is_empty());
+}
+
+#[test]
+fn ffi_markers_outside_the_platform_module_fail() {
+    let source = "extern \"C\" fn a() {}\nextern\n  \"system\" { fn b(); }\n\
+                  #[link(name = \"user32\")]\n# [ link_name = \"c\" ]\n#![link_args]\n\
+                  #[no_mangle]\n#[unsafe(export_name = \"d\")]\n";
+    let found = messages(&check_unsafe("xtask/src/a.rs", source));
+    let tokens: Vec<&str> = found
+        .iter()
+        .map(|message| message.split('`').nth(1).unwrap_or_default())
+        .collect();
+    assert_eq!(
+        tokens,
+        vec![
+            "extern \"",
+            "extern \"",
+            "#[link",
+            "#[link",
+            "#[link",
+            "no_mangle",
+            "unsafe",
+            "export_name"
+        ]
+    );
+    assert!(found[1].contains("line 2:"));
+    assert!(found[7].contains("line 8:"));
+}
+
+#[test]
+fn markers_in_comments_strings_and_longer_identifiers_pass() {
+    let source = "// unsafe { }\n/* extern \"C\" */\nlet text = \"unsafe #[link] no_mangle\";\n\
+                  let raw = r#\"extern \"C\" fn\"#;\nlet unsafe_count = 0;\nextern crate alloc;\n\
+                  #[linkage_note_free]\nfn not_unsafe() {}\n";
+    let found = messages(&check_unsafe("examples/a/src/main.rs", source));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].contains("line 7: `#[link`"),
+        "attributes starting with link are FFI"
+    );
+}
+
+#[test]
+fn the_terminal_process_modules_are_never_named() {
+    let source = "use alacritty_terminal::tty;\nlet x = alacritty_terminal :: event_loop::EventLoop::new();\n\
+                  use alacritty_terminal::{term::Term, tty::Pty};\n";
+    let found = messages(&check_terminal_modules("src/geppio/src/t.rs", source));
+    assert_eq!(
+        found,
+        vec![
+            "src/geppio/src/t.rs: line 1: `alacritty_terminal::tty` must not be used",
+            "src/geppio/src/t.rs: line 2: `alacritty_terminal::event_loop` must not be used",
+            "src/geppio/src/t.rs: line 3: `alacritty_terminal::tty` must not be used",
+        ]
+    );
+}
+
+#[test]
+fn other_terminal_modules_and_text_mentions_pass() {
+    let source = "use alacritty_terminal::term::Term;\nuse alacritty_terminal::{grid::Dimensions, \
+                  vte::{tty}};\n// alacritty_terminal::tty\nlet s = \"alacritty_terminal::event_loop\";\n\
+                  let tty = my::alacritty_terminal_tty;\n";
+    assert!(check_terminal_modules(PLATFORM_MODULE, source).is_empty());
+}
+
+#[test]
+fn a_cargo_configuration_directory_anywhere_fails() {
+    let entries = vec![
+        Entry::new(".cargo", Kind::Directory),
+        Entry::new(".cargo/config.toml", Kind::File),
+        Entry::new("examples/geppui-consumer/.cargo", Kind::Directory),
+        Entry::new("src/geppio/cargo", Kind::Directory),
+        Entry::new("docs/.cargo-notes.md", Kind::File),
+    ];
+    let found = messages(&check_cargo_configuration(&entries));
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found[0].starts_with(".cargo: "));
+    assert!(found[1].starts_with("examples/geppui-consumer/.cargo: "));
+}

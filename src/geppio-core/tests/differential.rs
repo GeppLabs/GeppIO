@@ -1,6 +1,8 @@
 //! Differential tests: the fixtures under `tests/fixtures/` are the recorded expected results
 //! that the model must reproduce: rectangles within 1e-9, identical statuses, reasons,
 //! counters, locks, guides and serialized bytes.
+// The whole file is test code; this lets its helpers unwrap and panic like the tests do.
+#![cfg(test)]
 use geppio_core::json::{self, Json};
 use geppio_core::layout::{
     AlignedGesture, AlignmentLocks, Axis, Bounds, Budget, Constraint, Constraints, Gesture,

@@ -1,0 +1,119 @@
+//! The command line: `check [policy|repo|size]`, `size --update`, `deps-hash`, `help`.
+
+use crate::error::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    Policy,
+    Repo,
+    Size,
+}
+
+impl Check {
+    pub const ALL: [Self; 3] = [Self::Policy, Self::Repo, Self::Size];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Policy => "policy",
+            Self::Repo => "repo",
+            Self::Size => "size",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    Check(Vec<Check>),
+    /// Lowers the size allowances to the current counts.
+    SizeUpdate,
+    /// Writes the first size allowances; refused once the file exists.
+    SizeInit,
+    DepsHash,
+    Help,
+}
+
+pub const USAGE: &str = "\
+Usage: cargo run --locked -p xtask -- <command>
+
+Commands:
+  check            run every check below
+  check policy     crate directions, manifests, lockfile sources, unsafe and FFI location
+  check repo       required files, licence, changelog, Markdown links, symbolic links,
+                   machine paths, Git authority paragraph
+  check size       lines of code per file against the limit and xtask/size-allowances.txt
+  size --update    lower the size allowances to the current counts
+  deps-hash        SHA-256 of the lockfile entries that are not workspace members
+  help             this text
+
+Exit status: 0 clean, 1 violations, 2 the command could not run.";
+
+pub fn parse(args: &[String]) -> Result<Command, Error> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["check"] => Ok(Command::Check(Check::ALL.to_vec())),
+        ["check", "policy"] => Ok(Command::Check(vec![Check::Policy])),
+        ["check", "repo"] => Ok(Command::Check(vec![Check::Repo])),
+        ["check", "size"] => Ok(Command::Check(vec![Check::Size])),
+        ["size", "--update"] => Ok(Command::SizeUpdate),
+        ["size", "--init"] => Ok(Command::SizeInit),
+        ["deps-hash"] => Ok(Command::DepsHash),
+        [] | ["help"] | ["--help"] | ["-h"] => Ok(Command::Help),
+        _ => Err(Error::Usage(format!(
+            "unknown command `{}`\n\n{USAGE}",
+            words.join(" ")
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_words(words: &[&str]) -> Result<Command, Error> {
+        let args: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        parse(&args)
+    }
+
+    #[test]
+    fn every_command_parses() {
+        assert_eq!(
+            parse_words(&["check"]).unwrap(),
+            Command::Check(Check::ALL.to_vec())
+        );
+        assert_eq!(
+            parse_words(&["check", "policy"]).unwrap(),
+            Command::Check(vec![Check::Policy])
+        );
+        assert_eq!(
+            parse_words(&["check", "repo"]).unwrap(),
+            Command::Check(vec![Check::Repo])
+        );
+        assert_eq!(
+            parse_words(&["check", "size"]).unwrap(),
+            Command::Check(vec![Check::Size])
+        );
+        assert_eq!(
+            parse_words(&["size", "--update"]).unwrap(),
+            Command::SizeUpdate
+        );
+        assert_eq!(parse_words(&["size", "--init"]).unwrap(), Command::SizeInit);
+        assert_eq!(parse_words(&["deps-hash"]).unwrap(), Command::DepsHash);
+        assert_eq!(parse_words(&[]).unwrap(), Command::Help);
+    }
+
+    #[test]
+    fn unknown_commands_are_refused() {
+        for words in [
+            &["check", "all"][..],
+            &["check", "policy", "repo"],
+            &["size"],
+            &["size", "--raise"],
+            &["deps"],
+        ] {
+            assert!(
+                matches!(parse_words(words), Err(Error::Usage(_))),
+                "{words:?}"
+            );
+        }
+    }
+}

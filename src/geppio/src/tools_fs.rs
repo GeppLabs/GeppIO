@@ -177,7 +177,8 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
     Ok(ReadResult::Ready(reports))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     use std::path::PathBuf;

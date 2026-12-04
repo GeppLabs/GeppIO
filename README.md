@@ -23,6 +23,7 @@ Checks:
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo run --locked -p xtask -- check
 cargo deny --locked check -W unmaintained
 ```
 
@@ -35,6 +36,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppio-core` | The product model, with no window and no I/O. |
 | `src/geppio` | The desktop application. |
 | `examples/geppui-consumer` | A small program that uses GeppUI from outside the workspace. |
+| `xtask` | The repository checks. |
 
 More in [docs](docs/README.md).
 

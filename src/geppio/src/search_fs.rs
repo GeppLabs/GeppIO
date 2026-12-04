@@ -304,7 +304,8 @@ pub fn open_inventoried(
     Ok((opened, names))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     use geppio_core::search::scan::{Job, SystemClock};

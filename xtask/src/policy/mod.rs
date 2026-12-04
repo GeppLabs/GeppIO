@@ -1,0 +1,83 @@
+//! `check policy`: crate directions over the declared and the resolved graph, manifest
+//! shape and pins, lockfile sources, the location of `unsafe` and FFI, and the absence of
+//! cargo configuration directories.
+
+mod directions;
+mod lockfiles;
+mod manifests;
+mod sources;
+
+pub use sources::SOURCE_FOLDERS;
+
+use crate::metadata::Metadata;
+use crate::report::Violation;
+use crate::tree::Entry;
+
+pub const ROOT_MANIFEST: &str = "Cargo.toml";
+pub const CONSUMER_FOLDER: &str = "examples/geppui-consumer";
+pub const CONSUMER_MANIFEST: &str = "examples/geppui-consumer/Cargo.toml";
+pub const LOCKFILES: [&str; 2] = ["Cargo.lock", "examples/geppui-consumer/Cargo.lock"];
+
+/// What `check policy` reads. A file that could not be found is `None`.
+pub struct Inputs<'a> {
+    pub metadata: &'a Metadata,
+    pub root_manifest: Option<&'a str>,
+    /// `(path, text)` of every workspace member's manifest.
+    pub member_manifests: &'a [(String, Option<String>)],
+    pub consumer_manifest: Option<&'a str>,
+    /// `(path, text)` of each file in [`LOCKFILES`].
+    pub lockfiles: &'a [(String, Option<String>)],
+    pub entries: &'a [Entry],
+    /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDERS`].
+    pub rust_sources: &'a [(String, String)],
+}
+
+pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
+    let mut violations = directions::check_declared(inputs.metadata);
+    violations.extend(directions::check_reachability(inputs.metadata));
+    let pin = match inputs.root_manifest {
+        Some(text) => {
+            let (found, pin) = manifests::check_root(ROOT_MANIFEST, text);
+            violations.extend(found);
+            pin
+        }
+        None => {
+            violations.push(missing(ROOT_MANIFEST));
+            None
+        }
+    };
+    for (path, text) in inputs.member_manifests {
+        match text {
+            Some(text) => violations.extend(manifests::check_member(path, text)),
+            None => violations.push(missing(path)),
+        }
+    }
+    match inputs.consumer_manifest {
+        Some(text) => violations.extend(manifests::check_consumer(
+            CONSUMER_MANIFEST,
+            CONSUMER_FOLDER,
+            text,
+            pin.as_deref(),
+        )),
+        None => violations.push(missing(CONSUMER_MANIFEST)),
+    }
+    for (path, text) in inputs.lockfiles {
+        match text {
+            Some(text) => violations.extend(lockfiles::check_lockfile(path, text, pin.as_deref())),
+            None => violations.push(missing(path)),
+        }
+    }
+    violations.extend(sources::check_cargo_configuration(inputs.entries));
+    for (path, text) in inputs.rust_sources {
+        violations.extend(sources::check_unsafe(path, text));
+        violations.extend(sources::check_terminal_modules(path, text));
+    }
+    violations
+}
+
+fn missing(path: &str) -> Violation {
+    Violation::new(path, "file not found")
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,5 @@
+# Tests may unwrap, expect and panic; non-test code may not (see [workspace.lints.clippy]).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = false

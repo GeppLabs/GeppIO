@@ -14,6 +14,19 @@ Rules:
 - Record passed, failed, blocked and unexecuted checks separately. An unexecuted check is not a pass.
 - One cargo command at a time; one running application instance; no build while it runs.
 
+## Repository checks
+
+`xtask` checks the repository's rules offline, in a few seconds. Exit status 0 is clean, 1 lists one `path: message` line per violation, grouped by check.
+
+| Command | Checks |
+| --- | --- |
+| `cargo run --locked -p xtask -- check` | all three below |
+| `cargo run --locked -p xtask -- check policy` | crate directions, manifest tables and pins, lockfile sources, `unsafe` and FFI only in the platform module, no `.cargo` directory |
+| `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
+| `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
+| `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
+| `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |
+
 ## Test hooks
 
 Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `geppio-test-*` folder directly under the system temp folder; without a valid test profile every other hook is ignored.

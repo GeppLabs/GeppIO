@@ -35,15 +35,25 @@ try {
                 $notes.Add("$relative contains unsafe code or FFI. Only the platform module may; move it there behind a safe, typed function (docs/architecture/crates.md).")
             }
         }
-        $isCode = { param($line) $line.Trim() -ne '' -and $line -notmatch '^\s*//' }
-        $codeLines = @($lines | Where-Object { & $isCode $_ }).Count
+        # Lines of code as `check size` counts them: not blank, not a `//` comment, up to the
+        # first line that is exactly `#[cfg(test)]`.
+        $countCode = {
+            param($all)
+            $count = 0
+            foreach ($line in @($all)) {
+                if ($line -ceq '#[cfg(test)]') { break }
+                if ($line.Trim() -ne '' -and $line -notmatch '^\s*//') { $count++ }
+            }
+            $count
+        }
+        $codeLines = & $countCode $lines
         if ($codeLines -gt 800 -and $relative -notmatch '(^|/)tests?(/|\.rs$)') {
             # Larger files that already exist may only shrink: compare with the committed version.
             $before = 0
             $ErrorActionPreference = 'Continue'
             $committed = & cmd.exe /c "git -C `"$root`" show `"HEAD:$relative`" 2>nul"
             if ($LASTEXITCODE -eq 0 -and $committed) {
-                $before = @($committed | Where-Object { & $isCode $_ }).Count
+                $before = & $countCode $committed
             }
             $ErrorActionPreference = 'Stop'
             if ($codeLines -gt $before) {

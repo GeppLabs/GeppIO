@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.2
+
+- The repository checks its own rules with `cargo run --locked -p xtask -- check`: crate directions, where `unsafe` and FFI may appear, dependency pins and sources, the version and this changelog, Markdown links and file sizes.
+
 ## 0.2.0-beta.1
 
 - First beta of the GeppIO desktop workbench as a Rust workspace: the GeppUI component library, the GeppUI Board layout engine, the product model and the application.

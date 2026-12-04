@@ -150,7 +150,8 @@ pub fn apply(
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     use crate::explorer_fs::{HostFs, verbatim};

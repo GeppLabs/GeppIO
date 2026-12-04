@@ -1,0 +1,55 @@
+//! `check repo`: required files, the licence text, the changelog against the workspace
+//! version, relative Markdown links, symbolic links, absolute machine paths and the Git
+//! authority paragraph.
+
+mod changelog;
+mod files;
+mod links;
+
+use std::collections::BTreeSet;
+
+pub use files::reads_machine_paths;
+pub use links::reads_links;
+
+use crate::report::Violation;
+use crate::tree::Entry;
+
+/// What `check repo` reads. A file that could not be found is `None`.
+pub struct Inputs<'a> {
+    pub entries: &'a [Entry],
+    pub root_manifest: Option<&'a str>,
+    pub license: Option<&'a [u8]>,
+    pub changelog: Option<&'a str>,
+    pub agents: Option<&'a str>,
+    /// `(path, text)` of every file [`reads_links`] selects.
+    pub markdown: &'a [(String, String)],
+    /// `(path, text)` of every file [`reads_machine_paths`] selects.
+    pub text_files: &'a [(String, String)],
+}
+
+pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
+    let mut violations = files::check_required(inputs.entries);
+    if let Some(license) = inputs.license {
+        violations.extend(files::check_license(license));
+    }
+    violations.extend(changelog::check(inputs.changelog, inputs.root_manifest));
+    let existing: BTreeSet<&str> = inputs
+        .entries
+        .iter()
+        .map(|entry| entry.path.as_str())
+        .collect();
+    for (path, text) in inputs.markdown {
+        violations.extend(links::check(path, text, &existing));
+    }
+    violations.extend(files::check_links_absent(inputs.entries));
+    for (path, text) in inputs.text_files {
+        violations.extend(files::check_machine_paths(path, text));
+    }
+    if let Some(agents) = inputs.agents {
+        violations.extend(files::check_git_authority(agents));
+    }
+    violations
+}
+
+#[cfg(test)]
+mod tests;

@@ -330,13 +330,6 @@ fn unchanged(original: &Evidence, frozen: bool) -> Result<bool, DocumentError> {
     Ok(disk == *original)
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only fault: the next write on this thread fails its read-back after the rename,
-    /// as if the result could not be confirmed.
-    pub(crate) static FAIL_AFTER_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// Whether the injected fault after a rename fires (never outside tests).
 fn fault_after_rename() -> bool {
     #[cfg(test)]
@@ -642,6 +635,13 @@ pub fn reload(original: &Evidence) -> Result<(Evidence, Decoded), DocumentError>
         return Err(DocumentError::Conflict);
     }
     Ok((verified, decoded))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only fault: the next write on this thread fails its read-back after the rename,
+    /// as if the result could not be confirmed.
+    pub(crate) static FAIL_AFTER_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]

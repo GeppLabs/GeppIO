@@ -1,0 +1,196 @@
+//! Repository checks for the GeppIO workspace, run as
+//! `cargo run --locked -p xtask -- <command>` (see [`cli::USAGE`]).
+//!
+//! This file gathers the real inputs (files under the repository root, the tree and
+//! `cargo metadata`) and hands them to the checks, which are pure functions.
+
+mod cli;
+mod deps_hash;
+mod error;
+mod inputs;
+mod manifest;
+mod metadata;
+mod policy;
+mod repo;
+mod report;
+mod rust_source;
+mod size;
+mod tree;
+
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::process::ExitCode;
+
+use cli::{Check, Command};
+use error::Error;
+use inputs::{read_bytes, read_selected, read_text};
+use metadata::Metadata;
+use report::Violation;
+use tree::Entry;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match cli::parse(&args).and_then(run) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            for (index, line) in error.to_string().lines().enumerate() {
+                let prefix = if index == 0 { "xtask: " } else { "" };
+                eprintln!("{prefix}{}", report::ascii(line));
+            }
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Runs `command`; `Ok(false)` when a rule is broken.
+fn run(command: Command) -> Result<bool, Error> {
+    let root = inputs::repository_root();
+    match command {
+        Command::Help => {
+            println!("{}", cli::USAGE);
+            Ok(true)
+        }
+        Command::Check(checks) => {
+            let entries = tree::walk(&root)?;
+            let mut clean = true;
+            for check in checks {
+                let violations = match check {
+                    Check::Policy => policy_violations(&root, &entries)?,
+                    Check::Repo => repo_violations(&root, &entries)?,
+                    Check::Size => size_violations(&root, &entries)?,
+                };
+                print_group(&format!("check {}", check.name()), &violations);
+                clean &= violations.is_empty();
+            }
+            Ok(clean)
+        }
+        Command::SizeUpdate => size_update(&root),
+        Command::SizeInit => size_init(&root),
+        Command::DepsHash => {
+            let mut lockfiles = Vec::new();
+            for path in policy::LOCKFILES {
+                let text = read_text(&root, path)?
+                    .ok_or_else(|| Error::io(path, ErrorKind::NotFound.into()))?;
+                lockfiles.push((path, text));
+            }
+            let lockfiles: Vec<(&str, &str)> = lockfiles
+                .iter()
+                .map(|(path, text)| (*path, text.as_str()))
+                .collect();
+            println!("{}", deps_hash::deps_hash(&lockfiles));
+            Ok(true)
+        }
+    }
+}
+
+fn print_group(label: &str, violations: &[Violation]) {
+    for line in report::group(label, violations) {
+        println!("{line}");
+    }
+}
+
+fn is_rust_source(entry: &Entry) -> bool {
+    entry.extension() == Some("rs")
+        && policy::SOURCE_FOLDERS
+            .iter()
+            .any(|folder| entry.path.starts_with(folder))
+}
+
+fn policy_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+    let metadata = Metadata::parse(&inputs::cargo_metadata(root)?)?;
+    let mut member_manifests = Vec::new();
+    for package in metadata.member_packages() {
+        let text = read_text(root, &package.manifest)?;
+        member_manifests.push((package.manifest.clone(), text));
+    }
+    let mut lockfiles = Vec::new();
+    for path in policy::LOCKFILES {
+        lockfiles.push((path.to_owned(), read_text(root, path)?));
+    }
+    let root_manifest = read_text(root, policy::ROOT_MANIFEST)?;
+    let consumer_manifest = read_text(root, policy::CONSUMER_MANIFEST)?;
+    let rust_sources = read_selected(root, entries, is_rust_source)?;
+    Ok(policy::check(&policy::Inputs {
+        metadata: &metadata,
+        root_manifest: root_manifest.as_deref(),
+        member_manifests: &member_manifests,
+        consumer_manifest: consumer_manifest.as_deref(),
+        lockfiles: &lockfiles,
+        entries,
+        rust_sources: &rust_sources,
+    }))
+}
+
+fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+    let root_manifest = read_text(root, policy::ROOT_MANIFEST)?;
+    let license = read_bytes(root, "LICENSE")?;
+    let changelog = read_text(root, "CHANGELOG.md")?;
+    let agents = read_text(root, "AGENTS.md")?;
+    let markdown = read_selected(root, entries, repo::reads_links)?;
+    let text_files = read_selected(root, entries, repo::reads_machine_paths)?;
+    Ok(repo::check(&repo::Inputs {
+        entries,
+        root_manifest: root_manifest.as_deref(),
+        license: license.as_deref(),
+        changelog: changelog.as_deref(),
+        agents: agents.as_deref(),
+        markdown: &markdown,
+        text_files: &text_files,
+    }))
+}
+
+fn measured_counts(root: &Path, entries: &[Entry]) -> Result<BTreeMap<String, usize>, Error> {
+    let sources = read_selected(root, entries, |entry| size::is_measured(&entry.path))?;
+    Ok(size::measure(&sources))
+}
+
+fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+    let counts = measured_counts(root, entries)?;
+    let (allowances, mut violations) = match read_text(root, size::ALLOWANCES)? {
+        Some(text) => size::parse_allowances(&text),
+        None => (
+            BTreeMap::new(),
+            vec![Violation::new(size::ALLOWANCES, "file not found")],
+        ),
+    };
+    violations.extend(size::check(&counts, &allowances));
+    Ok(violations)
+}
+
+/// Lowers the allowances to the current counts. A malformed allowances file is reported and
+/// left as it is.
+fn size_update(root: &Path) -> Result<bool, Error> {
+    let entries = tree::walk(root)?;
+    let counts = measured_counts(root, &entries)?;
+    let current = read_text(root, size::ALLOWANCES)?
+        .ok_or_else(|| Error::io(size::ALLOWANCES, ErrorKind::NotFound.into()))?;
+    let (allowances, malformed) = size::parse_allowances(&current);
+    if !malformed.is_empty() {
+        print_group("size --update", &malformed);
+        return Ok(false);
+    }
+    let (lowered, violations) = size::update(&counts, &allowances);
+    let updated = size::format_allowances(&lowered);
+    if updated == current {
+        println!("{} is up to date", size::ALLOWANCES);
+    } else {
+        inputs::write_text(root, size::ALLOWANCES, &updated)?;
+        println!("{} now lists {} files", size::ALLOWANCES, lowered.len());
+    }
+    print_group("size --update", &violations);
+    Ok(violations.is_empty())
+}
+
+/// Writes the first allowances; refused once the file exists.
+fn size_init(root: &Path) -> Result<bool, Error> {
+    if read_bytes(root, size::ALLOWANCES)?.is_some() {
+        return Err(Error::AllowancesExist);
+    }
+    let entries = tree::walk(root)?;
+    let initial = size::initial(&measured_counts(root, &entries)?);
+    inputs::write_text(root, size::ALLOWANCES, &size::format_allowances(&initial))?;
+    println!("{} now lists {} files", size::ALLOWANCES, initial.len());
+    Ok(true)
+}

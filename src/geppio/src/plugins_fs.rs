@@ -417,7 +417,8 @@ mod tests {
 }
 
 /// Links, junctions and placeholders around a plugin folder (`tools_fs`'s scratch pattern).
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod link_tests {
     use super::*;
 

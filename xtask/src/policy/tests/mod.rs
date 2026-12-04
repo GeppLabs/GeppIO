@@ -1,0 +1,58 @@
+mod directions;
+mod lockfiles;
+mod manifests;
+mod sources;
+
+use super::*;
+use crate::metadata::Package;
+
+/// Metadata with `packages` (name, declared dependencies), the first `members` of them in the
+/// workspace, and resolved `edges` by package name.
+fn metadata(packages: &[(&str, &[&str])], members: &[&str], edges: &[(&str, &[&str])]) -> Metadata {
+    let id = |name: &str| format!("{name} 0.0.0");
+    Metadata {
+        packages: packages
+            .iter()
+            .map(|(name, dependencies)| Package {
+                id: id(name),
+                name: (*name).to_owned(),
+                manifest: format!("src/{name}/Cargo.toml"),
+                dependencies: dependencies.iter().map(|d| (*d).to_owned()).collect(),
+            })
+            .collect(),
+        members: members.iter().map(|name| id(name)).collect(),
+        graph: edges
+            .iter()
+            .map(|(from, to)| (id(from), to.iter().map(|name| id(name)).collect()))
+            .collect(),
+    }
+}
+
+fn messages(violations: &[Violation]) -> Vec<String> {
+    violations.iter().map(Violation::to_string).collect()
+}
+
+#[test]
+fn missing_files_are_violations() {
+    let metadata = Metadata::default();
+    let members = vec![("src/a/Cargo.toml".to_owned(), None)];
+    let lockfiles = vec![("Cargo.lock".to_owned(), None)];
+    let inputs = Inputs {
+        metadata: &metadata,
+        root_manifest: None,
+        member_manifests: &members,
+        consumer_manifest: None,
+        lockfiles: &lockfiles,
+        entries: &[],
+        rust_sources: &[],
+    };
+    assert_eq!(
+        messages(&check(&inputs)),
+        vec![
+            "Cargo.toml: file not found",
+            "src/a/Cargo.toml: file not found",
+            "examples/geppui-consumer/Cargo.toml: file not found",
+            "Cargo.lock: file not found",
+        ]
+    );
+}

@@ -1165,12 +1165,6 @@ fn scratch_base() -> R<String> {
     plain_path(&temp).ok_or(GitFailure::unsupported())
 }
 
-#[cfg(test)]
-thread_local! {
-    /// The last private folder this thread created (tests check its removal).
-    static LAST_TEMPORARY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
 /// `mkdtemp(<base>\geppio-git-read-XXXXXX)`: a new folder, created exclusively.
 fn make_temporary(base: &str) -> R<String> {
     use std::hash::{BuildHasher as _, Hasher as _};
@@ -2403,6 +2397,12 @@ fn history_read(
         }
         _ => Err(GitError::Invalid.into()),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The last private folder this thread created (tests check its removal).
+    static LAST_TEMPORARY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
