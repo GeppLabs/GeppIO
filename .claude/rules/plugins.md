@@ -1,8 +1,7 @@
 ---
 paths:
   - "src/geppio-plugin*/**"
-  - "src/geppio-core/src/plugins.rs"
-  - "src/geppio/src/plugins_*.rs"
+  - "src/geppio/src/plugins_panel.rs"
   - "tests/plugins/**"
 ---
 

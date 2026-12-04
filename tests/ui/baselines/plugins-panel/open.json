@@ -85,34 +85,6 @@
       "states": []
     },
     {
-      "bounds": [530.0, 202.0, 64.0, 32.0],
-      "id": "plugin-filter-active",
-      "name": "Ativos",
-      "role": "button",
-      "states": ["off"]
-    },
-    {
-      "bounds": [462.0, 202.0, 64.0, 32.0],
-      "id": "plugin-filter-all",
-      "name": "Todos",
-      "role": "button",
-      "states": ["on"]
-    },
-    {
-      "bounds": [598.0, 202.0, 95.0, 32.0],
-      "id": "plugin-filter-disabled",
-      "name": "Desativados",
-      "role": "button",
-      "states": ["off"]
-    },
-    {
-      "bounds": [462.0, 243.0, 616.0, 347.0],
-      "id": "plugin-viewport",
-      "name": null,
-      "role": null,
-      "states": []
-    },
-    {
       "bounds": [1014.0, 6.0, 80.0, 22.0],
       "id": "plugins",
       "name": "Plugins",
@@ -120,74 +92,25 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [721.0, 299.0, 82.0, 17.0],
-      "id": "plugins-clear-filters",
-      "name": "Limpar filtros",
-      "role": "button",
+      "bounds": [797.0, 107.0, 217.0, 17.0],
+      "id": "plugins-empty",
+      "name": "Plugins chegam em uma próxima versão.",
+      "role": "paragraph",
       "states": []
     },
     {
-      "bounds": [1066.0, 167.0, 11.0, 11.0],
-      "id": "plugins-developer",
-      "name": "Modo desenvolvedor",
-      "role": "check-box",
-      "states": ["off"]
-    },
-    {
-      "bounds": [462.0, 152.0, 616.0, 41.0],
-      "id": "plugins-developer-row",
-      "name": null,
-      "role": null,
+      "bounds": [883.0, 84.0, 45.0, 17.0],
+      "id": "plugins-heading",
+      "name": "Plugins",
+      "role": "heading",
       "states": []
     },
     {
-      "bounds": [1050.0, 51.0, 32.0, 32.0],
-      "id": "plugins-heading-close",
-      "name": "Fechar",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [945.0, 611.0, 133.0, 28.0],
-      "id": "plugins-install",
-      "name": "Instalar arquivo assinado",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [688.0, 611.0, 99.0, 28.0],
-      "id": "plugins-manage",
-      "name": "Gerenciar widgets",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [446.0, 39.0, 648.0, 618.0],
+      "bounds": [718.0, 39.0, 376.0, 130.0],
       "id": "plugins-panel",
       "name": null,
       "role": null,
       "states": []
-    },
-    {
-      "bounds": [499.0, 126.0, 411.0, 16.0],
-      "id": "plugins-search",
-      "name": null,
-      "role": "text-input",
-      "states": []
-    },
-    {
-      "bounds": [898.0, 128.0, 12.0, 12.0],
-      "id": "plugins-search-clear",
-      "name": null,
-      "role": null,
-      "states": []
-    },
-    {
-      "bounds": [934.0, 117.0, 143.0, 34.0],
-      "id": "plugins-sort",
-      "name": "Ordenar plugins",
-      "role": "combo-box",
-      "states": ["collapsed"]
     },
     {
       "bounds": [40.0, 4.0, 135.0, 26.0],
@@ -282,26 +205,6 @@
     }
   ],
   "state": {
-    "panels": {
-      "menu": null,
-      "panels": {}
-    },
-    "plugins": {
-      "blocked": false,
-      "busy": false,
-      "details": null,
-      "developerMode": false,
-      "disabledOwners": [],
-      "errors": [],
-      "filter": "all",
-      "menu": "Plugins",
-      "message": "",
-      "plugins": [],
-      "search": "",
-      "shown": [],
-      "sort": "original",
-      "templateNames": [],
-      "unconfirmed": false
-    }
+    "focus": "trigger:plugins"
   }
 }

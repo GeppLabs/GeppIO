@@ -86,7 +86,6 @@ pub struct BarDraft {
     pub members: Vec<String>,
     pub picker: bool,
     pub selected_only: bool,
-    pub plugin: SharedString,
     pub failed: bool,
 }
 
@@ -375,7 +374,6 @@ impl Workbench {
             bar,
             picker: false,
             selected_only: false,
-            plugin: "all".into(),
             failed: false,
         });
         self.bars.context = None;
@@ -424,10 +422,9 @@ impl Workbench {
         // Inside Edit the bar joins the draft as one more intention (no new message);
         // outside it is saved at once and confirmed.
         let editing = self.session.editing();
-        let disabled = self.plugin_disabled_owners();
         let ok = self
             .session
-            .save_bar(&bar, &self.ports.surfaces, &disabled, &mut self.store)
+            .save_bar(&bar, &self.ports.surfaces, &[], &mut self.store)
             .is_ok();
         let now = geppui::now(cx);
         if ok {
@@ -1942,7 +1939,6 @@ impl Workbench {
             .collect();
         let shown: Vec<_> = types
             .iter()
-            .filter(|ty| draft.plugin.as_ref() == "all" || ty.owner == draft.plugin.as_ref())
             .filter(|ty| !draft.selected_only || draft.members.contains(&ty.id))
             .filter(|ty| {
                 let title = if ty.owner == "host" {
@@ -1959,25 +1955,6 @@ impl Workbench {
         let picker = draft.picker;
         let icon_name = draft.icon.clone();
         let failed = draft.failed;
-        let owners: Vec<(SharedString, SharedString)> =
-            std::iter::once(("all".into(), tr.t("Todos os plugins")))
-                .chain(
-                    types
-                        .iter()
-                        .map(|ty| ty.owner.clone())
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .into_iter()
-                        .map(|o| {
-                            let label: SharedString = if o == "host" {
-                                "GeppIO".into()
-                            } else {
-                                o.clone().into()
-                            };
-                            (o.into(), label)
-                        }),
-                )
-                .collect();
-        let plugin = draft.plugin.clone();
         let cards: Vec<AnyElement> = shown
             .iter()
             .map(|ty| {
@@ -2287,20 +2264,7 @@ impl Workbench {
                                             .mt(m.px(9.0))
                                             .flex()
                                             .gap(m.px(11.0))
-                                            .child(div().flex_1().child(search_box(&self.bars.widget_search, search_focused, m, t)))
-                                            .child(
-                                                div().w(m.px(165.0)).child(
-                                                    select("bar-plugin-filter", owners, plugin)
-                                                        .label(tr.t("Filtrar widgets por plugin"))
-                                                        .metrics(36.0, 11.0, 15.0)
-                                                        .on_change(cx.listener(|this, v: &SharedString, _, cx| {
-                                                            if let Some(form) = this.bars.form.as_mut() {
-                                                                form.plugin = v.clone();
-                                                            }
-                                                            cx.notify();
-                                                        })),
-                                                ),
-                                            ),
+                                            .child(div().flex_1().child(search_box(&self.bars.widget_search, search_focused, m, t))),
                                     )
                                     .child(
                                         div()
@@ -2366,7 +2330,6 @@ impl Workbench {
                                                         .child(text_action("bar-clear-filters", tr.t("Limpar filtros")).on_click(
                                                             cx.listener(|this, _, _, cx| {
                                                                 if let Some(form) = this.bars.form.as_mut() {
-                                                                    form.plugin = "all".into();
                                                                     form.selected_only = false;
                                                                 }
                                                                 this.bars.widget_search.update(cx, |f, cx| f.set_text("", cx));

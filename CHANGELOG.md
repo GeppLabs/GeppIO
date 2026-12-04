@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.7
+
+- The Plugins panel now shows that plugins arrive in a future version. The placeholder plugin manager is gone, with its developer mode, local folder loading and signed package picker, and so are the plugin filters of the widget catalog and the bar editor and the plugin templates of the composition library.
+- The application no longer reads or writes a plugin inventory.
+
 ## 0.2.0-beta.6
 
 - Every interactive element of the application has a stable automation id and, where its text names it, an accessible role and name; text fields, code editors and their find widgets get an id per instance.

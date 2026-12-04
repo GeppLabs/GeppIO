@@ -74,7 +74,6 @@ pub struct Workbench {
     /// The "Todos os aplicativos" chevron's turn (0 down, 1 up while the list is open).
     pub(crate) chevron: Transition,
     pub(crate) panels: Panels,
-    pub(crate) plugins: crate::plugins_view::PluginHost,
     pub(crate) bars: BarsUi,
     pub(crate) compositions: crate::compositions_view::CompositionsUi,
     /// The selected experience and GeppIO Code's presentation state.
@@ -226,10 +225,8 @@ impl Workbench {
             demo,
         };
         store.seed_demo_from_main();
-        // The plugin inventory is read and its folders verified first: its widget types are
-        // part of the registry the stored layout is parsed against.
-        let plugins = crate::plugins_view::PluginHost::boot(options.profile.as_deref());
-        let registry = plugins.registry(&widget_registry(&[], demo), &[], demo);
+        // The widget registry: the host's types, and the demonstration ones when they are on.
+        let registry = widget_registry(&[], demo);
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let mut session = match store.get() {
             Ok(stored) => EditSession::open(registry, stored.as_deref(), demo),
@@ -342,7 +339,6 @@ impl Workbench {
             profile_anchor: AnchorHandle::default(),
             chevron: Transition::new(0.0),
             panels: Panels::new(cx),
-            plugins,
             bars: BarsUi::new(cx),
             compositions: crate::compositions_view::CompositionsUi::new(cx),
             apps: crate::app_host::AppHost::new(&chrome, cx),
@@ -404,7 +400,6 @@ impl Workbench {
             name_field,
             base_zoom: options.zoom,
         };
-        this.plugins_started(cx);
         this.automation.start(&mut this.regions, cx);
         if this.automation.trace.is_some() {
             // T5: an icon button's 140ms icon scale is traced with the frames (the rail's

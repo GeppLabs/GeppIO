@@ -70,32 +70,6 @@ impl I18n {
 
 /// Phrases that exist only in the application.
 const NATIVE: &[(&str, &str)] = &[
-    // The plugin manager without a plugin runtime.
-    (
-        "Execução de plugins indisponível nesta versão.",
-        "Plugin execution is not available in this version.",
-    ),
-    (
-        "Conteúdo do plugin indisponível nesta versão.",
-        "Plugin content is not available in this version.",
-    ),
-    (
-        "Verificando a fonte aceita…",
-        "Checking the accepted source…",
-    ),
-    ("Desativação concluída.", "Deactivation complete."),
-    (
-        "Falha: fonte ausente, inválida ou alterada.",
-        "Failed: the source is missing, invalid or changed.",
-    ),
-    (
-        "Pacotes assinados chegam com a nova linguagem de plugins. Nada foi instalado.",
-        "Signed packages arrive with the new plugin language. Nothing was installed.",
-    ),
-    (
-        "Pacotes assinados chegam com a nova linguagem de plugins.",
-        "Signed packages arrive with the new plugin language.",
-    ),
     (
         "Composição salva incompatível ou ilegível. O arquivo foi preservado e a edição fica bloqueada até a recuperação pelas Configurações.",
         "The saved composition is incompatible or unreadable. The file was preserved and editing stays locked until recovery in Settings.",

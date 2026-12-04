@@ -1,13 +1,20 @@
-//! The Workbench in a test window: title bar, rail, edit mode, the Sidebar, Settings, the app
-//! switcher and the Tab order, reached by automation id; and the ids on screen in the main
-//! states.
+//! The Workbench in a test window: title bar, rail, edit mode, the Sidebar, Settings, the
+//! Plugins panel, the app switcher and the Tab order, reached by automation id; and the ids on
+//! screen in the main states.
 use std::time::Duration;
 
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::Profile;
-use crate::{app_host::SWITCH_DEFER_MS, panels::Menu, regions::SidebarMode, workbench::Workbench};
+use crate::{
+    app_host::SWITCH_DEFER_MS,
+    i18n::{Locale, Preference, Tr},
+    panels::Menu,
+    plugins_panel::COMING,
+    regions::SidebarMode,
+    workbench::Workbench,
+};
 
 #[gpui::test]
 fn the_window_shows_the_title_bar_and_rail_controls(cx: &mut TestAppContext) {
@@ -72,6 +79,61 @@ fn settings_opens_from_the_gear_and_escape_returns_focus_to_it(cx: &mut TestAppC
     app.press("escape");
     assert_eq!(app.read(|wb, _| wb.menu), None);
     assert_eq!(app.focused_control().as_deref(), Some("rail-settings"));
+}
+
+#[gpui::test]
+fn the_plugins_button_opens_the_empty_state_and_escape_returns_focus_to_it(
+    cx: &mut TestAppContext,
+) {
+    let mut app = super::open_with(
+        cx,
+        crate::options::Options {
+            language: Some(Preference::PtBr),
+            ..super::options()
+        },
+    );
+    app.click("plugins");
+    assert_eq!(app.read(|wb, _| wb.menu), Some(Menu::Plugins));
+    let shown = app.elements();
+    let described = |id: &str| {
+        shown
+            .iter()
+            .find(|e| e.id.as_ref() == id)
+            .map(|e| (e.role, e.name.as_ref().map(ToString::to_string)))
+    };
+    assert_eq!(
+        described("plugins-heading"),
+        Some((Some(gpui::Role::Heading), Some("Plugins".to_owned())))
+    );
+    assert_eq!(
+        described("plugins-empty"),
+        Some((Some(gpui::Role::Paragraph), Some(COMING.to_owned())))
+    );
+    // Nothing else: the button, the panel, its heading and its sentence are the only plugin
+    // elements on screen.
+    let mut plugin_ids: Vec<&str> = shown
+        .iter()
+        .map(|e| e.id.as_ref())
+        .filter(|id| id.starts_with("plugin"))
+        .collect();
+    plugin_ids.sort_unstable();
+    assert_eq!(
+        plugin_ids,
+        [
+            "plugins",
+            "plugins-empty",
+            "plugins-heading",
+            "plugins-panel"
+        ]
+    );
+    assert_eq!(
+        Tr(Locale::En).t(COMING).as_ref(),
+        "Plugins arrive in a future version."
+    );
+    app.press("escape");
+    assert_eq!(app.read(|wb, _| wb.menu), None);
+    assert!(!app.exists("plugins-panel"));
+    assert!(app.update(|wb, window, _| wb.triggers.plugins.is_focused(window)));
 }
 
 #[gpui::test]

@@ -187,8 +187,6 @@ pub struct EditUi {
     pub zones: ZoneHover<Region>,
     /// The motion of edit gestures (`geppui::motion`).
     pub motion: BoardMotion,
-    /// The catalog's plugin filter button.
-    pub filter_anchor: geppui::AnchorHandle,
     /// Layout bounds of each catalog tile.
     pub tile_anchors: HashMap<&'static str, AnchorHandle>,
     pub grid_scroll: ScrollHandle,
@@ -249,7 +247,6 @@ impl EditUi {
             toast: None,
             zones: ZoneHover::new(Region::ALL),
             motion: BoardMotion::default(),
-            filter_anchor: geppui::AnchorHandle::default(),
             tile_anchors: HashMap::new(),
             grid_scroll: ScrollHandle::new(),
             category_scroll: ScrollHandle::new(),

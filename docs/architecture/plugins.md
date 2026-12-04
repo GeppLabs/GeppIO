@@ -1,6 +1,6 @@
 # Plugins: security model
 
-Status: this is the approved design. The broker and the plugin API are being built; until they land, the Plugins panel only manages an inventory and no plugin code runs.
+Status: this is the approved design. The broker and the plugin API are being built; until they land, the application holds no plugin code, reads no plugin manifest and keeps no plugin inventory, and the Plugins panel says that plugins arrive in a future version.
 
 ## Guarantees
 

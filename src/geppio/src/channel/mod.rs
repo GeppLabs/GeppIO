@@ -48,7 +48,6 @@ pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static 
         ("explorer", "explorer"),
         ("documents", "documents"),
         ("git", "git"),
-        ("plugins", "plugins"),
     ] {
         if state[key]["busy"] == serde_json::Value::Bool(true) {
             reasons.push(reason);

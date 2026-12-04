@@ -380,7 +380,6 @@ fn busy_reasons_name_motion_and_operations_in_flight() {
         "explorer": {"busy": false},
         "documents": {"busy": false},
         "git": {"busy": false},
-        "plugins": {"busy": false},
         "projectSearch": {"status": "complete"},
     });
     assert!(super::busy_reasons(false, &idle).is_empty());

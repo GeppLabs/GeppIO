@@ -7,6 +7,8 @@ description: Explains GeppIO's plugin model and how to work on the plugin API, t
 
 Read first: `docs/architecture/plugins.md`. It is the model; this skill is how to keep to it.
 
+Until the plugin API Issue lands, no plugin code, manifest handling or plugin inventory exists in the tree: the Plugins panel (`src/geppio/src/plugins_panel.rs`) only says that plugins arrive in a future version. Build the API, the broker and the plugin manager new, from the model.
+
 ## Invariants (never trade these away)
 
 1. A plugin starts with computation and its own storage, nothing else.

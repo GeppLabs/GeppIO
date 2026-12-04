@@ -95,7 +95,7 @@ fn machine_paths_are_read_only_in_tracked_text_kinds() {
         "src/geppio/src/a.rs",
         "LICENSE",
         "xtask/size-allowances.txt",
-        "src/geppio-core/tests/fixtures/plugins/a/plugin.json",
+        "src/geppio-core/tests/fixtures/a/b.json",
     ] {
         assert!(!reads(path), "{path}");
     }

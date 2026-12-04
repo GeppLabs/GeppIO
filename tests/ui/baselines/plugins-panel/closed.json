@@ -184,26 +184,6 @@
     }
   ],
   "state": {
-    "panels": {
-      "menu": null,
-      "panels": {}
-    },
-    "plugins": {
-      "blocked": false,
-      "busy": false,
-      "details": null,
-      "developerMode": false,
-      "disabledOwners": [],
-      "errors": [],
-      "filter": "all",
-      "menu": null,
-      "message": "",
-      "plugins": [],
-      "search": "",
-      "shown": [],
-      "sort": "original",
-      "templateNames": [],
-      "unconfirmed": false
-    }
+    "focus": "trigger:plugins"
   }
 }

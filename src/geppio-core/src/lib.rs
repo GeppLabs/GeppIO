@@ -33,9 +33,6 @@ pub mod geometry;
 pub mod git;
 pub mod json;
 pub mod layout;
-/// The plugin inventory without a runtime: manifest rules, the persisted inventory, the
-/// visible activation phases and the notification diff. No plugin code is ever run.
-pub mod plugins;
 /// Project search and Quick Open: budgets, matching, the traversal over an injected file
 /// system, the jobs, the ranking and the texts.
 pub mod search;

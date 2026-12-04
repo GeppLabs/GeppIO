@@ -1,8 +1,7 @@
 //! The widget catalog column (480px, docked right of Main/Bottom while editing):
-//! the Widgets / Composições tabs, search, the plugin filter, area filters, the slot banner,
-//! categories with "Explore plugins", the tile grid with presences, the destination box and
-//! the footer. Availability and the
-//! reasons come from the core.
+//! the Widgets / Composições tabs, search, area filters, the slot banner, categories with
+//! "Explore plugins", the tile grid with presences, the destination box and the footer.
+//! Availability and the reasons come from the core.
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -53,7 +52,7 @@ pub struct Tile {
     pub id: &'static str,
     pub title: &'static str,
     pub category: &'static str,
-    /// Owner (`host` or a plugin) for the plugin filter.
+    /// Owner (`host`), which the search also matches.
     pub owner: &'static str,
     /// Why the chosen slot cannot take it (slot mode only).
     pub reason: Option<SharedString>,
@@ -66,8 +65,6 @@ pub struct Tile {
     pub presences: Vec<(String, Area)>,
     /// Why no area can take it (`unavailable`).
     pub unavailable: SharedString,
-    /// Its plugin is paused (`disabledWidgetOwners`).
-    pub paused: bool,
 }
 
 pub fn glyph(id: &str) -> &'static str {
@@ -106,9 +103,6 @@ pub struct CatalogState {
     /// The view the destination box moves (`movingTarget`): set by a short click on a
     /// frame's grip, `None` for a catalog insertion.
     pub moving: Option<String>,
-    /// Owner filter (`None` = all plugins).
-    pub plugin: Option<&'static str>,
-    pub plugin_menu: bool,
     /// The chosen format slot (`chosenSlot`).
     pub slot: Option<String>,
     /// Filters to restore when the slot choice ends (`previous`).
@@ -116,30 +110,11 @@ pub struct CatalogState {
 }
 
 /// The display name of an owner (`ownerName`).
-pub fn owner_name(owner: Option<&str>) -> SharedString {
+pub fn owner_name(owner: &str) -> SharedString {
     match owner {
-        None => crate::i18n::t("Todos os plugins"),
-        Some("host") => "GeppIO".into(),
-        Some(other) => OWNER_NAMES.with(|names| {
-            names
-                .borrow()
-                .iter()
-                .find(|(owner, _)| owner == other)
-                .map_or_else(|| other.to_owned().into(), |(_, name)| name.clone().into())
-        }),
+        "host" => "GeppIO".into(),
+        other => other.to_owned().into(),
     }
-}
-
-thread_local! {
-    /// Plugin owners and their manifest names (`plugin.manifest.name`), set by the plugin
-    /// manager.
-    static OWNER_NAMES: std::cell::RefCell<Vec<(String, String)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// Replaces the plugin owner names (`plugin:<id>` → name).
-pub fn set_owner_names(names: Vec<(String, String)>) {
-    OWNER_NAMES.with(|n| *n.borrow_mut() = names);
 }
 
 /// Accent- and case-insensitive search key (`normalizeSearch`: NFD without diacritics,
@@ -165,8 +140,8 @@ impl CatalogState {
         self.areas.is_empty() || self.areas.iter().any(|a| tile.allowed.contains(a))
     }
 
-    /// Accent/case-normalized substring match over the title, the plugin and the areas
-    /// (`matches`).
+    /// Accent/case-normalized substring match over the title and the owner, within the
+    /// area filter (`matches`).
     pub fn matches(&self, tile: &Tile) -> bool {
         let text = normalize(&self.search);
         (text.is_empty()
@@ -174,25 +149,16 @@ impl CatalogState {
                 "{} {} {}",
                 crate::i18n::t(tile.title),
                 tile.title,
-                owner_name(Some(tile.owner))
+                owner_name(tile.owner)
             ))
             .contains(text.trim()))
-            && self.plugin.is_none_or(|p| p == tile.owner)
             && self.in_areas(tile)
     }
 
-    /// A plugin or a category that no longer has entries falls back to "all"
-    /// (`selectedPlugin`, `selectedCategory`). Returns whether anything changed.
+    /// A category that no longer has entries falls back to "all" (`selectedCategory`).
+    /// Returns whether anything changed.
     pub fn normalize(&mut self, tiles: &[Tile]) -> bool {
         let mut changed = false;
-        if let Some(p) = self.plugin
-            && !tiles
-                .iter()
-                .any(|tile| self.in_areas(tile) && tile.owner == p)
-        {
-            self.plugin = None;
-            changed = true;
-        }
         if let Some(c) = self.category
             && !tiles
                 .iter()
@@ -207,8 +173,8 @@ impl CatalogState {
     /// What resets the grid's scroll to the top when it changes.
     pub fn filter_key(&self) -> String {
         format!(
-            "{}|{:?}|{:?}|{:?}|{:?}",
-            self.search, self.areas, self.plugin, self.category, self.slot
+            "{}|{:?}|{:?}|{:?}",
+            self.search, self.areas, self.category, self.slot
         )
     }
 }
@@ -226,7 +192,6 @@ pub type Mark = Rc<dyn Fn(&mut Window, &mut App)>;
 
 pub struct CatalogActions {
     pub select_tab: TabAction,
-    pub toggle_plugin_menu: Click,
     pub explore: Click,
     pub cancel_slot: Click,
     pub clear_filters: Click,
@@ -272,8 +237,6 @@ pub struct CatalogExtra {
     pub compositions: Option<AnyElement>,
     /// "{área}, espaço N" of the chosen slot.
     pub slot_label: Option<SharedString>,
-    /// Records the funnel button for the plugin filter popover.
-    pub filter_anchor: AnchorHandle,
     /// The search field.
     pub search: AnyElement,
     pub destination: Option<Destination>,
@@ -713,7 +676,6 @@ pub fn render(
             ));
         titled(focusable(el, &id, true, t, window, cx), id, Some(label))
     };
-    let filter_active = state.plugin.is_some();
     let areas_label = if state.areas.is_empty() {
         crate::i18n::t("Todas as áreas").to_string()
     } else {
@@ -729,50 +691,6 @@ pub fn render(
         .chain([Area::Main, Area::Sidebar, Area::Bottom].map(Some))
         .map(|area| area_button(area, window, cx))
         .collect();
-    let funnel = focusable(
-        div()
-            .automation_id("catalog-plugin-filter")
-            .accessible_role(gpui::Role::Button)
-            .accessible_name(crate::i18n::t("Filtrar widgets por plugin"))
-            .relative()
-            .size(m.px(32.0))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(m.px(8.0))
-            .when(filter_active, |el| el.bg(t.accent_soft))
-            .when(!filter_active, |el| {
-                el.hover(move |s| s.bg(t.control_hover))
-            })
-            .cursor_pointer()
-            .on_click({
-                let toggle = a.toggle_plugin_menu.clone();
-                move |e, w, cx| toggle(e, w, cx)
-            })
-            .child(anchor_probe(&extra.filter_anchor))
-            .child(icon("funnel", m).size(17.0).color(if filter_active {
-                t.accent
-            } else {
-                t.text
-            }))
-            .when(filter_active, |el| {
-                el.child(
-                    div()
-                        .absolute()
-                        .top(m.px(3.0))
-                        .right(m.px(3.0))
-                        .size(m.px(5.0))
-                        .rounded_full()
-                        .bg(t.accent),
-                )
-            }),
-        "catalog-plugin-filter",
-        true,
-        t,
-        window,
-        cx,
-    );
     let slot_banner = extra.slot_label.clone().map(|label| {
         let cancel = a.cancel_slot.clone();
         let keep = a.inside.clone();
@@ -914,41 +832,6 @@ pub fn render(
         );
     }
     let (grid_opacity, grid_dx) = extra.motion.grid.unwrap_or((1.0, 0.0));
-    // `.plugins-paused-notice`: some type of the area filter belongs to a paused plugin.
-    let paused_notice = tiles
-        .iter()
-        .any(|tile| tile.paused && state.in_areas(tile))
-        .then(|| {
-            let manage = a.explore.clone();
-            div()
-                .mt(m.px(9.0))
-                .py(m.px(9.0))
-                .px(m.px(11.0))
-                .rounded(m.px(8.0))
-                .border(m.border(1.0))
-                .border_color(t.border)
-                .bg(t.accent_soft)
-                .text_size(m.px(12.0))
-                .text_color(t.text)
-                .child(
-                    div()
-                        .mb(m.px(3.0))
-                        .line_height(m.px(18.0))
-                        .child(crate::i18n::t(
-                            "Ative os plugins pausados para usar seus widgets.",
-                        )),
-                )
-                .child(
-                    div().flex().ml(m.px(-5.0)).child(
-                        geppui::text_action(
-                            "catalog-paused-manage",
-                            crate::i18n::t("Gerenciar plugins"),
-                        )
-                        .text(12.0, 18.0)
-                        .on_click(move |e, w, cx| manage(e, w, cx)),
-                    ),
-                )
-        });
     let empty = visible.is_empty().then(|| {
         let clear = a.clear_filters.clone();
         div()
@@ -1052,7 +935,6 @@ pub fn render(
                     .border_b(m.border(1.0))
                     .border_color(t.border)
                     .child(extra.search)
-                    .child(funnel)
                     .child(
                         div()
                             .flex()
@@ -1117,8 +999,6 @@ pub fn render(
                                         .opacity(grid_opacity)
                                         .flex()
                                         .flex_col()
-                                        // The notice sits right above the grid (no row gap).
-                                        .children(paused_notice)
                                         .child(
                                             div()
                                                 .flex()
@@ -1151,10 +1031,9 @@ pub fn render(
                         600.0,
                         t.text,
                         format!(
-                            "{} · {} · {}",
+                            "{} · {}",
                             crate::i18n::t("{0} widgets")
                                 .replace("{0}", &visible.len().to_string()),
-                            owner_name(state.plugin),
                             areas_label
                         )
                         .into(),
@@ -1214,7 +1093,6 @@ mod tests {
             allowed,
             presences: vec![],
             unavailable: SharedString::default(),
-            paused: false,
         }
     }
 
@@ -1243,15 +1121,14 @@ mod tests {
     }
 
     #[test]
-    fn emptied_category_and_plugin_fall_back_to_all() {
+    fn an_emptied_category_falls_back_to_all() {
         let tiles = vec![tile("activity", "Atividade", vec![Area::Main])];
         let mut state = CatalogState {
             category: Some("Indicadores"),
-            plugin: Some("other"),
             ..Default::default()
         };
         assert!(state.normalize(&tiles));
-        assert_eq!((state.category, state.plugin), (None, None));
+        assert_eq!(state.category, None);
         assert!(!state.normalize(&tiles));
     }
 

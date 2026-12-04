@@ -5,7 +5,7 @@
 //! - the project menu under the title bar's project chip (the project folder and its
 //!   recovery, then the layout's options) with its rename and information dialogs;
 //! - the "Aplicativos" list of the app switcher (in `app_host`);
-//! - the plugins popover shell (its content lives in `plugins_view`);
+//! - the Plugins panel (in `plugins_panel`);
 //! - the About dialog.
 //!
 //! Only one of them is open at a time.
@@ -44,10 +44,6 @@ pub enum Menu {
     OrganizeTabs,
     /// The editor's "Cópias de rascunhos" popover.
     DraftRecovery,
-    /// "Detalhes do plugin" (the plugins popover closes behind it).
-    PluginDetails,
-    /// The composition library's "Modelos de plugins".
-    PluginTemplates,
 }
 
 /// Header panel state that is not the open panel itself.
@@ -62,9 +58,6 @@ pub struct Panels {
     pub project_anchor: AnchorHandle,
     pub rename_field: Entity<TextField>,
     pub rename_error: bool,
-    pub plugin_search: Entity<TextField>,
-    pub plugin_sort: SharedString,
-    pub plugin_filter: &'static str,
     /// Focus to return to when the panel closes (its trigger).
     pub trigger: Option<FocusHandle>,
 }
@@ -76,19 +69,12 @@ impl Panels {
                 .max_length(60)
                 .font(13.0, 18.0)
         });
-        let plugin_search = cx.new(|cx| {
-            TextField::new("plugins-search", cx)
-                .font(12.0, 16.0)
-                .search()
-        });
         cx.subscribe(&rename_field, |this, _, event, cx| {
             if *event == geppui::TextFieldEvent::Submitted {
                 this.submit_rename(cx);
             }
         })
         .detach();
-        cx.subscribe(&plugin_search, |_, _, _, cx| cx.notify())
-            .detach();
         Self {
             return_focus: false,
             settings_advanced: false,
@@ -99,9 +85,6 @@ impl Panels {
             project_anchor: AnchorHandle::default(),
             rename_field,
             rename_error: false,
-            plugin_search,
-            plugin_sort: "original".into(),
-            plugin_filter: "all",
             trigger: None,
         }
     }
@@ -124,25 +107,18 @@ fn divider(m: geppui::Metrics, t: geppui::Theme) -> Div {
         .bg(t.border)
 }
 
-/// A filter chip (`[data-notification-filter]`, `.plugin-filters .ui-button`).
-#[allow(clippy::too_many_arguments)]
+/// A filter chip (`[data-notification-filter]`).
 pub(crate) fn chip(
     id: impl Into<SharedString>,
     label: SharedString,
     count: Option<(usize, bool)>,
     pressed: bool,
-    plugin_style: bool,
     m: geppui::Metrics,
     t: geppui::Theme,
     cx: &mut gpui::App,
 ) -> gpui::Stateful<Div> {
     let id: SharedString = id.into();
     let focus = geppui::button::registered_focus(&id, cx);
-    let (size, py, px, radius, min_h) = if plugin_style {
-        (12.0, 5.0, 9.0, 8.0, 32.0)
-    } else {
-        (11.0, 5.0, 7.0, 6.0, 0.0)
-    };
     div()
         .automation_id(id)
         .accessible(gpui::Role::Button, label.clone())
@@ -156,24 +132,15 @@ pub(crate) fn chip(
         })
         .flex()
         .items_center()
-        .gap(m.px(if plugin_style { 7.0 } else { 3.0 }))
-        .min_h(m.px(min_h))
-        .px(m.px(px))
-        .py(m.px(py))
-        .rounded(m.px(radius))
-        .text_size(m.px(size))
+        .gap(m.px(3.0))
+        .px(m.px(7.0))
+        .py(m.px(5.0))
+        .rounded(m.px(6.0))
+        .text_size(m.px(11.0))
         .line_height(m.px(16.0))
         .cursor_pointer()
         .text_color(t.text_muted)
-        .when(pressed && !plugin_style, |el| {
-            el.text_color(t.text).bg(t.input)
-        })
-        .when(pressed && plugin_style, |el| {
-            el.text_color(t.text).bg(t.accent_soft)
-        })
-        .when(plugin_style && !pressed, |el| {
-            el.hover(move |s| s.bg(t.control_hover))
-        })
+        .when(pressed, |el| el.text_color(t.text).bg(t.input))
         .child(label)
         .when_some(count, |el, (n, accent)| {
             el.child(
@@ -269,13 +236,6 @@ impl Workbench {
             });
             self.pending_text_focus = Some(self.panels.rename_field.clone());
         }
-        if menu == Some(Menu::Plugins) {
-            self.panels
-                .plugin_search
-                .update(cx, |f, cx| f.set_text("", cx));
-            self.panels.plugin_filter = "all";
-            self.pending_text_focus = Some(self.panels.plugin_search.clone());
-        }
         self.menu = menu;
         // The "Todos os aplicativos" chevron turns up while its list is open (200ms).
         let d = geppui::appearance(cx).duration(200.0);
@@ -334,11 +294,6 @@ impl Workbench {
         cx.notify();
     }
 
-    /// Adds a notification (the plugin manager's events).
-    pub(crate) fn notify_event(&mut self, item: Notification, cx: &mut Context<Self>) {
-        self.notification_action(NotificationAction::Add(item), cx);
-    }
-
     fn notification_action(&mut self, action: NotificationAction, cx: &mut Context<Self>) {
         self.panels.notifications = reduce_notifications(&self.panels.notifications, &action);
         cx.notify();
@@ -367,12 +322,10 @@ impl Workbench {
             Menu::Project => self.project_menu(m, t, tr, cx),
             Menu::Rename => self.rename_dialog(m, t, tr, window, cx),
             Menu::Info => self.info_dialog(m, t, tr, cx),
-            Menu::Plugins => self.plugins_popover(m, t, tr, window, cx),
+            Menu::Plugins => self.plugins_popover(m, t, tr, cx),
             Menu::Apps => self.apps_popover(m, t, cx),
             Menu::OrganizeTabs => self.document_organize_menu(m, cx),
             Menu::DraftRecovery => self.recovery_popover(m, window, cx),
-            Menu::PluginDetails => self.plugin_details_dialog(m, t, tr, cx),
-            Menu::PluginTemplates => self.plugin_templates_dialog(m, t, tr, cx),
         }]
     }
 
@@ -744,9 +697,6 @@ impl Workbench {
                     div()
                         .id("settings-development")
                         .accessible(gpui::Role::Region, tr.t("Desenvolvimento"))
-                        .pb(m.px(16.0))
-                        .border_b(m.border(1.0))
-                        .border_color(t.border)
                         .flex()
                         .flex_col()
                         .child(div().child(tr.t("Desenvolvimento")))
@@ -818,7 +768,6 @@ impl Workbench {
                                 .child(tr.t("Importar layout")),
                         ),
                 )
-                .child(self.plugin_settings_section(m, t, tr, cx))
                 .into_any_element()
         };
         let _ = window;
@@ -986,7 +935,6 @@ impl Workbench {
                                     tr.t("Todas"),
                                     None,
                                     !unread_only,
-                                    false,
                                     m,
                                     t,
                                     cx,
@@ -1004,7 +952,6 @@ impl Workbench {
                                     tr.t("Não lidas"),
                                     Some((unread_count, true)),
                                     unread_only,
-                                    false,
                                     m,
                                     t,
                                     cx,

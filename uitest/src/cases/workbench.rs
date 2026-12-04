@@ -138,9 +138,10 @@ pub fn app_switcher(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("workbench")
 }
 
-/// The Plugins panel opens and shows its current content.
+/// The Plugins panel opens with its empty state; Escape closes it and focus stays on its
+/// button.
 pub fn plugins_panel(s: &mut Session) -> Result<(), Failure> {
-    s.keep_state(&["panels", "plugins"]);
+    s.keep_state(&["focus"]);
     s.click("plugins")?;
     s.wait_idle()?;
     s.snapshot("open")?;

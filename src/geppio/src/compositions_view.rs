@@ -540,12 +540,7 @@ impl Workbench {
     fn portable_stamp(&self, item: &Composition) -> String {
         format!(
             "{:?}",
-            portable_dependencies(
-                self.session.draft(),
-                self.session.registry(),
-                item,
-                &self.plugin_disabled_owners(),
-            )
+            portable_dependencies(self.session.draft(), self.session.registry(), item, &[],)
         )
     }
 
@@ -807,12 +802,7 @@ impl Workbench {
         if recipe.mode == CompositionMode::FormatWidgets && recipe.views.is_empty() {
             return Some("Esta composição não contém associações de widgets.".into());
         }
-        let deps = portable_dependencies(
-            self.session.draft(),
-            self.session.registry(),
-            item,
-            &self.plugin_disabled_owners(),
-        );
+        let deps = portable_dependencies(self.session.draft(), self.session.registry(), item, &[]);
         deps.iter()
             .find(|d| d.reason.is_some() || d.candidates.is_empty())
             .map(|d| {
@@ -830,12 +820,7 @@ impl Workbench {
             return;
         }
         let stamp = self.portable_stamp(&item);
-        let deps = portable_dependencies(
-            self.session.draft(),
-            self.session.registry(),
-            &item,
-            &self.plugin_disabled_owners(),
-        );
+        let deps = portable_dependencies(self.session.draft(), self.session.registry(), &item, &[]);
         if deps.iter().any(|d| d.candidates.len() > 1) {
             // `tx.setMessage('')` before the mapping opens.
             self.edit.clear_toast(geppui::now(cx));
@@ -887,7 +872,7 @@ impl Workbench {
             &scene,
             self.session.registry(),
             &current,
-            &self.plugin_disabled_owners(),
+            &[],
             &choices,
             &mut group_id,
         );
@@ -1443,7 +1428,6 @@ impl Workbench {
         let reorder = self.library_reorder_enabled(cx);
         let can_import = self.session.can_import_composition();
         let working = self.compositions.working;
-        let has_templates = !self.plugins.unconfirmed && !self.plugin_templates().is_empty();
         let full = org.compositions.len() >= geppio_core::workbench::model::limits::COMPOSITIONS;
         let pending = self.session.has_pending();
         self.compositions
@@ -2018,28 +2002,6 @@ impl Workbench {
                             }),
                     ),
             )
-            // `portable.hasTemplates`: the plugins' composition templates.
-            .when(has_templates, |el| {
-                el.child(
-                    div().mx(m.px(22.0)).mt(m.px(9.0)).flex().child(
-                        text_action("composition-plugin-templates", "Modelos de plugins")
-                            .disabled(!can_import || working)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if !this.compositions.working
-                                    && this.import_allowed()
-                                    && !this.plugins.unconfirmed
-                                {
-                                    this.set_menu(
-                                        Some(crate::panels::Menu::PluginTemplates),
-                                        None,
-                                        Some(window),
-                                        cx,
-                                    );
-                                }
-                            })),
-                    ),
-                )
-            })
             .child(
                 div().mx(m.px(22.0)).mt(m.px(9.0)).flex().child(
                     text_action("composition-import", tr.t("Importar composição…"))
@@ -2663,7 +2625,7 @@ impl Workbench {
             self.session.draft(),
             self.session.registry(),
             &preview.record,
-            &self.plugin_disabled_owners(),
+            &[],
         );
         let record = &preview.record;
         let region_name = |r: Region| {
@@ -2799,7 +2761,7 @@ impl Workbench {
             self.session.draft(),
             self.session.registry(),
             &mapping.item,
-            &self.plugin_disabled_owners(),
+            &[],
         );
         let ambiguous: Vec<_> = deps
             .into_iter()

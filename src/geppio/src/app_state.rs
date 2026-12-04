@@ -77,8 +77,6 @@ impl Workbench {
                 .is_some(),
         ]);
         state["demo"] = serde_json::json!(self.session.demo_fixtures());
-        // The plugin manager (identities, phases, messages; never a folder path).
-        state["plugins"] = self.plugins_trace(cx);
         state["notificationTitles"] = serde_json::json!(
             self.panels
                 .notifications
@@ -194,7 +192,6 @@ impl Workbench {
             "search": c.search,
             "areas": c.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
             "category": c.category,
-            "plugin": c.plugin,
             "slot": c.slot,
             "destination": c.destination,
             "moving": c.moving,

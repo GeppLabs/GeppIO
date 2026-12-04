@@ -29,7 +29,7 @@ pub const TERMINAL: &str = "terminal";
 pub const GIT_CHANGES: &str = "git-changes";
 
 /// What this host draws for a widget type: a demo fixture, or a host widget it renders
-/// itself (the Explorer, the file editor, the terminal), or a plugin widget's placeholder.
+/// itself (the Explorer, the file editor, the terminal).
 /// Other host types (no fixture) are not placeable here yet; the core keeps `fixture: None` for every real widget, so this key
 /// lives on the app side.
 pub fn render_key(t: &geppio_core::workbench::WidgetType) -> Option<String> {
@@ -38,63 +38,7 @@ pub fn render_key(t: &geppio_core::workbench::WidgetType) -> Option<String> {
         "host:file-editor" => Some(FILE_EDITOR.to_owned()),
         "host:terminal" => Some(TERMINAL.to_owned()),
         geppio_core::git::WIDGET_TYPE => Some(GIT_CHANGES.to_owned()),
-        // A plugin widget's key is its type identity: its frame shows the placeholder body.
-        id if t.plugin_id.is_some() => Some(id.to_owned()),
         _ => None,
-    })
-}
-
-/// What a plugin widget's placeholder says (`PluginWidgetBody` without a runtime).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PluginBody {
-    /// The plugin is enabled and active: its content is not available in this version.
-    Active,
-    /// Paused, disabled or still activating ("Plugin desativado ou aguardando publicação.").
-    Inactive,
-    /// Declared only for recovery ("Widget ausente na geração atual. …").
-    Missing,
-}
-
-/// The placeholder for an active plugin widget (no plugin code runs in this host).
-pub const PLUGIN_UNAVAILABLE: &str = "Conteúdo do plugin indisponível nesta versão.";
-
-thread_local! {
-    /// Plugin widget render keys, their interned titles and body states (set by the plugin
-    /// manager whenever the inventory or a phase changes).
-    static PLUGIN_WIDGETS: std::cell::RefCell<Vec<(String, &'static str, PluginBody)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-    /// Interned plugin titles: one leak per distinct title (bounded by the inventory limits).
-    static TITLES: std::cell::RefCell<std::collections::HashSet<&'static str>> =
-        std::cell::RefCell::new(std::collections::HashSet::new());
-}
-
-fn intern(text: &str) -> &'static str {
-    TITLES.with(|titles| {
-        let mut titles = titles.borrow_mut();
-        if let Some(found) = titles.get(text) {
-            return *found;
-        }
-        let leaked: &'static str = Box::leak(text.to_owned().into_boxed_str());
-        titles.insert(leaked);
-        leaked
-    })
-}
-
-/// Replaces the plugin widget table: `(type id, title, body)`.
-pub fn set_plugin_widgets(widgets: Vec<(String, String, PluginBody)>) {
-    let table = widgets
-        .into_iter()
-        .map(|(id, title, body)| (id, intern(&title), body))
-        .collect();
-    PLUGIN_WIDGETS.with(|w| *w.borrow_mut() = table);
-}
-
-fn plugin_widget(key: &str) -> Option<(&'static str, PluginBody)> {
-    PLUGIN_WIDGETS.with(|w| {
-        w.borrow()
-            .iter()
-            .find(|(id, _, _)| id == key)
-            .map(|(_, title, body)| (*title, *body))
     })
 }
 
@@ -115,9 +59,6 @@ pub fn title(id: &str) -> &'static str {
     }
     if id == GIT_CHANGES {
         return geppio_core::git::TITLE;
-    }
-    if let Some((title, _)) = plugin_widget(id) {
-        return title;
     }
     DEMO.iter()
         .find(|(k, _)| *k == id)
@@ -488,25 +429,6 @@ pub fn content(
         // The live Explorer, editor and terminal are drawn by the workbench; copies (drag
         // picture, flight) stay empty.
         FILE_EXPLORER | FILE_EDITOR | TERMINAL => div().into_any_element(),
-        // `.host-plugin-content`: 0 11px 11px padding, the wrapped paragraph.
-        key if key.starts_with("plugin:") => {
-            let text = match plugin_widget(key).map(|(_, body)| body) {
-                Some(PluginBody::Active) => PLUGIN_UNAVAILABLE,
-                Some(PluginBody::Missing) => {
-                    "Widget ausente na geração atual. Referência e posição preservadas para recuperação."
-                }
-                _ => "Plugin desativado ou aguardando publicação.",
-            };
-            div()
-                .pt(m.px(0.0))
-                .px(m.px(11.0))
-                .pb(m.px(if compact { 6.0 } else { 11.0 }))
-                .text_size(m.px(13.0))
-                .line_height(m.px(17.0))
-                .text_color(t.text)
-                .child(crate::i18n::t(text))
-                .into_any_element()
-        }
         _ => k.text(13.0, 17.0, 400.0, t.text, "Widget de teste").into_any_element(),
     }
 }

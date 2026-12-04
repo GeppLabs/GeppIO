@@ -162,21 +162,14 @@
       "states": []
     },
     {
-      "bounds": [1106.0, 92.0, 32.0, 32.0],
-      "id": "catalog-plugin-filter",
-      "name": "Filtrar widgets por plugin",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [849.0, 100.0, 238.0, 16.0],
+      "bounds": [849.0, 100.0, 277.0, 16.0],
       "id": "catalog-search",
       "name": "Buscar widgets ou plugins",
       "role": "text-input",
       "states": []
     },
     {
-      "bounds": [1075.0, 102.0, 12.0, 12.0],
+      "bounds": [1114.0, 102.0, 12.0, 12.0],
       "id": "catalog-search-clear",
       "name": null,
       "role": null,
