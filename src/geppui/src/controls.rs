@@ -11,7 +11,9 @@ use gpui::{
     deferred, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::{AnchorHandle, anchor_probe, button::focus_handle, css_weight, icon, metrics};
+use crate::{
+    AnchorHandle, AutomationId, anchor_probe, button::focus_handle, css_weight, icon, metrics,
+};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -71,7 +73,7 @@ impl RenderOnce for Switch {
         let handler = self.on_toggle.clone().filter(|_| !self.disabled);
         let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::Switch)
             .when_some(self.label.clone(), |el, label| el.aria_label(label))
             .aria_toggled(if on {
@@ -173,7 +175,7 @@ impl RenderOnce for Checkbox {
         let handler = self.on_toggle.clone().filter(|_| !self.disabled);
         let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::CheckBox)
             .when_some(self.label.clone(), |el, label| el.aria_label(label))
             .aria_toggled(if on {
@@ -337,6 +339,7 @@ impl RenderOnce for Select {
                     .id(ElementId::Name(
                         format!("{}::option::{value}", self.id).into(),
                     ))
+                    .automation_id(format!("{}-option-{value}", self.id))
                     .role(gpui::Role::ListBoxOption)
                     .aria_label(label.clone())
                     .aria_selected(chosen)
@@ -388,7 +391,7 @@ impl RenderOnce for Select {
             .into_any_element()
         });
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::ComboBox)
             .when_some(self.label.clone(), |el, label| el.aria_label(label))
             .aria_value(current.clone())

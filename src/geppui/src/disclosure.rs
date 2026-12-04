@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
-    PathBuilder, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
-    canvas, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder,
+    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    point, prelude::FluentBuilder, px,
 };
 
-use crate::{button::focus_handle, metrics};
+use crate::{AutomationId, button::focus_handle, metrics};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
@@ -112,7 +112,7 @@ impl RenderOnce for Disclosure {
         let em = m.px(size);
         let ring = t.ring;
         let summary = div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::DisclosureTriangle)
             .aria_label(self.summary.clone())
             .aria_expanded(open)

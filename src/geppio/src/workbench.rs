@@ -6,8 +6,8 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    AnchorHandle, Appearance, Metrics, Rect, TextField, Transition, anchor_probe, button,
-    css_weight, icon, icon_button,
+    AnchorHandle, Appearance, AutomationId, Metrics, Rect, TextField, Transition, anchor_probe,
+    button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
 };
@@ -1099,7 +1099,7 @@ impl Workbench {
         let project_open = self.menu == Some(Menu::Project);
         let ring = t.ring;
         let chip = div()
-            .id("project-chip")
+            .automation_id("project-chip")
             .role(gpui::Role::Button)
             .aria_label(tr.f("Projeto atual: {0}", &[&name]))
             .aria_expanded(project_open)

@@ -1,0 +1,239 @@
+//! View tests: real views in a window of the UI framework's test platform, with no OS window
+//! and no GPU. A test opens a root view, finds elements by automation id
+//! ([`crate::automation`]), sends keys and pointer input, drives time and asserts on state.
+//!
+//! ```text
+//! #[gpui::test]
+//! fn saving_marks_the_form_clean(cx: &mut gpui::TestAppContext) {
+//!     let mut view = ViewTest::open(cx, (320.0, 200.0), |_, cx| Form::new(cx));
+//!     view.click("form-save");
+//!     assert!(view.read(|form, _| form.clean()));
+//! }
+//! ```
+//!
+//! Rules:
+//! - Address elements by automation id, never by coordinates: [`ViewTest::bounds`] exists for
+//!   the kit's own pointer input and for assertions about presence, not for layout numbers.
+//! - Drive time with [`ViewTest::advance`], never sleep. Timers fire only when the clock
+//!   advances; motion moves only when GeppUI's clock does.
+//! - Never minimize or maximize the window: the test platform implements neither.
+//!
+//! The window has scale 1.0 and GeppUI is installed with the light theme, zoom 1, reduced
+//! motion on and its motion clock driven by the test, starting at 0 ms ([`appearance`],
+//! [`crate::Clock::drive`]). The test platform's text system gives fixed glyph metrics, so
+//! assert on ids and state, not on text widths. Its application context takes no asset
+//! source, so icons and images are laid out but not drawn.
+//!
+//! Built for this crate's tests and, with the `test-support` feature, for other crates'
+//! tests; never part of a shipped build. Elements are found through the bounds the framework
+//! records in debug builds, so view tests run in the default (debug) test profile.
+mod ids;
+#[cfg(test)]
+mod tests;
+
+use std::time::Duration;
+
+pub(crate) use ids::note_id;
+
+use gpui::{
+    App, Bounds, Context, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    Pixels, Render, SharedString, TestAppContext, VisualTestContext, Window, px, size,
+};
+
+use crate::{Appearance, ThemeName};
+
+/// Rounds of animation-frame callbacks one [`ViewTest::settle`] delivers at most. A motion
+/// waits for the test to move the clock and asks for frames until then; a few rounds let a
+/// view finish the work it defers by a frame (a popover measuring itself, then placing
+/// itself).
+const FRAME_ROUNDS: usize = 4;
+
+/// GeppUI's appearance in view tests: light theme, zoom 1, reduced motion on and the motion
+/// clock driven by the test from 0 ms.
+pub fn appearance() -> Appearance {
+    let mut appearance = Appearance::new(ThemeName::Light);
+    appearance.reduced_motion = true;
+    appearance.clock.drive(0.0);
+    appearance
+}
+
+/// A root view open in a test window, driven by automation id.
+pub struct ViewTest<V: 'static> {
+    cx: VisualTestContext,
+    view: Entity<V>,
+}
+
+impl<V: Render + 'static> ViewTest<V> {
+    /// Installs GeppUI ([`appearance`]), then opens a `width × height` (logical pixels)
+    /// window at scale 1.0 whose root view `build` makes, and settles it.
+    pub fn open(
+        cx: &mut TestAppContext,
+        (width, height): (f32, f32),
+        build: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Self {
+        cx.update(|cx| crate::init(cx, appearance()));
+        let window = cx.open_window(size(px(width), px(height)), build);
+        let view = window
+            .root(cx)
+            .expect("a window opened by the test has its root view");
+        let cx = VisualTestContext::from_window(window.into(), cx);
+        // The test platform opens windows at scale 2.
+        cx.simulate_scale_factor_change(1.0);
+        let mut test = Self { cx, view };
+        test.settle();
+        test
+    }
+}
+
+impl<V: 'static> ViewTest<V> {
+    /// The root view.
+    pub fn view(&self) -> &Entity<V> {
+        &self.view
+    }
+
+    /// The window's context, for what the kit does not cover.
+    pub fn cx(&mut self) -> &mut VisualTestContext {
+        &mut self.cx
+    }
+
+    /// Reads the root view.
+    pub fn read<R>(&self, f: impl FnOnce(&V, &App) -> R) -> R {
+        self.cx.read(|cx| f(self.view.read(cx), cx))
+    }
+
+    /// Updates the root view, then settles.
+    pub fn update<R>(&mut self, f: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> R) -> R {
+        let view = self.view.clone();
+        let result = self
+            .cx
+            .update(|window, cx| view.update(cx, |view, cx| f(view, window, cx)));
+        self.settle();
+        result
+    }
+
+    /// Changes GeppUI's appearance (for example reduced motion off), redraws and settles.
+    pub fn update_appearance(&mut self, f: impl FnOnce(&mut Appearance)) {
+        self.cx.update(|window, cx| {
+            f(cx.global_mut::<Appearance>());
+            window.refresh();
+        });
+        self.settle();
+    }
+
+    /// The bounds of the element `id` in the last frame. Panics, listing the ids on screen,
+    /// when no element has it.
+    pub fn bounds(&mut self, id: &str) -> Bounds<Pixels> {
+        match self.find(id) {
+            Some(bounds) => bounds,
+            None => self.missing(id),
+        }
+    }
+
+    /// Whether an element with the automation id `id` was drawn in the last frame.
+    pub fn exists(&mut self, id: &str) -> bool {
+        self.find(id).is_some()
+    }
+
+    /// The automation ids drawn in the last frame, in order.
+    pub fn ids(&mut self) -> Vec<&'static str> {
+        ids::known()
+            .into_iter()
+            .filter(|id| self.cx.debug_bounds(id).is_some())
+            .collect()
+    }
+
+    /// The registered GeppUI control that holds focus (see
+    /// [`crate::button::focused_control`]).
+    pub fn focused_control(&mut self) -> Option<SharedString> {
+        self.cx
+            .update(|window, cx| crate::button::focused_control(window, cx))
+    }
+
+    /// Moves the pointer over the centre of `id`, then settles.
+    pub fn hover(&mut self, id: &str) {
+        let at = self.bounds(id).center();
+        self.cx
+            .simulate_mouse_move(at, None::<MouseButton>, Modifiers::none());
+        self.settle();
+    }
+
+    /// Clicks the centre of `id` with the primary button, then settles.
+    pub fn click(&mut self, id: &str) {
+        let at = self.bounds(id).center();
+        self.cx
+            .simulate_mouse_move(at, None::<MouseButton>, Modifiers::none());
+        self.cx.simulate_click(at, Modifiers::none());
+        self.settle();
+    }
+
+    /// Presses and releases space-separated keystrokes, for example `"ctrl-z"` or
+    /// `"down down enter"`, then settles. The release matters: a focused control activates
+    /// on Enter or Space when the key comes back up.
+    pub fn press(&mut self, keystrokes: &str) {
+        let os = self.cx.read(|cx| cx.platform_info().os);
+        for source in keystrokes.split_whitespace() {
+            let keystroke = Keystroke::parse_with_os(source, os)
+                .expect("keystrokes are written like `ctrl-z`, `shift-tab` or `enter`");
+            let down = keystroke.clone();
+            self.cx
+                .update(|window, cx| window.dispatch_keystroke(down, cx));
+            self.cx.run_until_parked();
+            self.cx.update(|window, cx| {
+                window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx)
+            });
+            self.cx.run_until_parked();
+        }
+        self.settle();
+    }
+
+    /// Types `text` into the focused element, one keystroke per character, then settles.
+    pub fn type_text(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+        self.settle();
+    }
+
+    /// Moves time forward by `by`: GeppUI's motion clock first, then the executor's clock,
+    /// which fires the timers due by then. Redraws and settles.
+    pub fn advance(&mut self, by: Duration) {
+        self.cx.update(|window, cx| {
+            let clock = &mut cx.global_mut::<Appearance>().clock;
+            let at = clock.now() + by.as_nanos() as f64 / 1_000_000.0;
+            clock.drive(at);
+            window.refresh();
+        });
+        self.cx.executor().advance_clock(by);
+        self.settle();
+    }
+
+    /// Runs the pending tasks and delivers the animation frames views asked for, so the
+    /// window shows the current state. Never moves time.
+    pub fn settle(&mut self) {
+        self.cx.run_until_parked();
+        for _ in 0..FRAME_ROUNDS {
+            let delivered = self.cx.update(|window, cx| window.simulate_next_frame(cx));
+            if delivered == 0 {
+                break;
+            }
+            self.cx.run_until_parked();
+        }
+    }
+
+    fn find(&mut self, id: &str) -> Option<Bounds<Pixels>> {
+        let id = ids::interned(id)?;
+        self.cx.debug_bounds(id)
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "test support: a missing element fails the test with the ids on screen"
+    )]
+    fn missing(&mut self, id: &str) -> ! {
+        let shown = self.ids();
+        let list = if shown.is_empty() {
+            "none".to_owned()
+        } else {
+            shown.join(", ")
+        };
+        panic!("no element with automation id `{id}` on screen; ids on screen: {list}")
+    }
+}

@@ -5,12 +5,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::{button::focus_handle, css_weight, icon, metrics};
+use crate::{AutomationId, button::focus_handle, css_weight, icon, metrics};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -112,7 +111,7 @@ impl RenderOnce for TextAction {
         };
         let handler = self.on_click.clone().filter(|_| !self.disabled);
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::Button)
             .aria_label(self.aria.clone().unwrap_or_else(|| self.label.clone()))
             .when(!self.disabled, |el| el.track_focus(&focus))
@@ -239,7 +238,7 @@ impl RenderOnce for DialogButton {
         };
         let handler = self.on_click.clone().filter(|_| !self.disabled);
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::Button)
             .aria_label(self.label.clone())
             .when(!self.disabled, |el| el.track_focus(&focus))

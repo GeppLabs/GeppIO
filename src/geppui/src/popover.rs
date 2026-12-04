@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use crate::{
-    AnchorHandle, appearance, button::focus_handle, button::hover_state, css_weight, icon,
-    icon_button, metrics, motion, scroll_area,
+    AnchorHandle, AutomationId, appearance, button::focus_handle, button::hover_state, css_weight,
+    icon, icon_button, metrics, motion, scroll_area,
 };
 
 /// Where a popover opens.
@@ -318,7 +318,7 @@ impl RenderOnce for Popover {
         deferred(
             anchored().position(point(px(left), px(top + lift))).child(
                 div()
-                    .id(ElementId::Name(self.id.clone()))
+                    .automation_id(self.id.clone())
                     .occlude()
                     .relative()
                     .w(px(width))
@@ -546,7 +546,7 @@ impl RenderOnce for MenuItem {
         let hover = crate::button::hover_listener(state);
         let hovered = hovered && !self.disabled;
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::MenuItem)
             .aria_label(self.aria.clone().unwrap_or_else(|| self.label.clone()))
             .when(self.checked || self.mark == Some(true), |el| {

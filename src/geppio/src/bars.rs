@@ -16,9 +16,9 @@ use geppio_core::workbench::{
     HOME, UserBar, WorkbenchSnapshot, delete_bar, reorder_bar, update_bar,
 };
 use geppui::{
-    AnchorHandle, DialogButtonKind, Placement, TextField, Transition, anchor_probe, checkbox,
-    css_weight, dialog, dialog_button, icon, icon_button, menu_item, popover, popover_heading,
-    select, text_action,
+    AnchorHandle, AutomationId, DialogButtonKind, Placement, TextField, Transition, anchor_probe,
+    checkbox, css_weight, dialog, dialog_button, icon, icon_button, menu_item, popover,
+    popover_heading, select, text_action,
 };
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, KeyDownEvent,
@@ -963,7 +963,7 @@ impl Workbench {
         let accent_ring = t.accent_border;
         let avatar = geppui::titled(
             div()
-                .id("rail-profile")
+                .automation_id("rail-profile")
                 .role(gpui::Role::Button)
                 .aria_label(tr.t("Abrir menu do perfil"))
                 .aria_expanded(profile_open)

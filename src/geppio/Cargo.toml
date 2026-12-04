@@ -21,5 +21,10 @@ gpui_platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+# The view-test kit and the UI framework's test platform, for tests only.
+[dev-dependencies]
+geppui = { workspace = true, features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true

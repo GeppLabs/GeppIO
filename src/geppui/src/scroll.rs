@@ -7,13 +7,13 @@
 //! (`overflow: auto`). [`ScrollArea::both_axes`] scrolls horizontally too, with the same thin
 //! bars on the right and bottom edges.
 use gpui::{
-    AnyElement, App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, PathBuilder, Pixels, RenderOnce, ScrollHandle, SharedString,
+    AnyElement, App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, PathBuilder, Pixels, RenderOnce, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
     size,
 };
 
-use crate::{Metrics, metrics};
+use crate::{AutomationId, Metrics, metrics};
 
 #[derive(IntoElement)]
 pub struct ScrollArea {
@@ -352,7 +352,7 @@ impl RenderOnce for ScrollArea {
         };
         let keys = self.handle.clone();
         let base = div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .when_some(self.keyboard.clone(), |el, (focus, role, label)| {
                 let step = f32::from(m.px(40.0));
                 let own = focus.clone();

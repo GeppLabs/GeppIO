@@ -7,7 +7,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::{appearance, css_weight, icon, metrics, motion, motion::Transition};
+use crate::{AutomationId, appearance, css_weight, icon, metrics, motion, motion::Transition};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -411,7 +411,7 @@ impl RenderOnce for IconButton {
         let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
         let ring = t.ring;
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::Button)
             .when_some(self.label.clone(), |el, label| el.aria_label(label))
             .when(self.selected, |el| el.aria_selected(true))
@@ -685,7 +685,7 @@ impl RenderOnce for Button {
             .or(self.label.clone())
             .or(self.tooltip.clone());
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .automation_id(self.id.clone())
             .role(gpui::Role::Button)
             .when_some(name, |el, name| el.aria_label(name))
             .when_some(self.pressed, |el, pressed| {

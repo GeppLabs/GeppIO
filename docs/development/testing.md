@@ -4,15 +4,48 @@
 | --- | --- | --- |
 | Unit | Pure functions and models in each crate | `cargo test --locked --workspace` |
 | Recorded results | Layout, codec, session, documents and recovery cases replayed against the files in `src/geppio-core/tests/fixtures/` | part of the workspace tests |
+| View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id | part of the workspace tests ([View tests](#view-tests)) |
 | Application | The built application with a disposable profile | the test hooks below |
 
 Rules:
 
 - Tests are deterministic: no sleeps, no wall clock, no dependence on the order of other tests.
-- Tests address interface elements by id, never by screen coordinates.
+- Tests address interface elements by automation id, never by screen coordinates.
 - A change to a recorded result is an intended behaviour change: say why in the Issue.
 - Record passed, failed, blocked and unexecuted checks separately. An unexecuted check is not a pass.
 - One cargo command at a time; one running application instance; no build while it runs.
+
+## View tests
+
+`geppui::testing::ViewTest` opens a real view in a window of the UI framework's test platform: no OS window, no GPU. GeppUI's own tests use it directly (`src/geppui/src/testing/tests.rs`); another crate enables `geppui`'s `test-support` feature as a dev-dependency only. The application's fixture, `src/geppio/src/testkit/`, opens the real Workbench at 1280×800 without a profile.
+
+```rust
+#[gpui::test]
+fn edit_layout_enters_edit_mode(cx: &mut gpui::TestAppContext) {
+    let mut app = crate::testkit::open(cx);
+    app.click("edit-layout");
+    assert!(app.read(|workbench, _| workbench.editing()));
+}
+```
+
+| Call | Does |
+| --- | --- |
+| `ViewTest::open(cx, (width, height), build)` | installs GeppUI (light theme, zoom 1, reduced motion on, motion clock at 0 ms) and opens the root view at scale 1.0 |
+| `exists(id)`, `bounds(id)`, `ids()` | find elements by automation id in the last frame |
+| `click(id)`, `hover(id)` | pointer input at the element's centre |
+| `press("ctrl-z")`, `type_text("abc")` | keystrokes, pressed and released, and typed text |
+| `advance(duration)` | moves GeppUI's motion clock and the executor's clock, which fires the timers due by then |
+| `settle()` | runs pending tasks and the animation frames views asked for; `open`, the input calls, `advance` and `update` end with it |
+| `read`, `update`, `update_appearance`, `focused_control` | the root view's state, GeppUI's appearance and the focused control |
+
+Rules:
+
+- Find elements by automation id, never by coordinates. An interactive element gets one with `.automation_id(id)` (`geppui::automation`), which also exposes it to assistive technology; GeppUI primitives use the id their caller gives them. Ids are kebab-case names, unique within a window, and never renamed.
+- Drive time with `advance`, never sleep: timers fire and motion moves only when a test advances the clock.
+- Never minimize or maximize the window: the test platform implements neither.
+- Assert on ids and state, not on positions or text widths: the test text system has fixed glyph metrics, and icons and images are not drawn because the test application takes no asset source.
+- A lookup of a missing id fails with the ids on screen.
+- A test of a change the application saves at once (a region shown or hidden) opens with a disposable profile, `testkit::Profile`, which is removed afterwards.
 
 ## Repository checks
 

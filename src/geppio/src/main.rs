@@ -39,6 +39,8 @@ mod search_view;
 mod terminal_ed;
 mod terminal_session;
 mod terminal_view;
+#[cfg(test)]
+mod testkit;
 mod tools_fs;
 mod tools_view;
 mod widgets;

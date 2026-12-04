@@ -10,6 +10,7 @@
 pub mod actions;
 pub mod anchor;
 pub mod assets;
+pub mod automation;
 #[warn(missing_docs)]
 pub mod board_view;
 pub mod button;
@@ -24,6 +25,8 @@ pub mod outline;
 pub mod popover;
 pub mod scroll;
 pub mod segmented;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 pub mod text;
 pub mod text_field;
 pub mod theme;
@@ -37,6 +40,7 @@ use gpui::{App, Global, Window};
 pub use actions::{DialogButton, DialogButtonKind, TextAction, dialog_button, text_action};
 pub use anchor::{AnchorHandle, anchor_probe};
 pub use assets::GeppuiAssets;
+pub use automation::AutomationId;
 pub use button::{Button, IconButton, Titled, button, icon_button, titled};
 pub use controls::{Checkbox, Select, Switch, checkbox, select, switch};
 pub use dialog::{Dialog, dialog};
@@ -66,6 +70,8 @@ pub use geppui_board as board;
 pub struct Clock {
     origin: Instant,
     frozen: Option<f64>,
+    /// The time a view test sets ([`Clock::drive`]); `None` outside tests.
+    driven: Option<f64>,
 }
 
 impl Default for Clock {
@@ -73,6 +79,7 @@ impl Default for Clock {
         Self {
             origin: Instant::now(),
             frozen: None,
+            driven: None,
         }
     }
 }
@@ -80,6 +87,7 @@ impl Default for Clock {
 impl Clock {
     pub fn now(&self) -> f64 {
         self.frozen
+            .or(self.driven)
             .unwrap_or_else(|| self.origin.elapsed().as_secs_f64() * 1000.0)
     }
     pub fn freeze(&mut self, at_ms: Option<f64>) {
@@ -87,6 +95,12 @@ impl Clock {
     }
     pub fn frozen(&self) -> bool {
         self.frozen.is_some()
+    }
+    /// View tests: the clock reads `at_ms` until the next call. Unlike [`Clock::freeze`], a
+    /// driven clock does not count as frozen, so views behave as they do in normal use.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn drive(&mut self, at_ms: f64) {
+        self.driven = Some(at_ms);
     }
 }
 

@@ -10,7 +10,7 @@ use gpui::{
     Window, deferred, div, prelude::FluentBuilder, px,
 };
 
-use crate::{css_weight, icon_button, metrics, popover::enter_progress, scroll_area};
+use crate::{AutomationId, css_weight, icon_button, metrics, popover::enter_progress, scroll_area};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -149,7 +149,7 @@ impl RenderOnce for Dialog {
                 .font_family(crate::UI_FONT)
                 .child(
                     div()
-                        .id(ElementId::Name(self.id.clone()))
+                        .automation_id(self.id.clone())
                         .role(gpui::Role::Dialog)
                         .aria_label(self.title.clone())
                         .track_focus(&panel)

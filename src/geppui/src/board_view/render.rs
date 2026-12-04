@@ -14,6 +14,7 @@ use gpui::{
 
 use super::drag::DragKind;
 use super::geometry::{CORNER, EDGE, ZONE_OUTSET, outset};
+use crate::automation::AutomationId;
 use crate::metrics::{Metrics, Rect, css_weight};
 use crate::outline::dashed_outline;
 use crate::theme::Theme;
@@ -152,7 +153,7 @@ pub fn chrome(
     };
     out.push(
         div()
-            .id(SharedString::from(format!("heading-{id}")))
+            .automation_id(format!("heading-{id}"))
             .absolute()
             .top_0()
             .left_0()
@@ -168,7 +169,7 @@ pub fn chrome(
     let ring = t.ring;
     for d in c.zones.iter().copied() {
         let key = format!("resize-{id}-{}", d.as_str());
-        let mut zone = div().id(SharedString::from(key.clone())).absolute();
+        let mut zone = div().automation_id(key.clone()).absolute();
         zone = match d {
             Direction::N => zone
                 .top_0()
@@ -249,7 +250,7 @@ pub fn chrome(
             crate::button::focus_handle(&SharedString::from(key.clone()), None, window, cx)
         });
         let mut grip = div()
-            .id(SharedString::from(key.clone()))
+            .automation_id(key.clone())
             .absolute()
             .top(m.px(9.0))
             .left(m.px(9.0))

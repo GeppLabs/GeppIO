@@ -13,5 +13,13 @@ geppui-board.workspace = true
 gpui.workspace = true
 regex.workspace = true
 
+# The UI framework's test platform, for view tests only; never part of a shipped build.
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# `geppui::testing`, the view-test kit, for other crates' tests.
+test-support = ["gpui/test-support"]
+
 [lints]
 workspace = true
