@@ -5,7 +5,7 @@ members = ["src/geppui-board", "src/geppui", "src/geppio-core", "src/geppio", "x
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 edition = "2024"
 license = "Apache-2.0"
 publish = false

@@ -44,3 +44,19 @@ Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `ge
 | `GEPPIO_TEST_TRACE` | File name of a JSON-lines state trace inside the test profile (names only, never paths) |
 
 Remove the `geppio-test-*` folders you create.
+
+## Continuous integration
+
+`.github/workflows/checks.yml` runs on every push and pull request:
+
+| Job | Runs |
+| --- | --- |
+| Lint and policy | format, the repository checks, the dependency policy (workspace and example), clippy |
+| Tests | the workspace tests |
+| Release build and example | the release build of the application and the example outside the workspace |
+| Secrets | a whitespace check and a secret scan of the whole history |
+| Required | succeeds only when every job above succeeded; this is the check to require |
+
+The three Windows jobs run in parallel, one per compile profile. Each restores a cache of dependency artefacts whose key (`scripts/ci/deps-key.sh`) covers the toolchain and the dependency part of the lockfiles only, so a version change of the workspace does not invalidate it. Caches are saved from `main`, after `scripts/ci/prune-target.sh` removes the workspace's own artefacts. The target is six minutes with a warm cache.
+
+Run the same commands locally before a commit; the workflow adds nothing a local run cannot do.

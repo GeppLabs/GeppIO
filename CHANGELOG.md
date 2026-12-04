@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.3
+
+- Continuous integration: lint and policy, tests, and the release build run as parallel jobs, with a dependency cache that a version change does not invalidate, plus a secret scan of the history.
+
 ## 0.2.0-beta.2
 
 - The repository checks its own rules with `cargo run --locked -p xtask -- check`: crate directions, where `unsafe` and FFI may appear, dependency pins and sources, the version and this changelog, Markdown links and file sizes.

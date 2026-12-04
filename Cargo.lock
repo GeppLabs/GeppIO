@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "geppio"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "alacritty_terminal",
  "geppio-core",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-core"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "geppui-board",
  "regex",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "geppui"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "geppui-board",
  "gpui",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "geppui-board"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 
 [[package]]
 name = "getrandom"
@@ -5748,7 +5748,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "geppio-core",
  "serde_json",

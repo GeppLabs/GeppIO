@@ -1,0 +1,192 @@
+name: Checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  CARGO_INCREMENTAL: '0'
+  CARGO_DENY_VERSION: '0.20.2'
+  CARGO_DENY_SHA256: '975a22143262fd27476d19ee00c7af67978426e40e1dee94eed6bbade1cf87dc'
+# Three Windows jobs run in parallel, one per compile profile, so the wall time is the slowest
+# job and not their sum. Each restores a cache of dependency artefacts keyed on the toolchain
+# and on the dependency part of the lockfile only: a version bump of the workspace does not
+# change the key. Caches are saved from main only, after the workspace's own artefacts are
+# removed, so they stay small and reusable.
+jobs:
+  lint:
+    name: Lint and policy
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dependency key
+        id: deps
+        shell: bash
+        run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: lint-${{ runner.os }}-${{ steps.deps.outputs.key }}
+          restore-keys: lint-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      # The gate binary is downloaded and checksum-verified on every run, never restored from a cache.
+      - name: Install the checksum-verified cargo-deny release
+        shell: bash
+        run: ./scripts/ci/install-cargo-deny.sh
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Repository checks
+        run: cargo run --locked -p xtask -- check
+      - name: Dependency, license, advisory and source policy
+        run: cargo deny --locked check -W unmaintained
+      - name: Example policy
+        working-directory: examples/geppui-consumer
+        run: cargo deny --locked check -W unmaintained
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Keep only dependency artefacts
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: ./scripts/ci/prune-target.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: lint-${{ runner.os }}-${{ steps.deps.outputs.key }}
+  test:
+    name: Tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dependency key
+        id: deps
+        shell: bash
+        run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: test-${{ runner.os }}-${{ steps.deps.outputs.key }}
+          restore-keys: test-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      - name: Tests
+        run: cargo test --locked --workspace
+      - name: Keep only dependency artefacts
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: ./scripts/ci/prune-target.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: test-${{ runner.os }}-${{ steps.deps.outputs.key }}
+  release:
+    name: Release build and example
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dependency key
+        id: deps
+        shell: bash
+        run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: release-${{ runner.os }}-${{ steps.deps.outputs.key }}
+          restore-keys: release-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      - name: Release build
+        run: cargo build --locked --release -p geppio
+      - name: Example outside the workspace
+        working-directory: examples/geppui-consumer
+        run: cargo build --locked --target-dir ../../target
+      - name: Keep only dependency artefacts
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: ./scripts/ci/prune-target.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: release-${{ runner.os }}-${{ steps.deps.outputs.key }}
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check whitespace
+        run: git show --format= --check HEAD
+      - name: Check history with a checksum-verified scanner
+        shell: bash
+        env:
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+        run: |
+          set -euo pipefail
+          destination="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$destination"
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 120 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            --output "$destination/scanner.tar.gz"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$destination/scanner.tar.gz" | sha256sum --check --status
+          tar -xzf "$destination/scanner.tar.gz" -C "$destination" gitleaks
+          "$destination/gitleaks" git --redact --no-banner --log-opts=--all --timeout=180 .
+  # The one check to require: it succeeds only when every job above succeeded.
+  required:
+    name: Required
+    needs: [lint, test, release, secrets]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done
