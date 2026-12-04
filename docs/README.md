@@ -1,0 +1,18 @@
+# GeppIO documentation
+
+| Topic | Where |
+| --- | --- |
+| Crates, their responsibilities, allowed directions and the planned structure | [architecture/crates.md](architecture/crates.md) |
+| Stored data and its versioning | [architecture/data.md](architecture/data.md) |
+| Security boundaries | [architecture/security.md](architecture/security.md) |
+| Plugins: security model and structure | [architecture/plugins.md](architecture/plugins.md) |
+| Module size and shape rules | [development/modules.md](development/modules.md) |
+| Building and running locally | [development/local.md](development/local.md) |
+| Testing and the test hooks | [development/testing.md](development/testing.md) |
+| User-facing text | [development/text.md](development/text.md) |
+| Git, versioning and acceptance | [development/github.md](development/github.md) |
+| Skills, reviewers, path rules and hooks for agents | [development/agents.md](development/agents.md) |
+| Product vocabulary in code and in the interface | [product/glossary.md](product/glossary.md) |
+| Third-party notices | [legal/README.md](legal/README.md) |
+
+Code map: `src/geppui-board` and `src/geppui` are the reusable libraries; `src/geppio-core` is the product model; `src/geppio` is the application.

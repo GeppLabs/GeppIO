@@ -1,0 +1,44 @@
+# GeppIO workspace. One version line for every member: CHANGELOG.md mirrors it.
+[workspace]
+resolver = "3"
+members = ["src/geppui-board", "src/geppui", "src/geppio-core", "src/geppio"]
+exclude = ["examples/geppui-consumer"]
+
+[workspace.package]
+version = "0.2.0-beta.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.98"
+repository = "https://github.com/GeppLabs/GeppIO"
+
+# Every direct dependency is individually approved by the owner (AGENTS.md, "Security and
+# dependencies"). Registry dependencies are pinned to an exact version.
+# The UI framework is one adoption unit: gpui and gpui_platform at upstream release v1.30.2,
+# pinned by full commit; no branch or tag refs, no [patch], no forks.
+[workspace.dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+regex = "=1.13.2"
+# Line and character diff of the Git comparison. Only `std` (its deadline clock): no `text`
+# layer and no optional dependency is compiled.
+similar = { version = "=3.2.1", default-features = false, features = ["std"] }
+geppui-board = { path = "src/geppui-board" }
+geppui = { path = "src/geppui" }
+geppio-core = { path = "src/geppio-core" }
+# The terminal's grid and parser only (Term, vte Processor, selection); its tty module is never used.
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+debug = 0

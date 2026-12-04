@@ -1,0 +1,19 @@
+[package]
+name = "geppio-core"
+description = "Pure Rust GeppIO model: geometry, regions, placement, edit transactions and persistence formats."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+geppui-board.workspace = true
+# The project search's literal matcher (escaped query, `(?i)` simple case folding): the
+# version GeppUI's find already uses.
+regex.workspace = true
+similar.workspace = true
+
+[lints]
+workspace = true

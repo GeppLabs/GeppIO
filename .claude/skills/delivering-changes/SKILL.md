@@ -1,0 +1,28 @@
+---
+name: delivering-changes
+description: Walks through delivering a GeppIO change - target version, CHANGELOG, Issue evidence, commit and the owner report. Use when work is ready to commit, when assigning a version, writing a commit message or CHANGELOG entry, or writing the delivery report.
+---
+
+# Delivering a change
+
+Read first: `docs/development/github.md` and the "Work and delivery" section of `AGENTS.md`.
+
+## Steps
+
+1. **Issue.** The work belongs to an Issue that states goal, scope, acceptance and authorized actions. Until the repository has its GitHub home, Issues are the local drafts in `.local/issues-draft/` (see the `drafting-issues` skill).
+2. **Target Version.** Before the first tracked edit: read `[workspace.package].version` in the root `Cargo.toml`, check the history and reservations, pick the next unused `0.2.0-beta.N`. One target for all local iterations; every delivered application-source batch, corrective ones included, gets a new one.
+3. **Verify.** Use the `verifying-changes` skill on the final candidate.
+4. **Version files together.** Update `Cargo.toml` (then the lockfile follows) and add the entry at the top of `CHANGELOG.md`: what changed for a user or an author, in plain words, in GeppIO's own terms.
+5. **Stage intended paths only.** Read the staged diff. Run `git diff --cached --check`. Look for secrets, absolute machine paths and unrelated files.
+6. **Review.** Ask the `delivery-reviewer` agent to check the staged change.
+7. **Commit** to `main` with the subject `[0.2.0-beta.N] <what changed>`. English, imperative, no names of other products.
+8. **Record** the commit and the checks in the Issue. Manual acceptance stays open until the owner observed it.
+9. **Report to the owner in pt-BR**, short: passed / failed / blocked / not executed, what changed and where, decisions needed (each with a recommendation), next step.
+
+## Not authorized
+
+No remote exists yet: add none and push nothing until the owner says so. Never amend, rebase, force or rewrite history. Releases, publication, repository settings and closing Issues need the owner's authority each time.
+
+## After delivering
+
+Remove what you created: `geppio-test-*` folders, scratch files, extra build folders.

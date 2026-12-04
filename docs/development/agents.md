@@ -1,0 +1,51 @@
+# Agent guidance
+
+The rules every task follows are in `AGENTS.md`. The pieces below load when they are needed. Keep them true: the `maintaining-agent-guidance` skill says what to update when the repository changes.
+
+## Skills (`.claude/skills/`)
+
+| Skill | Use it to |
+| --- | --- |
+| `structuring-crates` | Decide where code belongs, keep crate directions and module shape |
+| `verifying-changes` | Choose and run the checks for a change and report them honestly |
+| `testing-ui` | Test screens by element id and compare with baselines |
+| `building-ui` | Build screens with GeppUI components, focus and accessibility |
+| `writing-text` | Add or change user-facing text in both languages with the glossary |
+| `storing-data` | Change anything that is persisted: folder, formats, versions, safe writes |
+| `reviewing-security` | Work at a security boundary and prepare its threat review |
+| `developing-plugins` | Work on the plugin API, the capability broker, grants and test plugins |
+| `delivering-changes` | Version, CHANGELOG, Issue evidence, commit and the owner report |
+| `adopting-dependencies` | Propose, add or upgrade an external crate, tool or CI action |
+| `writing-in-project-voice` | Write comments, docs, Issues and commit messages in the project's own terms |
+| `drafting-issues` | Write Issues with scope, decisions and observable acceptance |
+| `guarding-performance` | Keep the UI thread free, rendering cheap and idle quiet |
+| `running-app` | Launch the application safely with a disposable profile |
+| `maintaining-agent-guidance` | Keep rules, skills, reviewers and hooks true when the repository changes |
+
+## Reviewers (`.claude/agents/`)
+
+All are read-only: they report, the executor fixes.
+
+| Agent | Reviews |
+| --- | --- |
+| `security-reviewer` | Changes at a security boundary |
+| `architecture-reviewer` | Crate directions, placement, module shape, library APIs |
+| `visual-reviewer` | Candidate captures against the repository's baselines |
+| `text-reviewer` | User-facing text in both languages and the written voice |
+| `test-reviewer` | Whether tests prove the acceptance, by id and deterministically |
+| `plugin-reviewer` | Plugin work against the security model and the stability contract |
+| `performance-reviewer` | UI-thread work, per-frame cost, idle activity, growth |
+| `delivery-reviewer` | The staged change right before a commit |
+
+## Path rules (`.claude/rules/`)
+
+Short reminders that load when a matching file is touched: `libraries`, `platform`, `model`, `interface`, `text`, `plugins`, `writing`, `manifests`.
+
+## Hooks (`.claude/settings.json`, `.claude/hooks/`)
+
+| Hook | When | Does |
+| --- | --- | --- |
+| `cargo-guard.ps1` | before a shell command | Refuses a cargo command while another cargo, compiler or application process runs (one cargo at a time; no build while the application runs). Runs nothing itself. |
+| `source-guard.ps1` | after a file edit | Adds a reminder when the edited file has `unsafe` or FFI outside the platform module, an absolute machine path, or grew past the size limit. Never blocks, never builds. |
+
+The settings also refuse pushing, adding a remote and rewriting history, and reading secrets or Git internals.

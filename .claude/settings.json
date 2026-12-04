@@ -1,0 +1,74 @@
+{
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "deny": [
+      "Read(/.git/**)",
+      "Read(/.local/private/**)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(*.key)",
+      "Read(*.pem)",
+      "Read(*.p12)",
+      "Read(*.pfx)",
+      "Read(*.keystore)",
+      "Bash(git push *)",
+      "PowerShell(git push *)",
+      "Bash(git remote add *)",
+      "PowerShell(git remote add *)",
+      "Bash(git remote set-url *)",
+      "PowerShell(git remote set-url *)",
+      "Bash(git rebase *)",
+      "PowerShell(git rebase *)",
+      "Bash(git commit --amend *)",
+      "PowerShell(git commit --amend *)",
+      "Bash(git filter-branch *)",
+      "PowerShell(git filter-branch *)"
+    ],
+    "ask": [
+      "Bash(git reset --hard *)",
+      "PowerShell(git reset --hard *)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/cargo-guard.ps1"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/source-guard.ps1"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

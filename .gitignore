@@ -1,0 +1,18 @@
+# Cargo build output of the workspace and its examples.
+target/
+# Local diagnostics, drafts and scratch work.
+.local/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.dmp
+# Personal agent permissions stay on this machine.
+.claude/settings.local.json

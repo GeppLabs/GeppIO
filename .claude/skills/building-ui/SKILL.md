@@ -1,0 +1,37 @@
+---
+name: building-ui
+description: Guides building or changing GeppIO screens with GeppUI components, theme tokens, focus and accessibility. Use when creating or editing a view, a control, a dialog, a list, a popover, keyboard handling or motion, or when about to hand-roll a button, focus ring, scrollbar, splitter or list.
+---
+
+# Building interface
+
+Read first: `docs/architecture/crates.md` (library rules) and the public API of `src/geppui`.
+
+## Use the library
+
+- Compose from GeppUI components. If you need a control that does not exist (a pressable element, a list, a tree, a tab strip, a splitter), add it to GeppUI and use it; do not hand-roll it in a screen.
+- Colours, spacing and motion come from theme tokens and `Metrics`. No literal colours or pixel constants in screens.
+- Sizes are logical pixels through `Metrics`, so the interface scale and device-pixel snapping keep working.
+- Motion is interruptible and honours reduced motion.
+
+## Every interactive element has
+
+- a stable id (see the `testing-ui` skill);
+- a visible keyboard focus ring and a keyboard path (Tab order, Enter/Space, arrows where a list or menu);
+- an accessibility role, name and state;
+- its label from the application's text (see the `writing-text` skill), never a literal in a library.
+
+## Behaviour
+
+- No I/O, process start or waiting in `render`, event handlers or `cx.update`; use the background executor and deliver the result as an event (see the `guarding-performance` skill).
+- Long lists are virtual: render only visible rows.
+- A dialog takes focus when it opens, keeps Tab inside and returns focus to its trigger when it closes.
+- State that several screens need lives in a shared service or model, not duplicated per screen.
+
+## Visible changes
+
+Changing what the user sees or how it behaves needs the owner's decision in the Issue first. List appearance problems you notice; do not fix them unasked.
+
+## Before finishing
+
+Run the `verifying-changes` checks, then `testing-ui`. Ask `architecture-reviewer` when you added a GeppUI component and `visual-reviewer` when pixels may have moved.

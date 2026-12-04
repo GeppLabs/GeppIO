@@ -1,0 +1,42 @@
+# Crates
+
+| Crate | Responsibility | May depend on |
+| --- | --- | --- |
+| `geppui-board` | Pure layout engine for boards of widgets: areas with an arrangement (free, vertical stack, horizontal stack), clearance, bounded reflow, alignment guides, settlement, viewport projection, transfers between areas, whole-intention history and edit transactions. Knows no regions, bars or persistence. | nothing (`std` only) |
+| `geppui` | Component library: theme tokens, logical-pixel metrics, motion, buttons, segmented control, text field, switch, checkbox, select, popover, dialog, scroll area, toast, the Board component and the code editor. Knows nothing about GeppIO. | `gpui`, `geppui-board`, `regex` |
+| `geppio-core` | Product model, testable without a window: shell geometry, regions as board areas, the workbench document and its edit session, compositions, documents and draft recovery, Explorer, Git parsing and comparison, project search, terminal rules, plugin inventory. No UI framework, no I/O. | `geppui-board`, `regex`, `similar` |
+| `geppio` | The desktop application: window, regions, title bar, bars, edit mode, GeppIO Code and the file-system layer. | `geppui`, `geppio-core`, `gpui`, `gpui_platform`, `serde`, `serde_json`, `alacritty_terminal` |
+| `examples/geppui-consumer` | A program outside the workspace, with its own lockfile, that uses only GeppUI's public API. | `geppui`, `gpui`, `gpui_platform` |
+
+## Rules
+
+- Dependencies point one way: libraries never depend on product crates, and the model never depends on the UI framework.
+- FFI and `unsafe` live only in `src/geppio/src/platform.rs`. Every other module is safe Rust (`unsafe_code = "deny"` for the workspace).
+- Members take dependencies only from `[workspace.dependencies]`. Registry dependencies are pinned to an exact version. The only git source is the UI framework, pinned by full commit. No `[patch]`, no `.cargo` configuration directory.
+- Labels shown to the user come from the application, not from the libraries.
+
+## Planned structure
+
+The workspace is being split into smaller crates. New code goes where this table says it will live; a crate is created when the first module moves into it. Merging two planned crates is fine while the directions hold.
+
+| Layer | Crate | Responsibility |
+| --- | --- | --- |
+| Libraries | `geppui-board` | Pure layout engine. |
+| | `geppui` | Components: theme, metrics, motion, controls, lists, trees, tab strips, splitters, actions and keymap. |
+| | `geppui-board-view` | The Board component over `geppui-board`. |
+| | `geppui-text` | Pure text model: buffer, history, commands, find, folding, syntax, line endings. |
+| | `geppui-editor` | The code editor view and its find widget. |
+| | `geppui-terminal` | The terminal view over a PTY trait. |
+| Platform | `geppio-platform` | The only crate with `unsafe`: typed OS services. |
+| | `geppio-i18n` | Message ids, the `en` and `pt-BR` catalogs, formatting. |
+| | `geppio-fs` | Path authority, the profile store, versioned files. |
+| Model | `geppio-workbench` | Regions, bars, compositions, presentations, the edit session. |
+| | `geppio-documents` | Open documents, groups, save rules, draft recovery. |
+| | `geppio-project` | Project root, Explorer model, remembered project, project reports. |
+| | `geppio-git`, `geppio-search` | Git parsing and comparison; search, replace and Quick Open. |
+| | `geppio-plugin-api`, `geppio-plugin-host` | The plugin contract; the capability broker, grants and lifecycle. |
+| Application | `geppio-app-core` | Services shared by feature UIs: project, locks, overlays, toasts, close coordinator, surfaces. |
+| | `geppio-shell`, `geppio-workbench-ui`, `geppio-code`, `geppio-plugins-ui` | Feature UIs as entities. |
+| | `geppio` | The binary: window creation and wiring only. |
+
+Directions: libraries ← platform ← model ← application. Model crates do not depend on the UI framework. A feature UI crate never depends on another feature UI crate; they meet in `geppio-app-core`.

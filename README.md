@@ -1,0 +1,47 @@
+# GeppIO
+
+![GeppIO](docs/assets/geppio-cover.png)
+
+GeppIO is a desktop workbench: a board of widgets that you arrange in regions, custom bars and saved compositions. It includes GeppIO Code, an app for working on a project folder with an editor, an Explorer, a terminal, Git changes and project search.
+
+This is a beta. Windows is the supported system; Linux and macOS come later.
+
+## Build and run
+
+You need the Visual Studio Build Tools with the C++ workload and the Windows SDK, and rustup. `rust-toolchain.toml` selects the Rust version.
+
+```powershell
+. scripts/env.ps1
+cargo run --locked -p geppio
+```
+
+The first build downloads the dependencies, including about 1.2 GB of source for the UI framework.
+
+Checks:
+
+```powershell
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo deny --locked check -W unmaintained
+```
+
+## Workspace
+
+| Crate | What it is |
+| --- | --- |
+| `src/geppui-board` | GeppUI Board: a pure layout engine for boards of widgets (areas, arrangements, reflow, guides, transfers, edit transactions). No dependencies. |
+| `src/geppui` | GeppUI: a component library (theme, controls, text field, popover, dialog, scroll, the Board component and a code editor). |
+| `src/geppio-core` | The product model, with no window and no I/O. |
+| `src/geppio` | The desktop application. |
+| `examples/geppui-consumer` | A small program that uses GeppUI from outside the workspace. |
+
+More in [docs](docs/README.md).
+
+## Data
+
+GeppIO keeps its data in `%APPDATA%\GeppLabs\GeppIO`.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and the [third-party notices](docs/legal/README.md).

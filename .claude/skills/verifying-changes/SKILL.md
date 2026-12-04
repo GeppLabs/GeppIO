@@ -1,0 +1,38 @@
+---
+name: verifying-changes
+description: Selects and runs the right checks for a GeppIO change and reports their results honestly. Use before calling any change done, before a commit, when a test, clippy, format or dependency check fails, or when deciding which tests a change needs.
+---
+
+# Verifying a change
+
+Read first: `docs/development/testing.md` and `docs/development/local.md`.
+
+## Machine limits (always)
+
+- Load the environment first: `source scripts/env.sh` (Git Bash) or `. scripts/env.ps1` (PowerShell). It selects the right toolchain, 4 build jobs and 2 test threads.
+- **One cargo command at a time.** Never start a second while one runs, and never build while the application runs. A hook refuses the command if you try; wait, then retry.
+- Keep one `target/`. The example builds with `--target-dir ../../target`.
+
+## Pick the checks
+
+| Change | Minimum |
+| --- | --- |
+| Any Rust change | `cargo fmt --all --check`, then `cargo test --locked -p <crate>` for each touched crate |
+| Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo test --locked --workspace` |
+| Manifest or lockfile | also `cargo deny --locked check -W unmaintained` |
+| A `geppui` library's public API | also build `examples/geppui-consumer` (`cargo build --locked --target-dir ../../target`) |
+| Screens or interaction | also the `testing-ui` skill |
+| A security boundary | also the `reviewing-security` skill |
+| Release-only risk (assets, window, startup) | also `cargo build --locked --release -p geppio` |
+
+Run focused tests while iterating and the full set once on the final candidate.
+
+## Reading failures
+
+- Fix the cause; never weaken or delete a test to pass.
+- A changed recorded result under `tests/fixtures/` means behaviour changed: stop and decide whether that is intended; if so, say why in the Issue.
+- A flaky test is a bug: find the nondeterminism (time, order, threads).
+
+## Report
+
+List **passed**, **failed**, **blocked** and **not executed** separately, with the exact commands. An unexecuted check is never reported as passed.

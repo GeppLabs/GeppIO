@@ -1,0 +1,444 @@
+//! The fixed, isolated `git.exe`.
+//!
+//! - **Executable**: only `%ProgramW6432%` (else `%ProgramFiles%`, else `C:\Program Files`)
+//!   `\Git\cmd\git.exe`, an ordinary file whose folder chain is a plain directory chain and
+//!   whose canonical spelling is that same path. Never `PATH`, the current folder, a
+//!   repository or anything a view supplies. Git for Windows hardlinks its launchers, so the
+//!   link count is not checked for this one fixed file.
+//! - **Environment**: exactly [`environment`]: a private temporary home, no system or global
+//!   configuration, no system attributes, no optional locks, no replace objects, no prompt,
+//!   no network protocol, literal pathspecs and the C locale; only `SystemRoot`, `WINDIR`,
+//!   `TEMP` and `TMP` are inherited. `GIT_INDEX_FILE` and `GIT_OBJECT_DIRECTORY` are added
+//!   only for destinations the caller validated ([`Io`]).
+//! - **Invocation**: [`run`] starts `git.exe --no-optional-locks --no-pager <args>` with a
+//!   cleared environment, no shell, a hidden window (`CREATE_NO_WINDOW`) and the temporary
+//!   home as its folder. Output is capped (stdout and stderr together), a deadline and a
+//!   cancellation stop it, stderr is discarded unread by any view, and any exit code but 0
+//!   (or 1 for the one `check-ignore` query) is a refusal.
+//! - **Process tree**: the launcher starts suspended and joins a job before it runs
+//!   ([`crate::platform::adopt_suspended`]), so a stop ends the real Git it starts too; when
+//!   no job can be made nothing runs. A result is returned once both pipes closed,
+//!   within the remaining time. A read's job is killed if the app
+//!   closes; the index write's is not, and the caller gives the write its own bound instead
+//!   of the operation's cancellation and deadline.
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use geppio_core::explorer::paths;
+use geppio_core::explorer::store::{self, Expect};
+use geppio_core::git::limits::OUTPUT;
+use geppio_core::git::{GitError, GitFailure};
+
+use crate::explorer_fs::{HostFs, plain_path, verbatim};
+
+/// `CREATE_NO_WINDOW`: the console program gets no window.
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The arguments every invocation starts with.
+pub const FIXED_ARGS: [&str; 2] = ["--no-optional-locks", "--no-pager"];
+
+/// The trailing arguments of the only query that reads pathname records from stdin and
+/// may exit with 1 (no match).
+pub const IGNORE_QUERY: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
+
+/// The fixed executable's path from the environment (`resolveGitExecutable`'s join).
+pub fn executable_path(lookup: impl Fn(&str) -> Option<String>) -> String {
+    let base = lookup("ProgramW6432")
+        .or_else(|| lookup("ProgramFiles"))
+        .unwrap_or_else(|| r"C:\Program Files".to_owned());
+    let base = base.trim_end_matches(['\\', '/']);
+    format!(r"{base}\Git\cmd\git.exe")
+}
+
+/// `resolveGitExecutable`: the fixed path, checked; anything else is [`GitError::Missing`].
+pub fn resolve_executable() -> Result<String, GitFailure> {
+    if !cfg!(windows) {
+        return Err(GitError::Missing.into());
+    }
+    let path = executable_path(|key| std::env::var(key).ok());
+    let missing = || GitFailure::new(GitError::Missing);
+    if !paths::lexical(&path) {
+        return Err(missing());
+    }
+    let folder = paths::parent(&path).ok_or_else(missing)?;
+    store::inspect(folder, Expect::Directory, &mut HostFs).map_err(|_| missing())?;
+    let host = verbatim(&path).map_err(|_| missing())?;
+    let meta = std::fs::symlink_metadata(&host).map_err(|_| missing())?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return Err(missing());
+    }
+    let canonical = std::fs::canonicalize(&host)
+        .ok()
+        .and_then(|c| plain_path(&c))
+        .ok_or_else(missing)?;
+    if canonical.to_lowercase() != path.to_lowercase() {
+        return Err(missing());
+    }
+    Ok(path)
+}
+
+/// `gitEnvironment(home)`: the whole environment of a Git process.
+pub fn environment(home: &str, lookup: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = [
+        ("HOME", home),
+        ("USERPROFILE", home),
+        ("XDG_CONFIG_HOME", home),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_CONFIG_SYSTEM", "NUL"),
+        ("GIT_CONFIG_GLOBAL", "NUL"),
+        ("GIT_ATTR_NOSYSTEM", "1"),
+        ("GIT_OPTIONAL_LOCKS", "0"),
+        ("GIT_NO_REPLACE_OBJECTS", "1"),
+        ("GIT_TERMINAL_PROMPT", "0"),
+        ("GIT_ALLOW_PROTOCOL", ""),
+        ("GIT_LITERAL_PATHSPECS", "1"),
+        ("LC_ALL", "C"),
+        ("LANG", "C"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+        if let Some(value) = lookup(key).filter(|v| !v.is_empty()) {
+            env.push((key.to_owned(), value));
+        }
+    }
+    env
+}
+
+/// What a command reads and where it may write besides the private metadata: the stdin
+/// bytes, and the validated real index and object folder of the one index write.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Io<'a> {
+    pub input: &'a [u8],
+    pub index: Option<&'a str>,
+    pub objects: Option<&'a str>,
+    /// The `check-ignore` pathname query (exit 1 allowed, no literal pathspecs).
+    pub ignore_query: bool,
+}
+
+/// An invocation's full argument list and environment.
+pub type Invocation = (Vec<String>, Vec<(String, String)>);
+
+/// The full argument list and environment of one invocation, after the fixed checks.
+pub fn invocation(
+    args: &[String],
+    home: &str,
+    io: &Io<'_>,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<Invocation, GitFailure> {
+    if io.ignore_query {
+        let tail = args.len().checked_sub(4).map(|at| &args[at..]);
+        let exact = tail.is_some_and(|tail| tail.iter().map(String::as_str).eq(IGNORE_QUERY));
+        if !exact || io.index.is_some() || io.objects.is_some() || io.input.len() > OUTPUT {
+            return Err(GitError::Invalid.into());
+        }
+    }
+    let mut env = environment(home, lookup);
+    if io.ignore_query {
+        // check-ignore reads literal pathname records, not pathspecs; Git refuses
+        // GIT_LITERAL_PATHSPECS for this command. Every other command keeps it.
+        env.retain(|(k, _)| k != "GIT_LITERAL_PATHSPECS");
+    }
+    if let Some(index) = io.index {
+        env.push(("GIT_INDEX_FILE".to_owned(), index.to_owned()));
+    }
+    if let Some(objects) = io.objects {
+        env.push(("GIT_OBJECT_DIRECTORY".to_owned(), objects.to_owned()));
+    }
+    let mut full: Vec<String> = FIXED_ARGS.iter().map(|a| (*a).to_owned()).collect();
+    full.extend(args.iter().cloned());
+    Ok((full, env))
+}
+
+/// Reads a pipe to its end, keeping at most `cap` bytes of the combined `total`; past the
+/// cap it stops keeping and raises `over`.
+fn drain(
+    mut pipe: impl std::io::Read,
+    keep: bool,
+    total: Arc<AtomicUsize>,
+    cap: usize,
+    over: Arc<AtomicBool>,
+) -> Vec<u8> {
+    let mut kept = Vec::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        match pipe.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                let size = total.fetch_add(n, Ordering::SeqCst) + n;
+                if size > cap {
+                    over.store(true, Ordering::SeqCst);
+                } else if keep {
+                    kept.extend_from_slice(&buffer[..n]);
+                }
+            }
+        }
+    }
+    kept
+}
+
+/// `runGit`: one invocation of the fixed executable (see the module documentation). The
+/// output is stdout; stderr is counted against the cap and dropped.
+pub fn run(
+    executable: &str,
+    args: &[String],
+    home: &Path,
+    cancelled: &dyn Fn() -> bool,
+    cap: usize,
+    timeout: Duration,
+    io: Io<'_>,
+) -> Result<Vec<u8>, GitFailure> {
+    if cancelled() {
+        return Err(GitFailure::stale());
+    }
+    let home_text = home.to_str().ok_or(GitFailure::new(GitError::Invalid))?;
+    let (args, env) = invocation(args, home_text, &io, |key| std::env::var(key).ok())?;
+    let mut command = Command::new(executable);
+    command
+        .args(&args)
+        .env_clear()
+        .envs(env)
+        .current_dir(home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        // Suspended until it joins its job, so the real Git it starts is a member too.
+        command.creation_flags(CREATE_NO_WINDOW | crate::platform::CREATE_SUSPENDED);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+    // The index write's job is not killed when the app closes: a started write finishes
+    // (bounded by its own timeout). Without a job nothing runs (fail closed).
+    let write = io.index.is_some();
+    let Some(job) = crate::platform::adopt_suspended(&child, !write) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(GitError::Unavailable.into());
+    };
+    let total = Arc::new(AtomicUsize::new(0));
+    let over = Arc::new(AtomicBool::new(false));
+    let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    let input = io.input.to_vec();
+    // An early refusal can close stdin before the input is written: the exit decides.
+    let writer = stdin.map(|mut pipe| {
+        std::thread::spawn(move || {
+            let _ = pipe.write_all(&input);
+        })
+    });
+    let reader = |pipe: Option<_>, keep: bool| {
+        let (total, over) = (total.clone(), over.clone());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        if let Some(pipe) = pipe {
+            std::thread::spawn(move || {
+                let _ = sender.send(drain(pipe, keep, total, cap, over));
+            });
+        } else {
+            let _ = sender.send(Vec::new());
+        }
+        receiver
+    };
+    let out = reader(
+        stdout.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+        true,
+    );
+    let err = reader(
+        stderr.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+        false,
+    );
+    let started = Instant::now();
+    let mut failure: Option<GitError> = None;
+    let mut wait = Duration::from_millis(1);
+    let status = loop {
+        let stop = if cancelled() {
+            Some(GitError::Stale)
+        } else if over.load(Ordering::SeqCst) {
+            Some(GitError::Limit)
+        } else if started.elapsed() > timeout {
+            Some(GitError::Timeout)
+        } else {
+            None
+        };
+        let stop_tree = |child: &mut std::process::Child| {
+            // The whole tree: the launcher alone would leave the real Git running.
+            job.terminate();
+            let _ = child.kill();
+            child.wait().ok()
+        };
+        if let Some(kind) = stop {
+            failure = Some(kind);
+            break stop_tree(&mut child);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                std::thread::sleep(wait);
+                wait = (wait * 2).min(Duration::from_millis(8));
+            }
+            Err(_) => {
+                failure = Some(GitError::Unavailable);
+                break stop_tree(&mut child);
+            }
+        }
+    };
+    // The result waits for both pipes to close, i.e. for the
+    // whole tree to end (the job ended it on a stop), within the remaining time (at least a
+    // short grace for a tree that was just ended). Past it the tree is ended: a timeout.
+    let bound = |started: Instant| {
+        timeout
+            .saturating_sub(started.elapsed())
+            .max(Duration::from_secs(2))
+    };
+    let stdout = out.recv_timeout(bound(started));
+    let stderr = err.recv_timeout(bound(started));
+    if stdout.is_err() || stderr.is_err() {
+        job.terminate();
+        let _ = child.kill();
+        return Err(failure.unwrap_or(GitError::Timeout).into());
+    }
+    drop(job);
+    if let Some(writer) = writer
+        && writer.is_finished()
+    {
+        let _ = writer.join();
+    }
+    if over.load(Ordering::SeqCst) {
+        failure.get_or_insert(GitError::Limit);
+    }
+    if let Some(kind) = failure {
+        return Err(kind.into());
+    }
+    let (Ok(stdout), Ok(_)) = (stdout, stderr) else {
+        return Err(GitError::Unavailable.into());
+    };
+    let code = status.and_then(|s| s.code());
+    match code {
+        Some(0) => Ok(stdout),
+        Some(1) if io.ignore_query => Ok(stdout),
+        _ => Err(GitError::Unavailable.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lookup(key: &str) -> Option<String> {
+        match key {
+            "SystemRoot" => Some(r"C:\Windows".into()),
+            "WINDIR" => Some(r"C:\Windows".into()),
+            "TEMP" => Some(r"C:\T".into()),
+            "TMP" => Some(String::new()),
+            "PATH" | "GIT_DIR" | "GIT_CONFIG_PARAMETERS" | "HOME" => Some("leak".into()),
+            "ProgramW6432" => Some(r"D:\Programas\".into()),
+            "ProgramFiles" => Some(r"E:\x86".into()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_executable_is_only_the_fixed_installation() {
+        assert_eq!(executable_path(lookup), r"D:\Programas\Git\cmd\git.exe");
+        assert_eq!(
+            executable_path(|k| (k == "ProgramFiles").then(|| r"C:\PF".to_owned())),
+            r"C:\PF\Git\cmd\git.exe"
+        );
+        assert_eq!(
+            executable_path(|_| None),
+            r"C:\Program Files\Git\cmd\git.exe"
+        );
+    }
+
+    #[test]
+    fn the_environment_has_exactly_the_expected_variables() {
+        let env = environment(r"C:\T\geppio-git-read-1", lookup);
+        let keys: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "HOME",
+                "USERPROFILE",
+                "XDG_CONFIG_HOME",
+                "GIT_CONFIG_NOSYSTEM",
+                "GIT_CONFIG_SYSTEM",
+                "GIT_CONFIG_GLOBAL",
+                "GIT_ATTR_NOSYSTEM",
+                "GIT_OPTIONAL_LOCKS",
+                "GIT_NO_REPLACE_OBJECTS",
+                "GIT_TERMINAL_PROMPT",
+                "GIT_ALLOW_PROTOCOL",
+                "GIT_LITERAL_PATHSPECS",
+                "LC_ALL",
+                "LANG",
+                "SystemRoot",
+                "WINDIR",
+                "TEMP",
+            ]
+        );
+        let value = |key: &str| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+        assert_eq!(value("HOME"), Some(r"C:\T\geppio-git-read-1"));
+        assert_eq!(value("GIT_CONFIG_GLOBAL"), Some("NUL"));
+        assert_eq!(value("GIT_ALLOW_PROTOCOL"), Some(""));
+        assert_eq!(value("PATH"), None);
+        assert_eq!(value("TMP"), None, "an empty inherited value is not passed");
+    }
+
+    #[test]
+    fn invocations_add_only_validated_destinations() {
+        let args: Vec<String> = ["status", "--porcelain=v1"].map(String::from).to_vec();
+        let (full, env) = invocation(&args, r"C:\H", &Io::default(), lookup).unwrap();
+        assert_eq!(
+            full,
+            [
+                "--no-optional-locks",
+                "--no-pager",
+                "status",
+                "--porcelain=v1"
+            ]
+        );
+        assert!(
+            !env.iter()
+                .any(|(k, _)| k == "GIT_INDEX_FILE" || k == "GIT_OBJECT_DIRECTORY")
+        );
+        let write = Io {
+            input: b"patch",
+            index: Some(r"C:\r\.git\index"),
+            objects: Some(r"C:\r\.git\objects"),
+            ignore_query: false,
+        };
+        let (_, env) = invocation(&args, r"C:\H", &write, lookup).unwrap();
+        assert!(env.contains(&("GIT_INDEX_FILE".into(), r"C:\r\.git\index".into())));
+        assert!(env.contains(&("GIT_OBJECT_DIRECTORY".into(), r"C:\r\.git\objects".into())));
+        // The ignore query: exact tail, no destinations, bounded input, no literal pathspecs.
+        let query: Vec<String> = ["-C", r"C:\r", "check-ignore", "--no-index", "--stdin", "-z"]
+            .map(String::from)
+            .to_vec();
+        let ignore = Io {
+            input: b"a\0",
+            ignore_query: true,
+            ..Io::default()
+        };
+        let (_, env) = invocation(&query, r"C:\H", &ignore, lookup).unwrap();
+        assert!(!env.iter().any(|(k, _)| k == "GIT_LITERAL_PATHSPECS"));
+        assert!(invocation(&args, r"C:\H", &ignore, lookup).is_err());
+        let redirected = Io {
+            index: Some("x"),
+            ..ignore
+        };
+        assert!(invocation(&query, r"C:\H", &redirected, lookup).is_err());
+        let big = vec![b'a'; OUTPUT + 1];
+        let oversized = Io {
+            input: &big,
+            ..ignore
+        };
+        assert!(invocation(&query, r"C:\H", &oversized, lookup).is_err());
+    }
+}

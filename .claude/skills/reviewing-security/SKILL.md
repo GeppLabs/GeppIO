@@ -1,0 +1,37 @@
+---
+name: reviewing-security
+description: Guides security-sensitive work in GeppIO - file-system authority, the platform module and unsafe code, process execution, the data folder guard, secrets, test hooks and plugin boundaries. Use when a change touches any of those, adds native authority or a new input, or needs a threat review before implementation.
+---
+
+# Working at a security boundary
+
+Read first: `docs/architecture/security.md` (the boundaries and where they live). For plugins also `docs/architecture/plugins.md`.
+
+## Before writing code
+
+Answer in the Issue:
+
+1. **Who calls it** and how is that identity established (never from the payload)?
+2. **What can it reach** (files, processes, network, other components) and what scope limits it?
+3. **For how long:** grant lifetime, revocation, what happens to work in flight?
+4. **What is untrusted input** and where is it bounded and validated before any effect?
+5. **What must never happen** (the negative tests)?
+
+Expanding native or plugin authority, accounts, telemetry, persistent services or external integrations needs its own scope and the owner's approval.
+
+## Rules
+
+- `unsafe` and FFI only in the platform module, behind safe, typed functions. Each block says why it is sound. No raw handles or unchecked strings in a safe signature.
+- Views hold node ids, not paths. File operations revalidate folder identity, refuse links, junctions and cloud placeholders, and never follow a path a caller composed.
+- Reject before effect. When a write may already have happened, reconcile and keep the user's data.
+- Only fixed, validated process executions. Never build a command line from untrusted text.
+- Secrets never enter the workspace, logs, traces, Issues or commit messages. Never read `.local/private/`.
+- Test hooks work only with a validated disposable profile and are absent from release builds.
+- Discovery never executes project or plugin code.
+
+## Verify
+
+- Negative tests for every "must never happen", using disposable roots.
+- Links and junctions, stale identities, concurrent change, oversized and malformed input.
+- For dependencies, see the `adopting-dependencies` skill.
+- Ask the `security-reviewer` agent for an independent review of the diff. Record its findings and what you did about each in the Issue.

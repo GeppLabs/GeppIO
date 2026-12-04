@@ -1,0 +1,27 @@
+//! `GIT_LIMITS` and `GIT_HISTORY_LIMITS`.
+
+/// Changed files in one snapshot.
+pub const ENTRIES: usize = 512;
+/// Bytes of one Git command's combined output (stdout and stderr).
+pub const OUTPUT: usize = 512 * 1024;
+/// Bytes per compared or staged text.
+pub const TEXT: usize = 256 * 1024;
+/// Bytes of copied metadata.
+pub const METADATA: usize = 64 * 1024 * 1024;
+/// Combined metadata and working-tree entries.
+pub const NODES: usize = 20_000;
+/// The whole operation's deadline in milliseconds.
+pub const TIMEOUT_MS: u64 = 15_000;
+
+/// Commits per history page.
+pub const HISTORY_PAGE: usize = 50;
+/// Commits in one history snapshot.
+pub const HISTORY_COMMITS: usize = 500;
+/// Bytes of one commit object.
+pub const HISTORY_COMMIT_BYTES: usize = 64 * 1024;
+/// Changed files of an expanded commit.
+pub const HISTORY_FILES: usize = 512;
+/// Bytes of one serialized page.
+pub const HISTORY_PAGE_BYTES: usize = 512 * 1024;
+/// Bytes of retained history.
+pub const HISTORY_RETAINED_BYTES: usize = 2 * 1024 * 1024;

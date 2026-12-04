@@ -1,0 +1,383 @@
+//! "Relatórios do projeto": the project reports of
+//! `.geppio/tools.json`, shown in the third floating window ([`crate::floating::Kind::Tools`]).
+//!
+//! - **Session** ([`geppio_core::workspace_tools::Session`]): one read when a root is
+//!   selected or restored, then only on "Atualizar"; opening, raising or closing the window
+//!   never reads. A changed or closed root clears the snapshot and makes an older reply
+//!   stale; a confirmed missing file clears the list; a read error on the same root keeps
+//!   the last snapshot as "Desatualizado. …".
+//! - **Read** ([`tools_fs::read`]): off the UI thread with a copy of the Explorer's grant
+//!   (a read waits while an Explorer operation holds it).
+//! - **Window**: the "Relatório" select (only with a report) and "Atualizar"; the status,
+//!   with "Última leitura: {data}" in `toLocaleString('pt-BR')` local time; the article with
+//!   its title and blocks as literal text: paragraphs, bulleted lists and the focusable,
+//!   horizontally scrolling "Tabela do relatório".
+use std::collections::HashMap;
+
+use geppio_core::workspace_tools::{Block, ReadResult, Session, format_pt_br, texts};
+use geppui::{Metrics, Theme, button, select};
+use gpui::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+};
+
+use crate::floating::Kind;
+use crate::tools_fs;
+use crate::workbench::Workbench;
+
+/// `.workspace-tools`: 13px text; the normal line height for it.
+const TEXT: f32 = 13.0;
+const LINE: f32 = 17.0;
+/// The shared table rules (`table`, `th`, `td`) under the reports' cells.
+const CELL: f32 = 10.0;
+const CELL_LINE: f32 = 16.0;
+const HEAD: f32 = 8.0;
+const HEAD_LINE: f32 = 11.0;
+/// `min-width: 5em` of a cell (10px text).
+const CELL_MIN: f32 = 50.0;
+
+/// The window's session and its presentation state.
+pub struct ToolsUi {
+    pub session: Session,
+    /// A read waits for the Explorer's grant (an operation holds it for a moment).
+    waiting: bool,
+    scroll: ScrollHandle,
+    /// Each table's horizontal scroll, by block index.
+    tables: HashMap<usize, ScrollHandle>,
+}
+
+impl ToolsUi {
+    pub fn new() -> Self {
+        Self {
+            session: Session::default(),
+            waiting: false,
+            scroll: ScrollHandle::new(),
+            tables: HashMap::new(),
+        }
+    }
+}
+
+/// Milliseconds since 1970 UTC (`Date.now()`).
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+/// "Última leitura: {data}", local time as `toLocaleString('pt-BR')` writes it.
+pub fn last_read_label(epoch_ms: f64) -> Option<String> {
+    let local = crate::platform::local_time(epoch_ms)?;
+    Some(format!("{}{}", texts::LAST_READ, format_pt_br(local)))
+}
+
+impl Workbench {
+    /// The Explorer's root changed, or its grant came back (`connect`'s sync): a new root
+    /// clears the snapshot and reads once; a read that waited for the grant goes ahead.
+    pub(crate) fn tools_sync(&mut self, cx: &mut Context<Self>) {
+        let root = self.explorer.session.root().map(|r| r.id.0);
+        if self.tools.session.sync(root) {
+            self.tools.waiting = false;
+            self.tools.tables.clear();
+            self.tools_refresh(cx);
+        } else if self.tools.waiting {
+            self.tools_launch(cx);
+        }
+        cx.notify();
+    }
+
+    /// "Atualizar" (`refresh()`): one read at a time, for the current root.
+    pub(crate) fn tools_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.tools.session.begin().is_some() {
+            self.tools_launch(cx);
+        }
+        cx.notify();
+    }
+
+    /// Starts the begun read once the grant is at hand.
+    fn tools_launch(&mut self, cx: &mut Context<Self>) {
+        let generation = self.tools.session.generation;
+        let Some(grant) = self.explorer.terminal_grant() else {
+            self.tools.waiting = true;
+            return;
+        };
+        self.tools.waiting = false;
+        let Some((root, _, store)) =
+            grant.filter(|(root, _, _)| Some(root.0) == self.tools.session.root)
+        else {
+            self.tools
+                .session
+                .finish(generation, ReadResult::Expired, now_ms());
+            return;
+        };
+        let task = cx
+            .background_executor()
+            .spawn(async move { tools_fs::read(&store, root) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.tools.session.finish(generation, result, now_ms()) {
+                    this.tools.tables.clear();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// "Abrir relatórios do projeto" from GeppIO Code's rail.
+    fn tools_open_from_rail(&mut self, cx: &mut Context<Self>) {
+        let opener = geppui::button::registered_focus(&SharedString::from("code-tools-window"), cx);
+        self.floating_open(Kind::Tools, Some(opener), cx);
+    }
+
+    /// The rail's "Abrir relatórios do projeto" button.
+    pub(crate) fn tools_rail_button(&self, t: Theme, cx: &mut Context<Self>) -> geppui::IconButton {
+        geppui::icon_button("code-tools-window", "document-chart-bar")
+            .label(texts::OPEN_WINDOW)
+            .color(t.text_muted)
+            .on_click(cx.listener(|this, _, _, cx| this.tools_open_from_rail(cx)))
+    }
+
+    /// `WorkspaceTools`: the controls, the status and the selected report.
+    pub(crate) fn tools_panel(
+        &mut self,
+        m: Metrics,
+        t: Theme,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let session = &self.tools.session;
+        let report = session.report().cloned();
+        let message = session.message();
+        let last_read = session.last_read.and_then(last_read_label);
+        let disabled = session.root.is_none() || session.reading;
+        let options: Vec<(SharedString, SharedString)> = session
+            .reports
+            .iter()
+            .map(|r| (r.id.clone().into(), r.title.clone().into()))
+            .collect();
+        let picker = report.as_ref().map(|report| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(m.px(4.0))
+                .child(texts::REPORT)
+                .child(
+                    select("tools-report", options, report.id.clone())
+                        .label(texts::REPORT)
+                        .plain()
+                        .metrics(19.0, TEXT, LINE)
+                        .on_change(cx.listener(|this, id: &SharedString, _, cx| {
+                            if this.tools.session.select(id) {
+                                this.tools.tables.clear();
+                                cx.notify();
+                            }
+                        })),
+                )
+        });
+        let controls = div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(m.px(8.0))
+            .children(picker)
+            .child(
+                button("tools-refresh")
+                    .label(texts::REFRESH)
+                    .text(TEXT, 400.0)
+                    .height(35.0, 10.0)
+                    .disabled(disabled)
+                    .on_click(cx.listener(|this, _, _, cx| this.tools_refresh(cx))),
+            );
+        // The paragraphs' 8px margins collapse between blocks: the columns use 8px gaps.
+        let lines: Vec<String> = [Some(message).filter(|m| !m.is_empty()), last_read]
+            .into_iter()
+            .flatten()
+            .collect();
+        let status = (!lines.is_empty()).then(|| {
+            div()
+                .id("tools-status")
+                .role(gpui::Role::Status)
+                .flex()
+                .flex_col()
+                .gap(m.px(8.0))
+                .text_color(t.text_muted)
+                .children(lines.into_iter().map(SharedString::from))
+        });
+        let article = report.map(|report| {
+            let blocks: Vec<AnyElement> = report
+                .blocks
+                .iter()
+                .enumerate()
+                .map(|(i, block)| self.tools_block(i, block, m, t, cx))
+                .collect();
+            div()
+                .id("tools-article")
+                .role(gpui::Role::Article)
+                .aria_label(SharedString::from(report.title.clone()))
+                .flex()
+                .flex_col()
+                .gap(m.px(8.0))
+                .child(
+                    div()
+                        .id("tools-title")
+                        .role(gpui::Role::Heading)
+                        .aria_level(3)
+                        .child(SharedString::from(report.title.clone())),
+                )
+                .children(blocks)
+        });
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(m.px(8.0))
+            .p(m.px(12.0))
+            .text_size(m.px(TEXT))
+            .line_height(m.px(LINE))
+            .text_color(t.text)
+            .child(controls)
+            .children(status)
+            .children(article);
+        div()
+            .id("tools-panel")
+            .size_full()
+            .child(
+                geppui::scroll_area("tools-scroll", &self.tools.scroll)
+                    .gutter(11.0, 5.0)
+                    .arrows(true)
+                    .auto_gutter()
+                    .child(content),
+            )
+            .into_any_element()
+    }
+
+    /// One block: a paragraph, a bulleted list or the table.
+    fn tools_block(
+        &mut self,
+        index: usize,
+        block: &Block,
+        m: Metrics,
+        t: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match block {
+            Block::Text(text) => div()
+                .child(SharedString::from(text.clone()))
+                .into_any_element(),
+            Block::List(items) => div()
+                .id(SharedString::from(format!("tools-list-{index}")))
+                .role(gpui::Role::List)
+                .flex()
+                .flex_col()
+                .children(items.iter().map(|item| {
+                    // `list-style: disc` with `padding-inline-start: 1.4em`.
+                    div()
+                        .flex()
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(m.px(TEXT * 1.4))
+                                .flex()
+                                .justify_center()
+                                .child("•"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(SharedString::from(item.clone())),
+                        )
+                }))
+                .into_any_element(),
+            Block::Table { columns, rows } => {
+                let scroll = self.tools.tables.entry(index).or_default().clone();
+                let key = SharedString::from(format!("tools-table-{index}"));
+                let focus = geppui::button::registered_focus(&key, cx);
+                let ring = t.ring;
+                let count = columns.len().max(1);
+                let cell = |text: &str, head: bool| {
+                    div()
+                        .flex_1()
+                        .min_w(m.px(CELL_MIN))
+                        .px(m.px(6.0))
+                        .py(m.px(4.0))
+                        .border_r(m.border(1.0))
+                        .border_color(t.border)
+                        .when(head, |el| {
+                            el.text_size(m.px(HEAD))
+                                .line_height(m.px(HEAD_LINE))
+                                .text_color(t.text_muted)
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                        })
+                        .when(!head, |el| {
+                            el.text_size(m.px(CELL)).line_height(m.px(CELL_LINE))
+                        })
+                        .child(if head {
+                            // `text-transform: uppercase; letter-spacing: .8px` (0.1 em).
+                            geppui::spaced_text(text.to_uppercase(), m)
+                                .size(HEAD, HEAD_LINE)
+                                .weight(gpui::FontWeight::MEDIUM)
+                                .color(t.text_muted)
+                                .letter_spacing_em(0.1)
+                                .truncate()
+                                .into_any_element()
+                        } else {
+                            SharedString::from(text.to_owned()).into_any_element()
+                        })
+                };
+                let row = |cells: &[String], head: bool| {
+                    div()
+                        .flex()
+                        .w_full()
+                        .border_b(m.border(1.0))
+                        .border_color(t.border)
+                        .children(cells.iter().map(|c| cell(c, head)))
+                };
+                let table = div()
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .min_w(m.px(CELL_MIN * count as f32 + 1.0))
+                    .border_t(m.border(1.0))
+                    .border_l(m.border(1.0))
+                    .border_color(t.border)
+                    .child(row(columns, true))
+                    .children(rows.iter().map(|r| row(r, false)));
+                div()
+                    .id(key)
+                    .role(gpui::Role::Region)
+                    .aria_label(texts::TABLE)
+                    .track_focus(&focus)
+                    .focus_visible(move |s| {
+                        s.shadow(vec![
+                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
+                                .spread_radius(gpui::px(2.0)),
+                        ])
+                    })
+                    .w_full()
+                    .overflow_x_scroll()
+                    .track_scroll(&scroll)
+                    .child(table)
+                    .into_any_element()
+            }
+        }
+    }
+
+    /// The trace's view of the reports: status, titles, selection, message, whether a read
+    /// runs and the window (never a path).
+    pub(crate) fn trace_tools(&self) -> serde_json::Value {
+        let s = &self.tools.session;
+        serde_json::json!({
+            "status": s.status.as_str(),
+            "reports": s.reports.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
+            "selected": s.selected,
+            "reading": s.reading,
+            "message": s.message(),
+            "lastRead": s.last_read.and_then(last_read_label),
+            "blocks": s.report().map(|r| r.blocks.len()),
+            "window": self.floating.is_open(Kind::Tools),
+        })
+    }
+}
