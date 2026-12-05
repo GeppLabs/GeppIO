@@ -13,7 +13,7 @@ Read first: `docs/development/github.md` and the "Work and delivery" section of 
 2. **Target Version.** Before the first tracked edit: read `[workspace.package].version` in the root `Cargo.toml`, check the history and reservations, pick the next unused `0.2.0-beta.N`. One target for all local iterations; every delivered application-source batch, corrective ones included, gets a new one.
 3. **Verify.** Use the `verifying-changes` skill on the final candidate.
 4. **Version files together.** Update `Cargo.toml` (then the lockfile follows) and add the entry at the top of `CHANGELOG.md`: what changed for a user or an author, in plain words, in GeppIO's own terms.
-5. **Stage intended paths only.** Read the staged diff. Run `git diff --cached --check`. Look for secrets, absolute machine paths and unrelated files.
+5. **Stage intended paths only.** Read the staged diff, then run `bash scripts/precommit.sh` (whitespace check and secret scan of the staged change; it must exit 0 — never commit past a finding, and never hide its exit status behind a pipe). Look for absolute machine paths and unrelated files. A finding that is not a secret is fixed by renaming the data; only if that is impossible is it listed in `.gitleaksignore` with a reason.
 6. **Review.** Ask the `delivery-reviewer` agent to check the staged change.
 7. **Commit** to `main` with the subject `[0.2.0-beta.N] <what changed>`. English, imperative, no names of other products.
 8. **Record** the commit and the checks in the Issue. Manual acceptance stays open until the owner observed it.

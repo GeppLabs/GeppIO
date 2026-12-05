@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.16
+
+- `scripts/precommit.sh` checks the staged change (whitespace and a secret scan) and stops on a finding.
+
 ## 0.2.0-beta.15
 
 - Nothing changes in the application.

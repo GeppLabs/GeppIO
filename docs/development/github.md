@@ -9,7 +9,7 @@ Check the workspace version in the root `Cargo.toml`, the history and concurrent
 ## Integrate the verified change
 
 1. Review the actual changed files, including deletions and new entry points. Run the relevant unit, build, desktop, dependency and secret checks. Record the platform, exact commands, failures and limitations.
-2. Stage intended paths only. Inspect the staged diff and run `git diff --cached --check`.
+2. Stage intended paths only. Inspect the staged diff and run `bash scripts/precommit.sh` (whitespace check and secret scan of the staged change); commit only when it exits 0.
 3. Commit completed, validated in-scope changes to `main`. Preserve any explicit do-not-commit instruction across continuations. Use the exact bracketed target in the commit subject and delivery report.
 4. Record the exact commit in the active Issue. Keep manual acceptance open until observed.
 
