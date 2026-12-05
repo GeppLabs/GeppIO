@@ -24,7 +24,8 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use crate::i18n::{I18n, Preference, Tr};
+use crate::compositions_fs::{LayoutFileError, read_layout_file};
+use crate::i18n::{I18n, Msg, Preference, Tr};
 use crate::workbench::{VERSION, Workbench};
 
 /// The open header panel.
@@ -202,7 +203,7 @@ fn as_button(
 impl Workbench {
     pub(crate) fn project_name(&self) -> SharedString {
         if self.prefs.project_name.is_empty() {
-            crate::i18n::t("Laboratório")
+            crate::i18n::t(Msg::ProjectDefaultName)
         } else {
             self.prefs.project_name.clone().into()
         }
@@ -382,27 +383,30 @@ impl Workbench {
                             .text_size(m.px(12.0))
                             .line_height(m.px(16.0))
                             .text_color(t.text_muted)
-                            .child(tr.t("Sua conta no GeppIO")),
+                            .child(tr.t(Msg::ProfileTitle)),
                     ),
             )
             .child(
                 menu_item(
                     "menu-theme",
-                    tr.t(if dark { "Tema claro" } else { "Tema escuro" }),
+                    tr.t(if dark {
+                        Msg::ProfileLightTheme
+                    } else {
+                        Msg::ProfileDarkTheme
+                    }),
                 )
                 .icon(if dark { "sun" } else { "moon" })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
             )
             .child(divider(m, t))
-            .child(
-                div()
-                    .px(m.px(11.0))
-                    .py(m.px(5.0))
-                    .child(section_label(tr.t("Idioma"), m, t)),
-            )
+            .child(div().px(m.px(11.0)).py(m.px(5.0)).child(section_label(
+                tr.t(Msg::SettingsLanguage),
+                m,
+                t,
+            )))
             .child(language(
                 "menu-locale-auto",
-                tr.t("Idioma do sistema"),
+                tr.t(Msg::SettingsSystemLanguage),
                 Preference::Auto,
             ))
             .child(language(
@@ -413,7 +417,7 @@ impl Workbench {
             .child(language("menu-locale-en", "English".into(), Preference::En))
             .child(divider(m, t))
             .child(
-                menu_item("menu-about", tr.t("Sobre o GeppIO"))
+                menu_item("menu-about", tr.t(Msg::AboutTitle))
                     .icon("information-circle")
                     .on_click(cx.listener(|this, _, _, cx| {
                         let trigger = this.panels.trigger.clone();
@@ -450,17 +454,17 @@ impl Workbench {
             .on_click(
                 cx.listener(|this, _, window, cx| this.set_menu(None, None, Some(window), cx)),
             )
-            .child(tr.t("Voltar ao trabalho"));
-        let done = as_button(done, "about-done", tr.t("Voltar ao trabalho"), t, cx);
-        dialog("about", tr.t("Sobre o GeppIO"))
-            .close_label(tr.t("Fechar"))
+            .child(tr.t(Msg::AboutDone));
+        let done = as_button(done, "about-done", tr.t(Msg::AboutDone), t, cx);
+        dialog("about", tr.t(Msg::AboutTitle))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(self.close_handler(cx))
             .child(
                 div()
                     .mt(m.px(9.0))
                     .text_color(t.text_muted)
                     .line_height(m.px(13.0 * 1.6))
-                    .child(tr.t("Seu espaço para criar, organizar e desenvolver.")),
+                    .child(tr.t(Msg::AboutTagline)),
             )
             .child(
                 div()
@@ -495,7 +499,7 @@ impl Workbench {
                     .mt(m.px(9.0))
                     .text_color(t.text_muted)
                     .line_height(m.px(13.0 * 1.6))
-                    .child(tr.t("Projetos, ferramentas e widgets em um só lugar.")),
+                    .child(tr.t(Msg::AboutDescription)),
             )
             .child(done)
             .into_any_element()
@@ -510,14 +514,14 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let dark = t.name == ThemeName::Dark;
-        let legend = |text: &str| {
+        let legend = |text: Msg| {
             div()
                 .text_size(m.px(14.0))
                 .line_height(m.px(19.0))
                 .font_weight(css_weight(600.0))
                 .child(tr.t(text))
         };
-        let helper = |text: &str| {
+        let helper = |text: Msg| {
             div()
                 .mt(m.px(4.0))
                 .text_size(m.px(12.0))
@@ -564,11 +568,11 @@ impl Workbench {
                             .size(20.0)
                             .color(t.text),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(tr.t(if light { "Claro" } else { "Escuro" })),
-                    )
+                    .child(div().flex_1().child(tr.t(if light {
+                        Msg::SettingsThemeLight
+                    } else {
+                        Msg::SettingsThemeDark
+                    })))
                     .when(pressed, |el| {
                         el.child(icon("check", m).size(16.0).color(t.accent))
                     })
@@ -585,7 +589,11 @@ impl Workbench {
                 as_button(
                     card.expect("theme card"),
                     id,
-                    tr.t(if light { "Claro" } else { "Escuro" }),
+                    tr.t(if light {
+                        Msg::SettingsThemeLight
+                    } else {
+                        Msg::SettingsThemeDark
+                    }),
                     t,
                     cx,
                 )
@@ -596,12 +604,12 @@ impl Workbench {
             let dark_card = wrap(dark_card, false);
             let snap = self.prefs.snap_center;
             div()
-                .child(description(tr.t("Deixe o GeppIO com a sua cara.")))
+                .child(description(tr.t(Msg::SettingsAppearanceDescription)))
                 .child(
                     div()
                         .mt(m.px(27.0))
-                        .child(legend("Aparência"))
-                        .child(helper("Escolha o tema do seu espaço de trabalho."))
+                        .child(legend(Msg::SettingsAppearance))
+                        .child(helper(Msg::SettingsAppearanceHint))
                         .child(
                             div()
                                 .mt(m.px(18.0))
@@ -614,7 +622,7 @@ impl Workbench {
                 .child(
                     div()
                         .mt(m.px(22.0))
-                        .child(legend("Redimensionamento"))
+                        .child(legend(Msg::SettingsResizing))
                         .child(
                             div()
                                 .automation_id("settings-snap-row")
@@ -625,81 +633,80 @@ impl Workbench {
                                 .min_h(m.px(41.0))
                                 .text_size(m.px(12.0))
                                 .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.set_snap(!snap, cx)
-                                }))
-                                .child(tr.t("Guia e encaixe no centro"))
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.set_snap(!snap, cx)),
+                                )
+                                .child(tr.t(Msg::SettingsSnapCenter))
                                 .child(
                                     switch("settings-snap", snap)
-                                        .label(tr.t("Guia e encaixe no centro"))
+                                        .label(tr.t(Msg::SettingsSnapCenter))
                                         .on_toggle(cx.listener(|this, on: &bool, _, cx| {
                                             this.set_snap(*on, cx)
                                         })),
                                 ),
                         )
-                        .child(helper(
-                            "Mostra a guia e encaixa suavemente as colunas da área principal e da barra inferior em 50%.",
-                        )),
+                        .child(helper(Msg::SettingsSnapCenterHint)),
                 )
                 .child(
                     div()
                         .mt(m.px(27.0))
-                        .child(legend("Idioma"))
-                        .child(helper("O idioma do sistema é usado por padrão."))
+                        .child(legend(Msg::SettingsLanguage))
+                        .child(helper(Msg::SettingsLanguageHint))
                         .child(
                             div().mt(m.px(9.0)).child(
                                 select(
                                     "settings-language",
                                     vec![
-                                        ("auto".into(), tr.t("Idioma do sistema")),
+                                        ("auto".into(), tr.t(Msg::SettingsSystemLanguage)),
                                         ("pt-BR".into(), "Português (Brasil)".into()),
                                         ("en".into(), "English".into()),
                                     ],
                                     self.prefs.locale().as_str(),
                                 )
-                                .label(tr.t("Idioma da interface"))
+                                .label(tr.t(Msg::SettingsInterfaceLanguage))
                                 .plain()
                                 .metrics(22.0, 13.0, 17.0)
-                                .on_change(cx.listener(|this, value: &SharedString, _, cx| {
-                                    if let Some(p) = Preference::parse(value) {
-                                        this.set_language(p, cx)
-                                    }
-                                })),
+                                .on_change(cx.listener(
+                                    |this, value: &SharedString, _, cx| {
+                                        if let Some(p) = Preference::parse(value) {
+                                            this.set_language(p, cx)
+                                        }
+                                    },
+                                )),
                             ),
                         ),
                 )
-                .child(
-                    div().mt(m.px(22.0)).flex().justify_end().child(
-                        text_action("settings-advanced", tr.t("Desenvolvimento e recuperação"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.panels.settings_advanced = true;
-                                cx.notify();
-                            })),
+                .child(div().mt(m.px(22.0)).flex().justify_end().child(
+                    text_action("settings-advanced", tr.t(Msg::SettingsAdvanced)).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.panels.settings_advanced = true;
+                            cx.notify();
+                        }),
                     ),
-                )
+                ))
                 .into_any_element()
         } else {
             let expanded = self.prefs.horizontal_expansion;
             let tool = |id: &'static str, label: SharedString| {
                 geppui::button(id).label(label).text(13.0, 400.0)
             };
-            let message = tr.t(self.session.message());
+            let message = tr.legacy(self.session.message());
             div()
                 .child(
-                    text_action("settings-back", tr.t("Voltar às configurações")).on_click(
-                        cx.listener(|this, _, _, cx| {
+                    text_action("settings-back", tr.t(Msg::SettingsBack)).on_click(cx.listener(
+                        |this, _, _, cx| {
                             this.panels.settings_advanced = false;
                             cx.notify();
-                        }),
-                    ),
+                        },
+                    )),
                 )
                 .child(
                     div()
                         .id("settings-development")
-                        .accessible(gpui::Role::Region, tr.t("Desenvolvimento"))
+                        .accessible(gpui::Role::Region, tr.t(Msg::CommonDevelopment))
                         .flex()
                         .flex_col()
-                        .child(div().child(tr.t("Desenvolvimento")))
+                        .child(div().child(tr.t(Msg::CommonDevelopment)))
                         .child(
                             div()
                                 .automation_id("settings-expansion-row")
@@ -711,23 +718,21 @@ impl Workbench {
                                 }))
                                 .child(
                                     checkbox("settings-expansion", expanded)
-                                        .label(tr.t("Ativar expansão horizontal"))
+                                        .label(tr.t(Msg::SettingsHorizontalExpansion))
                                         .on_toggle(cx.listener(|this, on: &bool, _, cx| {
                                             this.set_expansion(*on, cx)
                                         })),
                                 )
-                                .child(tr.t("Ativar expansão horizontal")),
+                                .child(tr.t(Msg::SettingsHorizontalExpansion)),
                         )
-                        .child(
-                            div().child(SharedString::from(format!(
-                                "{} {}",
-                                tr.t("A preferência é independente das posições. Sidebar mantém a organização vertical."),
-                                message
-                            ))),
-                        )
+                        .child(div().child(SharedString::from(format!(
+                            "{} {}",
+                            tr.t(Msg::SettingsHorizontalExpansionHint),
+                            message
+                        ))))
                         .child(
                             div().flex().child(
-                                tool("settings-reset-preview", tr.t("Prévia da composição inicial"))
+                                tool("settings-reset-preview", tr.t(Msg::SettingsResetPreview))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         let demo = this.session.demo_fixtures();
                                         this.session.reset_preview(demo);
@@ -740,32 +745,37 @@ impl Workbench {
                             div()
                                 .automation_id("settings-import-layout")
                                 .when(!self.editing(), |el| {
-                                    el.accessible(gpui::Role::Button, tr.t("Importar layout"))
-                                        .track_focus(&geppui::button::registered_focus(
-                                            &"settings-import-layout".into(),
-                                            cx,
-                                        ))
-                                        .focus_visible(move |s| {
-                                            s.shadow(vec![
-                                                gpui::BoxShadow::new(
-                                                    gpui::px(0.0),
-                                                    gpui::px(0.0),
-                                                    t.ring,
-                                                )
-                                                .spread_radius(gpui::px(2.0)),
-                                            ])
-                                        })
+                                    el.accessible(
+                                        gpui::Role::Button,
+                                        tr.t(Msg::SettingsImportLayout),
+                                    )
+                                    .track_focus(&geppui::button::registered_focus(
+                                        &"settings-import-layout".into(),
+                                        cx,
+                                    ))
+                                    .focus_visible(move |s| {
+                                        s.shadow(vec![
+                                            gpui::BoxShadow::new(
+                                                gpui::px(0.0),
+                                                gpui::px(0.0),
+                                                t.ring,
+                                            )
+                                            .spread_radius(gpui::px(2.0)),
+                                        ])
+                                    })
                                 })
                                 .m(m.px(12.0))
                                 .text_size(m.px(10.0))
                                 .line_height(m.px(13.0))
                                 .when(!self.editing(), |el| {
-                                    el.cursor_pointer().on_click(cx.listener(|this, _, window, cx| {
+                                    el.cursor_pointer().on_click(cx.listener(
+                                        |this, _, window, cx| {
                                             this.set_menu(None, None, Some(window), cx);
                                             this.import_layout(cx);
-                                        }))
+                                        },
+                                    ))
                                 })
-                                .child(tr.t("Importar layout")),
+                                .child(tr.t(Msg::SettingsImportLayout)),
                         ),
                 )
                 .into_any_element()
@@ -780,8 +790,8 @@ impl Workbench {
             }),
             cx,
         );
-        dialog("settings", tr.t("Configurações"))
-            .close_label(tr.t("Fechar configurações"))
+        dialog("settings", tr.t(Msg::SettingsTitle))
+            .close_label(tr.t(Msg::SettingsClose))
             .initial_focus(&selected_theme)
             .on_dismiss(self.close_handler(cx))
             .child(body)
@@ -798,9 +808,9 @@ impl Workbench {
     ) -> AnyElement {
         let heading = popover_heading(
             "notifications-heading",
-            tr.t("Notificações"),
-            Some(tr.t("Acompanhe as novidades do seu espaço.")),
-            tr.t("Fechar"),
+            tr.t(Msg::NotificationsTitle),
+            Some(tr.t(Msg::NotificationsSubtitle)),
+            tr.t(Msg::CommonClose),
             self.close_handler(cx),
             window,
             cx,
@@ -814,7 +824,7 @@ impl Workbench {
         let entries = visible.iter().enumerate().map(|(i, item)| {
             let id = item.id.clone();
             let dismiss = item.id.clone();
-            let title = tr.t(&item.title);
+            let title = tr.legacy(&item.title);
             let params: Vec<&str> = item.params.iter().map(String::as_str).collect();
             let time = format_time(item.at, tr.0 == crate::i18n::Locale::En);
             div()
@@ -828,7 +838,7 @@ impl Workbench {
                     div()
                         .automation_id(format!("notification-{id}"))
                         .accessible_role(gpui::Role::Button)
-                        .accessible_name(tr.f("Marcar como lida: {0}", &[&title]))
+                        .accessible_name(tr.f(Msg::NotificationsMarkReadNamed, &[&title]))
                         .track_focus(&geppui::button::registered_focus(
                             &SharedString::from(format!("notification-{id}")),
                             cx,
@@ -873,7 +883,7 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .text_color(t.text_muted)
-                                .child(tr.f(&item.message, &params)),
+                                .child(tr.legacy_f(&item.message, &params)),
                         )
                         .when_some(item.detail.clone(), |el, d| {
                             el.child(
@@ -896,7 +906,7 @@ impl Workbench {
                             SharedString::from(format!("notification-dismiss-{dismiss}")),
                             "x-mark",
                         )
-                        .label(tr.f("Dispensar: {0}", &[&tr.t(&item.title)]))
+                        .label(tr.f(Msg::NotificationsDismissNamed, &[&tr.legacy(&item.title)]))
                         .color(t.text_muted)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.notification_action(
@@ -926,13 +936,13 @@ impl Workbench {
                     .child(
                         div()
                             .id("notification-filters")
-                            .accessible(gpui::Role::Group, tr.t("Filtrar notificações"))
+                            .accessible(gpui::Role::Group, tr.t(Msg::NotificationsFilter))
                             .flex()
                             .gap(m.px(4.0))
                             .child(
                                 chip(
                                     "notification-filter-all",
-                                    tr.t("Todas"),
+                                    tr.t(Msg::CommonAll),
                                     None,
                                     !unread_only,
                                     m,
@@ -949,7 +959,7 @@ impl Workbench {
                             .child(
                                 chip(
                                     "notification-filter-unread",
-                                    tr.t("Não lidas"),
+                                    tr.t(Msg::NotificationsFilterUnread),
                                     Some((unread_count, true)),
                                     unread_only,
                                     m,
@@ -965,8 +975,8 @@ impl Workbench {
                             ),
                     )
                     .child(
-                        text_action("notifications-read-all", tr.t("Ler todas"))
-                            .aria(tr.t("Marcar todas como lidas"))
+                        text_action("notifications-read-all", tr.t(Msg::NotificationsReadAll))
+                            .aria(tr.t(Msg::NotificationsReadAllLabel))
                             .icon("check")
                             .disabled(unread_count == 0)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -994,13 +1004,9 @@ impl Workbench {
                                 .text_size(m.px(13.0))
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(t.text)
-                                .child(tr.t("Você está em dia")),
+                                .child(tr.t(Msg::NotificationsEmptyTitle)),
                         )
-                        .child(
-                            div()
-                                .mt(m.px(6.0))
-                                .child(tr.t("As novidades aparecem por aqui.")),
-                        ),
+                        .child(div().mt(m.px(6.0)).child(tr.t(Msg::NotificationsEmptyHint))),
                 )
             })
             .child(
@@ -1015,9 +1021,9 @@ impl Workbench {
                     .border_color(t.border)
                     .text_size(m.px(11.0))
                     .text_color(t.text_muted)
-                    .child(tr.t("Atividade deste espaço"))
+                    .child(tr.t(Msg::NotificationsActivity))
                     .child(
-                        text_action("notifications-clear", tr.t("Limpar"))
+                        text_action("notifications-clear", tr.t(Msg::NotificationsClear))
                             .disabled(items.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.notification_action(NotificationAction::Clear, cx)
@@ -1110,7 +1116,7 @@ impl Workbench {
                             .child(if layout_only {
                                 SharedString::from("Layout de widgets")
                             } else {
-                                tr.t("Projeto atual")
+                                tr.t(Msg::ProjectCurrent)
                             }),
                     ),
             )
@@ -1120,7 +1126,7 @@ impl Workbench {
                     if layout_only {
                         SharedString::from("Renomear layout…")
                     } else {
-                        tr.t("Renomear projeto…")
+                        tr.t(Msg::ProjectRenameMenu)
                     },
                 )
                 .icon("pencil-square")
@@ -1130,11 +1136,10 @@ impl Workbench {
                 })),
             )
             .child(
-                menu_item("project-copy-path", tr.t("Copiar caminho"))
+                menu_item("project-copy-path", tr.t(Msg::ProjectCopyPath))
                     .icon("clipboard-document")
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let text = crate::i18n::tr(cx)
-                            .t("Ação de demonstração. Nenhum caminho de projeto está conectado.");
+                        let text = crate::i18n::tr(cx).t(Msg::ProjectCopyPathDemo);
                         demo(this, &text, cx)
                     })),
             )
@@ -1144,7 +1149,7 @@ impl Workbench {
                     if layout_only {
                         SharedString::from("Informações do layout")
                     } else {
-                        tr.t("Informações do projeto")
+                        tr.t(Msg::ProjectInfo)
                     },
                 )
                 .icon("information-circle")
@@ -1154,11 +1159,10 @@ impl Workbench {
                 })),
             )
             .child(
-                menu_item("project-export", tr.t("Exportar configuração…"))
+                menu_item("project-export", tr.t(Msg::ProjectExport))
                     .icon("arrow-down-tray")
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let text = crate::i18n::tr(cx)
-                            .t("Ação de demonstração. Nenhum arquivo foi exportado.");
+                        let text = crate::i18n::tr(cx).t(Msg::ProjectExportDemo);
                         demo(this, &text, cx)
                     })),
             )
@@ -1214,17 +1218,17 @@ impl Workbench {
         let title = if self.explorer.root_name().is_some() {
             SharedString::from("Renomear layout")
         } else {
-            tr.t("Renomear projeto")
+            tr.t(Msg::ProjectRenameTitle)
         };
         dialog("rename", title)
-            .close_label(tr.t("Fechar"))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(self.close_handler(cx))
             .child(
                 div()
                     .mt(m.px(9.0))
                     .text_color(t.text_muted)
                     .line_height(m.px(13.0 * 1.6))
-                    .child(tr.t("Escolha o nome exibido neste espaço de trabalho.")),
+                    .child(tr.t(Msg::ProjectRenameHint)),
             )
             .child(
                 div()
@@ -1234,7 +1238,7 @@ impl Workbench {
                     .gap(m.px(9.0))
                     .text_size(m.px(12.0))
                     .font_weight(css_weight(600.0))
-                    .child(tr.t("Nome do projeto"))
+                    .child(tr.t(Msg::ProjectNameLabel))
                     .child(
                         div()
                             .flex()
@@ -1266,7 +1270,7 @@ impl Workbench {
                         .mt(m.px(9.0))
                         .text_size(m.px(12.0))
                         .text_color(t.accent)
-                        .child(tr.t("Não foi possível salvar o nome. Tente novamente.")),
+                        .child(tr.t(Msg::ProjectRenameFailed)),
                 )
             })
             .child(
@@ -1279,7 +1283,7 @@ impl Workbench {
                     .child(
                         dialog_button(
                             "rename-cancel",
-                            tr.t("Cancelar"),
+                            tr.t(Msg::CommonCancel),
                             DialogButtonKind::Secondary,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -1289,7 +1293,7 @@ impl Workbench {
                     .child(
                         dialog_button(
                             "rename-save",
-                            tr.t("Salvar nome"),
+                            tr.t(Msg::ProjectRenameSave),
                             DialogButtonKind::Primary,
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.submit_rename(cx))),
@@ -1308,31 +1312,28 @@ impl Workbench {
         // The visible scene: the edit draft while editing (`tx.snapshot`).
         let widgets = active_placements(self.session.draft(), true).len();
         let rows = [
-            (tr.t("Nome"), self.project_name()),
-            (tr.t("Caminho"), "—".into()),
+            (tr.t(Msg::CommonName), self.project_name()),
+            (tr.t(Msg::ProjectInfoPath), "—".into()),
+            (tr.t(Msg::CommonOrganization), tr.t(Msg::ProjectInfoRegions)),
             (
-                tr.t("Organização"),
-                tr.t("Área principal, lateral e inferior"),
-            ),
-            (
-                tr.t("Widgets visíveis"),
-                tr.f("{0} widgets", &[&widgets.to_string()]),
+                tr.t(Msg::ProjectInfoVisibleWidgets),
+                tr.f(Msg::CommonWidgetCount, &[&widgets.to_string()]),
             ),
         ];
         let title = if self.explorer.root_name().is_some() {
             SharedString::from("Informações do layout")
         } else {
-            tr.t("Informações do projeto")
+            tr.t(Msg::ProjectInfo)
         };
         dialog("info", title)
-            .close_label(tr.t("Fechar"))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(self.close_handler(cx))
             .child(
                 div()
                     .mt(m.px(9.0))
                     .text_color(t.text_muted)
                     .line_height(m.px(13.0 * 1.6))
-                    .child(tr.t("Uma visão geral do seu espaço de trabalho.")),
+                    .child(tr.t(Msg::ProjectInfoSubtitle)),
             )
             .child(
                 div()
@@ -1439,36 +1440,6 @@ impl Workbench {
         })
         .detach();
     }
-}
-
-enum LayoutFileError {
-    TooLarge,
-    Unreadable,
-}
-
-/// Reads a user-picked layout file: a regular file of at most 64 KiB, UTF-8, BOM removed
-fn read_layout_file(path: &std::path::Path) -> Result<String, LayoutFileError> {
-    use std::io::Read as _;
-    let max = geppio_core::layout::policy::MAX_BYTES as u64;
-    let meta = std::fs::metadata(path).map_err(|_| LayoutFileError::Unreadable)?;
-    if !meta.is_file() {
-        return Err(LayoutFileError::Unreadable);
-    }
-    if meta.len() > max {
-        return Err(LayoutFileError::TooLarge);
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(max + 1).read_to_end(&mut bytes))
-        .map_err(|_| LayoutFileError::Unreadable)?;
-    if bytes.len() as u64 > max {
-        return Err(LayoutFileError::TooLarge);
-    }
-    let text = String::from_utf8(bytes).map_err(|_| LayoutFileError::Unreadable)?;
-    Ok(text
-        .strip_prefix('\u{feff}')
-        .map(str::to_owned)
-        .unwrap_or(text))
 }
 
 /// An entry's time as local wall-clock time, `14:05` in Portuguese and `02:05 PM` in English.

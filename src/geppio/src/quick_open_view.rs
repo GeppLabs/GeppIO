@@ -34,6 +34,7 @@ use gpui::{
     Task, Window, div, prelude::FluentBuilder,
 };
 
+use crate::i18n::Msg;
 use crate::search_fs::{self, OpenFailure};
 use crate::workbench::Workbench;
 
@@ -651,7 +652,7 @@ impl Workbench {
         let max_list = (self.viewport.1 as f32 * 0.5).min(24.0 * 16.0);
         Some(
             dialog("quick-open", TITLE)
-                .close_label(crate::i18n::t("Fechar"))
+                .close_label(crate::i18n::t(Msg::CommonClose))
                 .initial_focus(&field_focus)
                 .on_dismiss(dismiss)
                 .child(

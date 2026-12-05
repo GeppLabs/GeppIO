@@ -7,11 +7,11 @@ use gpui::{
     AnyElement, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 
-use crate::i18n::Tr;
+use crate::i18n::{Msg, Tr};
 use crate::workbench::Workbench;
 
 /// What the panel says until plugins arrive.
-pub const COMING: &str = "Plugins chegam em uma próxima versão.";
+pub const COMING: Msg = Msg::PluginsComing;
 
 impl Workbench {
     /// The panel: an empty state laid out as the notification center's (a 13px bold heading
@@ -23,7 +23,7 @@ impl Workbench {
         tr: Tr,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let heading = tr.t("Plugins");
+        let heading = tr.t(Msg::PluginsTitle);
         let sentence = tr.t(COMING);
         popover("plugins-panel", &self.panels.plugins_anchor)
             .width(378.0)

@@ -31,6 +31,7 @@ use gpui::{
 };
 
 use crate::edit_view::scene;
+use crate::i18n::Msg;
 use crate::widgets;
 use crate::workbench::Workbench;
 
@@ -212,9 +213,9 @@ impl Workbench {
     ) -> AnyElement {
         let title = crate::i18n::t(widgets::title(fixture));
         let label: SharedString = crate::i18n::t(if expanded {
-            "Restaurar {0}"
+            Msg::WidgetsRestoreNamed
         } else {
-            "Maximizar {0}"
+            Msg::WidgetsMaximizeNamed
         })
         .replace("{0}", &title)
         .into();

@@ -130,6 +130,15 @@ fn a_clean_member_manifest_passes() {
 }
 
 #[test]
+fn a_member_may_take_build_dependencies_from_the_workspace() {
+    let text = format!("{MEMBER}[build-dependencies]\nserde_json.workspace = true\n");
+    assert_eq!(
+        messages(&check_member("src/a/Cargo.toml", &text)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn member_dependencies_come_from_the_workspace_only() {
     let text = format!(
         "{MEMBER}[dev-dependencies]\nregex = \"=1.0.0\"\nd = {{ version = \"=1\" }}\n\

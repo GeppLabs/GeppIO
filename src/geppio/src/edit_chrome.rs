@@ -13,6 +13,8 @@ use gpui::{
     prelude::FluentBuilder, px, rgb, rgba,
 };
 
+use crate::i18n::Msg;
+
 type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Banner palette.
@@ -255,7 +257,7 @@ pub fn edit_banner(
                 .child(history_button(
                     "edit-undo",
                     "undo",
-                    crate::i18n::t("Desfazer (Ctrl+Z)"),
+                    crate::i18n::t(Msg::EditUndo),
                     a.can_undo,
                     &b,
                     m,
@@ -266,7 +268,7 @@ pub fn edit_banner(
                 .child(history_button(
                     "edit-redo",
                     "redo",
-                    crate::i18n::t("Refazer (Ctrl+Y ou Ctrl+Shift+Z)"),
+                    crate::i18n::t(Msg::EditRedo),
                     a.can_redo,
                     &b,
                     m,
@@ -277,7 +279,7 @@ pub fn edit_banner(
         )
         .child(action(
             "edit-cancel",
-            crate::i18n::t("Cancelar"),
+            crate::i18n::t(Msg::CommonCancel),
             (b.foreground, b.control, b.hover, b.hover),
             t.accent,
             None,
@@ -288,7 +290,7 @@ pub fn edit_banner(
         ))
         .child(action(
             "edit-save",
-            crate::i18n::t("Salvar edição"),
+            crate::i18n::t(Msg::EditSave),
             (rgb(0x172538).into(), t.accent, t.accent, t.primary_hover),
             t.accent,
             Some(a.save_focus.clone()),
@@ -299,7 +301,7 @@ pub fn edit_banner(
         ))
         .child(action(
             "edit-conclude",
-            crate::i18n::t("Concluir"),
+            crate::i18n::t(Msg::EditFinish),
             (
                 rgb(0x132b4e).into(),
                 rgb(0xf8f8f2).into(),

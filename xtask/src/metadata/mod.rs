@@ -15,6 +15,8 @@ pub struct Package {
     pub manifest: String,
     /// Declared dependencies of every kind (normal, dev and build), by package name.
     pub dependencies: Vec<String>,
+    /// The normal ones among them: what the package links at run time.
+    pub runtime: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -108,18 +110,26 @@ fn field_str<'a>(value: &'a Value, field: &'static str) -> Result<&'a str, Error
 }
 
 fn parse_package(package: &Value, workspace_root: &str) -> Result<Package, Error> {
-    let dependencies = package
+    let declared = package
         .get("dependencies")
         .and_then(Value::as_array)
-        .ok_or(Error::Metadata("packages.dependencies"))?
-        .iter()
-        .map(|dependency| field_str(dependency, "name").map(str::to_owned))
-        .collect::<Result<Vec<_>, _>>()?;
+        .ok_or(Error::Metadata("packages.dependencies"))?;
+    let mut dependencies = Vec::new();
+    let mut runtime = Vec::new();
+    for dependency in declared {
+        let name = field_str(dependency, "name")?.to_owned();
+        // `kind` is null for a normal dependency, `dev` or `build` otherwise.
+        if dependency.get("kind").is_none_or(Value::is_null) {
+            runtime.push(name.clone());
+        }
+        dependencies.push(name);
+    }
     Ok(Package {
         id: field_str(package, "id")?.to_owned(),
         name: field_str(package, "name")?.to_owned(),
         manifest: relative(field_str(package, "manifest_path")?, workspace_root),
         dependencies,
+        runtime,
     })
 }
 

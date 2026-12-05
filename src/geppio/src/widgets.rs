@@ -8,15 +8,17 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
+use crate::i18n::Msg;
+
 /// Demo widget identity and title.
-pub const DEMO: [(&str, &str); 7] = [
-    ("summary", "Panorama"),
-    ("queue", "Fila de trabalho"),
-    ("library", "Biblioteca"),
-    ("notes", "Ideias em aberto"),
-    ("activity", "Atividade"),
-    ("properties", "Propriedades"),
-    ("chart", "Ritmo"),
+pub const DEMO: [(&str, Msg); 7] = [
+    ("summary", Msg::WidgetsSummary),
+    ("queue", Msg::WidgetsQueue),
+    ("library", Msg::WidgetsLibrary),
+    ("notes", Msg::WidgetsNotes),
+    ("activity", Msg::WidgetsActivity),
+    ("properties", Msg::WidgetsProperties),
+    ("chart", Msg::WidgetsChart),
 ];
 
 /// The render key of the host Explorer widget (`host:file-explorer`).
@@ -47,23 +49,23 @@ pub fn host_drawn(key: &str) -> bool {
     key == FILE_EXPLORER || key == FILE_EDITOR || key == TERMINAL || key == GIT_CHANGES
 }
 
-pub fn title(id: &str) -> &'static str {
+pub fn title(id: &str) -> Msg {
     if id == FILE_EXPLORER {
-        return "Explorador de arquivos";
+        return Msg::WidgetsFileExplorer;
     }
     if id == FILE_EDITOR {
-        return "Editor de arquivo";
+        return Msg::WidgetsFileEditor;
     }
     if id == TERMINAL {
-        return "Terminal";
+        return Msg::CommonTerminal;
     }
     if id == GIT_CHANGES {
-        return geppio_core::git::TITLE;
+        return Msg::WidgetsGitChanges;
     }
     DEMO.iter()
         .find(|(k, _)| *k == id)
         .map(|(_, t)| *t)
-        .unwrap_or("Widget de teste")
+        .unwrap_or(Msg::WidgetsTestWidget)
 }
 
 /// Interactive state of the Propriedades demo (host model, not persisted in layout).
@@ -90,20 +92,13 @@ struct Ink {
 }
 
 impl Ink {
-    fn text(
-        &self,
-        size: f32,
-        line: f32,
-        weight: f32,
-        color: Hsla,
-        value: impl Into<SharedString>,
-    ) -> Div {
+    fn text(&self, size: f32, line: f32, weight: f32, color: Hsla, value: Msg) -> Div {
         div()
             .text_size(self.m.px(size))
             .line_height(self.m.px(line))
             .font_weight(css_weight(weight))
             .text_color(color)
-            .child(crate::i18n::t(&value.into()))
+            .child(crate::i18n::t(value))
     }
     /// Text that is already composed from translated parts.
     fn raw(&self, size: f32, line: f32, weight: f32, color: Hsla, value: String) -> Div {
@@ -114,7 +109,7 @@ impl Ink {
             .text_color(color)
             .child(SharedString::from(value))
     }
-    fn caption(&self, value: &'static str, line: f32) -> Div {
+    fn caption(&self, value: Msg, line: f32) -> Div {
         self.text(9.0, line, 400.0, self.t.text_muted, value)
     }
     fn tight(
@@ -124,7 +119,7 @@ impl Ink {
         weight: f32,
         spacing_px: f32,
         color: Hsla,
-        value: &'static str,
+        value: Msg,
     ) -> AnyElement {
         spaced_text(crate::i18n::t(value), self.m)
             .size(size, line)
@@ -329,18 +324,34 @@ pub fn content(
                 (17.0, 13.0, 20.0, 7.0)
             };
             let line = (size * 1.2f32 * 100.0).round() / 100.0;
-            let (eyebrow, eyebrow_line) = if fit.tight() && !compact { (10.0, 12.0) } else { (13.0, 17.0) };
+            let (eyebrow, eyebrow_line) = if fit.tight() && !compact {
+                (10.0, 12.0)
+            } else {
+                (13.0, 17.0)
+            };
             div()
                 .px(m.px(px))
                 .py(m.px(py))
-                .child(k.text(eyebrow, eyebrow_line, 400.0, t.text, "ESPAÇO EM CONSTRUÇÃO"))
+                .child(k.text(
+                    eyebrow,
+                    eyebrow_line,
+                    400.0,
+                    t.text,
+                    Msg::DemoSummaryEyebrow,
+                ))
                 .child(
                     div()
                         .my(m.px(gap))
-                        .child(k.tight(size, line, 500.0, -0.5, t.text, "Seu próximo"))
-                        .child(k.tight(size, line, 500.0, -0.5, t.text, "ambiente de trabalho.")),
+                        .child(k.tight(size, line, 500.0, -0.5, t.text, Msg::DemoSummaryLine1))
+                        .child(k.tight(size, line, 500.0, -0.5, t.text, Msg::DemoSummaryLine2)),
                 )
-                .child(div().mt(m.px(gap)).child(k.text(9.0, 12.0, 400.0, t.text_muted, "7 widgets de demonstração.")))
+                .child(div().mt(m.px(gap)).child(k.text(
+                    9.0,
+                    12.0,
+                    400.0,
+                    t.text_muted,
+                    Msg::DemoSummaryCount,
+                )))
                 .into_any_element()
         }
         "queue" => queue(&k).into_any_element(),
@@ -354,33 +365,41 @@ pub fn content(
                 (14.0, 9.0, 0.45, 82.0, 11.0, 16.0, 12.0)
             };
             div()
-            .p(m.px(pad))
-            .flex()
-            .flex_wrap()
-            .gap(m.px(gap))
-            .children([("archive-box", "Coleções"), ("cube", "Componentes"), ("photo", "Referências"), ("document-text", "Documentos")].map(|(glyph, label)| {
-                div()
-                    .flex_basis(gpui::relative(basis))
-                    .flex_grow(1.0)
-                    .min_w_0()
-                    .min_h(m.px(min_h))
-                    .px(m.px(tile_x))
-                    .py(m.px(tile_y))
-                    .flex()
-                    .flex_col()
-                    .gap(m.px(tile_gap))
-                    .rounded(m.px(7.0))
-                    .border(m.border(1.0))
-                    .border_color(t.border)
-                    .bg(t.input)
-                    .child(icon(glyph, m).size(20.0).color(t.text_muted))
-                    .child(k.text(9.0, 12.0, 400.0, t.text, label))
-            }))
-            .into_any_element()
+                .p(m.px(pad))
+                .flex()
+                .flex_wrap()
+                .gap(m.px(gap))
+                .children(
+                    [
+                        ("archive-box", Msg::DemoLibraryCollections),
+                        ("cube", Msg::DemoLibraryComponents),
+                        ("photo", Msg::CommonReferences),
+                        ("document-text", Msg::DemoLibraryDocuments),
+                    ]
+                    .map(|(glyph, label)| {
+                        div()
+                            .flex_basis(gpui::relative(basis))
+                            .flex_grow(1.0)
+                            .min_w_0()
+                            .min_h(m.px(min_h))
+                            .px(m.px(tile_x))
+                            .py(m.px(tile_y))
+                            .flex()
+                            .flex_col()
+                            .gap(m.px(tile_gap))
+                            .rounded(m.px(7.0))
+                            .border(m.border(1.0))
+                            .border_color(t.border)
+                            .bg(t.input)
+                            .child(icon(glyph, m).size(20.0).color(t.text_muted))
+                            .child(k.text(9.0, 12.0, 400.0, t.text, label))
+                    }),
+                )
+                .into_any_element()
         }
         "notes" => div()
             .p(m.px(if fit.narrow() { 10.0 } else { 18.0 }))
-            .child(k.text(13.0, 17.0, 400.0, t.text, "NOTAS DE LABORATÓRIO"))
+            .child(k.text(13.0, 17.0, 400.0, t.text, Msg::DemoNotesEyebrow))
             .child(
                 div()
                     .my(m.px(9.0))
@@ -388,39 +407,73 @@ pub fn content(
                     .line_height(m.px(if fit.tight() { 22.4 } else { 26.6 }))
                     .font_weight(css_weight(500.0))
                     .text_color(t.text)
-                    .child(crate::i18n::t("Uma base, antes das ferramentas.")),
+                    .child(crate::i18n::t(Msg::DemoNotesTitle)),
             )
-            .child(div().my(m.px(12.0)).child(k.text(11.0, 19.8, 400.0, t.text_muted, "O objetivo aqui é experimentar a organização, a densidade e o comportamento dos widgets.")))
+            .child(div().my(m.px(12.0)).child(k.text(
+                11.0,
+                19.8,
+                400.0,
+                t.text_muted,
+                Msg::DemoNotesGoal,
+            )))
             .child(
                 div()
                     .my(m.px(17.0))
                     .pl(m.px(10.0))
                     .border_l(m.border(2.0))
                     .border_color(t.accent)
-                    .child(k.text(11.0, 19.8, 400.0, t.text, "O layout só muda quando você entra no modo de edição.")),
+                    .child(k.text(11.0, 19.8, 400.0, t.text, Msg::DemoNotesQuote)),
             )
-            .child(div().my(m.px(12.0)).child(k.text(11.0, 19.8, 400.0, t.text_muted, "O cabeçalho é fixo. Sidebar, Main e Bottom são regiões irmãs.")))
-            .child(k.caption("Texto fictício para testar leitura e rolagem.", 14.4))
+            .child(div().my(m.px(12.0)).child(k.text(
+                11.0,
+                19.8,
+                400.0,
+                t.text_muted,
+                Msg::DemoNotesRegions,
+            )))
+            .child(k.caption(Msg::DemoNotesCaption, 14.4))
             .into_any_element(),
         "activity" => div()
             .px(m.px(15.0))
             .py(m.px(2.0))
             .children((0..18).map(|i| {
-                let title = ["Composição carregada", "Referência disponível", "Nova possibilidade"][i % 3];
+                let title = [
+                    Msg::DemoActivityLoaded,
+                    Msg::DemoActivityReference,
+                    Msg::DemoActivityPossibility,
+                ][i % 3];
                 div()
                     .flex()
                     .gap(m.px(10.0))
                     .py(m.px(14.0))
                     .border_b(m.border(1.0))
                     .border_color(t.border)
-                    .child(div().mt(m.px(5.0)).size(m.px(5.0)).flex_none().rounded_full().bg(t.text_muted))
+                    .child(
+                        div()
+                            .mt(m.px(5.0))
+                            .size(m.px(5.0))
+                            .flex_none()
+                            .rounded_full()
+                            .bg(t.text_muted),
+                    )
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             // An inline strong inside a 13px block: the line box is 17px tall.
                             .child(k.text(10.0, 17.0, 500.0, t.text, title))
-                            .child(div().mt(m.px(4.0)).child(k.raw(9.0, 14.4, 400.0, t.text_muted, format!("{} {:02} {}", crate::i18n::t("Registro de exemplo"), i + 1, crate::i18n::t("· atividade simulada."))))),
+                            .child(div().mt(m.px(4.0)).child(k.raw(
+                                9.0,
+                                14.4,
+                                400.0,
+                                t.text_muted,
+                                format!(
+                                    "{} {:02} {}",
+                                    crate::i18n::t(Msg::DemoActivityRecord),
+                                    i + 1,
+                                    crate::i18n::t(Msg::DemoActivitySimulated)
+                                ),
+                            ))),
                     )
             }))
             .into_any_element(),
@@ -429,7 +482,9 @@ pub fn content(
         // The live Explorer, editor and terminal are drawn by the workbench; copies (drag
         // picture, flight) stay empty.
         FILE_EXPLORER | FILE_EDITOR | TERMINAL => div().into_any_element(),
-        _ => k.text(13.0, 17.0, 400.0, t.text, "Widget de teste").into_any_element(),
+        _ => k
+            .text(13.0, 17.0, 400.0, t.text, Msg::WidgetsTestWidget)
+            .into_any_element(),
     }
 }
 
@@ -443,12 +498,32 @@ fn queue(k: &Ink) -> Div {
             .px(m.px(13.0))
             .py(m.px(12.0))
     };
-    let header = ["Experimento", "Tipo", "Estado"];
+    let header = [
+        Msg::DemoQueueExperiment,
+        Msg::DemoQueueKind,
+        Msg::DemoQueueState,
+    ];
     let rows = [
-        ("Organizar uma composição", "Layout", "Explorar"),
-        ("Experimentar o painel", "Surface", "Disponível"),
-        ("Trocar a aparência", "Tema", "Disponível"),
-        ("SDK para terceiros", "Futuro", "Fora desta base"),
+        (
+            Msg::DemoQueueOrganize,
+            Msg::DemoQueueLayout,
+            Msg::DemoQueueExplore,
+        ),
+        (
+            Msg::DemoQueueTryPanel,
+            Msg::DemoQueueSurface,
+            Msg::DemoQueueAvailable,
+        ),
+        (
+            Msg::DemoQueueChangeAppearance,
+            Msg::DemoQueueTheme,
+            Msg::DemoQueueAvailable,
+        ),
+        (
+            Msg::DemoQueueSdk,
+            Msg::DemoQueueFuture,
+            Msg::DemoQueueOutOfScope,
+        ),
     ];
     div()
         .flex()
@@ -461,8 +536,8 @@ fn queue(k: &Ink) -> Div {
                 .pt(m.px(16.0))
                 .px(m.px(14.0))
                 .pb(m.px(10.0))
-                .child(k.text(10.0, 14.0, 400.0, t.text_muted, "Conteúdo simulado"))
-                .child(k.text(10.0, 14.0, 400.0, t.text_muted, "04 itens")),
+                .child(k.text(10.0, 14.0, 400.0, t.text_muted, Msg::DemoQueueSimulated))
+                .child(k.text(10.0, 14.0, 400.0, t.text_muted, Msg::DemoQueueCount)),
         )
         .child(
             div()
@@ -471,7 +546,7 @@ fn queue(k: &Ink) -> Div {
                 .border_color(t.border)
                 .children(header.iter().zip(widths).map(|(label, w)| {
                     cell(w).child(
-                        spaced_text(crate::i18n::t(label).to_uppercase(), m)
+                        spaced_text(crate::i18n::t(*label).to_uppercase(), m)
                             .size(8.0, 11.0)
                             .weight(css_weight(500.0))
                             .color(t.text_muted)
@@ -501,21 +576,17 @@ fn queue(k: &Ink) -> Div {
                     ),
                 )
         }))
-        .child(div().px(m.px(13.0)).py(m.px(8.0)).child(k.caption(
-            "Tabela de referência · não é uma fila real de tarefas.",
-            14.4,
-        )))
+        .child(
+            div()
+                .px(m.px(13.0))
+                .py(m.px(8.0))
+                .child(k.caption(Msg::DemoQueueCaption, 14.4)),
+        )
 }
 
 /// A labelled row (`grid-template-columns: 105px 1fr`); `stacked` is the narrow container's
 /// single column with that gap.
-fn field(
-    k: &Ink,
-    label: &'static str,
-    height: f32,
-    stacked: Option<f32>,
-    control: AnyElement,
-) -> Div {
+fn field(k: &Ink, label: Msg, height: f32, stacked: Option<f32>, control: AnyElement) -> Div {
     let m = k.m;
     let text = k.text(10.0, 14.0, 400.0, k.t.text, label);
     match stacked {
@@ -609,18 +680,18 @@ fn properties(
             14.0,
             400.0,
             t.text_muted,
-            "Controles de demonstração. Não executam operações externas.",
+            Msg::DemoPropertiesIntro,
         )))
         .child(field(
             k,
-            "Nome de exemplo",
+            Msg::DemoPropertiesName,
             32.0,
             stacked,
             boxed(name).into_any_element(),
         ))
         .child(field(
             k,
-            "Visualização",
+            Msg::DemoPropertiesDensity,
             34.0,
             stacked,
             if locked {
@@ -632,9 +703,9 @@ fn properties(
                         .items_center()
                         .justify_between()
                         .child(crate::i18n::t(if props.comfortable {
-                            "Confortável"
+                            Msg::DemoDensityComfortable
                         } else {
-                            "Compacta"
+                            Msg::DemoDensityCompact
                         }))
                         .child(icon("chevron-down", m).size(12.0).color(t.text_muted))
                         .into_any_element(),
@@ -644,8 +715,11 @@ fn properties(
                 geppui::select(
                     "properties-density",
                     vec![
-                        ("compact".into(), crate::i18n::t("Compacta")),
-                        ("comfortable".into(), crate::i18n::t("Confortável")),
+                        ("compact".into(), crate::i18n::t(Msg::DemoDensityCompact)),
+                        (
+                            "comfortable".into(),
+                            crate::i18n::t(Msg::DemoDensityComfortable),
+                        ),
                     ],
                     if props.comfortable {
                         "comfortable"
@@ -653,7 +727,7 @@ fn properties(
                         "compact"
                     },
                 )
-                .label(crate::i18n::t("Visualização"))
+                .label(crate::i18n::t(Msg::DemoPropertiesDensity))
                 .metrics(34.0, 10.0, 14.0)
                 .boxed(5.0, t.canvas, t.border, 8.0)
                 .on_change(choose_density)
@@ -664,7 +738,7 @@ fn properties(
             div()
                 .automation_id("properties-details")
                 .accessible_role(gpui::Role::CheckBox)
-                .accessible_name(crate::i18n::t("Mostrar detalhes de exemplo"))
+                .accessible_name(crate::i18n::t(Msg::DemoPropertiesDetails))
                 .accessible_toggled(props.details.into())
                 .mt(m.px(15.0))
                 .flex()
@@ -688,14 +762,14 @@ fn properties(
                             el.child(icon("check", m).size(11.0).color(t.primary_foreground))
                         }),
                 )
-                .child(k.text(10.0, 14.0, 400.0, t.text, "Mostrar detalhes de exemplo")),
+                .child(k.text(10.0, 14.0, 400.0, t.text, Msg::DemoPropertiesDetails)),
         )
         .child(div().mt(m.px(13.0)).child(k.text(
             9.0,
             12.0,
             400.0,
             t.text_muted,
-            "Interagir com um campo não desloca o widget.",
+            Msg::DemoPropertiesCaption,
         )))
 }
 
@@ -718,8 +792,8 @@ fn chart(k: &Ink, compact: bool, tight: bool) -> Div {
             div()
                 .flex()
                 .justify_between()
-                .child(k.text(10.0, 14.0, 400.0, t.text, "Ritmo fictício"))
-                .child(k.text(10.0, 14.0, 700.0, t.accent, "+24%")),
+                .child(k.text(10.0, 14.0, 400.0, t.text, Msg::DemoChartTitle))
+                .child(k.raw(10.0, 14.0, 700.0, t.accent, "+24%".to_owned())),
         )
         .child(
             div()
@@ -736,10 +810,7 @@ fn chart(k: &Ink, compact: bool, tight: bool) -> Div {
                         .bg(t.accent_muted)
                 })),
         )
-        .child(k.caption(
-            "Não representa memória, CPU nem métricas reais.",
-            if compact { 11.7 } else { 14.4 },
-        ))
+        .child(k.caption(Msg::DemoChartCaption, if compact { 11.7 } else { 14.4 }))
 }
 
 #[cfg(test)]

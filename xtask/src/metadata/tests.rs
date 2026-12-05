@@ -40,7 +40,9 @@ fn members_dependencies_and_manifests_are_read() {
     assert_eq!(members[0].name, "a");
     assert_eq!(members[0].manifest, "src/a/Cargo.toml");
     assert_eq!(members[0].dependencies, vec!["b", "x"]);
+    assert_eq!(members[0].runtime, vec!["b"]);
     assert_eq!(members[1].dependencies, vec!["y"]);
+    assert!(members[1].runtime.is_empty());
     let outside = metadata.packages.iter().find(|p| p.name == "x").unwrap();
     assert_eq!(outside.manifest, "C:/cache/x/Cargo.toml");
 }

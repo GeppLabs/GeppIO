@@ -4,7 +4,12 @@
 //! Comments (`//`, nested `/* */`) become spaces. Every string literal (normal with escapes,
 //! raw `r#"..."#`, with or without a `b` or `c` prefix) becomes `""` and every character
 //! literal becomes `''`. The newlines a comment or literal spans are kept, so line numbers
-//! stay true. Lifetimes and labels (`'a`) are kept as they are.
+//! stay true. Lifetimes and labels (`'a`) are kept as they are. [`literals`] gives the values
+//! of the string literals instead.
+
+mod literals;
+
+pub use literals::literals;
 
 pub fn strip(source: &str) -> String {
     let characters: Vec<char> = source.chars().collect();

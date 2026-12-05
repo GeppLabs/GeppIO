@@ -20,28 +20,13 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
+use crate::i18n::{self, Msg};
+use crate::labels::{edge_label, mode_label};
 use crate::widgets;
 use crate::workbench::Workbench;
 
 /// `REGION_POLICY.collapseDistance`: a docked divider collapses this far below the minimum.
 const COLLAPSE_DISTANCE: f64 = 48.0;
-
-pub fn mode_label(p: Presentation) -> &'static str {
-    match p {
-        Presentation::Normal => "Normal",
-        Presentation::Docked => "Encaixado",
-        Presentation::Overlay => "Flutuante",
-    }
-}
-
-pub fn edge_label(e: Edge) -> &'static str {
-    match e {
-        Edge::Top => "Topo",
-        Edge::Bottom => "Embaixo",
-        Edge::Left => "Esquerda",
-        Edge::Right => "Direita",
-    }
-}
 
 /// A pointer gesture on a panel: a free panel's bar, a closed docked bar or a docked
 /// divider.
@@ -575,17 +560,17 @@ impl Workbench {
             return None;
         }
         let state = presentation_for(draft, id, self.session.registry())?;
-        let title = crate::i18n::t(&ty.title);
-        let label: SharedString = crate::i18n::t("Apresentação de {0}")
+        let title = i18n::legacy(&ty.title);
+        let label: SharedString = i18n::t(Msg::PresentationsControlNamed)
             .replace("{0}", &title)
             .into();
         let tooltip: SharedString = format!(
             "{}: {}{}",
             label,
-            crate::i18n::t(mode_label(state.presentation)),
+            i18n::t(mode_label(state.presentation)),
             state
                 .anchor
-                .map(|e| format!(" · {}", crate::i18n::t(edge_label(e))))
+                .map(|e| format!(" · {}", i18n::t(edge_label(e))))
                 .unwrap_or_default()
         )
         .into();
@@ -600,7 +585,7 @@ impl Workbench {
         let recovery = self.session.recovery();
         let view = id.to_owned();
         let key = format!("presentation-{}", crate::identity::kebab(id));
-        let text = crate::i18n::t(mode_label(state.presentation)).to_string();
+        let text = i18n::t(mode_label(state.presentation)).to_string();
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let ring = t.ring;
         let el = div()
@@ -728,7 +713,7 @@ impl Workbench {
                     let view = id.clone();
                     let item_id =
                         SharedString::from(format!("presentation-mode-{}", mode.as_str()));
-                    let label = crate::i18n::t(mode_label(mode)).to_string();
+                    let label = i18n::t(mode_label(mode)).to_string();
                     labels.push((label.clone(), true));
                     ids.push(item_id.clone());
                     items.push(
@@ -749,7 +734,7 @@ impl Workbench {
             }
             Some(mode) => {
                 let view = id.clone();
-                let back = format!("‹ {}", crate::i18n::t(mode_label(mode)));
+                let back = format!("‹ {}", i18n::t(mode_label(mode)));
                 labels.push((back.clone(), false));
                 ids.push("presentation-back".into());
                 items.push(
@@ -770,9 +755,9 @@ impl Workbench {
                     let selected = state.presentation == mode && state.anchor == edge;
                     let label = format!(
                         "{}{}",
-                        crate::i18n::t(edge.map_or("Sem âncora", edge_label)),
+                        i18n::t(edge.map_or(Msg::PresentationsNoAnchor, edge_label)),
                         if busy {
-                            format!(" · {}", crate::i18n::t("Ocupado"))
+                            format!(" · {}", i18n::t(Msg::PresentationsEdgeOccupied))
                         } else {
                             String::new()
                         }
@@ -1044,7 +1029,7 @@ impl Workbench {
             // reveals it and, in Edit, moves it ("Painel de {0}").
             if compact || free {
                 let (down_id, key_id) = (id.clone(), id.clone());
-                let title = crate::i18n::t(widgets::title(&fixture));
+                let title = i18n::t(widgets::title(&fixture));
                 let key = format!("panel-bar-{}", crate::identity::kebab(id));
                 let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
                 let bar_focus = handle.clone();
@@ -1052,7 +1037,7 @@ impl Workbench {
                 let bar = div()
                     .automation_id(key)
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(crate::i18n::t("Painel de {0}").replace("{0}", &title))
+                    .accessible_name(i18n::t(Msg::PresentationsPanelNamed).replace("{0}", &title))
                     .accessible_expanded(shown)
                     .track_focus(&handle)
                     .focus_visible(move |s| {
@@ -1096,11 +1081,11 @@ impl Workbench {
             if editing {
                 let control = self.presentation_control(id, vertical, free && !shown, m, t, cx);
                 let rid = id.clone();
-                let title = crate::i18n::t(widgets::title(&fixture));
+                let title = i18n::t(widgets::title(&fixture));
                 let remove = div()
                     .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(crate::i18n::t("Remover {0}").replace("{0}", &title))
+                    .accessible_name(i18n::t(Msg::CommonRemoveNamed).replace("{0}", &title))
                     .flex_none()
                     .size(m.px(24.0))
                     .flex()
@@ -1230,10 +1215,14 @@ impl Workbench {
             .session
             .registry()
             .get(&state.type_id)
-            .map(|t| crate::i18n::t(&t.title).to_string())
+            .map(|t| i18n::legacy(&t.title).to_string())
             .unwrap_or_default();
-        let label = crate::i18n::t(if h { "Altura de {0}" } else { "Largura de {0}" })
-            .replace("{0}", &title);
+        let label = i18n::t(if h {
+            Msg::PresentationsHeightNamed
+        } else {
+            Msg::PresentationsWidthNamed
+        })
+        .replace("{0}", &title);
         let key = format!("panel-divider-{}", crate::identity::kebab(id));
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let active = self.edit.panel.drag.as_ref().is_some_and(|d| d.id == id);

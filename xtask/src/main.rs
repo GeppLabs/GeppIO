@@ -7,6 +7,7 @@
 mod cli;
 mod deps_hash;
 mod error;
+mod i18n;
 mod inputs;
 mod manifest;
 mod metadata;
@@ -61,6 +62,7 @@ fn run(command: Command) -> Result<bool, Error> {
                     Check::Policy => policy_violations(&root, &entries)?,
                     Check::Repo => repo_violations(&root, &entries)?,
                     Check::Size => size_violations(&root, &entries)?,
+                    Check::I18n => i18n_violations(&root, &entries)?,
                 };
                 print_group(&format!("check {}", check.name()), &violations);
                 clean &= violations.is_empty();
@@ -145,6 +147,19 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         agents: agents.as_deref(),
         markdown: &markdown,
         text_files: &text_files,
+    }))
+}
+
+fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+    let en = read_text(root, i18n::EN)?;
+    let pt_br = read_text(root, i18n::PT_BR)?;
+    let rust_sources = read_selected(root, entries, |entry| {
+        entry.extension() == Some("rs") && entry.path.starts_with(i18n::SOURCE_FOLDER)
+    })?;
+    Ok(i18n::check(&i18n::Inputs {
+        en: en.as_deref(),
+        pt_br: pt_br.as_deref(),
+        rust_sources: &rust_sources,
     }))
 }
 

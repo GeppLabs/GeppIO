@@ -13,6 +13,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
+use crate::i18n::{self, Msg};
+
 /// The catalog tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CatalogTab {
@@ -30,11 +32,11 @@ pub enum Area {
 
 impl Area {
     pub const ALL: [Area; 3] = [Area::Sidebar, Area::Main, Area::Bottom];
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Msg {
         match self {
-            Area::Sidebar => "Lateral",
-            Area::Main => "Principal",
-            Area::Bottom => "Inferior",
+            Area::Sidebar => Msg::CatalogAreaSidebar,
+            Area::Main => Msg::CommonMain,
+            Area::Bottom => Msg::CatalogAreaBottom,
         }
     }
     pub fn key(self) -> &'static str {
@@ -109,14 +111,6 @@ pub struct CatalogState {
     pub saved: Option<Box<CatalogState>>,
 }
 
-/// The display name of an owner (`ownerName`).
-pub fn owner_name(owner: &str) -> SharedString {
-    match owner {
-        "host" => "GeppIO".into(),
-        other => other.to_owned().into(),
-    }
-}
-
 /// Accent- and case-insensitive search key (`normalizeSearch`: NFD without diacritics,
 /// lower case), for the Latin letters the catalogue uses.
 pub fn normalize(s: &str) -> String {
@@ -147,9 +141,9 @@ impl CatalogState {
         (text.is_empty()
             || normalize(&format!(
                 "{} {} {}",
-                crate::i18n::t(tile.title),
+                i18n::legacy(tile.title),
                 tile.title,
-                owner_name(tile.owner)
+                crate::labels::owner_name(tile.owner)
             ))
             .contains(text.trim()))
             && self.in_areas(tile)
@@ -324,7 +318,7 @@ pub fn render(
         control_focus(tab_ids[0], window, cx),
         control_focus(tab_ids[1], window, cx),
     ];
-    let tab_button = |value: CatalogTab, label: &'static str, index: usize| {
+    let tab_button = |value: CatalogTab, label: Msg, index: usize| {
         let selected = state.tab == value;
         let select = a.select_tab.clone();
         let keys = a.select_tab.clone();
@@ -334,7 +328,7 @@ pub fn render(
         let ring = t.ring;
         div()
             .automation_id(tab_ids[index])
-            .accessible(gpui::Role::Tab, crate::i18n::t(label))
+            .accessible(gpui::Role::Tab, i18n::t(label))
             .accessible_selected(selected)
             // A roving tab stop: only the selected tab is in the Tab order.
             .track_focus(&tab_handles[index].clone().tab_stop(selected))
@@ -388,16 +382,16 @@ pub fn render(
             } else {
                 t.text_muted
             }))
-            .child(crate::i18n::t(label))
+            .child(i18n::t(label))
     };
     let tabs = [
-        tab_button(CatalogTab::Widgets, "Widgets", 0),
-        tab_button(CatalogTab::Compositions, "Composições", 1),
+        tab_button(CatalogTab::Widgets, Msg::CommonWidgets, 0),
+        tab_button(CatalogTab::Compositions, Msg::CatalogTabCompositions, 1),
     ];
     let root = div()
         .id("editor-panel")
         .accessible_role(gpui::Role::Complementary)
-        .accessible_name(crate::i18n::t("Editor de layout"))
+        .accessible_name(i18n::t(Msg::CatalogPanelName))
         .size_full()
         .flex()
         .flex_col()
@@ -447,7 +441,7 @@ pub fn render(
             .child(value)
     };
     let category_link = |key: Option<&'static str>,
-                         label: &'static str,
+                         label: SharedString,
                          count: usize,
                          window: &mut Window,
                          cx: &mut App| {
@@ -456,7 +450,7 @@ pub fn render(
         let id = format!("catalog-category-{}", crate::edit_view::category_key(key));
         let el = div()
             .automation_id(id.clone())
-            .accessible(gpui::Role::Button, crate::i18n::t(label))
+            .accessible(gpui::Role::Button, label.clone())
             .accessible_selected(current)
             .flex()
             .flex_none()
@@ -490,14 +484,14 @@ pub fn render(
                         14.0,
                         500.0,
                         if current { t.accent } else { t.text },
-                        crate::i18n::t(label),
+                        label,
                     ))
                     .child(text(
                         9.0,
                         12.0,
                         400.0,
                         t.text_muted,
-                        crate::i18n::t("{0} widgets")
+                        i18n::t(Msg::CommonWidgetCount)
                             .replace("{0}", &count.to_string())
                             .into(),
                     )),
@@ -514,16 +508,16 @@ pub fn render(
             a.press_tile.clone(),
             a.inside.clone(),
         );
-        let title = crate::i18n::t(tile.title);
+        let title = i18n::legacy(tile.title);
         let tooltip: SharedString = if choosing {
             tile.reason.clone().unwrap_or_else(|| {
-                crate::i18n::t("Escolher {0}: {1}")
+                i18n::t(Msg::CatalogChooseForSlot)
                     .replace("{0}", &title)
                     .replace("{1}", &slot_label)
                     .into()
             })
         } else if !tile.available.is_empty() {
-            crate::i18n::t("Arraste para adicionar. Clique para escolher uma área.")
+            i18n::t(Msg::CatalogTileHint)
         } else {
             tile.unavailable.clone()
         };
@@ -596,9 +590,9 @@ pub fn render(
             let keep = a.inside.clone();
             let view = view.clone();
             let pid = format!("catalog-presence-{}", crate::identity::kebab(&view));
-            let label: SharedString = crate::i18n::t("Remover {0} da área {1}")
+            let label: SharedString = i18n::t(Msg::CatalogRemovePresence)
                 .replace("{0}", &title)
-                .replace("{1}", &crate::i18n::t(area.label()))
+                .replace("{1}", &i18n::t(area.label()))
                 .into();
             let el = div()
                 .automation_id(pid.clone())
@@ -622,7 +616,7 @@ pub fn render(
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
             .accessible(
                 gpui::Role::Group,
-                crate::i18n::t("Presenças de {0}").replace("{0}", &crate::i18n::t(tile.title)),
+                i18n::t(Msg::CatalogPresencesNamed).replace("{0}", &i18n::legacy(tile.title)),
             )
             .absolute()
             .left(m.px(5.0))
@@ -643,13 +637,13 @@ pub fn render(
         let toggle = a.toggle_area.clone();
         let id = format!("catalog-area-{}", area.map_or("all", Area::key));
         let label: SharedString = match area {
-            None => crate::i18n::t("Todas as áreas"),
-            Some(area) => crate::i18n::t(if pressed {
-                "Remover filtro: {0}"
+            None => i18n::t(Msg::CatalogAllAreas),
+            Some(area) => i18n::t(if pressed {
+                Msg::CatalogRemoveAreaFilter
             } else {
-                "Filtrar por: {0}"
+                Msg::CatalogFilterByArea
             })
-            .replace("{0}", &crate::i18n::t(area.label()))
+            .replace("{0}", &i18n::t(area.label()))
             .into(),
         };
         let el = div()
@@ -677,12 +671,12 @@ pub fn render(
         titled(focusable(el, &id, true, t, window, cx), id, Some(label))
     };
     let areas_label = if state.areas.is_empty() {
-        crate::i18n::t("Todas as áreas").to_string()
+        i18n::t(Msg::CatalogAllAreas).to_string()
     } else {
         state
             .areas
             .iter()
-            .map(|a| crate::i18n::t(a.label()).to_string())
+            .map(|a| i18n::t(a.label()).to_string())
             .collect::<Vec<_>>()
             .join(" + ")
     };
@@ -700,7 +694,7 @@ pub fn render(
                 div()
                     .automation_id("catalog-slot-cancel")
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(crate::i18n::t("Cancelar seleção de widget"))
+                    .accessible_name(i18n::t(Msg::CatalogCancelSlotChoice))
                     .size(m.px(28.0))
                     .flex()
                     .flex_none()
@@ -721,7 +715,7 @@ pub fn render(
                 cx,
             ),
             "catalog-slot-cancel",
-            Some(crate::i18n::t("Cancelar seleção de widget")),
+            Some(i18n::t(Msg::CatalogCancelSlotChoice)),
         );
         div()
             .flex()
@@ -750,22 +744,23 @@ pub fn render(
                         16.0,
                         600.0,
                         t.text,
-                        crate::i18n::t("Escolher widget"),
+                        i18n::t(Msg::CatalogChooseWidget),
                     ))
                     .child(text(10.0, 13.0, 400.0, t.text_muted, label)),
             )
             .child(close)
     });
-    let mut category_links = vec![category_link(None, "Todos os widgets", total, window, cx)];
+    let all = i18n::t(Msg::CatalogAllWidgets);
+    let mut category_links = vec![category_link(None, all, total, window, cx)];
     for (c, n) in &categories {
-        category_links.push(category_link(Some(*c), c, *n, window, cx));
+        category_links.push(category_link(Some(*c), i18n::legacy(c), *n, window, cx));
     }
     let explore = {
         let explore = a.explore.clone();
         focusable(
             div()
                 .automation_id("catalog-explore")
-                .accessible(gpui::Role::Button, crate::i18n::t("Explore plugins"))
+                .accessible(gpui::Role::Button, i18n::t(Msg::CatalogExplorePlugins))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -791,14 +786,14 @@ pub fn render(
                             12.0,
                             700.0,
                             t.text,
-                            crate::i18n::t("Explore plugins"),
+                            i18n::t(Msg::CatalogExplorePlugins),
                         ))
                         .child(text(
                             8.0,
                             12.0,
                             400.0,
                             t.text_muted,
-                            crate::i18n::t("Mais recursos para seu projeto"),
+                            i18n::t(Msg::CatalogExplorePluginsHint),
                         )),
                 )
                 .child(icon("chevron-right", m).size(14.0).color(t.accent)),
@@ -844,10 +839,10 @@ pub fn render(
                 16.0,
                 400.0,
                 t.text_muted,
-                crate::i18n::t("Nenhum widget com esses filtros."),
+                i18n::t(Msg::CommonNoWidgetsMatchFilters),
             ))
             .child(
-                geppui::text_action("catalog-clear-filters", crate::i18n::t("Limpar filtros"))
+                geppui::text_action("catalog-clear-filters", i18n::t(Msg::CommonClearFilters))
                     .on_click(move |e, w, cx| clear(e, w, cx)),
             )
     });
@@ -862,13 +857,13 @@ pub fn render(
                 let id = format!("catalog-place-{}", area.key());
                 // A disabled `.ui-button` takes no pointer events: its reason is not a tooltip.
                 let title: Option<SharedString> = enabled.then(|| {
-                    crate::i18n::t("Colocar em {0}")
-                        .replace("{0}", &crate::i18n::t(area.label()))
+                    i18n::t(Msg::CatalogPlaceIn)
+                        .replace("{0}", &i18n::t(area.label()))
                         .into()
                 });
                 let el = div()
                     .automation_id(id.clone())
-                    .accessible(gpui::Role::Button, crate::i18n::t(area.label()))
+                    .accessible(gpui::Role::Button, i18n::t(area.label()))
                     .flex_1()
                     .flex()
                     .items_center()
@@ -889,7 +884,7 @@ pub fn render(
                                 place(area, w, cx);
                             })
                     })
-                    .child(crate::i18n::t(area.label()));
+                    .child(i18n::t(area.label()));
                 titled(focusable(el, &id, enabled, t, window, cx), id, title)
             })
             .collect();
@@ -909,7 +904,7 @@ pub fn render(
             .child(
                 div()
                     .id("catalog-destination-areas")
-                    .accessible(gpui::Role::Group, crate::i18n::t("Área de destino"))
+                    .accessible(gpui::Role::Group, i18n::t(Msg::CatalogDestinationArea))
                     .flex()
                     .gap(m.px(6.0))
                     .children(buttons),
@@ -971,17 +966,17 @@ pub fn render(
                                 div()
                                     .id("catalog-categories-nav")
                                     .accessible_role(gpui::Role::Navigation)
-                                    .accessible_name(crate::i18n::t("Categorias de widgets"))
+                                    .accessible_name(i18n::t(Msg::CatalogCategories))
                                     .flex_1()
                                     .min_h_0()
                                     .child(
-                                    geppui::scroll_area(
-                                        "catalog-categories",
-                                        &extra.category_scroll,
-                                    )
-                                    .thin()
-                                    .child(div().flex().flex_col().children(category_links)),
-                                ),
+                                        geppui::scroll_area(
+                                            "catalog-categories",
+                                            &extra.category_scroll,
+                                        )
+                                        .thin()
+                                        .child(div().flex().flex_col().children(category_links)),
+                                    ),
                             )
                             .child(explore),
                     )
@@ -1032,7 +1027,7 @@ pub fn render(
                         t.text,
                         format!(
                             "{} · {}",
-                            crate::i18n::t("{0} widgets")
+                            i18n::t(Msg::CommonWidgetCount)
                                 .replace("{0}", &visible.len().to_string()),
                             areas_label
                         )
@@ -1043,10 +1038,10 @@ pub fn render(
                         15.0,
                         400.0,
                         t.text_muted,
-                        crate::i18n::t(if choosing {
-                            "Clique em um widget para preencher o espaço selecionado."
+                        i18n::t(if choosing {
+                            Msg::CatalogSlotHint
                         } else {
-                            "Dica: arraste um widget até a área desejada ou clique para escolher o destino."
+                            Msg::CatalogDragHint
                         }),
                     )),
             ),

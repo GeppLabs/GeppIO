@@ -32,11 +32,12 @@ use crate::catalog::{
     Tile,
 };
 use crate::edit::{
-    Flight, FocusRequest, GestureKind, Pick, Shown, UiGesture, area, flips_between, gesture_label,
-    region,
+    Flight, FocusRequest, GestureKind, Pick, Shown, UiGesture, area, flips_between, region,
 };
 use crate::edit_chrome::{self, BannerActions};
+use crate::i18n::Msg;
 use crate::identity::kebab;
+use crate::labels::{gesture_label, zone_label};
 use crate::search_view::Surface;
 use crate::widgets::{self, Properties};
 use crate::workbench::Workbench;
@@ -226,20 +227,6 @@ fn zones_for(c: &Constraint) -> Vec<Direction> {
         resize_y: c.resize_y,
         allowed: true,
     })
-}
-
-/// `borda superior` … of a resize zone (`LABELS`).
-fn zone_label(d: Direction) -> &'static str {
-    match d {
-        Direction::N => "borda superior",
-        Direction::E => "borda direita",
-        Direction::S => "borda inferior",
-        Direction::W => "borda esquerda",
-        Direction::Ne => "canto superior direito",
-        Direction::Nw => "canto superior esquerdo",
-        Direction::Se => "canto inferior direito",
-        Direction::Sw => "canto inferior esquerdo",
-    }
 }
 
 impl Workbench {
@@ -1259,7 +1246,11 @@ impl Workbench {
             .types()
             .iter()
             .filter(|t| widgets::render_key(t).is_some() && !t.retired && !t.missing)
-            .filter(|t| chosen.as_ref().is_none_or(|s| t.constraint.allows(s.region)))
+            .filter(|t| {
+                chosen
+                    .as_ref()
+                    .is_none_or(|s| t.constraint.allows(s.region))
+            })
             .map(|t| {
                 let allowed: Vec<Area> = Region::ALL
                     .into_iter()
@@ -1313,23 +1304,21 @@ impl Workbench {
                     .filter(|r| t.constraint.allows(*r))
                     .any(|r| eval(r).is_ok());
                 let unavailable = crate::i18n::t(if limit {
-                    "Limite de views atingido. Reutilize uma view existente."
+                    Msg::EditViewLimit
                 } else if occupied {
-                    "Este widget já está em todas as áreas permitidas. Mova o widget existente para reorganizar."
+                    Msg::EditWidgetEverywhere
                 } else {
-                    "Não há área compatível com espaço disponível para este widget."
+                    Msg::EditNoAreaWithSpace
                 });
                 let reason = chosen.as_ref().and_then(|s| {
                     let min =
                         geppio_core::freeform::constraint_in_region(&t.constraint, s.region).min;
                     let text = match eval(s.region) {
-                        Err(PlacementRefusal::Paused) => "Plugin pausado",
-                        Err(PlacementRefusal::Limit) => {
-                            "Limite de views atingido. Reutilize uma view existente."
-                        }
-                        Err(_) => "Este widget já está nesta área.",
+                        Err(PlacementRefusal::Paused) => Msg::EditPluginPaused,
+                        Err(PlacementRefusal::Limit) => Msg::EditViewLimit,
+                        Err(_) => Msg::EditAlreadyInArea,
                         Ok(()) if min.width > s.width || min.height > s.height => {
-                            "O espaço é menor que o mínimo deste widget."
+                            Msg::EditSlotTooSmall
                         }
                         Ok(()) => {
                             if self.session.slot_accepts(
@@ -1340,7 +1329,7 @@ impl Workbench {
                             ) {
                                 return None;
                             }
-                            "Não há espaço disponível para os mínimos deste widget."
+                            Msg::EditNoSpaceForMinimum
                         }
                     };
                     Some(crate::i18n::t(text))
@@ -1388,15 +1377,13 @@ impl Workbench {
         let reasons = Area::ALL.map(|a| {
             let r = region(a);
             let text = match evaluate_placement(&view, registry, id, r, operation, &ignored, &[]) {
-                Err(PlacementRefusal::Paused) => Some("Plugin pausado"),
-                Err(PlacementRefusal::Incompatible) => Some("Widget incompatível com esta área."),
-                Err(PlacementRefusal::Limit) => {
-                    Some("Limite de views atingido. Reutilize uma view existente.")
-                }
+                Err(PlacementRefusal::Paused) => Some(Msg::EditPluginPaused),
+                Err(PlacementRefusal::Incompatible) => Some(Msg::EditIncompatibleArea),
+                Err(PlacementRefusal::Limit) => Some(Msg::EditViewLimit),
                 Err(PlacementRefusal::Occupied) => Some(if r == Region::Sidebar {
-                    "Este widget já está nesta barra."
+                    Msg::EditAlreadyInBar
                 } else {
-                    "Este widget já está nesta área."
+                    Msg::EditAlreadyInArea
                 }),
                 Ok(()) => {
                     let fits = match &moving {
@@ -1413,19 +1400,19 @@ impl Workbench {
                         .is_some(),
                         None => tile.available.contains(&a),
                     };
-                    (!fits).then_some("Não há espaço disponível para os mínimos deste widget.")
+                    (!fits).then_some(Msg::EditNoSpaceForMinimum)
                 }
             };
             text.map(crate::i18n::t)
         });
         Some(Destination {
-            title: crate::i18n::t("Onde colocar {0}?")
-                .replace("{0}", &crate::i18n::t(tile.title))
+            title: crate::i18n::t(Msg::EditDestinationTitle)
+                .replace("{0}", &crate::i18n::legacy(tile.title))
                 .into(),
             policy: crate::i18n::t(if moving.is_some() || ty.presence == Presence::SingleView {
-                "Este widget tem uma única presença. Escolha para onde mover."
+                Msg::EditSinglePresenceHint
             } else {
-                "Este widget compartilha os dados entre presenças em áreas diferentes."
+                Msg::EditSharedPresenceHint
             }),
             reasons,
         })
@@ -1723,7 +1710,7 @@ impl Workbench {
                 let spread = pulse.filter(|_| chosen.as_deref() == Some(slot.id.as_str()));
                 div()
                     .automation_id(key)
-                    .accessible(gpui::Role::Button, tr.t("Adicionar widget"))
+                    .accessible(gpui::Role::Button, tr.t(Msg::EditAddWidget))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1803,12 +1790,12 @@ impl Workbench {
                                 div()
                                     .text_size(m.px(13.0))
                                     .font_weight(geppui::css_weight(500.0))
-                                    .child(tr.t("Adicionar widget")),
+                                    .child(tr.t(Msg::EditAddWidget)),
                             )
                             .child(
                                 div()
                                     .text_size(m.px(11.0))
-                                    .child(tr.f("Espaço {0}", &[&(i + 1).to_string()])),
+                                    .child(tr.f(Msg::EditSlotNamed, &[&(i + 1).to_string()])),
                             ),
                     )
                     .into_any_element()
@@ -1944,7 +1931,7 @@ impl Workbench {
                     }),
                     // `title`: "Redimensionar pela {0}".
                     zone_title: Rc::new(|d: Direction| -> SharedString {
-                        crate::i18n::t("Redimensionar pela {0}")
+                        crate::i18n::t(Msg::EditResizeBy)
                             .replace("{0}", &crate::i18n::t(zone_label(d)))
                             .into()
                     }),
@@ -2021,7 +2008,8 @@ impl Workbench {
                                     .automation_id(format!("remove-{}", kebab(&id)))
                                     .accessible_role(gpui::Role::Button)
                                     .accessible_name(
-                                        crate::i18n::t("Remover {0}").replace("{0}", &title),
+                                        crate::i18n::t(Msg::CommonRemoveNamed)
+                                            .replace("{0}", &title),
                                     )
                                     .size(m.px(24.0))
                                     .flex()
@@ -2170,16 +2158,14 @@ impl Workbench {
         };
         let cancel = close.clone();
         Some(
-            geppui::dialog("remove-widget", crate::i18n::t("Remover widget?"))
+            geppui::dialog("remove-widget", crate::i18n::t(Msg::EditRemoveWidgetTitle))
                 .on_dismiss(close)
                 .child(
                     div()
                         .mt(m.px(9.0))
                         .text_color(t.text_muted)
                         .line_height(m.px(13.0 * 1.6))
-                        .child(crate::i18n::t(
-                            "Remover esta presença? Os dados e plugins continuam disponíveis.",
-                        )),
+                        .child(crate::i18n::t(Msg::EditRemoveWidgetMessage)),
                 )
                 .child(
                     div()
@@ -2190,7 +2176,7 @@ impl Workbench {
                         .child(
                             geppui::dialog_button(
                                 "remove-cancel",
-                                crate::i18n::t("Cancelar"),
+                                crate::i18n::t(Msg::CommonCancel),
                                 geppui::DialogButtonKind::Secondary,
                             )
                             .on_click(move |_, w, cx| cancel(w, cx)),
@@ -2198,7 +2184,7 @@ impl Workbench {
                         .child(
                             geppui::dialog_button(
                                 "remove-confirm",
-                                crate::i18n::t("Confirmar"),
+                                crate::i18n::t(Msg::CommonConfirm),
                                 geppui::DialogButtonKind::Destructive,
                             )
                             .on_click(confirm),
@@ -2314,7 +2300,7 @@ impl Workbench {
                 .map(|slot| {
                     let tr = crate::i18n::tr(cx);
                     tr.f(
-                        "{0}, espaço {1}",
+                        Msg::EditSlotInArea,
                         &[
                             &tr.t(area(slot.region).label()),
                             &self.slot_index(&slot).to_string(),
@@ -2415,9 +2401,9 @@ impl Workbench {
             let toggle_x = s.viewport.w - s.catalog.w - 6.0 - 30.0;
             let toggle_y = s.main.y + (s.status.y - s.main.y) / 2.0 - 15.0;
             let tip = crate::i18n::t(if open {
-                "Recolher editor"
+                Msg::EditCollapseCatalog
             } else {
-                "Mostrar editor"
+                Msg::EditShowCatalog
             });
             let toggle = catalog::focusable(
                 div()
@@ -2481,7 +2467,7 @@ impl Workbench {
             };
             let (label, hint) = {
                 let tr = crate::i18n::tr(cx);
-                let fixed = tr.t("Barra lateral fixada");
+                let fixed = tr.t(Msg::EditSidebarPinned);
                 match self
                     .session
                     .format_id()
@@ -2489,7 +2475,7 @@ impl Workbench {
                 {
                     Some(item) => {
                         let name = if item.system {
-                            tr.t(&item.name)
+                            tr.legacy(&item.name)
                         } else {
                             item.name.clone().into()
                         };
@@ -2497,22 +2483,22 @@ impl Workbench {
                         let mode = if self.session.format_mode()
                             == Some(geppio_core::workbench::ApplyMode::Widgets)
                         {
-                            "Formato + widgets"
+                            Msg::EditModeFormatAndWidgets
                         } else if draft
                             .placements
                             .iter()
                             .any(|p| item.scopes.contains(&p.region))
                         {
-                            "Formato com widgets atuais"
+                            Msg::EditModeFormatCurrentWidgets
                         } else {
-                            "Formato vazio"
+                            Msg::EditModeFormatEmpty
                         };
                         (
-                            tr.f("Editando: {0}", &[&name]),
+                            tr.f(Msg::EditEditingNamed, &[&name]),
                             SharedString::from(format!("{} · {fixed}", tr.t(mode))),
                         )
                     }
-                    None => (tr.t("Modo de edição ativo"), fixed),
+                    None => (tr.t(Msg::EditEditingActive), fixed),
                 }
             };
             let actions = BannerActions {
@@ -2646,7 +2632,7 @@ impl Workbench {
             .into_iter()
             .flatten()
             .filter(|text| !text.is_empty())
-            .map(|text| crate::i18n::t(text).to_string())
+            .map(|text| crate::i18n::legacy(text).to_string())
             .collect();
         let text = (!parts.is_empty()).then(|| parts.join(" "));
         if let Some(text) = text {

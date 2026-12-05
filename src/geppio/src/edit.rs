@@ -147,16 +147,6 @@ pub struct Pick {
 /// An edit gesture: the component's held widget, by region, with GeppIO's data.
 pub type UiGesture = board_view::Drag<Region, Pick>;
 
-/// The drag label (`gestureLabel`).
-pub fn gesture_label(g: &UiGesture) -> &'static str {
-    match (&g.kind, g.area) {
-        (GestureKind::External(_), _) if g.data.moving.is_none() => "Adicionando widget",
-        (_, Some(Region::Sidebar)) => "Movendo da barra lateral",
-        (_, Some(Region::Bottom)) => "Movendo da barra inferior",
-        _ => "Movendo da área principal",
-    }
-}
-
 /// What a flight shows: the widget fixture, compact in the Bottom tray.
 #[derive(Clone, Debug)]
 pub struct Shown {

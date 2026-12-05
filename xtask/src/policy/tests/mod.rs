@@ -18,6 +18,7 @@ fn metadata(packages: &[(&str, &[&str])], members: &[&str], edges: &[(&str, &[&s
                 name: (*name).to_owned(),
                 manifest: format!("src/{name}/Cargo.toml"),
                 dependencies: dependencies.iter().map(|d| (*d).to_owned()).collect(),
+                runtime: dependencies.iter().map(|d| (*d).to_owned()).collect(),
             })
             .collect(),
         members: members.iter().map(|name| id(name)).collect(),

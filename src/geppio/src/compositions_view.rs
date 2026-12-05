@@ -14,9 +14,7 @@ use geppio_core::workbench::compositions::{
     capture_current_composition, composition_order, favorite_composition, reorder_composition,
     system_compositions,
 };
-use geppio_core::workbench::portable::{
-    PortableLayout, parse_portable_text, serialize_portable_layout,
-};
+use geppio_core::workbench::portable::{PortableLayout, serialize_portable_layout};
 use geppio_core::workbench::portable_compositions::{
     export_portable_composition, import_portable_composition, portable_dependencies,
     resolve_portable_widgets,
@@ -34,7 +32,8 @@ use gpui::{
 };
 
 use crate::compositions_controls::{restore_button, tile_control, tool_button};
-use crate::i18n::Tr;
+use crate::compositions_fs::{ExportOutcome, read_recipe, selected_path, write_export};
+use crate::i18n::{Msg, Tr};
 use crate::identity::kebab;
 use crate::workbench::Workbench;
 
@@ -338,7 +337,7 @@ pub fn thumbnail(c: &Composition, w: f32, h: f32, m: Metrics, t: Theme) -> Div {
 
 fn display_name(item: &Composition, tr: Tr) -> SharedString {
     if item.system {
-        tr.t(&item.name)
+        tr.legacy(&item.name)
     } else {
         item.name.clone().into()
     }
@@ -355,177 +354,6 @@ fn ordered(snapshot: &WorkbenchSnapshot, all: &[Composition], favorites: bool) -
 /// A random-enough identity (`crypto.randomUUID`).
 fn new_id(prefix: &str) -> String {
     format!("{prefix}{}", crate::bars::uuid())
-}
-
-/// The safe-name rule for one path component: the Explorer's own rule,
-/// whose ASCII-only device-stem comparison accepts and refuses the same names as the
-/// lowercase stem this file used before.
-pub fn safe_file_name(name: &str) -> bool {
-    geppio_core::explorer::names::safe_name(name)
-}
-
-/// A picked `.geppio-layout.json` path that is accepted: valid UTF-16
-/// (no lone surrogates), absolute on a drive, every component safe, the name ending in the
-/// extension.
-pub fn selected_path(path: &std::path::Path) -> bool {
-    let Some(text) = path.to_str() else {
-        return false;
-    };
-    let bytes = text.as_bytes();
-    let drive =
-        bytes.len() > 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';
-    let name = path.file_name().and_then(|n| n.to_str());
-    drive
-        && text.len() <= 8192
-        && !text.contains("\\\\")
-        && text[3..].split('\\').all(safe_file_name)
-        && name.is_some_and(|n| n.to_lowercase().ends_with(".geppio-layout.json"))
-}
-
-/// No component of `path` (nor `path`) is a link or junction, and its canonical form is the
-/// same path (`inspectExplorerPath`).
-fn plain_chain(path: &std::path::Path) -> bool {
-    let mut current = Some(path);
-    while let Some(p) = current {
-        match std::fs::symlink_metadata(p) {
-            Ok(meta) if !meta.file_type().is_symlink() => {}
-            _ => return false,
-        }
-        current = p.parent().filter(|parent| !parent.as_os_str().is_empty());
-    }
-    let (Ok(canonical), Some(text)) = (std::fs::canonicalize(path), path.to_str()) else {
-        return false;
-    };
-    let Some(canonical) = canonical.to_str() else {
-        return false;
-    };
-    let canonical = canonical.strip_prefix(r"\\?\").unwrap_or(canonical);
-    canonical.to_lowercase() == text.to_lowercase()
-}
-
-/// A file's identity as far as stable std exposes it:
-/// creation time, last write time and size.
-#[cfg(windows)]
-fn identity(meta: &std::fs::Metadata) -> (u64, u64, u64) {
-    use std::os::windows::fs::MetadataExt as _;
-    (
-        meta.creation_time(),
-        meta.last_write_time(),
-        meta.file_size(),
-    )
-}
-#[cfg(not(windows))]
-fn identity(meta: &std::fs::Metadata) -> (u64, u64, u64) {
-    use std::os::unix::fs::MetadataExt as _;
-    (meta.dev(), meta.ino(), meta.size())
-}
-
-/// Read access that lets others read but neither write, rename nor delete while we hold it.
-fn exclusive(options: &mut std::fs::OpenOptions) -> &mut std::fs::OpenOptions {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        options.share_mode(0x1); // FILE_SHARE_READ
-    }
-    options
-}
-
-/// Outcome of writing an exported recipe.
-#[derive(Debug, PartialEq, Eq)]
-pub enum ExportOutcome {
-    Written,
-    Exists,
-    /// The file was created but could not be confirmed.
-    Unconfirmed,
-    Failed,
-}
-
-/// Creates the picked file only if it does not exist, writes, flushes and reads it back through
-/// the same handle, then confirms the path still names that file (`exportLayoutFile`). A file
-/// this call created is never removed: its state is reported.
-pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
-    use std::io::{Read as _, Seek as _, Write as _};
-    let Some(parent) = path.parent() else {
-        return ExportOutcome::Failed;
-    };
-    if !plain_chain(parent) {
-        return ExportOutcome::Failed;
-    }
-    // `create_new` is atomic and never follows an existing link at the leaf.
-    let mut file = match exclusive(
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true),
-    )
-    .open(path)
-    {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return ExportOutcome::Exists,
-        Err(_) => return ExportOutcome::Failed,
-    };
-    let confirmed = (|| -> std::io::Result<bool> {
-        if !file.metadata()?.is_file() || !plain_chain(parent) {
-            return Ok(false);
-        }
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        file.seek(std::io::SeekFrom::Start(0))?;
-        let max = geppio_core::layout::policy::MAX_BYTES as u64;
-        let mut back = Vec::new();
-        (&file).take(max + 1).read_to_end(&mut back)?;
-        let written = identity(&file.metadata()?);
-        drop(file);
-        Ok(back == content.as_bytes()
-            && plain_chain(path)
-            && std::fs::symlink_metadata(path)
-                .is_ok_and(|m| m.is_file() && identity(&m) == written))
-    })();
-    match confirmed {
-        Ok(true) => ExportOutcome::Written,
-        _ => ExportOutcome::Unconfirmed,
-    }
-}
-
-/// Reads a picked recipe (`importLayoutFile`): the path rules, then a regular file of at most
-/// 64 KiB read through one handle whose identity matches the checked path before and after
-/// the read, UTF-8 with one leading BOM removed.
-pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, &'static str> {
-    use std::io::Read as _;
-    if !selected_path(path) {
-        return Err("Selecione um arquivo .geppio-layout.json.");
-    }
-    const UNREADABLE: &str =
-        "Composição ilegível ou incompatível. Verifique o formato e o limite de 64 KiB.";
-    let max = geppio_core::layout::policy::MAX_BYTES as u64;
-    let checked = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
-    if !checked.is_file()
-        || checked.file_type().is_symlink()
-        || checked.len() > max
-        || !plain_chain(path)
-    {
-        return Err(UNREADABLE);
-    }
-    let file = exclusive(std::fs::OpenOptions::new().read(true))
-        .open(path)
-        .map_err(|_| UNREADABLE)?;
-    let opened = file.metadata().map_err(|_| UNREADABLE)?;
-    if !opened.is_file() || opened.len() > max || identity(&opened) != identity(&checked) {
-        return Err(UNREADABLE);
-    }
-    let mut bytes = Vec::new();
-    (&file)
-        .take(max + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| UNREADABLE)?;
-    let after = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
-    if bytes.len() as u64 > max || identity(&after) != identity(&checked) || !plain_chain(path) {
-        return Err(UNREADABLE);
-    }
-    drop(file);
-    let text = String::from_utf8(bytes).map_err(|_| UNREADABLE)?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    parse_portable_text(text).map_err(|_| UNREADABLE)
 }
 
 // ---- actions --------------------------------------------------------------------------------
@@ -634,17 +462,17 @@ impl Workbench {
             let name = display_name(item, tr);
             self.compositions.confirm = Some(if clear_default {
                 Confirm {
-                    title: tr.t("Desmarcar a composição padrão?"),
-                    text: tr.f("“{0}” precisa deixar de ser padrão para sair dos favoritos. Ao continuar, as duas marcações serão removidas. A composição continuará salva.", &[&name]),
-                    label: tr.t("Desmarcar e remover favorito"),
+                    title: tr.t(Msg::CompositionsClearDefaultTitle),
+                    text: tr.f(Msg::CompositionsClearDefaultMessage, &[&name]),
+                    label: tr.t(Msg::CompositionsClearDefaultConfirm),
                     destructive: false,
                     action: ConfirmAction::Unfavorite(item.id.clone()),
                 }
             } else {
                 Confirm {
-                    title: tr.f("Remover {0} dos favoritos?", &[&name]),
-                    text: tr.t("A composição sairá desta aba e continuará disponível em Composições Salvas."),
-                    label: tr.t("Remover dos favoritos"),
+                    title: tr.f(Msg::CompositionsUnfavoriteTitle, &[&name]),
+                    text: tr.t(Msg::CompositionsUnfavoriteMessage),
+                    label: tr.t(Msg::CompositionsUnfavorite),
                     destructive: false,
                     action: ConfirmAction::Unfavorite(item.id.clone()),
                 }
@@ -698,9 +526,9 @@ impl Workbench {
             return;
         }
         self.compositions.confirm = Some(Confirm {
-            title: tr.t("Salvar a edição primeiro?"),
-            text: tr.t("Salve o checkpoint da edição e continue para criar uma composição. O editor e as reservas continuam abertos."),
-            label: tr.t("Salvar edição e continuar"),
+            title: tr.t(Msg::CompositionsSaveEditFirstTitle),
+            text: tr.t(Msg::CompositionsSaveEditFirstMessage),
+            label: tr.t(Msg::CompositionsSaveEditFirstConfirm),
             destructive: false,
             action: ConfirmAction::SaveFirst,
         });
@@ -718,7 +546,7 @@ impl Workbench {
             },
             side_width: chrome.sidebar.visible,
         });
-        let placeholder = crate::i18n::tr(cx).t("Ex.: Meu espaço de trabalho");
+        let placeholder = crate::i18n::tr(cx).t(Msg::CompositionsNamePlaceholder);
         self.compositions.name_field.update(cx, |f, cx| {
             f.set_placeholder(placeholder);
             f.set_text("", cx);
@@ -809,7 +637,10 @@ impl Workbench {
                 format!(
                     "{} — {}",
                     d.label,
-                    crate::i18n::t(d.reason.unwrap_or("Nenhuma apresentação local compatível."))
+                    d.reason.map_or_else(
+                        || crate::i18n::t(Msg::CompositionsNoCompatiblePresentation),
+                        crate::i18n::legacy
+                    )
                 )
             })
     }
@@ -1397,7 +1228,7 @@ impl Workbench {
     ) -> AnyElement {
         let tr = crate::i18n::tr(cx);
         let now = geppui::now(cx);
-        let placeholder = tr.t("Buscar composições…");
+        let placeholder = tr.t(Msg::CompositionsSearchPlaceholder);
         self.compositions
             .search
             .update(cx, |f, _| f.set_placeholder(placeholder));
@@ -1526,22 +1357,22 @@ impl Workbench {
                 // `IconButton` names: `aria-label` and `title`.
                 let pin_label: SharedString = tr
                     .t(if is_default {
-                        "Remover {0} como padrão"
+                        Msg::CompositionsClearDefaultNamed
                     } else {
-                        "Tornar {0} padrão"
+                        Msg::CompositionsMakeDefaultNamed
                     })
                     .replace("{0}", &name)
                     .into();
                 let star_label: SharedString = tr
                     .t(if is_favorite {
-                        "Remover {0} dos favoritos"
+                        Msg::CompositionsUnfavoriteNamed
                     } else {
-                        "Adicionar {0} aos favoritos"
+                        Msg::CompositionsFavoriteNamed
                     })
                     .replace("{0}", &name)
                     .into();
                 let options_label: SharedString =
-                    tr.t("Opções de {0}").replace("{0}", &name).into();
+                    tr.t(Msg::CommonOptionsNamed).replace("{0}", &name).into();
                 let pin_key = format!("composition-pin-tip-{id}");
                 let star_key = format!("composition-star-tip-{id}");
                 let options_key = format!("composition-options-tip-{id}");
@@ -1591,7 +1422,10 @@ impl Workbench {
                         div()
                             .automation_id(kebab(&format!("composition-tile-{tile_id}")))
                             .accessible_role(gpui::Role::Button)
-                            .accessible_name(tr.t("Aplicar formato de {0}").replace("{0}", &name))
+                            .accessible_name(
+                                tr.t(Msg::CompositionsApplyFormatNamed)
+                                    .replace("{0}", &name),
+                            )
                             .w_full()
                             .flex()
                             .flex_col()
@@ -1695,9 +1529,11 @@ impl Workbench {
                             .child(
                                 restore_button(
                                     SharedString::from(format!("composition-format-{format_id_a}")),
-                                    tr.t("Formato"),
+                                    tr.t(Msg::CompositionsFormat),
                                     false,
-                                    tr.t("Aplicar formato de {0}").replace("{0}", &name).into(),
+                                    tr.t(Msg::CompositionsApplyFormatNamed)
+                                        .replace("{0}", &name)
+                                        .into(),
                                     m,
                                     t,
                                     cx,
@@ -1715,9 +1551,9 @@ impl Workbench {
                                         SharedString::from(format!(
                                             "composition-widgets-{widgets_id}"
                                         )),
-                                        tr.t("Widgets"),
+                                        tr.t(Msg::CommonWidgets),
                                         disabled,
-                                        tr.t("Restaurar widgets de {0}")
+                                        tr.t(Msg::CompositionsRestoreWidgetsNamed)
                                             .replace("{0}", &name)
                                             .into(),
                                         m,
@@ -1893,7 +1729,7 @@ impl Workbench {
                     .into_any_element(),
             );
         }
-        let tab_button = |value: LibraryTab, label: &str| {
+        let tab_button = |value: LibraryTab, label: Msg| {
             let selected = tab == value;
             div()
                 .automation_id(kebab(&format!("layout-menu-tab-{value:?}")))
@@ -1954,7 +1790,12 @@ impl Workbench {
                                 this.pending_text_focus = Some(search_field2.clone());
                                 cx.notify();
                             }))
-                            .child(crate::panels::search_box(&search_field, search_focused, m, t)),
+                            .child(crate::panels::search_box(
+                                &search_field,
+                                search_focused,
+                                m,
+                                t,
+                            )),
                     ),
             )
             .when(search.is_empty(), |el| {
@@ -1966,8 +1807,11 @@ impl Workbench {
                         .mb(m.px(9.0))
                         .border_b(m.border(1.0))
                         .border_color(t.border)
-                        .child(tab_button(LibraryTab::Favorites, "Composições Favoritas"))
-                        .child(tab_button(LibraryTab::Saved, "Composições Salvas")),
+                        .child(tab_button(
+                            LibraryTab::Favorites,
+                            Msg::CompositionsTabFavorites,
+                        ))
+                        .child(tab_button(LibraryTab::Saved, Msg::CompositionsTabSaved)),
                 )
             })
             .child(
@@ -1994,9 +1838,9 @@ impl Workbench {
                                         .line_height(m.px(18.0))
                                         .text_color(t.text_muted)
                                         .child(tr.t(if search.is_empty() {
-                                            "Adicione composições aos favoritos pela aba Composições Salvas."
+                                            Msg::CompositionsFavoritesEmptyHint
                                         } else {
-                                            "Nenhuma composição encontrada."
+                                            Msg::CompositionsSearchEmpty
                                         })),
                                 )
                             }),
@@ -2004,7 +1848,7 @@ impl Workbench {
             )
             .child(
                 div().mx(m.px(22.0)).mt(m.px(9.0)).flex().child(
-                    text_action("composition-import", tr.t("Importar composição…"))
+                    text_action("composition-import", tr.t(Msg::CompositionsImport))
                         .disabled(!can_import || working || full)
                         .on_click(cx.listener(|this, _, _, cx| this.select_import(cx))),
                 ),
@@ -2017,7 +1861,7 @@ impl Workbench {
                         .text_size(m.px(11.0))
                         .line_height(m.px(16.0))
                         .text_color(t.text_muted)
-                        .child(tr.t("Há alterações pendentes. Salvar atual vai pedir para salvar a edição primeiro.")),
+                        .child(tr.t(Msg::CompositionsPendingChangesHint)),
                 )
             })
             .child(
@@ -2032,17 +1876,35 @@ impl Workbench {
                     .items_center()
                     .gap(m.px(11.0))
                     .child(
-                        tool_button("composition-restore-default", "arrow-path", tr.t("Restaurar layout padrão"), false, false, true, m, t)
-                            .on_click(cx.listener(|this, _, _, cx| this.restore_default(cx))),
+                        tool_button(
+                            "composition-restore-default",
+                            "arrow-path",
+                            tr.t(Msg::CompositionsRestoreDefaultLayout),
+                            false,
+                            false,
+                            true,
+                            m,
+                            t,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.restore_default(cx))),
                     )
                     .child(
-                        tool_button("composition-save-current", "plus", tr.t("Salvar atual"), true, full, false, m, t)
-                            .when(!full, |el| {
-                                el.on_click(cx.listener(|this, _, _, cx| {
-                                    let tr = crate::i18n::tr(cx);
-                                    this.save_current(tr, cx)
-                                }))
-                            }),
+                        tool_button(
+                            "composition-save-current",
+                            "plus",
+                            tr.t(Msg::CompositionsSaveCurrent),
+                            true,
+                            full,
+                            false,
+                            m,
+                            t,
+                        )
+                        .when(!full, |el| {
+                            el.on_click(cx.listener(|this, _, _, cx| {
+                                let tr = crate::i18n::tr(cx);
+                                this.save_current(tr, cx)
+                            }))
+                        }),
                     ),
             )
             .into_any_element()
@@ -2173,7 +2035,7 @@ impl Workbench {
                     .on_escape(move |w, cx| c2(&(), w, cx))
                     .when(!item.system, |el| {
                         el.child(
-                            menu_item("composition-option-export", tr.t("Exportar composição…"))
+                            menu_item("composition-option-export", tr.t(Msg::CompositionsExport))
                                 .compact()
                                 .disabled(!can_export)
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -2183,34 +2045,49 @@ impl Workbench {
                         )
                     })
                     .child(
-                        menu_item("composition-option-default", tr.t(if is_default { "Remover como padrão" } else { "Tornar padrão" }))
-                            .compact()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.compositions.options = None;
-                                this.favorite(&default_id, true, None, cx)
-                            })),
+                        menu_item(
+                            "composition-option-default",
+                            tr.t(if is_default {
+                                Msg::CompositionsClearDefault
+                            } else {
+                                Msg::CompositionsMakeDefault
+                            }),
+                        )
+                        .compact()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.compositions.options = None;
+                            this.favorite(&default_id, true, None, cx)
+                        })),
                     )
                     .child(
-                        menu_item("composition-option-favorite", tr.t(if is_favorite { "Remover dos favoritos" } else { "Adicionar aos favoritos" }))
-                            .compact()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.compositions.options = None;
-                                let tr = crate::i18n::tr(cx);
-                                this.toggle_favorite(&favorite_item, tr, cx)
-                            })),
+                        menu_item(
+                            "composition-option-favorite",
+                            tr.t(if is_favorite {
+                                Msg::CompositionsUnfavorite
+                            } else {
+                                Msg::CompositionsFavorite
+                            }),
+                        )
+                        .compact()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.compositions.options = None;
+                            let tr = crate::i18n::tr(cx);
+                            this.toggle_favorite(&favorite_item, tr, cx)
+                        })),
                     )
                     .when(!item.system, |el| {
                         el.child(
-                            menu_item("composition-option-delete", tr.t("Excluir composição"))
+                            menu_item("composition-option-delete", tr.t(Msg::CompositionsDelete))
                                 .compact()
                                 .destructive()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.compositions.options = None;
                                     let tr = crate::i18n::tr(cx);
                                     this.compositions.confirm = Some(Confirm {
-                                        title: tr.f("Excluir {0}?", &[&delete_item.name]),
-                                        text: tr.t("A composição será excluída das salvas e dos favoritos. Os widgets e o espaço de trabalho atual serão preservados."),
-                                        label: tr.t("Excluir composição"),
+                                        title: tr
+                                            .f(Msg::CommonDeleteConfirmTitle, &[&delete_item.name]),
+                                        text: tr.t(Msg::CompositionsDeleteMessage),
+                                        label: tr.t(Msg::CompositionsDelete),
                                         destructive: true,
                                         action: ConfirmAction::Delete(delete_item.id.clone()),
                                     });
@@ -2236,7 +2113,7 @@ impl Workbench {
         if let Some(confirm) = self.compositions.confirm.clone() {
             out.push(
                 dialog("composition-confirm", confirm.title.clone())
-                    .close_label(tr.t("Fechar"))
+                    .close_label(tr.t(Msg::CommonClose))
                     .on_dismiss({
                         let view = cx.entity().downgrade();
                         move |_, cx| {
@@ -2262,7 +2139,7 @@ impl Workbench {
                             .child(
                                 dialog_button(
                                     "composition-confirm-cancel",
-                                    tr.t("Cancelar"),
+                                    tr.t(Msg::CommonCancel),
                                     DialogButtonKind::Secondary,
                                 )
                                 .on_click(cx.listener(
@@ -2311,9 +2188,9 @@ impl Workbench {
             self.session.slots(),
         );
         let disabled = form.scopes.is_empty() && !form.side_width;
-        let message = tr.t(&self.latest_message());
+        let message = tr.legacy(&self.latest_message());
         let choice =
-            |id: &'static str, label: &str, checked: bool, toggle: Box<dyn Fn(&mut SaveForm)>| {
+            |id: &'static str, label: Msg, checked: bool, toggle: Box<dyn Fn(&mut SaveForm)>| {
                 let toggle = std::rc::Rc::new(toggle);
                 let (t1, t2) = (toggle.clone(), toggle);
                 div()
@@ -2355,8 +2232,8 @@ impl Workbench {
                 }
             })
         };
-        dialog("composition-save", tr.t("Salvar nova composição"))
-            .close_label(tr.t("Fechar"))
+        dialog("composition-save", tr.t(Msg::CompositionsSaveNewTitle))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {
@@ -2366,7 +2243,12 @@ impl Workbench {
                     });
                 }
             })
-            .child(div().mt(m.px(9.0)).text_color(t.text_muted).child(tr.t("Guarde o formato e os widgets das áreas selecionadas.")))
+            .child(
+                div()
+                    .mt(m.px(9.0))
+                    .text_color(t.text_muted)
+                    .child(tr.t(Msg::CompositionsSaveNewSubtitle)),
+            )
             .child(
                 div()
                     .mt(m.px(18.0))
@@ -2375,7 +2257,13 @@ impl Workbench {
                     .gap(m.px(18.0))
                     .child(
                         div().flex().justify_center().child(
-                            div().w(m.px(128.0)).p(m.px(6.0)).rounded(m.px(9.0)).border(m.border(1.0)).border_color(t.border).child(thumbnail(&preview, 114.0, 57.0, m, t)),
+                            div()
+                                .w(m.px(128.0))
+                                .p(m.px(6.0))
+                                .rounded(m.px(9.0))
+                                .border(m.border(1.0))
+                                .border_color(t.border)
+                                .child(thumbnail(&preview, 114.0, 57.0, m, t)),
                         ),
                     )
                     .child(
@@ -2383,7 +2271,11 @@ impl Workbench {
                             .flex()
                             .flex_col()
                             .gap(m.px(9.0))
-                            .child(div().font_weight(css_weight(600.0)).child(tr.t("Nome")))
+                            .child(
+                                div()
+                                    .font_weight(css_weight(600.0))
+                                    .child(tr.t(Msg::CommonName)),
+                            )
                             .child(
                                 text_input(&self.compositions.name_field, focused, m, t)
                                     .relative()
@@ -2397,12 +2289,38 @@ impl Workbench {
                         div()
                             .flex()
                             .flex_col()
-                            .child(div().mb(m.px(9.0)).font_weight(css_weight(600.0)).child(tr.t("Áreas incluídas")))
-                            .child(choice("composition-scope-main", "Área principal", form.scopes.contains(&Region::Main), toggle_region(Region::Main)))
-                            .child(choice("composition-scope-bottom", "Barra inferior", form.scopes.contains(&Region::Bottom), toggle_region(Region::Bottom)))
-                            .child(choice("composition-scope-side", "Largura da barra lateral", form.side_width, Box::new(|form: &mut SaveForm| form.side_width = !form.side_width))),
+                            .child(
+                                div()
+                                    .mb(m.px(9.0))
+                                    .font_weight(css_weight(600.0))
+                                    .child(tr.t(Msg::CompositionsSaveScopes)),
+                            )
+                            .child(choice(
+                                "composition-scope-main",
+                                Msg::CommonMainArea,
+                                form.scopes.contains(&Region::Main),
+                                toggle_region(Region::Main),
+                            ))
+                            .child(choice(
+                                "composition-scope-bottom",
+                                Msg::CommonBottomBar,
+                                form.scopes.contains(&Region::Bottom),
+                                toggle_region(Region::Bottom),
+                            ))
+                            .child(choice(
+                                "composition-scope-side",
+                                Msg::CompositionsScopeSidebarWidth,
+                                form.side_width,
+                                Box::new(|form: &mut SaveForm| form.side_width = !form.side_width),
+                            )),
                     )
-                    .child(div().text_size(m.px(12.0)).line_height(m.px(18.0)).text_color(t.text_muted).child(tr.t("Inclua as áreas desejadas, mesmo recolhidas. A lateral salva apenas a largura, sem suas barras ou widgets. Áreas não selecionadas permanecem como estão.")))
+                    .child(
+                        div()
+                            .text_size(m.px(12.0))
+                            .line_height(m.px(18.0))
+                            .text_color(t.text_muted)
+                            .child(tr.t(Msg::CompositionsSaveScopesHint)),
+                    )
                     .child(div().child(message))
                     .child(
                         div()
@@ -2413,13 +2331,17 @@ impl Workbench {
                             .pt(m.px(9.0))
                             .border_t(m.border(1.0))
                             .border_color(t.border)
-                            .child(geppui::button("composition-save-cancel").label(tr.t("Cancelar")).on_click(cx.listener(|this, _, _, cx| {
-                                this.compositions.form = None;
-                                cx.notify();
-                            })))
+                            .child(
+                                geppui::button("composition-save-cancel")
+                                    .label(tr.t(Msg::CommonCancel))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.compositions.form = None;
+                                        cx.notify();
+                                    })),
+                            )
                             .child(
                                 geppui::button("composition-save-submit")
-                                    .label(tr.t("Salvar composição"))
+                                    .label(tr.t(Msg::CompositionsSave))
                                     .accent()
                                     .disabled(disabled)
                                     .on_click(cx.listener(|this, _, _, cx| this.submit_save(cx))),
@@ -2460,7 +2382,7 @@ impl Workbench {
                     .automation_id(kebab(&key))
                     .accessible_role(gpui::Role::Button)
                     .accessible_name(
-                        tr.t("Substituir {0}")
+                        tr.t(Msg::CompositionsReplaceNamed)
                             .replace("{0}", &display_name(item, tr)),
                     )
                     .accessible_toggled(if pressed {
@@ -2538,67 +2460,108 @@ impl Workbench {
         }
         let make_default = replace.make_default;
         let label = if make_default {
-            "Substituir e tornar padrão"
+            Msg::CompositionsReplaceAndMakeDefault
         } else if selected_default {
-            "Desmarcar e substituir"
+            Msg::CompositionsClearDefaultAndReplace
         } else {
-            "Substituir favorito"
+            Msg::CompositionsReplaceFavorite
         };
-        dialog("composition-favorite-dialog", tr.t("Favoritos cheios"))
-            .close_label(tr.t("Fechar"))
-            .on_dismiss({
-                let view = cx.entity().downgrade();
-                move |_, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.compositions.replace = None;
-                        cx.notify();
-                    });
-                }
-            })
-            .child(div().mt(m.px(9.0)).text_color(t.text_muted).line_height(m.px(13.0 * 1.6)).child(tr.f(
-                if make_default { "Para tornar “{0}” padrão, ela também precisa ser favorita. Você já tem 9 favoritas. Escolha qual substituir." } else { "Você já tem 9 composições favoritas. Escolha qual substituir por “{0}”." },
-                &[&name],
-            )))
-            .child(div().mt(m.px(18.0)).mb(m.px(9.0)).flex().flex_col().gap(m.px(9.0)).children(rows))
-            .child(div().text_size(m.px(12.0)).text_color(t.text_muted).child(tr.t("A composição substituída continuará em Composições Salvas.")))
-            .when(selected_default, |el| {
-                el.child(
-                    div()
-                        .mt(m.px(9.0))
-                        .px(m.px(11.0))
-                        .py(m.px(9.0))
-                        .rounded(m.px(9.0))
-                        .border(m.border(1.0))
-                        .border_color(t.accent_border)
-                        .bg(t.accent_soft)
-                        .line_height(m.px(13.0 * 1.5))
-                        .child(tr.t(if make_default { "A composição selecionada deixará de ser favorita. A nova composição será o padrão." } else { "A composição selecionada deixará de ser padrão e favorita." })),
-                )
-            })
-            .child(
+        dialog(
+            "composition-favorite-dialog",
+            tr.t(Msg::CompositionsFavoritesFullTitle),
+        )
+        .close_label(tr.t(Msg::CommonClose))
+        .on_dismiss({
+            let view = cx.entity().downgrade();
+            move |_, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.compositions.replace = None;
+                    cx.notify();
+                });
+            }
+        })
+        .child(
+            div()
+                .mt(m.px(9.0))
+                .text_color(t.text_muted)
+                .line_height(m.px(13.0 * 1.6))
+                .child(tr.f(
+                    if make_default {
+                        Msg::CompositionsFavoritesFullDefaultMessage
+                    } else {
+                        Msg::CompositionsFavoritesFullMessage
+                    },
+                    &[&name],
+                )),
+        )
+        .child(
+            div()
+                .mt(m.px(18.0))
+                .mb(m.px(9.0))
+                .flex()
+                .flex_col()
+                .gap(m.px(9.0))
+                .children(rows),
+        )
+        .child(
+            div()
+                .text_size(m.px(12.0))
+                .text_color(t.text_muted)
+                .child(tr.t(Msg::CompositionsReplacedStaysSaved)),
+        )
+        .when(selected_default, |el| {
+            el.child(
                 div()
-                    .mt(m.px(22.0))
-                    .flex()
-                    .justify_end()
-                    .gap(m.px(9.0))
-                    .child(dialog_button("composition-replace-cancel", tr.t("Cancelar"), DialogButtonKind::Secondary).on_click(cx.listener(|this, _, _, cx| {
+                    .mt(m.px(9.0))
+                    .px(m.px(11.0))
+                    .py(m.px(9.0))
+                    .rounded(m.px(9.0))
+                    .border(m.border(1.0))
+                    .border_color(t.accent_border)
+                    .bg(t.accent_soft)
+                    .line_height(m.px(13.0 * 1.5))
+                    .child(tr.t(if make_default {
+                        Msg::CompositionsReplaceDefaultHint
+                    } else {
+                        Msg::CompositionsReplaceClearsDefaultHint
+                    })),
+            )
+        })
+        .child(
+            div()
+                .mt(m.px(22.0))
+                .flex()
+                .justify_end()
+                .gap(m.px(9.0))
+                .child(
+                    dialog_button(
+                        "composition-replace-cancel",
+                        tr.t(Msg::CommonCancel),
+                        DialogButtonKind::Secondary,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.compositions.replace = None;
                         cx.notify();
-                    })))
-                    .child(
-                        dialog_button("composition-replace-run", tr.t(label), DialogButtonKind::Primary)
-                            .disabled(replace.selected.is_none())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(r) = this.compositions.replace.take()
-                                    && let Some(selected) = r.selected
-                                {
-                                    this.favorite(&r.id, r.make_default, Some(&selected), cx);
-                                }
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .into_any_element()
+                    })),
+                )
+                .child(
+                    dialog_button(
+                        "composition-replace-run",
+                        tr.t(label),
+                        DialogButtonKind::Primary,
+                    )
+                    .disabled(replace.selected.is_none())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(r) = this.compositions.replace.take()
+                            && let Some(selected) = r.selected
+                        {
+                            this.favorite(&r.id, r.make_default, Some(&selected), cx);
+                        }
+                        cx.notify();
+                    })),
+                ),
+        )
+        .into_any_element()
     }
 
     fn import_dialog(
@@ -2647,12 +2610,12 @@ impl Workbench {
                 .filter(|(_, at)| *at >= preview.opened_at)
                 .map(|(m, _)| m.clone())
                 .unwrap_or_default();
-            tr.t(&latest)
+            tr.legacy(&latest)
         };
         let working = self.compositions.working;
         let js = |v: f64| geppio_core::json::js_number(v);
         dialog("composition-import", "Importar composição")
-            .close_label(tr.t("Fechar"))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {
@@ -2729,7 +2692,7 @@ impl Workbench {
                             .pt(m.px(9.0))
                             .border_t(m.border(1.0))
                             .border_color(t.border)
-                            .child(geppui::button("composition-import-cancel").label(tr.t("Cancelar")).height(36.0, 7.0).disabled(working).on_click(cx.listener(|this, _, _, cx| {
+                            .child(geppui::button("composition-import-cancel").label(tr.t(Msg::CommonCancel)).height(36.0, 7.0).disabled(working).on_click(cx.listener(|this, _, _, cx| {
                                 this.compositions.import = None;
                                 cx.notify();
                             })))
@@ -2777,10 +2740,10 @@ impl Workbench {
         let status = if stale {
             SharedString::from("As apresentações mudaram. Cancele e confira os widgets novamente.")
         } else {
-            tr.t(&self.latest_message())
+            tr.legacy(&self.latest_message())
         };
         dialog("composition-mapping", "Escolher apresentações")
-            .close_label(tr.t("Fechar"))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {
@@ -2850,7 +2813,7 @@ impl Workbench {
                     .child(
                         dialog_button(
                             "composition-mapping-cancel",
-                            tr.t("Cancelar"),
+                            tr.t(Msg::CommonCancel),
                             DialogButtonKind::Secondary,
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -2932,118 +2895,5 @@ mod tests {
                 .iter()
                 .any(|c| matches!(c.role, CellRole::Widget(Region::Bottom)))
         );
-    }
-
-    #[test]
-    fn picked_paths_follow_the_path_rules() {
-        use std::path::Path;
-        assert!(selected_path(Path::new(
-            r"C:\Users\dev\Documents\composicao.geppio-layout.json"
-        )));
-        assert!(selected_path(Path::new(r"D:\a\B.GEPPIO-LAYOUT.JSON")));
-        assert!(!selected_path(Path::new(r"C:\Users\dev\composicao.json")));
-        assert!(!selected_path(Path::new(
-            r"\\server\share\a.geppio-layout.json"
-        )));
-        assert!(!selected_path(Path::new(
-            r"C:\Users\..\a.geppio-layout.json"
-        )));
-        assert!(!selected_path(Path::new(r"C:\con\a.geppio-layout.json")));
-        assert!(!selected_path(Path::new(
-            r"C:\PROGRA~1\a.geppio-layout.json"
-        )));
-        assert!(!selected_path(Path::new(r"C:\dir.\a.geppio-layout.json")));
-        assert!(!safe_file_name("a:b") && !safe_file_name("lpt1.txt") && safe_file_name("lpt10"));
-    }
-
-    #[test]
-    fn exports_are_created_once_and_read_back() {
-        let dir = std::env::temp_dir().join(format!("geppio-export-test-{}", crate::bars::uuid()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let dir = std::fs::canonicalize(&dir).unwrap();
-        let dir = std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
-        let path = dir.join("a.geppio-layout.json");
-        assert_eq!(write_export(&path, "{\"x\":1}"), ExportOutcome::Written);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"x\":1}");
-        assert_eq!(write_export(&path, "{}"), ExportOutcome::Exists);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"x\":1}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A fresh directory in a plain (canonical, link-free) temp path.
-    fn scratch(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("geppio-{tag}-{}", crate::bars::uuid()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let dir = std::fs::canonicalize(&dir).unwrap();
-        std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"))
-    }
-
-    const RECIPE: &str = r#"{"kind":"geppio-layout","version":1,"name":"R","mode":"format","scopes":["main"],"reference":{"main":{"width":1200,"height":700}},"chrome":{},"format":[{"key":"s1","region":"main","x":0,"y":0,"width":590,"height":700}],"views":[],"placements":[],"groups":[]}"#;
-
-    #[test]
-    fn names_refuse_dot_dot_prefixes_and_lone_surrogates() {
-        use std::path::Path;
-        assert!(!selected_path(Path::new(r"C:\..x.geppio-layout.json")));
-        assert!(!safe_file_name("..x") && !safe_file_name(".") && safe_file_name(".x"));
-        #[cfg(windows)]
-        {
-            use std::os::windows::ffi::OsStringExt as _;
-            let mut wide: Vec<u16> = r"C:\".encode_utf16().collect();
-            wide.push(0xd800);
-            wide.extend(".geppio-layout.json".encode_utf16());
-            let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&wide));
-            assert!(!selected_path(&path));
-        }
-    }
-
-    #[test]
-    fn recipes_are_read_bounded_from_plain_regular_files() {
-        let dir = scratch("import-test");
-        let file = |name: &str, bytes: &[u8]| {
-            let path = dir.join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        assert!(read_recipe(&file("ok.geppio-layout.json", RECIPE.as_bytes())).is_ok());
-        let bom = [&[0xef, 0xbb, 0xbf][..], RECIPE.as_bytes()].concat();
-        assert!(read_recipe(&file("bom.geppio-layout.json", &bom)).is_ok());
-        let mut big = RECIPE.as_bytes().to_vec();
-        big.resize(geppio_core::layout::policy::MAX_BYTES + 1, b' ');
-        assert!(read_recipe(&file("big.geppio-layout.json", &big)).is_err());
-        assert!(read_recipe(&file("bad.geppio-layout.json", &[0xff, 0xfe, 0x7b])).is_err());
-        std::fs::create_dir(dir.join("dir.geppio-layout.json")).unwrap();
-        assert!(read_recipe(&dir.join("dir.geppio-layout.json")).is_err());
-        assert_eq!(
-            read_recipe(&dir.join("x.json")).unwrap_err(),
-            "Selecione um arquivo .geppio-layout.json."
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A directory junction needs no privilege (`mklink /J`).
-    #[cfg(windows)]
-    #[test]
-    fn junctions_in_the_chain_are_refused() {
-        let dir = scratch("junction-test");
-        let target = dir.join("target");
-        std::fs::create_dir(&target).unwrap();
-        std::fs::write(target.join("in.geppio-layout.json"), RECIPE).unwrap();
-        let link = dir.join("link");
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(&target)
-            .output()
-            .is_ok_and(|o| o.status.success());
-        if made {
-            assert!(read_recipe(&link.join("in.geppio-layout.json")).is_err());
-            assert_eq!(
-                write_export(&link.join("out.geppio-layout.json"), RECIPE),
-                ExportOutcome::Failed
-            );
-            assert!(!target.join("out.geppio-layout.json").exists());
-            std::fs::remove_dir(&link).unwrap();
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

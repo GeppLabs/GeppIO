@@ -24,6 +24,7 @@ use geppio_core::workbench::{
 };
 use gpui::ScrollHandle;
 
+use crate::i18n::{self, Msg};
 use crate::{
     automation::Automation,
     bars::BarsUi,
@@ -210,11 +211,11 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> shell_rect::R {
 impl Workbench {
     pub fn new(options: &Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut prefs = Prefs::load(options.profile.as_deref());
-        crate::i18n::install(
+        i18n::install(
             cx,
-            crate::i18n::I18n {
+            i18n::I18n {
                 preference: options.language.unwrap_or(prefs.locale()),
-                system: crate::i18n::system_locale(),
+                system: i18n::system_locale(),
             },
         );
         // The layout envelope lives in the native profile. The demonstration widgets are
@@ -292,8 +293,8 @@ impl Workbench {
             TextField::new("catalog-search", cx)
                 .font(12.0, 16.0)
                 .search()
-                .placeholder(crate::i18n::t("Buscar widgets…"))
-                .label(crate::i18n::t("Buscar widgets ou plugins"))
+                .placeholder(i18n::t(Msg::CatalogSearchPlaceholder))
+                .label(i18n::t(Msg::CatalogSearchLabel))
         });
         cx.subscribe(&search, |this, field, event, cx| {
             if *event == geppui::TextFieldEvent::Changed {
@@ -306,7 +307,7 @@ impl Workbench {
         let name_field = cx.new(|cx| {
             let mut field = TextField::new("properties-name", cx)
                 .font(10.0, 14.0)
-                .label(crate::i18n::t("Nome de exemplo"));
+                .label(i18n::t(Msg::DemoPropertiesName));
             field.set_text(&properties.name, cx);
             field
         });
@@ -1028,7 +1029,7 @@ impl Workbench {
 /// The accessible name of a region's widget area (`Área de widgets: {region}`, with the
 /// region key as given).
 fn region_label(region: &str) -> SharedString {
-    crate::i18n::t("Área de widgets: {0}")
+    i18n::t(Msg::WorkbenchRegionNamed)
         .replace("{0}", region)
         .into()
 }
@@ -1047,7 +1048,7 @@ impl Workbench {
     /// bell, a separator and the window controls.
     fn header(&self, c: &Ctx, cx: &mut Context<Self>) -> Div {
         let (m, t) = (c.m, c.t);
-        let tr = crate::i18n::tr(cx);
+        let tr = i18n::tr(cx);
         let view = cx.entity().downgrade();
         let window_button = |id: &'static str,
                              glyph: &'static str,
@@ -1095,7 +1096,7 @@ impl Workbench {
         let ring = t.ring;
         let chip = div()
             .automation_id("project-chip")
-            .accessible(gpui::Role::Button, tr.f("Projeto atual: {0}", &[&name]))
+            .accessible(gpui::Role::Button, tr.f(Msg::ProjectCurrentNamed, &[&name]))
             .accessible_expanded(project_open)
             .track_focus(&self.triggers.project)
             .focus_visible(move |s| {
@@ -1206,7 +1207,7 @@ impl Workbench {
                     .child(anchor_probe(&self.panels.plugins_anchor))
                     .child(
                         button("plugins")
-                            .label(tr.t("Plugins"))
+                            .label(tr.t(Msg::PluginsTitle))
                             .icon("squares-2x2", 14.0)
                             .height(24.0, 7.0)
                             .accent()
@@ -1230,7 +1231,7 @@ impl Workbench {
                 el.child(
                     div().occlude().child(
                         icon_button("edit-layout", "pencil-square")
-                            .label(tr.t("Editar layout"))
+                            .label(tr.t(Msg::TitleBarEditLayout))
                             .size(28.0, 17.0)
                             .color(t.text)
                             .hover_bg(t.chrome_hover)
@@ -1250,9 +1251,9 @@ impl Workbench {
                     .child(
                         icon_button("bell", "bell")
                             .label(if unread > 0 {
-                                tr.f("Notificações, {0} não lidas", &[&unread.to_string()])
+                                tr.f(Msg::TitleBarNotificationsUnread, &[&unread.to_string()])
                             } else {
-                                tr.t("Notificações")
+                                tr.t(Msg::NotificationsTitle)
                             })
                             .size(28.0, 20.0)
                             .color(t.text)
@@ -1301,7 +1302,7 @@ impl Workbench {
             .child(
                 div()
                     .id("window-controls")
-                    .accessible(gpui::Role::Group, tr.t("Controles da janela"))
+                    .accessible(gpui::Role::Group, tr.t(Msg::TitleBarWindowControls))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1311,19 +1312,19 @@ impl Workbench {
                     .child(window_button(
                         "window-min",
                         "minus",
-                        tr.t("Minimizar"),
+                        tr.t(Msg::TitleBarMinimize),
                         WindowControlArea::Min,
                     ))
                     .child(window_button(
                         "window-max",
                         "stop",
-                        tr.t("Maximizar"),
+                        tr.t(Msg::TitleBarMaximize),
                         WindowControlArea::Max,
                     ))
                     .child(window_button(
                         "window-close",
                         "x-mark",
-                        tr.t("Fechar"),
+                        tr.t(Msg::CommonClose),
                         WindowControlArea::Close,
                     )),
             );
@@ -1371,12 +1372,12 @@ impl Workbench {
                 div()
                     .line_height(m.px(16.0))
                     .font_weight(css_weight(500.0))
-                    .child(crate::i18n::t("Nenhum widget nesta área")),
+                    .child(i18n::t(Msg::WorkbenchEmptyRegion)),
             )
             .child(
                 div()
                     .automation_id(format!("{id}-choose"))
-                    .accessible(gpui::Role::Button, crate::i18n::t("Escolher widgets"))
+                    .accessible(gpui::Role::Button, i18n::t(Msg::WorkbenchChooseWidgets))
                     .when(!disabled, |el| el.track_focus(&choose_focus))
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1398,7 +1399,7 @@ impl Workbench {
                             .hover(move |s| s.bg(t.control_hover).text_color(t.text))
                             .on_click(cx.listener(|this, _, _, cx| this.choose_widgets(cx)))
                     })
-                    .child(crate::i18n::t("Escolher widgets")),
+                    .child(i18n::t(Msg::WorkbenchChooseWidgets)),
             )
     }
 
@@ -1420,7 +1421,7 @@ impl Workbench {
             // GeppIO Code titles the Sidebar with the selected activity (`rail.heading`).
             SharedString::from(self.apps.code.activity.heading())
         } else {
-            let tr = crate::i18n::tr(cx);
+            let tr = i18n::tr(cx);
             let snapshot = self.session.draft();
             snapshot
                 .organization
@@ -1435,9 +1436,9 @@ impl Workbench {
         let header_h = shell::SIDEBAR_HEADER as f32;
         let (pin_top, heading_top) = if floating { (3.5, 4.5) } else { (8.5, 9.0) };
         let label = if floating {
-            crate::i18n::t("Fixar barra lateral")
+            i18n::t(Msg::WorkbenchPinSidebar)
         } else {
-            crate::i18n::t("Recolher barra lateral")
+            i18n::t(Msg::WorkbenchCollapseSidebar)
         };
         div()
             .relative()
@@ -1515,7 +1516,7 @@ impl Workbench {
                         .keyboard(
                             &self.sidebar_scroll_focus,
                             gpui::Role::Complementary,
-                            crate::i18n::t("Barra lateral"),
+                            i18n::t(Msg::WorkbenchSidebar),
                         )
                         .child(
                             div()
@@ -1597,7 +1598,7 @@ impl Workbench {
                     ),
                 )
                 .automation_id("sidebar-splitter")
-                .accessible(gpui::Role::Splitter, crate::i18n::t("Largura da Sidebar"))
+                .accessible(gpui::Role::Splitter, i18n::t(Msg::WorkbenchSidebarWidth))
                 .aria_orientation(gpui::Orientation::Vertical)
                 .aria_numeric_value(sidebar_aria.0)
                 .aria_min_numeric_value(sidebar_aria.1)
@@ -1641,7 +1642,7 @@ impl Workbench {
         out.push(
             abs(m, rect(s.bottom_clip.x, y, s.bottom_clip.w, 9.0))
                 .automation_id("bottom-splitter")
-                .accessible(gpui::Role::Splitter, crate::i18n::t("Altura da Bottom"))
+                .accessible(gpui::Role::Splitter, i18n::t(Msg::WorkbenchBottomHeight))
                 .aria_orientation(gpui::Orientation::Horizontal)
                 .aria_numeric_value(bottom_aria.0)
                 .aria_min_numeric_value(bottom_aria.1)
@@ -2042,7 +2043,7 @@ impl Render for Workbench {
             !feasible.bottom && view.placements.iter().any(|p| p.region == Region::Bottom)
         };
         if bottom_infeasible && s.bottom_clip.h > 30.0 {
-            let tr = crate::i18n::tr(cx);
+            let tr = i18n::tr(cx);
             layers.push(
                 abs(
                     m,
@@ -2062,14 +2063,10 @@ impl Render for Workbench {
                 .gap(m.px(6.0))
                 .bg(t.surface)
                 .text_color(t.text)
-                .child(
-                    div()
-                        .w_full()
-                        .child(tr.t("Espaço insuficiente. Amplie a região antes de salvar.")),
-                )
+                .child(div().w_full().child(tr.t(Msg::WorkbenchBottomRecovery)))
                 .child(
                     button("bottom-recovery-expand")
-                        .label(tr.t("Ampliar Bottom"))
+                        .label(tr.t(Msg::WorkbenchExpandBottom))
                         .on_click(cx.listener(|this, _, _, cx| {
                             let p = this.regions.expand_bottom();
                             this.publish(p, cx);
@@ -2168,7 +2165,7 @@ impl Render for Workbench {
                 .accessible_name(if code {
                     SharedString::from("Atividades do Editor")
                 } else {
-                    crate::i18n::t("Barras do usuário")
+                    i18n::t(Msg::RailUserBars)
                 })
                 .tab_group()
                 .tab_index(-2)

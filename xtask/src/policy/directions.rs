@@ -9,11 +9,13 @@ use crate::report::Violation;
 pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui-board", &[]),
     ("geppui", &["gpui", "geppui-board", "regex"]),
+    ("geppio-i18n", &["serde_json"]),
     ("geppio-core", &["geppui-board", "regex", "similar"]),
     (
         "geppio",
         &[
             "geppui",
+            "geppio-i18n",
             "geppio-core",
             "gpui",
             "gpui_platform",
@@ -25,6 +27,10 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("xtask", &["serde_json", "geppio-core"]),
     ("geppio-uitest", &["serde_json"]),
 ];
+
+/// Members that link only `std` at run time: what they declare is for building or testing
+/// them (the text catalogs are read by a build script).
+pub const STD_AT_RUN_TIME: &[&str] = &["geppio-i18n"];
 
 const CRATES_DOC: &str = "docs/architecture/crates.md";
 
@@ -63,6 +69,18 @@ pub fn check_declared(metadata: &Metadata) -> Vec<Violation> {
                     &package.manifest,
                     format!(
                         "`{}` may not depend on `{dependency}` ({CRATES_DOC})",
+                        package.name
+                    ),
+                ));
+            }
+        }
+        if STD_AT_RUN_TIME.contains(&package.name.as_str()) {
+            for dependency in &package.runtime {
+                violations.push(Violation::new(
+                    &package.manifest,
+                    format!(
+                        "`{}` links only `std` at run time; `{dependency}` may be a build or dev \
+                         dependency only ({CRATES_DOC})",
                         package.name
                     ),
                 ));

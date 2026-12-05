@@ -10,7 +10,7 @@
     {
       "bounds": [546.0, 5.0, 160.0, 24.0],
       "id": "app-switcher",
-      "name": "Aplicativos",
+      "name": "Apps",
       "role": "group",
       "states": []
     },
@@ -24,7 +24,7 @@
     {
       "bounds": [711.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
-      "name": "Todos os aplicativos",
+      "name": "All apps",
       "role": "button",
       "states": ["collapsed", "disabled"]
     },
@@ -164,21 +164,21 @@
     {
       "bounds": [968.0, 150.0, 89.0, 94.0],
       "id": "catalog-tile-host-file-editor",
-      "name": "Editor de arquivo",
+      "name": "File editor",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1068.0, 150.0, 89.0, 94.0],
       "id": "catalog-tile-host-file-explorer",
-      "name": "Explorador de arquivos",
+      "name": "File explorer",
       "role": "button",
       "states": []
     },
     {
       "bounds": [968.0, 255.0, 89.0, 94.0],
       "id": "catalog-tile-host-git-changes",
-      "name": "Alterações Git",
+      "name": "Git changes",
       "role": "button",
       "states": []
     },
@@ -269,7 +269,7 @@
     {
       "bounds": [40.0, 4.0, 130.0, 26.0],
       "id": "project-chip",
-      "name": "Projeto atual: Laboratory",
+      "name": "Current project: Laboratory",
       "role": "button",
       "states": ["collapsed"]
     },

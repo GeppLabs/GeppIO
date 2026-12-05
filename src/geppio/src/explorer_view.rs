@@ -35,10 +35,9 @@ use gpui::{
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::git_view::DiskChange;
-use crate::panels::Menu;
-use crate::workbench::Workbench;
-use crate::workspace_fs::Memory;
+use crate::i18n::{self, Msg};
 pub(crate) use crate::workspace_view::RememberState;
+use crate::{panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
 /// `.explorer-row` height.
 const ROW: f32 = 24.0;
@@ -1899,8 +1898,8 @@ impl Workbench {
         let focus = gpui::Focusable::focus_handle(self.explorer.form_field.read(cx), cx);
         Some(
             // The dialog passes its title and close label through the translator.
-            dialog("explorer-name-dialog", crate::i18n::t(operation.title()))
-                .close_label(crate::i18n::t("Fechar"))
+            dialog("explorer-name-dialog", i18n::legacy(operation.title()))
+                .close_label(i18n::t(Msg::CommonClose))
                 .initial_focus(&focus)
                 .on_dismiss(dismiss)
                 .child(body)

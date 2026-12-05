@@ -107,7 +107,10 @@ fn the_plugins_button_opens_the_empty_state_and_escape_returns_focus_to_it(
     );
     assert_eq!(
         described("plugins-empty"),
-        Some((Some(gpui::Role::Paragraph), Some(COMING.to_owned())))
+        Some((
+            Some(gpui::Role::Paragraph),
+            Some(Tr(Locale::PtBr).t(COMING).to_string())
+        ))
     );
     // Nothing else: the button, the panel, its heading and its sentence are the only plugin
     // elements on screen.

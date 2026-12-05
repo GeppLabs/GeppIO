@@ -1,17 +1,43 @@
 use super::super::directions::*;
 use super::{messages, metadata};
+use crate::metadata::Metadata;
 
 /// The workspace as documented: every member declares exactly what the table allows.
 fn documented() -> Vec<(&'static str, &'static [&'static str])> {
     DIRECTIONS.to_vec()
 }
 
+/// `metadata` with the dependencies of the `STD_AT_RUN_TIME` members declared for the build.
+fn as_built(mut metadata: Metadata) -> Metadata {
+    for package in &mut metadata.packages {
+        if STD_AT_RUN_TIME.contains(&package.name.as_str()) {
+            package.runtime.clear();
+        }
+    }
+    metadata
+}
+
 #[test]
 fn the_documented_directions_pass() {
     let packages = documented();
     let members: Vec<&str> = packages.iter().map(|(name, _)| *name).collect();
-    let metadata = metadata(&packages, &members, &[]);
+    let metadata = as_built(metadata(&packages, &members, &[]));
     assert!(check_declared(&metadata).is_empty());
+}
+
+#[test]
+fn a_std_only_member_links_nothing_at_run_time() {
+    let packages: [(&str, &[&str]); 1] = [("geppio-i18n", &["serde_json"])];
+    let built = as_built(metadata(&packages, &["geppio-i18n"], &[]));
+    assert!(check_declared(&built).is_empty());
+    let linked = metadata(&packages, &["geppio-i18n"], &[]);
+    assert_eq!(
+        messages(&check_declared(&linked)),
+        vec![
+            "src/geppio-i18n/Cargo.toml: `geppio-i18n` links only `std` at run time; \
+             `serde_json` may be a build or dev dependency only (docs/architecture/crates.md)"
+        ]
+    );
 }
 
 #[test]

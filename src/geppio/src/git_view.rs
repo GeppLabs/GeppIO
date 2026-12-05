@@ -37,7 +37,7 @@ use gpui::{
 };
 
 use crate::git_fs::{self, GitStore, Reply, Request, Root};
-use crate::workbench::Workbench;
+use crate::{i18n::Msg, workbench::Workbench};
 
 /// Where a Git panel is shown; each keeps its own list scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1621,7 +1621,7 @@ impl Workbench {
         Some(
             dialog("git-comparison", title)
                 .width(dialog_w)
-                .close_label(crate::i18n::t("Fechar"))
+                .close_label(crate::i18n::t(Msg::CommonClose))
                 .on_dismiss(dismiss)
                 .child(
                     div()

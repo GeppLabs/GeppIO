@@ -12,7 +12,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use crate::{i18n, platform};
+use crate::i18n::{self, Msg};
+use crate::platform;
 
 /// The folder of the reports, inside the profile.
 const FOLDER: &str = "diagnostics";
@@ -20,13 +21,6 @@ const FOLDER: &str = "diagnostics";
 const KEEP: usize = 10;
 
 const TITLE: &str = "GeppIO";
-const UNEXPECTED: &str = "O GeppIO encontrou um erro inesperado.";
-const SAVED: &str = "Um registro do erro foi salvo em:\n{0}\n\nSe o aplicativo parar de responder, feche e abra de novo.";
-const NOT_SAVED: &str = "Não foi possível salvar um registro do erro. Se o aplicativo parar de responder, feche e abra de novo.";
-const NO_WINDOW: &str = "Não foi possível abrir a janela do GeppIO.";
-const NO_WINDOW_HELP: &str =
-    "Feche outros programas ou reinicie o computador e tente de novo.\n\nDetalhe: {0}";
-const OK: &str = "OK";
 
 /// Only the first panic of a run shows a message; every panic writes its report.
 static SHOWN: AtomicBool = AtomicBool::new(false);
@@ -50,10 +44,10 @@ pub fn install(profile: Option<PathBuf>) {
         if !SHOWN.swap(true, Ordering::SeqCst) {
             let tr = i18n::current();
             let content = match &saved {
-                Some(path) => tr.f(SAVED, &[&path.display().to_string()]),
-                None => tr.t(NOT_SAVED),
+                Some(path) => tr.f(Msg::CrashReportSaved, &[&path.display().to_string()]),
+                None => tr.t(Msg::CrashReportNotSaved),
             };
-            notify(&tr.t(UNEXPECTED), &content);
+            notify(&tr.t(Msg::CrashUnexpectedError), &content);
         }
         previous(info);
     }));
@@ -62,7 +56,10 @@ pub fn install(profile: Option<PathBuf>) {
 /// Tells the user that the main window could not be opened.
 pub fn window_failed(detail: &str) {
     let tr = i18n::current();
-    notify(&tr.t(NO_WINDOW), &tr.f(NO_WINDOW_HELP, &[detail]));
+    notify(
+        &tr.t(Msg::CrashWindowFailed),
+        &tr.f(Msg::CrashWindowFailedHelp, &[detail]),
+    );
 }
 
 /// The `GEPPIO_TEST_CRASH` hook: a background thread panics shortly after the window opens.
@@ -83,7 +80,7 @@ pub fn test_panic() {
 /// message while the application is in an unknown state.
 fn notify(instruction: &str, content: &str) {
     let (instruction, content) = (instruction.to_owned(), content.to_owned());
-    let ok = i18n::current().t(OK).to_string();
+    let ok = i18n::current().t(Msg::CommonOk).to_string();
     let shown = std::thread::Builder::new()
         .name("crash-message".to_owned())
         .spawn(move || {

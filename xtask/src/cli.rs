@@ -1,4 +1,4 @@
-//! The command line: `check [policy|repo|size]`, `check release-binary <path>`,
+//! The command line: `check [policy|repo|size|i18n]`, `check release-binary <path>`,
 //! `size --update`, `deps-hash`, `help`.
 
 use crate::error::Error;
@@ -8,16 +8,18 @@ pub enum Check {
     Policy,
     Repo,
     Size,
+    I18n,
 }
 
 impl Check {
-    pub const ALL: [Self; 3] = [Self::Policy, Self::Repo, Self::Size];
+    pub const ALL: [Self; 4] = [Self::Policy, Self::Repo, Self::Size, Self::I18n];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Policy => "policy",
             Self::Repo => "repo",
             Self::Size => "size",
+            Self::I18n => "i18n",
         }
     }
 }
@@ -44,6 +46,7 @@ Commands:
   check repo       required files, licence, changelog, Markdown links, symbolic links,
                    machine paths, Git authority paragraph
   check size       lines of code per file against the limit and xtask/size-allowances.txt
+  check i18n       the text catalogs: canonical, the same ids, no id twice, every id used
   check release-binary <path>
                    the executable holds no part of the test-only automation channel
   size --update    lower the size allowances to the current counts
@@ -59,6 +62,7 @@ pub fn parse(args: &[String]) -> Result<Command, Error> {
         ["check", "policy"] => Ok(Command::Check(vec![Check::Policy])),
         ["check", "repo"] => Ok(Command::Check(vec![Check::Repo])),
         ["check", "size"] => Ok(Command::Check(vec![Check::Size])),
+        ["check", "i18n"] => Ok(Command::Check(vec![Check::I18n])),
         ["check", "release-binary", path] => Ok(Command::ReleaseBinary((*path).to_owned())),
         ["size", "--update"] => Ok(Command::SizeUpdate),
         ["size", "--init"] => Ok(Command::SizeInit),
@@ -97,6 +101,10 @@ mod tests {
         assert_eq!(
             parse_words(&["check", "size"]).unwrap(),
             Command::Check(vec![Check::Size])
+        );
+        assert_eq!(
+            parse_words(&["check", "i18n"]).unwrap(),
+            Command::Check(vec![Check::I18n])
         );
         assert_eq!(
             parse_words(&["size", "--update"]).unwrap(),

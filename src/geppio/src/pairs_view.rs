@@ -12,6 +12,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
+use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// Two frames of one region separated by the 10px gap.
@@ -454,7 +455,7 @@ impl Workbench {
                         .automation_id(id)
                         .group(group.clone())
                         .accessible_role(gpui::Role::Splitter)
-                        .accessible_name(crate::i18n::t("Redimensionar widgets em conjunto"))
+                        .accessible_name(crate::i18n::t(Msg::EditResizePair))
                         .aria_value(format!("{}", if horizontal { a.width } else { a.height }))
                         .track_focus(&handle)
                         .absolute()
@@ -533,7 +534,7 @@ impl Workbench {
                                             .text_color(t.text)
                                             .text_size(m.px(10.0))
                                             .line_height(m.px(16.0))
-                                            .child(crate::i18n::t("Centro")),
+                                            .child(crate::i18n::t(Msg::EditPairCenter)),
                                     ),
                             )
                             .into_any_element(),
@@ -691,11 +692,10 @@ impl Workbench {
         }
         let key = format!("swap-{}", crate::identity::kebab(id));
         let (down_id, click_id) = (id.to_owned(), id.to_owned());
-        let label: SharedString = crate::i18n::t("Trocar widget de {0}")
+        let label: SharedString = crate::i18n::t(Msg::EditSwapNamed)
             .replace("{0}", title)
             .into();
-        let tip: SharedString =
-            crate::i18n::t("Arraste sobre outro widget selecionado para trocar os espaços");
+        let tip: SharedString = crate::i18n::t(Msg::EditSwapHint);
         let ring = t.ring;
         let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
         let el = div()

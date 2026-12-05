@@ -22,6 +22,7 @@ use gpui::{
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
+use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// A shared view that can float (`SHARED_VIEWS`).
@@ -570,7 +571,7 @@ impl Workbench {
             )
             .child(
                 icon_button(kind.id("close"), "x-mark")
-                    .label(crate::i18n::t("Fechar"))
+                    .label(crate::i18n::t(Msg::CommonClose))
                     .color(t.text)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.floating_close(kind, window, cx)

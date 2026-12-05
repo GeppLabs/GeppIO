@@ -26,27 +26,27 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::i18n::Tr;
+use crate::i18n::{Msg, Tr};
 use crate::identity::kebab;
 pub use crate::identity::uuid;
 use crate::panels::search_box;
 use crate::workbench::Workbench;
 
 /// The 13 icons of the bar form (`PICKER_ICONS`).
-pub const PICKER_ICONS: [(&str, &str); 13] = [
-    ("home", "Principal"),
-    ("widgets", "Widgets"),
-    ("folder", "Pasta"),
-    ("notes", "Anotações"),
-    ("calendar", "Calendário"),
-    ("chat", "Conversas"),
-    ("code", "Código"),
-    ("terminal", "Terminal"),
-    ("queue", "Planejamento"),
-    ("clock", "Tempo"),
-    ("swatch", "Design"),
-    ("link", "Referências"),
-    ("git", "Git"),
+pub const PICKER_ICONS: [(&str, Msg); 13] = [
+    ("home", Msg::CommonMain),
+    ("widgets", Msg::CommonWidgets),
+    ("folder", Msg::BarsIconFolder),
+    ("notes", Msg::CommonNotes),
+    ("calendar", Msg::BarsIconCalendar),
+    ("chat", Msg::BarsIconChat),
+    ("code", Msg::BarsIconCode),
+    ("terminal", Msg::CommonTerminal),
+    ("queue", Msg::BarsIconPlanning),
+    ("clock", Msg::BarsIconTime),
+    ("swatch", Msg::BarsIconDesign),
+    ("link", Msg::CommonReferences),
+    ("git", Msg::BarsIconGit),
 ];
 
 /// Bar icon names to icon assets.
@@ -193,7 +193,7 @@ impl Workbench {
         if bar.user_named {
             bar.name.clone().into()
         } else {
-            tr.t(&bar.name)
+            tr.legacy(&bar.name)
         }
     }
 
@@ -358,15 +358,15 @@ impl Workbench {
         let name = if bar.user_named {
             bar.name.clone()
         } else {
-            tr.t(&bar.name).to_string()
+            tr.legacy(&bar.name).to_string()
         };
         self.bars.name_field.update(cx, |f, cx| {
             f.set_text(&name, cx);
-            f.set_placeholder(tr.t("Ex.: Meu foco"));
+            f.set_placeholder(tr.t(Msg::BarsNamePlaceholder));
         });
         self.bars.widget_search.update(cx, |f, cx| {
             f.set_text("", cx);
-            f.set_placeholder(tr.t("Buscar widgets..."));
+            f.set_placeholder(tr.t(Msg::BarsWidgetSearchPlaceholder));
         });
         self.bars.form = Some(BarDraft {
             icon: bar.icon.clone(),
@@ -725,10 +725,7 @@ impl Workbench {
         let home = snapshot.organization.bars.first().cloned();
         let can_restore = self.can_restore();
         let too_many = snapshot.organization.bars.len() > limits::SAVED_BARS;
-        let limit_text = tr.f(
-            "Limite de {0} barras personalizadas ativas. Arquive uma para liberar espaço.",
-            &[&limits::ACTIVE_BARS.to_string()],
-        );
+        let limit_text = tr.f(Msg::BarsActiveLimit, &[&limits::ACTIVE_BARS.to_string()]);
         // Provisional order while reordering.
         let mut customs = self.custom_bars();
         if let Some(drag) = self.bars.reorder.as_ref().filter(|d| d.started) {
@@ -916,7 +913,7 @@ impl Workbench {
                 .child(anchor_probe(&self.bars.library_anchor))
                 .child(
                     icon_button("saved-bars", "folder")
-                        .label(tr.t("Barras salvas"))
+                        .label(tr.t(Msg::BarsLibraryTitle))
                         .color(t.text)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.bars.library = !this.bars.library;
@@ -930,7 +927,7 @@ impl Workbench {
                 .into_any_element(),
             icon_button("new-bar", "plus")
                 .label(if can_restore {
-                    tr.t("Nova barra")
+                    tr.t(Msg::BarsNewBar)
                 } else {
                     limit_text.clone()
                 })
@@ -956,144 +953,6 @@ impl Workbench {
             footer,
             cx,
         )
-    }
-
-    /// The account controls at the foot of both rails: the profile avatar, which
-    /// opens the profile menu beside the rail, and the Settings gear, pressed while Settings
-    /// is open. The theme toggle left the rail: theme lives in the profile menu and Settings.
-    pub(crate) fn rail_account(
-        &self,
-        m: geppui::Metrics,
-        t: geppui::Theme,
-        tr: Tr,
-        cx: &mut Context<Self>,
-    ) -> [AnyElement; 2] {
-        let profile_open = self.menu == Some(crate::panels::Menu::Profile);
-        let settings_open = self.menu == Some(crate::panels::Menu::Settings);
-        let ring = t.ring;
-        let accent_ring = t.accent_border;
-        let avatar = geppui::titled(
-            div()
-                .automation_id("rail-profile")
-                .accessible(gpui::Role::Button, tr.t("Abrir menu do perfil"))
-                .accessible_expanded(profile_open)
-                .track_focus(&self.triggers.profile)
-                .relative()
-                .mt(m.px(2.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(m.px(32.0))
-                .rounded_full()
-                .cursor_pointer()
-                .hover(move |s| s.bg(t.control_hover))
-                .when(profile_open, |el| {
-                    el.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), accent_ring)
-                            .spread_radius(m.px(2.0)),
-                    ])
-                })
-                .focus_visible(move |s| {
-                    s.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                            .spread_radius(gpui::px(2.0)),
-                    ])
-                })
-                .on_click(cx.listener(|this, _, window, cx| {
-                    if this.menu == Some(crate::panels::Menu::Profile) {
-                        this.set_menu(None, None, Some(window), cx)
-                    } else {
-                        let trigger = this.triggers.profile.clone();
-                        this.set_menu(Some(crate::panels::Menu::Profile), Some(trigger), None, cx)
-                    }
-                }))
-                .child(anchor_probe(&self.profile_anchor))
-                .child(
-                    gpui::img("avatar.png")
-                        .size(m.px(26.0))
-                        .rounded_full()
-                        .flex_none(),
-                ),
-            "rail-profile",
-            Some("Dev".into()),
-        );
-        let gear = div().mt(m.px(2.0)).child(
-            icon_button("rail-settings", "cog-6-tooth")
-                .label(tr.t("Configurações"))
-                .color(if settings_open { t.accent } else { t.text })
-                .pressed(settings_open)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let trigger =
-                        geppui::button::registered_focus(&SharedString::from("rail-settings"), cx);
-                    this.set_menu(Some(crate::panels::Menu::Settings), Some(trigger), None, cx)
-                })),
-        );
-        [avatar.into_any_element(), gear.into_any_element()]
-    }
-
-    /// The rail panel of both experiences: the primary area (the header cell
-    /// and the scrolling tools column; hovering it opens the peek) and the footer. `column`
-    /// holds absolutely placed buttons, the column height and its scroll handle.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn rail_frame(
-        &self,
-        m: geppui::Metrics,
-        t: geppui::Theme,
-        rail: geppio_core::Rect,
-        header: Option<AnyElement>,
-        column: (Vec<AnyElement>, f32, &gpui::ScrollHandle),
-        zones: Vec<AnyElement>,
-        footer: Vec<AnyElement>,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let (buttons, column_h, scroll) = column;
-        crate::workbench::abs(m, rail.into())
-            .bg(t.region)
-            .child(
-                div()
-                    .id("rail-primary")
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .w(m.px(geppio_core::shell::RAIL as f32))
-                    .h(m.px((rail.h * 2.0 / 3.0) as f32))
-                    .on_hover(
-                        cx.listener(|this, hovered: &bool, _, cx| this.peek_hover(*hovered, cx)),
-                    )
-                    .children(header)
-                    .child(
-                        div()
-                            .id("rail-tools")
-                            .absolute()
-                            .left_0()
-                            .top(m.px(TOOLS_TOP))
-                            .w(m.px(geppio_core::shell::RAIL as f32))
-                            .h(m.px(((rail.h * 2.0 / 3.0) as f32 - TOOLS_TOP).max(0.0)))
-                            // `--scrollbar-size: 5px; --scrollbar-inset: 0`, with the end arrows.
-                            .child(
-                                geppui::scroll_area("rail-tools-viewport", scroll)
-                                    .gutter(5.0, 5.0)
-                                    .child(
-                                        div()
-                                            .relative()
-                                            .w_full()
-                                            .h(m.px(column_h))
-                                            .children(buttons),
-                                    ),
-                            ),
-                    )
-                    .children(zones),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(m.px(8.0))
-                    .bottom(m.px(9.0))
-                    .flex()
-                    .flex_col()
-                    .gap(m.px(9.0))
-                    .children(footer),
-            )
     }
 
     /// Bar overlays: context menu, library (+ card menu), form, delete confirmation, ghost.
@@ -1136,7 +995,7 @@ impl Workbench {
                         .on_dismiss(move |w, cx| c1(&(), w, cx))
                         .on_escape(move |w, cx| c2(&(), w, cx))
                         .child(
-                            menu_item("bar-context-edit", tr.t("Editar"))
+                            menu_item("bar-context-edit", tr.t(Msg::CommonEdit))
                                 .icon("pencil-square")
                                 .compact()
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -1145,7 +1004,7 @@ impl Workbench {
                         )
                         .when(bar.id != HOME, |el| {
                             el.child(
-                                menu_item("bar-context-archive", tr.t("Arquivar"))
+                                menu_item("bar-context-archive", tr.t(Msg::BarsArchive))
                                     .icon("archive-box")
                                     .compact()
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1177,8 +1036,8 @@ impl Workbench {
                 .map(|b| b.name.clone())
                 .unwrap_or_default();
             out.push(
-                dialog("bar-delete", tr.f("Excluir {0}?", &[&name]))
-                    .close_label(tr.t("Fechar"))
+                dialog("bar-delete", tr.f(Msg::CommonDeleteConfirmTitle, &[&name]))
+                    .close_label(tr.t(Msg::CommonClose))
                     .on_dismiss({
                         let view = cx.entity().downgrade();
                         move |_, cx| {
@@ -1194,7 +1053,7 @@ impl Workbench {
                             .mt(m.px(9.0))
                             .text_color(t.text_muted)
                             .line_height(m.px(13.0 * 1.6))
-                            .child(tr.t("A barra arquivada será excluída. Seus widgets e plugins continuam disponíveis.")),
+                            .child(tr.t(Msg::BarsDeleteArchivedMessage)),
                     )
                     .child(
                         div()
@@ -1203,16 +1062,26 @@ impl Workbench {
                             .justify_end()
                             .gap(m.px(9.0))
                             .child(
-                                dialog_button("bar-delete-cancel", tr.t("Cancelar"), DialogButtonKind::Secondary)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                dialog_button(
+                                    "bar-delete-cancel",
+                                    tr.t(Msg::CommonCancel),
+                                    DialogButtonKind::Secondary,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         this.bars.confirm = None;
                                         this.bars.library = true;
                                         cx.notify();
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
-                                dialog_button("bar-delete-confirm", tr.t("Excluir barra"), DialogButtonKind::Destructive)
-                                    .on_click(cx.listener(|this, _, _, cx| this.confirm_delete(cx))),
+                                dialog_button(
+                                    "bar-delete-confirm",
+                                    tr.t(Msg::BarsDeleteBar),
+                                    DialogButtonKind::Destructive,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.confirm_delete(cx))),
                             ),
                     )
                     .into_any_element(),
@@ -1275,9 +1144,9 @@ impl Workbench {
         let act = menu_item(
             "bar-library-menu-act",
             tr.t(if archived {
-                "Excluir barra"
+                Msg::BarsDeleteBar
             } else {
-                "Arquivar barra"
+                Msg::BarsArchiveBar
             }),
         )
         .compact()
@@ -1302,7 +1171,7 @@ impl Workbench {
                 .on_escape(move |w, cx| c2(&(), w, cx))
                 .when(archived, |el| {
                     el.child(
-                        menu_item("bar-library-menu-edit", tr.t("Editar"))
+                        menu_item("bar-library-menu-edit", tr.t(Msg::CommonEdit))
                             .compact()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.bars.library = false;
@@ -1332,18 +1201,18 @@ impl Workbench {
         let (c1, c2, c3) = (close.clone(), close.clone(), close.clone());
         let heading = popover_heading(
             "bars-library-heading",
-            tr.t("Barras salvas"),
-            Some(tr.t("Encontre suas barras e retome seu espaço.")),
-            tr.t("Fechar"),
+            tr.t(Msg::BarsLibraryTitle),
+            Some(tr.t(Msg::BarsLibrarySubtitle)),
+            tr.t(Msg::CommonClose),
             move |w, cx| c3(&(), w, cx),
             window,
             cx,
         )
         .into_any_element();
         let focused = self.bars.library_search.read(cx).is_focused(window);
-        self.bars
-            .library_search
-            .update(cx, |f, _| f.set_placeholder(tr.t("Buscar barra...")));
+        self.bars.library_search.update(cx, |f, _| {
+            f.set_placeholder(tr.t(Msg::BarsLibrarySearchPlaceholder))
+        });
         let search = normalize(self.bars.library_search.read(cx).text());
         let editing = self.editing();
         let can_restore = self.can_restore();
@@ -1394,7 +1263,7 @@ impl Workbench {
                 (id, geppui::button::registered_focus(&key, cx))
             })
             .collect();
-        let filter_button = |id: &'static str, label: &str| {
+        let filter_button = |id: &'static str, label: Msg| {
             let pressed = filter == id;
             let focus = filter_focus
                 .iter()
@@ -1449,11 +1318,11 @@ impl Workbench {
             .map(|bar| {
                 let label = self.bar_label(bar, tr);
                 let status = tr.t(if bar.id == HOME {
-                    "Principal"
+                    Msg::CommonMain
                 } else if bar.archived {
-                    "Arquivada"
+                    Msg::BarsStatusArchived
                 } else {
-                    "Na barrinha"
+                    Msg::BarsStatusInRail
                 });
                 let anchor = self
                     .bars
@@ -1489,7 +1358,11 @@ impl Workbench {
                 let action = div()
                     .automation_id(format!("bar-card-action-{}", kebab(&bar.id)))
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(tr.t(if archived { "Restaurar" } else { "Editar" }))
+                    .accessible_name(tr.t(if archived {
+                        Msg::CommonRestore
+                    } else {
+                        Msg::CommonEdit
+                    }))
                     .when(action_enabled, |el| el.track_focus(&action_focus))
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -1530,7 +1403,11 @@ impl Workbench {
                                 }
                             }))
                     })
-                    .child(tr.t(if archived { "Restaurar" } else { "Editar" }));
+                    .child(tr.t(if archived {
+                        Msg::CommonRestore
+                    } else {
+                        Msg::CommonEdit
+                    }));
                 let small_button = |id: String| {
                     div()
                         .automation_id(id)
@@ -1562,19 +1439,17 @@ impl Workbench {
                     .font_weight(css_weight(600.0))
                     .line_clamp(2)
                     .child(label);
-                let preview_el = div()
-                    .flex()
-                    .items_center()
-                    .gap(m.px(4.0))
-                    .h(m.px(16.0))
-                    .children(preview)
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_size(m.px(10.0))
-                            .text_color(t.text_muted)
-                            .child(tr.f("{0} widgets", &[&bar.members.len().to_string()])),
-                    );
+                let preview_el =
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(m.px(4.0))
+                        .h(m.px(16.0))
+                        .children(preview)
+                        .child(div().flex_1())
+                        .child(div().text_size(m.px(10.0)).text_color(t.text_muted).child(
+                            tr.f(Msg::CommonWidgetCount, &[&bar.members.len().to_string()]),
+                        ));
                 let actions_el = div()
                     .flex()
                     .gap(m.px(5.0))
@@ -1584,8 +1459,7 @@ impl Workbench {
                             small_button(format!("bar-card-grip-{}", kebab(&grip_id)))
                                 .accessible_role(gpui::Role::Button)
                                 .accessible_name(
-                                    tr.t("Arrastar {0} para a barrinha")
-                                        .replace("{0}", &grip_label),
+                                    tr.t(Msg::BarsDragToRailNamed).replace("{0}", &grip_label),
                                 )
                                 .when(can_restore, |el| el.track_focus(&grip_focus))
                                 .cursor_grab()
@@ -1613,7 +1487,9 @@ impl Workbench {
                         el.child(
                             small_button(format!("bar-card-more-{}", kebab(&more_id)))
                                 .accessible_role(gpui::Role::Button)
-                                .accessible_name(tr.t("Opções de {0}").replace("{0}", &more_label))
+                                .accessible_name(
+                                    tr.t(Msg::CommonOptionsNamed).replace("{0}", &more_label),
+                                )
                                 .accessible_expanded(more_open)
                                 .track_focus(&more_focus)
                                 .relative()
@@ -1720,15 +1596,12 @@ impl Workbench {
             rows
         };
         let hint = if !can_restore {
-            tr.f(
-                "Limite de {0} barras personalizadas ativas. Arquive uma para liberar espaço.",
-                &[&limits::ACTIVE_BARS.to_string()],
-            )
+            tr.f(Msg::BarsActiveLimit, &[&limits::ACTIVE_BARS.to_string()])
         } else {
             tr.t(if editing {
-                "Restaure ou arraste uma barra arquivada para a barrinha."
+                Msg::BarsArchivedHint
             } else {
-                "Arquive para guardar. Restaure quando precisar."
+                Msg::BarsActiveHint
             })
         };
         let dragging = self.bars.restore.as_ref().is_some_and(|d| d.started);
@@ -1779,12 +1652,12 @@ impl Workbench {
                             select(
                                 "bars-sort",
                                 vec![
-                                    ("original".into(), tr.t("Ordem original")),
-                                    ("name".into(), tr.t("Nome (A–Z)")),
+                                    ("original".into(), tr.t(Msg::BarsSortOriginal)),
+                                    ("name".into(), tr.t(Msg::BarsSortName)),
                                 ],
                                 self.bars.library_sort.clone(),
                             )
-                            .label(tr.t("Ordenar barras"))
+                            .label(tr.t(Msg::BarsSortLabel))
                             .metrics(36.0, 11.0, 15.0)
                             .on_change(cx.listener(
                                 |this, v: &SharedString, _, cx| {
@@ -1801,9 +1674,9 @@ impl Workbench {
                     .flex()
                     .gap(m.px(7.0))
                     .py(m.px(9.0))
-                    .child(filter_button("all", "Todas"))
-                    .child(filter_button("active", "Na barrinha"))
-                    .child(filter_button("archived", "Arquivadas")),
+                    .child(filter_button("all", Msg::CommonAll))
+                    .child(filter_button("active", Msg::BarsStatusInRail))
+                    .child(filter_button("archived", Msg::BarsFilterArchived)),
             )
             .child(
                 div()
@@ -1849,23 +1722,24 @@ impl Workbench {
                                 .child(
                                     div()
                                         .text_color(t.text)
-                                        .child(tr.t("Nenhuma barra encontrada")),
+                                        .child(tr.t(Msg::BarsLibraryEmptyTitle)),
                                 )
                                 .child(
                                     div()
                                         .text_size(m.px(11.0))
-                                        .child(tr.t("Tente outro nome ou limpe os filtros.")),
+                                        .child(tr.t(Msg::BarsLibraryEmptyHint)),
                                 )
-                                .child(text_action("bars-clear", tr.t("Limpar filtros")).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.bars.library_filter = "all";
-                                        this.bars.library_sort = "original".into();
-                                        this.bars
-                                            .library_search
-                                            .update(cx, |f, cx| f.set_text("", cx));
-                                        cx.notify();
-                                    }),
-                                )),
+                                .child(
+                                    text_action("bars-clear", tr.t(Msg::CommonClearFilters))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.bars.library_filter = "all";
+                                            this.bars.library_sort = "original".into();
+                                            this.bars
+                                                .library_search
+                                                .update(cx, |f, cx| f.set_text("", cx));
+                                            cx.notify();
+                                        })),
+                                ),
                         )
                     }),
             )
@@ -1892,7 +1766,7 @@ impl Workbench {
                         primary_button(
                             "bars-new",
                             Some("plus"),
-                            tr.t("Nova barra"),
+                            tr.t(Msg::BarsNewBar),
                             !can_restore || too_many,
                             m,
                             t,
@@ -1923,11 +1797,11 @@ impl Workbench {
         let draft = self.bars.form.as_ref().expect("form open");
         let original = draft.bar.clone();
         let title = if original.id == HOME {
-            "Editar barra principal"
+            Msg::BarsEditMainTitle
         } else if !original.name.is_empty() {
-            "Editar barra"
+            Msg::BarsEditTitle
         } else {
-            "Nova barra"
+            Msg::BarsNewBar
         };
         let types: Vec<_> = registry
             .types()
@@ -1942,7 +1816,7 @@ impl Workbench {
             .filter(|ty| !draft.selected_only || draft.members.contains(&ty.id))
             .filter(|ty| {
                 let title = if ty.owner == "host" {
-                    tr.t(&ty.title).to_string()
+                    tr.legacy(&ty.title).to_string()
                 } else {
                     ty.title.clone()
                 };
@@ -1981,7 +1855,7 @@ impl Workbench {
                 };
                 let toggle2 = toggle.clone();
                 let title = if ty.owner == "host" {
-                    tr.t(&ty.title)
+                    tr.legacy(&ty.title)
                 } else {
                     ty.title.clone().into()
                 };
@@ -2091,7 +1965,7 @@ impl Workbench {
                             let pick = (*name).to_owned();
                             div()
                                 .automation_id(format!("bar-icon-{name}"))
-                                .accessible(gpui::Role::Button, tr.t(label))
+                                .accessible(gpui::Role::Button, tr.t(*label))
                                 .flex_1()
                                 .min_w_0()
                                 .h(m.px(32.0))
@@ -2104,7 +1978,7 @@ impl Workbench {
                                 .when(chosen, |el| el.bg(t.accent_soft))
                                 .cursor_pointer()
                                 .tooltip({
-                                    let label = tr.t(label);
+                                    let label = tr.t(*label);
                                     move |_, cx| geppui::button::tooltip_view(label.clone(), cx)
                                 })
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -2160,7 +2034,7 @@ impl Workbench {
             geppui::button::focus_handle(&"bar-icon-picker".into(), None, window, cx);
         dialog("bar-form", tr.t(title))
             .width(580.0)
-            .close_label(tr.t("Fechar"))
+            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(move |w, cx| c1(&(), w, cx))
             .child(
                 div()
@@ -2172,7 +2046,7 @@ impl Workbench {
                             .mt(m.px(9.0))
                             .text_color(t.text_muted)
                             .line_height(m.px(13.0 * 1.6))
-                            .child(tr.t("Dê um nome, escolha um ícone e combine seus widgets.")),
+                            .child(tr.t(Msg::BarsFormSubtitle)),
                     )
                     .child(
                         div()
@@ -2195,8 +2069,15 @@ impl Workbench {
                                             .flex_col()
                                             .gap(m.px(9.0))
                                             .font_weight(css_weight(500.0))
-                                            .child(div().line_height(m.px(20.0)).child(tr.t("Nome")))
-                                            .child(field_box(name_focused).child(self.bars.name_field.clone())),
+                                            .child(
+                                                div()
+                                                    .line_height(m.px(20.0))
+                                                    .child(tr.t(Msg::CommonName)),
+                                            )
+                                            .child(
+                                                field_box(name_focused)
+                                                    .child(self.bars.name_field.clone()),
+                                            ),
                                     )
                                     .child(
                                         div()
@@ -2208,12 +2089,15 @@ impl Workbench {
                                                 div()
                                                     .line_height(m.px(20.0))
                                                     .font_weight(css_weight(500.0))
-                                                    .child(tr.t("Ícone")),
+                                                    .child(tr.t(Msg::BarsIcon)),
                                             )
                                             .child(
                                                 div()
                                                     .automation_id("bar-icon-picker")
-                                                    .accessible(gpui::Role::Button, tr.t("Ícone"))
+                                                    .accessible(
+                                                        gpui::Role::Button,
+                                                        tr.t(Msg::BarsIcon),
+                                                    )
                                                     .track_focus(&summary_focus)
                                                     .hover(move |s| s.bg(t.control_hover))
                                                     .h(m.px(36.0))
@@ -2227,16 +2111,24 @@ impl Workbench {
                                                     .bg(t.input)
                                                     .cursor_pointer()
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        if let Some(form) = this.bars.form.as_mut() {
+                                                        if let Some(form) = this.bars.form.as_mut()
+                                                        {
                                                             form.picker = !form.picker;
                                                         }
                                                         cx.notify();
                                                     }))
-                                                    .child(icon(bar_icon(&icon_name), m).size(20.0).color(t.accent))
-                                                    .child(icon("chevron-down", m).size(13.0).color(t.text_muted)),
+                                                    .child(
+                                                        icon(bar_icon(&icon_name), m)
+                                                            .size(20.0)
+                                                            .color(t.accent),
+                                                    )
+                                                    .child(
+                                                        icon("chevron-down", m)
+                                                            .size(13.0)
+                                                            .color(t.text_muted),
+                                                    ),
                                             ),
-                                    )
-
+                                    ),
                             )
                             .child(
                                 div()
@@ -2250,22 +2142,26 @@ impl Workbench {
                                             .justify_between()
                                             .line_height(m.px(20.0))
                                             .font_weight(css_weight(500.0))
-                                            .child(tr.t("Widgets desta barra"))
+                                            .child(tr.t(Msg::BarsFormWidgets))
                                             .child(
                                                 div()
                                                     .text_size(m.px(12.0))
                                                     .text_color(t.text_muted)
                                                     .font_weight(css_weight(400.0))
-                                                    .child(tr.f("{0} selecionados", &[&members.len().to_string()])),
+                                                    .child(tr.f(
+                                                        Msg::BarsSelectedCount,
+                                                        &[&members.len().to_string()],
+                                                    )),
                                             ),
                                     )
-                                    .child(
-                                        div()
-                                            .mt(m.px(9.0))
-                                            .flex()
-                                            .gap(m.px(11.0))
-                                            .child(div().flex_1().child(search_box(&self.bars.widget_search, search_focused, m, t))),
-                                    )
+                                    .child(div().mt(m.px(9.0)).flex().gap(m.px(11.0)).child(
+                                        div().flex_1().child(search_box(
+                                            &self.bars.widget_search,
+                                            search_focused,
+                                            m,
+                                            t,
+                                        )),
+                                    ))
                                     .child(
                                         div()
                                             .flex()
@@ -2274,30 +2170,43 @@ impl Workbench {
                                             .gap(m.px(11.0))
                                             .py(m.px(5.0))
                                             .child(
-                                                text_action("bar-selected-only", tr.t("Selecionados"))
-                                                    .pressed(selected_only)
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        if let Some(form) = this.bars.form.as_mut() {
-                                                            form.selected_only = !form.selected_only;
-                                                        }
-                                                        cx.notify();
-                                                    })),
+                                                text_action(
+                                                    "bar-selected-only",
+                                                    tr.t(Msg::BarsSelectedOnly),
+                                                )
+                                                .pressed(selected_only)
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    if let Some(form) = this.bars.form.as_mut() {
+                                                        form.selected_only = !form.selected_only;
+                                                    }
+                                                    cx.notify();
+                                                })),
                                             )
                                             .child(
                                                 div()
                                                     .text_size(m.px(12.0))
                                                     .line_height(m.px(18.0))
                                                     .text_color(t.text_muted)
-                                                    .child(tr.f("{0} widgets", &[&shown.len().to_string()])),
+                                                    .child(tr.f(
+                                                        Msg::CommonWidgetCount,
+                                                        &[&shown.len().to_string()],
+                                                    )),
                                             ),
                                     )
                                     .child(
-                                        div().flex_1().min_h_0().relative().child(
-                                            geppui::scroll_area("bar-widget-viewport", &self.bars.form_scroll)
+                                        div()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .relative()
+                                            .child(
+                                                geppui::scroll_area(
+                                                    "bar-widget-viewport",
+                                                    &self.bars.form_scroll,
+                                                )
                                                 .keyboard(
                                                     &viewport_focus,
                                                     gpui::Role::Group,
-                                                    tr.t("Widgets disponíveis para esta barra"),
+                                                    tr.t(Msg::BarsAvailableWidgets),
                                                 )
                                                 .gutter(11.0, 5.0)
                                                 .arrows(true)
@@ -2311,7 +2220,7 @@ impl Workbench {
                                                         .gap(m.px(9.0))
                                                         .children(rows),
                                                 ),
-                                        )
+                                            )
                                             .when(shown.is_empty(), |el| {
                                                 el.child(
                                                     div()
@@ -2326,16 +2235,30 @@ impl Workbench {
                                                         .py(m.px(24.0))
                                                         .text_size(m.px(12.0))
                                                         .text_color(t.text_muted)
-                                                        .child(tr.t("Nenhum widget com esses filtros."))
-                                                        .child(text_action("bar-clear-filters", tr.t("Limpar filtros")).on_click(
-                                                            cx.listener(|this, _, _, cx| {
-                                                                if let Some(form) = this.bars.form.as_mut() {
-                                                                    form.selected_only = false;
-                                                                }
-                                                                this.bars.widget_search.update(cx, |f, cx| f.set_text("", cx));
-                                                                cx.notify();
-                                                            }),
-                                                        )),
+                                                        .child(
+                                                            tr.t(Msg::CommonNoWidgetsMatchFilters),
+                                                        )
+                                                        .child(
+                                                            text_action(
+                                                                "bar-clear-filters",
+                                                                tr.t(Msg::CommonClearFilters),
+                                                            )
+                                                            .on_click(cx.listener(
+                                                                |this, _, _, cx| {
+                                                                    if let Some(form) =
+                                                                        this.bars.form.as_mut()
+                                                                    {
+                                                                        form.selected_only = false;
+                                                                    }
+                                                                    this.bars
+                                                                        .widget_search
+                                                                        .update(cx, |f, cx| {
+                                                                            f.set_text("", cx)
+                                                                        });
+                                                                    cx.notify();
+                                                                },
+                                                            )),
+                                                        ),
                                                 )
                                             }),
                                     ),
@@ -2345,11 +2268,16 @@ impl Workbench {
                                     .text_size(m.px(12.0))
                                     .line_height(m.px(18.0))
                                     .text_color(t.text_muted)
-                                    .child(tr.t("A seleção vale só para esta barra. As outras barras são preservadas.")),
+                                    .child(tr.t(Msg::BarsSelectionScopeHint)),
                             )
                             .when(failed, |el| {
-                                let message = tr.t(self.session.message());
-                                el.child(div().text_size(m.px(12.0)).text_color(t.accent).child(message))
+                                let message = tr.legacy(self.session.message());
+                                el.child(
+                                    div()
+                                        .text_size(m.px(12.0))
+                                        .text_color(t.accent)
+                                        .child(message),
+                                )
                             })
                             .child(
                                 div()
@@ -2364,15 +2292,21 @@ impl Workbench {
                                         el.child(
                                             text_action(
                                                 "bar-form-manage",
-                                                tr.t(if archived { "Excluir barra" } else { "Arquivar barra" }),
+                                                tr.t(if archived {
+                                                    Msg::BarsDeleteBar
+                                                } else {
+                                                    Msg::BarsArchiveBar
+                                                }),
                                             )
                                             .destructive()
-                                            .on_click(cx.listener(|this, _, _, cx| this.manage_bar(cx))),
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| this.manage_bar(cx)),
+                                            ),
                                         )
                                     })
                                     .child(
                                         geppui::button("bar-form-cancel")
-                                            .label(tr.t("Cancelar"))
+                                            .label(tr.t(Msg::CommonCancel))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.bars.form = None;
                                                 cx.notify();
@@ -2382,12 +2316,18 @@ impl Workbench {
                                         primary_button(
                                             "bar-form-save",
                                             None,
-                                            tr.t(if original.name.is_empty() { "Criar barra" } else { "Salvar alterações" }),
+                                            tr.t(if original.name.is_empty() {
+                                                Msg::BarsCreate
+                                            } else {
+                                                Msg::BarsSaveChanges
+                                            }),
                                             name_empty,
                                             m,
                                             t,
                                         )
-                                        .on_click(cx.listener(|this, _, _, cx| this.submit_bar(cx))),
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.submit_bar(cx)),
+                                        ),
                                     ),
                             )
                             .children(palette),

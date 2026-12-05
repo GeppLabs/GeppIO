@@ -56,10 +56,11 @@ Rules:
 
 | Command | Checks |
 | --- | --- |
-| `cargo run --locked -p xtask -- check` | all three below |
-| `cargo run --locked -p xtask -- check policy` | crate directions, manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support` and `automation` features, lockfile sources, `unsafe` and FFI only in the platform module, no `.cargo` directory |
+| `cargo run --locked -p xtask -- check` | all four below |
+| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support` and `automation` features, lockfile sources, `unsafe` and FFI only in the platform module, no `.cargo` directory |
 | `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
+| `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used |
 | `cargo run --locked -p xtask -- check release-binary <path>` | the executable does not contain the automation channel's protocol name (`geppio-automation-v…`) |
 | `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
 | `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |

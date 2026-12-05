@@ -23,6 +23,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
+use crate::i18n::Msg;
 use crate::{code_view::CodeUi, panels::Menu, workbench::Workbench};
 
 /// The toast of a change refused by the live guard.
@@ -296,7 +297,7 @@ impl Workbench {
                     e.short_name(),
                 )
                 .icon(app_icon(*e))
-                .name(tr.t(e.name()))
+                .name(tr.legacy(e.name()))
                 .italic(*temporary)
             })
             .collect();
@@ -322,7 +323,7 @@ impl Workbench {
             }))
             .child(
                 segmented(SWITCHER, segments)
-                    .label(tr.t("Aplicativos"))
+                    .label(tr.t(Msg::AppsTitle))
                     .selected(selected)
                     .pressed(pressed)
                     .disabled(disabled)
@@ -338,7 +339,7 @@ impl Workbench {
                     .child(anchor_probe(&self.apps.apps_anchor))
                     .child(
                         icon_button("apps-all", "chevron-down")
-                            .label(tr.t("Todos os aplicativos"))
+                            .label(tr.t(Msg::AppsAllApps))
                             .size(24.0, 14.0)
                             .radius(7.0)
                             .color(t.text_muted)
@@ -413,7 +414,7 @@ impl Workbench {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(tr.t(e.name())),
+                            .child(tr.legacy(e.name())),
                     )
                     .child(
                         div()
@@ -423,11 +424,11 @@ impl Workbench {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(tr.t(e.description())),
+                            .child(tr.legacy(e.description())),
                     );
                 let opener = div()
                     .automation_id(open_id)
-                    .accessible(gpui::Role::MenuItem, tr.t(e.name()))
+                    .accessible(gpui::Role::MenuItem, tr.legacy(e.name()))
                     .when(is_current, |el| el.accessible_selected(true))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
@@ -476,22 +477,19 @@ impl Workbench {
                 let pin = match state {
                     PinState::Always => trailing(div().id(pin_id))
                         .text_color(t.text_muted)
-                        .child(tr.t("Sempre"))
+                        .child(tr.t(Msg::AppsPinAlways))
                         .into_any_element(),
                     _ => {
                         let on = state == PinState::Pinned;
                         let full = state == PinState::Full;
                         let tip = if full {
-                            tr.f(
-                                "Máximo de {0} fixos. Desafixe um para trocar.",
-                                &[&pins::MAX_PINNED.to_string()],
-                            )
+                            tr.f(Msg::AppsPinLimitReached, &[&pins::MAX_PINNED.to_string()])
                         } else if on {
-                            tr.t("Remover do topo")
+                            tr.t(Msg::AppsUnpinHint)
                         } else {
-                            tr.t("Fixar no topo")
+                            tr.t(Msg::AppsPinHint)
                         };
-                        let label = tr.t(if on { "Fixado" } else { "Fixar" });
+                        let label = tr.t(if on { Msg::AppsPinned } else { Msg::AppsPin });
                         let pin_focus = geppui::button::registered_focus(&pin_id, cx);
                         geppui::titled(
                             trailing(div().automation_id(pin_id.clone()))
@@ -555,23 +553,20 @@ impl Workbench {
                     .child(
                         div()
                             .font_weight(css_weight(700.0))
-                            .child(tr.t("Aplicativos")),
+                            .child(tr.t(Msg::AppsTitle)),
                     )
                     .child(
                         div()
                             .text_size(m.px(11.0))
                             .line_height(m.px(14.0))
                             .text_color(t.text_muted)
-                            .child(tr.f(
-                                "Fixe até {0} ao lado da Bancada",
-                                &[&pins::MAX_PINNED.to_string()],
-                            )),
+                            .child(tr.f(Msg::AppsPinUpTo, &[&pins::MAX_PINNED.to_string()])),
                     ),
             )
             .child(
                 div()
                     .id("apps-rows")
-                    .accessible(gpui::Role::Menu, tr.t("Aplicativos"))
+                    .accessible(gpui::Role::Menu, tr.t(Msg::AppsTitle))
                     .flex()
                     .flex_col()
                     .gap(m.px(2.0))
@@ -694,13 +689,16 @@ impl Workbench {
         );
         if open {
             out.push(
-                menu_item("project-browse", crate::i18n::tr(cx).t("Ver arquivos"))
-                    .icon("document-text")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.set_menu(None, None, Some(window), cx);
-                        this.browse_project(cx)
-                    }))
-                    .into_any_element(),
+                menu_item(
+                    "project-browse",
+                    crate::i18n::tr(cx).t(Msg::ProjectBrowseFiles),
+                )
+                .icon("document-text")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.set_menu(None, None, Some(window), cx);
+                    this.browse_project(cx)
+                }))
+                .into_any_element(),
             );
         }
         // `standalone`: a picked file opens; then the project closes.

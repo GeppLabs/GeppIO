@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.9
+
+- The interface texts now live in two catalogs, English and pt-BR, under English message ids; a missing id no longer builds. English was added for 24 sentences that had none, so they no longer appear in Portuguese in the English interface. Nothing else changes on screen.
+- The repository checks the catalogs with `cargo run --locked -p xtask -- check i18n`: canonical form, the same ids in both, every id used.
+
 ## 0.2.0-beta.8
 
 - More screens are covered by recorded baselines: the title bar's menus, every page of Settings, custom bars, the composition library, docked and floating widgets, pairs and swaps, a maximized widget, editor tabs and groups, Quick Open, the project search and replacement, Git with a repository, the terminal, draft recovery after a restart, the project reports and the floating windows. The main screens are also recorded in English.

@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn literals_are_read_with_their_escapes_resolved() {
+    assert_eq!(
+        literals(r#"f("a\nb", "c\"d", "\u{e9}t\x41", "x\\y")"#),
+        vec!["a\nb", "c\"d", "\u{e9}tA", "x\\y"]
+    );
+    assert_eq!(literals("f(\"long \\\n    line\")"), vec!["long line"]);
+    assert_eq!(
+        literals(r###"g(r"raw\n", r#"a "quoted" b"#)"###),
+        vec![r"raw\n", r#"a "quoted" b"#]
+    );
+    assert_eq!(literals("h(\"ação\")"), vec!["ação"]);
+}
+
+#[test]
+fn literals_skip_comments_characters_and_byte_strings() {
+    assert_eq!(
+        literals("// \"no\"\n/* \"no\" */ f('\"', b\"no\", c\"no\", br\"no\", \"yes\")"),
+        vec!["yes"]
+    );
+    assert_eq!(literals("fn f<'a>(x: &'a str) { \"yes\" }"), vec!["yes"]);
+    assert_eq!(literals("let r#type = 1; tab\"yes\""), vec!["yes"]);
+}
+
+#[test]
 fn comments_become_spaces_and_keep_their_newlines() {
     assert_eq!(strip("a // b \"c\"\nd"), "a  \nd");
     assert_eq!(strip("a /* b\n c */ d"), "a  \n d");

@@ -10,7 +10,7 @@
     {
       "bounds": [546.0, 5.0, 160.0, 24.0],
       "id": "app-switcher",
-      "name": "Aplicativos",
+      "name": "Apps",
       "role": "group",
       "states": []
     },
@@ -24,7 +24,7 @@
     {
       "bounds": [711.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
-      "name": "Todos os aplicativos",
+      "name": "All apps",
       "role": "button",
       "states": ["collapsed"]
     },
@@ -297,7 +297,7 @@
     {
       "bounds": [40.0, 4.0, 200.0, 26.0],
       "id": "project-chip",
-      "name": "Projeto atual: <project>",
+      "name": "Current project: <project>",
       "role": "button",
       "states": ["collapsed"]
     },

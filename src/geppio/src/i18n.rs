@@ -1,19 +1,11 @@
 //! Interface language.
-//! - pt-BR strings are the keys.
-//! - English comes from the catalogue `assets/i18n/en.json` plus the application-only phrases
-//!   below.
+//! - Texts come from the catalogs of `geppio-i18n` by message id ([`Msg`]).
 //! - "Idioma do sistema" follows the Windows display language: Portuguese gives pt-BR,
 //!   anything else English.
 //! - User content (bar and layout names) is never translated.
-use std::{
-    collections::HashMap,
-    sync::{
-        OnceLock,
-        atomic::{AtomicU8, Ordering},
-    },
-};
+use std::sync::atomic::{AtomicU8, Ordering};
 
-use geppio_core::json::{self, Json};
+pub use geppio_i18n::{Locale, Msg};
 use gpui::{App, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,13 +34,6 @@ impl Preference {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Locale {
-    #[default]
-    PtBr,
-    En,
-}
-
 /// The app-wide language choice.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct I18n {
@@ -68,88 +53,35 @@ impl I18n {
     }
 }
 
-/// Phrases that exist only in the application.
-const NATIVE: &[(&str, &str)] = &[
-    (
-        "Composição salva incompatível ou ilegível. O arquivo foi preservado e a edição fica bloqueada até a recuperação pelas Configurações.",
-        "The saved composition is incompatible or unreadable. The file was preserved and editing stays locked until recovery in Settings.",
-    ),
-    (
-        "Widget adicionado. Salve ou cancele.",
-        "Widget added. Save or cancel.",
-    ),
-    (
-        "Widget removido. Desfazer o restaura nesta sessão.",
-        "Widget removed. Undo restores it in this session.",
-    ),
-    ("Ação desfeita.", "Action undone."),
-    (
-        "Conclua ou cancele a edição antes de importar.",
-        "Finish or cancel editing before importing.",
-    ),
-    ("Ação refeita.", "Action redone."),
-];
-
-fn english() -> &'static HashMap<String, String> {
-    static EN: OnceLock<HashMap<String, String>> = OnceLock::new();
-    EN.get_or_init(|| {
-        let mut map = HashMap::new();
-        if let Ok(Json::Object(entries)) = json::parse(include_str!("../assets/i18n/en.json")) {
-            for (key, value) in entries.iter() {
-                if let Some(text) = value.as_str() {
-                    map.insert(key.to_owned(), text.to_owned());
-                }
-            }
-        }
-        for (key, value) in NATIVE {
-            map.insert((*key).to_owned(), (*value).to_owned());
-        }
-        map
-    })
-}
-
 /// A translator bound to one locale; cheap to copy into render helpers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tr(pub Locale);
 
 impl Tr {
-    /// The phrase in the current language (the key itself when untranslated).
-    pub fn t(self, key: &str) -> SharedString {
-        match self.0 {
-            Locale::PtBr => SharedString::from(key.to_owned()),
-            Locale::En => SharedString::from(
-                english()
-                    .get(key)
-                    .cloned()
-                    .unwrap_or_else(|| key.to_owned()),
-            ),
+    /// The message in the current language; the static text itself, never a copy.
+    pub fn t(self, msg: Msg) -> SharedString {
+        SharedString::new_static(geppio_i18n::text(self.0, msg))
+    }
+    /// The message with `{0}`, `{1}`… replaced by `params` in one pass, so a parameter that
+    /// contains `{1}` stays literal.
+    pub fn f(self, msg: Msg, params: &[&str]) -> SharedString {
+        geppio_i18n::format(self.0, msg, params).into()
+    }
+    /// Transitional, removed by the last slice of the text Issue: a pt-BR sentence held as
+    /// data (a model message, a default name, a notice) in the current language, or the
+    /// sentence itself when no catalog entry has it as its pt-BR text.
+    pub fn legacy(self, sentence: &str) -> SharedString {
+        match geppio_i18n::from_pt_br(sentence) {
+            Some(msg) => self.t(msg),
+            None => SharedString::from(sentence.to_owned()),
         }
     }
-    /// The phrase with `{0}`, `{1}`… replaced by `params`.
-    /// Parameters are substituted in one pass, so a parameter that contains `{1}` stays
-    /// literal.
-    pub fn f(self, key: &str, params: &[&str]) -> SharedString {
-        let template = self.t(key);
-        let mut out = String::with_capacity(template.len());
-        let mut rest = template.as_ref();
-        while let Some(open) = rest.find('{') {
-            out.push_str(&rest[..open]);
-            let tail = &rest[open + 1..];
-            let close = tail.find('}');
-            let index = close.and_then(|c| tail[..c].parse::<usize>().ok());
-            match (close, index.and_then(|i| params.get(i))) {
-                (Some(c), Some(p)) => {
-                    out.push_str(p);
-                    rest = &tail[c + 1..];
-                }
-                _ => {
-                    out.push('{');
-                    rest = tail;
-                }
-            }
-        }
-        out.push_str(rest);
-        SharedString::from(out)
+    /// Transitional, like [`Tr::legacy`]: the sentence in the current language with
+    /// `{0}`, `{1}`… replaced by `params`.
+    pub fn legacy_f(self, sentence: &str, params: &[&str]) -> SharedString {
+        let template = geppio_i18n::from_pt_br(sentence)
+            .map_or(sentence, |msg| geppio_i18n::text(self.0, msg));
+        geppio_i18n::fill(template, params).into()
     }
 }
 
@@ -163,10 +95,7 @@ static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 /// Installs the language choice as the app global and the render-helper mirror.
 pub fn install(cx: &mut App, i18n: I18n) {
-    CURRENT.store(
-        if i18n.locale() == Locale::En { 1 } else { 0 },
-        Ordering::Relaxed,
-    );
+    preset(i18n.locale());
     cx.set_global(i18n);
 }
 
@@ -184,9 +113,14 @@ pub fn preset(locale: Locale) {
     CURRENT.store(u8::from(locale == Locale::En), Ordering::Relaxed);
 }
 
-/// The phrase in the current language, for render helpers.
-pub fn t(key: &str) -> SharedString {
-    current().t(key)
+/// The message in the current language, for render helpers.
+pub fn t(msg: Msg) -> SharedString {
+    current().t(msg)
+}
+
+/// Transitional, see [`Tr::legacy`]: a pt-BR sentence held as data, for render helpers.
+pub fn legacy(sentence: &str) -> SharedString {
+    current().legacy(sentence)
 }
 
 /// The system language: Portuguese display language → pt-BR, otherwise English.
@@ -203,19 +137,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn english_comes_from_the_english_catalogue() {
+    fn messages_come_from_the_catalogs_by_id() {
         let en = Tr(Locale::En);
-        assert_eq!(en.t("Configurações"), "Settings");
-        assert_eq!(en.t("Notificações"), "Notifications");
-        assert_eq!(en.t("Texto que não existe"), "Texto que não existe");
-        assert_eq!(Tr(Locale::PtBr).t("Configurações"), "Configurações");
+        assert_eq!(en.t(Msg::SettingsTitle), "Settings");
+        assert_eq!(en.t(Msg::NotificationsTitle), "Notifications");
+        assert_eq!(Tr(Locale::PtBr).t(Msg::SettingsTitle), "Configurações");
         assert_eq!(
-            Tr(Locale::PtBr).f("Excluir {0}?", &["Foco"]),
+            Tr(Locale::PtBr).f(Msg::CommonDeleteConfirmTitle, &["Foco"]),
             "Excluir Foco?"
         );
-        assert!(english().len() > 800);
-        assert_eq!(Tr(Locale::PtBr).f("{0} e {1}", &["{1}", "b"]), "{1} e b");
         assert_eq!(Preference::parse("pt-BR"), Some(Preference::PtBr));
         assert_eq!(Preference::parse("fr"), None);
+    }
+
+    #[test]
+    fn static_text_is_not_copied() {
+        for tr in [Tr(Locale::PtBr), Tr(Locale::En)] {
+            let shared = tr.t(Msg::CommonClose);
+            let text = geppio_i18n::text(tr.0, Msg::CommonClose);
+            assert!(std::ptr::eq(shared.as_ref().as_ptr(), text.as_ptr()));
+        }
+    }
+
+    #[test]
+    fn legacy_sentences_resolve_through_their_pt_br_text() {
+        let en = Tr(Locale::En);
+        assert_eq!(en.legacy("Configurações"), "Settings");
+        assert_eq!(en.legacy("Texto que não existe"), "Texto que não existe");
+        assert_eq!(Tr(Locale::PtBr).legacy("Configurações"), "Configurações");
+        assert_eq!(en.legacy_f("Excluir {0}?", &["Foco"]), "Delete Foco?");
+        assert_eq!(
+            Tr(Locale::PtBr).legacy_f("{0} e {1}", &["{1}", "b"]),
+            "{1} e b"
+        );
     }
 }
