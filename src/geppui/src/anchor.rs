@@ -8,6 +8,7 @@ use gpui::{Bounds, IntoElement, Pixels, Styled, canvas};
 pub struct AnchorHandle(Rc<Cell<Option<Bounds<Pixels>>>>);
 
 impl AnchorHandle {
+    /// The element's bounds from its last prepaint, or `None` before it is laid out.
     pub fn bounds(&self) -> Option<Bounds<Pixels>> {
         self.0.get()
     }

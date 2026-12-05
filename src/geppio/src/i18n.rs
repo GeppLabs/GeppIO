@@ -103,11 +103,22 @@ static CURRENT: AtomicU8 = AtomicU8::new(0);
 pub fn install(cx: &mut App, i18n: I18n) {
     preset(i18n.locale());
     cx.set_global(i18n);
-    editor_labels(Tr(i18n.locale())).install(cx);
+    labels(Tr(i18n.locale())).install(cx);
+}
+
+/// GeppUI's own texts in `tr`'s language: a dialog's close button, the message of a required
+/// field left empty, a spacing guide's measure and the code editor's texts.
+pub fn labels(tr: Tr) -> geppui::Labels {
+    geppui::Labels {
+        close: tr.t(Msg::CommonClose),
+        value_missing: tr.t(Msg::CommonFieldRequired),
+        spacing: tr.t(Msg::EditGuideSpacing),
+        editor: editor_labels(tr),
+    }
 }
 
 /// The code editor's find widget and read-only notice in `tr`'s language.
-pub fn editor_labels(tr: Tr) -> geppui::EditorLabels {
+fn editor_labels(tr: Tr) -> geppui::EditorLabels {
     geppui::EditorLabels {
         find: tr.t(Msg::EditorFind),
         replace: tr.t(Msg::CommonReplace),
@@ -127,6 +138,10 @@ pub fn editor_labels(tr: Tr) -> geppui::EditorLabels {
         count: tr.t(Msg::EditorMatchCount),
         history_hint: tr.t(Msg::EditorHistoryHint),
         read_only: tr.t(Msg::EditorReadOnly),
+        match_case_glyph: tr.t(Msg::EditorMatchCaseGlyph),
+        whole_word_glyph: tr.t(Msg::EditorWholeWordGlyph),
+        regex_glyph: tr.t(Msg::EditorRegexGlyph),
+        preserve_case_glyph: tr.t(Msg::EditorPreserveCaseGlyph),
     }
 }
 

@@ -6,8 +6,8 @@ use std::{collections::HashMap, time::Duration};
 
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    Accessible, AnchorHandle, Appearance, AutomationId, Metrics, Rect, TextField, Transition,
-    anchor_probe, button, css_weight, icon, icon_button,
+    Accessible, AnchorHandle, AutomationId, Metrics, Rect, TextField, Transition, anchor_probe,
+    button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
 };
@@ -47,6 +47,8 @@ struct SplitterDrag {
 
 pub struct Workbench {
     pub(crate) focus: FocusHandle,
+    /// The window's focus handles by control id (`geppui::focus`).
+    pub(crate) controls: geppui::focus::Registry,
     pub(crate) profile: Option<geppio_fs::Profile>,
     /// The writer every write to the data folder runs on, with its failures.
     pub(crate) writes: Option<crate::writes::Writes>,
@@ -246,7 +248,7 @@ impl Workbench {
             }
             if window.is_window_active() && this.automation.reduced_override.is_none() {
                 let reduced = geppio_platform::reduced_motion();
-                cx.global_mut::<Appearance>().reduced_motion = reduced;
+                geppui::appearance_mut(cx).reduced_motion = reduced;
                 this.regions.reduced = reduced;
                 cx.notify();
             }
@@ -296,6 +298,7 @@ impl Workbench {
         .detach();
         let mut this = Self {
             focus,
+            controls: geppui::focus::Registry::of(window),
             profile: options.profile.clone(),
             writes: options.writes.clone(),
             prefs,
@@ -366,13 +369,7 @@ impl Workbench {
             base_zoom: options.zoom,
         };
         this.automation.start(&mut this.regions, cx);
-        if this.automation.trace.is_some() {
-            // T5: an icon button's 140ms icon scale is traced with the frames (the rail's
-            // Settings gear since the theme toggle left the rail).
-            geppui::button::probe_hover("rail-settings", cx);
-            // The app switcher's pill, per frame.
-            geppui::segmented::probe_indicator(crate::app_host::SWITCHER, cx);
-        }
+        this.automation.watch(cx);
         let local = this.local_state(cx);
         this.session.change_local(local);
         // The remembered project's status (never an automatic open).
@@ -387,7 +384,7 @@ impl Workbench {
 
     fn local_state(&self, cx: &App) -> LocalState {
         LocalState {
-            dark_theme: geppui::theme(cx).name == geppui::ThemeName::Dark,
+            dark_theme: geppui::theme(cx).brightness == geppui::Brightness::Dark,
             snap_center: self.prefs.snap_center,
             project_name: self.prefs.project_name.clone(),
         }
@@ -414,7 +411,7 @@ impl Workbench {
         } else {
             geppui::ThemeName::Light
         };
-        cx.global_mut::<Appearance>().set_theme(theme);
+        geppui::appearance_mut(cx).set_theme(theme);
         self.prefs.snap_center = local.snap_center;
         self.prefs.project_name = local.project_name;
         if !self.save_prefs(cx) {
@@ -657,8 +654,8 @@ impl Workbench {
 
     /// Theme from the rail, the profile menu or Settings (`changeLocal({ theme })`).
     pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
-        let next = geppui::theme(cx).name.toggled();
-        cx.global_mut::<Appearance>().set_theme(next);
+        let next = geppui::ThemeName::from(geppui::theme(cx).brightness.toggled());
+        geppui::appearance_mut(cx).set_theme(next);
         if !self.save_prefs(cx) {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));
@@ -1220,8 +1217,7 @@ impl Workbench {
     fn empty_region(&self, c: &Ctx, id: &'static str, cx: &mut Context<Self>) -> Div {
         let (m, t) = (c.m, c.t);
         let disabled = self.session.recovery() && !self.editing();
-        let choose_focus =
-            geppui::button::registered_focus(&SharedString::from(format!("{id}-choose")), cx);
+        let choose_focus = self.controls.handle(format!("{id}-choose"), cx);
         div()
             .size_full()
             .flex()
@@ -1560,8 +1556,7 @@ impl Workbench {
         let (m, t) = (c.m, c.t);
         let gap = if c.r.narrow { 5.0 } else { 10.0 };
         let locked = self.editing();
-        let terminal_focus =
-            geppui::button::registered_focus(&SharedString::from("status-terminal"), cx);
+        let terminal_focus = self.controls.handle("status-terminal", cx);
         let fg = t.status_foreground;
         let (state, title) = self.document_status();
         let document = geppui::titled(
@@ -2112,7 +2107,7 @@ impl Render for Workbench {
             .size_full()
             .overflow_hidden()
             .bg(t.region)
-            .font_family(geppui::UI_FONT)
+            .font_family(geppui::fonts(cx).ui.name.clone())
             .text_size(m.px(13.0))
             .line_height(m.px(normal_line(13.0)))
             .text_color(t.text)

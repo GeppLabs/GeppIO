@@ -12,6 +12,7 @@ use super::geometry::{self, area_under, content_point, to_content, to_window, zo
 use super::render::{self, Chrome};
 use super::scroll::{EdgeScroll, ScrollDirection, scroll_state, scroll_to};
 use super::{BoardEvent, BoardModel, WidgetFrame, keyboard};
+use crate::Labels;
 use crate::metrics::{Metrics, Rect};
 use crate::motion;
 use crate::theme::Theme;
@@ -118,6 +119,9 @@ impl<A: Copy + PartialEq> Scene<'_, A> {
 
 /// The transient state of a board's gestures.
 pub struct BoardView<A> {
+    /// The board's id: it prefixes its frames' hover groups and chrome ids, so two boards in
+    /// one window never share an element id.
+    id: SharedString,
     /// The held widget.
     pub drag: Option<Drag<A>>,
     /// A released picture flying to its landing.
@@ -135,9 +139,10 @@ pub struct BoardView<A> {
 }
 
 impl<A: Copy + PartialEq> BoardView<A> {
-    /// The gestures of a board with `areas`, at rest, with the default motion.
-    pub fn new(areas: impl IntoIterator<Item = A>) -> Self {
+    /// The gestures of the board `id` with `areas`, at rest, with the default motion.
+    pub fn new(id: impl Into<SharedString>, areas: impl IntoIterator<Item = A>) -> Self {
         Self {
+            id: id.into(),
             drag: None,
             flight: None,
             flips: Vec::new(),
@@ -151,6 +156,15 @@ impl<A: Copy + PartialEq> BoardView<A> {
     pub fn with_motion(mut self, motion: BoardMotion) -> Self {
         self.motion = motion;
         self
+    }
+    /// The board's id.
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+    /// The hover group of the frame of `widget` (a [`super::Grip`] shows while it is
+    /// hovered).
+    pub fn group(&self, widget: &str) -> SharedString {
+        SharedString::from(format!("{}-frame-{}", self.id, widget))
     }
     /// Whether a gesture or a flight is running (new gestures, undo and redo wait).
     pub fn busy(&self) -> bool {
@@ -586,23 +600,24 @@ impl<A: Copy + PartialEq> BoardView<A> {
             .flight
             .as_ref()
             .is_some_and(|fl| fl.widget.as_deref() == Some(f.id.as_str()));
-        let group = SharedString::from(format!("frame-{}", f.id));
-        let mut el =
-            render::frame_box(scene.m, local, group, None, held || flying).child(content(local));
+        let mut el = render::frame_box(scene.m, local, self.group(&f.id), None, held || flying)
+            .child(content(local));
         if let Some(c) = chrome {
-            el = el.children(render::chrome(c, scene.m, &t, window, cx));
+            el = el.children(render::chrome_in(&self.id, c, scene.m, &t, window, cx));
         }
         el.into_any_element()
     }
 
     /// The overlays above the areas, in paint order: drop zones, guides, the origin
     /// placeholder, the picture with its label (`label` names the gesture) and the flight.
-    /// `picture` renders the held or flying widget at a size.
+    /// A spacing guide reads its measure from `labels`; `picture` renders the held or
+    /// flying widget at a size.
     pub fn overlays(
         &mut self,
         scene: &Scene<A>,
         viewport: (f32, f32),
         t: &Theme,
+        labels: &Labels,
         label: Option<&str>,
         picture: impl Fn(&str, Rect) -> AnyElement,
     ) -> Vec<AnyElement> {
@@ -622,7 +637,7 @@ impl<A: Copy + PartialEq> BoardView<A> {
         }
         if let Some(area) = g.area {
             for gd in render::guides_in(scene.port(area), &g.guides) {
-                out.push(render::guide(m, t, &gd).into_any_element());
+                out.push(render::guide(m, t, labels, &gd).into_any_element());
             }
         }
         if g.lifted && g.kind == DragKind::Move {
@@ -743,7 +758,7 @@ mod tests {
             now: 0.0,
             reduced: false,
         };
-        let (mut view, mut model) = (BoardView::new([0, 1]), fake());
+        let (mut view, mut model) = (BoardView::new("board", [0, 1]), fake());
         assert!(
             view.press(
                 &press(DragKind::Move, false),
@@ -803,7 +818,7 @@ mod tests {
             now: 0.0,
             reduced: true,
         };
-        let (mut view, mut model) = (BoardView::new([0, 1]), fake());
+        let (mut view, mut model) = (BoardView::new("board", [0, 1]), fake());
         model.refuse = true;
         view.press(
             &press(DragKind::Move, false),
@@ -856,7 +871,7 @@ mod tests {
             now: 0.0,
             reduced: false,
         };
-        let (mut view, mut model) = (BoardView::new([0, 1]), fake());
+        let (mut view, mut model) = (BoardView::new("board", [0, 1]), fake());
         let events = view.key(
             &press(DragKind::Move, true),
             "right",

@@ -13,6 +13,7 @@ use gpui::{
 
 use super::drag::DragKind;
 use super::geometry::{CORNER, EDGE, ZONE_OUTSET, outset};
+use crate::Labels;
 use crate::automation::{Accessible, AutomationId};
 use crate::metrics::{Metrics, Rect, css_weight};
 use crate::outline::dashed_outline;
@@ -135,7 +136,9 @@ fn key_listener(
 
 /// The edit chrome of a frame, in paint order: the move heading, the resize zones and the
 /// grip. Each press reaches [`Chrome::on_press`]; with [`Chrome::keyboard`] the grip and the
-/// zones take the focus and arrow keys.
+/// zones take the focus and arrow keys. Its element ids are `heading-{id}`,
+/// `resize-{id}-{dir}` and `grip-{id}`: for a window with one board ([`chrome_in`] serves
+/// several).
 pub fn chrome(
     c: Chrome,
     m: Metrics,
@@ -143,7 +146,35 @@ pub fn chrome(
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
+    scoped_chrome(None, c, m, t, window, cx)
+}
+
+/// [`chrome`] on the board `scope`: the element ids start with `{scope}-`, so two boards
+/// in one window can show the same widget.
+pub fn chrome_in(
+    scope: &str,
+    c: Chrome,
+    m: Metrics,
+    t: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<AnyElement> {
+    scoped_chrome(Some(scope), c, m, t, window, cx)
+}
+
+fn scoped_chrome(
+    scope: Option<&str>,
+    c: Chrome,
+    m: Metrics,
+    t: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<AnyElement> {
     let id = c.id.clone();
+    let scoped = |name: String| match scope {
+        Some(scope) => format!("{scope}-{name}"),
+        None => name,
+    };
     let mut out = Vec::with_capacity(c.zones.len() + 2);
     let heading = Press {
         id: id.clone(),
@@ -152,7 +183,10 @@ pub fn chrome(
     };
     out.push(
         div()
-            .automation_id(format!("heading-{}", crate::automation::id_part(&id)))
+            .automation_id(scoped(format!(
+                "heading-{}",
+                crate::automation::id_part(&id)
+            )))
             .absolute()
             .top_0()
             .left_0()
@@ -167,7 +201,11 @@ pub fn chrome(
     );
     let ring = t.ring;
     for d in c.zones.iter().copied() {
-        let key = format!("resize-{}-{}", crate::automation::id_part(&id), d.as_str());
+        let key = scoped(format!(
+            "resize-{}-{}",
+            crate::automation::id_part(&id),
+            d.as_str()
+        ));
         let mut zone = div().automation_id(key.clone()).absolute();
         zone = match d {
             Direction::N => zone
@@ -220,9 +258,10 @@ pub fn chrome(
             kind: DragKind::Resize(d),
             handle: false,
         };
-        let focus = c.keyboard.as_ref().map(|_| {
-            crate::button::focus_handle(&SharedString::from(key.clone()), None, window, cx)
-        });
+        let focus = c
+            .keyboard
+            .as_ref()
+            .map(|_| crate::focus::handle(key.clone(), window, cx));
         let mut zone = zone.on_mouse_down(
             MouseButton::Left,
             press_listener(press.clone(), c.on_press.clone(), focus.clone()),
@@ -244,10 +283,11 @@ pub fn chrome(
             kind: DragKind::Move,
             handle: true,
         };
-        let key = format!("grip-{}", crate::automation::id_part(&id));
-        let focus = c.keyboard.as_ref().map(|_| {
-            crate::button::focus_handle(&SharedString::from(key.clone()), None, window, cx)
-        });
+        let key = scoped(format!("grip-{}", crate::automation::id_part(&id)));
+        let focus = c
+            .keyboard
+            .as_ref()
+            .map(|_| crate::focus::handle(key.clone(), window, cx));
         let mut grip = div()
             .automation_id(key.clone())
             .absolute()
@@ -356,7 +396,7 @@ pub fn drop_zone(m: Metrics, t: &Theme, port: Rect, over: f32) -> Div {
         ))
 }
 
-/// An alignment (1px line) or spacing (gap rectangle with a `{gap}px` label) guide, in
+/// An alignment (1px line) or spacing (gap rectangle labelled with its gap) guide, in
 /// window CSS pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Guide {
@@ -417,8 +457,8 @@ pub fn guides_in(port: Rect, guides: &[AlignmentGuide]) -> Vec<Guide> {
         .collect()
 }
 
-/// One guide.
-pub fn guide(m: Metrics, t: &Theme, g: &Guide) -> Div {
+/// One guide; a spacing guide shows its gap in `labels`' words ([`Labels::spacing`]).
+pub fn guide(m: Metrics, t: &Theme, labels: &Labels, g: &Guide) -> Div {
     match *g {
         Guide::Alignment {
             vertical,
@@ -464,7 +504,7 @@ pub fn guide(m: Metrics, t: &Theme, g: &Guide) -> Div {
                         .text_size(m.px(10.0))
                         .line_height(m.px(13.0))
                         .text_color(t.accent)
-                        .child(format!("{gap}px")),
+                        .child(labels.spacing(gap)),
                 )
         }
     }

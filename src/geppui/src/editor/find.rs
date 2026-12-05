@@ -502,21 +502,21 @@ mod tests {
         );
         assert_eq!(preserve_case("", "Def"), "Def");
         assert_eq!(preserve_case("123", "def"), "DEF", "no letters: uppercase");
-        // "valor" replaced by "quantia".
-        assert_eq!(preserve_case("Valor", "quantia"), "Quantia");
-        assert_eq!(preserve_case("VALOR", "quantia"), "QUANTIA");
-        assert_eq!(preserve_case("água", "Quantia"), "quantia");
+        // "value" replaced by "amount".
+        assert_eq!(preserve_case("Value", "amount"), "Amount");
+        assert_eq!(preserve_case("VALUE", "amount"), "AMOUNT");
+        assert_eq!(preserve_case("élan", "Amount"), "amount");
         // The matcher applies it to static replace strings only.
-        let text = "Valor = valor";
-        let literal = Matcher::new("valor", options(false, false, false))
+        let text = "Value = value";
+        let literal = Matcher::new("value", options(false, false, false))
             .unwrap()
             .unwrap();
-        assert_eq!(literal.replacement(text, 0..5, "quantia", true), "Quantia");
-        assert_eq!(literal.replacement(text, 0..5, "quantia", false), "quantia");
-        let regex = Matcher::new("(v)alor", options(false, false, true))
+        assert_eq!(literal.replacement(text, 0..5, "amount", true), "Amount");
+        assert_eq!(literal.replacement(text, 0..5, "amount", false), "amount");
+        let regex = Matcher::new("(v)alue", options(false, false, true))
             .unwrap()
             .unwrap();
-        assert_eq!(regex.replacement(text, 0..5, "quantia", true), "Quantia");
+        assert_eq!(regex.replacement(text, 0..5, "amount", true), "Amount");
         assert_eq!(
             regex.replacement(text, 0..5, "$1x", true),
             "Vx",

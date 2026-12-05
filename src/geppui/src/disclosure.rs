@@ -9,10 +9,11 @@ use gpui::{
     point, prelude::FluentBuilder, px,
 };
 
-use crate::{Accessible, AutomationId, button::focus_handle, metrics};
+use crate::{Accessible, AutomationId, metrics};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
+/// The collapsible section; build it with [`disclosure`].
 #[derive(IntoElement)]
 pub struct Disclosure {
     id: SharedString,
@@ -105,7 +106,7 @@ impl RenderOnce for Disclosure {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = focus_handle(&self.id, None, window, cx);
+        let focus = crate::focus::handle(&self.id, window, cx);
         let color = self.color.unwrap_or(t.text);
         let (size, line) = self.text;
         let open = self.open;

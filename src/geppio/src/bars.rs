@@ -1031,7 +1031,6 @@ impl Workbench {
                 .unwrap_or_default();
             out.push(
                 dialog("bar-delete", tr.f(Msg::CommonDeleteConfirmTitle, &[&name]))
-                    .close_label(tr.t(Msg::CommonClose))
                     .on_dismiss({
                         let view = cx.entity().downgrade();
                         move |_, cx| {
@@ -1239,10 +1238,8 @@ impl Workbench {
             .iter()
             .map(|bar| {
                 let mut handle = |kind: &str| {
-                    geppui::button::registered_focus(
-                        &SharedString::from(format!("bar-card-{kind}-{}", kebab(&bar.id))),
-                        cx,
-                    )
+                    self.controls
+                        .handle(format!("bar-card-{kind}-{}", kebab(&bar.id)), cx)
                 };
                 (
                     bar.id.clone(),
@@ -1254,7 +1251,7 @@ impl Workbench {
             .into_iter()
             .map(|id| {
                 let key = SharedString::from(format!("bar-filter-{id}"));
-                (id, geppui::button::registered_focus(&key, cx))
+                (id, self.controls.handle(&key, cx))
             })
             .collect();
         let filter_button = |id: &'static str, label: Msg| {
@@ -1784,8 +1781,7 @@ impl Workbench {
         let name_focused = self.bars.name_field.read(cx).is_focused(window);
         let search_focused = self.bars.widget_search.read(cx).is_focused(window);
         // `.custom-bar-widget-viewport` takes focus (`tabIndex=0`) and scrolls by keyboard.
-        let viewport_focus =
-            geppui::button::registered_focus(&SharedString::from("bar-widget-viewport"), cx);
+        let viewport_focus = self.controls.handle("bar-widget-viewport", cx);
         let name_empty = self.bars.name_field.read(cx).text().trim().is_empty();
         let search = normalize(self.bars.widget_search.read(cx).text());
         let sidebar_width = self.ports.surfaces.sizes.sidebar.width;
@@ -1968,12 +1964,8 @@ impl Workbench {
                                         form.icon = pick.clone();
                                         form.picker = false;
                                     }
-                                    let summary = geppui::button::focus_handle(
-                                        &"bar-icon-picker".into(),
-                                        None,
-                                        window,
-                                        cx,
-                                    );
+                                    let summary =
+                                        geppui::focus::handle("bar-icon-picker", window, cx);
                                     window.focus(&summary, cx);
                                     cx.notify();
                                 }))
@@ -2012,11 +2004,9 @@ impl Workbench {
         let c1 = close.clone();
         let height =
             (f32::from(window.viewport_size().height) / f32::from(m.px(1.0)) - 18.0).min(570.0);
-        let summary_focus =
-            geppui::button::focus_handle(&"bar-icon-picker".into(), None, window, cx);
+        let summary_focus = geppui::focus::handle("bar-icon-picker", window, cx);
         dialog("bar-form", tr.t(title))
             .width(580.0)
-            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(move |w, cx| c1(&(), w, cx))
             .child(
                 div()

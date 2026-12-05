@@ -9,7 +9,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::{Accessible, AutomationId, button::focus_handle, css_weight, icon, metrics};
+use crate::{Accessible, AutomationId, css_weight, icon, metrics};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -17,6 +17,7 @@ fn ring(t: crate::Theme, m: crate::Metrics) -> gpui::BoxShadow {
     gpui::BoxShadow::new(px(0.0), px(0.0), t.ring).spread_radius(m.px(2.0))
 }
 
+/// The 28px muted text button; build it with [`text_action`].
 #[derive(IntoElement)]
 pub struct TextAction {
     id: SharedString,
@@ -33,6 +34,7 @@ pub struct TextAction {
     aria: Option<SharedString>,
 }
 
+/// A text action with the given id and visible label.
 pub fn text_action(id: impl Into<SharedString>, label: impl Into<SharedString>) -> TextAction {
     TextAction {
         id: id.into(),
@@ -55,7 +57,7 @@ impl TextAction {
         self.icon = Some(name.into());
         self
     }
-    /// A trailing 13px icon (the plugin card "Detalhes ›").
+    /// A trailing 13px icon (a chevron after "Details").
     pub fn trailing(mut self, name: impl Into<SharedString>) -> Self {
         self.trailing = Some(name.into());
         self
@@ -65,6 +67,7 @@ impl TextAction {
         self.size = (size, line);
         self
     }
+    /// Whether the action is disabled: dimmed, not focusable and not clickable.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -74,7 +77,8 @@ impl TextAction {
         self.pressed = pressed;
         self
     }
-    /// The muted destructive action ("Arquivar barra"): destructive text, text color on hover.
+    /// The muted destructive action (an "Archive" link): destructive text, text color on
+    /// hover.
     pub fn destructive(mut self) -> Self {
         self.destructive = true;
         self
@@ -84,10 +88,12 @@ impl TextAction {
         self.aria = Some(label.into());
         self
     }
+    /// Uses a host-owned focus handle (to move focus to this control programmatically).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
     }
+    /// The handler called on click; it is not called while the action is disabled.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -101,7 +107,7 @@ impl RenderOnce for TextAction {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let color = if self.pressed {
             t.accent
         } else if self.destructive {
@@ -148,15 +154,20 @@ impl RenderOnce for TextAction {
     }
 }
 
+/// The look of a [`DialogButton`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogButtonKind {
+    /// Text on a transparent box with a border.
     Secondary,
+    /// Primary-foreground text on the accent fill.
     Primary,
+    /// White text on the destructive fill, slightly darker on hover.
     Destructive,
     /// `.workspace-secondary.is-destructive`: the secondary box with the destructive text.
     SecondaryDestructive,
 }
 
+/// The 36px dialog button; build it with [`dialog_button`].
 #[derive(IntoElement)]
 pub struct DialogButton {
     id: SharedString,
@@ -168,6 +179,7 @@ pub struct DialogButton {
     focus: Option<FocusHandle>,
 }
 
+/// A dialog button with the given id, label and kind.
 pub fn dialog_button(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
@@ -185,6 +197,7 @@ pub fn dialog_button(
 }
 
 impl DialogButton {
+    /// Whether the button is disabled: dimmed, not focusable and not clickable.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -196,10 +209,12 @@ impl DialogButton {
         self.shrink = true;
         self
     }
+    /// Uses a host-owned focus handle (to move focus to this control programmatically).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
     }
+    /// The handler called on click; it is not called while the button is disabled.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -213,7 +228,7 @@ impl RenderOnce for DialogButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let (fg, bg, border, hover) = match self.kind {
             DialogButtonKind::Secondary => {
                 (t.text, gpui::transparent_black(), t.border, t.control_hover)

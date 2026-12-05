@@ -2,12 +2,13 @@
 //! `bottom_offset` CSS pixels above it, surface colours, 10px radius, no hit testing.
 //! The host decides the lifetime (3.2s is typical).
 use gpui::{
-    App, Font, FontFeatures, FontStyle, FontWeight, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, TextRun, Window, deferred, div, rgba,
+    App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, TextRun, Window,
+    deferred, div, rgba,
 };
 
 use crate::{Accessible, AutomationId, Shadow, metrics};
 
+/// The status toast; build it with [`toast`].
 #[derive(IntoElement)]
 pub struct Toast {
     id: SharedString,
@@ -47,13 +48,7 @@ impl RenderOnce for Toast {
         // natural single-line width keeps short messages shrink-wrapped.
         let run = TextRun {
             len: self.message.len(),
-            font: Font {
-                family: crate::UI_FONT.into(),
-                features: FontFeatures::default(),
-                fallbacks: None,
-                weight: FontWeight::NORMAL,
-                style: FontStyle::Normal,
-            },
+            font: crate::fonts(cx).ui.font(FontWeight::NORMAL),
             color: t.text,
             background_color: None,
             underline: None,
@@ -92,7 +87,7 @@ impl RenderOnce for Toast {
                         .text_size(m.px(12.0))
                         .line_height(m.px(16.0))
                         .text_color(t.text)
-                        .font_family(crate::UI_FONT)
+                        .font_family(crate::fonts(cx).ui.name.clone())
                         .child(self.message),
                 ),
         )

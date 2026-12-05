@@ -15,16 +15,16 @@ use std::{ops::Range, time::Duration};
 
 use gpui::{
     App, Bounds, ClipboardItem, Context, Element, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font, FontFeatures, FontStyle,
-    FontWeight, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Render, ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled, TextAlign,
-    TextRun, UTF16Selection, Window, div, fill, point, prelude::FluentBuilder, px, relative, size,
+    EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight, GlobalElementId,
+    InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ShapedLine,
+    SharedString, StatefulInteractiveElement, Style, Styled, TextAlign, TextRun, UTF16Selection,
+    Window, div, fill, point, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::field_words::{next_boundary, prev_boundary};
 pub use crate::field_words::{word_end, word_start};
-use crate::{Accessible, AutomationId, appearance, metrics, metrics::UI_FONT};
+use crate::{Accessible, AutomationId, appearance, metrics};
 
 /// Caret blink phase (the Windows system caret blink time is 530ms by default; this
 /// uses about 500ms).
@@ -193,6 +193,7 @@ impl TextField {
         self.search = true;
         self
     }
+    /// The muted text shown while the field is empty.
     pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
         self.placeholder = text.into();
         self
@@ -219,9 +220,11 @@ impl TextField {
         self.weight = weight;
         self
     }
+    /// The current text.
     pub fn text(&self) -> &str {
         &self.text
     }
+    /// Replaces the muted text shown while the field is empty.
     pub fn set_placeholder(&mut self, text: impl Into<SharedString>) {
         self.placeholder = text.into();
     }
@@ -243,11 +246,13 @@ impl TextField {
         self.typing = false;
         cx.notify();
     }
+    /// Selects the whole text.
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.selection = 0..self.text.len();
         self.reversed = false;
         cx.notify();
     }
+    /// Whether the field holds `window`'s focus.
     pub fn is_focused(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
     }
@@ -668,7 +673,7 @@ impl Render for TextField {
             .when(self.search, |el| {
                 let m = metrics(window, cx);
                 let shown = !self.text.is_empty() && (focused || self.hovered);
-                let dark = crate::theme(cx).name == crate::ThemeName::Dark;
+                let dark = crate::theme(cx).brightness == crate::Brightness::Dark;
                 el.on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if this.hovered != *hovered {
                         this.hovered = *hovered;
@@ -758,13 +763,7 @@ impl Element for TextLine {
         let m = metrics(window, cx);
         let now = appearance(cx).clock.now();
         let field = self.field.read(cx);
-        let font = Font {
-            family: UI_FONT.into(),
-            features: FontFeatures::default(),
-            fallbacks: None,
-            weight: field.weight,
-            style: FontStyle::Normal,
-        };
+        let font = crate::fonts(cx).ui.font(field.weight);
         let empty = field.text.is_empty();
         let (shown, color): (SharedString, _) = if empty {
             (field.placeholder.clone(), t.text_muted)
@@ -898,7 +897,7 @@ mod tests {
 
     #[test]
     fn word_motion_and_length_cap() {
-        let text = "Meu  espaço de trabalho";
+        let text = "Our  façade of glass";
         assert_eq!(word_end(text, 0), 3);
         assert_eq!(word_end(text, 3), 12);
         assert_eq!(word_start(text, text.len()), 16);

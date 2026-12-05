@@ -7,13 +7,12 @@
 
 use std::rc::Rc;
 
-use geppui::board::{
-    Area, Arrangement, Board, Bounds, Direction, Document, Gesture, Inset, Pickup, Placement,
-    Pointer, Refusal, ScrollAxis, Size, Status, Transaction, Widget,
-};
+mod board;
+
+use board::{Kind, Model, Zone, refusal_text};
+use geppui::board::{Direction, Gesture, Widget};
 use geppui::board_view::{
-    AreaView, BoardEvent, BoardModel, BoardView, Chrome, Grip, KeyboardChrome, Press, Preview,
-    Scene, WidgetFrame, geometry,
+    AreaView, BoardEvent, BoardModel, BoardView, Chrome, Grip, KeyboardChrome, Press, Scene,
 };
 use geppui::{
     AnchorHandle, Appearance, GeppuiAssets, Metrics, Rect, Segment, ThemeName, Transition,
@@ -28,271 +27,6 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, prelude::FluentBuilder, px,
     size,
 };
-
-// ---- the board: two areas of the consumer's own --------------------------------------------
-
-/// The demo's areas.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Zone {
-    Free,
-    Stack,
-}
-
-impl Zone {
-    const ALL: [Zone; 2] = [Zone::Free, Zone::Stack];
-    fn id(self) -> &'static str {
-        match self {
-            Zone::Free => "free",
-            Zone::Stack => "stack",
-        }
-    }
-    fn label(self) -> &'static str {
-        match self {
-            Zone::Free => "Área livre",
-            Zone::Stack => "Pilha",
-        }
-    }
-    /// The area's container in window CSS px.
-    fn container(self) -> (f64, f64, f64, f64) {
-        match self {
-            Zone::Free => (400.0, 92.0, 500.0, 440.0),
-            Zone::Stack => (920.0, 92.0, 236.0, 440.0),
-        }
-    }
-}
-
-/// The widget types; the stack refuses charts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Note,
-    Clock,
-    Chart,
-    Tasks,
-}
-
-impl Kind {
-    fn label(self) -> &'static str {
-        match self {
-            Kind::Note => "Notas",
-            Kind::Clock => "Relógio",
-            Kind::Chart => "Gráfico",
-            Kind::Tasks => "Tarefas",
-        }
-    }
-}
-
-fn board() -> Board<Kind> {
-    Board::new()
-        .with(
-            Area::new(Zone::Free.id(), Arrangement::Free)
-                .with_gap(12.0)
-                .with_inset(Inset::new(14.0, 12.0))
-                .with_budget(4)
-                .with_scroll(ScrollAxis::None),
-        )
-        .with(
-            Area::new(Zone::Stack.id(), Arrangement::VerticalStack)
-                .with_gap(8.0)
-                .with_inset(Inset::new(10.0, 10.0))
-                .with_budget(3)
-                .accepting(|w: &Widget<Kind>| {
-                    if w.data == Kind::Chart {
-                        Err("A pilha não aceita gráficos.".to_owned())
-                    } else {
-                        Ok(())
-                    }
-                }),
-        )
-}
-
-fn widgets() -> Vec<Widget<Kind>> {
-    let w = |id: &str, kind, min: (f64, f64), max: (f64, f64)| {
-        Widget::with_data(id, Size::new(min.0, min.1), Size::new(max.0, max.1), kind)
-    };
-    vec![
-        w("notes", Kind::Note, (140.0, 90.0), (420.0, 320.0)),
-        w("clock", Kind::Clock, (120.0, 70.0), (240.0, 140.0)),
-        w("chart", Kind::Chart, (180.0, 120.0), (460.0, 360.0)),
-        w("tasks", Kind::Tasks, (150.0, 100.0), (360.0, 300.0)),
-    ]
-}
-
-/// The edited document: each widget's area and placement.
-#[derive(Clone, Debug, PartialEq)]
-struct Doc(Vec<(Zone, Placement)>);
-
-impl Document for Doc {
-    fn same(&self, other: &Self) -> bool {
-        self == other
-    }
-}
-
-fn start() -> Doc {
-    let at = |id: &str, x, y, w, h| Placement::new(id, Bounds::new(x, y, w, h));
-    Doc(vec![
-        (Zone::Free, at("notes", 0.0, 0.0, 220.0, 140.0)),
-        (Zone::Free, at("chart", 232.0, 0.0, 240.0, 170.0)),
-        (Zone::Free, at("clock", 0.0, 152.0, 160.0, 90.0)),
-        (Zone::Stack, at("tasks", 0.0, 0.0, 216.0, 150.0)),
-    ])
-}
-
-/// The model seam over a `Transaction` of [`Doc`]: one pointer gesture is one intention.
-struct Model {
-    board: Board<Kind>,
-    widgets: Vec<Widget<Kind>>,
-    tx: Transaction<Doc>,
-    held: Option<(Zone, Pickup)>,
-}
-
-impl Model {
-    fn new() -> Self {
-        let mut tx = Transaction::new(start());
-        tx.begin();
-        Self {
-            board: board(),
-            widgets: widgets(),
-            tx,
-            held: None,
-        }
-    }
-    fn area(&self, zone: Zone) -> &Area<Kind> {
-        self.board
-            .area(zone.id())
-            .expect("the demo configures both areas")
-    }
-    fn widget(&self, id: &str) -> &Widget<Kind> {
-        self.widgets
-            .iter()
-            .find(|w| w.id == id)
-            .expect("a demo widget")
-    }
-    /// The inner size of an area's port.
-    fn size(&self, zone: Zone) -> Size {
-        let p = geometry::port(
-            zone.container().0,
-            zone.container().1,
-            zone.container().2,
-            zone.container().3,
-            self.area(zone).inset,
-        );
-        Size::new(p.w as f64, p.h as f64)
-    }
-    fn surface(&self, zone: Zone) -> geppui::board::Surface {
-        let s = self.size(zone);
-        self.area(zone).surface(s.width, s.height, false)
-    }
-    fn scene(&self, zone: Zone) -> Vec<Placement> {
-        self.tx
-            .draft()
-            .0
-            .iter()
-            .filter(|(z, _)| *z == zone)
-            .map(|(_, p)| p.clone())
-            .collect()
-    }
-    /// The resize zones of a widget where it is now (a stack widget resizes its height only).
-    fn zones(&self, id: &str, zone: Zone) -> Vec<Direction> {
-        let area = self.area(zone);
-        let fitted = self
-            .widget(id)
-            .fitted(area.arrangement, self.surface(zone).size());
-        geometry::resize_zones(&fitted.constraint(true))
-    }
-}
-
-impl BoardModel<Zone> for Model {
-    fn frames(&self) -> Vec<WidgetFrame<Zone>> {
-        self.tx
-            .draft()
-            .0
-            .iter()
-            .map(|(zone, p)| WidgetFrame {
-                id: p.id.clone(),
-                area: *zone,
-                rect: Rect::new(p.x as f32, p.y as f32, p.width as f32, p.height as f32),
-            })
-            .collect()
-    }
-    fn pick_up(&mut self, id: &str, area: Zone, gesture: Gesture) -> Result<Vec<Zone>, Refusal> {
-        let pickup = Pickup::new(self.scene(area), id, gesture).ok_or(Refusal::Invalid)?;
-        self.tx.pick_up().map_err(|_| Refusal::Invalid)?;
-        self.held = Some((area, pickup));
-        // Both areas are drop zones: a refusal says why when the widget is dropped.
-        Ok(Zone::ALL.to_vec())
-    }
-    fn preview(&mut self, _: &str, area: Zone, _: Gesture, pointer: Pointer) -> Option<Preview> {
-        let surface = self.surface(area);
-        let a = self.area(area).clone();
-        let cs = a.constraints(&self.widgets, &surface);
-        let (_, pickup) = self.held.as_mut()?;
-        let solved = pickup.frame(pointer, &surface, &cs, a.features)?;
-        let blocked = solved.result.status != Status::Valid;
-        if !blocked {
-            let mut next = self.tx.draft().clone();
-            for (zone, p) in &mut next.0 {
-                if *zone == area
-                    && let Some(q) = solved.result.placements.iter().find(|q| q.id == p.id)
-                {
-                    *p = q.clone();
-                }
-            }
-            let _ = self.tx.preview(next);
-        }
-        Some(Preview {
-            blocked,
-            guides: solved.guides,
-        })
-    }
-    fn commit(&mut self) -> Result<(), Refusal> {
-        self.held = None;
-        self.tx.commit_gesture().map_err(|_| Refusal::Invalid)
-    }
-    fn transfer(&mut self, to: Zone, at: (f64, f64)) -> Result<(), Refusal> {
-        let (from, pickup) = self.held.take().ok_or(Refusal::Invalid)?;
-        // The transfer starts from the scene at pickup: the gesture's preview is undone.
-        let _ = self.tx.cancel_gesture();
-        let arriving = pickup.original().clone();
-        let widget = self.widget(&arriving.id).clone();
-        let placed = self.board.transfer(
-            to.id(),
-            &self.scene(to),
-            &arriving,
-            &widget,
-            &self.widgets,
-            self.size(to),
-            false,
-            Some(at),
-        )?;
-        let mut next: Vec<(Zone, Placement)> = self
-            .tx
-            .draft()
-            .0
-            .iter()
-            .filter(|(z, p)| *z != to && !(*z == from && p.id == arriving.id))
-            .cloned()
-            .collect();
-        next.extend(placed.into_iter().map(|p| (to, p)));
-        self.tx.act(Doc(next)).map_err(|_| Refusal::Invalid)
-    }
-    fn cancel(&mut self) {
-        self.held = None;
-        let _ = self.tx.cancel_gesture();
-    }
-}
-
-fn refusal_text(r: &Refusal, zone: Option<Zone>) -> String {
-    match r {
-        Refusal::Rejected(reason) => reason.clone(),
-        Refusal::Full => format!(
-            "{} já tem o máximo de widgets.",
-            zone.map_or("A área", Zone::label)
-        ),
-        Refusal::TooSmall => "A área é menor que o mínimo deste widget.".to_owned(),
-        Refusal::Blocked(_) => "Sem espaço para este widget.".to_owned(),
-        Refusal::Invalid | Refusal::UnknownArea => "Gesto recusado.".to_owned(),
-    }
-}
 
 // ---- the demo window ----------------------------------------------------------------------
 
@@ -487,8 +221,8 @@ impl Render for Demo {
                     .gap(m.px(11.0))
                     .child(button("theme").label("Alternar tema").on_click(cx.listener(
                         |_, _, _, cx| {
-                            let next = geppui::theme(cx).name.toggled();
-                            cx.global_mut::<Appearance>().set_theme(next);
+                            let next = ThemeName::from(geppui::theme(cx).brightness.toggled());
+                            geppui::appearance_mut(cx).set_theme(next);
                             cx.refresh_windows();
                         },
                     )))
@@ -625,7 +359,7 @@ impl Render for Demo {
                     heading: 34.0,
                     zones: self.model.zones(&id, zone),
                     grip: Some(Grip {
-                        group: SharedString::from(format!("frame-{id}")),
+                        group: self.view.group(&id),
                         icon: "arrows-pointing-out".into(),
                     }),
                     zone_title: Rc::new(|d: Direction| {
@@ -732,11 +466,14 @@ impl Render for Demo {
         let viewport = window.viewport_size();
         let viewport = (m.css(viewport.width), m.css(viewport.height));
         let model = &self.model;
-        let overlays = self
-            .view
-            .overlays(&scene, viewport, &t, label.as_deref(), |id, r| {
-                card(m, &t, model.widget(id), r, false, false)
-            });
+        let overlays = self.view.overlays(
+            &scene,
+            viewport,
+            &t,
+            geppui::labels(cx),
+            label.as_deref(),
+            |id, r| card(m, &t, model.widget(id), r, false, false),
+        );
         layers.extend(overlays);
 
         div()
@@ -745,7 +482,7 @@ impl Render for Demo {
             .size_full()
             .bg(t.region)
             .text_color(t.text)
-            .font_family(geppui::UI_FONT)
+            .font_family(geppui::fonts(cx).ui.name.clone())
             .text_size(m.px(13.0))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
@@ -958,7 +695,7 @@ fn main() {
                             scroll: ScrollHandle::new(),
                             focus,
                             model: Model::new(),
-                            view: BoardView::new(Zone::ALL),
+                            view: BoardView::new("board", Zone::ALL),
                             stack_scroll: ScrollHandle::new(),
                             areas: Vec::new(),
                             m,

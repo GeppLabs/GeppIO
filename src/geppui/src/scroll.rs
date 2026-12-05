@@ -15,6 +15,7 @@ use gpui::{
 
 use crate::{Accessible, Metrics, metrics};
 
+/// A scroll area with a custom scrollbar; build it with [`scroll_area`].
 #[derive(IntoElement)]
 pub struct ScrollArea {
     id: SharedString,
@@ -92,6 +93,7 @@ impl ScrollArea {
         self.thumb = thumb;
         self
     }
+    /// Whether the bar has its end arrow buttons (on by default).
     pub fn arrows(mut self, arrows: bool) -> Self {
         self.arrows = arrows;
         self

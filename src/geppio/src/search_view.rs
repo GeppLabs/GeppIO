@@ -40,21 +40,21 @@ use geppio_core::search::replace::{
     self, Binding, Exclusion, Outcome, Preview, PreviewFile, Review, SearchState, Span,
 };
 use geppio_core::search::scan::{Job, Page, SearchData, SearchMatch, Slot, SystemClock};
-use geppio_core::search::text::char_to_byte;
 use geppio_core::search::{
     self, Filters, SEARCH_LIMITS, Status, excluded_directories, inside_git, texts, valid_query,
 };
 use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, button, checkbox, disclosure};
 use gpui::{
-    AnyElement, AppContext, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Rgba, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Task, Window, div, prelude::FluentBuilder,
+    AnyElement, AppContext, Context, Div, Entity, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Rgba, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task,
+    Window, div, prelude::FluentBuilder,
 };
 
 use crate::floating::Kind;
 use crate::i18n::{Msg, Text};
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
 use crate::search_fs::{self, OpenFailure, Target, Witness};
+use crate::search_results::result_row;
 use crate::signal::Signal;
 use crate::workbench::Workbench;
 
@@ -72,7 +72,7 @@ impl Surface {
         self as usize
     }
     /// The element ids' prefix.
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Surface::Panel => "code-search",
             Surface::Window => "window-search",
@@ -748,8 +748,7 @@ impl Workbench {
 
     /// "Abrir busca em janela" from the panel.
     fn search_open_window(&mut self, cx: &mut Context<Self>) {
-        let opener =
-            geppui::button::registered_focus(&SharedString::from("code-search-window"), cx);
+        let opener = self.controls.handle("code-search-window", cx);
         self.floating_open(Kind::Search, Some(opener), cx);
     }
 
@@ -774,7 +773,7 @@ impl Workbench {
     }
 
     /// A result's "Incluir na substituição" (`selectMatch`).
-    fn replace_select(&mut self, id: u64, checked: bool, cx: &mut Context<Self>) {
+    pub(crate) fn replace_select(&mut self, id: u64, checked: bool, cx: &mut Context<Self>) {
         let s = &mut self.search;
         let change = s.review.select(id, checked);
         s.reviewed(change);
@@ -1395,7 +1394,7 @@ impl Workbench {
                     font: if *mono {
                         gpui::font("Consolas")
                     } else {
-                        gpui::font(geppui::UI_FONT)
+                        gpui::font(geppui::fonts(cx).ui.name.clone())
                     },
                     color: t.text_muted,
                     background_color: None,
@@ -1687,7 +1686,7 @@ impl Workbench {
         });
         let mark = mix(t.accent, t.surface, 0.42);
         let include = ui.replace_open;
-        let applying_rows = s.review.applying;
+        let (applying_rows, focus) = (s.review.applying, self.controls);
         let results = (!s.matches.is_empty()).then(|| {
             let rows: Vec<AnyElement> = s
                 .matches
@@ -1696,7 +1695,7 @@ impl Workbench {
                 .map(|(i, found)| {
                     let selected =
                         include.then(|| (s.review.selected.contains(&found.id), applying_rows));
-                    result_row(surface, i, found, locked, selected, mark, m, t, cx)
+                    result_row(surface, i, found, locked, selected, mark, m, t, focus, cx)
                 })
                 .collect();
             div()
@@ -1811,149 +1810,4 @@ fn locked_while(locked: bool, id: SharedString, field: Div) -> Div {
                 .occlude(),
         )
     })
-}
-
-/// One result (`li`): with "Substituir ocorrências" open, its "Incluir na substituição"
-/// checkbox (`selected`: checked and disabled), then the `button.search-result` with
-/// `{file} L:C` and the snippet with its highlight.
-#[allow(clippy::too_many_arguments)]
-fn result_row(
-    surface: Surface,
-    index: usize,
-    found: &SearchMatch,
-    locked: bool,
-    selected: Option<(bool, bool)>,
-    mark: Hsla,
-    m: Metrics,
-    t: Theme,
-    cx: &mut Context<Workbench>,
-) -> AnyElement {
-    let button = result_button(surface, index, found, locked, mark, m, t, cx);
-    let Some((checked, disabled)) = selected else {
-        return button;
-    };
-    let id = found.id;
-    let include = div()
-        .automation_id(format!("{}-include-row-{index}", surface.key()))
-        .flex()
-        .items_center()
-        .gap(m.px(6.0))
-        .when(!disabled, |el| {
-            el.on_click(cx.listener(move |this, _, _, cx| this.replace_select(id, !checked, cx)))
-        })
-        .child(
-            checkbox(
-                SharedString::from(format!("{}-include-{index}", surface.key())),
-                checked,
-            )
-            .label(crate::i18n::text(&replace::include_label(
-                &found.file,
-                found.line,
-                found.column,
-            )))
-            .disabled(disabled)
-            .on_toggle(
-                cx.listener(move |this, value: &bool, _, cx| this.replace_select(id, *value, cx)),
-            ),
-        )
-        .child(crate::i18n::t(replace::texts::INCLUDE));
-    div()
-        .flex()
-        .flex_col()
-        .child(include)
-        .child(button)
-        .into_any_element()
-}
-
-/// `button.search-result`: `{file} L:C` and the snippet with its highlight.
-#[allow(clippy::too_many_arguments)]
-fn result_button(
-    surface: Surface,
-    index: usize,
-    found: &SearchMatch,
-    locked: bool,
-    mark: Hsla,
-    m: Metrics,
-    t: Theme,
-    cx: &mut Context<Workbench>,
-) -> AnyElement {
-    let key = SharedString::from(format!("{}-result-{index}", surface.key()));
-    let focus: FocusHandle = geppui::button::registered_focus(&key, cx);
-    let label = crate::i18n::text(&search::result_label(&found.file, found.line, found.column));
-    let snippet = &found.snippet;
-    let start = char_to_byte(snippet, found.highlight_start);
-    let end = char_to_byte(snippet, found.highlight_end).max(start);
-    let run = |len: usize, bold: bool| gpui::TextRun {
-        len,
-        font: gpui::Font {
-            weight: if bold {
-                gpui::FontWeight::BOLD
-            } else {
-                gpui::FontWeight::NORMAL
-            },
-            ..gpui::font("Consolas")
-        },
-        color: t.text,
-        background_color: bold.then_some(mark),
-        underline: None,
-        strikethrough: None,
-    };
-    let runs: Vec<gpui::TextRun> = [
-        (start, false),
-        (end - start, true),
-        (snippet.len() - end, false),
-    ]
-    .into_iter()
-    .filter(|(len, _)| *len > 0)
-    .map(|(len, bold)| run(len, bold))
-    .collect();
-    let id = found.id;
-    let ring = t.ring;
-    div()
-        .automation_id(key)
-        .accessible(gpui::Role::Button, label)
-        .when(!locked, |el| {
-            el.track_focus(&focus)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| this.search_open(id, cx)))
-        })
-        .when(locked, |el| el.opacity(0.5))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
-        .w_full()
-        .min_w_0()
-        .px(m.px(3.0))
-        .py(m.px(5.0))
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_baseline()
-                .gap(m.px(3.0))
-                .child(SharedString::from(found.file.clone()))
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(m.px(10.0))
-                        .text_color(t.text_muted)
-                        .whitespace_nowrap()
-                        .child(SharedString::from(format!(
-                            "{}:{}",
-                            found.line, found.column
-                        ))),
-                ),
-        )
-        .child(
-            div()
-                .text_size(m.px(11.0))
-                .line_height(m.px(13.0))
-                .child(gpui::StyledText::new(snippet.clone()).with_runs(runs)),
-        )
-        .into_any_element()
 }

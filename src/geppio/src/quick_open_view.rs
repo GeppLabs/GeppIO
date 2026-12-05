@@ -32,7 +32,7 @@ use gpui::{
     Task, Window, div, prelude::FluentBuilder,
 };
 
-use crate::i18n::{self, Msg, Text};
+use crate::i18n::{self, Text};
 use crate::search_fs::{self, OpenFailure};
 use crate::workbench::Workbench;
 
@@ -189,9 +189,10 @@ impl Workbench {
         }
         q.reset();
         q.closed(cx);
-        let target = q.opener.take().unwrap_or_else(|| {
-            geppui::button::registered_focus(&SharedString::from("code-quick-open"), cx)
-        });
+        let target = q
+            .opener
+            .take()
+            .unwrap_or_else(|| self.controls.handle("code-quick-open", cx));
         match window {
             Some(window) => window.focus(&target, cx),
             None => self.pending_handle_focus = Some(target),
@@ -462,9 +463,7 @@ impl Workbench {
         }
         let checkbox = ["code-search-match-case", "window-search-match-case"]
             .iter()
-            .any(|id| {
-                geppui::button::registered_focus(&SharedString::from(*id), cx).is_focused(window)
-            });
+            .any(|id| self.controls.handle(*id, cx).is_focused(window));
         if checkbox {
             return false;
         }
@@ -507,7 +506,7 @@ impl Workbench {
             .is_some_and(|p| !p.items.is_empty())
         {
             cx.stop_propagation();
-            window.focus(&geppui::button::registered_focus(&row_id(0), cx), cx);
+            window.focus(&self.controls.handle(row_id(0), cx), cx);
         }
     }
 
@@ -523,8 +522,7 @@ impl Workbench {
             return;
         }
         let count = self.quick_open.page.as_ref().map_or(0, |p| p.items.len());
-        let Some(i) = (0..count)
-            .find(|i| geppui::button::registered_focus(&row_id(*i), cx).is_focused(window))
+        let Some(i) = (0..count).find(|i| self.controls.handle(row_id(*i), cx).is_focused(window))
         else {
             return;
         };
@@ -538,7 +536,7 @@ impl Workbench {
             } else {
                 (i + 1).min(count - 1)
             };
-            window.focus(&geppui::button::registered_focus(&row_id(next), cx), cx);
+            window.focus(&self.controls.handle(row_id(next), cx), cx);
         }
     }
 
@@ -574,7 +572,7 @@ impl Workbench {
             .enumerate()
             .map(|(i, (id, file))| {
                 let id = *id;
-                let focus = geppui::button::registered_focus(&row_id(i), cx);
+                let focus = self.controls.handle(row_id(i), cx);
                 div()
                     .automation_id(row_id(i))
                     .accessible(gpui::Role::Button, SharedString::from(file.clone()))
@@ -650,7 +648,6 @@ impl Workbench {
         let max_list = (self.viewport.1 as f32 * 0.5).min(24.0 * 16.0);
         Some(
             dialog("quick-open", i18n::t(TITLE))
-                .close_label(i18n::t(Msg::CommonClose))
                 .initial_focus(&field_focus)
                 .on_dismiss(dismiss)
                 .child(
@@ -686,7 +683,7 @@ impl Workbench {
         let focus = if q.field.read(cx).is_focused(window) {
             Some("field".to_owned())
         } else {
-            geppui::button::focused_control(window, cx)
+            geppui::focus::focused(window, cx)
                 .filter(|id| id.starts_with("quick-open-row-"))
                 .map(|id| id.replace("quick-open-row-", "row:"))
         };

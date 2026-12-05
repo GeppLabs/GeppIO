@@ -16,12 +16,11 @@
 //!   the drag picture and label, the origin placeholder, drop zones, guides, a stack's
 //!   insertion line and the edit outline.
 //! - [`BoardView`]: the whole gesture lifecycle over a [`BoardModel`] for consumers without
-//!   gestures of their own; a consumer with its own (GeppIO adds catalog drags, format slots
-//!   and bar switching) composes the parts above in the same order.
+//!   gestures of their own; a consumer with gestures of its own (drags from a catalog,
+//!   extra drop targets) composes the parts above in the same order.
 //!
-//! **Model seam.** A consumer implements [`BoardModel`] over its own document: GeppIO over
-//! its edit session (whose committed state is its persisted workbench), a simple consumer
-//! over a [`geppui_board::Transaction`]. A gesture is one intention: [`BoardModel::pick_up`]
+//! **Model seam.** A consumer implements [`BoardModel`] over its own document: an edit
+//! session whose committed state it stores, or simply a [`geppui_board::Transaction`]. A gesture is one intention: [`BoardModel::pick_up`]
 //! opens it, [`BoardModel::preview`] shows each frame solved from the starting scene, and
 //! [`BoardModel::commit`], [`BoardModel::transfer`] or [`BoardModel::cancel`] close it.
 //!
@@ -41,8 +40,8 @@ pub use drag::{
 };
 pub use geometry::{area_under, content_point, port, to_content, to_window, zone_at};
 pub use render::{
-    Chrome, Grip, Guide, KeyboardChrome, OnKey, OnPress, Press, ZoneLabel, chrome, drop_zone,
-    edit_outline, frame_box, guide, guides_in, insertion_line, label, origin, picture,
+    Chrome, Grip, Guide, KeyboardChrome, OnKey, OnPress, Press, ZoneLabel, chrome, chrome_in,
+    drop_zone, edit_outline, frame_box, guide, guides_in, insertion_line, label, origin, picture,
 };
 pub use scroll::{EdgeScroll, ScrollDirection};
 pub use view::{AreaView, BoardView, Scene};

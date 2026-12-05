@@ -1335,12 +1335,7 @@ impl Workbench {
                 let anchor_for_options = anchor.clone();
                 // The tile button is focusable: Enter applies the format and
                 // Alt+arrows reorder.
-                let focus = geppui::button::focus_handle(
-                    &SharedString::from(format!("composition-tile-{id}")),
-                    None,
-                    window,
-                    cx,
-                );
+                let focus = geppui::focus::handle(format!("composition-tile-{id}"), window, cx);
                 let saved_panel = !favorites_tab;
                 // `IconButton` names: `aria-label` and `title`.
                 let pin_label: SharedString = tr
@@ -1524,6 +1519,7 @@ impl Workbench {
                                         .into(),
                                     m,
                                     t,
+                                    window,
                                     cx,
                                 )
                                 .on_click(cx.listener(
@@ -1546,6 +1542,7 @@ impl Workbench {
                                             .into(),
                                         m,
                                         t,
+                                        window,
                                         cx,
                                     )
                                     .when(!disabled, |b| {
@@ -1584,6 +1581,7 @@ impl Workbench {
                                     pin_label.clone(),
                                     m,
                                     t,
+                                    window,
                                     cx,
                                 )
                                 .on_click(cx.listener(
@@ -1609,6 +1607,7 @@ impl Workbench {
                                     star_label.clone(),
                                     m,
                                     t,
+                                    window,
                                     cx,
                                 )
                                 .on_click(cx.listener(
@@ -1662,6 +1661,7 @@ impl Workbench {
                                             options_label.clone(),
                                             m,
                                             t,
+                                            window,
                                             cx,
                                         )
                                         .accessible_expanded(options_open)
@@ -2101,7 +2101,6 @@ impl Workbench {
         if let Some(confirm) = self.compositions.confirm.clone() {
             out.push(
                 dialog("composition-confirm", confirm.title.clone())
-                    .close_label(tr.t(Msg::CommonClose))
                     .on_dismiss({
                         let view = cx.entity().downgrade();
                         move |_, cx| {
@@ -2221,7 +2220,6 @@ impl Workbench {
             })
         };
         dialog("composition-save", tr.t(Msg::CompositionsSaveNewTitle))
-            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {
@@ -2365,7 +2363,7 @@ impl Workbench {
                 let id = item.id.clone();
                 let pin = org.default_composition.as_deref() == Some(item.id.as_str());
                 let key = SharedString::from(format!("composition-replace-{id}"));
-                let focus = geppui::button::registered_focus(&key, cx);
+                let focus = self.controls.handle(&key, cx);
                 div()
                     .automation_id(kebab(&key))
                     .accessible_role(gpui::Role::Button)
@@ -2458,7 +2456,6 @@ impl Workbench {
             "composition-favorite-dialog",
             tr.t(Msg::CompositionsFavoritesFullTitle),
         )
-        .close_label(tr.t(Msg::CommonClose))
         .on_dismiss({
             let view = cx.entity().downgrade();
             move |_, cx| {

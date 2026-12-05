@@ -292,7 +292,7 @@ fn markdown_tokens_and_fences() {
     let l = lex(
         Language::Markdown,
         &[
-            "# Projeto de teste",
+            "# Test project",
             "Some *em*, **strong**, `code` and [a link](http://x) \\*.",
             "- item",
             "```rust",
@@ -303,7 +303,7 @@ fn markdown_tokens_and_fences() {
             "d -->",
         ],
     );
-    check(&l[0], &[("# Projeto de teste", K::Heading)]);
+    check(&l[0], &[("# Test project", K::Heading)]);
     check(
         &l[1],
         &[
@@ -444,7 +444,7 @@ fn yaml_tokens() {
         Language::Yaml,
         &[
             "--- # doc",
-            "name: GeppIO # comment",
+            "name: Sample # comment",
             "enabled: yes",
             "list: [1, 'two', &anchor three, *alias]",
             "- 42",
@@ -462,7 +462,7 @@ fn yaml_tokens() {
         &l[1],
         &[
             ("name", K::Property),
-            ("GeppIO", K::String),
+            ("Sample", K::String),
             ("# comment", K::Comment),
         ],
     );

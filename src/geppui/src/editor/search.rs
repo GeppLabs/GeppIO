@@ -151,7 +151,7 @@ mod tests {
             vec![0..3, 4..7, 13..16]
         );
         assert_eq!(find_all(text, "o", true, false, 2).len(), 2);
-        assert_eq!(find_next("xÁGUA água", "água", 0, false, false), Some(1..6));
+        assert_eq!(find_next("xÉLAN élan", "élan", 0, false, false), Some(1..6));
         assert!(
             is_whole_word("a.b", 1..2),
             "a separator match is its own word"

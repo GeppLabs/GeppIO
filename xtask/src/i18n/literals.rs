@@ -21,6 +21,7 @@ const TRANSITIONAL: [&str; 3] = ["legacy", "legacy_f", "from_pt_br"];
 pub fn check(sources: &[(String, String)], allowlist: Option<&str>) -> Vec<Violation> {
     let mut violations = Vec::new();
     let allowed = entries(allowlist.unwrap_or(""), &mut violations);
+    violations.extend(super::libraries::allowlisted(&allowed));
     let mut seen = BTreeSet::new();
     for (path, text) in sources {
         if is_test_file(path) || !path.starts_with(SOURCE_FOLDER) {

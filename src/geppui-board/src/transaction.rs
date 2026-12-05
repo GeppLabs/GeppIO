@@ -1,5 +1,5 @@
-//! The edit transaction over a document type the consumer supplies (the generic part of
-//! GeppIO's edit session):
+//! The edit transaction over a document type the consumer supplies (the generic part of an
+//! edit session):
 //!
 //! - **committed, draft and checkpoint**: `committed` is the last saved document, the draft
 //!   is what the user sees and the checkpoint is what Cancel restores; nothing is saved

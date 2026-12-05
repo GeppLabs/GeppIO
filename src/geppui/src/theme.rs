@@ -1,28 +1,57 @@
-//! Design tokens for both themes. Values are resolved literals. Both themes
-//! define the same token names; switching a theme swaps the table in one frame.
-use gpui::{Hsla, Rgba, rgb, rgba};
+//! Themes: the colour tokens every primitive reads, the two built-in themes and the names
+//! themes are chosen by. Every theme defines the same tokens, so switching one swaps the
+//! table in one frame. Values are resolved colours.
+use gpui::{Hsla, Rgba, SharedString, rgb, rgba};
 
-/// The two themes. Dark is the default.
+/// Whether a theme is light or dark. Primitives that draw a light and a dark form of a
+/// detail (a check mark, the code editor's colours) pick it by the shown theme's brightness.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
-pub enum ThemeName {
+pub enum Brightness {
+    /// Dark text on light surfaces.
     Light,
+    /// Light text on dark surfaces; the default.
     #[default]
     Dark,
 }
 
-impl ThemeName {
+impl Brightness {
+    /// The other brightness.
     pub fn toggled(self) -> Self {
         match self {
             Self::Light => Self::Dark,
             Self::Dark => Self::Light,
         }
     }
-    pub fn as_str(self) -> &'static str {
+}
+
+/// The name a theme is chosen by: one of the two built-in themes, or a custom theme the
+/// host registered ([`crate::Appearance::register_theme`]). The built-in dark theme is the
+/// default.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Hash)]
+pub enum ThemeName {
+    /// The built-in light theme ([`Theme::light`]).
+    Light,
+    /// The built-in dark theme ([`Theme::dark`]).
+    #[default]
+    Dark,
+    /// A theme the host registered under this name.
+    Custom(SharedString),
+}
+
+impl ThemeName {
+    /// The name of a custom theme.
+    pub fn custom(name: impl Into<SharedString>) -> Self {
+        Self::Custom(name.into())
+    }
+    /// `light`, `dark` or the custom theme's name.
+    pub fn as_str(&self) -> &str {
         match self {
             Self::Light => "light",
             Self::Dark => "dark",
+            Self::Custom(name) => name,
         }
     }
+    /// The built-in theme named `light` or `dark`; any other value is `None`.
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "light" => Some(Self::Light),
@@ -32,65 +61,122 @@ impl ThemeName {
     }
 }
 
+impl From<Brightness> for ThemeName {
+    /// The built-in theme of that brightness.
+    fn from(brightness: Brightness) -> Self {
+        match brightness {
+            Brightness::Light => Self::Light,
+            Brightness::Dark => Self::Dark,
+        }
+    }
+}
+
 /// A CSS `box-shadow` in CSS pixels. [`crate::Metrics::shadow`] converts it for GPUI.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
+    /// Horizontal offset.
     pub x: f32,
+    /// Vertical offset.
     pub y: f32,
+    /// Blur radius (twice GPUI's Gaussian sigma).
     pub blur: f32,
+    /// Spread: grows (or, negative, shrinks) the shadow's box.
     pub spread: f32,
+    /// The shadow's colour.
     pub color: Hsla,
 }
 
-/// Every colour a GeppUI primitive or a host screen reads.
+/// Every colour a GeppUI primitive or a host screen reads. A custom theme is any value of
+/// this type, usually one of the built-in themes with some tokens changed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
-    pub name: ThemeName,
+    /// Whether the theme is light or dark.
+    pub brightness: Brightness,
+    /// The window's backdrop behind every surface.
     pub canvas: Hsla,
+    /// A large panel laid on the canvas.
     pub region: Hsla,
+    /// The main working surface.
     pub workspace: Hsla,
+    /// The status line's surface.
     pub status_surface: Hsla,
+    /// Cards, buttons and other raised controls.
     pub surface: Hsla,
-    /// Surface of popovers, menus and dialogs (`--color-elevated` in dark).
+    /// Surface of popovers, menus and dialogs.
     pub elevated: Hsla,
+    /// Body text.
     pub text: Hsla,
+    /// Secondary text: descriptions, hints, inactive labels.
     pub text_muted: Hsla,
+    /// The quietest text: separators and earlier steps of a path.
     pub breadcrumb_muted: Hsla,
+    /// Borders and separators.
     pub border: Hsla,
+    /// The border of a floating panel.
     pub floating_border: Hsla,
+    /// The background of text inputs.
     pub input: Hsla,
+    /// The border of text inputs and of the tool button.
     pub input_border: Hsla,
+    /// The accent: primary actions, the selected item, the focus of attention.
     pub accent: Hsla,
+    /// A soft accent background (a selected item, a pressed toggle).
     pub accent_soft: Hsla,
+    /// The border that goes with [`Theme::accent_soft`].
     pub accent_border: Hsla,
+    /// Success marks.
     pub success: Hsla,
+    /// A control's background under the pointer.
     pub control_hover: Hsla,
+    /// A window-frame control's background under the pointer.
     pub chrome_hover: Hsla,
+    /// [`Theme::accent_soft`] under the pointer.
     pub brand_soft_hover: Hsla,
+    /// The badge of unread notifications.
     pub notification: Hsla,
+    /// Text on the accent (a primary button's label).
     pub primary_foreground: Hsla,
+    /// A primary button's border.
     pub primary_border: Hsla,
+    /// A primary button's background under the pointer.
     pub primary_hover: Hsla,
+    /// Destructive actions and errors.
     pub destructive: Hsla,
+    /// The keyboard focus ring.
     pub ring: Hsla,
+    /// Text of the status line.
     pub status_foreground: Hsla,
+    /// The thumb of the custom scrollbar.
     pub scroll_thumb: Hsla,
+    /// The thumb of the custom scrollbar under the pointer.
     pub scroll_thumb_hover: Hsla,
+    /// The custom scrollbar's arrow buttons.
     pub scroll_arrow: Hsla,
+    /// An arrow button under the pointer.
     pub scroll_arrow_hover: Hsla,
+    /// An arrow button that cannot scroll further.
     pub scroll_arrow_disabled: Hsla,
-    /// The thin Windows scrollbar (widget contents): track and thumb.
+    /// The track of the thin scrollbar of embedded content.
     pub thin_track: Hsla,
+    /// The thumb of the thin scrollbar of embedded content.
     pub thin_thumb: Hsla,
+    /// The light backdrop behind a panel that slides in over the content.
     pub peek_backdrop: Hsla,
+    /// The backdrop behind a modal dialog.
     pub dialog_backdrop: Hsla,
-    /// Composition thumbnails (`--composition-sidebar/bottom/main`).
+    /// Layout thumbnails: the side cell.
     pub composition_sidebar: Hsla,
+    /// Layout thumbnails: the bottom cell.
     pub composition_bottom: Hsla,
+    /// Layout thumbnails: the main cell.
     pub composition_main: Hsla,
+    /// The shadow a side panel casts on the content.
     pub shadow_side: Shadow,
+    /// The shadow of popovers and menus.
     pub shadow_popover: Shadow,
+    /// The shadow of dialogs.
     pub shadow_dialog: Shadow,
+    /// The shadow of an item carried by the pointer.
     pub shadow_flight: Shadow,
 }
 
@@ -117,17 +203,11 @@ fn text_alpha(text: u32, alpha: f32) -> Hsla {
 }
 
 impl Theme {
-    pub fn new(name: ThemeName) -> Self {
-        match name {
-            ThemeName::Light => Self::light(),
-            ThemeName::Dark => Self::dark(),
-        }
-    }
-
+    /// The built-in light theme.
     pub fn light() -> Self {
         let text = 0x132b4e;
         Self {
-            name: ThemeName::Light,
+            brightness: Brightness::Light,
             canvas: hex(0xfbf9f6),
             region: hex(0xfbf9f7),
             workspace: hex(0xfdfcfb),
@@ -198,6 +278,7 @@ impl Theme {
         }
     }
 
+    /// The built-in dark theme.
     pub fn dark() -> Self {
         let text = 0xf8f8f2;
         let popover = Shadow {
@@ -208,7 +289,7 @@ impl Theme {
             color: hexa(0x000000a6),
         };
         Self {
-            name: ThemeName::Dark,
+            brightness: Brightness::Dark,
             canvas: hex(0x12161e),
             region: hex(0x1a1f29),
             workspace: hex(0x141922),
@@ -279,7 +360,7 @@ mod tests {
 
     #[test]
     fn floating_border_keeps_fractional_channels() {
-        // Inventory §1: rgb(237.7, 234.3, 229.5) light and rgb(49.8, 59.7, 76.0) dark.
+        // rgb(237.7, 234.3, 229.5) light and rgb(49.8, 59.7, 76.0) dark.
         let light = channels(Theme::light().floating_border);
         let dark = channels(Theme::dark().floating_border);
         for (got, want) in light
@@ -294,8 +375,10 @@ mod tests {
     #[test]
     fn both_themes_differ_and_toggle() {
         assert_ne!(Theme::light(), Theme::dark());
-        assert_eq!(ThemeName::Dark.toggled(), ThemeName::Light);
+        assert_eq!(Brightness::Dark.toggled(), Brightness::Light);
+        assert_eq!(ThemeName::from(Brightness::Light), ThemeName::Light);
         assert_eq!(ThemeName::parse("light"), Some(ThemeName::Light));
         assert_eq!(ThemeName::parse("x"), None);
+        assert_eq!(ThemeName::custom("ocean").as_str(), "ocean");
     }
 }

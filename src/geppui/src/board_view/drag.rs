@@ -503,7 +503,6 @@ mod tests {
         )
     }
 
-    // Moved with the gesture code from GeppIO's `edit.rs`, assertions unchanged.
     #[test]
     fn pickup_rests_at_pointer_minus_four_and_flips_only_changed_frames() {
         let mut g = drag(DragKind::Move);

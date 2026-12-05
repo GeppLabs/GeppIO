@@ -32,12 +32,12 @@ use std::{
 use gpui::{
     App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, DispatchPhase,
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox,
-    HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels,
-    Point, Render, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Style,
-    Styled, TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window, div, fill,
-    outline, point, prelude::FluentBuilder, px, relative, size,
+    Focusable, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior,
+    InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point,
+    Render, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window, div, fill, outline,
+    point, prelude::FluentBuilder, px, relative, size,
 };
 
 use super::brackets;
@@ -2163,7 +2163,9 @@ impl Element for EditorElement {
             e.run(|c| c.sync_folds());
         });
         let theme = crate::theme(cx);
-        let read_only = super::labels::EditorLabels::current(cx).read_only;
+        let read_only = crate::labels(cx).editor.read_only.clone();
+        let ui_font = crate::fonts(cx).ui.name.clone();
+        let mono = crate::fonts(cx).mono.clone();
         let m = metrics(window, cx);
         let reduced = appearance(cx).reduced_motion;
         let now = appearance(cx).clock.now();
@@ -2176,14 +2178,11 @@ impl Element for EditorElement {
         let doc = &mut shared.doc;
         let style = editor.style.clone();
         let colors = style.colors(&theme);
-        let font = Font {
-            family: style.font_family.clone(),
-            features: FontFeatures::default(),
-            fallbacks: (!style.font_fallbacks.is_empty())
-                .then(|| FontFallbacks::from_fonts(style.font_fallbacks.clone())),
-            weight: FontWeight::NORMAL,
-            style: FontStyle::Normal,
-        };
+        let font = style
+            .font
+            .as_ref()
+            .unwrap_or(&mono)
+            .font(FontWeight::NORMAL);
         let font_size = m.px(style.font_size);
         let line_height = m.px(style.line_height);
         let text_system = window.text_system().clone();
@@ -3012,7 +3011,7 @@ impl Element for EditorElement {
             let run = TextRun {
                 len: read_only.len(),
                 font: Font {
-                    family: crate::metrics::UI_FONT.into(),
+                    family: ui_font.clone(),
                     ..font.clone()
                 },
                 color: w.foreground.opacity(opacity),

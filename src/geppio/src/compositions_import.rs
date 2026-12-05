@@ -104,7 +104,6 @@ impl Workbench {
             .disabled(working || stale || full || name_empty)
             .on_click(cx.listener(|this, _, _, cx| this.import_preview_submit(false, cx)));
         dialog("composition-import", tr.t(Msg::CompositionsImportTitle))
-            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {
@@ -234,7 +233,6 @@ impl Workbench {
         };
         let choose = tr.t(Msg::CompositionsMappingChoose);
         dialog("composition-mapping", tr.t(Msg::CompositionsMappingTitle))
-            .close_label(tr.t(Msg::CommonClose))
             .on_dismiss({
                 let view = cx.entity().downgrade();
                 move |_, cx| {

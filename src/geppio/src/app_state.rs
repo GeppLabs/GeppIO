@@ -83,7 +83,7 @@ impl Workbench {
                 .map(|n| [crate::i18n::t(n.title), crate::i18n::text(&n.message)])
                 .collect::<Vec<_>>()
         );
-        state["theme"] = serde_json::json!(format!("{:?}", geppui::theme(cx).name));
+        state["theme"] = serde_json::json!(format!("{:?}", geppui::appearance(cx).theme_name()));
         state["catalogTypes"] = serde_json::json!(
             self.tiles()
                 .iter()

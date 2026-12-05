@@ -2086,7 +2086,6 @@ impl Workbench {
         let cancel = close.clone();
         Some(
             geppui::dialog("remove-widget", crate::i18n::t(Msg::EditRemoveWidgetTitle))
-                .close_label(crate::i18n::t(Msg::CommonClose))
                 .on_dismiss(close)
                 .child(
                     div()
@@ -2189,8 +2188,9 @@ impl Workbench {
             .as_ref()
             .and_then(|g| g.area.map(|r| (g, r)))
         {
+            let labels = geppui::labels(cx);
             for gd in board_view::guides_in(self.ports.port(region), &g.guides) {
-                below_header.push(board_view::guide(m, &t, &gd).into_any_element());
+                below_header.push(board_view::guide(m, &t, labels, &gd).into_any_element());
             }
         }
         // The Sidebar insertion line while a drag is over the Sidebar (`.sidebar-insertion`).
@@ -2560,7 +2560,7 @@ impl Workbench {
 impl Workbench {
     /// What holds keyboard focus, by control id (automated flows only).
     pub(crate) fn focus_name(&self, window: &Window, cx: &gpui::App) -> Option<String> {
-        if let Some(id) = geppui::button::focused_control(window, cx) {
+        if let Some(id) = geppui::focus::focused(window, cx) {
             return Some(id.to_string());
         }
         let triggers = [

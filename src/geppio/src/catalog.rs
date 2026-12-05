@@ -261,7 +261,7 @@ pub(crate) fn focusable(
     if !enabled {
         return el;
     }
-    let handle = geppui::button::focus_handle(&SharedString::from(id.to_owned()), None, window, cx);
+    let handle = geppui::focus::handle(id, window, cx);
     let ring = t.ring;
     el.track_focus(&handle).focus_visible(move |s| {
         s.shadow(vec![
@@ -272,7 +272,7 @@ pub(crate) fn focusable(
 
 /// The focus handle of a catalog control by id (`catalog-tile-{type}`, `catalog-place-{area}`).
 pub fn control_focus(id: &str, window: &mut Window, cx: &mut App) -> FocusHandle {
-    geppui::button::focus_handle(&SharedString::from(id.to_owned()), None, window, cx)
+    geppui::focus::handle(id, window, cx)
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -87,8 +87,7 @@ impl Workbench {
             .color(t.text_muted)
             .disabled(!self.quick_open_available())
             .on_click(cx.listener(|this, _, _, cx| {
-                let opener =
-                    geppui::button::registered_focus(&SharedString::from("code-quick-open"), cx);
+                let opener = this.controls.handle("code-quick-open", cx);
                 this.quick_open_show(Some(opener), cx);
             }));
         let tools = [quick_open, search, git, self.tools_rail_button(t, cx)];

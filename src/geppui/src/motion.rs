@@ -10,6 +10,7 @@
 
 use crate::metrics::Rect;
 
+/// A CSS `cubic-bezier()` timing function.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubicBezier {
     ax: f64,
@@ -21,6 +22,7 @@ pub struct CubicBezier {
 }
 
 impl CubicBezier {
+    /// The curve with control points (`x1`, `y1`) and (`x2`, `y2`), as CSS `cubic-bezier()`.
     pub const fn new(x1: f64, y1: f64, x2: f64, y2: f64) -> Self {
         let cx = 3.0 * x1;
         let bx = 3.0 * (x2 - x1) - cx;
@@ -97,16 +99,27 @@ pub const SPRING: CubicBezier = CubicBezier::new(0.34, 1.22, 0.52, 1.0);
 
 /// Durations, in milliseconds.
 pub mod duration {
+    /// A region collapsing, expanding or sliding in.
     pub const REGION: f64 = 340.0;
+    /// The floating sidebar sliding away as it closes.
     pub const SIDEBAR_HIDE: f64 = 120.0;
+    /// The floating sidebar fading out as it closes.
     pub const SIDEBAR_HIDE_FADE: f64 = 100.0;
+    /// The floating sidebar fading in as it opens.
     pub const PEEK_FADE: f64 = 200.0;
+    /// The backdrop behind the floating sidebar fading in or out.
     pub const BACKDROP: f64 = 180.0;
+    /// A popover or dialog entering.
     pub const OVERLAY_ENTER: f64 = 140.0;
+    /// An icon's scale-up while its control is hovered.
     pub const ICON_HOVER: f64 = 140.0;
+    /// A released picture flying to its landing, and frames moving to new rectangles (FLIP).
     pub const FLIGHT: f64 = 240.0;
+    /// A picked-up picture's travel from its frame to the pointer.
     pub const PICKUP: f64 = 220.0;
+    /// A splitter's hover highlight.
     pub const SPLITTER: f64 = 150.0;
+    /// A drop zone's hover highlight.
     pub const DROP_ZONE: f64 = 140.0;
     /// The segmented control's indicator slide.
     pub const SEGMENTED: f64 = 420.0;
@@ -161,6 +174,7 @@ pub struct Transition {
 }
 
 impl Transition {
+    /// A value at rest at `value`.
     pub fn new(value: f64) -> Self {
         Self {
             target: value,
@@ -201,6 +215,7 @@ impl Transition {
             _ => self.target,
         }
     }
+    /// Whether a change is pending or a transition is still running at `now`.
     pub fn animating(&self, now: f64) -> bool {
         self.pending.is_some() || self.running.is_some_and(|r| now < r.end())
     }
@@ -261,14 +276,20 @@ impl Transition {
 /// Keyframe animation between two rectangles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tween {
+    /// The start keyframe.
     pub from: Rect,
+    /// The end keyframe.
     pub to: Rect,
+    /// The start time in milliseconds, on the same clock as `now`.
     pub start_ms: f64,
+    /// The duration in milliseconds; zero or less ends at once.
     pub duration_ms: f64,
+    /// The timing curve.
     pub easing: CubicBezier,
 }
 
 impl Tween {
+    /// Eased progress at time `now`, from 0 at the start to 1 at the end.
     pub fn progress(&self, now: f64) -> f32 {
         if self.duration_ms <= 0.0 {
             return 1.0;
@@ -276,9 +297,11 @@ impl Tween {
         self.easing
             .ease(((now - self.start_ms) / self.duration_ms).clamp(0.0, 1.0)) as f32
     }
+    /// The interpolated rectangle at time `now`.
     pub fn at(&self, now: f64) -> Rect {
         Rect::lerp(self.from, self.to, self.progress(now))
     }
+    /// Whether the animation has reached its end at time `now`.
     pub fn done(&self, now: f64) -> bool {
         now >= self.start_ms + self.duration_ms
     }

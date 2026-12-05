@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use geppui::{
-    Accessible, AutomationId, Metrics, Shadow, Theme, ThemeName, button::hover_state, css_weight,
+    Accessible, AutomationId, Brightness, Metrics, Shadow, Theme, button::hover_state, css_weight,
     icon,
 };
 use gpui::{
@@ -28,8 +28,8 @@ struct Banner {
 }
 
 fn banner(t: &Theme) -> Banner {
-    match t.name {
-        ThemeName::Light => Banner {
+    match t.brightness {
+        Brightness::Light => Banner {
             background: rgb(0x17385d).into(),
             foreground: rgb(0xffffff).into(),
             control: rgb(0x294c73).into(),
@@ -37,7 +37,7 @@ fn banner(t: &Theme) -> Banner {
             hint: rgb(0xc8d6e8).into(),
             muted: rgb(0xc8d6e8).into(),
         },
-        ThemeName::Dark => Banner {
+        Brightness::Dark => Banner {
             background: rgb(0x2b3d56).into(),
             foreground: rgb(0xf8f8f2).into(),
             control: rgb(0x354d6a).into(),
@@ -91,12 +91,7 @@ fn history_button(
     div()
         .automation_id(key.clone())
         .accessible(gpui::Role::Button, label.clone())
-        .track_focus(&geppui::button::focus_handle(
-            &key,
-            focus.clone(),
-            window,
-            cx,
-        ))
+        .track_focus(&geppui::focus::control(&key, focus.clone(), window, cx))
         .focus_visible(move |s| {
             s.shadow(vec![
                 gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(m.px(2.0)),
@@ -137,12 +132,7 @@ fn action(
     div()
         .automation_id(key.clone())
         .accessible(gpui::Role::Button, label.clone())
-        .track_focus(&geppui::button::focus_handle(
-            &key,
-            focus.clone(),
-            window,
-            cx,
-        ))
+        .track_focus(&geppui::focus::control(&key, focus.clone(), window, cx))
         .focus_visible(move |s| {
             s.shadow(vec![
                 gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(m.px(2.0)),

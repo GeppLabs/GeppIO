@@ -25,7 +25,8 @@ $env:GEPPIO_TEST_PROFILE = $profile
 $env:GEPPIO_TEST_SIZE = '1280x800'
 $env:GEPPIO_TEST_TRACE = 'trace.jsonl'
 Start-Process -FilePath target\debug\geppio.exe
-# ... observe; the state trace is $profile\trace.jsonl ...
+# ... observe; the state trace is $profile\trace.jsonl (its hover and indicator lines, and
+# GEPPIO_TEST_FREEZE, exist only in the automation build) ...
 Stop-Process -Name geppio
 Remove-Item -Recurse -Force $profile
 Remove-Item Env:GEPPIO_TEST_*

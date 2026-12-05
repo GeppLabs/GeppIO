@@ -11,25 +11,36 @@ use crate::theme::Shadow;
 /// A rectangle in CSS pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
+    /// The left edge.
     pub x: f32,
+    /// The top edge.
     pub y: f32,
+    /// The width.
     pub w: f32,
+    /// The height.
     pub h: f32,
 }
 
 impl Rect {
+    /// A rectangle from its left, top, width and height.
     pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
+    /// The right edge.
     pub fn right(&self) -> f32 {
         self.x + self.w
     }
+    /// The bottom edge.
     pub fn bottom(&self) -> f32 {
         self.y + self.h
     }
+    /// Whether the point lies inside; the left and top edges are inside, the right and
+    /// bottom ones are not.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
     }
+    /// The rectangle shrunk by `dx` on the left and right and `dy` on the top and bottom,
+    /// never below zero size.
     pub fn inset(&self, dx: f32, dy: f32) -> Self {
         Self {
             x: self.x + dx,
@@ -38,6 +49,7 @@ impl Rect {
             h: (self.h - 2.0 * dy).max(0.0),
         }
     }
+    /// Linear interpolation from `a` (at `t` = 0) to `b` (at `t` = 1).
     pub fn lerp(a: Self, b: Self, t: f32) -> Self {
         Self {
             x: a.x + (b.x - a.x) * t,
@@ -51,12 +63,17 @@ impl Rect {
 /// Snapped device geometry of a [`Rect`], in GPUI logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
+    /// The left edge.
     pub left: Pixels,
+    /// The top edge.
     pub top: Pixels,
+    /// The width between the snapped edges.
     pub width: Pixels,
+    /// The height between the snapped edges.
     pub height: Pixels,
 }
 
+/// Converts CSS pixels to GPUI logical pixels for one window's zoom and scale factor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
     /// Emulated page zoom (1.0 or 1.25 in comparisons).
@@ -72,6 +89,7 @@ impl Default for Metrics {
 }
 
 impl Metrics {
+    /// Metrics for a zoom and an OS scale factor; a value that is not positive becomes 1.
     pub fn new(zoom: f32, os: f32) -> Self {
         Self {
             zoom: if zoom > 0.0 { zoom } else { 1.0 },
@@ -156,9 +174,6 @@ pub fn css_weight(css: f32) -> FontWeight {
     };
     FontWeight(face)
 }
-
-/// The UI font: system "Segoe UI" with Arial fallback.
-pub const UI_FONT: &str = "Segoe UI";
 
 #[cfg(test)]
 mod tests {

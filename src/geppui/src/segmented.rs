@@ -13,29 +13,34 @@
 //!   tooltip), a focus ring and Enter/Space activation; ←/→ move the focus between segments.
 //! - Geometry is computed from the shaped labels, so the pill, the labels and their copies
 //!   share one layout ([`layout`]).
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, Entity, Font, FontFeatures, FontStyle, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
-    TextRun, Window, div, prelude::FluentBuilder,
+    App, ElementId, Font, FontStyle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, TextRun, Window, div,
+    prelude::FluentBuilder,
 };
 
 use crate::{
-    Accessible, AutomationId, UI_FONT, appearance,
-    button::{hover_listener, hover_state, registered_focus, toggled, tooltip},
+    Accessible, AutomationId, appearance,
+    button::{hover_listener, hover_state, toggled, tooltip},
     css_weight, icon, metrics,
     motion::{self, Transition},
 };
 
 /// Track height (with its 1px border), padding and the gap between segments, in CSS px.
 pub const TRACK_HEIGHT: f32 = 26.0;
+/// The track's inner padding around the segments, in CSS px.
 pub const TRACK_PADDING: f32 = 2.0;
+/// The gap between adjacent segments, in CSS px.
 pub const SEGMENT_GAP: f32 = 2.0;
 /// Segment and pill height, horizontal padding, icon size and the icon–label gap.
 pub const SEGMENT_HEIGHT: f32 = 20.0;
+/// A segment's horizontal padding on each side, in CSS px.
 pub const SEGMENT_PADDING: f32 = 10.0;
+/// A segment icon's size, in CSS px.
 pub const ICON_SIZE: f32 = 14.0;
+/// The gap between a segment's icon and its label, in CSS px.
 pub const ICON_GAP: f32 = 6.0;
 const LABEL_SIZE: f32 = 12.0;
 const LABEL_WEIGHT: f32 = 600.0;
@@ -55,7 +60,7 @@ pub struct Segment {
 
 impl Segment {
     /// `id` is the segment's element id (and its focus handle's, see
-    /// [`crate::button::registered_focus`]).
+    /// [`crate::focus::handle`]).
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -143,14 +148,17 @@ impl Indicator {
     }
 }
 
-/// Indicators a host reads back by control id (automation traces only).
+/// Indicators a test reads back by control id.
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 #[derive(Default)]
-struct IndicatorProbes(HashMap<SharedString, Option<Entity<Indicator>>>);
+struct IndicatorProbes(std::collections::HashMap<SharedString, Option<gpui::Entity<Indicator>>>);
 
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 impl gpui::Global for IndicatorProbes {}
 
-/// Keeps the indicator of the segmented control `id` readable through
+/// Test builds: keeps the indicator of the segmented control `id` readable through
 /// [`probed_indicator`].
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 pub fn probe_indicator(id: impl Into<SharedString>, cx: &mut App) {
     cx.default_global::<IndicatorProbes>()
         .0
@@ -158,16 +166,21 @@ pub fn probe_indicator(id: impl Into<SharedString>, cx: &mut App) {
         .or_insert(None);
 }
 
-/// The pill at a frame, in CSS px from the track's inner edge.
+/// Test builds: the pill at a frame, in CSS px from the track's inner edge.
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IndicatorSample {
+    /// The pill's left edge.
     pub x: f32,
+    /// The pill's width.
     pub width: f32,
+    /// The pill is moving.
     pub animating: bool,
 }
 
-/// The probed control's pill at `now`. Read only: a new selection is applied by the control
-/// itself when it renders.
+/// Test builds: the probed control's pill at `now`. Read only: a new selection is applied
+/// by the control itself when it renders.
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 pub fn probed_indicator(id: &str, now: f64, cx: &App) -> Option<IndicatorSample> {
     let state = cx
         .try_global::<IndicatorProbes>()?
@@ -185,6 +198,7 @@ pub fn probed_indicator(id: &str, now: f64, cx: &App) -> Option<IndicatorSample>
     })
 }
 
+/// The segmented control; build it with [`segmented`].
 #[derive(IntoElement)]
 pub struct SegmentedControl {
     id: SharedString,
@@ -228,6 +242,8 @@ impl SegmentedControl {
         self.label = Some(label.into());
         self
     }
+    /// Whether the control is disabled: dimmed, its segments not focusable and not
+    /// selectable.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -244,17 +260,14 @@ impl SegmentedControl {
     }
 }
 
-fn label_font(italic: bool) -> Font {
+fn label_font(family: &crate::FontFamily, italic: bool) -> Font {
     Font {
-        family: UI_FONT.into(),
-        features: FontFeatures::default(),
-        fallbacks: None,
-        weight: css_weight(LABEL_WEIGHT),
         style: if italic {
             FontStyle::Italic
         } else {
             FontStyle::Normal
         },
+        ..family.font(css_weight(LABEL_WEIGHT))
     }
 }
 
@@ -264,6 +277,7 @@ impl RenderOnce for SegmentedControl {
         let m = metrics(window, cx);
         let now = appearance(cx).clock.now();
         let reduced = appearance(cx).reduced_motion;
+        let family = crate::fonts(cx).ui.clone();
         // Each segment's width from its shaped label (the copies inside the pill reuse it).
         let widths: Vec<f32> = self
             .segments
@@ -271,7 +285,7 @@ impl RenderOnce for SegmentedControl {
             .map(|s| {
                 let run = TextRun {
                     len: s.label.len(),
-                    font: label_font(s.italic),
+                    font: label_font(&family, s.italic),
                     color: t.text,
                     background_color: None,
                     underline: None,
@@ -294,6 +308,7 @@ impl RenderOnce for SegmentedControl {
             selected: None,
             placed: false,
         });
+        #[cfg(any(test, feature = "test-support", feature = "automation"))]
         if cx
             .try_global::<IndicatorProbes>()
             .is_some_and(|p| p.0.contains_key(&self.id))
@@ -321,7 +336,7 @@ impl RenderOnce for SegmentedControl {
         let focus: Vec<_> = self
             .segments
             .iter()
-            .map(|s| registered_focus(&s.id, cx))
+            .map(|s| crate::focus::handle(&s.id, window, cx))
             .collect();
         let ring = t.ring;
         let line = (LABEL_SIZE * 1.33).round();

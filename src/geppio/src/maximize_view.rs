@@ -225,7 +225,7 @@ impl Workbench {
         let button = div()
             .automation_id(key.clone())
             .accessible(gpui::Role::Button, label.clone())
-            .track_focus(&geppui::button::registered_focus(&key, cx))
+            .track_focus(&self.controls.handle(&key, cx))
             .focus_visible(move |s| {
                 s.shadow(vec![
                     gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)

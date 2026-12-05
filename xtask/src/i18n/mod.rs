@@ -2,7 +2,8 @@
 //! twice and hold the same ids, and every id is used: its `Msg` variant appears in the
 //! non-test Rust source under `src/`. That source holds no lookup of a text by its pt-BR
 //! sentence and no string literal with a non-ASCII letter outside the allowlist
-//! ([`literals`]): user-facing text lives in the catalogs.
+//! ([`literals`]): user-facing text lives in the catalogs. The libraries hold no pt-BR text
+//! of the catalogs at all ([`libraries`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +12,7 @@ use serde_json::Value;
 use crate::report::Violation;
 use crate::rust_source;
 
+mod libraries;
 mod literals;
 
 pub use literals::ALLOWLIST;
@@ -38,6 +40,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     let (Some(en), Some(pt_br)) = (en, pt_br) else {
         return violations;
     };
+    violations.extend(libraries::check(&en, &pt_br, inputs.rust_sources));
     for id in en.keys().filter(|id| !pt_br.contains_key(*id)) {
         violations.push(Violation::new(
             PT_BR,

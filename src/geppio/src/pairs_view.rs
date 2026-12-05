@@ -429,7 +429,7 @@ impl Workbench {
                 }
                 let p = m.place(local);
                 let id = SharedString::from(format!("pair-{}", crate::identity::kebab(&key)));
-                let handle = geppui::button::registered_focus(&id, cx);
+                let handle = self.controls.handle(&id, cx);
                 let group = SharedString::from(format!("pair-group-{key}"));
                 // `:focus-visible`: focus that arrived from the keyboard.
                 let focused = handle.is_focused(window) && window.last_input_was_keyboard();
@@ -697,7 +697,7 @@ impl Workbench {
             .into();
         let tip: SharedString = crate::i18n::t(Msg::EditSwapHint);
         let ring = t.ring;
-        let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
+        let handle = self.controls.handle(&key, cx);
         let el = div()
             .automation_id(key.clone())
             .accessible(gpui::Role::Button, label)

@@ -243,3 +243,42 @@ fn the_transitional_lookup_fails() {
     );
     assert_eq!(found, Vec::<String>::new());
 }
+
+#[test]
+fn a_library_holding_a_pt_br_text_fails() {
+    let library =
+        "/// The close button (\"Fechar\").\nfn a() {}\n// Fecharia, Close and fechar pass.\n";
+    assert_eq!(
+        run(
+            Some(EN_TEXT),
+            Some(PT_TEXT),
+            &[
+                ("src/a/src/lib.rs", USES),
+                ("src/geppui/src/dialog.rs", library)
+            ]
+        ),
+        vec![
+            "src/geppui/src/dialog.rs: line 1: holds the src/geppio-i18n/locales/pt-BR.json text \
+             \"Fechar\": libraries take their texts from the caller, with English defaults \
+             (docs/development/text.md)"
+        ]
+    );
+}
+
+#[test]
+fn a_library_takes_no_allowlist_exception() {
+    let library = "const A: &str = \"Ação\";\n";
+    let allowlist = "src/geppui/src/a.rs\t\"Ação\"\ta sample\n";
+    assert_eq!(
+        run_with(
+            Some(EN_TEXT),
+            Some(PT_TEXT),
+            &[("src/a/src/lib.rs", USES), ("src/geppui/src/a.rs", library)],
+            Some(allowlist)
+        ),
+        vec![
+            "xtask/i18n-allowlist.txt: line 1: src/geppui/src/a.rs is a library: its literals \
+             take no exception"
+        ]
+    );
+}

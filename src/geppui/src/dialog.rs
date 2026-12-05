@@ -17,11 +17,12 @@ use crate::{
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// The modal dialog; build it with [`dialog`].
 #[derive(IntoElement)]
 pub struct Dialog {
     id: SharedString,
     title: SharedString,
-    close_label: SharedString,
+    close_label: Option<SharedString>,
     width: f32,
     children: Vec<AnyElement>,
     on_dismiss: Option<Handler>,
@@ -49,11 +50,12 @@ fn focus_inside(panel: &FocusHandle, back: bool, window: &mut Window, cx: &mut A
     }
 }
 
+/// A modal dialog with the given id and title; its content goes in as children.
 pub fn dialog(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Dialog {
     Dialog {
         id: id.into(),
         title: title.into(),
-        close_label: "Close".into(),
+        close_label: None,
         width: 420.0,
         children: Vec::new(),
         on_dismiss: None,
@@ -62,15 +64,18 @@ pub fn dialog(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Di
 }
 
 impl Dialog {
+    /// Panel width in CSS pixels (420 by default), capped to the viewport less 22px.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
     }
-    /// The close button's accessible name and tooltip; English "Close" by default.
+    /// The close button's accessible name and tooltip for this dialog; by default the
+    /// installed [`crate::Labels::close`].
     pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.close_label = label.into();
+        self.close_label = Some(label.into());
         self
     }
+    /// Called when a press lands outside the panel or the close button is clicked.
     pub fn on_dismiss(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_dismiss = Some(Rc::new(handler));
         self
@@ -135,7 +140,11 @@ impl RenderOnce for Dialog {
         }
         let trap = panel.clone();
         let close = icon_button(SharedString::from(format!("{}-close", self.id)), "x-mark")
-            .label(self.close_label.clone())
+            .label(
+                self.close_label
+                    .clone()
+                    .unwrap_or_else(|| crate::labels(cx).close.clone()),
+            )
             .size(32.0, 18.0)
             .color(t.text_muted)
             .when_some(dismiss_close, |b, h| b.on_click(move |_, w, cx| h(w, cx)));
@@ -150,7 +159,7 @@ impl RenderOnce for Dialog {
                 .flex()
                 .items_center()
                 .justify_center()
-                .font_family(crate::UI_FONT)
+                .font_family(crate::fonts(cx).ui.name.clone())
                 .child(
                     div()
                         .automation_id(self.id.clone())

@@ -494,7 +494,7 @@ impl Render for TabDragView {
             .px(m.px(8.0))
             .bg(t.border)
             .opacity(0.8)
-            .font_family(geppui::UI_FONT)
+            .font_family(geppui::fonts(cx).ui.name.clone())
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
             .text_color(t.text)
@@ -602,7 +602,7 @@ impl Workbench {
     /// each view.
     pub(crate) fn document_sync_editing(&mut self, cx: &mut Context<Self>) {
         let locked = self.documents_disabled();
-        let theme = geppui::theme(cx).name;
+        let theme = geppui::theme(cx).brightness;
         let colors = EditorColors::standard(theme);
         for (id, editor) in self.documents.all_views() {
             let wanted = if locked {
@@ -668,7 +668,7 @@ impl Workbench {
         source: Option<Entity<CodeEditor>>,
         cx: &mut Context<Self>,
     ) -> Entity<CodeEditor> {
-        let colors = EditorColors::standard(geppui::theme(cx).name);
+        let colors = EditorColors::standard(geppui::theme(cx).brightness);
         let view_id = format!("editor-{side:?}-{}", id.0).to_lowercase();
         let editor = match source {
             Some(source) => cx.new(|cx| CodeEditor::shared_view(view_id, &source, cx)),

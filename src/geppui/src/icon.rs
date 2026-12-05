@@ -5,6 +5,7 @@ use gpui::{
 
 use crate::metrics::Metrics;
 
+/// A sized, tinted icon; build it with [`icon`].
 #[derive(IntoElement)]
 pub struct Icon {
     path: SharedString,
@@ -33,6 +34,7 @@ impl Icon {
         self.size = size;
         self
     }
+    /// The stroke colour (black by default).
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = color;
         self

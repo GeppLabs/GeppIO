@@ -15,7 +15,7 @@ Read first: `docs/development/text.md` (how text works and the rules) and `docs/
 - **Use the glossary.** One term per concept in code, one English and one pt-BR term in the interface. If a concept is missing, propose the row; do not invent a synonym.
 - **No concatenated sentences.** Use placeholders; word order differs between languages. A count needs `_one` and `_other` ids and `Text::count`.
 - **Stored data holds ids, never display text.**
-- **Libraries take labels from the caller.** No fixed user-facing text in `geppui-*`: a labels struct or argument with English defaults (`EditorLabels`, `Dialog::close_label`).
+- **Libraries take labels from the caller.** No fixed user-facing text in `geppui-*`: `geppui::Labels` with English defaults (the application fills it from its catalogs in `i18n::labels`), or an argument.
 - **Model code returns a `Msg`, a `Text` (a message with arguments) or a typed value;** the view renders it in the current language. Dates go through `geppio_i18n::date_time`.
 - **No sentence literals in Rust source.** `xtask check i18n` refuses a literal with a non-ASCII letter in non-test code unless `xtask/i18n-allowlist.txt` gives its reason.
 - pt-BR text is plain and direct; English text is sentence case. No product names of others, no internal jargon.

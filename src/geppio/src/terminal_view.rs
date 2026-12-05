@@ -49,7 +49,7 @@ use geppio_core::terminal::{
     scrollbar,
 };
 use geppio_platform::PtySpec;
-use geppui::{Accessible, AutomationId, Metrics, Theme, ThemeName, button, css_weight, titled};
+use geppui::{Accessible, AutomationId, Brightness, Metrics, Theme, button, css_weight, titled};
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, Corners,
     CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler, Entity,
@@ -1255,7 +1255,7 @@ impl Element for TerminalGrid {
         cx: &mut App,
     ) -> Painted {
         let m = geppui::metrics(window, cx);
-        let dark = geppui::theme(cx).name == ThemeName::Dark;
+        let dark = geppui::theme(cx).brightness == Brightness::Dark;
         let pal = Palette::of(dark);
         let base = Font {
             family: FONT_FAMILY.into(),
@@ -2167,7 +2167,7 @@ fn classic_hbar(
     if max <= px(0.5) || width <= px(0.0) {
         return None;
     }
-    let dark = t.name == ThemeName::Dark;
+    let dark = t.brightness == Brightness::Dark;
     let (track, thumb, arrow) = if dark {
         (0x2c2c2c, 0x9f9f9f, 0x9f9f9f)
     } else {

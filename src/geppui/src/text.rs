@@ -4,12 +4,13 @@
 //! painted with an extra offset of `spacing × glyph index`, as spacing is added
 //! after every character, including the last one.
 use gpui::{
-    App, Font, FontFeatures, FontStyle, FontWeight, Hsla, IntoElement, Pixels, RenderOnce,
-    SharedString, Styled, TextRun, Window, canvas, point, px,
+    App, FontWeight, Hsla, IntoElement, Pixels, RenderOnce, SharedString, Styled, TextRun, Window,
+    canvas, point, px,
 };
 
-use crate::metrics::{Metrics, UI_FONT};
+use crate::metrics::Metrics;
 
+/// A single-line label with letter spacing; build it with [`spaced_text`].
 #[derive(IntoElement)]
 pub struct SpacedText {
     text: SharedString,
@@ -39,19 +40,23 @@ pub fn spaced_text(text: impl Into<SharedString>, metrics: Metrics) -> SpacedTex
 }
 
 impl SpacedText {
+    /// Font size and line height in CSS pixels (13 and 20 by default).
     pub fn size(mut self, size: f32, line_height: f32) -> Self {
         self.size = size;
         self.line_height = line_height;
         self
     }
+    /// The font weight of the UI font (normal by default).
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.weight = weight;
         self
     }
+    /// The text colour (black by default).
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = color;
         self
     }
+    /// Letter spacing in `em` of the font size, added after every glyph (0 by default).
     pub fn letter_spacing_em(mut self, em: f32) -> Self {
         self.spacing_em = em;
         self
@@ -81,15 +86,9 @@ pub fn spacing_offsets(count: usize, spacing: f32) -> impl Iterator<Item = f32> 
 }
 
 impl RenderOnce for SpacedText {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let m = self.metrics;
-        let font = Font {
-            family: UI_FONT.into(),
-            features: FontFeatures::default(),
-            fallbacks: None,
-            weight: self.weight,
-            style: FontStyle::Normal,
-        };
+        let font = crate::fonts(cx).ui.font(self.weight);
         let run = TextRun {
             len: self.text.len(),
             font: font.clone(),

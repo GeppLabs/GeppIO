@@ -151,11 +151,10 @@ impl<V: 'static> ViewTest<V> {
             .update(|window, _| crate::automation::elements(window))
     }
 
-    /// The registered GeppUI control that holds focus (see
-    /// [`crate::button::focused_control`]).
+    /// The registered GeppUI control that holds focus ([`crate::focus::focused`]).
     pub fn focused_control(&mut self) -> Option<SharedString> {
         self.cx
-            .update(|window, cx| crate::button::focused_control(window, cx))
+            .update(|window, cx| crate::focus::focused(window, cx))
     }
 
     /// Moves the pointer over the centre of `id`, then settles.

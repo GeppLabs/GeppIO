@@ -68,9 +68,10 @@ pub(crate) fn tile_control(
     label: SharedString,
     m: Metrics,
     t: Theme,
+    window: &gpui::Window,
     cx: &mut gpui::App,
 ) -> gpui::Stateful<Div> {
-    let focus = geppui::button::registered_focus(&id, cx);
+    let focus = geppui::focus::handle(&id, window, cx);
     let toggled = pressed;
     let pressed = pressed.unwrap_or(false);
     let color = if glyph == "pin" || pressed {
@@ -119,6 +120,7 @@ pub(crate) fn tile_control(
 }
 
 /// `.composition-restore-button`: 22px, 9px/600.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn restore_button(
     id: SharedString,
     label: SharedString,
@@ -126,9 +128,10 @@ pub(crate) fn restore_button(
     aria: SharedString,
     m: Metrics,
     t: Theme,
+    window: &gpui::Window,
     cx: &mut gpui::App,
 ) -> gpui::Stateful<Div> {
-    let focus = geppui::button::registered_focus(&id, cx);
+    let focus = geppui::focus::handle(&id, window, cx);
     div()
         .automation_id(kebab(&id))
         .accessible(gpui::Role::Button, aria)

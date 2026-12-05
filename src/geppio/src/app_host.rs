@@ -379,7 +379,7 @@ impl Workbench {
                 if matches!(state, PinState::Pinned | PinState::Available) {
                     items.push(pin_id.clone());
                 }
-                let focus = geppui::button::registered_focus(&open_id, cx);
+                let focus = self.controls.handle(&open_id, cx);
                 let ring = t.ring;
                 let tile = div()
                     .flex()
@@ -489,7 +489,7 @@ impl Workbench {
                             tr.t(Msg::AppsPinHint)
                         };
                         let label = tr.t(if on { Msg::AppsPinned } else { Msg::AppsPin });
-                        let pin_focus = geppui::button::registered_focus(&pin_id, cx);
+                        let pin_focus = self.controls.handle(&pin_id, cx);
                         geppui::titled(
                             trailing(div().automation_id(pin_id.clone()))
                                 .accessible(gpui::Role::Button, label.clone())

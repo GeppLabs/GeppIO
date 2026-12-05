@@ -47,9 +47,10 @@ Both languages split a count into one form for exactly 1 and another for every o
 
 Libraries (`geppui-*`) hold no fixed user-facing text. Their texts come from the caller, with English defaults:
 
-- `Dialog::close_label` names the close button (`Close` by default);
-- the validation bubble shows the message the caller passes (`VALUE_MISSING` is the English one);
-- the code editor reads `EditorLabels` (its find widget's labels, tooltips and match count, and the read-only notice), which the application installs in its language with `EditorLabels::install` whenever the language changes.
+- `geppui::Labels` holds every text GeppUI shows on its own: a dialog's close button, the message of a required field left empty, a spacing guide's measure and the code editor's texts (`EditorLabels`: its find widget's labels, tooltips, toggle glyphs and match count, and the read-only notice). The application installs them in its language with `Labels::install` whenever the language changes (`i18n::labels`); primitives read them when they draw;
+- a text passed to one element wins: `Dialog::close_label` names one dialog's close button, and the validation bubble shows the message the caller passes.
+
+`check i18n` refuses a pt-BR text of the catalogs anywhere in a library's Rust files (comments and tests included) and an allowlist entry for a library file; `check policy` refuses the product's names there (taken from the root manifest's `repository` URL).
 
 ## Stored data
 

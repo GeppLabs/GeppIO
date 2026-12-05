@@ -246,7 +246,7 @@ impl Workbench {
         let Some(floating) = self.floating.close(kind) else {
             return;
         };
-        let frame = geppui::button::registered_focus(&kind.id(""), cx);
+        let frame = self.controls.handle(kind.id(""), cx);
         let inside = frame.contains_focused(window, cx);
         let modal = kind == Kind::Git && self.git.comparison.is_some();
         if inside && !modal {
@@ -275,7 +275,7 @@ impl Workbench {
             ("code-search-window", CodeActivity::Search),
             ("code-git-window", CodeActivity::Git),
         ] {
-            if *opener == geppui::button::registered_focus(&SharedString::from(id), cx) {
+            if *opener == self.controls.handle(id, cx) {
                 return shown(activity);
             }
         }
@@ -293,7 +293,7 @@ impl Workbench {
             Kind::Search => "code-activity-search",
             Kind::Tools => "code-tools-window",
         };
-        geppui::button::registered_focus(&SharedString::from(id), cx)
+        self.controls.handle(id, cx)
     }
 
     /// The layer the windows live in (`.internal-view-layer`): the work area right of the
@@ -421,7 +421,7 @@ impl Workbench {
             cx.notify();
             return;
         }
-        let moving = geppui::button::registered_focus(&kind.id("move"), cx).is_focused(window);
+        let moving = self.controls.handle(kind.id("move"), cx).is_focused(window);
         if floating.move_origin.is_none() || !moving {
             return;
         }
@@ -450,7 +450,7 @@ impl Workbench {
     ) -> Vec<AnyElement> {
         // Focus inside a window raises it (`onFocusCapture`).
         for kind in self.floating.kinds() {
-            let frame = geppui::button::registered_focus(&kind.id(""), cx);
+            let frame = self.controls.handle(kind.id(""), cx);
             if frame.contains_focused(window, cx) && self.floating.raise(kind) {
                 cx.notify();
             }
@@ -476,8 +476,8 @@ impl Workbench {
         let (ax, ay, aw, ah) = self.floating_area();
         let (x, y, w, h) = self.floating_bounds_of(kind)?;
         // Leaving "Mover janela" (blur) confirms the keyboard move.
-        let move_focus = geppui::button::registered_focus(&kind.id("move"), cx);
-        let close_focus = geppui::button::registered_focus(&kind.id("close"), cx);
+        let move_focus = self.controls.handle(kind.id("move"), cx);
+        let close_focus = self.controls.handle(kind.id("close"), cx);
         let floating = self.floating.get_mut(kind)?;
         if floating.move_origin.is_some() && !move_focus.is_focused(window) {
             floating.move_origin = None;
@@ -497,7 +497,7 @@ impl Workbench {
         let tr = crate::i18n::tr(cx);
         let title = tr.t(kind.title());
         // `tabIndex=-1`: the frame holds focus for Escape but is not a tab stop.
-        let frame_focus = geppui::button::registered_focus(&kind.id(""), cx).tab_stop(false);
+        let frame_focus = self.controls.handle(kind.id(""), cx).tab_stop(false);
         let grip_focus = frame_focus.clone();
         let frame_inside = frame_focus.clone();
         let grip = div()

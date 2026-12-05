@@ -39,11 +39,11 @@ fn model_ids_become_well_formed_id_parts() {
     for (raw, part) in [
         ("host:notes:view:main", "host-notes-view-main"),
         (
-            "plugin:geppio.essentials:Clock_2",
-            "plugin-geppio-essentials-clock-2",
+            "plugin:acme.essentials:Clock_2",
+            "plugin-acme-essentials-clock-2",
         ),
         ("::a--b::", "a-b"),
-        ("Organização", "organiza-o"),
+        ("Straße", "stra-e"),
         ("", "x"),
         (":::", "x"),
     ] {

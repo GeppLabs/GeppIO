@@ -74,11 +74,13 @@ icons!(
 pub struct GeppuiAssets;
 
 impl GeppuiAssets {
+    /// The SVG bytes for an `icons/<name>.svg` path, or `None` when no such icon is embedded.
     pub fn get(path: &str) -> Option<&'static [u8]> {
         path.strip_prefix("icons/")
             .and_then(|rest| rest.strip_suffix(".svg"))
             .and_then(icon_bytes)
     }
+    /// Every embedded `icons/<name>.svg` path that starts with `prefix`.
     pub fn list(prefix: &str) -> Vec<SharedString> {
         ICON_NAMES
             .iter()

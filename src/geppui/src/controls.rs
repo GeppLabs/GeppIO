@@ -11,10 +11,7 @@ use gpui::{
     deferred, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::{
-    Accessible, AnchorHandle, AutomationId, anchor_probe, button::focus_handle, css_weight, icon,
-    metrics,
-};
+use crate::{Accessible, AnchorHandle, AutomationId, anchor_probe, css_weight, icon, metrics};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -24,6 +21,7 @@ fn ring(color: Hsla, m: crate::Metrics, radius_offset: f32) -> gpui::BoxShadow {
     gpui::BoxShadow::new(px(0.0), px(0.0), color).spread_radius(m.px(2.0 + radius_offset))
 }
 
+/// The 30×18 switch; build it with [`switch`].
 #[derive(IntoElement)]
 pub struct Switch {
     id: SharedString,
@@ -47,6 +45,8 @@ pub fn switch(id: impl Into<SharedString>, checked: bool) -> Switch {
 }
 
 impl Switch {
+    /// Whether the switch is disabled: it looks the same but is not focusable and ignores
+    /// clicks.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -56,10 +56,12 @@ impl Switch {
         self.label = Some(label.into());
         self
     }
+    /// Uses a host-owned focus handle (to move focus to this control programmatically).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
     }
+    /// The handler called on click with the new checked state.
     pub fn on_toggle(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(handler));
         self
@@ -72,7 +74,7 @@ impl RenderOnce for Switch {
         let m = metrics(window, cx);
         let on = self.checked;
         let handler = self.on_toggle.clone().filter(|_| !self.disabled);
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         div()
             .automation_id(self.id.clone())
             .accessible_role(gpui::Role::Switch)
@@ -114,6 +116,7 @@ impl RenderOnce for Switch {
     }
 }
 
+/// A checkbox; build it with [`checkbox`].
 #[derive(IntoElement)]
 pub struct Checkbox {
     id: SharedString,
@@ -144,18 +147,22 @@ impl Checkbox {
         self.label = Some(label.into());
         self
     }
+    /// Whether the checkbox is disabled: not focusable and not toggled by clicks.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+    /// Box size in CSS pixels (13 by default).
     pub fn size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
+    /// Uses a host-owned focus handle (to move focus to this control programmatically).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
     }
+    /// The handler called on click with the new checked state.
     pub fn on_toggle(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(handler));
         self
@@ -166,7 +173,7 @@ impl RenderOnce for Checkbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let dark = crate::appearance(cx).theme.name == crate::ThemeName::Dark;
+        let dark = t.brightness == crate::Brightness::Dark;
         let on = self.checked;
         // The unchecked box follows the colour scheme.
         let (box_bg, box_border) = if dark {
@@ -175,7 +182,7 @@ impl RenderOnce for Checkbox {
             (gpui::rgb(0xffffff), gpui::rgb(0x767676))
         };
         let handler = self.on_toggle.clone().filter(|_| !self.disabled);
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         div()
             .automation_id(self.id.clone())
             .accessible_role(gpui::Role::CheckBox)
@@ -223,6 +230,7 @@ struct SelectState {
     highlight: usize,
 }
 
+/// A dropdown with its anchored option list; build it with [`select`].
 #[derive(IntoElement)]
 pub struct Select {
     id: SharedString,
@@ -275,6 +283,7 @@ impl Select {
         self.bordered = false;
         self
     }
+    /// Uses a host-owned focus handle (to move focus to this control programmatically).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
@@ -284,6 +293,7 @@ impl Select {
         self.boxed = Some((radius, background, border, padding));
         self
     }
+    /// The handler called with the value of the option the user picks.
     pub fn on_change(
         mut self,
         handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
@@ -311,7 +321,7 @@ impl RenderOnce for Select {
             .find(|(v, _)| *v == self.selected)
             .map(|(_, l)| l.clone())
             .unwrap_or_default();
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let toggle = state.clone();
         let selected_index = self
             .options
@@ -380,7 +390,7 @@ impl RenderOnce for Select {
                         .bg(t.elevated)
                         .shadow(vec![m.shadow(t.shadow_popover)])
                         .text_color(t.text)
-                        .font_family(crate::UI_FONT)
+                        .font_family(crate::fonts(cx).ui.name.clone())
                         .on_mouse_down_out(move |_, _, cx| {
                             dismiss.update(cx, |s, cx| {
                                 s.open = false;

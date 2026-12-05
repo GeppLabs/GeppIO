@@ -11,10 +11,14 @@ use crate::Metrics;
 /// One side's dash layout: `count` dashes and the straight `end` of each corner bracket.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SidePattern {
+    /// Number of 17px dashes.
     pub count: usize,
+    /// Length of each corner bracket's straight end, in CSS pixels.
     pub end: f64,
 }
 
+/// The dash layout of a side whose straight run between the corner arcs is `length` CSS
+/// pixels.
 pub fn side_pattern(length: f64) -> SidePattern {
     let count = ((length - 15.0) / 32.0).floor().max(0.0);
     SidePattern {
@@ -31,6 +35,7 @@ pub type Segment = (Point2, Point2);
 /// Outline geometry in CSS pixels relative to the zone's top-left corner.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutlineGeometry {
+    /// Corner radius: 11.5, or less when the zone is too small for it.
     pub radius: f64,
     /// Four corner brackets: start, corner start, arc end, bracket end.
     pub corners: [[Point2; 4]; 4],
@@ -38,6 +43,7 @@ pub struct OutlineGeometry {
     pub lines: [Option<Segment>; 4],
 }
 
+/// The outline geometry of a zone `width × height` CSS pixels.
 pub fn outline_geometry(width: f64, height: f64) -> OutlineGeometry {
     let (x, y, right, bottom) = (0.5, 0.5, width - 0.5, height - 0.5);
     let r = 11.5f64

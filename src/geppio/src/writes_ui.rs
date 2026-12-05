@@ -38,7 +38,7 @@ impl Workbench {
 
     /// Writes preferences.json; false when the write failed (the session keeps the value).
     pub(crate) fn save_prefs(&mut self, cx: &gpui::App) -> bool {
-        self.prefs.theme = geppui::theme(cx).name.as_str().into();
+        self.prefs.theme = geppui::appearance(cx).theme_name().as_str().into();
         // A failed write keeps the session usable; the next change retries.
         self.store_prefs().is_ok()
     }

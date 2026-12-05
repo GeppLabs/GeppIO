@@ -18,7 +18,6 @@ use crate::editor::find::{
     FindOptions, HistoryCursor, InputHistory, MATCHES_LIMIT, Matcher, escape, within,
 };
 use crate::editor::labels::EditorLabels;
-use crate::metrics::UI_FONT;
 use crate::{Accessible, AutomationId, TextField, TextFieldEvent, titled};
 
 /// Widget width, its right offset (twice the scrollbar) and its heights.
@@ -300,7 +299,7 @@ impl CodeEditor {
             return fields.clone();
         }
         let (query_id, replace_id) = (self.part_id("find-input"), self.part_id("replace-input"));
-        let labels = EditorLabels::current(cx);
+        let labels = crate::labels(cx).editor.clone();
         let query = cx.new(|cx| {
             TextField::new(query_id, cx)
                 .label(labels.find)
@@ -782,7 +781,7 @@ impl CodeEditor {
         let find = &self.find;
         let primary = self.cursors.primary();
         let has_matches = !find.matches.is_empty();
-        let labels = EditorLabels::current(cx);
+        let labels = crate::labels(cx).editor.clone();
         let count = find.count_label(primary, &labels);
         let no_results = !find.query.is_empty() && !has_matches;
         let query_focused = query.focus_handle(cx).is_focused(window);
@@ -846,7 +845,7 @@ impl CodeEditor {
 
         let toggle = |id: SharedString,
                       tip: SharedString,
-                      text: &'static str,
+                      text: SharedString,
                       checked: bool,
                       x: f32,
                       top: f32,
@@ -911,7 +910,7 @@ impl CodeEditor {
         };
 
         let input =
-            |id: &'static str, top: f32, field: Entity<TextField>, focused: bool, error: bool| {
+            |id: SharedString, top: f32, field: Entity<TextField>, focused: bool, error: bool| {
                 let border = if error {
                     w.error_border
                 } else if focused {
@@ -931,7 +930,8 @@ impl CodeEditor {
                     .border_color(border)
                     .rounded(m.px(2.0))
                     .pl(m.px(4.0))
-                    .pr(m.px(if id == "geppui-find-input" {
+                    // The find input keeps room for its three toggles.
+                    .pr(m.px(if top == FIND_TOP {
                         TOGGLES_WIDTH
                     } else {
                         TOGGLE + 6.0
@@ -959,7 +959,7 @@ impl CodeEditor {
             .h(m.px(height))
             .bg(w.background)
             .text_color(w.foreground)
-            .font_family(UI_FONT)
+            .font_family(crate::fonts(cx).ui.name.clone())
             .text_size(m.px(12.0))
             .accessible(gpui::Role::Dialog, labels.find_replace.clone())
             .capture_key_down(cx.listener(Self::find_key))
@@ -1007,7 +1007,7 @@ impl CodeEditor {
                 Some(labels.toggle_replace.clone()),
             ))
             .child(input(
-                "geppui-find-input",
+                self.part_id("find-box"),
                 FIND_TOP,
                 query.clone(),
                 query_focused,
@@ -1016,7 +1016,7 @@ impl CodeEditor {
             .child(toggle(
                 self.part_id("find-case"),
                 labels.match_case.clone(),
-                "Aa",
+                labels.match_case_glyph.clone(),
                 options.match_case,
                 toggle_x,
                 FIND_TOP,
@@ -1025,7 +1025,7 @@ impl CodeEditor {
             .child(toggle(
                 self.part_id("find-word"),
                 labels.whole_word.clone(),
-                "ab",
+                labels.whole_word_glyph.clone(),
                 options.whole_word,
                 toggle_x + TOGGLE + 2.0,
                 FIND_TOP,
@@ -1034,7 +1034,7 @@ impl CodeEditor {
             .child(toggle(
                 self.part_id("find-regex"),
                 labels.regex.clone(),
-                ".*",
+                labels.regex_glyph.clone(),
                 options.regex,
                 toggle_x + 2.0 * (TOGGLE + 2.0),
                 FIND_TOP,
@@ -1042,7 +1042,7 @@ impl CodeEditor {
             ))
             .child(
                 div()
-                    .id("geppui-find-count")
+                    .id(self.part_id("find-count"))
                     .absolute()
                     .left(m.px(INPUT_LEFT + INPUT_WIDTH + 5.0))
                     .top(m.px(FIND_TOP))
@@ -1138,7 +1138,7 @@ impl CodeEditor {
             let editable = self.writable();
             widget = widget
                 .child(input(
-                    "geppui-replace-input",
+                    self.part_id("replace-box"),
                     REPLACE_TOP,
                     replace.clone(),
                     replace_focused,
@@ -1147,7 +1147,7 @@ impl CodeEditor {
                 .child(toggle(
                     self.part_id("replace-preserve-case"),
                     labels.preserve_case.clone(),
-                    "AB",
+                    labels.preserve_case_glyph.clone(),
                     preserve_case,
                     toggle_x + 2.0 * (TOGGLE + 2.0),
                     REPLACE_TOP,
@@ -1203,12 +1203,12 @@ mod tests {
         find.refresh("ab xab AB", 1);
         assert!(find.invalid);
         assert_eq!(find.count_label(Selection::caret(0), &labels), "No results");
-        let portuguese = EditorLabels {
-            count: "{0} de {1}".into(),
+        let slashed = EditorLabels {
+            count: "{0}/{1}".into(),
             ..EditorLabels::default()
         };
-        assert_eq!(portuguese.count("?", "19999+"), "? de 19999+");
-        assert_eq!(portuguese.count("{1}", "2"), "{1} de 2");
+        assert_eq!(slashed.count("?", "19999+"), "?/19999+");
+        assert_eq!(slashed.count("{1}", "2"), "{1}/2");
         // A scope limits the matches and follows edits.
         find.query = "a".into();
         find.options = FindOptions::default();

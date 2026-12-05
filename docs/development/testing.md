@@ -78,7 +78,7 @@ fn edit_layout_enters_edit_mode(cx: &mut gpui::TestAppContext) {
 | `press("ctrl-z")`, `type_text("abc")` | keystrokes, pressed and released, and typed text |
 | `advance(duration)` | moves GeppUI's motion clock and the executor's clock, which fires the timers due by then |
 | `settle()` | runs pending tasks and the animation frames views asked for; `open`, the input calls, `advance` and `update` end with it |
-| `read`, `update`, `update_appearance`, `focused_control` | the root view's state, GeppUI's appearance and the focused control |
+| `read`, `update`, `update_appearance`, `focused_control` | the root view's state, GeppUI's appearance and the registered control that holds the focus (`geppui::focus`) |
 
 Rules:
 
@@ -97,10 +97,10 @@ Rules:
 | Command | Checks |
 | --- | --- |
 | `cargo run --locked -p xtask -- check` | all five below |
-| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, no `.cargo` directory |
+| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, the libraries (`src/geppui*/`) never naming the product (the owner and name of the root manifest's `repository` URL), no `.cargo` directory |
 | `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
-| `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used |
+| `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used; no pt-BR text of the catalogs in the libraries' Rust files |
 | `cargo run --locked -p xtask -- check golden` | the [recorded results](#recorded-results): a golden file per case file and the reverse, a golden entry per case in order, both files in the stable layout |
 | `cargo run --locked -p xtask -- check release-binary <path>` | the executable contains neither the automation channel's protocol name (`geppio-automation-v…`) nor the sample widgets' description |
 | `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
@@ -119,9 +119,9 @@ Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `ge
 | `GEPPIO_TEST_SIZE` | Content size in logical pixels, for example `1280x800` |
 | `GEPPIO_TEST_REDUCED_MOTION` | `1` or `0` |
 | `GEPPIO_TEST_START` | `collapsed` or `peek` |
-| `GEPPIO_TEST_FREEZE` | A frozen clock inside a motion, for example `collapse@0.5` |
+| `GEPPIO_TEST_FREEZE` | A frozen clock inside a motion, for example `collapse@0.5` (automation builds only) |
 | `GEPPIO_TEST_SCRIPT` | A scripted motion scenario |
-| `GEPPIO_TEST_TRACE` | File name of a JSON-lines state trace inside the test profile (names only, never paths) |
+| `GEPPIO_TEST_TRACE` | File name of a JSON-lines state trace inside the test profile (names only, never paths); the hover of the Settings button and the app switcher's indicator join its frame lines in automation builds only |
 | `GEPPIO_TEST_CRASH` | `1`: a background thread panics shortly after the window opens, to exercise the crash report |
 | `GEPPIO_TEST_LANGUAGE` | `pt-BR` or `en`: the interface language, whatever the stored preference and the system say |
 | `GEPPIO_TEST_PROJECT` | A `geppio-test-*` folder directly under the system temp folder, other than the profile: "Abrir pasta" opens it instead of the system's folder dialog |

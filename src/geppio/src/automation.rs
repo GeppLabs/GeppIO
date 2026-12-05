@@ -3,7 +3,6 @@
 //! per-frame JSON-lines trace written inside the validated test profile.
 use std::{fs::File, future::Future, io::Write as _, path::PathBuf, time::Duration};
 
-use geppui::{Appearance, motion::duration};
 use gpui::{App, Context, PathPromptOptions};
 
 use crate::{
@@ -104,6 +103,19 @@ impl Automation {
         }
     }
 
+    /// Keeps the hover of the rail's Settings gear (its 140ms icon scale) and the app
+    /// switcher's pill readable while a trace is written, so its frame lines hold them
+    /// (test builds: GeppUI keeps no probes elsewhere).
+    pub fn watch(&self, cx: &mut App) {
+        #[cfg(any(test, feature = "automation"))]
+        if self.trace.is_some() {
+            geppui::button::probe_hover("rail-settings", cx);
+            geppui::segmented::probe_indicator(crate::app_host::SWITCHER, cx);
+        }
+        #[cfg(not(any(test, feature = "automation")))]
+        let _ = cx;
+    }
+
     /// Records a frame the Workbench rendered, and whether it asked for another one.
     pub fn rendered(&mut self, animating: bool) {
         self.animating = animating;
@@ -112,44 +124,11 @@ impl Automation {
 
     pub fn start(&mut self, regions: &mut crate::regions::Regions, cx: &mut Context<Workbench>) {
         if let Some((state, fraction)) = self.freeze.take() {
-            cx.global_mut::<Appearance>().clock.freeze(Some(0.0));
-            regions.sample(0.0);
-            let span = match state {
-                Freeze::Collapse => {
-                    let _ = regions.toggle_sidebar();
-                    duration::REGION
-                }
-                Freeze::Expand => {
-                    *regions = crate::regions::Regions::new(
-                        regions.sidebar_width,
-                        regions.bottom_height,
-                        true,
-                        regions.bottom_collapsed,
-                    );
-                    regions.sample(0.0);
-                    let _ = regions.toggle_sidebar();
-                    duration::REGION
-                }
-                Freeze::Peek => {
-                    *regions = crate::regions::Regions::new(
-                        regions.sidebar_width,
-                        regions.bottom_height,
-                        true,
-                        regions.bottom_collapsed,
-                    );
-                    regions.sample(0.0);
-                    regions.open_peek();
-                    duration::REGION
-                }
-                Freeze::Bottom => {
-                    let _ = regions.toggle_bottom();
-                    duration::REGION
-                }
-            };
-            regions.sample(0.0);
-            cx.global_mut::<Appearance>()
-                .clock
-                .freeze(Some(span * fraction));
+            // A frozen clock exists in test builds only.
+            #[cfg(any(test, feature = "automation"))]
+            freeze(state, fraction, regions, cx);
+            #[cfg(not(any(test, feature = "automation")))]
+            let _ = (state, fraction, &regions);
         }
         let Some(script) = self.script.take() else {
             return;
@@ -269,15 +248,22 @@ impl Workbench {
         }
         // The theme toggle's icon hover (GeppUI's own animation frames): its progress
         // joins the frame lines, and it alone also writes them.
-        let hover = geppui::button::probed_hover("rail-settings", now, cx);
+        // The app switcher's pill (x and width from the track's inner edge, CSS px). GeppUI
+        // keeps both probes in test builds only.
+        #[cfg(any(test, feature = "automation"))]
+        let (hover, pill) = (
+            geppui::button::probed_hover("rail-settings", now, cx),
+            geppui::segmented::probed_indicator(crate::app_host::SWITCHER, now, cx)
+                .map(|p| (p.x, p.width, p.animating)),
+        );
+        #[cfg(not(any(test, feature = "automation")))]
+        let (hover, pill) = (None::<(f32, bool)>, None::<(f32, f32, bool)>);
         let hover_animating = hover.is_some_and(|(_, a)| a);
         let hover: Vec<(&str, f32)> = hover
             .map(|(p, _)| ("rail-settings", p))
             .into_iter()
             .collect();
-        // The app switcher's pill (x and width from the track's inner edge, CSS px).
-        let pill = geppui::segmented::probed_indicator(crate::app_host::SWITCHER, now, cx);
-        let pill_animating = pill.is_some_and(|p| p.animating);
+        let pill_animating = pill.is_some_and(|p| p.2);
         if let Some(trace) = self.automation.trace.as_mut() {
             trace.frame(
                 now,
@@ -285,8 +271,57 @@ impl Workbench {
                 animating || hover_animating || pill_animating,
                 &motion,
                 &hover,
-                pill.map(|p| (p.x, p.width)),
+                pill.map(|p| (p.0, p.1)),
             );
         }
     }
+}
+
+/// Freezes the motion clock inside the motion `state` at `fraction` of its duration
+/// (`GEPPIO_TEST_FREEZE`, test builds only).
+#[cfg(any(test, feature = "automation"))]
+fn freeze(
+    state: Freeze,
+    fraction: f64,
+    regions: &mut crate::regions::Regions,
+    cx: &mut Context<Workbench>,
+) {
+    geppui::appearance_mut(cx).clock.freeze(Some(0.0));
+    regions.sample(0.0);
+    let span = match state {
+        Freeze::Collapse => {
+            let _ = regions.toggle_sidebar();
+            geppui::motion::duration::REGION
+        }
+        Freeze::Expand => {
+            *regions = crate::regions::Regions::new(
+                regions.sidebar_width,
+                regions.bottom_height,
+                true,
+                regions.bottom_collapsed,
+            );
+            regions.sample(0.0);
+            let _ = regions.toggle_sidebar();
+            geppui::motion::duration::REGION
+        }
+        Freeze::Peek => {
+            *regions = crate::regions::Regions::new(
+                regions.sidebar_width,
+                regions.bottom_height,
+                true,
+                regions.bottom_collapsed,
+            );
+            regions.sample(0.0);
+            regions.open_peek();
+            geppui::motion::duration::REGION
+        }
+        Freeze::Bottom => {
+            let _ = regions.toggle_bottom();
+            geppui::motion::duration::REGION
+        }
+    };
+    regions.sample(0.0);
+    geppui::appearance_mut(cx)
+        .clock
+        .freeze(Some(span * fraction));
 }

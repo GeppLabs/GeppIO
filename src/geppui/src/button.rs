@@ -13,52 +13,9 @@ use crate::{
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// Focus handles kept per control id for the whole app. Keyed element state depends on the
-/// element path, and a menu that moves focus between its items renders outside them, so the
-/// handles live in one registry keyed by id alone.
-#[derive(Default)]
-struct FocusRegistry(std::collections::HashMap<SharedString, FocusHandle>);
-
-impl gpui::Global for FocusRegistry {}
-
-/// The control's focus handle: the host's, or one kept per element id. Keyboard activation
-/// (Enter/Space on the focused control) comes from GPUI's click listeners.
-pub fn focus_handle(
-    id: &SharedString,
-    external: Option<FocusHandle>,
-    _window: &mut Window,
-    cx: &mut App,
-) -> FocusHandle {
-    external.map_or_else(|| registered_focus(id, cx), |h| h.tab_stop(true))
-}
-
-/// The id of the registered control that holds focus (automation and diagnostics).
-pub fn focused_control(window: &Window, cx: &App) -> Option<SharedString> {
-    cx.try_global::<FocusRegistry>()?
-        .0
-        .iter()
-        .find(|(_, handle)| handle.is_focused(window))
-        .map(|(id, _)| id.clone())
-}
-
-/// The focus handle kept for a control id (a tab stop), for hosts that build focusable
-/// elements of their own.
-pub fn registered_focus(id: &SharedString, cx: &mut App) -> FocusHandle {
-    if let Some(handle) = cx
-        .try_global::<FocusRegistry>()
-        .and_then(|r| r.0.get(id).cloned())
-    {
-        return handle.tab_stop(true);
-    }
-    let handle = cx.focus_handle();
-    cx.default_global::<FocusRegistry>()
-        .0
-        .insert(id.clone(), handle.clone());
-    handle.tab_stop(true)
-}
-
 /// Hover progress of one element, animated as the icon `scale` transition.
 pub struct HoverState {
+    /// The pointer is over the element.
     pub hovered: bool,
     /// A press happened since the pointer entered: like a native `title`, the tooltip stays
     /// hidden until the pointer leaves.
@@ -66,14 +23,18 @@ pub struct HoverState {
     progress: Transition,
 }
 
-/// Hover states a host reads back by element id (automation traces only). Empty unless a
-/// host asked for an id with [`probe_hover`].
+/// Hover states a test reads back by element id. Empty unless a test asked for an id with
+/// [`probe_hover`].
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 #[derive(Default)]
 struct HoverProbes(std::collections::HashMap<SharedString, Option<Entity<HoverState>>>);
 
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 impl gpui::Global for HoverProbes {}
 
-/// Keeps the hover state of the element `id` readable through [`probed_hover`].
+/// Test builds: keeps the hover state of the element `id` readable through
+/// [`probed_hover`].
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 pub fn probe_hover(id: impl Into<SharedString>, cx: &mut App) {
     cx.default_global::<HoverProbes>()
         .0
@@ -81,8 +42,9 @@ pub fn probe_hover(id: impl Into<SharedString>, cx: &mut App) {
         .or_insert(None);
 }
 
-/// The probed element's hover progress at `now` and whether it animates. Read only: a
-/// pending change is applied by the element itself when it renders.
+/// Test builds: the probed element's hover progress at `now` and whether it animates. Read
+/// only: a pending change is applied by the element itself when it renders.
+#[cfg(any(test, feature = "test-support", feature = "automation"))]
 pub fn probed_hover(id: &str, now: f64, cx: &App) -> Option<(f32, bool)> {
     let state = cx
         .try_global::<HoverProbes>()?
@@ -108,6 +70,7 @@ pub fn hover_state(
         pressed: false,
         progress: Transition::new(0.0),
     });
+    #[cfg(any(test, feature = "test-support", feature = "automation"))]
     if cx
         .try_global::<HoverProbes>()
         .is_some_and(|p| p.0.contains_key(id))
@@ -190,7 +153,7 @@ impl Render for TooltipView {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
         div()
-            .font_family(crate::UI_FONT)
+            .font_family(crate::fonts(cx).ui.name.clone())
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
             .px(m.px(8.0))
@@ -285,6 +248,7 @@ pub struct IconButton {
     focus: Option<FocusHandle>,
 }
 
+/// A square icon button with the given id and icon name.
 pub fn icon_button(id: impl Into<SharedString>, icon: impl Into<SharedString>) -> IconButton {
     IconButton {
         id: id.into(),
@@ -314,23 +278,28 @@ impl IconButton {
         self.label = Some(label.into());
         self
     }
+    /// Box size and icon size in CSS pixels (32 and 20 by default).
     pub fn size(mut self, size: f32, icon_size: f32) -> Self {
         self.size = size;
         self.icon_size = icon_size;
         self
     }
+    /// Corner radius in CSS pixels (8 by default).
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = radius;
         self
     }
+    /// The icon colour at rest (the theme text by default).
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = Some(color);
         self
     }
+    /// The hover background (the theme control hover by default).
     pub fn hover_bg(mut self, color: Hsla) -> Self {
         self.hover_bg = Some(color);
         self
     }
+    /// The icon colour on hover when the button is not selected (the theme text by default).
     pub fn hover_color(mut self, color: Hsla) -> Self {
         self.hover_color = Some(color);
         self
@@ -367,10 +336,13 @@ impl IconButton {
         self.hoverable = hoverable;
         self
     }
+    /// Whether the button is disabled: dimmed, not focusable, not clickable and without a
+    /// tooltip.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+    /// The handler called on click; it is not called while the button is disabled.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -410,7 +382,7 @@ impl RenderOnce for IconButton {
             1.0 + 0.1 * progress
         };
         let on_click = self.on_click.clone();
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let ring = t.ring;
         div()
             .automation_id(self.id.clone())
@@ -501,6 +473,7 @@ pub struct Button {
     focus: Option<FocusHandle>,
 }
 
+/// A 36px tool button with the given id and no label or icon yet.
 pub fn button(id: impl Into<SharedString>) -> Button {
     Button {
         id: id.into(),
@@ -529,6 +502,7 @@ pub fn button(id: impl Into<SharedString>) -> Button {
 }
 
 impl Button {
+    /// The visible label, also the accessible name unless one is set.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -550,6 +524,7 @@ impl Button {
         self.max_width = Some(width);
         self
     }
+    /// Height and corner radius in CSS pixels (36 and 10 by default).
     pub fn height(mut self, height: f32, radius: f32) -> Self {
         self.height = height;
         self.radius = radius;
@@ -561,6 +536,7 @@ impl Button {
         self.pressed = Some(pressed);
         self
     }
+    /// The primary look: primary-foreground text on the accent fill with the primary border.
     pub fn primary(mut self) -> Self {
         self.primary = true;
         self
@@ -598,10 +574,13 @@ impl Button {
         self.foreground = Some(color);
         self
     }
+    /// Whether the button is disabled: dimmed, not focusable, not clickable and without a
+    /// tooltip.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+    /// The tooltip text, also the accessible name when there is no label or explicit name.
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
         self
@@ -616,6 +595,7 @@ impl Button {
         self.expanded = Some(expanded);
         self
     }
+    /// The handler called on click; it is not called while the button is disabled.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -681,7 +661,7 @@ impl RenderOnce for Button {
         };
         let scale = 1.0 + 0.1 * progress;
         let on_click = self.on_click.clone();
-        let focus = focus_handle(&self.id, self.focus.clone(), window, cx);
+        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let focus_ring = t.ring;
         let line = (self.text_size * 1.33).round();
         let name = self

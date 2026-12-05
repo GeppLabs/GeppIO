@@ -299,3 +299,108 @@ fn advancing_moves_timers_and_the_motion_clock_together(cx: &mut TestAppContext)
     assert!(fired.get());
     assert_eq!(view.read(|_, cx| crate::now(cx)), 300.0);
 }
+
+/// Primitives drawn before any setup: no appearance and no labels installed.
+struct Bare {
+    field: Entity<TextField>,
+    editor: Entity<crate::CodeEditor>,
+}
+
+impl Render for Bare {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(button("plain").label("Plain"))
+            .child(switch("toggle", true).label("Toggle"))
+            .child(crate::checkbox("check", true))
+            .child(segmented(
+                "modes",
+                vec![Segment::new("mode-a", "A"), Segment::new("mode-b", "B")],
+            ))
+            .child(div().w(px(200.0)).child(self.field.clone()))
+            .child(div().w(px(400.0)).h(px(200.0)).child(self.editor.clone()))
+            .child(crate::toast("note", "Saved", 0.0))
+            .child(crate::dialog("about", "About"))
+    }
+}
+
+#[gpui::test]
+fn primitives_draw_with_their_defaults_before_any_setup(cx: &mut TestAppContext) {
+    let window = cx.open_window(gpui::size(px(800.0), px(600.0)), |_, cx| Bare {
+        field: cx.new(|cx| TextField::new("name", cx)),
+        editor: cx.new(|cx| crate::CodeEditor::new("notes", cx)),
+    });
+    let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+    cx.simulate_scale_factor_change(1.0);
+    cx.run_until_parked();
+    for _ in 0..4 {
+        if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+            break;
+        }
+        cx.run_until_parked();
+    }
+    let (installed, shown) = cx.update(|window, cx| {
+        let installed = cx.has_global::<crate::Appearance>() || cx.has_global::<crate::Labels>();
+        (installed, crate::automation::elements(window))
+    });
+    assert!(!installed, "nothing was set up");
+    let name = |id: &str| {
+        shown
+            .iter()
+            .find(|element| element.id.as_ref() == id)
+            .and_then(|element| element.name.clone())
+    };
+    // The dialog's close button takes the English default label.
+    assert_eq!(name("about-close").as_deref(), Some("Close"));
+    for id in [
+        "plain", "toggle", "check", "mode-a", "name", "notes", "about",
+    ] {
+        assert!(shown.iter().any(|e| e.id.as_ref() == id), "{id} is drawn");
+    }
+}
+
+/// The same widget's edit chrome on two boards of one window.
+struct TwoBoards;
+
+impl Render for TwoBoards {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let m = crate::metrics(window, cx);
+        let t = crate::theme(cx);
+        let chrome = || crate::board_view::Chrome {
+            id: "notes".into(),
+            heading: 30.0,
+            zones: vec![crate::board::Direction::E],
+            grip: Some(crate::board_view::Grip {
+                group: "notes-frame".into(),
+                icon: "squares-2x2".into(),
+            }),
+            zone_title: Rc::new(|_| "Resize".into()),
+            on_press: Rc::new(|_, _, _, _| {}),
+            keyboard: None,
+        };
+        let mut root = div().size_full().flex();
+        for board in ["left", "right"] {
+            let chrome = crate::board_view::chrome_in(board, chrome(), m, &t, window, cx);
+            root = root.child(div().relative().w(px(200.0)).h(px(120.0)).children(chrome));
+        }
+        root
+    }
+}
+
+#[gpui::test]
+fn two_boards_in_one_window_never_share_an_element_id(cx: &mut TestAppContext) {
+    let mut view = ViewTest::open(cx, (480.0, 200.0), |_, _| TwoBoards);
+    let ids: Vec<String> = view.elements().iter().map(|e| e.id.to_string()).collect();
+    for board in ["left", "right"] {
+        for part in ["heading-notes", "resize-notes-e", "grip-notes"] {
+            let id = format!("{board}-{part}");
+            assert_eq!(ids.iter().filter(|i| **i == id).count(), 1, "{id} once");
+        }
+    }
+    let mut unique = ids.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "no id twice: {ids:?}");
+}

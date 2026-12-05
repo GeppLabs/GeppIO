@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.24
+
+- What the application shows and how it behaves do not change.
+- GeppUI, the component library, can serve other programs: it keeps any number of custom themes besides the built-in light and dark ones (choosing one never loses another), takes its interface and fixed-width font families from the host, draws with its defaults when the host has not set it up, and shows only texts the host gives it, in English by default. Two editors or two boards in one window no longer share an element id.
+- The focus handles of controls are kept per window and forgotten once a control is gone (a closed menu, a removed row), instead of accumulating for the whole session.
+- The frozen motion clock (`GEPPIO_TEST_FREEZE`) and the trace's lines for the hover of the Settings button and the app switcher's indicator now exist only in the test build (`--features automation`).
+
 ## 0.2.0-beta.23
 
 - Zoom scales the whole interface from 50% to 300% in steps of 10%. Ctrl+= now zooms in, as Ctrl+Plus does; Ctrl+- zooms out and Ctrl+0 returns to 100%, also while the terminal has the focus. The preferences keep the scale as a percentage; a zoom chosen in an earlier build starts again at 100%.

@@ -582,7 +582,7 @@ impl Workbench {
         let view = id.to_owned();
         let key = format!("presentation-{}", crate::identity::kebab(id));
         let text = i18n::t(mode_label(state.presentation)).to_string();
-        let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
+        let handle = self.controls.handle(&key, cx);
         let ring = t.ring;
         let el = div()
             .automation_id(key.clone())
@@ -1025,7 +1025,7 @@ impl Workbench {
                 let (down_id, key_id) = (id.clone(), id.clone());
                 let title = widgets::title(&fixture);
                 let key = format!("panel-bar-{}", crate::identity::kebab(id));
-                let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
+                let handle = self.controls.handle(&key, cx);
                 let bar_focus = handle.clone();
                 let ring = t.ring;
                 let bar = div()
@@ -1218,7 +1218,7 @@ impl Workbench {
         })
         .replace("{0}", &title);
         let key = format!("panel-divider-{}", crate::identity::kebab(id));
-        let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
+        let handle = self.controls.handle(&key, cx);
         let active = self.edit.panel.drag.as_ref().is_some_and(|d| d.id == id);
         let divider_focus = handle.clone();
         let (down_id, key_id) = (id.to_owned(), id.to_owned());

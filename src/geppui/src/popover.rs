@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use crate::{
-    Accessible, AnchorHandle, AutomationId, appearance, button::focus_handle, button::hover_state,
-    css_weight, icon, icon_button, metrics, motion, scroll_area,
+    Accessible, AnchorHandle, AutomationId, appearance, button::hover_state, css_weight, icon,
+    icon_button, metrics, motion, scroll_area,
 };
 
 /// Where a popover opens.
@@ -38,6 +38,7 @@ pub enum Placement {
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
+/// An anchored popover panel; build it with [`popover`].
 #[derive(IntoElement)]
 pub struct Popover {
     id: SharedString,
@@ -77,6 +78,7 @@ pub fn popover(id: impl Into<SharedString>, anchor: &AnchorHandle) -> Popover {
 }
 
 impl Popover {
+    /// Panel width (346 by default), capped to the viewport less 22px.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
@@ -96,6 +98,7 @@ impl Popover {
         self.on_escape = Some(Rc::new(handler));
         self
     }
+    /// Where the popover opens ([`Placement::Below`] by default).
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
         self
@@ -264,14 +267,14 @@ impl RenderOnce for Popover {
             let done = window.use_keyed_state(key, cx, |_, _| Cell::new(false));
             if !done.read(cx).get() {
                 done.read(cx).set(true);
-                let handle = focus_handle(first, None, window, cx);
+                let handle = crate::focus::handle(first, window, cx);
                 window.focus(&handle, cx);
             }
         }
         let items: Vec<_> = self
             .menu
             .iter()
-            .map(|id| focus_handle(id, None, window, cx))
+            .map(|id| crate::focus::handle(id, window, cx))
             .collect();
         let lift = f32::from(m.px(-4.0)) * (1.0 - progress);
         let dismiss = self.on_dismiss.clone();
@@ -370,7 +373,7 @@ impl RenderOnce for Popover {
                     .text_size(m.px(13.0))
                     .line_height(m.px(17.0))
                     .text_color(t.text)
-                    .font_family(crate::UI_FONT)
+                    .font_family(crate::fonts(cx).ui.name.clone())
                     .opacity(progress)
                     .when_some(dismiss, |el, handler| {
                         el.on_mouse_down_out(move |_: &MouseDownEvent, window, cx| {
@@ -469,6 +472,7 @@ pub struct MenuItem {
     on_click: Option<ClickHandler>,
 }
 
+/// A menu row with the given id and label.
 pub fn menu_item(id: impl Into<SharedString>, label: impl Into<SharedString>) -> MenuItem {
     MenuItem {
         id: id.into(),
@@ -487,10 +491,12 @@ pub fn menu_item(id: impl Into<SharedString>, label: impl Into<SharedString>) ->
 }
 
 impl MenuItem {
+    /// A leading muted icon (18px, 12px in small rows).
     pub fn icon(mut self, name: impl Into<SharedString>) -> Self {
         self.icon = Some(name.into());
         self
     }
+    /// A trailing 14px muted icon (a chevron).
     pub fn trailing(mut self, name: impl Into<SharedString>) -> Self {
         self.trailing = Some(name.into());
         self
@@ -500,12 +506,12 @@ impl MenuItem {
         self.checked = checked;
         self
     }
-    /// Context-menu row height (`.ui-context-menu` items, 34px).
     /// Accessible name when it differs from the visible label (`aria-label`).
     pub fn aria(mut self, label: impl Into<SharedString>) -> Self {
         self.aria = Some(label.into());
         self
     }
+    /// The 34px context-menu row height instead of 38px.
     pub fn compact(mut self) -> Self {
         self.compact = true;
         self
@@ -527,10 +533,12 @@ impl MenuItem {
         self.destructive = true;
         self
     }
+    /// Whether the row is disabled: dimmed, not focusable and not clickable.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+    /// The handler called on click; it is not called while the row is disabled.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -558,7 +566,7 @@ impl RenderOnce for MenuItem {
                 el.accessible_toggled(gpui::Toggled::True)
             })
             .when(!self.disabled, |el| {
-                el.track_focus(&crate::button::focus_handle(&self.id, None, window, cx))
+                el.track_focus(&crate::focus::handle(&self.id, window, cx))
             })
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.destructive, |el| el.text_color(t.destructive))

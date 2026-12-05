@@ -141,7 +141,7 @@ impl Workbench {
 
     /// "Abrir relatórios do projeto" from GeppIO Code's rail.
     fn tools_open_from_rail(&mut self, cx: &mut Context<Self>) {
-        let opener = geppui::button::registered_focus(&SharedString::from("code-tools-window"), cx);
+        let opener = self.controls.handle("code-tools-window", cx);
         self.floating_open(Kind::Tools, Some(opener), cx);
     }
 
@@ -310,7 +310,7 @@ impl Workbench {
             Block::Table { columns, rows } => {
                 let scroll = self.tools.tables.entry(index).or_default().clone();
                 let key = SharedString::from(format!("tools-table-{index}"));
-                let focus = geppui::button::registered_focus(&key, cx);
+                let focus = self.controls.handle(&key, cx);
                 let ring = t.ring;
                 let count = columns.len().max(1);
                 let cell = |text: &str, head: bool| {

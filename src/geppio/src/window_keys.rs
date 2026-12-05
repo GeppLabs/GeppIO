@@ -11,7 +11,6 @@
 //! Inside the terminal only the zoom keys arrive here: the terminal takes F11, Ctrl+M and
 //! Ctrl+W.
 use geppio_core::terminal::keys::{Mods, zoom_accelerator};
-use geppui::Appearance;
 use gpui::{Context, KeyDownEvent, Window};
 
 use crate::i18n::{Msg, Text};
@@ -60,7 +59,7 @@ impl Workbench {
             return;
         }
         self.prefs.zoom = percent;
-        cx.global_mut::<Appearance>().zoom = self.base_zoom * self.prefs.zoom_factor();
+        geppui::appearance_mut(cx).zoom = self.base_zoom * self.prefs.zoom_factor();
         if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));

@@ -1864,7 +1864,6 @@ impl Workbench {
         let focus = gpui::Focusable::focus_handle(self.explorer.form_field.read(cx), cx);
         Some(
             dialog("explorer-name-dialog", tr.t(operation.title()))
-                .close_label(tr.t(Msg::CommonClose))
                 .initial_focus(&focus)
                 .on_dismiss(dismiss)
                 .child(body)
@@ -1896,16 +1895,11 @@ fn git_inline_probe(
     m: Metrics,
 ) -> impl IntoElement {
     gpui::canvas(
-        move |bounds, window, _| {
+        move |bounds, window, cx| {
+            let font = geppui::fonts(cx).ui.font(gpui::FontWeight::NORMAL);
             let run = |len| gpui::TextRun {
                 len,
-                font: gpui::Font {
-                    family: geppui::UI_FONT.into(),
-                    features: gpui::FontFeatures::default(),
-                    fallbacks: None,
-                    weight: gpui::FontWeight::NORMAL,
-                    style: gpui::FontStyle::Normal,
-                },
+                font: font.clone(),
                 color: gpui::black(),
                 background_color: None,
                 underline: None,

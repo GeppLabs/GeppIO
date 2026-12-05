@@ -54,6 +54,7 @@ mod replace_fs;
 #[cfg(feature = "automation")]
 mod samples;
 mod search_fs;
+mod search_results;
 mod search_view;
 mod signal;
 mod terminal_ed;
@@ -132,7 +133,7 @@ fn main() {
         options.profile.clone(),
         writes::writer(&options.writes).cloned(),
     );
-    let mut appearance = Appearance::new(options.theme.unwrap_or(prefs.theme()));
+    let mut appearance = Appearance::new(options.theme.clone().unwrap_or(prefs.theme()));
     // The emulated comparison zoom times the user's interface scale (Ctrl+=, Ctrl+-, Ctrl+0).
     appearance.zoom = options.zoom * prefs.zoom_factor();
     appearance.reduced_motion = options

@@ -28,7 +28,7 @@ use geppio_core::git::limits::{
 };
 use geppio_core::git::{self, GitComparison, GitError, GitFailure, GitStatus};
 use geppui::{
-    Accessible, AutomationId, Metrics, Theme, ThemeName, button, css_weight, dialog, icon, titled,
+    Accessible, AutomationId, Brightness, Metrics, Theme, button, css_weight, dialog, icon, titled,
 };
 use gpui::{
     AnyElement, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
@@ -257,10 +257,10 @@ fn rgb(value: u32) -> Hsla {
 }
 
 impl DiffColors {
-    fn of(name: ThemeName) -> Self {
-        let base = geppui::editor::EditorColors::standard(name);
-        match name {
-            ThemeName::Dark => Self {
+    fn of(brightness: Brightness) -> Self {
+        let base = geppui::editor::EditorColors::standard(brightness);
+        match brightness {
+            Brightness::Dark => Self {
                 background: base.background,
                 text: base.text,
                 number: base.line_number,
@@ -275,7 +275,7 @@ impl DiffColors {
                 shadow: rgb(0x0d0d0d),
                 escape: rgb(0xcca700),
             },
-            ThemeName::Light => Self {
+            Brightness::Light => Self {
                 background: base.background,
                 text: base.text,
                 number: base.line_number,
@@ -318,10 +318,11 @@ fn plain_control(
     id: SharedString,
     disabled: bool,
     t: Theme,
+    controls: geppui::focus::Registry,
     cx: &mut Context<Workbench>,
 ) -> gpui::Stateful<Div> {
     let ring = t.ring;
-    let focus: FocusHandle = geppui::button::registered_focus(&id, cx);
+    let focus: FocusHandle = controls.handle(&id, cx);
     div()
         .automation_id(id)
         .accessible_role(gpui::Role::Button)
@@ -811,12 +812,9 @@ impl Workbench {
         let handle = match &trigger {
             Some((id, from_window)) => {
                 if self.git_trigger_alive(id) {
-                    Some(geppui::button::registered_focus(id, cx))
+                    Some(self.controls.handle(id, cx))
                 } else if *from_window && self.floating.is_open(crate::floating::Kind::Git) {
-                    Some(geppui::button::registered_focus(
-                        &SharedString::from("git-window-close"),
-                        cx,
-                    ))
+                    Some(self.controls.handle("git-window-close", cx))
                 } else {
                     Some(self.floating_fallback(crate::floating::Kind::Git, cx))
                 }
@@ -933,10 +931,7 @@ impl Workbench {
                         .text(12.0, 400.0)
                         .disabled(!interactive)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let opener = geppui::button::registered_focus(
-                                &SharedString::from("code-git-window"),
-                                cx,
-                            );
+                            let opener = this.controls.handle("code-git-window", cx);
                             this.floating_open(crate::floating::Kind::Git, Some(opener), cx)
                         })),
                 )
@@ -1141,7 +1136,7 @@ impl Workbench {
             let tip = tr.t(change.action_reason.unwrap_or(labels::action_title(layer)));
             let (id, trigger) = (change.id, file_id.clone());
             let from_window = surface == Surface::Window;
-            let file = plain_control(file_id.clone(), disabled, t, cx)
+            let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)
                 .accessible_name(SharedString::from(change.name.clone()))
                 .flex()
                 .flex_1()
@@ -1173,7 +1168,7 @@ impl Workbench {
                 );
             let action_disabled = disabled || !allowed;
             let stage = layer == Layer::Working;
-            let action = plain_control(action_id.clone(), action_disabled, t, cx)
+            let action = plain_control(action_id.clone(), action_disabled, t, self.controls, cx)
                 .accessible_name(tr.f(labels::action_named(layer), &[&change.name]))
                 .flex_none()
                 .p(m.px(4.0))
@@ -1221,7 +1216,7 @@ impl Workbench {
             let id = entry.id;
             let expanded = git.commit.as_ref().filter(|c| c.id == entry.id);
             let subject = git_text::subject(tr, &entry.subject);
-            let row = plain_control(entry_id, disabled, t, cx)
+            let row = plain_control(entry_id, disabled, t, self.controls, cx)
                 .accessible_expanded(expanded.is_some())
                 .accessible_name(SharedString::from(format!("{} {subject}", entry.hash)))
                 .w_full()
@@ -1236,7 +1231,7 @@ impl Workbench {
                 // `<code>hash</code> subject` in one wrapping line of text.
                 .child({
                     let text = format!("{} {subject}", entry.hash);
-                    let run = |len: usize, family: &'static str| gpui::TextRun {
+                    let run = |len: usize, family: &str| gpui::TextRun {
                         len,
                         font: gpui::font(family),
                         color: t.text,
@@ -1246,7 +1241,7 @@ impl Workbench {
                     };
                     let runs = vec![
                         run(entry.hash.len(), "Consolas"),
-                        run(text.len() - entry.hash.len(), geppui::UI_FONT),
+                        run(text.len() - entry.hash.len(), &geppui::fonts(cx).ui.name),
                     ];
                     div().child(gpui::StyledText::new(text).with_runs(runs))
                 })
@@ -1297,7 +1292,7 @@ impl Workbench {
                     let file_id = SharedString::from(format!("git-{key}-history-file-{}", file.id));
                     let (fid, trigger) = (file.id, file_id.clone());
                     let status = git_text::status(tr, labels::status_label(file.status));
-                    let control = plain_control(file_id.clone(), disabled, t, cx)
+                    let control = plain_control(file_id.clone(), disabled, t, self.controls, cx)
                         .accessible_name(SharedString::from(file.name.clone()))
                         .w_full()
                         .flex()
@@ -1366,7 +1361,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let shown = self.git.comparison.as_ref()?;
-        let colors = DiffColors::of(t.name);
+        let colors = DiffColors::of(t.brightness);
         let view = cx.entity().downgrade();
         let dismiss = move |window: &mut Window, cx: &mut gpui::App| {
             let _ = view.update(cx, |this, cx| this.git_close_comparison(window, cx));
@@ -1415,7 +1410,7 @@ impl Workbench {
             let offsets = offsets.clone();
             move |range: std::ops::Range<usize>, window: &mut Window, cx: &mut gpui::App| {
                 let m = geppui::metrics(window, cx);
-                let colors = DiffColors::of(geppui::theme(cx).name);
+                let colors = DiffColors::of(geppui::theme(cx).brightness);
                 range
                     .map(|i| {
                         if inline {
@@ -1450,7 +1445,7 @@ impl Workbench {
                 Some((x, width, at, length))
             })
             .collect();
-        let slider_color: Hsla = if t.name == ThemeName::Dark {
+        let slider_color: Hsla = if t.brightness == Brightness::Dark {
             gpui::rgba(0x79797966).into()
         } else {
             gpui::rgba(0x64646466).into()
@@ -1610,7 +1605,6 @@ impl Workbench {
         Some(
             dialog("git-comparison", title)
                 .width(dialog_w)
-                .close_label(tr.t(Msg::CommonClose))
                 .on_dismiss(dismiss)
                 .child(
                     div()

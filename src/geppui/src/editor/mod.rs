@@ -59,23 +59,37 @@
 //! clipboard, motions and their Shift extension apply to every selection, and overlapping
 //! selections merge. IME composition applies to the primary selection only: the other
 //! selections follow its edits without receiving the composed text.
+// The editor moves to a crate of its own (planned structure in docs/architecture/crates.md);
+// the items of these modules are documented as they move.
+#[allow(missing_docs)]
 pub mod brackets;
+#[allow(missing_docs)]
 pub mod buffer;
+#[allow(missing_docs)]
 pub mod column;
+#[allow(missing_docs)]
 mod commands;
+#[allow(missing_docs)]
 pub mod find;
+#[allow(missing_docs)]
 pub mod folding;
 pub mod guides;
+#[allow(missing_docs)]
 pub mod history;
 pub mod labels;
 mod lines;
+#[allow(missing_docs)]
 pub mod occurrences;
 pub mod search;
 mod select;
+#[allow(missing_docs)]
 pub mod state;
 pub mod style;
+#[allow(missing_docs)]
 pub mod syntax;
+#[allow(missing_docs)]
 pub mod view;
+#[allow(missing_docs)]
 pub mod words;
 
 pub use buffer::{Point, TextBuffer};

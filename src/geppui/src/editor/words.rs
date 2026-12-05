@@ -293,11 +293,11 @@ mod tests {
         assert_eq!(word_right("a -> b", 1), 4, "a separator run is a word");
         assert_eq!(word_right("", 0), 0);
         assert_eq!(
-            word_left("olá😀 mundo", 8),
+            word_left("año😀 world", 8),
             0,
             "non-ASCII characters are word characters"
         );
-        assert_eq!(word_left("olá😀 mundo", 10), 9);
+        assert_eq!(word_left("año😀 world", 10), 9);
     }
 
     #[test]

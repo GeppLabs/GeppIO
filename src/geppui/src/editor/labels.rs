@@ -1,11 +1,11 @@
-//! The texts a code editor shows: its find widget's labels, tooltips and match count, and
-//! the notice of a refused edit in a read-only editor.
+//! The texts a code editor shows: its find widget's labels, tooltips, toggle glyphs and
+//! match count, and the notice of a refused edit in a read-only editor.
 //!
-//! They are English by default. An application that shows another language installs its
-//! own with [`EditorLabels::install`] (again whenever its language changes); every editor
+//! They are part of the [`crate::Labels`] a host installs (English by default); every editor
 //! reads them when it draws.
-use gpui::{App, Global, SharedString};
+use gpui::SharedString;
 
+/// The code editor's texts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorLabels {
     /// The find input's placeholder and name.
@@ -14,17 +14,27 @@ pub struct EditorLabels {
     pub replace: SharedString,
     /// The find widget's accessible name.
     pub find_replace: SharedString,
+    /// The match-case toggle's name and tooltip.
     pub match_case: SharedString,
+    /// The whole-word toggle's name and tooltip.
     pub whole_word: SharedString,
+    /// The regular-expression toggle's name and tooltip.
     pub regex: SharedString,
+    /// The previous-match button's name and tooltip.
     pub previous: SharedString,
+    /// The next-match button's name and tooltip.
     pub next: SharedString,
+    /// The find-in-selection toggle's name and tooltip.
     pub in_selection: SharedString,
+    /// The close button's name and tooltip.
     pub close: SharedString,
     /// The chevron that shows or hides the replace row.
     pub toggle_replace: SharedString,
+    /// The replace-one button's name and tooltip.
     pub replace_one: SharedString,
+    /// The replace-all button's name and tooltip.
     pub replace_all: SharedString,
+    /// The preserve-case toggle's name and tooltip.
     pub preserve_case: SharedString,
     /// The match count when nothing matches.
     pub no_results: SharedString,
@@ -34,9 +44,18 @@ pub struct EditorLabels {
     pub history_hint: SharedString,
     /// Shown above the caret after an edit was refused in a read-only editor.
     pub read_only: SharedString,
+    /// The glyph drawn on the match-case toggle.
+    pub match_case_glyph: SharedString,
+    /// The glyph drawn on the whole-word toggle.
+    pub whole_word_glyph: SharedString,
+    /// The glyph drawn on the regular-expression toggle.
+    pub regex_glyph: SharedString,
+    /// The glyph drawn on the preserve-case toggle.
+    pub preserve_case_glyph: SharedString,
 }
 
 impl Default for EditorLabels {
+    /// The English texts.
     fn default() -> Self {
         Self {
             find: "Find".into(),
@@ -57,42 +76,17 @@ impl Default for EditorLabels {
             count: "{0} of {1}".into(),
             history_hint: " (\u{21c5} for history)".into(),
             read_only: "Cannot edit in a read-only editor".into(),
+            match_case_glyph: "Aa".into(),
+            whole_word_glyph: "ab".into(),
+            regex_glyph: ".*".into(),
+            preserve_case_glyph: "AB".into(),
         }
     }
 }
 
-impl Global for EditorLabels {}
-
 impl EditorLabels {
-    /// Makes these the labels of every editor of the application.
-    pub fn install(self, cx: &mut App) {
-        cx.set_global(self);
-    }
-
-    /// The labels the application installed, or the English defaults.
-    pub fn current(cx: &App) -> Self {
-        cx.try_global::<Self>().cloned().unwrap_or_default()
-    }
-
     /// The match count for the `position` (1-based, or `?`) of `total` matches.
     pub fn count(&self, position: &str, total: &str) -> String {
-        let mut out = String::with_capacity(self.count.len() + position.len() + total.len());
-        let mut rest = self.count.as_ref();
-        while let Some(open) = rest.find('{') {
-            out.push_str(&rest[..open]);
-            let tail = &rest[open..];
-            if let Some(after) = tail.strip_prefix("{0}") {
-                out.push_str(position);
-                rest = after;
-            } else if let Some(after) = tail.strip_prefix("{1}") {
-                out.push_str(total);
-                rest = after;
-            } else {
-                out.push('{');
-                rest = &tail[1..];
-            }
-        }
-        out.push_str(rest);
-        out
+        crate::labels::fill(&self.count, &[position, total])
     }
 }

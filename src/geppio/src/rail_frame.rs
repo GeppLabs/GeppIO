@@ -2,7 +2,7 @@
 //! scrolling tools column), the footer, and the account controls at its foot.
 use geppui::{Accessible, AutomationId, anchor_probe, icon_button};
 use gpui::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
@@ -76,8 +76,7 @@ impl Workbench {
                 .color(if settings_open { t.accent } else { t.text })
                 .pressed(settings_open)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    let trigger =
-                        geppui::button::registered_focus(&SharedString::from("rail-settings"), cx);
+                    let trigger = this.controls.handle("rail-settings", cx);
                     this.set_menu(Some(crate::panels::Menu::Settings), Some(trigger), None, cx)
                 })),
         );

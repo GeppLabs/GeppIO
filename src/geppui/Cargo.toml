@@ -1,6 +1,6 @@
 [package]
 name = "geppui"
-description = "GeppUI: GeppIO's independent component library for upstream GPUI."
+description = "GeppUI: an independent component library for upstream GPUI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

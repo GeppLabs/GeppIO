@@ -1,12 +1,14 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
-//! shape and pins, lockfile sources, the location of `unsafe` and FFI, and the absence of
-//! cargo configuration directories.
+//! shape and pins, lockfile sources, the location of `unsafe` and FFI, libraries that name
+//! no product, and the absence of cargo configuration directories.
 
 mod directions;
+mod libraries;
 mod lockfiles;
 mod manifests;
 mod sources;
 
+pub use libraries::LIBRARY_FOLDERS;
 pub use sources::SOURCE_FOLDERS;
 
 use crate::metadata::Metadata;
@@ -39,6 +41,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         Some(text) => {
             let (found, pin) = manifests::check_root(ROOT_MANIFEST, text);
             violations.extend(found);
+            violations.extend(library_names(text, inputs));
             pin
         }
         None => {
@@ -85,6 +88,26 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         .find(|(path, _)| path == crate::release_binary::SAMPLES_MODULE)
         .map(|(_, text)| text.as_str());
     violations.extend(crate::release_binary::check_samples(samples));
+    violations
+}
+
+/// The libraries' files that name the product ([`libraries`]).
+fn library_names(root_manifest: &str, inputs: &Inputs<'_>) -> Vec<Violation> {
+    let names = libraries::product_names(root_manifest);
+    if names.is_empty() {
+        return vec![Violation::new(
+            ROOT_MANIFEST,
+            "`[workspace.package] repository` must be a URL ending in the owner and the name \
+             the libraries must not mention",
+        )];
+    }
+    let manifests: Vec<(String, String)> = inputs
+        .member_manifests
+        .iter()
+        .filter_map(|(path, text)| Some((path.clone(), text.clone()?)))
+        .collect();
+    let mut violations = libraries::check(&names, inputs.rust_sources);
+    violations.extend(libraries::check(&names, &manifests));
     violations
 }
 

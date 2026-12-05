@@ -2,7 +2,7 @@
 //!
 //! `.automation_id(id)` exposes `id` to assistive technology as the element's accessibility
 //! id (the platform's automation id) and names the element for view tests, which find it
-//! by that id ([`crate::testing`]). Ids are kebab-case names unique within a window, such as
+//! by that id (`crate::testing`). Ids are kebab-case names unique within a window, such as
 //! `edit-undo` or `rail-home` ([`well_formed`]). They are the tests' contract: an existing id
 //! never changes.
 //!
@@ -12,7 +12,7 @@
 //!
 //! [`Accessible`] sets the element's accessibility role, name and states. They reach
 //! assistive technology as the framework's own setters do and, with the `automation`
-//! feature, the per-window record of the elements on screen ([`elements`]): with that
+//! feature, the per-window record of the elements on screen (`elements`): with that
 //! feature `.automation_id(id)` also adds an invisible child that records the element's
 //! window bounds every frame. The child is absolutely positioned, paints nothing and takes
 //! no pointer input, so layout, painting and hit-testing are unchanged; it is the element's
