@@ -1,8 +1,8 @@
 //! The first-party terminal's pure model: the session contract, the
 //! launch configuration and budgets, and the input rules (the keyboard and paste mapping).
 //!
-//! - [`TerminalState`] and [`label`]: the phases and the texts the toolbar, the status bar and
-//!   the traces show.
+//! - [`TerminalState`], [`label`] and [`status_title`]: the phases and the messages (ids with
+//!   their arguments, rendered by the view) the toolbar and the status bar show.
 //! - [`InputBudget`] and [`TerminalOutput`]: input admitted per second and the bounded output
 //!   that waits between the reader and the emulator.
 //! - [`shell_candidates`], [`SHELL_ARGUMENTS`], [`environment`] and [`command_line`]: the fixed
@@ -13,6 +13,8 @@
 //!   the terminal sends.
 //!
 //! Lengths are UTF-16 code units, as in ECMAScript strings.
+
+use geppio_i18n::{Msg, Text, TextArg};
 
 /// One input (a paste) in UTF-16 units.
 pub const INPUT_LIMIT: usize = 8192;
@@ -32,28 +34,26 @@ pub const MAX_ROWS: u16 = 200;
 /// The initial size.
 pub const INITIAL_SIZE: (u16, u16) = (80, 24);
 
-/// The failure of a start (`TerminalService.start`), shown verbatim.
-pub const START_FAILED: &str = "Não foi possível iniciar PowerShell/ConPTY. O projeto pode ter mudado durante a inicialização; confira a pasta e reinicie explicitamente. Verifique também a instalação nativa do shell.";
+/// The failure of a start (`TerminalService.start`).
+pub const START_FAILED: Msg = Msg::TerminalStartFailed;
 /// The startup note when the project folder could not be revalidated.
-pub const PROJECT_UNAVAILABLE: &str = "Pasta do projeto indisponível; esta sessão iniciou na pasta pessoal. Reabra o projeto antes de iniciar outro Terminal.";
+pub const PROJECT_UNAVAILABLE: Msg = Msg::TerminalProjectUnavailable;
 /// Input beyond [`INPUT_BUDGET`] in one second.
-pub const INPUT_TOO_FAST: &str = "Entrada muito rápida. Aguarde antes de colar novamente.";
-/// Input beyond [`INPUT_LIMIT`] at once.
-pub const INPUT_TOO_LONG: &str =
-    "Entrada limitada a 8192 caracteres por vez. Cole em partes menores.";
+pub const INPUT_TOO_FAST: Msg = Msg::TerminalInputTooFast;
+/// Input beyond [`INPUT_LIMIT`] at once (the message names the limit).
+pub const INPUT_TOO_LONG: Msg = Msg::TerminalInputTooLong;
 /// The input pipe refused a write.
-pub const INPUT_FAILED: &str = "Não foi possível enviar a entrada ao Terminal.";
+pub const INPUT_FAILED: Msg = Msg::TerminalInputFailed;
 /// The pseudoconsole refused a resize.
-pub const RESIZE_FAILED: &str = "Não foi possível redimensionar o Terminal.";
+pub const RESIZE_FAILED: Msg = Msg::TerminalResizeFailed;
 /// Output was dropped before the emulator could take it.
-pub const OUTPUT_DROPPED: &str =
-    "O limite de saída foi atingido; o trecho mais antigo foi descartado.";
-/// The "Copiar" button's title.
-pub const COPY_TITLE: &str = "Copiar seleção (Ctrl+Shift+C). Cole com Ctrl+V.";
-/// The "Interromper" button's title.
-pub const INTERRUPT_TITLE: &str = "Interromper (Ctrl+C)";
+pub const OUTPUT_DROPPED: Msg = Msg::TerminalOutputDropped;
+/// The Copy button's tooltip.
+pub const COPY_TITLE: Msg = Msg::TerminalCopyTitle;
+/// The Interrupt button's tooltip.
+pub const INTERRUPT_TITLE: Msg = Msg::TerminalInterruptTitle;
 /// The section's accessible name.
-pub const VIEW_LABEL: &str = "Terminal interativo";
+pub const VIEW_LABEL: Msg = Msg::TerminalViewLabel;
 
 /// The terminal's phase.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,10 +115,10 @@ pub struct TerminalState {
     /// The startup directory (the toolbar's tooltip; never traced or logged).
     pub cwd: String,
     pub exit_code: Option<i32>,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
     pub cols: u16,
     pub rows: u16,
-    pub startup_note: Option<String>,
+    pub startup_note: Option<Msg>,
 }
 
 impl Default for TerminalState {
@@ -146,66 +146,70 @@ impl TerminalState {
             ..Self::default()
         }
     }
-    /// The toolbar's shell name, or "Terminal" before a shell started.
-    pub fn shell_name(&self) -> &'static str {
-        self.shell.map_or("Terminal", Shell::name)
+    /// The toolbar's shell name (a product name, shown as written), or "Terminal" before a
+    /// shell started.
+    pub fn shell_name(&self) -> TextArg {
+        match self.shell {
+            Some(shell) => shell.name().into(),
+            None => Msg::CommonTerminal.into(),
+        }
     }
-    /// The shell name's tooltip.
-    pub fn cwd_title(&self) -> Option<String> {
-        (!self.cwd.is_empty()).then(|| format!("Diretório inicial: {}", self.cwd))
+    /// The shell name's tooltip: the startup folder.
+    pub fn cwd_title(&self) -> Option<Text> {
+        (!self.cwd.is_empty()).then(|| Text::new(Msg::TerminalStartingFolder).arg(&self.cwd))
     }
-    /// "Iniciar terminal" before any session, "Reiniciar terminal" after one.
-    pub fn start_label(&self) -> &'static str {
+    /// Start before any session, Restart after one.
+    pub fn start_label(&self) -> Msg {
         if self.phase == Phase::None {
-            "Iniciar terminal"
+            Msg::TerminalStart
         } else {
-            "Reiniciar terminal"
+            Msg::TerminalRestart
         }
     }
     /// Start is disabled while a process is attached.
     pub fn can_start(&self) -> bool {
         !self.phase.live()
     }
-    /// "Interromper" sends Ctrl+C to a running shell only.
+    /// Interrupt sends Ctrl+C to a running shell only.
     pub fn can_interrupt(&self) -> bool {
         self.phase == Phase::Running
     }
-    /// "Encerrar" cancels a start or ends a running shell.
+    /// End cancels a start or ends a running shell.
     pub fn can_close(&self) -> bool {
         matches!(self.phase, Phase::Running | Phase::Starting)
     }
     /// The feedback line: the error, else the view's feedback, else the startup note.
-    pub fn feedback<'a>(&'a self, feedback: Option<&'a str>) -> Option<&'a str> {
-        self.error
-            .as_deref()
-            .or(feedback)
-            .or(self.startup_note.as_deref())
+    pub fn feedback(&self, feedback: Option<Msg>) -> Option<Msg> {
+        self.error.or(feedback).or(self.startup_note)
     }
 }
 
-pub fn label(state: &TerminalState) -> String {
+/// The phase as the toolbar and the status bar show it; an ended session shows its exit
+/// code (`?` when it is unknown).
+pub fn label(state: &TerminalState) -> Text {
+    let with_code = |msg| match state.exit_code {
+        Some(code) => Text::new(msg).arg(code),
+        None => Text::new(msg).arg("?"),
+    };
     match state.phase {
-        Phase::None => "Terminal: sem sessão".to_owned(),
-        Phase::Starting => "Terminal: iniciando…".to_owned(),
-        Phase::Running => "Terminal: em execução".to_owned(),
-        Phase::Closing => "Terminal: encerrando…".to_owned(),
-        Phase::Closed => match state.exit_code {
-            Some(code) => format!("Terminal: encerrado pelo usuário ({code})"),
-            None => "Terminal: encerrado pelo usuário".to_owned(),
-        },
-        Phase::Failed => "Terminal: falha ao iniciar".to_owned(),
-        Phase::Exited => {
-            let word = if state.exit_code == Some(0) {
-                "finalizado"
-            } else {
-                "falha"
-            };
-            let code = state
-                .exit_code
-                .map_or_else(|| "?".to_owned(), |c| c.to_string());
-            format!("Terminal: {word} ({code})")
-        }
+        Phase::None => Msg::TerminalPhaseNone.into(),
+        Phase::Starting => Msg::TerminalPhaseStarting.into(),
+        Phase::Running => Msg::TerminalPhaseRunning.into(),
+        Phase::Closing => Msg::TerminalPhaseClosing.into(),
+        Phase::Closed if state.exit_code.is_none() => Msg::TerminalPhaseClosed.into(),
+        Phase::Closed => with_code(Msg::TerminalPhaseClosedCode),
+        Phase::Failed => Msg::TerminalPhaseFailed.into(),
+        Phase::Exited if state.exit_code == Some(0) => with_code(Msg::TerminalPhaseFinished),
+        Phase::Exited => with_code(Msg::TerminalPhaseExitFailed),
     }
+}
+
+/// The status bar item's tooltip: the label, "Show Terminal" and the error, if any (the
+/// trailing space stays without one).
+pub fn status_title(state: &TerminalState) -> Text {
+    let phase: TextArg = label(state).into();
+    let error = state.error.map_or(TextArg::from(""), TextArg::from);
+    Text::with(Msg::TerminalStatusTitle, [phase, error])
 }
 
 /// A failed start or a shell that exited with a nonzero code.
@@ -1094,6 +1098,7 @@ pub mod scrollbar {
 mod tests {
     use super::keys::{Key, Mods, encode};
     use super::*;
+    use geppio_i18n::Locale;
 
     #[test]
     fn the_scrollbar_follows_vs_code() {
@@ -1290,8 +1295,33 @@ mod tests {
         ];
         for (phase, code, text, fails) in cases {
             let s = state(phase, code);
-            assert_eq!(label(&s), text);
+            assert_eq!(label(&s).render(Locale::PtBr), text);
             assert_eq!(failed(&s), fails, "{text}");
+        }
+        assert_eq!(
+            label(&state(Phase::Exited, Some(1))).render(Locale::En),
+            "Terminal: failed (1)"
+        );
+        // The status item's tooltip keeps its trailing space without an error.
+        assert_eq!(
+            status_title(&TerminalState::default()).render(Locale::PtBr),
+            "Terminal: sem sessão. Mostrar Terminal. "
+        );
+        let failed_start = TerminalState {
+            error: Some(START_FAILED),
+            ..state(Phase::Failed, None)
+        };
+        assert_eq!(
+            status_title(&failed_start).render(Locale::PtBr),
+            format!(
+                "Terminal: falha ao iniciar. Mostrar Terminal. {}",
+                geppio_i18n::text(Locale::PtBr, START_FAILED)
+            )
+        );
+        // The input limit's message names the limit in both languages.
+        for locale in [Locale::PtBr, Locale::En] {
+            let text = geppio_i18n::text(locale, INPUT_TOO_LONG);
+            assert!(text.contains(&INPUT_LIMIT.to_string()), "{text}");
         }
     }
 
@@ -1299,13 +1329,19 @@ mod tests {
     fn phases_drive_the_toolbar() {
         let none = TerminalState::default();
         assert_eq!((none.cols, none.rows), (80, 24));
-        assert_eq!(none.start_label(), "Iniciar terminal");
-        assert_eq!(none.shell_name(), "Terminal");
+        assert_eq!(
+            geppio_i18n::text(Locale::PtBr, none.start_label()),
+            "Iniciar terminal"
+        );
+        assert_eq!(none.shell_name(), TextArg::from(Msg::CommonTerminal));
         assert_eq!(none.cwd_title(), None);
         assert!(none.can_start() && !none.can_interrupt() && !none.can_close());
         let starting = TerminalState::starting(3);
         assert_eq!(starting.generation, 3);
-        assert_eq!(starting.start_label(), "Reiniciar terminal");
+        assert_eq!(
+            geppio_i18n::text(Locale::PtBr, starting.start_label()),
+            "Reiniciar terminal"
+        );
         assert!(!starting.can_start() && !starting.can_interrupt() && starting.can_close());
         for phase in [Phase::Running, Phase::Closing] {
             assert!(!state(phase, None).can_start());
@@ -1316,28 +1352,31 @@ mod tests {
         for phase in [Phase::Closed, Phase::Exited, Phase::Failed] {
             let s = state(phase, Some(0));
             assert!(s.can_start() && !s.can_interrupt() && !s.can_close());
-            assert_eq!(s.start_label(), "Reiniciar terminal");
+            assert_eq!(s.start_label(), Msg::TerminalRestart);
         }
         let running = TerminalState {
             phase: Phase::Running,
             shell: Some(Shell::WindowsPowerShell),
             cwd: r"C:\Users\a".into(),
-            startup_note: Some(PROJECT_UNAVAILABLE.into()),
+            startup_note: Some(PROJECT_UNAVAILABLE),
             ..TerminalState::default()
         };
-        assert_eq!(running.shell_name(), "Windows PowerShell");
+        assert_eq!(running.shell_name(), TextArg::from("Windows PowerShell"));
         assert_eq!(
-            running.cwd_title().as_deref(),
+            running
+                .cwd_title()
+                .map(|t| t.render(Locale::PtBr))
+                .as_deref(),
             Some(r"Diretório inicial: C:\Users\a")
         );
         // The error wins over the feedback, which wins over the startup note.
         assert_eq!(running.feedback(None), Some(PROJECT_UNAVAILABLE));
-        assert_eq!(running.feedback(Some("x")), Some("x"));
+        assert_eq!(running.feedback(Some(INPUT_FAILED)), Some(INPUT_FAILED));
         let failed = TerminalState {
-            error: Some(START_FAILED.into()),
+            error: Some(START_FAILED),
             ..running
         };
-        assert_eq!(failed.feedback(Some("x")), Some(START_FAILED));
+        assert_eq!(failed.feedback(Some(INPUT_FAILED)), Some(START_FAILED));
         assert_eq!(Shell::PowerShell7.name(), "PowerShell 7");
     }
 

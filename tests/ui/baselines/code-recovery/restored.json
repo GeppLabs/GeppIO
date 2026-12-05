@@ -260,7 +260,7 @@
       "states": []
     },
     {
-      "bounds": [1109.0, 778.0, 92.0, 21.0],
+      "bounds": [1103.0, 778.0, 92.0, 21.0],
       "id": "status-language",
       "name": "Linguagem do documento",
       "role": "combo-box",

@@ -1,7 +1,8 @@
 //! `check i18n`: the two text catalogs of `geppio-i18n` are in canonical form, define no id
-//! twice and hold the same ids, and every id is used. An id is used when its `Msg` variant
-//! appears in the non-test Rust source under `src/`, or when its pt-BR text is a string
-//! literal there: the transitional lookup of sentences held as data.
+//! twice and hold the same ids, and every id is used: its `Msg` variant appears in the
+//! non-test Rust source under `src/`. That source holds no lookup of a text by its pt-BR
+//! sentence and no string literal with a non-ASCII letter outside the allowlist
+//! ([`literals`]): user-facing text lives in the catalogs.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,6 +10,10 @@ use serde_json::Value;
 
 use crate::report::Violation;
 use crate::rust_source;
+
+mod literals;
+
+pub use literals::ALLOWLIST;
 
 pub const EN: &str = "src/geppio-i18n/locales/en.json";
 pub const PT_BR: &str = "src/geppio-i18n/locales/pt-BR.json";
@@ -22,10 +27,12 @@ pub struct Inputs<'a> {
     pub pt_br: Option<&'a str>,
     /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDER`].
     pub rust_sources: &'a [(String, String)],
+    /// The text of [`ALLOWLIST`]; `None` when the file does not exist.
+    pub allowlist: Option<&'a str>,
 }
 
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
-    let mut violations = Vec::new();
+    let mut violations = literals::check(inputs.rust_sources, inputs.allowlist);
     let en = catalog(EN, inputs.en, &mut violations);
     let pt_br = catalog(PT_BR, inputs.pt_br, &mut violations);
     let (Some(en), Some(pt_br)) = (en, pt_br) else {
@@ -43,14 +50,14 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
             format!("id `{id}` is missing (it is in {PT_BR})"),
         ));
     }
-    let used = Usage::of(inputs.rust_sources);
+    let used = variants_used(inputs.rust_sources);
     for id in en.keys() {
-        if !used.covers(id, pt_br.get(id).map(String::as_str)) {
+        if !used.contains(&variant(id)) {
             violations.push(Violation::new(
                 EN,
                 format!(
-                    "id `{id}` is not used: neither `Msg::{}` nor its pt-BR text appears in \
-                     non-test source under {SOURCE_FOLDER} ({TEXT_DOC})",
+                    "id `{id}` is not used: `Msg::{}` appears in no non-test source under \
+                     {SOURCE_FOLDER} ({TEXT_DOC})",
                     variant(id)
                 ),
             ));
@@ -134,43 +141,26 @@ pub fn variant(id: &str) -> String {
         .collect()
 }
 
-/// The `Msg` variants named and the string literals held by non-test source.
-struct Usage {
-    variants: BTreeSet<String>,
-    literals: BTreeSet<String>,
-}
-
-impl Usage {
-    fn of(sources: &[(String, String)]) -> Self {
-        let mut usage = Self {
-            variants: BTreeSet::new(),
-            literals: BTreeSet::new(),
-        };
-        for (path, text) in sources {
-            if is_test_file(path) {
-                continue;
-            }
-            let code = non_test(text);
-            usage.literals.extend(rust_source::literals(code));
-            let stripped = rust_source::strip(code);
-            for offset in rust_source::find_word(&stripped, "Msg") {
-                let rest = &stripped[offset + "Msg".len()..];
-                if let Some(rest) = rest.strip_prefix("::") {
-                    let name: String = rest
-                        .chars()
-                        .take_while(|c| rust_source::is_identifier_char(*c))
-                        .collect();
-                    usage.variants.insert(name);
-                }
+/// The `Msg` variants named by non-test source.
+fn variants_used(sources: &[(String, String)]) -> BTreeSet<String> {
+    let mut variants = BTreeSet::new();
+    for (path, text) in sources {
+        if is_test_file(path) {
+            continue;
+        }
+        let stripped = rust_source::strip(non_test(text));
+        for offset in rust_source::find_word(&stripped, "Msg") {
+            let rest = &stripped[offset + "Msg".len()..];
+            if let Some(rest) = rest.strip_prefix("::") {
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| rust_source::is_identifier_char(*c))
+                    .collect();
+                variants.insert(name);
             }
         }
-        usage
     }
-
-    fn covers(&self, id: &str, portuguese: Option<&str>) -> bool {
-        self.variants.contains(&variant(id))
-            || portuguese.is_some_and(|text| self.literals.contains(text))
-    }
+    variants
 }
 
 /// Test files are `tests.rs` and the files under a `tests/` folder.

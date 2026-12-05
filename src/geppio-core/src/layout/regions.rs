@@ -46,15 +46,6 @@ pub fn arrangement(region: Region) -> Arrangement {
     }
 }
 
-/// The label of a region in GeppIO's messages (`REGION_LABELS`).
-fn label(region: Region) -> &'static str {
-    match region {
-        Region::Main => "Main",
-        Region::Sidebar => "Sidebar",
-        Region::Bottom => "Bottom",
-    }
-}
-
 /// The area configuration of one region.
 fn configure(region: Region) -> Area<Eligibility> {
     let (inset, scroll) = match region {
@@ -75,10 +66,11 @@ fn configure(region: Region) -> Area<Eligibility> {
             horizontal_expansion: region == Region::Main,
         })
         .accepting(move |w: &Widget<Eligibility>| {
+            // An internal diagnostic: the session names a refused move in its own message.
             if *w.data.get(region) {
                 Ok(())
             } else {
-                Err(format!("Widget incompatível com {}.", label(region)))
+                Err(format!("not accepted by {}", region.as_str()))
             }
         })
 }
@@ -138,7 +130,7 @@ mod tests {
         assert_eq!(
             area(Region::Bottom).accepts(&w),
             Err(geppui_board::Refusal::Rejected(
-                "Widget incompatível com Bottom.".to_owned()
+                "not accepted by bottom".to_owned()
             ))
         );
     }

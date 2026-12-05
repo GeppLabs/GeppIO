@@ -13,6 +13,7 @@ use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
 use gpui::{Entity, ScrollHandle};
 
 use crate::catalog::{Area, CatalogState};
+use crate::i18n::Text;
 
 /// The native profile file holding the `geppio:workbench:v1` envelope bytes.
 const FILE: &str = "workbench.json";
@@ -69,17 +70,18 @@ impl WorkbenchStore for FileStore {
         file.take(MAX_BYTES + 1)
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
+        // Internal reasons: the session keeps them as data and shows its own message.
         if bytes.len() as u64 > MAX_BYTES {
-            return Err("Documento de layout grande demais.".into());
+            return Err("layout document too large".into());
         }
         String::from_utf8(bytes)
             .map(Some)
-            .map_err(|_| "Documento de layout com UTF-8 inválido.".into())
+            .map_err(|_| "layout document is not valid UTF-8".into())
     }
     fn set(&mut self, raw: &str) -> Result<(), String> {
         use std::io::Write as _;
         let Some(dir) = &self.dir else {
-            return Err("Perfil nativo indisponível.".into());
+            return Err("native profile unavailable".into());
         };
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let stamp = std::time::SystemTime::now()
@@ -172,7 +174,8 @@ pub struct EditUi {
     pub selected: Option<String>,
     /// The frame whose last preview or drop was refused (`.widget-frame.invalid`).
     pub blocked: Option<String>,
-    pub toast: Option<(String, f64)>,
+    /// The transaction message and since when; `None` once it was cleared.
+    pub toast: Option<(Option<Text>, f64)>,
     /// The drop zone under the pointer and each region's hover highlight.
     pub zones: ZoneHover<Region>,
     /// The motion of edit gestures (`geppui::motion`).
@@ -260,39 +263,37 @@ impl EditUi {
     /// Toast lifetime (3.2s).
     pub const TOAST_MS: f64 = 3200.0;
 
-    /// Shows a transaction message. The same text again does not restart it (the
+    /// Shows a transaction message. The same message again does not restart it (the
     /// toast follows changes of the message).
-    pub fn toast(&mut self, message: &str, now: f64) {
-        if message.is_empty() || self.toast.as_ref().is_some_and(|(m, _)| m == message) {
-            return;
+    pub fn toast(&mut self, message: &Text, now: f64) {
+        let shown = self.toast.as_ref().and_then(|(m, _)| m.as_ref());
+        if shown != Some(message) {
+            self.toast = Some((Some(message.clone()), now));
         }
-        self.toast = Some((message.to_owned(), now));
     }
     /// Clears the transaction message (`tx.setMessage('')`): nothing shows, the session
     /// message no longer stands in for it, and the next message shows even if it repeats the
     /// last one.
     pub fn clear_toast(&mut self, now: f64) {
-        self.toast = Some((String::new(), now));
+        self.toast = Some((None, now));
     }
     /// Shows `message` again from `now`: a gesture just ended (the toast stays hidden while
     /// one runs and the latest message appears when it ends).
-    pub fn rearm(&mut self, message: &str, now: f64) {
-        if !message.is_empty() {
-            self.toast = Some((message.to_owned(), now));
-        }
+    pub fn rearm(&mut self, message: &Text, now: f64) {
+        self.toast = Some((Some(message.clone()), now));
     }
     /// Whether a pointer gesture or the rejection shake is running (`feedbackActive`).
     pub fn feedback_active(&self, now: f64) -> bool {
         self.gesture.is_some() || self.shake.is_some_and(|(_, at)| now - at < 280.0)
     }
-    pub fn toast_text(&self, now: f64) -> Option<&str> {
+    pub fn toast_text(&self, now: f64) -> Option<&Text> {
         if self.feedback_active(now) {
             return None;
         }
         self.toast
             .as_ref()
-            .filter(|(m, at)| !m.is_empty() && now - at < Self::TOAST_MS)
-            .map(|(m, _)| m.as_str())
+            .filter(|(_, at)| now - at < Self::TOAST_MS)
+            .and_then(|(m, _)| m.as_ref())
     }
     pub fn set_catalog(&mut self, open: bool, now: f64, reduced: bool) {
         self.catalog_open = open;
@@ -337,7 +338,7 @@ impl EditUi {
             || self
                 .toast
                 .as_ref()
-                .is_some_and(|(m, at)| !m.is_empty() && now - at < Self::TOAST_MS)
+                .is_some_and(|(m, at)| m.is_some() && now - at < Self::TOAST_MS)
     }
 }
 

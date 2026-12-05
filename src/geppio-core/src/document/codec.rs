@@ -5,6 +5,8 @@
 //! back). The whole file, mark included, is at most [`DOCUMENT_LIMIT`] bytes. Text holding a
 //! C0 control other than tab, LF and CR, or DEL, is binary data and refused; C1 controls,
 //! U+FEFF after the first mark and every other scalar value are text.
+use geppio_i18n::Msg;
+
 use super::DOCUMENT_LIMIT;
 
 /// The UTF-8 byte-order mark.
@@ -59,36 +61,27 @@ impl DocumentError {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
 
-    /// The message shown for this refusal (pt-BR, exact).
-    pub fn message(self) -> &'static str {
+    /// The message shown for this refusal.
+    pub fn message(self) -> Msg {
         match self {
-            Self::Invalid => "Solicitação de documento inválida.",
-            Self::Stale => "Autorização expirada. Verifique o arquivo antes de retomar a edição.",
-            Self::Busy => "Aguarde a operação de arquivo em andamento.",
-            Self::Unsupported => {
-                "Arquivo não suportado. Selecione texto UTF-8 válido, sem dados binários, links ou caminhos especiais."
-            }
-            Self::Oversized => "O arquivo excede o limite de 1 MiB.",
-            Self::Limit => {
-                "Limite de 8 arquivos abertos ou 8 MiB de conteúdo. Feche uma aba antes de abrir outro arquivo."
-            }
-            Self::Unavailable => "Arquivo indisponível. O rascunho foi mantido.",
-            Self::Conflict => {
-                "O arquivo ou seu destino mudou no disco. O rascunho foi mantido. Você pode copiá-lo antes de usar Recarregar do disco."
-            }
-            Self::Write => {
-                "A gravação foi recusada antes de substituir o arquivo. Verifique as permissões. O rascunho foi mantido."
-            }
-            Self::Unconfirmed => {
-                "Não foi possível confirmar o conteúdo final no disco. O rascunho foi mantido. Copie o texto que deseja guardar antes de usar Recarregar do disco."
-            }
+            Self::Invalid => Msg::DocumentsErrorInvalid,
+            Self::Stale => Msg::DocumentsErrorStale,
+            Self::Busy => Msg::DocumentsErrorBusy,
+            Self::Unsupported => Msg::DocumentsErrorUnsupported,
+            Self::Oversized => Msg::DocumentsErrorOversized,
+            Self::Limit => Msg::DocumentsErrorLimit,
+            Self::Unavailable => Msg::DocumentsErrorUnavailable,
+            Self::Conflict => Msg::DocumentsErrorConflict,
+            Self::Write => Msg::DocumentsErrorWrite,
+            Self::Unconfirmed => Msg::DocumentsErrorUnconfirmed,
         }
     }
 }
 
+/// The stable code: an error that reaches a log or a `?` names its kind, never a sentence.
 impl std::fmt::Display for DocumentError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.message())
+        f.write_str(self.code())
     }
 }
 

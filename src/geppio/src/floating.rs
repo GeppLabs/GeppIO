@@ -44,7 +44,7 @@ impl Kind {
         }
     }
     /// The window's title.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> Msg {
         match self {
             Kind::Git => geppio_core::git::TITLE,
             Kind::Search => geppio_core::search::texts::TITLE,
@@ -222,9 +222,6 @@ pub fn move_with_arrow(
     );
     Some((x, y))
 }
-
-/// The move hint (`aria-describedby` of "Mover janela").
-pub const MOVE_HINT: &str = "Use as setas para mover um pixel, ou dez com Shift. Enter confirma e Escape restaura a posição.";
 
 impl Workbench {
     /// Opens `kind` (or raises it) and focuses its close button.
@@ -497,14 +494,15 @@ impl Workbench {
             }
             Kind::Tools => self.tools_panel(m, t, window, cx),
         };
-        let title = kind.title();
+        let tr = crate::i18n::tr(cx);
+        let title = tr.t(kind.title());
         // `tabIndex=-1`: the frame holds focus for Escape but is not a tab stop.
         let frame_focus = geppui::button::registered_focus(&kind.id(""), cx).tab_stop(false);
         let grip_focus = frame_focus.clone();
         let frame_inside = frame_focus.clone();
         let grip = div()
             .automation_id(kind.id("grip"))
-            .accessible_name(title)
+            .accessible_name(title.clone())
             .flex()
             .flex_1()
             .min_w_0()
@@ -538,7 +536,7 @@ impl Workbench {
                     .text_ellipsis()
                     .text_size(m.px(13.0))
                     .line_height(m.px(18.0))
-                    .child(title),
+                    .child(title.clone()),
             );
         let titlebar = div()
             .flex()
@@ -552,7 +550,7 @@ impl Workbench {
             .child(
                 div().relative().child(
                     icon_button(kind.id("move"), "arrows-pointing-out")
-                        .label("Mover janela")
+                        .label(tr.t(Msg::CommonMoveWindow))
                         .color(t.text)
                         .pressed(moving)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -571,7 +569,7 @@ impl Workbench {
             )
             .child(
                 icon_button(kind.id("close"), "x-mark")
-                    .label(crate::i18n::t(Msg::CommonClose))
+                    .label(tr.t(Msg::CommonClose))
                     .color(t.text)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.floating_close(kind, window, cx)
@@ -585,7 +583,8 @@ impl Workbench {
             .track_focus(&frame_focus)
             .key_context("FloatingWindow")
             .accessible(gpui::Role::Dialog, title)
-            .aria_description(MOVE_HINT)
+            // The move hint (`aria-describedby` of "Mover janela").
+            .aria_description(tr.t(Msg::CommonMoveWindowHint))
             .absolute()
             .left(m.px(x))
             .top(m.px(y))

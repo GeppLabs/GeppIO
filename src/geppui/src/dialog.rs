@@ -53,7 +53,7 @@ pub fn dialog(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Di
     Dialog {
         id: id.into(),
         title: title.into(),
-        close_label: "Fechar".into(),
+        close_label: "Close".into(),
         width: 420.0,
         children: Vec::new(),
         on_dismiss: None,
@@ -66,6 +66,7 @@ impl Dialog {
         self.width = width;
         self
     }
+    /// The close button's accessible name and tooltip; English "Close" by default.
     pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
         self.close_label = label.into();
         self

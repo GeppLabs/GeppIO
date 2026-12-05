@@ -32,6 +32,8 @@
 //!    to [`coordinator::DraftRecovery::written`]. Before a document operation (save, close,
 //!    release) take [`coordinator::DraftRecovery::capture`]; after it, call
 //!    [`coordinator::DraftRecovery::retire`] with the documents it resolved.
+use geppio_i18n::Msg;
+
 use super::registry::DocumentId;
 
 pub mod codec;
@@ -60,7 +62,7 @@ pub struct RecoveryStatus {
     pub epoch: String,
     pub enabled: bool,
     pub choices: Vec<RecoveryChoice>,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
     /// Set only when a snapshot went stale: the drafts whose document or revision is gone.
     pub stale_ids: Option<Vec<DocumentId>>,
 }
@@ -80,16 +82,16 @@ pub struct Draft {
 pub struct Stale;
 
 /// The coordinator's refusals.
-pub const DISK_ERROR: &str = "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias.";
-pub const QUOTA_ERROR: &str = "Cópias pausadas. O limite é de oito rascunhos e 8 MiB. Restaure e salve os rascunhos disponíveis para liberar espaço.";
+pub const DISK_ERROR: Msg = Msg::DraftsDiskError;
+pub const QUOTA_ERROR: Msg = Msg::DraftsQuotaError;
 /// The refusal of an expired or invalid request.
-pub const EXPIRED: &str = "Pedido de recuperação expirado. Confira o estado das cópias.";
-/// A copy's name when the document's name is not a valid file name.
-pub const FALLBACK_NAME: &str = "Rascunho";
+pub const EXPIRED: Msg = Msg::DraftsExpired;
+/// A copy's name when the document's name is not a valid file name: the host renders it
+/// and hands it to [`coordinator::DraftRecovery::new`], since the name is stored with the
+/// copy.
+pub const FALLBACK_NAME: Msg = Msg::DraftsFallbackName;
 /// The editor side's messages.
-pub const LOST: &str =
-    "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.";
-pub const RESTORE_FAILED: &str =
-    "Não foi possível abrir a cópia. Confira as abas e as cópias locais.";
+pub const LOST: Msg = Msg::DraftsLost;
+pub const RESTORE_FAILED: Msg = Msg::DraftsRestoreFailed;
 /// The editor feedback after a restoration.
-pub const RESTORED: &str = "Rascunho recuperado. Use Salvar como para escolher o destino.";
+pub const RESTORED: Msg = Msg::DraftsRestored;

@@ -211,17 +211,19 @@ impl Automation {
 }
 
 /// The folder "Abrir pasta" opens: the test project (`GEPPIO_TEST_PROJECT`) when there is
-/// one, else the one picked in the system's folder dialog, which keeps its own title.
+/// one, else the one picked in the system's folder dialog, which keeps its own title; its
+/// confirm button reads "Abrir pasta" in the current language.
 pub fn pick_folder(
     test: Option<PathBuf>,
     cx: &mut App,
 ) -> impl Future<Output = Option<PathBuf>> + 'static {
     let dialog = test.is_none().then(|| {
+        let prompt = crate::i18n::tr(cx).t(crate::i18n::Msg::ExplorerOpenFolder);
         cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Abrir pasta".into()),
+            prompt: Some(prompt),
         })
     });
     async move {

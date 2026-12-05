@@ -61,6 +61,7 @@ use gpui::{
     prelude::FluentBuilder, px, relative, size,
 };
 
+use crate::i18n::Msg;
 use crate::platform::PtySpec;
 use crate::terminal_ed::TerminalHandler;
 use crate::terminal_session::{Process, Queued, Signal};
@@ -316,7 +317,7 @@ enum Pump {
 pub struct Terminal {
     pub state: TerminalState,
     /// The view's feedback (`TerminalViewState.feedback`).
-    pub feedback: Option<String>,
+    pub feedback: Option<Msg>,
     term: Term<Listener>,
     parser: Processor,
     listener: Listener,
@@ -486,7 +487,7 @@ impl Terminal {
         if self.starting(generation) {
             self.process = None;
             self.state.phase = Phase::Failed;
-            self.state.error = Some(model::START_FAILED.to_owned());
+            self.state.error = Some(model::START_FAILED);
         }
     }
 
@@ -513,18 +514,18 @@ impl Terminal {
         }
         let units = model::utf16_len(data);
         if units > model::INPUT_LIMIT {
-            self.feedback = Some(model::INPUT_TOO_LONG.to_owned());
+            self.feedback = Some(model::INPUT_TOO_LONG);
         } else if !self
             .budget
             .admit(self.clock.elapsed().as_secs_f64() * 1000.0, units)
         {
-            self.feedback = Some(model::INPUT_TOO_FAST.to_owned());
+            self.feedback = Some(model::INPUT_TOO_FAST);
         } else if let Some(process) = &self.process {
             match process.write(data.as_bytes().to_vec()) {
                 Queued::Yes => {}
                 // The pipe's queue is full: refused, never queued (as the budget refuses).
-                Queued::Full => self.feedback = Some(model::INPUT_TOO_FAST.to_owned()),
-                Queued::Closed => self.feedback = Some(model::INPUT_FAILED.to_owned()),
+                Queued::Full => self.feedback = Some(model::INPUT_TOO_FAST),
+                Queued::Closed => self.feedback = Some(model::INPUT_FAILED),
             }
             self.term.scroll_display(Scroll::Bottom);
         }
@@ -578,7 +579,7 @@ impl Terminal {
         if let Some(page) = shared.take_page() {
             if page.dropped {
                 self.reset_emulator();
-                self.feedback = Some(model::OUTPUT_DROPPED.to_owned());
+                self.feedback = Some(model::OUTPUT_DROPPED);
             }
             self.mouse_modes.feed(page.data.as_bytes());
             self.parser
@@ -592,7 +593,7 @@ impl Terminal {
         }
         self.answer();
         if shared.take_write_failure() {
-            self.feedback = Some(model::INPUT_FAILED.to_owned());
+            self.feedback = Some(model::INPUT_FAILED);
             cx.notify();
         }
         if let Some(code) = shared.take_exit() {
@@ -679,7 +680,7 @@ impl Terminal {
                 self.state.cols = cols;
                 self.state.rows = rows;
             } else {
-                self.feedback = Some(model::RESIZE_FAILED.to_owned());
+                self.feedback = Some(model::RESIZE_FAILED);
             }
         }
     }
@@ -1825,7 +1826,7 @@ pub struct Launch {
     shell_path: String,
     environment: Vec<(String, String)>,
     directory: String,
-    note: Option<String>,
+    note: Option<Msg>,
 }
 
 /// The project folder the start revalidates: none, or the root (id, grant generation and a
@@ -1855,7 +1856,7 @@ fn resolve_launch(witness: Option<DirectoryStore>, root: Option<NodeId>) -> Opti
     let (directory, note) = match (witness, root) {
         (Some(store), Some(root)) => match store.folder(root, &mut crate::explorer_fs::HostFs) {
             Ok(folder) if model::win32_directory(&folder) => (folder, None),
-            _ => (home()?, Some(model::PROJECT_UNAVAILABLE.to_owned())),
+            _ => (home()?, Some(model::PROJECT_UNAVAILABLE)),
         },
         _ => (home()?, None),
     };
@@ -1986,12 +1987,12 @@ impl Workbench {
         })
     }
 
-    /// The status bar's terminal item: its label, its title and whether it shows a failure.
-    pub(crate) fn terminal_status(&self, cx: &App) -> (String, String, bool) {
-        let state = self.terminal_state(cx);
-        let label = model::label(&state);
-        let title = geppio_core::apps::code::terminal_title(&label, state.error.as_deref());
-        (label, title, model::failed(&state))
+    /// The status bar's terminal item: its label, its title and whether it shows a failure,
+    /// in the current language.
+    pub(crate) fn terminal_status(&self, cx: &App) -> (SharedString, SharedString, bool) {
+        let (state, tr) = (self.terminal_state(cx), crate::i18n::tr(cx));
+        let (label, title) = (model::label(&state), model::status_title(&state));
+        (tr.text(&label), tr.text(&title), model::failed(&state))
     }
 
     /// The status item's colour when the terminal failed.
@@ -2009,17 +2010,15 @@ impl Workbench {
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let terminal = self.terminal.read(cx);
+        let (tr, terminal) = (crate::i18n::tr(cx), self.terminal.read(cx));
         let state = terminal.state.clone();
-        let feedback = state
-            .feedback(terminal.feedback.as_deref())
-            .map(str::to_owned);
+        let feedback = state.feedback(terminal.feedback).map(|msg| tr.t(msg));
         let focus = terminal.focus.clone();
-        let label = model::label(&state);
+        let label = tr.text(&model::label(&state));
         // `.terminal-toolbar .ui-button`: 5px side padding and 11px text on the 36px button.
-        let tool = |id: &'static str, text: &'static str, enabled: bool| {
+        let tool = |id: &'static str, text: Msg, enabled: bool| {
             button(id)
-                .label(text)
+                .label(tr.t(text))
                 .padding_x(5.0)
                 .text(11.0, 400.0)
                 .disabled(!enabled)
@@ -2029,14 +2028,15 @@ impl Workbench {
                 b.on_click(cx.listener(|this, _, window, cx| this.terminal_start(window, cx)))
             });
         let view = self.terminal.clone();
-        let copy = tool("terminal-copy", "Copiar", true)
-            .tooltip(model::COPY_TITLE)
+        let copy = tool("terminal-copy", Msg::TerminalCopy, true)
+            .tooltip(tr.t(model::COPY_TITLE))
             .when(!inert, |b| {
                 b.on_click(move |_, _, cx| view.update(cx, |t, cx| t.copy(cx)))
             });
         let view = self.terminal.clone();
-        let interrupt = tool("terminal-interrupt", "Interromper", state.can_interrupt())
-            .tooltip(model::INTERRUPT_TITLE)
+        let running = state.can_interrupt();
+        let interrupt = tool("terminal-interrupt", Msg::TerminalInterrupt, running)
+            .tooltip(tr.t(model::INTERRUPT_TITLE))
             .when(!inert, |b| {
                 b.on_click(move |_, window, cx| {
                     view.update(cx, |t, cx| {
@@ -2046,7 +2046,7 @@ impl Workbench {
                 })
             });
         let view = self.terminal.clone();
-        let close = tool("terminal-close", "Encerrar", state.can_close()).when(!inert, |b| {
+        let close = tool("terminal-close", Msg::TerminalEnd, state.can_close()).when(!inert, |b| {
             b.on_click(move |_, _, cx| view.update(cx, |t, cx| t.close(cx)))
         });
         // `.terminal-toolbar { overflow-x: auto }`: the phase label gives way first (it may
@@ -2069,9 +2069,9 @@ impl Workbench {
                     .id("terminal-shell")
                     .flex_none()
                     .font_weight(css_weight(700.0))
-                    .child(state.shell_name()),
+                    .child(tr.arg(&state.shell_name())),
                 "terminal-shell",
-                state.cwd_title().map(SharedString::from),
+                state.cwd_title().map(|title| tr.text(&title)),
             ))
             .child(titled(
                 div()
@@ -2083,7 +2083,7 @@ impl Workbench {
                     .text_ellipsis()
                     .child(label.clone()),
                 "terminal-phase",
-                Some(SharedString::from(label)),
+                Some(label),
             ))
             .child(start)
             .child(copy)
@@ -2116,7 +2116,7 @@ impl Workbench {
             });
         div()
             .id("terminal-view")
-            .accessible(gpui::Role::Region, model::VIEW_LABEL)
+            .accessible(gpui::Role::Region, tr.t(model::VIEW_LABEL))
             .size_full()
             .flex()
             .flex_col()

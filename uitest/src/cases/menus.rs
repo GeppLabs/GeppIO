@@ -37,7 +37,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "bars",
         description: "a bar created through its form, in the rail and the library, archived and restored",
-        launches: &[Launch::PLAIN],
+        launches: &[
+            Launch::PLAIN,
+            super::english(Launch::PLAIN, &["form", "library"]),
+        ],
         snapshots: &[
             "icon-picker",
             "form",

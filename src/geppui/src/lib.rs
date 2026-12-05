@@ -18,6 +18,7 @@ pub mod controls;
 pub mod dialog;
 pub mod disclosure;
 pub mod editor;
+mod field_words;
 pub mod icon;
 pub mod metrics;
 pub mod motion;
@@ -45,7 +46,7 @@ pub use button::{Button, IconButton, Titled, button, icon_button, titled};
 pub use controls::{Checkbox, Select, Switch, checkbox, select, switch};
 pub use dialog::{Dialog, dialog};
 pub use disclosure::{Disclosure, disclosure};
-pub use editor::{CodeEditor, CodeEditorEvent, EditorColors, EditorStyle};
+pub use editor::{CodeEditor, CodeEditorEvent, EditorColors, EditorLabels, EditorStyle};
 pub use icon::{Icon, icon};
 pub use metrics::{Metrics, Placed, Rect, UI_FONT, css_weight};
 pub use motion::{CubicBezier, Transition, Tween};
@@ -57,7 +58,7 @@ pub use text::{SpacedText, spaced_text};
 pub use text_field::{TextField, TextFieldEvent};
 pub use theme::{Shadow, Theme, ThemeName};
 pub use toast::{Toast, toast};
-pub use validation::{ValidationBubble, validation_bubble, validation_duration_ms, value_missing};
+pub use validation::{VALUE_MISSING, ValidationBubble, validation_bubble, validation_duration_ms};
 
 pub use board_view::{BoardEvent, BoardModel, BoardView};
 /// GeppUI Board: the pure layout calculation of widget boards (clearance, bounded reflow and

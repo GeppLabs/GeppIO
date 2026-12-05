@@ -9,6 +9,8 @@
 //! captured (the lifecycle, the epoch, the drafts), so late replies are ignored. Times are host milliseconds from any monotonic origin.
 use std::collections::BTreeMap;
 
+use geppio_i18n::Msg;
+
 use super::{Draft, LOST, RESTORE_FAILED, RESTORED, RecoveryStatus};
 use crate::document::registry::DocumentId;
 
@@ -54,7 +56,7 @@ impl Phase {
 pub struct RecoveryView {
     pub status: Option<RecoveryStatus>,
     pub phase: Phase,
-    pub message: Option<String>,
+    pub message: Option<Msg>,
     pub busy: bool,
 }
 
@@ -178,7 +180,7 @@ pub enum Call {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Next {
     pub call: Option<Call>,
-    pub feedback: Option<&'static str>,
+    pub feedback: Option<Msg>,
 }
 
 /// `EditorRecovery`.
@@ -227,13 +229,13 @@ impl EditorRecovery {
     fn has_pending(&self, id: DocumentId) -> bool {
         self.pending.iter().any(|d| d.id == id)
     }
-    /// `status.error` (an empty message counts as none).
-    fn error(status: &RecoveryStatus) -> Option<&String> {
-        status.error.as_ref().filter(|e| !e.is_empty())
+    /// `status.error`.
+    fn error(status: &RecoveryStatus) -> Option<Msg> {
+        status.error
     }
-    fn fail(&mut self, message: &str) {
+    fn fail(&mut self, message: Msg) {
         self.view.phase = Phase::Failed;
-        self.view.message = Some(message.to_owned());
+        self.view.message = Some(message);
     }
     fn refresh(&self, then: AfterRead) -> Call {
         Call::Read(ReadTicket {
@@ -367,8 +369,9 @@ impl EditorRecovery {
     ) -> Option<Call> {
         let lifecycle = ticket.lifecycle;
         let epoch = ticket.epoch.as_str();
-        let outcome: Result<(), String> = match reply {
-            Err(()) => Err(String::new()),
+        // `Err(None)`: a rejected call, which has no message of its own.
+        let outcome: Result<(), Option<Msg>> = match reply {
+            Err(()) => Err(None),
             Ok(status) => 'reply: {
                 if lifecycle != self.lifecycle || self.epoch() != Some(epoch) {
                     break 'reply Ok(());
@@ -398,7 +401,7 @@ impl EditorRecovery {
                     break 'reply Ok(());
                 }
                 if status.stale_ids.is_some() {
-                    break 'reply Err(LOST.to_owned());
+                    break 'reply Err(Some(LOST));
                 }
                 if status.epoch.is_empty() || Self::error(&status).is_some() {
                     // A save or rename may supersede this in-flight revision; its older
@@ -411,7 +414,7 @@ impl EditorRecovery {
                         self.view.phase = Phase::Ready;
                         break 'reply Ok(());
                     }
-                    break 'reply Err(status.error.unwrap_or_else(|| LOST.to_owned()));
+                    break 'reply Err(Some(status.error.unwrap_or(LOST)));
                 }
                 self.view.phase = if self.pending.is_empty() {
                     Phase::Confirmed
@@ -425,13 +428,9 @@ impl EditorRecovery {
         };
         if let Err(message) = outcome {
             if lifecycle == self.lifecycle && self.epoch() == Some(epoch) {
-                let known = self.view.status.as_ref().and_then(|s| s.error.as_deref());
-                let message = if !message.is_empty() && Some(message.as_str()) == known {
-                    message
-                } else {
-                    LOST.to_owned()
-                };
-                self.fail(&message);
+                let known = self.view.status.as_ref().and_then(|s| s.error);
+                let message = message.filter(|m| Some(*m) == known).unwrap_or(LOST);
+                self.fail(message);
             }
             if lifecycle == self.lifecycle {
                 return Some(Call::Read(ReadTicket {
@@ -461,7 +460,7 @@ impl EditorRecovery {
                 } else {
                     if let Some(error) = Self::error(&status) {
                         self.view.phase = Phase::Failed;
-                        self.view.message = Some(error.clone());
+                        self.view.message = Some(error);
                     }
                     self.view.status = Some(status);
                 }
@@ -556,7 +555,7 @@ impl EditorRecovery {
                 }
             };
             if let Some(error) = Self::error(&status) {
-                self.view.message = Some(error.clone());
+                self.view.message = Some(error);
                 self.view.phase = Phase::Failed;
                 self.view.status = Some(status);
                 return None;
@@ -579,7 +578,7 @@ impl EditorRecovery {
                         self.seen.clear();
                     }
                 }
-                self.view.message = next.error.clone();
+                self.view.message = next.error;
                 self.view.phase = if Self::error(&next).is_some() {
                     Phase::Failed
                 } else {
@@ -649,7 +648,7 @@ impl EditorRecovery {
                 } else {
                     Phase::Confirmed
                 };
-                self.view.message = adopted.error.clone();
+                self.view.message = adopted.error;
                 self.view.status = Some(adopted);
                 Some(RESTORED)
             }
@@ -755,7 +754,7 @@ mod tests {
         };
         let next = r.snapshot_done(snapshot, Err(()), &facts, 900);
         assert_eq!(r.view().phase, Phase::Failed);
-        assert_eq!(r.view().message.as_deref(), Some(LOST));
+        assert_eq!(r.view().message, Some(LOST));
         let Some(Call::Read(read)) = next.call else {
             panic!()
         };

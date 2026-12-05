@@ -49,6 +49,7 @@ use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason
 
 use crate::explorer_fs::{HostFs, plain_path, verbatim};
 use crate::git_process::{self, Io};
+use crate::i18n::Msg;
 use crate::platform::{self, Stamp};
 
 type R<T> = Result<T, GitFailure>;
@@ -58,9 +59,8 @@ const EMPTY_BLOB: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 /// The configuration every private copy starts from.
 const SAFE_CONFIG: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
 /// Why a change cannot be staged or unstaged.
-const OUT_OF_BOUNDS: &str =
-    "Arquivo fora dos limites seguros para preparar (até 256 KiB, sem links).";
-const NOT_ORDINARY: &str = "Renomes, conflitos, modos e índices especiais não permitem esta ação.";
+const OUT_OF_BOUNDS: Msg = Msg::GitStageOutOfBounds;
+const NOT_ORDINARY: Msg = Msg::GitStageNotOrdinary;
 
 /// The selected root an operation works on: its token, path and frozen identity chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1336,7 +1336,8 @@ pub fn supported_version(text: &str) -> bool {
         }
 }
 
-/// The branch line of a private `HEAD` (`ref: refs/heads/<name>` or a detached object).
+/// The branch of a private `HEAD` (`ref: refs/heads/<name>`), or a detached object's first 12
+/// hex digits, and whether it is detached.
 pub fn branch_of(head: &str) -> R<(String, bool)> {
     let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     match head.strip_prefix("ref: refs/heads/") {
@@ -1346,7 +1347,7 @@ pub fn branch_of(head: &str) -> R<(String, bool)> {
             if !detached {
                 return Err(GitFailure::unsupported());
             }
-            Ok((format!("HEAD destacado · {}", &head[..12]), true))
+            Ok((head[..12].to_owned(), true))
         }
         Some(branch) => {
             let reference = &head[5..];
@@ -2462,10 +2463,7 @@ mod tests {
             "feature/x"
         );
         let detached = "8f283991ce48".to_owned() + &"a".repeat(28);
-        assert_eq!(
-            branch_of(&detached).unwrap(),
-            ("HEAD destacado · 8f283991ce48".into(), true)
-        );
+        assert_eq!(branch_of(&detached).unwrap(), ("8f283991ce48".into(), true));
         for bad in [
             "ref: refs/heads/a..b",
             "ref: refs/heads/a.lock",
@@ -2909,8 +2907,7 @@ mod tests {
             GitFailure::with(GitError::Unsupported, GitReason::Configuration)
         );
         assert!(
-            refused
-                .message()
+            geppio_i18n::text(geppio_i18n::Locale::PtBr, refused.message())
                 .starts_with("Configuração Git não suportada")
         );
         // A cancelled operation is stale and leaves nothing behind.

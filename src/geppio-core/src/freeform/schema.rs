@@ -1,5 +1,7 @@
 //! Freeform geometry codec. Imported data cannot change executable
 //! widget minima, permissions or registry membership; future versions fail closed.
+use geppio_i18n::Msg;
+
 use super::policy::{CONSTRAINTS_IDS, constraint_in_region, constraints};
 use crate::json::{self, Json, JsonSyntaxError};
 use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
@@ -22,16 +24,27 @@ pub struct Layout {
 pub enum CodecError {
     /// The text is not JSON.
     Syntax(JsonSyntaxError),
-    /// The message for a rejected document.
+    /// The internal diagnostic of a rejected document.
     Rejected(&'static str),
+    /// A rejection the user reads (a composition file imported or exported).
+    Refused(Msg),
 }
 
 impl CodecError {
-    /// The error message (`"Invalid JSON"` for syntax errors).
+    /// The diagnostic (`"Invalid JSON"` for syntax errors, the message id of a refusal).
     pub fn message(&self) -> &str {
         match self {
             CodecError::Syntax(_) => "Invalid JSON",
             CodecError::Rejected(message) => message,
+            CodecError::Refused(msg) => msg.id(),
+        }
+    }
+
+    /// The message shown to the user, for a refusal.
+    pub fn notice(&self) -> Option<Msg> {
+        match self {
+            CodecError::Refused(msg) => Some(*msg),
+            _ => None,
         }
     }
 }
@@ -41,6 +54,7 @@ impl std::fmt::Display for CodecError {
         match self {
             CodecError::Syntax(e) => e.fmt(f),
             CodecError::Rejected(message) => f.write_str(message),
+            CodecError::Refused(msg) => f.write_str(msg.id()),
         }
     }
 }
@@ -55,6 +69,11 @@ impl From<JsonSyntaxError> for CodecError {
 /// Shorthand for a rejection.
 pub(crate) fn reject<T>(message: &'static str) -> Result<T, CodecError> {
     Err(CodecError::Rejected(message))
+}
+
+/// Shorthand for a refusal the user reads.
+pub(crate) fn refuse<T>(msg: Msg) -> Result<T, CodecError> {
+    Err(CodecError::Refused(msg))
 }
 
 /// `text.length > max || new TextEncoder().encode(text).length > max`. UTF-8 is never

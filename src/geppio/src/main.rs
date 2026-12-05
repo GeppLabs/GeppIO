@@ -6,6 +6,7 @@ mod app_state;
 mod automation;
 mod bars;
 mod catalog;
+mod catalog_category;
 #[cfg(any(test, feature = "automation"))]
 mod channel;
 // The automation channel is test-only: it builds only into the `uitest` profile, which keeps
@@ -15,9 +16,11 @@ compile_error!("the `automation` feature is test-only: build it with `--profile 
 mod code_view;
 mod compositions_controls;
 mod compositions_fs;
+mod compositions_import;
 mod compositions_view;
 mod crash;
 mod document_fs;
+mod document_text;
 mod document_view;
 mod draft_fs;
 mod edit;
@@ -28,6 +31,7 @@ mod explorer_view;
 mod floating;
 mod git_fs;
 mod git_process;
+mod git_text;
 mod git_view;
 mod i18n;
 mod identity;

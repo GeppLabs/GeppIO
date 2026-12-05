@@ -10,6 +10,9 @@ repository.workspace = true
 
 [dependencies]
 geppui-board.workspace = true
+# Model code returns message ids (`Msg`) and messages with arguments (`Text`); the view
+# renders them in the current language.
+geppio-i18n.workspace = true
 # The project search's literal matcher (escaped query, `(?i)` simple case folding): the
 # version GeppUI's find already uses.
 regex.workspace = true

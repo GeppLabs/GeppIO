@@ -3,10 +3,11 @@
 use super::chrome::{WorkbenchChrome, default_chrome};
 use super::portable::PortableLayout;
 use super::presentations::{Presentation, Presentations};
-use crate::freeform::{Layout, constraint_in_region, constraints, default_freeform};
+use crate::freeform::{Layout, constraint_in_region, default_freeform};
 use crate::js;
 use crate::layout::policy::{GAP, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Constraint, Constraints, PerRegion, Placement, References, Region, Size};
+use geppio_i18n::{Msg, TextArg};
 
 /// Storage key of the active host envelope.
 pub const WORKBENCH_KEY: &str = "geppio:workbench:v1";
@@ -62,12 +63,14 @@ pub struct WidgetType {
     pub id: String,
     /// Owner (`host` or `plugin:<plugin>`).
     pub owner: String,
-    /// Catalog title (pt-BR).
-    pub title: String,
-    /// Catalog category (pt-BR).
-    pub category: String,
-    /// Catalog description (pt-BR).
-    pub description: String,
+    /// Catalog title: a message for a built-in widget, the plugin's own title for a plugin
+    /// widget.
+    pub title: TextArg,
+    /// Catalog category.
+    pub category: Msg,
+    /// Catalog description: a message for a built-in widget, the plugin's name for a plugin
+    /// widget.
+    pub description: TextArg,
     /// Frame appearance.
     pub appearance: Appearance,
     /// Presence rule.
@@ -154,9 +157,9 @@ pub struct InstalledPlugin {
 
 fn host_type(
     id: &str,
-    title: &str,
-    category: &str,
-    description: &str,
+    title: Msg,
+    category: Msg,
+    description: Msg,
     min: Size,
     default: Size,
     regions: &[Region],
@@ -164,9 +167,9 @@ fn host_type(
     WidgetType {
         id: id.to_owned(),
         owner: "host".to_owned(),
-        title: title.to_owned(),
-        category: category.to_owned(),
-        description: description.to_owned(),
+        title: title.into(),
+        category,
+        description: description.into(),
         appearance: Appearance::Card,
         presence: Presence::SingleView,
         constraint: Constraint {
@@ -197,36 +200,36 @@ pub fn host_types() -> Vec<WidgetType> {
     vec![
         host_type(
             "host:file-editor",
-            "Editor de arquivo",
-            "Arquivos & Editor",
-            "Editor oficial essencial. Compartilha o documento aberto no modo Editor.",
+            Msg::WidgetsFileEditor,
+            Msg::CatalogCategoryFilesEditor,
+            Msg::WidgetsFileEditorDescription,
             Size::new(320.0, 240.0),
             Size::new(640.0, 480.0),
             &[Main],
         ),
         host_type(
             "host:file-explorer",
-            "Explorador de arquivos",
-            "Arquivos & Editor",
-            "Árvore oficial da pasta selecionada. Compartilha a navegação com o modo Editor.",
+            Msg::WidgetsFileExplorer,
+            Msg::CatalogCategoryFilesEditor,
+            Msg::WidgetsFileExplorerDescription,
             Size::new(180.0, 160.0),
             Size::new(300.0, 400.0),
             &[Main, Sidebar],
         ),
         host_type(
             "host:terminal",
-            "Terminal",
-            "Terminal & Tarefas",
-            "PowerShell interativo oficial. A mesma sessão no Editor e nos Widgets.",
+            Msg::CommonTerminal,
+            Msg::CatalogCategoryTerminalTasks,
+            Msg::WidgetsTerminalDescription,
             Size::new(320.0, 105.0),
             Size::new(640.0, 320.0),
             &[Main, Bottom],
         ),
         host_type(
             "host:git-changes",
-            "Alterações Git",
-            "Desenvolvimento",
-            "Consulta Git real da pasta do Explorador. Status e comparação somente leitura.",
+            Msg::WidgetsGitChanges,
+            Msg::CommonDevelopment,
+            Msg::WidgetsGitChangesDescription,
             Size::new(180.0, 180.0),
             Size::new(320.0, 420.0),
             &[Main, Sidebar],
@@ -234,70 +237,10 @@ pub fn host_types() -> Vec<WidgetType> {
     ]
 }
 
-/// The seven demo fixtures: `(fixture, title, category)`.
-pub const DEMO_WIDGETS: [(&str, &str, &str); 7] = [
-    ("summary", "Panorama", "Indicadores"),
-    ("queue", "Fila de trabalho", "Organização"),
-    ("library", "Biblioteca", "Organização"),
-    ("notes", "Ideias em aberto", "Anotações"),
-    ("activity", "Atividade", "Organização"),
-    ("properties", "Propriedades", "Desenvolvimento"),
-    ("chart", "Ritmo", "Indicadores"),
-];
-
-/// The seven demo widget types (`host:<fixture>`), retired unless `demo_fixtures`.
-pub fn demo_types(demo_fixtures: bool) -> Vec<WidgetType> {
-    let cs = constraints();
-    DEMO_WIDGETS
-        .iter()
-        .map(|&(fixture, title, category)| {
-            let base = cs.get(fixture).expect("fixture constraint").clone();
-            let region_min = PerRegion {
-                main: None,
-                sidebar: Some(Size::new(150.0, base.min.height)),
-                bottom: (fixture == "summary" || fixture == "chart")
-                    .then(|| Size::new(base.min.width, 105.0)),
-            };
-            WidgetType {
-                id: format!("host:{fixture}"),
-                owner: "host".to_owned(),
-                title: title.to_owned(),
-                category: category.to_owned(),
-                description: "Widget de demonstração do GeppIO.".to_owned(),
-                appearance: Appearance::Card,
-                presence: if fixture == "notes" || fixture == "library" {
-                    Presence::MultipleAreas
-                } else {
-                    Presence::SingleView
-                },
-                constraint: Constraint { region_min, ..base },
-                fixture: Some(fixture.to_owned()),
-                widget_id: None,
-                plugin_id: None,
-                retired: !demo_fixtures,
-                missing: false,
-                presentations: ["summary", "queue", "properties", "activity"]
-                    .contains(&fixture)
-                    .then(|| {
-                        vec![
-                            Presentation::Normal,
-                            Presentation::Docked,
-                            Presentation::Overlay,
-                        ]
-                    }),
-                preserve_normal_geometry: false,
-                maximize: false,
-                tab_host: false,
-                tab_member: false,
-            }
-        })
-        .collect()
-}
-
 /// The widget registry: demo fixtures, the host essentials and every
 /// plugin widget (including recovery-only declarations).
 pub fn widget_registry(plugins: &[InstalledPlugin], demo_fixtures: bool) -> Registry {
-    let mut entries = demo_types(demo_fixtures);
+    let mut entries = super::demo::demo_types(demo_fixtures);
     entries.extend(host_types());
     for plugin in plugins {
         let essentials = plugin.id == "geppio.workspace-essentials";
@@ -314,9 +257,9 @@ pub fn widget_registry(plugins: &[InstalledPlugin], demo_fixtures: bool) -> Regi
             entries.push(WidgetType {
                 id: format!("plugin:{}:{}", plugin.id, w),
                 owner: format!("plugin:{}", plugin.id),
-                title: widget.title.clone(),
-                category: "Plugins".to_owned(),
-                description: plugin.name.clone(),
+                title: TextArg::Plain(widget.title.clone()),
+                category: Msg::CatalogCategoryPlugins,
+                description: TextArg::Plain(plugin.name.clone()),
                 appearance: Appearance::Card,
                 presence: Presence::SingleView,
                 constraint: Constraint {
@@ -974,7 +917,8 @@ pub fn adopt_layout(layout: &Layout) -> WorkbenchSnapshot {
                 .collect(),
             bars: vec![UserBar {
                 id: HOME.to_owned(),
-                name: "Ferramentas".to_owned(),
+                // A bar the user did not name stores the id of its default name.
+                name: Msg::BarsDefaultTools.id().to_owned(),
                 user_named: false,
                 icon: "home".to_owned(),
                 archived: false,

@@ -393,7 +393,7 @@ impl Memory {
             Some(candidate) => self.save(candidate, false).is_ok(),
             None => false,
         };
-        self.state.message = (!saved).then(|| workspace::NOT_REMEMBERED.to_owned());
+        self.state.message = (!saved).then(|| workspace::NOT_REMEMBERED.into());
         saved
     }
 
@@ -423,7 +423,7 @@ impl Memory {
         let ok = self.save(WorkspaceRecord::empty(false), true).is_ok();
         if ok {
             self.missing = None;
-            self.state.message = Some(workspace::FORGOTTEN.to_owned());
+            self.state.message = Some(workspace::FORGOTTEN.into());
         }
         ok
     }
@@ -485,7 +485,7 @@ mod tests {
         let mut next = Memory::new(Some(scratch.0.clone()));
         next.load();
         let recovery = next.state.status().recovery.expect("recovery");
-        assert_eq!(recovery.name, "app");
+        assert_eq!(recovery.name, geppio_i18n::TextArg::Plain("app".into()));
         // Turning the preference off removes the remembered identity.
         assert!(next.configure(false, None, &OpenTabs::default()));
         let mut third = Memory::new(Some(scratch.0.clone()));
@@ -514,7 +514,7 @@ mod tests {
         );
         assert!(memory.forget());
         assert_eq!(memory.state.status().error, None);
-        assert_eq!(memory.state.message.as_deref(), Some(workspace::FORGOTTEN));
+        assert_eq!(memory.state.message, Some(workspace::FORGOTTEN.into()));
         assert_eq!(
             std::fs::read_to_string(scratch.file()).unwrap(),
             WorkspaceRecord::empty(false).serialize()
@@ -530,10 +530,7 @@ mod tests {
         .unwrap();
         assert!(!fresh.persist(Some(ROOT), &OpenTabs::default(), false));
         assert_eq!(fresh.state.status().error, Some(METADATA_ERROR));
-        assert_eq!(
-            fresh.state.message.as_deref(),
-            Some(workspace::NOT_REMEMBERED)
-        );
+        assert_eq!(fresh.state.message, Some(workspace::NOT_REMEMBERED.into()));
     }
 
     #[test]

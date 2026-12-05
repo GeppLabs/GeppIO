@@ -35,7 +35,7 @@ use crate::edit::{
     Flight, FocusRequest, GestureKind, Pick, Shown, UiGesture, area, flips_between, region,
 };
 use crate::edit_chrome::{self, BannerActions};
-use crate::i18n::Msg;
+use crate::i18n::{Msg, Text};
 use crate::identity::kebab;
 use crate::labels::{gesture_label, zone_label};
 use crate::search_view::Surface;
@@ -131,17 +131,6 @@ pub fn scene(
     (view, frames, sidebar_world)
 }
 
-/// The automation id word of a catalog category, `all` for every category: its letters and
-/// digits without accents, in lower case, joined by hyphens (`Organização` → `organizacao`).
-pub(crate) fn category_key(category: Option<&str>) -> String {
-    let text = catalog::normalize(category.unwrap_or("all"));
-    let words: Vec<&str> = text
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    words.join("-")
-}
-
 /// GeppIO's model seam: the Board component's gestures over the edit session, measured at
 /// the current ports. The session keeps its own committed, draft and checkpoint state (its
 /// committed state is the persisted workbench); a refusal carries the session's message.
@@ -152,7 +141,7 @@ pub(crate) struct SessionModel<'a> {
 
 impl SessionModel<'_> {
     fn refusal(&self) -> Refusal {
-        Refusal::Rejected(self.session.message().to_owned())
+        Refusal::Rejected(crate::i18n::text(self.session.message()).to_string())
     }
 }
 
@@ -282,7 +271,7 @@ impl Workbench {
         let after = self.frame_rects();
         self.edit.flips = flips_between(&before, &after, now, reduced, None);
         if !done {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
         }
     }
@@ -313,7 +302,7 @@ impl Workbench {
             self.edit.entering = Some(Entering::new(now, 380.0, entering, easing));
         }
         if !done {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
         }
     }
@@ -453,7 +442,7 @@ impl Workbench {
             ok
         });
         if ok {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
             if self.edit.catalog.slot.as_deref() == Some(slot) || self.edit.catalog.slot.is_some() {
                 self.choose_slot(None, cx);
@@ -484,13 +473,13 @@ impl Workbench {
                 .search
                 .update(cx, |field, cx| field.set_text("", cx));
             self.edit.set_catalog(true, now, reduced);
-            self.edit.toast("Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.", now);
+            self.edit.toast(&Text::new(Msg::EditStarted), now);
         } else if self.session.recovery() {
             // Edit stays closed: the recovery message keeps showing (`begin` returns).
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.rearm(&message, now);
         } else {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
         }
         cx.notify();
@@ -565,7 +554,7 @@ impl Workbench {
             "save" => {
                 let surfaces = self.ports.surfaces;
                 let _ = self.session.save(&surfaces, &mut self.store);
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
             "conclude" => {
@@ -573,14 +562,14 @@ impl Workbench {
                 if self.session.conclude(&surfaces, &mut self.store).is_ok() {
                     self.leave_edit(now, reduced);
                 }
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
             "cancel" => {
                 self.session.cancel();
                 self.apply_local_state(cx);
                 self.leave_edit(now, reduced);
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
             _ => {}
@@ -781,10 +770,7 @@ impl Workbench {
                             let id = self.intern(type_id);
                             self.edit.shake = Some((id, now));
                         }
-                        self.edit.toast(
-                            "Não há área compatível com espaço disponível para este widget.",
-                            now,
-                        );
+                        self.edit.toast(&Text::new(Msg::EditNoAreaWithSpace), now);
                         cx.notify();
                         return true;
                     }
@@ -996,7 +982,7 @@ impl Workbench {
             GestureKind::Resize(_) => {
                 let _ = self.board_model().commit();
                 self.edit.blocked = None;
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.rearm(&message, now);
             }
             GestureKind::Move if slot.is_some() => {
@@ -1013,10 +999,8 @@ impl Workbench {
                     cx,
                 );
                 if !ok {
-                    self.edit.rearm(
-                        "Destino incompatível. A composição anterior foi preservada.",
-                        now,
-                    );
+                    let message = Text::new(Msg::EditDestinationIncompatible);
+                    self.edit.rearm(&message, now);
                 }
                 let landed = if ok {
                     self.landed(&before, Some(&g.id))
@@ -1055,7 +1039,7 @@ impl Workbench {
                     None => self.board_model().commit(),
                 };
                 self.edit.blocked = result.is_err().then(|| g.id.clone());
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.rearm(&message, now);
                 let landed = if result.is_ok() {
                     self.landed(&before, Some(&g.id))
@@ -1077,7 +1061,7 @@ impl Workbench {
                     None => false,
                 };
                 self.session.finish_catalog_drag(ok);
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.rearm(&message, now);
                 let landed = if ok {
                     self.landed(&before, g.data.moving.as_deref())
@@ -1106,15 +1090,14 @@ impl Workbench {
             match &g.kind {
                 GestureKind::External(_) => {
                     self.session.finish_catalog_drag(false);
-                    if let Some((message, _)) = self.edit.toast.clone() {
+                    if let Some((Some(message), _)) = self.edit.toast.clone() {
                         self.edit.rearm(&message, now);
                     }
                     self.fly(&g, None, now, reduced);
                 }
                 GestureKind::Move | GestureKind::Resize(_) => {
                     self.board_model().cancel();
-                    self.edit
-                        .rearm("Gesto cancelado. A prévia anterior foi restaurada.", now);
+                    self.edit.rearm(&Text::new(Msg::EditGestureCancelled), now);
                     if g.kind == GestureKind::Move {
                         self.fly(&g, None, now, reduced);
                     }
@@ -1303,13 +1286,13 @@ impl Workbench {
                     .into_iter()
                     .filter(|r| t.constraint.allows(*r))
                     .any(|r| eval(r).is_ok());
-                let unavailable = crate::i18n::t(if limit {
+                let unavailable = if limit {
                     Msg::EditViewLimit
                 } else if occupied {
                     Msg::EditWidgetEverywhere
                 } else {
                     Msg::EditNoAreaWithSpace
-                });
+                };
                 let reason = chosen.as_ref().and_then(|s| {
                     let min =
                         geppio_core::freeform::constraint_in_region(&t.constraint, s.region).min;
@@ -1332,12 +1315,13 @@ impl Workbench {
                             Msg::EditNoSpaceForMinimum
                         }
                     };
-                    Some(crate::i18n::t(text))
+                    Some(text)
                 });
                 Tile {
                     id: self.intern(&t.id),
-                    title: self.intern(&t.title),
-                    category: self.intern(&t.category),
+                    title: crate::i18n::current().arg(&t.title),
+                    title_pt_br: t.title.render(crate::i18n::Locale::PtBr),
+                    category: t.category,
                     owner: self.intern(&t.owner),
                     reason,
                     available,
@@ -1407,7 +1391,7 @@ impl Workbench {
         });
         Some(Destination {
             title: crate::i18n::t(Msg::EditDestinationTitle)
-                .replace("{0}", &crate::i18n::legacy(tile.title))
+                .replace("{0}", &tile.title)
                 .into(),
             policy: crate::i18n::t(if moving.is_some() || ty.presence == Presence::SingleView {
                 Msg::EditSinglePresenceHint
@@ -1452,7 +1436,7 @@ impl Workbench {
                 self.edit.catalog.moving = None;
                 if let Some(view) = &moving {
                     self.edit.blocked = None;
-                    let message = self.session.message().to_owned();
+                    let message = self.session.message().clone();
                     self.edit.toast(&message, now);
                     // The Sidebar scrolls to the moved frame.
                     if r == Region::Sidebar
@@ -1471,7 +1455,7 @@ impl Workbench {
                 if let Some(view) = moving {
                     self.edit.blocked = Some(view);
                 }
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
         }
@@ -1573,7 +1557,7 @@ impl Workbench {
                         }
                         Some(t) => {
                             let now = geppui::now(cx);
-                            this.edit.toast(&t.unavailable, now);
+                            this.edit.toast(&Text::new(t.unavailable), now);
                         }
                         None => {}
                     }
@@ -2159,6 +2143,7 @@ impl Workbench {
         let cancel = close.clone();
         Some(
             geppui::dialog("remove-widget", crate::i18n::t(Msg::EditRemoveWidgetTitle))
+                .close_label(crate::i18n::t(Msg::CommonClose))
                 .on_dismiss(close)
                 .child(
                     div()
@@ -2474,11 +2459,8 @@ impl Workbench {
                     .and_then(|id| self.session.composition(id))
                 {
                     Some(item) => {
-                        let name = if item.system {
-                            tr.legacy(&item.name)
-                        } else {
-                            item.name.clone().into()
-                        };
+                        let name = geppio_core::workbench::names::composition_name(&item);
+                        let name = tr.arg(&name);
                         let draft = self.session.draft();
                         let mode = if self.session.format_mode()
                             == Some(geppio_core::workbench::ApplyMode::Widgets)
@@ -2611,28 +2593,26 @@ impl Workbench {
         // An App's presentation shows only the transaction messages: the Workbench's geometry,
         // recovery and panel notices stay with the hidden Workbench (`workbenchVisible &&`).
         let workbench = !self.code_active();
-        let warning = (workbench && self.geometry_warning()).then_some("Espaço insuficiente para os mínimos. Composição preservada; amplie ou reabra a região.");
-        // Toast texts are catalogue keys; they are translated as they are shown.
+        let warning = (workbench && self.geometry_warning()).then_some(Msg::EditRegionTooSmall);
+        // Toast texts are messages; they are rendered in the current language as they show.
         // While the warning shows, the transaction's latest message stays with it
         // whenever the toast is visible.
         // In recovery the toast stays up with the latest message.
         let recovery = workbench && self.session.recovery() && !self.editing();
         let notice = self.panel_notice().filter(|_| workbench);
         let latest = if warning.is_some() || recovery || notice.is_some() {
-            Some(
-                self.edit
-                    .toast
-                    .as_ref()
-                    .map_or_else(|| self.session.message().to_owned(), |(m, _)| m.clone()),
-            )
+            match &self.edit.toast {
+                Some((message, _)) => message.clone(),
+                None => Some(self.session.message().clone()),
+            }
         } else {
-            self.edit.toast_text(now).map(str::to_owned)
+            self.edit.toast_text(now).cloned()
         };
-        let parts: Vec<String> = [notice, warning, latest.as_deref()]
+        let parts: Vec<String> = [notice.map(Text::new), warning.map(Text::new), latest]
             .into_iter()
             .flatten()
+            .map(|text| crate::i18n::text(&text).to_string())
             .filter(|text| !text.is_empty())
-            .map(|text| crate::i18n::legacy(text).to_string())
             .collect();
         let text = (!parts.is_empty()).then(|| parts.join(" "));
         if let Some(text) = text {

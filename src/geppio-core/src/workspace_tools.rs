@@ -13,6 +13,8 @@
 //!   a changed or closed root clears the snapshot and makes older replies stale; a confirmed
 //!   missing file clears the list; a read error on the same root keeps the last snapshot as
 //!   stale.
+use geppio_i18n::{Msg, Text};
+
 use crate::json::{self, Json, JsonObject};
 use crate::search::utf16_len;
 use crate::workbench::portable::plugin_id;
@@ -62,12 +64,10 @@ pub struct Report {
     pub blocks: Vec<Block>,
 }
 
-/// The parser's only refusal ("Relatório Tools inválido ou acima dos limites.").
+/// The parser's only refusal: the file is invalid or above the limits (the window shows
+/// [`texts::READ_ERROR`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
-
-/// The internal message for a refused file (the window shows [`texts::READ_ERROR`]).
-pub const INVALID: &str = "Relatório Tools inválido ou acima dos limites.";
 
 /// An object with exactly `keys` (`object(value, keys)`).
 fn object<'a>(value: &'a Json, keys: &[&str]) -> Result<&'a JsonObject, Invalid> {
@@ -187,22 +187,25 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Report>, Invalid> {
 
 /// The window's texts.
 pub mod texts {
-    pub const TITLE: &str = "Relatórios do projeto";
-    pub const OPEN_WINDOW: &str = "Abrir relatórios do projeto";
-    pub const REPORT: &str = "Relatório";
-    pub const REFRESH: &str = "Atualizar";
-    pub const TABLE: &str = "Tabela do relatório";
-    pub const READING: &str = "Lendo relatórios…";
-    pub const NO_ROOT: &str = "Abra uma pasta de projeto para consultar os relatórios.";
-    pub const STALE: &str = "Desatualizado. ";
-    pub const MISSING: &str = "Arquivo .geppio/tools.json ausente.";
-    pub const EMPTY: &str = "Nenhum relatório disponível.";
-    pub const LAST_READ: &str = "Última leitura: ";
+    use geppio_i18n::Msg;
+
+    pub const TITLE: Msg = Msg::ReportsTitle;
+    pub const OPEN_WINDOW: Msg = Msg::ReportsOpenWindow;
+    pub const REPORT: Msg = Msg::ReportsReport;
+    pub const REFRESH: Msg = Msg::CommonRefresh;
+    pub const TABLE: Msg = Msg::ReportsTable;
+    pub const READING: Msg = Msg::ReportsReading;
+    pub const NO_ROOT: Msg = Msg::ReportsNoRoot;
+    /// "Desatualizado. {error}".
+    pub const STALE: Msg = Msg::ReportsStale;
+    pub const MISSING: Msg = Msg::ReportsMissing;
+    pub const EMPTY: Msg = Msg::ReportsEmpty;
+    /// "Última leitura: {date and time}", the date written by the view in its language.
+    pub const LAST_READ: Msg = Msg::ReportsLastRead;
     /// A read that failed on a root that still validates.
-    pub const READ_ERROR: &str =
-        "Não foi possível ler um relatório Tools válido. Confira o arquivo e atualize novamente.";
+    pub const READ_ERROR: Msg = Msg::ReportsReadError;
     /// The root's authorization went (`expired`).
-    pub const EXPIRED: &str = "A autorização do projeto expirou.";
+    pub const EXPIRED: Msg = Msg::ReportsExpired;
 }
 
 /// `state.status`.
@@ -254,7 +257,7 @@ pub struct Session {
     pub reading: bool,
     /// Milliseconds since 1970 UTC of the last successful read.
     pub last_read: Option<f64>,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
     pub generation: u64,
 }
 
@@ -296,7 +299,7 @@ impl Session {
                     root: self.root,
                     generation: self.generation,
                     status: Status::Error,
-                    error: Some(texts::EXPIRED.to_owned()),
+                    error: Some(texts::EXPIRED),
                     ..Session::default()
                 };
             }
@@ -327,8 +330,8 @@ impl Session {
     }
 
     /// `failed(error)`: the last snapshot stays, stale once a read succeeded.
-    pub fn failed(&mut self, error: &str) {
-        self.error = Some(error.to_owned());
+    pub fn failed(&mut self, error: Msg) {
+        self.error = Some(error);
         self.reading = false;
         self.status = if self.last_read.is_none() {
             Status::Error
@@ -352,43 +355,29 @@ impl Session {
         self.reports.iter().find(|r| r.id == id)
     }
 
-    /// The status paragraph (empty for none).
-    pub fn message(&self) -> String {
-        if self.reading {
-            texts::READING.to_owned()
+    /// The status paragraph (`None` for none).
+    pub fn message(&self) -> Option<Text> {
+        let msg = if self.reading {
+            texts::READING
         } else if self.root.is_none() {
-            texts::NO_ROOT.to_owned()
+            texts::NO_ROOT
         } else if self.status == Status::Stale {
-            format!("{}{}", texts::STALE, self.error.as_deref().unwrap_or(""))
-        } else if let Some(error) = &self.error {
-            error.clone()
+            let error = Text::new(texts::STALE);
+            return Some(match self.error {
+                Some(reason) => error.arg(reason),
+                None => error.arg(""),
+            });
+        } else if let Some(error) = self.error {
+            error
         } else if self.status == Status::Missing {
-            texts::MISSING.to_owned()
+            texts::MISSING
         } else if self.reports.is_empty() {
-            texts::EMPTY.to_owned()
+            texts::EMPTY
         } else {
-            String::new()
-        }
+            return None;
+        };
+        Some(Text::new(msg))
     }
-}
-
-/// A local wall-clock instant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LocalTime {
-    pub year: u16,
-    pub month: u16,
-    pub day: u16,
-    pub hour: u16,
-    pub minute: u16,
-    pub second: u16,
-}
-
-/// `new Date(t).toLocaleString('pt-BR')`: `dd/mm/aaaa, hh:mm:ss` in 24-hour local time.
-pub fn format_pt_br(t: LocalTime) -> String {
-    format!(
-        "{:02}/{:02}/{:04}, {:02}:{:02}:{:02}",
-        t.day, t.month, t.year, t.hour, t.minute, t.second
-    )
 }
 
 #[cfg(test)]
@@ -639,22 +628,29 @@ mod tests {
         parse(SAMPLE.as_bytes()).unwrap()
     }
 
+    /// The status paragraph as pt-BR shows it ("" for none).
+    fn message(s: &Session) -> String {
+        s.message()
+            .map(|m| m.render(geppio_i18n::Locale::PtBr))
+            .unwrap_or_default()
+    }
+
     #[test]
     fn the_session_reads_once_per_root_and_keeps_stale_snapshots() {
         let mut s = Session::default();
-        assert_eq!(s.message(), texts::NO_ROOT);
+        assert_eq!(s.message(), Some(Text::new(texts::NO_ROOT)));
         assert!(!s.sync(None));
         assert_eq!(s.begin(), None);
         // A root: one read is due.
         assert!(s.sync(Some(1)));
         let g = s.begin().unwrap();
-        assert_eq!(s.message(), texts::READING);
+        assert_eq!(s.message(), Some(Text::new(texts::READING)));
         assert_eq!(s.begin(), None, "one read at a time");
         assert!(s.finish(g, ReadResult::Ready(sample()), 1000.0));
         assert_eq!(s.status, Status::Ready);
         assert_eq!(s.selected.as_deref(), Some("qualidade"));
         assert_eq!(s.report().unwrap().title, "Qualidade");
-        assert_eq!(s.message(), "");
+        assert_eq!(s.message(), None);
         assert!(s.select("entrega"));
         assert!(!s.select("entrega"));
         assert!(!s.select("outro"));
@@ -670,8 +666,12 @@ mod tests {
         assert_eq!(s.reports.len(), 2);
         assert_eq!(s.last_read, Some(2000.0));
         assert_eq!(
-            s.message(),
+            message(&s),
             "Desatualizado. Não foi possível ler um relatório Tools válido. Confira o arquivo e atualize novamente."
+        );
+        assert_eq!(
+            s.message().unwrap().render(geppio_i18n::Locale::En),
+            "Out of date. Could not read a valid Tools report. Check the file and refresh again."
         );
         // A confirmed missing file clears the list.
         let g = s.begin().unwrap();
@@ -680,16 +680,16 @@ mod tests {
             (s.status, s.reports.len(), s.last_read, s.selected.clone()),
             (Status::Missing, 0, None, None)
         );
-        assert_eq!(s.message(), texts::MISSING);
+        assert_eq!(message(&s), "Arquivo .geppio/tools.json ausente.");
         // An error before any successful read is an error, not stale.
         let g = s.begin().unwrap();
         assert!(s.finish(g, ReadResult::Failed, 5000.0));
         assert_eq!(s.status, Status::Error);
-        assert_eq!(s.message(), texts::READ_ERROR);
+        assert_eq!(s.message(), Some(Text::new(texts::READ_ERROR)));
         // An empty file of reports.
         let g = s.begin().unwrap();
         assert!(s.finish(g, ReadResult::Ready(Vec::new()), 6000.0));
-        assert_eq!(s.message(), texts::EMPTY);
+        assert_eq!(message(&s), "Nenhum relatório disponível.");
         assert!(s.report().is_none());
     }
 
@@ -715,7 +715,10 @@ mod tests {
         assert!(!s.sync(Some(2)));
         assert!(!s.sync(None) && s.root.is_none());
         assert!(!s.finish(g, ReadResult::Ready(sample()), 3.0));
-        assert_eq!(s.message(), texts::NO_ROOT);
+        assert_eq!(
+            message(&s),
+            "Abra uma pasta de projeto para consultar os relatórios."
+        );
         // An expired authorization clears the snapshot with its error.
         s.sync(Some(3));
         let g = s.begin().unwrap();
@@ -726,12 +729,18 @@ mod tests {
             (s.status, s.reports.len(), s.last_read),
             (Status::Error, 0, None)
         );
-        assert_eq!(s.message(), texts::EXPIRED);
+        assert_eq!(message(&s), "A autorização do projeto expirou.");
     }
 
+    /// "Última leitura: …" as the view writes it: the template with the local date and time
+    /// in the same language.
     #[test]
-    fn dates_follow_pt_br_locale_strings() {
-        let t = LocalTime {
+    fn the_last_read_line_follows_the_language() {
+        use geppio_i18n::{DateTime, Locale, date_time, format};
+        let line = |locale: Locale, at: DateTime| {
+            format(locale, texts::LAST_READ, &[&date_time(locale, at)])
+        };
+        let t = DateTime {
             year: 2026,
             month: 11,
             day: 29,
@@ -739,8 +748,12 @@ mod tests {
             minute: 15,
             second: 21,
         };
-        assert_eq!(format_pt_br(t), "29/11/2026, 21:15:21");
-        let early = LocalTime {
+        assert_eq!(
+            line(Locale::PtBr, t),
+            "Última leitura: 29/11/2026, 21:15:21"
+        );
+        assert_eq!(line(Locale::En, t), "Last read: 2026-11-29 21:15:21");
+        let early = DateTime {
             year: 2027,
             month: 1,
             day: 2,
@@ -748,6 +761,10 @@ mod tests {
             minute: 4,
             second: 5,
         };
-        assert_eq!(format_pt_br(early), "02/01/2027, 03:04:05");
+        assert_eq!(
+            line(Locale::PtBr, early),
+            "Última leitura: 02/01/2027, 03:04:05"
+        );
+        assert_eq!(line(Locale::En, early), "Last read: 2027-01-02 03:04:05");
     }
 }

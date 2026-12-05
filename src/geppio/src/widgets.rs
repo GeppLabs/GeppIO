@@ -79,7 +79,7 @@ pub struct Properties {
 impl Default for Properties {
     fn default() -> Self {
         Self {
-            name: "Meu espaço de trabalho".into(),
+            name: crate::i18n::t(Msg::DemoPropertiesSampleName).to_string(),
             comfortable: false,
             details: true,
         }

@@ -52,12 +52,15 @@ impl Area {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
     pub id: &'static str,
-    pub title: &'static str,
-    pub category: &'static str,
+    /// The title in the current language.
+    pub title: SharedString,
+    /// The pt-BR title, which the search matches besides the shown one (in every language).
+    pub title_pt_br: String,
+    pub category: Msg,
     /// Owner (`host`), which the search also matches.
     pub owner: &'static str,
     /// Why the chosen slot cannot take it (slot mode only).
-    pub reason: Option<SharedString>,
+    pub reason: Option<Msg>,
     /// Regions where adding it is currently feasible (a free area or an accepting slot).
     pub available: Vec<Area>,
     /// The regions the type allows (`constraint.regions`).
@@ -66,7 +69,7 @@ pub struct Tile {
     /// in Sidebar → Main → Bottom order.
     pub presences: Vec<(String, Area)>,
     /// Why no area can take it (`unavailable`).
-    pub unavailable: SharedString,
+    pub unavailable: Msg,
 }
 
 pub fn glyph(id: &str) -> &'static str {
@@ -81,26 +84,13 @@ pub fn glyph(id: &str) -> &'static str {
     }
 }
 
-/// `WidgetIcon` for a category: any other category (`Arquivos & Editor`, `Plugins`...) is
-/// the document glyph; "all" is the grid.
-fn category_glyph(category: &str) -> &'static str {
-    match category {
-        "all" => "squares-2x2",
-        "Indicadores" => "chart-bar",
-        "Organização" => "queue-list",
-        "Anotações" => "clipboard-document-list",
-        "Desenvolvimento" => "code-bracket",
-        _ => "document-text",
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CatalogState {
     pub tab: CatalogTab,
     pub search: String,
     /// Empty means all areas.
     pub areas: Vec<Area>,
-    pub category: Option<&'static str>,
+    pub category: Option<Msg>,
     pub destination: Option<&'static str>,
     /// The view the destination box moves (`movingTarget`): set by a short click on a
     /// frame's grip, `None` for a catalog insertion.
@@ -134,19 +124,13 @@ impl CatalogState {
         self.areas.is_empty() || self.areas.iter().any(|a| tile.allowed.contains(a))
     }
 
-    /// Accent/case-normalized substring match over the title and the owner, within the
-    /// area filter (`matches`).
+    /// Accent/case-normalized substring match over the title shown in the current language,
+    /// the pt-BR title and the owner, within the area filter (`matches`).
     pub fn matches(&self, tile: &Tile) -> bool {
         let text = normalize(&self.search);
-        (text.is_empty()
-            || normalize(&format!(
-                "{} {} {}",
-                i18n::legacy(tile.title),
-                tile.title,
-                crate::labels::owner_name(tile.owner)
-            ))
-            .contains(text.trim()))
-            && self.in_areas(tile)
+        let owner = crate::labels::owner_name(tile.owner);
+        let haystack = normalize(&format!("{} {} {owner}", tile.title, tile.title_pt_br));
+        (text.is_empty() || haystack.contains(text.trim())) && self.in_areas(tile)
     }
 
     /// A category that no longer has entries falls back to "all" (`selectedCategory`).
@@ -177,7 +161,7 @@ pub type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub type AreaAction = Rc<dyn Fn(Option<Area>, &mut Window, &mut App)>;
 pub type TabAction = Rc<dyn Fn(CatalogTab, &mut Window, &mut App)>;
-pub type CategoryAction = Rc<dyn Fn(Option<&'static str>, &mut Window, &mut App)>;
+pub type CategoryAction = Rc<dyn Fn(Option<Msg>, &mut Window, &mut App)>;
 pub type TileAction = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
 pub type PlaceAction = Rc<dyn Fn(Area, &mut Window, &mut App)>;
 pub type PressAction = Rc<dyn Fn(&'static str, &MouseDownEvent, &mut Window, &mut App)>;
@@ -424,7 +408,7 @@ pub fn render(
         .copied()
         .filter(|tile| state.category.is_none_or(|c| tile.category == c))
         .collect();
-    let mut categories: Vec<(&'static str, usize)> = Vec::new();
+    let mut categories: Vec<(Msg, usize)> = Vec::new();
     for tile in &matching {
         match categories.iter_mut().find(|(c, _)| *c == tile.category) {
             Some((_, n)) => *n += 1,
@@ -440,64 +424,59 @@ pub fn render(
             .text_color(color)
             .child(value)
     };
-    let category_link = |key: Option<&'static str>,
-                         label: SharedString,
-                         count: usize,
-                         window: &mut Window,
-                         cx: &mut App| {
-        let current = state.category == key;
-        let choose = a.choose_category.clone();
-        let id = format!("catalog-category-{}", crate::edit_view::category_key(key));
-        let el = div()
-            .automation_id(id.clone())
-            .accessible(gpui::Role::Button, label.clone())
-            .accessible_selected(current)
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(m.px(7.0))
-            .min_h(m.px(49.0))
-            .px(m.px(5.0))
-            .py(m.px(7.0))
-            .border_r(m.border(2.0))
-            .border_color(if current {
-                t.accent
-            } else {
-                gpui::transparent_black()
-            })
-            .rounded_l(m.px(7.0))
-            .when(current, |el| el.bg(t.accent_soft))
-            .when(!current, |el| el.hover(move |s| s.bg(t.control_hover)))
-            .cursor_pointer()
-            .on_click(move |_, w, cx| choose(key, w, cx))
-            .child(
-                icon(category_glyph(key.unwrap_or("all")), m)
-                    .size(19.0)
-                    .color(if current { t.accent } else { t.text_muted }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(text(
-                        10.5,
-                        14.0,
-                        500.0,
-                        if current { t.accent } else { t.text },
-                        label,
-                    ))
-                    .child(text(
-                        9.0,
-                        12.0,
-                        400.0,
-                        t.text_muted,
-                        i18n::t(Msg::CommonWidgetCount)
-                            .replace("{0}", &count.to_string())
-                            .into(),
-                    )),
-            );
-        focusable(el, &id, true, t, window, cx)
-    };
+    let category_link =
+        |key: Option<Msg>, label: SharedString, count: usize, window: &mut Window, cx: &mut App| {
+            let current = state.category == key;
+            let choose = a.choose_category.clone();
+            let id = format!("catalog-category-{}", crate::catalog_category::key(key));
+            let el = div()
+                .automation_id(id.clone())
+                .accessible(gpui::Role::Button, label.clone())
+                .accessible_selected(current)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(m.px(7.0))
+                .min_h(m.px(49.0))
+                .px(m.px(5.0))
+                .py(m.px(7.0))
+                .border_r(m.border(2.0))
+                .border_color(if current {
+                    t.accent
+                } else {
+                    gpui::transparent_black()
+                })
+                .rounded_l(m.px(7.0))
+                .when(current, |el| el.bg(t.accent_soft))
+                .when(!current, |el| el.hover(move |s| s.bg(t.control_hover)))
+                .cursor_pointer()
+                .on_click(move |_, w, cx| choose(key, w, cx))
+                .child(
+                    icon(crate::catalog_category::glyph(key), m)
+                        .size(19.0)
+                        .color(if current { t.accent } else { t.text_muted }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(text(
+                            10.5,
+                            14.0,
+                            500.0,
+                            if current { t.accent } else { t.text },
+                            label,
+                        ))
+                        .child(text(
+                            9.0,
+                            12.0,
+                            400.0,
+                            t.text_muted,
+                            i18n::text(&geppio_core::workbench::names::widget_count(count)),
+                        )),
+                );
+            focusable(el, &id, true, t, window, cx)
+        };
     let slot_label = extra.slot_label.clone().unwrap_or_default();
     let tile_view = |tile: &Tile, window: &mut Window, cx: &mut App| {
         let id = tile.id;
@@ -508,9 +487,9 @@ pub fn render(
             a.press_tile.clone(),
             a.inside.clone(),
         );
-        let title = i18n::legacy(tile.title);
+        let title = tile.title.clone();
         let tooltip: SharedString = if choosing {
-            tile.reason.clone().unwrap_or_else(|| {
+            tile.reason.map(i18n::t).unwrap_or_else(|| {
                 i18n::t(Msg::CatalogChooseForSlot)
                     .replace("{0}", &title)
                     .replace("{1}", &slot_label)
@@ -519,7 +498,7 @@ pub fn render(
         } else if !tile.available.is_empty() {
             i18n::t(Msg::CatalogTileHint)
         } else {
-            tile.unavailable.clone()
+            i18n::t(tile.unavailable)
         };
         let shake = extra.motion.shake.filter(|(s, _)| *s == id).map(|(_, o)| o);
         let key = format!("catalog-tile-{}", crate::identity::kebab(id));
@@ -616,7 +595,7 @@ pub fn render(
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
             .accessible(
                 gpui::Role::Group,
-                i18n::t(Msg::CatalogPresencesNamed).replace("{0}", &i18n::legacy(tile.title)),
+                i18n::t(Msg::CatalogPresencesNamed).replace("{0}", &tile.title),
             )
             .absolute()
             .left(m.px(5.0))
@@ -753,7 +732,7 @@ pub fn render(
     let all = i18n::t(Msg::CatalogAllWidgets);
     let mut category_links = vec![category_link(None, all, total, window, cx)];
     for (c, n) in &categories {
-        category_links.push(category_link(Some(*c), i18n::legacy(c), *n, window, cx));
+        category_links.push(category_link(Some(*c), i18n::t(*c), *n, window, cx));
     }
     let explore = {
         let explore = a.explore.clone();
@@ -1027,8 +1006,7 @@ pub fn render(
                         t.text,
                         format!(
                             "{} · {}",
-                            i18n::t(Msg::CommonWidgetCount)
-                                .replace("{0}", &visible.len().to_string()),
+                            i18n::text(&geppio_core::workbench::names::widget_count(visible.len())),
                             areas_label
                         )
                         .into(),
@@ -1080,14 +1058,15 @@ mod tests {
     fn tile(id: &'static str, title: &'static str, allowed: Vec<Area>) -> Tile {
         Tile {
             id,
-            title,
-            category: "Organização",
+            title: title.into(),
+            title_pt_br: title.into(),
+            category: Msg::CommonOrganization,
             owner: "host",
             reason: None,
             available: allowed.clone(),
             allowed,
             presences: vec![],
-            unavailable: SharedString::default(),
+            unavailable: Msg::EditNoAreaWithSpace,
         }
     }
 
@@ -1119,7 +1098,7 @@ mod tests {
     fn an_emptied_category_falls_back_to_all() {
         let tiles = vec![tile("activity", "Atividade", vec![Area::Main])];
         let mut state = CatalogState {
-            category: Some("Indicadores"),
+            category: Some(Msg::CatalogCategoryIndicators),
             ..Default::default()
         };
         assert!(state.normalize(&tiles));

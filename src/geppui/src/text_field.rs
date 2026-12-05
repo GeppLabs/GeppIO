@@ -19,6 +19,8 @@ use gpui::{
     TextRun, UTF16Selection, Window, div, fill, point, prelude::FluentBuilder, px, relative, size,
 };
 
+use crate::field_words::{next_boundary, prev_boundary};
+pub use crate::field_words::{word_end, word_start};
 use crate::{Accessible, AutomationId, appearance, metrics, metrics::UI_FONT};
 
 /// Caret blink phase (the Windows system caret blink time is 530ms by default; this
@@ -78,57 +80,6 @@ impl Focusable for TextField {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
-}
-
-fn prev_boundary(text: &str, at: usize) -> usize {
-    text[..at].char_indices().next_back().map_or(0, |(i, _)| i)
-}
-
-fn next_boundary(text: &str, at: usize) -> usize {
-    text[at..]
-        .chars()
-        .next()
-        .map_or(text.len(), |c| at + c.len_utf8())
-}
-
-/// Start of the word before `at` (whitespace, then a run of non-whitespace).
-pub fn word_start(text: &str, at: usize) -> usize {
-    let mut i = at;
-    while i > 0
-        && text[prev_boundary(text, i)..i]
-            .chars()
-            .all(char::is_whitespace)
-    {
-        i = prev_boundary(text, i);
-    }
-    while i > 0
-        && !text[prev_boundary(text, i)..i]
-            .chars()
-            .all(char::is_whitespace)
-    {
-        i = prev_boundary(text, i);
-    }
-    i
-}
-
-/// End of the word after `at`.
-pub fn word_end(text: &str, at: usize) -> usize {
-    let mut i = at;
-    while i < text.len()
-        && text[i..next_boundary(text, i)]
-            .chars()
-            .all(char::is_whitespace)
-    {
-        i = next_boundary(text, i);
-    }
-    while i < text.len()
-        && !text[i..next_boundary(text, i)]
-            .chars()
-            .all(char::is_whitespace)
-    {
-        i = next_boundary(text, i);
-    }
-    i
 }
 
 /// `i` clamped to the text and rounded down to a character boundary. Indexes can come from
@@ -276,6 +227,12 @@ impl TextField {
     }
     pub fn set_placeholder(&mut self, text: impl Into<SharedString>) {
         self.placeholder = text.into();
+    }
+    /// Replaces the accessible name and the placeholder together, for an owner whose texts
+    /// follow a language that can change.
+    pub fn relabel(&mut self, label: SharedString, placeholder: impl Into<SharedString>) {
+        self.label = Some(label);
+        self.placeholder = placeholder.into();
     }
     /// Replaces the text programmatically (no [`TextFieldEvent::Changed`]); caret at the end.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {

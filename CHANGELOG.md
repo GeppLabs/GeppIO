@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.10
+
+- The whole interface is now available in English and in Portuguese: GeppIO Code (Explorer, editor tabs and groups, project search and replacement, Quick Open, Git, the terminal, local copies, project reports, the project menu) and every dialog, notice and accessibility name follow the chosen language.
+- The editor's find widget and its read-only notice are in Portuguese when the interface is.
+- A count of one reads in the singular ("1 arquivo", "1 widget", "1 aba").
+- Dates follow the interface language: `29/11/2026, 21:15:21` in Portuguese and `2026-11-29 21:15:21` in English. The required-field message follows the interface language instead of the system's.
+- Messages that named a region by an internal word now use its name: "Área principal", "Barra lateral", "Painel inferior" (in English "Main area", "Sidebar", "Bottom panel").
+- Stored data holds ids instead of display text: the remembered project stores each tab's language as `plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css` or `html`, and a bar the user did not name stores `bars.default_tools`. A remembered project saved with the old language names is not read.
+- `cargo run --locked -p xtask -- check i18n` also refuses a catalog id that no code names, a lookup of a text by its Portuguese sentence, and a string literal with a non-ASCII letter outside `xtask/i18n-allowlist.txt`.
+
 ## 0.2.0-beta.9
 
 - The interface texts now live in two catalogs, English and pt-BR, under English message ids; a missing id no longer builds. English was added for 24 sentences that had none, so they no longer appear in Portuguese in the English interface. Nothing else changes on screen.

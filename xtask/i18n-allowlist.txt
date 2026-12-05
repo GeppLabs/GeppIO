@@ -1,0 +1,4 @@
+# String literals with a non-ASCII letter that non-test Rust source under src/ may hold, because
+# they are not interface text in a language. One per line: the path, the literal as a JSON
+# string and the reason, separated by tabs. `cargo run --locked -p xtask -- check i18n` reads it.
+src/geppio/src/panels.rs	"Português (Brasil)"	the language's own name in the language list, written the same in every interface language

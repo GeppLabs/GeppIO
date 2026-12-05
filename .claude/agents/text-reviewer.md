@@ -16,7 +16,7 @@ User-facing text:
 1. **Both languages** - every new or changed sentence exists in English and pt-BR, with the same meaning and the same placeholders.
 2. **Glossary** - the interface uses the glossary's terms; code uses the glossary's code term; no synonym for an existing concept.
 3. **Construction** - no sentence built by concatenation; plural forms where a count appears; no text that breaks with a long value.
-4. **Placement** - no fixed user-facing text in a library; no display text stored on disk; model code returns ids or typed errors.
+4. **Placement** - no fixed user-facing text in a library (labels come from the caller); no display text stored on disk; model code returns `Msg`, `Text` or typed errors; no sentence literal in Rust source and no `xtask/i18n-allowlist.txt` entry that is really interface text.
 5. **Tone** - pt-BR plain and direct; English sentence case; no internal jargon; errors say what happened and what the user can do.
 6. **Accessibility names** - present for interactive elements and translated.
 7. **Unapproved change** - an existing sentence changed without an owner decision in the Issue.

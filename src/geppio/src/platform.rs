@@ -885,7 +885,7 @@ mod windows {
         local_time(epoch_ms).map(|t| (t.hour, t.minute))
     }
 
-    pub fn local_time(epoch_ms: f64) -> Option<geppio_core::workspace_tools::LocalTime> {
+    pub fn local_time(epoch_ms: f64) -> Option<geppio_i18n::DateTime> {
         if !epoch_ms.is_finite() {
             return None;
         }
@@ -908,7 +908,7 @@ mod windows {
         if unsafe { SystemTimeToTzSpecificLocalTime(core::ptr::null(), &utc, &mut local) } == 0 {
             return None;
         }
-        Some(geppio_core::workspace_tools::LocalTime {
+        Some(geppio_i18n::DateTime {
             year: local.year,
             month: local.month,
             day: local.day,
@@ -1883,7 +1883,7 @@ pub fn local_hour_minute(epoch_ms: f64) -> Option<(u16, u16)> {
 
 /// The local wall-clock date and time of an instant (milliseconds since 1970 UTC), under the
 /// current time-zone rules; `None` off Windows or when the instant cannot be converted.
-pub fn local_time(epoch_ms: f64) -> Option<geppio_core::workspace_tools::LocalTime> {
+pub fn local_time(epoch_ms: f64) -> Option<geppio_i18n::DateTime> {
     #[cfg(windows)]
     {
         windows::local_time(epoch_ms)

@@ -3,20 +3,23 @@
 //! resolve them against local views before the widgets are applied.
 use std::collections::HashSet;
 
+use geppio_i18n::{Msg, Text, TextArg};
+
 use super::codec::{write_groups, write_size};
-use super::compositions::{ApplyMode, apply_composition, system_compositions};
+use super::compositions::{ApplyMode, apply_composition};
 use super::groups::{parse_groups, validate_groups};
 use super::model::{
     Composition, Presence, Registry, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot,
     group_constraint, limits, model_id, surface_placements,
 };
+use super::names::reserved_names;
 use super::portable::{
     PortableLayout, js_space, parse_portable_layout, portable_name, serialize_portable_layout,
     stored_portable_composition,
 };
 use super::presentations::{Presentation, presentation_of};
-use crate::freeform::schema::reject;
-use crate::freeform::{CodecError, constraint_in_region};
+use crate::freeform::schema::refuse;
+use crate::freeform::{CodecError, constraint_in_region, region_label};
 use crate::json::{self, Json, ObjectWriter, write_array, write_string_array};
 use crate::layout::{Placement, Region, Size};
 
@@ -31,7 +34,7 @@ pub fn export_portable_composition(
     registry: &Registry,
 ) -> Result<PortableLayout, CodecError> {
     if saved.system {
-        return reject("Selecione uma composição salva para exportar.");
+        return refuse(Msg::CompositionsExportSavedOnly);
     }
     if let Some(recipe) = &saved.portable {
         let renamed = PortableLayout {
@@ -51,7 +54,7 @@ pub fn export_portable_composition(
     for view in &saved.views {
         match registry.get(&view.type_id) {
             Some(t) if t.fixture.is_none() && !t.retired && !t.missing => refs.push(t),
-            _ => return reject("A composição contém um widget indisponível para exportação."),
+            _ => return refuse(Msg::CompositionsExportUnavailableWidget),
         }
     }
     let mut raw = String::new();
@@ -178,7 +181,8 @@ fn utf16_prefix(value: &str, units: usize) -> String {
 }
 
 /// A recipe added to the library as a new inert record. The
-/// name gains " (2)", " (3)"… until it differs, ignoring case, from every library name.
+/// name gains " (2)", " (3)"… until it differs, ignoring case, from every saved name and from
+/// the built-in compositions' names in every interface language.
 /// `id` is the new identity (`composition:<uuid>`).
 pub fn import_portable_composition(
     source: &WorkbenchSnapshot,
@@ -187,11 +191,10 @@ pub fn import_portable_composition(
     id: &str,
 ) -> Result<Composition, CodecError> {
     if source.organization.compositions.len() >= limits::COMPOSITIONS {
-        return reject("Limite de composições salvas atingido.");
+        return refuse(Msg::CompositionsLimitReached);
     }
-    let names: HashSet<String> = system_compositions(false)
-        .iter()
-        .map(|c| c.name.to_lowercase())
+    let names: HashSet<String> = reserved_names()
+        .into_iter()
         .chain(
             source
                 .organization
@@ -219,7 +222,7 @@ pub struct PortableCandidate {
     /// Local view identity.
     pub id: String,
     /// "{title} · {region} · {n}".
-    pub label: String,
+    pub label: Text,
 }
 
 /// One recipe view and how it can be satisfied (`PortableDependency`).
@@ -228,11 +231,11 @@ pub struct PortableDependency {
     /// Recipe view key.
     pub key: String,
     /// Widget title (or type identity when unknown).
-    pub label: String,
+    pub label: TextArg,
     /// Compatible local views.
     pub candidates: Vec<PortableCandidate>,
-    /// Why the dependency cannot be satisfied (pt-BR), if it cannot.
-    pub reason: Option<&'static str>,
+    /// Why the dependency cannot be satisfied, if it cannot.
+    pub reason: Option<Msg>,
 }
 
 /// The widget dependencies of a portable record. `disabled` lists
@@ -253,7 +256,7 @@ pub fn portable_dependencies(
         .map(|(key, entry)| {
             let id = entry.type_id();
             let t = registry.get(&id);
-            let label = t.map_or_else(|| id.clone(), |t| t.title.clone());
+            let label = t.map_or_else(|| TextArg::Plain(id.clone()), |t| t.title.clone());
             let mut dependency = PortableDependency {
                 key: key.clone(),
                 label: label.clone(),
@@ -263,13 +266,13 @@ pub fn portable_dependencies(
             let group = recipe.groups.iter().find(|g| g.members.contains(key));
             let frame_key = group.map_or(key.as_str(), |g| g.frame.as_str());
             let Some(frame) = recipe.placements.iter().find(|p| p.key == frame_key) else {
-                dependency.reason = Some("O widget é incompatível com a região ou o grupo.");
+                dependency.reason = Some(Msg::CompositionsDependencyIncompatible);
                 return dependency;
             };
             let region = frame.region;
             let Some(t) = t.filter(|t| !t.missing && !t.retired && !disabled.contains(&t.owner))
             else {
-                dependency.reason = Some("Widget ausente, desativado ou indisponível.");
+                dependency.reason = Some(Msg::CompositionsDependencyUnavailable);
                 return dependency;
             };
             if t.presence == Presence::SingleView
@@ -278,14 +281,13 @@ pub fn portable_dependencies(
                     .iter()
                     .any(|(other, r)| other != key && r.type_id() == id)
             {
-                dependency.reason =
-                    Some("O widget permite apenas uma apresentação nessa instalação.");
+                dependency.reason = Some(Msg::CompositionsDependencySinglePresentation);
                 return dependency;
             }
             if !t.constraint.allows(region)
                 || group.is_some_and(|g| !t.tab_member || (g.frame == *key && !t.tab_host))
             {
-                dependency.reason = Some("O widget é incompatível com a região ou o grupo.");
+                dependency.reason = Some(Msg::CompositionsDependencyIncompatible);
                 return dependency;
             }
             let member_types: Option<Vec<String>> = group.map(|g| {
@@ -316,9 +318,7 @@ pub fn portable_dependencies(
                     || s.width > max.width
                     || s.height > max.height
             }) {
-                dependency.reason = Some(
-                    "A geometria salva é incompatível com os limites atuais do widget ou grupo.",
-                );
+                dependency.reason = Some(Msg::CompositionsDependencyGeometry);
                 return dependency;
             }
             let model = model_id(&id);
@@ -338,7 +338,7 @@ pub fn portable_dependencies(
                 .map(|v| v.id.as_str())
                 .collect();
             if !omitted.is_empty() && t.presence == Presence::SingleView {
-                dependency.reason = Some("O widget já ocupa uma região fora da composição.");
+                dependency.reason = Some(Msg::CompositionsDependencyOutside);
                 return dependency;
             }
             for view in instances {
@@ -348,23 +348,21 @@ pub fn portable_dependencies(
                 {
                     continue;
                 }
-                let place =
-                    placements
-                        .iter()
-                        .find(|p| p.id == view.id)
-                        .map_or("sem posição", |p| match p.region {
-                            Region::Main => "Main",
-                            Region::Bottom => "Bottom",
-                            Region::Sidebar => "Sidebar",
-                        });
+                let place = placements
+                    .iter()
+                    .find(|p| p.id == view.id)
+                    .map_or(Msg::CompositionsNoPosition, |p| region_label(p.region));
                 let n = dependency.candidates.len() + 1;
                 dependency.candidates.push(PortableCandidate {
                     id: view.id.clone(),
-                    label: format!("{label} · {place} · {n}"),
+                    label: Text::new(Msg::CompositionsCandidateLabel)
+                        .arg(label.clone())
+                        .arg(place)
+                        .arg(n),
                 });
             }
             if dependency.candidates.is_empty() {
-                dependency.reason = Some("Nenhuma instância local compatível está disponível.");
+                dependency.reason = Some(Msg::CompositionsDependencyNoInstance);
             }
             dependency
         })
@@ -379,8 +377,7 @@ pub fn portable_dependencies(
         .collect();
     for (i, id) in &unique {
         if unique.iter().any(|(j, other)| j != i && other == id) {
-            dependencies[*i].reason =
-                Some("A composição requer apresentações locais distintas deste widget.");
+            dependencies[*i].reason = Some(Msg::CompositionsDependencyDistinct);
         }
     }
     dependencies

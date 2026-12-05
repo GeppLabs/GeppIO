@@ -3,9 +3,9 @@
 | Crate | Responsibility | May depend on |
 | --- | --- | --- |
 | `geppui-board` | Pure layout engine for boards of widgets: areas with an arrangement (free, vertical stack, horizontal stack), clearance, bounded reflow, alignment guides, settlement, viewport projection, transfers between areas, whole-intention history and edit transactions. Knows no regions, bars or persistence. | nothing (`std` only) |
-| `geppui` | Component library: theme tokens, logical-pixel metrics, motion, buttons, segmented control, text field, switch, checkbox, select, popover, dialog, scroll area, toast, the Board component and the code editor. `automation` gives interactive elements their automation id and accessible role, name and states; its `automation` feature (test-only builds) records the elements on screen, and the `test-support` feature (tests only) adds `testing`, the view-test kit. Knows nothing about GeppIO. | `gpui`, `geppui-board`, `regex` |
-| `geppio-i18n` | The interface text: message ids, the `en` and `pt-BR` catalogs and positional formatting. Its build script checks the catalogs and generates `Msg` with one static table per language; at run time it uses `std` only. | `serde_json` (build only) |
-| `geppio-core` | Product model, testable without a window: shell geometry, regions as board areas, the workbench document and its edit session, compositions, documents and draft recovery, Explorer, Git parsing and comparison, project search, terminal rules. No UI framework, no I/O. | `geppui-board`, `regex`, `similar` |
+| `geppui` | Component library: theme tokens, logical-pixel metrics, motion, buttons, segmented control, text field, switch, checkbox, select, popover, dialog, scroll area, toast, the Board component and the code editor. `automation` gives interactive elements their automation id and accessible role, name and states; its `automation` feature (test-only builds) records the elements on screen, and the `test-support` feature (tests only) adds `testing`, the view-test kit. Knows nothing about GeppIO; its texts come from the caller (`Dialog::close_label`, the validation message, `EditorLabels`), English by default. | `gpui`, `geppui-board`, `regex` |
+| `geppio-i18n` | The interface text: message ids, the `en` and `pt-BR` catalogs, positional formatting, messages with arguments (`Text`), plural forms and dates. Its build script checks the catalogs and generates `Msg` with one static table per language; at run time it uses `std` only. | `serde_json` (build only) |
+| `geppio-core` | Product model, testable without a window: shell geometry, regions as board areas, the workbench document and its edit session, compositions, documents and draft recovery, Explorer, Git parsing and comparison, project search, terminal rules. Its texts are message ids (`Msg`) and messages with arguments (`Text`) the view renders. No UI framework, no I/O. | `geppui-board`, `geppio-i18n`, `regex`, `similar` |
 | `geppio` | The desktop application: window, regions, title bar, bars, edit mode, GeppIO Code and the file-system layer. Its `automation` feature (`target/uitest/` only) adds the test-only automation channel. | `geppui`, `geppio-i18n`, `geppio-core`, `gpui`, `gpui_platform`, `serde`, `serde_json`, `alacritty_terminal` |
 | `xtask` | Repository checks: crate directions, unsafe location, dependency pins, version and changelog, links, file sizes, the text catalogs, the release executable without the automation channel. | `serde_json`, `geppio-core` |
 | `geppio-uitest` (`uitest/`) | The runner of the application cases: drives the automation build through its channel and compares semantic snapshots with the tracked baselines. Starts the application as a process; links no product crate. | `serde_json` |
@@ -13,10 +13,10 @@
 
 ## Rules
 
-- Dependencies point one way: libraries never depend on product crates, and the model never depends on the UI framework.
+- Dependencies point one way: libraries never depend on product crates, and the model never depends on the UI framework. The model may depend on the text crate (model → text): it names messages, never formats them in a language.
 - FFI and `unsafe` live only in `src/geppio/src/platform.rs`. Every other module is safe Rust (`unsafe_code = "deny"` for the workspace).
 - Members take dependencies only from `[workspace.dependencies]`. Registry dependencies are pinned to an exact version. The only git source is the UI framework, pinned by full commit. No `[patch]`, no `.cargo` configuration directory.
-- Labels shown to the user come from the application, not from the libraries; the application takes its texts from the catalogs of `geppio-i18n` ([text](../development/text.md)).
+- Labels shown to the user come from the application, not from the libraries: a library takes them from its caller through a labels struct or argument with English defaults, and the application takes its texts from the catalogs of `geppio-i18n` ([text](../development/text.md)).
 - `geppio-i18n` links only `std` at run time: `serde_json` serves its build script.
 - `cargo run --locked -p xtask -- check policy` enforces these rules; its direction table mirrors the table above.
 

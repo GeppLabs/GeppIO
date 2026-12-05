@@ -182,22 +182,20 @@ impl Workbench {
             "feasible": layout.feasible,
             "menu": p.menu.as_ref().map(|(id, mode)| serde_json::json!([id, mode.map(Presentation::as_str)])),
             "drag": p.drag.as_ref().map(|d| serde_json::json!({"id": d.id, "started": d.started, "free": d.free, "compact": d.compact})),
-            "notice": self.panel_notice(),
+            "notice": self.panel_notice().map(|msg| i18n::t(msg).to_string()),
             "pending": p.reveal_at.iter().map(|(id, (want, at))| (id.clone(), serde_json::json!([want, at]))).collect::<serde_json::Map<_, _>>(),
             "full": [p.full_main.x, p.full_main.y, p.full_main.w, p.full_main.h],
         })
     }
 
     /// The panels notice (`panelNotice`).
-    pub(crate) fn panel_notice(&self) -> Option<&'static str> {
+    pub(crate) fn panel_notice(&self) -> Option<Msg> {
         self.edit
             .panel
             .layout
             .as_ref()
             .filter(|l| l.adapted || !l.feasible)
-            .map(|_| {
-                "Painéis com tamanho ou abertura temporários. Amplie a janela para restaurar as preferências."
-            })
+            .map(|_| Msg::PresentationsPanelsAdapted)
     }
 
     /// Focus inside panel content (`.widget-content:focus-within` and `onBlurCapture`):
@@ -524,11 +522,11 @@ impl Workbench {
         self.edit.flips = crate::edit::flips_between(&before, &after, now, reduced, None);
         self.edit.panel.commit_motion = ok;
         if !ok {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
         }
         if ok && !self.editing() {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             self.edit.toast(&message, now);
         }
         if ok && patch.presentation.is_some() {
@@ -560,7 +558,7 @@ impl Workbench {
             return None;
         }
         let state = presentation_for(draft, id, self.session.registry())?;
-        let title = i18n::legacy(&ty.title);
+        let title = i18n::current().arg(&ty.title);
         let label: SharedString = i18n::t(Msg::PresentationsControlNamed)
             .replace("{0}", &title)
             .into();
@@ -1215,7 +1213,7 @@ impl Workbench {
             .session
             .registry()
             .get(&state.type_id)
-            .map(|t| i18n::legacy(&t.title).to_string())
+            .map(|t| i18n::current().arg(&t.title).to_string())
             .unwrap_or_default();
         let label = i18n::t(if h {
             Msg::PresentationsHeightNamed

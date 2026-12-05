@@ -2,8 +2,9 @@
 //! right of the text with a chevron that shows the replace row, the "Find" input with its
 //! Match Case, Match Whole Word and Use Regular Expression toggles, the match count, the
 //! previous and next arrows, Find in Selection and Close; the replace row holds the "Replace"
-//! input, Replace and Replace All. Labels and tooltips are English. The widget is 419px wide. While it is open an
-//! empty zone of its height sits above the first line.
+//! input, Replace and Replace All. Labels, tooltips and the match count come from the
+//! application's [`EditorLabels`] (English by default). The widget is 419px wide. While it
+//! is open an empty zone of its height sits above the first line.
 //!
 //! Each view has its own find state; searching runs on the shared text, cached per version.
 use gpui::{
@@ -16,6 +17,7 @@ use crate::editor::commands::Op;
 use crate::editor::find::{
     FindOptions, HistoryCursor, InputHistory, MATCHES_LIMIT, Matcher, escape, within,
 };
+use crate::editor::labels::EditorLabels;
 use crate::metrics::UI_FONT;
 use crate::{Accessible, AutomationId, TextField, TextFieldEvent, titled};
 
@@ -33,24 +35,6 @@ const REPLACE_TOP: f32 = 31.0;
 const TOGGLE: f32 = 20.0;
 const TOGGLES_WIDTH: f32 = 66.0;
 
-/// The labels (with the Windows keybindings they append).
-const FIND_LABEL: &str = "Find";
-const REPLACE_LABEL: &str = "Replace";
-const DIALOG_LABEL: &str = "Find / Replace";
-const MATCH_CASE: &str = "Match Case (Alt+C)";
-const WHOLE_WORD: &str = "Match Whole Word (Alt+W)";
-const REGEX: &str = "Use Regular Expression (Alt+R)";
-const PREVIOUS: &str = "Previous Match (Shift+F3)";
-const NEXT: &str = "Next Match (F3)";
-const IN_SELECTION: &str = "Find in Selection (Alt+L)";
-const CLOSE: &str = "Close (Escape)";
-const TOGGLE_REPLACE: &str = "Toggle Replace";
-const REPLACE_ONE: &str = "Replace (Ctrl+Shift+1)";
-const REPLACE_ALL: &str = "Replace All (Ctrl+Alt+Enter)";
-const PRESERVE_CASE: &str = "Preserve Case (Alt+P)";
-const NO_RESULTS: &str = "No results";
-/// The placeholders' suffix once a history exists.
-const HISTORY_HINT: &str = " (\u{21c5} for history)";
 /// The inputs' values join the history this long after the search last changed.
 const HISTORY_DELAY_MS: u64 = 500;
 
@@ -169,10 +153,10 @@ impl FindState {
         (self.matches.get(i) == Some(&range)).then_some(i)
     }
 
-    /// The count label: "No results", "3 of 12", "? of 12" or "1 of 19999+".
-    pub fn count_label(&self, selection: Selection) -> String {
+    /// The count label: "No results", "3 of 12", "? of 12" or "1 of 19999+" in English.
+    pub fn count_label(&self, selection: Selection, labels: &EditorLabels) -> String {
         if self.matches.is_empty() {
-            return NO_RESULTS.to_owned();
+            return labels.no_results.to_string();
         }
         let position = self
             .current(selection)
@@ -182,7 +166,7 @@ impl FindState {
         } else {
             self.matches.len().to_string()
         };
-        format!("{position} of {total}")
+        labels.count(&position, &total)
     }
 
     /// Moves the scope through a change's edits.
@@ -316,16 +300,15 @@ impl CodeEditor {
             return fields.clone();
         }
         let (query_id, replace_id) = (self.part_id("find-input"), self.part_id("replace-input"));
+        let labels = EditorLabels::current(cx);
         let query = cx.new(|cx| {
             TextField::new(query_id, cx)
-                .placeholder(FIND_LABEL)
-                .label(FIND_LABEL)
+                .label(labels.find)
                 .font(13.0, 19.0)
         });
         let replace = cx.new(|cx| {
             TextField::new(replace_id, cx)
-                .placeholder(REPLACE_LABEL)
-                .label(REPLACE_LABEL)
+                .label(labels.replace)
                 .font(13.0, 19.0)
         });
         cx.subscribe(&query, |editor, field, event: &TextFieldEvent, cx| {
@@ -799,7 +782,8 @@ impl CodeEditor {
         let find = &self.find;
         let primary = self.cursors.primary();
         let has_matches = !find.matches.is_empty();
-        let count = find.count_label(primary);
+        let labels = EditorLabels::current(cx);
+        let count = find.count_label(primary, &labels);
         let no_results = !find.query.is_empty() && !has_matches;
         let query_focused = query.focus_handle(cx).is_focused(window);
         let replace_focused = replace.focus_handle(cx).is_focused(window);
@@ -808,23 +792,25 @@ impl CodeEditor {
             let histories = cx.default_global::<FindHistories>();
             (!histories.find.is_empty(), !histories.replace.is_empty())
         };
-        let hint = |label: &str, on: bool| {
+        let hint = |label: &SharedString, on: bool| {
             if on {
-                format!("{label}{HISTORY_HINT}")
+                format!("{label}{}", labels.history_hint)
             } else {
-                label.to_owned()
+                label.to_string()
             }
         };
-        let find_placeholder = hint(FIND_LABEL, query_focused && find_history);
-        let replace_placeholder = hint(REPLACE_LABEL, replace_focused && replace_history);
-        query.update(cx, |f, _| f.set_placeholder(find_placeholder));
-        replace.update(cx, |f, _| f.set_placeholder(replace_placeholder));
+        let find_placeholder = hint(&labels.find, query_focused && find_history);
+        let replace_placeholder = hint(&labels.replace, replace_focused && replace_history);
+        query.update(cx, |f, _| f.relabel(labels.find.clone(), find_placeholder));
+        replace.update(cx, |f, _| {
+            f.relabel(labels.replace.clone(), replace_placeholder)
+        });
         let find = &self.find;
         let entity = cx.entity();
 
         let button =
             |id: SharedString,
-             tip: &'static str,
+             tip: SharedString,
              icon: Glyph,
              enabled: bool,
              x: f32,
@@ -845,7 +831,7 @@ impl CodeEditor {
                         .items_center()
                         .justify_center()
                         .rounded(m.px(5.0))
-                        .accessible(gpui::Role::Button, tip)
+                        .accessible(gpui::Role::Button, tip.clone())
                         .when(enabled, |el| el.hover(|s| s.bg(w.toolbar_hover)))
                         .child(glyph(icon, color, m, 16.0))
                         .on_click(move |_: &ClickEvent, window, cx| {
@@ -854,12 +840,12 @@ impl CodeEditor {
                             }
                         }),
                     id,
-                    Some(tip.into()),
+                    Some(tip),
                 )
             };
 
         let toggle = |id: SharedString,
-                      tip: &'static str,
+                      tip: SharedString,
                       text: &'static str,
                       checked: bool,
                       x: f32,
@@ -895,7 +881,7 @@ impl CodeEditor {
                     })
                     .when(checked, |el| el.bg(w.option_active_background))
                     .when(!checked, |el| el.hover(|s| s.bg(w.option_hover)))
-                    .accessible(gpui::Role::CheckBox, tip)
+                    .accessible(gpui::Role::CheckBox, tip.clone())
                     .accessible_toggled(if checked {
                         gpui::Toggled::True
                     } else {
@@ -920,7 +906,7 @@ impl CodeEditor {
                         }
                     }),
                 id,
-                Some(tip.into()),
+                Some(tip),
             )
         };
 
@@ -975,7 +961,7 @@ impl CodeEditor {
             .text_color(w.foreground)
             .font_family(UI_FONT)
             .text_size(m.px(12.0))
-            .accessible(gpui::Role::Dialog, DIALOG_LABEL)
+            .accessible(gpui::Role::Dialog, labels.find_replace.clone())
             .capture_key_down(cx.listener(Self::find_key))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
@@ -999,7 +985,7 @@ impl CodeEditor {
                     .items_center()
                     .justify_center()
                     .rounded(m.px(3.0))
-                    .accessible(gpui::Role::Button, TOGGLE_REPLACE)
+                    .accessible(gpui::Role::Button, labels.toggle_replace.clone())
                     .accessible_expanded(replace_open)
                     .hover(|s| s.bg(w.toolbar_hover))
                     .child(glyph(
@@ -1018,7 +1004,7 @@ impl CodeEditor {
                         cx.notify();
                     })),
                 self.part_id("find-toggle-replace"),
-                Some(TOGGLE_REPLACE.into()),
+                Some(labels.toggle_replace.clone()),
             ))
             .child(input(
                 "geppui-find-input",
@@ -1029,7 +1015,7 @@ impl CodeEditor {
             ))
             .child(toggle(
                 self.part_id("find-case"),
-                MATCH_CASE,
+                labels.match_case.clone(),
                 "Aa",
                 options.match_case,
                 toggle_x,
@@ -1038,7 +1024,7 @@ impl CodeEditor {
             ))
             .child(toggle(
                 self.part_id("find-word"),
-                WHOLE_WORD,
+                labels.whole_word.clone(),
                 "ab",
                 options.whole_word,
                 toggle_x + TOGGLE + 2.0,
@@ -1047,7 +1033,7 @@ impl CodeEditor {
             ))
             .child(toggle(
                 self.part_id("find-regex"),
-                REGEX,
+                labels.regex.clone(),
                 ".*",
                 options.regex,
                 toggle_x + 2.0 * (TOGGLE + 2.0),
@@ -1074,7 +1060,7 @@ impl CodeEditor {
             )
             .child(button(
                 self.part_id("find-previous"),
-                PREVIOUS,
+                labels.previous.clone(),
                 Glyph::ArrowUp,
                 has_matches,
                 331.0,
@@ -1084,7 +1070,7 @@ impl CodeEditor {
             ))
             .child(button(
                 self.part_id("find-next"),
-                NEXT,
+                labels.next.clone(),
                 Glyph::ArrowDown,
                 has_matches,
                 350.0,
@@ -1113,7 +1099,7 @@ impl CodeEditor {
                         })
                         .when(in_selection, |el| el.bg(w.option_active_background))
                         .when(!in_selection, |el| el.hover(|s| s.bg(w.toolbar_hover)))
-                        .accessible(gpui::Role::CheckBox, IN_SELECTION)
+                        .accessible(gpui::Role::CheckBox, labels.in_selection.clone())
                         .accessible_toggled(if in_selection {
                             gpui::Toggled::True
                         } else {
@@ -1135,12 +1121,12 @@ impl CodeEditor {
                             });
                         }),
                     self.part_id("find-in-selection"),
-                    Some(IN_SELECTION.into()),
+                    Some(labels.in_selection.clone()),
                 )
             })
             .child(button(
                 self.part_id("find-close"),
-                CLOSE,
+                labels.close.clone(),
                 Glyph::Close,
                 true,
                 WIDTH - 4.0 - 16.0,
@@ -1160,7 +1146,7 @@ impl CodeEditor {
                 ))
                 .child(toggle(
                     self.part_id("replace-preserve-case"),
-                    PRESERVE_CASE,
+                    labels.preserve_case.clone(),
                     "AB",
                     preserve_case,
                     toggle_x + 2.0 * (TOGGLE + 2.0),
@@ -1169,7 +1155,7 @@ impl CodeEditor {
                 ))
                 .child(button(
                     self.part_id("replace-one"),
-                    REPLACE_ONE,
+                    labels.replace_one.clone(),
                     Glyph::Replace,
                     has_matches && editable,
                     INPUT_LEFT + INPUT_WIDTH + 3.0,
@@ -1179,7 +1165,7 @@ impl CodeEditor {
                 ))
                 .child(button(
                     self.part_id("replace-all"),
-                    REPLACE_ALL,
+                    labels.replace_all.clone(),
                     Glyph::ReplaceAll,
                     has_matches && editable,
                     INPUT_LEFT + INPUT_WIDTH + 22.0,
@@ -1205,8 +1191,9 @@ mod tests {
         };
         find.refresh("ab xab AB", 1);
         assert_eq!(find.matches, vec![0..2, 4..6, 7..9]);
-        assert_eq!(find.count_label(Selection::new(4, 6)), "2 of 3");
-        assert_eq!(find.count_label(Selection::caret(1)), "? of 3");
+        let labels = EditorLabels::default();
+        assert_eq!(find.count_label(Selection::new(4, 6), &labels), "2 of 3");
+        assert_eq!(find.count_label(Selection::caret(1), &labels), "? of 3");
         find.options.match_case = true;
         find.options.whole_word = true;
         find.refresh("ab xab AB", 1);
@@ -1215,7 +1202,13 @@ mod tests {
         find.options.regex = true;
         find.refresh("ab xab AB", 1);
         assert!(find.invalid);
-        assert_eq!(find.count_label(Selection::caret(0)), NO_RESULTS);
+        assert_eq!(find.count_label(Selection::caret(0), &labels), "No results");
+        let portuguese = EditorLabels {
+            count: "{0} de {1}".into(),
+            ..EditorLabels::default()
+        };
+        assert_eq!(portuguese.count("?", "19999+"), "? de 19999+");
+        assert_eq!(portuguese.count("{1}", "2"), "{1} de 2");
         // A scope limits the matches and follows edits.
         find.query = "a".into();
         find.options = FindOptions::default();

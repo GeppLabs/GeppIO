@@ -248,98 +248,98 @@
     {
       "bounds": [821.0, 155.0, 419.0, 62.0],
       "id": "editor-right-1-find",
-      "name": "Find / Replace",
+      "name": "Localizar / Substituir",
       "role": "dialog",
       "states": []
     },
     {
       "bounds": [1011.0, 162.0, 18.0, 18.0],
       "id": "editor-right-1-find-case",
-      "name": "Match Case (Alt+C)",
+      "name": "Diferenciar maiúsculas e minúsculas (Alt+C)",
       "role": "check-box",
       "states": ["off"]
     },
     {
       "bounds": [1220.0, 160.0, 16.0, 16.0],
       "id": "editor-right-1-find-close",
-      "name": "Close (Escape)",
+      "name": "Fechar (Esc)",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1190.0, 160.0, 20.0, 20.0],
       "id": "editor-right-1-find-in-selection",
-      "name": "Find in Selection (Alt+L)",
+      "name": "Localizar na seleção (Alt+L)",
       "role": "check-box",
       "states": ["off"]
     },
     {
       "bounds": [852.0, 161.0, 158.0, 19.0],
       "id": "editor-right-1-find-input",
-      "name": "Find",
+      "name": "Localizar",
       "role": "text-input",
       "states": []
     },
     {
       "bounds": [1171.0, 162.0, 16.0, 16.0],
       "id": "editor-right-1-find-next",
-      "name": "Next Match (F3)",
+      "name": "Próxima ocorrência (F3)",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1152.0, 162.0, 16.0, 16.0],
       "id": "editor-right-1-find-previous",
-      "name": "Previous Match (Shift+F3)",
+      "name": "Ocorrência anterior (Shift+F3)",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1055.0, 162.0, 18.0, 18.0],
       "id": "editor-right-1-find-regex",
-      "name": "Use Regular Expression (Alt+R)",
+      "name": "Usar expressão regular (Alt+R)",
       "role": "check-box",
       "states": ["off"]
     },
     {
       "bounds": [826.0, 159.0, 18.0, 54.0],
       "id": "editor-right-1-find-toggle-replace",
-      "name": "Toggle Replace",
+      "name": "Alternar substituição",
       "role": "button",
       "states": ["expanded"]
     },
     {
       "bounds": [1033.0, 162.0, 18.0, 18.0],
       "id": "editor-right-1-find-word",
-      "name": "Match Whole Word (Alt+W)",
+      "name": "Palavra inteira (Alt+W)",
       "role": "check-box",
       "states": ["off"]
     },
     {
       "bounds": [1099.0, 190.0, 16.0, 16.0],
       "id": "editor-right-1-replace-all",
-      "name": "Replace All (Ctrl+Alt+Enter)",
+      "name": "Substituir tudo (Ctrl+Alt+Enter)",
       "role": "button",
       "states": []
     },
     {
       "bounds": [852.0, 189.0, 198.0, 19.0],
       "id": "editor-right-1-replace-input",
-      "name": "Replace",
+      "name": "Substituir",
       "role": "text-input",
       "states": []
     },
     {
       "bounds": [1080.0, 190.0, 16.0, 16.0],
       "id": "editor-right-1-replace-one",
-      "name": "Replace (Ctrl+Shift+1)",
+      "name": "Substituir (Ctrl+Shift+1)",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1055.0, 190.0, 18.0, 18.0],
       "id": "editor-right-1-replace-preserve-case",
-      "name": "Preserve Case (Alt+P)",
+      "name": "Preservar maiúsculas e minúsculas (Alt+P)",
       "role": "check-box",
       "states": ["off"]
     },
@@ -498,7 +498,7 @@
       "states": []
     },
     {
-      "bounds": [1109.0, 778.0, 92.0, 21.0],
+      "bounds": [1103.0, 778.0, 92.0, 21.0],
       "id": "status-language",
       "name": "Linguagem do documento",
       "role": "combo-box",

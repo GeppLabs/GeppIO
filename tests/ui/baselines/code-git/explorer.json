@@ -157,7 +157,7 @@
     {
       "bounds": [296.0, 191.0, 12.0, 15.0],
       "id": "explorer-badge-5",
-      "name": "1 arquivo(s) com alterações Git nos descendentes (índice ou disco).",
+      "name": "1 arquivo com alterações Git nos descendentes (índice ou disco).",
       "role": null,
       "states": []
     },

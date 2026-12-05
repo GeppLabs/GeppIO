@@ -3,7 +3,7 @@
 //! empty. It is drawn as a light box with a 1px border, soft shadow, orange warning square
 //! and 12px text, and is an approximation of the platform bubble.
 //!
-//! The message follows the system language, not the app language.
+//! The caller gives the message, in the application's language.
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, PathBuilder, RenderOnce, SharedString, Styled,
     Window, canvas, deferred, div, point, px,
@@ -16,14 +16,9 @@ pub fn validation_duration_ms(message: &str) -> f64 {
     (message.chars().count() as f64 * 50.0).max(5000.0)
 }
 
-/// The `valueMissing` message for a text field.
-pub fn value_missing(portuguese: bool) -> &'static str {
-    if portuguese {
-        "Preencha este campo."
-    } else {
-        "Please fill out this field."
-    }
-}
+/// The English `valueMissing` message for a text field; an application in another
+/// language passes its own text to [`validation_bubble`].
+pub const VALUE_MISSING: &str = "Please fill out this field.";
 
 #[derive(IntoElement)]
 pub struct ValidationBubble {
@@ -120,12 +115,12 @@ impl RenderOnce for ValidationBubble {
 
 #[cfg(test)]
 mod tests {
-    use super::{validation_duration_ms, value_missing};
+    use super::{VALUE_MISSING, validation_duration_ms};
 
     #[test]
     fn duration_and_message_follow_the_rules() {
-        assert_eq!(validation_duration_ms(value_missing(true)), 5000.0);
+        assert_eq!(validation_duration_ms(VALUE_MISSING), 5000.0);
         assert_eq!(validation_duration_ms(&"x".repeat(200)), 10000.0);
-        assert_eq!(value_missing(false), "Please fill out this field.");
+        assert_eq!(VALUE_MISSING, "Please fill out this field.");
     }
 }

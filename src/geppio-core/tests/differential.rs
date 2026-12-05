@@ -8,6 +8,7 @@ use geppio_core::layout::{
     AlignedGesture, AlignmentLocks, Axis, Bounds, Budget, Constraint, Constraints, Gesture,
     PerRegion, Placement, ReflowResult, Region, Size, Surface, aligned_gesture, candidate, reflow,
 };
+use geppio_i18n::{Locale, Msg, Text, TextArg};
 
 const TOLERANCE: f64 = 1e-9;
 
@@ -30,6 +31,18 @@ fn text<'a>(v: &'a Json, key: &str) -> &'a str {
     get(v, key)
         .as_str()
         .unwrap_or_else(|| panic!("{key} is not a string"))
+}
+/// A message's pt-BR text: the fixtures record what the pt-BR interface shows.
+fn pt(msg: Msg) -> &'static str {
+    geppio_i18n::text(Locale::PtBr, msg)
+}
+/// A text of the model as the pt-BR interface shows it.
+fn pt_text(text: &Text) -> String {
+    text.render(Locale::PtBr)
+}
+/// A message or plain value as the pt-BR interface shows it.
+fn pt_arg(arg: &TextArg) -> String {
+    arg.render(Locale::PtBr)
 }
 fn array<'a>(v: &'a Json, key: &str) -> &'a [Json] {
     get(v, key)
@@ -457,10 +470,10 @@ fn registries_match() {
             let context = format!("{name}/{}", t.id);
             assert_eq!(t.id, text(e, "id"), "{context}: order");
             assert_eq!(t.owner, text(e, "owner"), "{context}: owner");
-            assert_eq!(t.title, text(e, "title"), "{context}: title");
-            assert_eq!(t.category, text(e, "category"), "{context}: category");
+            assert_eq!(pt_arg(&t.title), text(e, "title"), "{context}: title");
+            assert_eq!(pt(t.category), text(e, "category"), "{context}: category");
             assert_eq!(
-                t.description,
+                pt_arg(&t.description),
                 text(e, "description"),
                 "{context}: description"
             );
@@ -581,7 +594,7 @@ fn check_rejection(context: &str, actual: &CodecError, expected: &Json) {
             "{context}: expected a syntax error, got {actual}"
         ),
         "Error" => assert_eq!(
-            actual.message(),
+            rejection_text(actual),
             text(expected, "error"),
             "{context}: rejection message"
         ),
@@ -781,6 +794,19 @@ fn commands_match() {
     );
 }
 
+/// The digest of a workbench serialization as the fixtures recorded it: before the default
+/// bar stored the id of its name (`bars.default_tools`), it stored the pt-BR name.
+fn recorded_digest(serialized: &str) -> String {
+    fnv1a(&serialized.replace("bars.default_tools", "Ferramentas"))
+}
+
+/// The diagnostic of a rejection, or the pt-BR text of a refusal the user reads.
+fn rejection_text(error: &CodecError) -> String {
+    error
+        .notice()
+        .map_or_else(|| error.message().to_owned(), |msg| pt(msg).to_owned())
+}
+
 fn fnv1a(text: &str) -> String {
     let mut hash: u32 = 0x811c9dc5;
     for unit in text.encode_utf16() {
@@ -848,7 +874,11 @@ fn history_matches() {
         let actual: Vec<f64> = current.snapshot.placements.iter().map(|p| p.x).collect();
         assert_eq!(actual, xs, "{context}: xs");
         let signature = format_signature(&current.snapshot, &current.slots);
-        assert_eq!(fnv1a(&signature), text(o, "digest"), "{context}: digest");
+        assert_eq!(
+            recorded_digest(&signature),
+            text(o, "digest"),
+            "{context}: digest"
+        );
         if let Some(expected) = o.get("signature").and_then(Json::as_str) {
             assert_eq!(signature, expected, "{context}: signature");
         }
@@ -951,7 +981,7 @@ fn session_scripts_match() {
             EditSession::open(registry, stored, get(script, "demo").as_bool().unwrap());
         let start = get(script, "start");
         assert_eq!(
-            session.message(),
+            crate::pt_text(session.message()),
             text(start, "message"),
             "{name}: open message"
         );
@@ -1084,23 +1114,27 @@ fn session_scripts_match() {
                 flag(o, "pending"),
                 "{context}: pending"
             );
-            assert_eq!(session.message(), text(o, "message"), "{context}: message");
+            assert_eq!(
+                crate::pt_text(session.message()),
+                text(o, "message"),
+                "{context}: message"
+            );
             let draft = snapshot_json(session.draft());
             if let Some(expected) = o.get("draft").and_then(Json::as_str) {
                 assert_eq!(draft, expected, "{context}: draft");
             }
             assert_eq!(
-                fnv1a(&draft),
+                recorded_digest(&draft),
                 text(o, "draftDigest"),
                 "{context}: draft digest"
             );
             assert_eq!(
-                fnv1a(&snapshot_json(session.committed())),
+                recorded_digest(&snapshot_json(session.committed())),
                 text(o, "committed"),
                 "{context}: committed"
             );
             assert_eq!(
-                fnv1a(&snapshot_json(session.checkpoint())),
+                recorded_digest(&snapshot_json(session.checkpoint())),
                 text(o, "checkpoint"),
                 "{context}: checkpoint"
             );
@@ -1109,7 +1143,7 @@ fn session_scripts_match() {
                 assert_eq!(raw, expected, "{context}: stored bytes");
             }
             assert_eq!(
-                fnv1a(&raw),
+                recorded_digest(&raw),
                 text(o, "storedDigest"),
                 "{context}: stored digest"
             );
@@ -1161,7 +1195,7 @@ fn catalog_moves_and_drags_are_whole_intentions() {
             .is_err()
     );
     assert_eq!(
-        session.message(),
+        crate::pt_text(session.message()),
         "Região sem espaço disponível. Reabra ou amplie a região antes de transferir."
     );
     session.begin(&surfaces).unwrap();
@@ -1175,20 +1209,22 @@ fn catalog_moves_and_drags_are_whole_intentions() {
                 Ok(()) => {
                     accepted += 1;
                     assert_eq!(
-                        trial.message(),
-                        format!("Widget transferido para {label} na prévia. Salve ou cancele.")
+                        crate::pt_text(trial.message()),
+                        format!(
+                            "Widget transferido para {} na prévia. Salve ou cancele.",
+                            pt(label)
+                        )
                     );
                     assert_eq!(trial.draft().placement(&p.id).unwrap().region, region);
                     assert!(trial.undo());
                     assert_eq!(trial.draft().placement(&p.id).unwrap().region, p.region);
                 }
                 Err(_) => assert!(
-                    trial
-                        .message()
-                        .starts_with(&format!("Transferência para {label}"))
-                        || trial.message().starts_with("Região sem espaço"),
+                    crate::pt_text(trial.message())
+                        .starts_with(&format!("Transferência para {}", pt(label)))
+                        || crate::pt_text(trial.message()).starts_with("Região sem espaço"),
                     "{}",
-                    trial.message()
+                    crate::pt_text(trial.message())
                 ),
             }
         }
@@ -1309,13 +1345,13 @@ fn bars_commit_outside_edit_and_record_inside_it() {
         positions: Default::default(),
     };
     session.save_bar(&bar, &surfaces, &[], &mut store).unwrap();
-    assert_eq!(session.message(), "Barra salva.");
+    assert_eq!(crate::pt_text(session.message()), "Barra salva.");
     assert!(session.stored().is_some_and(|raw| raw.contains("bar:test")));
     // Activate Home again outside Edit: a committed organization change.
     let mut next = session.draft().clone();
     next.organization.active_bar = HOME.into();
     session.commit_organization(next, &mut store).unwrap();
-    assert_eq!(session.message(), "Preferência salva.");
+    assert_eq!(crate::pt_text(session.message()), "Preferência salva.");
     assert_eq!(session.committed().organization.active_bar, HOME);
     // Inside Edit the form applies to the draft as one undoable intention (`App.saveBar`):
     // nothing is stored until Save, undo removes it and redo brings it back.
@@ -1403,15 +1439,18 @@ fn layout_import_previews_envelopes_and_refuses_other_files() {
     let mut session = EditSession::open(registry, None, true);
     assert!(!session.import_preview("plain text"));
     assert_eq!(
-        session.message(),
+        crate::pt_text(session.message()),
         "Arquivo incompatível. Dados anteriores preservados."
     );
     assert!(!session.import_preview(&" ".repeat(64 * 1024 + 1)));
-    assert_eq!(session.message(), "A composição deve ter até 64 KiB.");
+    assert_eq!(
+        crate::pt_text(session.message()),
+        "A composição deve ter até 64 KiB."
+    );
     assert!(session.import_preview(&raw));
     assert!(session.editing());
     assert_eq!(
-        session.message(),
+        crate::pt_text(session.message()),
         "Composição importada na prévia. Salvar adota sem alterar originais."
     );
     // A second import is refused while the preview is open.
@@ -1476,7 +1515,7 @@ fn region_chrome_follows_the_document() {
     next.organization.chrome.sidebar.size = 238.0;
     next.organization.chrome.bottom.visible = false;
     session.commit_organization(next, &mut store).unwrap();
-    assert_eq!(session.message(), "Preferência salva.");
+    assert_eq!(crate::pt_text(session.message()), "Preferência salva.");
     assert_eq!(session.committed().organization.chrome.sidebar.size, 238.0);
     let stored = store.raw.clone().expect("written");
     assert!(stored.contains("238"), "{stored}");
@@ -1533,13 +1572,13 @@ fn legacy_region_preferences_are_adopted_once() {
     // No document yet: the old values are adopted and written at once, quietly.
     let mut store = MemoryStore::default();
     let mut fresh = EditSession::open(widget_registry(&[], true), None, true);
-    let message = fresh.message().to_owned();
+    let message = crate::pt_text(fresh.message()).to_owned();
     assert_eq!(
         fresh.adopt_initial_chrome(legacy, &mut store),
         ChromeAdoption::Adopted
     );
     assert!(shows_legacy(&fresh));
-    assert_eq!(fresh.message(), message);
+    assert_eq!(crate::pt_text(fresh.message()), message);
     let written = store.raw.clone().expect("written");
     let reopened = EditSession::open(widget_registry(&[], true), Some(&written), true);
     assert!(shows_legacy(&reopened));
@@ -1686,7 +1725,11 @@ mod compositions {
                 true
             }
             (Err(error), false) => {
-                assert_eq!(error.message(), text(expected, "error"), "{context}: error");
+                assert_eq!(
+                    crate::rejection_text(&error),
+                    text(expected, "error"),
+                    "{context}: error"
+                );
                 false
             }
             (actual, _) => panic!("{context}: outcome differs (rust {actual:?})"),
@@ -1822,7 +1865,17 @@ mod compositions {
             let expected = case.get("expected").unwrap_or(&Json::Null);
             match text(case, "kind") {
                 "system" => {
-                    let actual = compositions_json(system_compositions(flag(case, "demo")));
+                    // The presets' names are message ids named at display time; the
+                    // fixtures recorded their pt-BR names.
+                    let presets = system_compositions(flag(case, "demo"))
+                        .into_iter()
+                        .map(|mut preset| {
+                            preset.name = geppio_core::workbench::names::composition_name(&preset)
+                                .render(Locale::PtBr);
+                            preset
+                        })
+                        .collect();
+                    let actual = compositions_json(presets);
                     let expected = canonical(&json::parse(expected.as_str().unwrap()).unwrap());
                     assert_eq!(actual, expected, "{name}");
                     results += 1;
@@ -2004,16 +2057,24 @@ mod compositions {
                         assert_eq!(actual.len(), expected.len(), "{name}: dependency count");
                         for (a, e) in actual.iter().zip(expected) {
                             assert_eq!(a.key, text(e, "key"), "{name}");
-                            assert_eq!(a.label, text(e, "label"), "{name}: {}", a.key);
-                            assert_eq!(a.reason, optional(e, "reason"), "{name}: {}", a.key);
+                            assert_eq!(pt_arg(&a.label), text(e, "label"), "{name}: {}", a.key);
+                            assert_eq!(
+                                a.reason.map(pt),
+                                optional(e, "reason"),
+                                "{name}: {}",
+                                a.key
+                            );
                             let candidates: Vec<(&str, &str)> = array(e, "candidates")
                                 .iter()
                                 .map(|c| (text(c, "id"), text(c, "label")))
                                 .collect();
+                            let labels: Vec<String> =
+                                a.candidates.iter().map(|c| pt_text(&c.label)).collect();
                             let actual: Vec<(&str, &str)> = a
                                 .candidates
                                 .iter()
-                                .map(|c| (c.id.as_str(), c.label.as_str()))
+                                .zip(&labels)
+                                .map(|(c, label)| (c.id.as_str(), label.as_str()))
                                 .collect();
                             assert_eq!(actual, candidates, "{name}: {} candidates", a.key);
                         }
@@ -2062,6 +2123,7 @@ mod compositions {
                         let result = if text(step, "op") == "apply" {
                             let item = lookup(&draft.snapshot, text(step, "composition"), demo);
                             apply_to_draft(&draft, &view, &registry, &item, mode(get(step, "mode")))
+                                .map_err(pt)
                         } else {
                             let index = num(step, "slot") as usize;
                             draft
@@ -2157,7 +2219,10 @@ fn composition_library_runs_inside_the_edit_session() {
     session
         .fill_slot(&slot, &editor, None, &surfaces, &[])
         .unwrap();
-    assert_eq!(session.message(), "Espaço preenchido. Salve ou cancele.");
+    assert_eq!(
+        crate::pt_text(session.message()),
+        "Espaço preenchido. Salve ou cancele."
+    );
     assert_eq!(session.slots().len(), 1);
     assert!(session.undo());
     assert_eq!(session.slots().len(), 2);
@@ -2179,7 +2244,7 @@ fn composition_library_runs_inside_the_edit_session() {
         session.slots(),
     );
     session.save_composition(record, &mut store).unwrap();
-    assert_eq!(session.message(), "Composição salva.");
+    assert_eq!(crate::pt_text(session.message()), "Composição salva.");
     assert!(
         session
             .stored()
@@ -2217,7 +2282,7 @@ fn composition_library_runs_inside_the_edit_session() {
     session
         .save_imported_composition(imported, &mut store)
         .unwrap();
-    assert_eq!(session.message(), "Composição importada.");
+    assert_eq!(crate::pt_text(session.message()), "Composição importada.");
     assert!(
         session
             .stored()
@@ -2457,7 +2522,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
             .is_err()
     );
     assert_eq!(
-        session.message(),
+        crate::pt_text(session.message()),
         "Apresentação incompatível ou borda ocupada. Dados anteriores preservados."
     );
     session.conclude(&surfaces, &mut store).unwrap();
@@ -2481,7 +2546,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     session
         .present("properties", &close, main, &mut store)
         .unwrap();
-    assert_eq!(session.message(), "Apresentação salva.");
+    assert_eq!(crate::pt_text(session.message()), "Apresentação salva.");
     assert_ne!(store.raw, saved);
     assert!(
         !presentation_for(session.draft(), "properties", session.registry())
@@ -2526,7 +2591,10 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     assert!(session.commit_pair(&intent(0.0), &mut store).is_err());
     assert!(session.begin_pair());
     session.end_pair(false, &intent(-20.0), &mut store).unwrap();
-    assert_eq!(session.message(), "Redimensionamento salvo.");
+    assert_eq!(
+        crate::pt_text(session.message()),
+        "Redimensionamento salvo."
+    );
     assert!(store.raw.is_some());
     // A drag that outlives a mode change neither leaks its preview nor saves.
     assert!(session.begin_pair());
@@ -2580,7 +2648,10 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     );
     assert!(session.undo());
     assert!(session.swap(&surfaces, &first, "missing").is_err());
-    assert_eq!(session.message(), "Troca incompatível ou sem espaço.");
+    assert_eq!(
+        crate::pt_text(session.message()),
+        "Troca incompatível ou sem espaço."
+    );
     session.cancel();
     assert!(matches!(
         session.swap(&surfaces, &first, &second),
@@ -2692,8 +2763,10 @@ mod explorer {
     }
     fn same_node(context: &str, actual: &ExplorerNode, expected: &Json) {
         let e = expected.as_array().expect("[id, name, kind]");
+        // A volume root has no name of its own; the tree shows its label.
+        let name = crate::pt_arg(&actual.label());
         assert_eq!(
-            (actual.id, actual.name.as_str(), actual.kind),
+            (actual.id, name.as_str(), actual.kind),
             (id(&e[0]), e[1].as_str().expect("name"), kind(&e[2])),
             "{context}: node"
         );
@@ -3028,7 +3101,7 @@ mod explorer {
         );
         for error in ExplorerError::ALL {
             assert_eq!(
-                error.message(),
+                crate::pt(error.message()),
                 text(messages, error.code()),
                 "{}",
                 error.code()
@@ -3360,13 +3433,13 @@ mod explorer {
     /// The document owner's open: the grant's revalidated file, or its message.
     fn open_file(
         bridge: &mut Bridge,
-    ) -> impl FnOnce(NodeId, NodeId) -> Result<(), Option<String>> + '_ {
+    ) -> impl FnOnce(NodeId, NodeId) -> Result<(), Option<geppio_i18n::Text>> + '_ {
         move |root, id| {
             bridge
                 .store
                 .file(root, id, &mut bridge.fs)
                 .map(drop)
-                .map_err(|error| Some(error.message().to_owned()))
+                .map_err(|error| Some(error.message().into()))
         }
     }
     fn apply(session: &mut ExplorerSession, bridge: &mut Bridge, effect: KeyEffect) {
@@ -3420,11 +3493,11 @@ mod explorer {
             .collect();
         let actual: Vec<_> = session
             .errors()
-            .map(|(id, error)| (id, error.message()))
+            .map(|(id, error)| (id, crate::pt(error.message())))
             .collect();
         assert_eq!(actual, errors, "{context}: folder errors");
         assert_eq!(
-            session.error(),
+            session.error().map(crate::pt_text).as_deref(),
             get(expected, "error").as_str(),
             "{context}: error"
         );
@@ -3560,7 +3633,7 @@ mod workspace {
     fn session_records_match_the_recorded_results() {
         let f = fixture("workspace.json");
         assert_eq!(num(&f, "limit") as usize, workspace::LIMIT);
-        assert_eq!(text(&f, "metadataError"), METADATA_ERROR);
+        assert_eq!(text(&f, "metadataError"), crate::pt(METADATA_ERROR));
         for (index, case) in array(&f, "cases").iter().enumerate() {
             let bytes: Vec<u8> = match case.get("bytes") {
                 Some(Json::Array(items)) => items
@@ -3599,7 +3672,7 @@ mod workspace {
                 record
                     .project
                     .as_ref()
-                    .map(|p| workspace::recovery_name(&p.path)),
+                    .map(|p| crate::pt_arg(&workspace::recovery_name(&p.path))),
                 get(expected, "name").as_str().map(str::to_owned),
                 "{context}: name"
             );
@@ -3690,7 +3763,11 @@ mod workspace {
                 );
             } else {
                 assert_eq!(kept, Err(workspace::Budget), "{context}");
-                assert_eq!(text(expected, "error"), workspace::BUDGET_KEPT, "{context}");
+                assert_eq!(
+                    text(expected, "error"),
+                    crate::pt(workspace::BUDGET_KEPT),
+                    "{context}"
+                );
             }
             let still: Option<Vec<usize>> = match get(expected, "missing") {
                 Json::Null => None,
@@ -3920,17 +3997,25 @@ mod documents {
             .iter()
             .map(|l| l.as_str().expect("label"))
             .collect();
-        let ours: Vec<&str> = DOCUMENT_LANGUAGES.iter().map(|l| l.label()).collect();
+        let ours: Vec<&str> = DOCUMENT_LANGUAGES
+            .iter()
+            .map(|l| crate::pt(l.label()))
+            .collect();
         assert_eq!(labels, ours);
         for message in array(&f, "messages") {
             let code = DocumentError::parse(text(message, "code")).expect("known code");
-            assert_eq!(code.message(), text(message, "error"), "{}", code.code());
+            assert_eq!(
+                crate::pt(code.message()),
+                text(message, "error"),
+                "{}",
+                code.code()
+            );
         }
         for (index, name) in array(&f, "untitled").iter().enumerate() {
             match name.as_str() {
                 Some(name) => {
                     assert!(session::admits_untitled(index).is_ok());
-                    assert_eq!(session::untitled_name(index + 1), name);
+                    assert_eq!(crate::pt_text(&session::untitled_name(index + 1)), name);
                 }
                 None => {
                     assert_eq!(text(name, "code"), "limit");
@@ -3942,7 +4027,7 @@ mod documents {
             let items = case.as_array().expect("pair");
             let name = items[0].as_str().expect("name");
             assert_eq!(
-                document::document_language(name).label(),
+                crate::pt(document::document_language(name).label()),
                 items[1].as_str().expect("label"),
                 "{name:?}"
             );
@@ -3998,7 +4083,7 @@ mod documents {
         for case in array(&f, "eol") {
             let exact = text(case, "text");
             assert_eq!(
-                eol::document_eol(exact).label(),
+                crate::pt(eol::document_eol(exact).label()),
                 text(case, "eol"),
                 "{exact:?}"
             );
@@ -4138,7 +4223,11 @@ mod documents {
             assert_eq!(draft != disk, flag(case, "dirty"), "{context}: dirty");
             match get(case, "error") {
                 Json::Null => assert!(accepted, "{context}"),
-                error => assert_eq!(error.as_str(), Some(session::DRAFT_REFUSED), "{context}"),
+                error => assert_eq!(
+                    error.as_str(),
+                    Some(crate::pt(session::DRAFT_REFUSED)),
+                    "{context}"
+                ),
             }
         }
     }
@@ -4296,7 +4385,13 @@ mod groups {
         Json::Array(
             items
                 .iter()
-                .map(|i| Json::Array(vec![i.label.into(), i.enabled.into(), i.title.into()]))
+                .map(|i| {
+                    Json::Array(vec![
+                        crate::pt(i.label).into(),
+                        i.enabled.into(),
+                        crate::pt(i.title).into(),
+                    ])
+                })
                 .collect(),
         )
         .stringify()
@@ -4391,7 +4486,7 @@ mod groups {
         groups: EditorGroups<String>,
         canceled: Vec<String>,
         untitled: usize,
-        notice: Option<String>,
+        notice: Option<geppio_i18n::Text>,
     }
 
     impl Host {
@@ -4480,7 +4575,7 @@ mod groups {
                 closed,
                 plan.len(),
                 stopped,
-                self.notice.as_deref(),
+                self.notice.as_ref(),
             ));
             !stopped
         }
@@ -4587,7 +4682,15 @@ mod groups {
                     "{context}: menu"
                 );
                 if let Some(notice) = step.get("notice") {
-                    assert_eq!(host.notice, opt(notice), "{context}: notice");
+                    // A count of one now reads in the singular ("1 de 1 aba fechada.");
+                    // the fixtures recorded the plural.
+                    let recorded = opt(notice)
+                        .map(|n| n.replace(" de 1 abas fechadas.", " de 1 aba fechada."));
+                    assert_eq!(
+                        host.notice.as_ref().map(crate::pt_text),
+                        recorded,
+                        "{context}: notice"
+                    );
                 }
                 steps += 1;
             }
@@ -4660,6 +4763,47 @@ mod recovery {
     use geppio_core::json::{Json, JsonObject};
 
     use super::{array, fixture, flag, fnv1a, get, num, text};
+    use geppio_i18n::{Msg, Text, TextArg};
+
+    std::thread_local! {
+        /// The free-form texts of this thread's fixtures and the message each stands for.
+        static STANDS_FOR: std::cell::RefCell<Vec<(Msg, String)>> = const {
+            std::cell::RefCell::new(Vec::new())
+        };
+    }
+
+    /// The message a fixture text stands for. The recorded storage replies and popover
+    /// states carry free-form texts ("falhou", "x") that the model only passes on, so each
+    /// distinct text is the message whose pt-BR text it is, or else a demonstration message
+    /// set aside for it (recovery never shows one).
+    fn msg_of(text: &str) -> Msg {
+        if let Some(msg) = Msg::ALL.into_iter().find(|m| crate::pt(*m) == text) {
+            return msg;
+        }
+        STANDS_FOR.with(|known| {
+            let mut known = known.borrow_mut();
+            if let Some((msg, _)) = known.iter().find(|(_, t)| t == text) {
+                return *msg;
+            }
+            let msg = Msg::ALL
+                .into_iter()
+                .filter(|m| m.id().starts_with("demo."))
+                .nth(known.len())
+                .expect("a demonstration message for each free-form text");
+            known.push((msg, text.to_owned()));
+            msg
+        })
+    }
+    /// The fixture text of a message: the free-form text it stands for, or its pt-BR text.
+    fn text_of(msg: Msg) -> String {
+        STANDS_FOR.with(|known| {
+            known
+                .borrow()
+                .iter()
+                .find(|(m, _)| *m == msg)
+                .map_or_else(|| crate::pt(msg).to_owned(), |(_, t)| t.clone())
+        })
+    }
 
     fn token(n: u64) -> String {
         format!("00000000-0000-4000-8000-{n:012}")
@@ -4745,7 +4889,11 @@ mod recovery {
             .with("epoch", s.epoch.as_str().into())
             .with("enabled", s.enabled.into())
             .with("choices", choices.into())
-            .with("error", s.error.as_deref().map_or(Json::Null, Json::from));
+            .with(
+                "error",
+                s.error
+                    .map_or(Json::Null, |m| Json::from(text_of(m).as_str())),
+            );
         if let Some(ids) = &s.stale_ids {
             object.insert(
                 "staleIds",
@@ -4772,7 +4920,7 @@ mod recovery {
                     }
                 })
                 .collect(),
-            error: v.get("error").and_then(Json::as_str).map(str::to_owned),
+            error: v.get("error").and_then(Json::as_str).map(msg_of),
             stale_ids: v.get("staleIds").and_then(Json::as_array).map(|ids| {
                 ids.iter()
                     .map(|id| DocumentId(id.as_f64().unwrap() as u64))
@@ -4998,7 +5146,12 @@ mod recovery {
                 Json::Null => Err(codec::Invalid),
                 spec => Ok(generation(spec)),
             };
-            let mut recovery = DraftRecovery::new(tokens(), loaded, flag(scenario, "interrupted"));
+            let mut recovery = DraftRecovery::new(
+                tokens(),
+                loaded,
+                flag(scenario, "interrupted"),
+                "Rascunho".into(),
+            );
             let mut captures: BTreeMap<String, Captured> = BTreeMap::new();
             for (n, step) in array(scenario, "steps").iter().enumerate() {
                 let op = text(step, "op");
@@ -5219,11 +5372,11 @@ mod recovery {
         .find(|p| p.key() == key)
         .expect("a phase")
     }
-    fn button(label: &str, disabled: bool, title: Option<&str>) -> Json {
+    fn button(label: &Text, disabled: bool, title: Option<&TextArg>) -> Json {
         Json::Array(vec![
-            label.into(),
+            crate::pt_text(label).as_str().into(),
             disabled.into(),
-            title.map_or(Json::Null, Json::from),
+            title.map_or(Json::Null, |t| Json::from(crate::pt_arg(t).as_str())),
         ])
     }
 
@@ -5241,28 +5394,30 @@ mod recovery {
                 let view = RecoveryView {
                     status: status.clone(),
                     phase,
-                    message: p.get("message").and_then(Json::as_str).map(str::to_owned),
+                    message: p.get("message").and_then(Json::as_str).map(msg_of),
                     busy: flag(p, "busy"),
                 };
-                assert_eq!(control_label(&view), text(case, "label"), "{context}");
+                assert_eq!(
+                    crate::pt_text(&control_label(&view)),
+                    text(case, "label"),
+                    "{context}"
+                );
                 let (blocked, full) = (flag(p, "blocked"), flag(p, "full"));
                 let ours = popover(&view, blocked, full);
                 assert_eq!(
-                    ours.message.as_deref(),
+                    ours.message.map(text_of).as_deref(),
                     p.get("message").and_then(Json::as_str),
                     "{context}"
                 );
-                assert_eq!(ours.hint, p.get("hint").and_then(Json::as_str), "{context}");
+                assert_eq!(
+                    ours.hint.map(text_of).as_deref(),
+                    p.get("hint").and_then(Json::as_str),
+                    "{context}"
+                );
                 let choices = ours
                     .choices
                     .iter()
-                    .map(|c| {
-                        button(
-                            &c.button.label,
-                            !c.button.enabled,
-                            c.button.title.as_deref(),
-                        )
-                    })
+                    .map(|c| button(&c.button.label, !c.button.enabled, c.button.title.as_ref()))
                     .collect::<Vec<Json>>();
                 assert_eq!(
                     Json::Array(choices),
@@ -5272,17 +5427,20 @@ mod recovery {
                 assert_eq!(ours.later.is_some(), flag(p, "later"), "{context}: later");
                 for (ours, key) in [(&ours.toggle, "toggle"), (&ours.clear, "clear")] {
                     assert_eq!(
-                        button(&ours.label, !ours.enabled, ours.title.as_deref()),
+                        button(&ours.label, !ours.enabled, ours.title.as_ref()),
                         *get(p, key),
                         "{context}: {key}"
                     );
                 }
                 let retry = ours.retry.map_or(Json::Null, |r| {
-                    Json::Array(vec![r.label.as_str().into(), (!r.enabled).into()])
+                    Json::Array(vec![
+                        crate::pt_text(&r.label).as_str().into(),
+                        (!r.enabled).into(),
+                    ])
                 });
                 assert_eq!(retry, *get(p, "retry"), "{context}: retry");
                 let note = notice(&view, blocked).map_or(Json::Null, |n| {
-                    button(&n.label, !n.enabled, n.title.as_deref())
+                    button(&n.label, !n.enabled, n.title.as_ref())
                 });
                 assert_eq!(note, *get(p, "notice"), "{context}: notice");
             }
@@ -5307,7 +5465,7 @@ mod recovery {
         now: u64,
         revisions: u64,
         held: VecDeque<(Call, Json)>,
-        feedback: Vec<&'static str>,
+        feedback: Vec<Msg>,
     }
 
     impl EditorHost {
@@ -5567,7 +5725,7 @@ mod recovery {
                 let view = machine.view();
                 assert_eq!(view.phase.key(), text(step, "phase"), "{context}: phase");
                 assert_eq!(
-                    view.message.as_deref(),
+                    view.message.map(text_of).as_deref(),
                     get(step, "message").as_str(),
                     "{context}: message"
                 );
@@ -5587,7 +5745,11 @@ mod recovery {
                     *get(step, "pending"),
                     "{context}: pending"
                 );
-                let feedback: Vec<Json> = host.feedback.drain(..).map(Json::from).collect();
+                let feedback: Vec<Json> = host
+                    .feedback
+                    .drain(..)
+                    .map(|m| Json::from(text_of(m).as_str()))
+                    .collect();
                 assert_eq!(
                     Json::Array(feedback),
                     *get(step, "feedback"),

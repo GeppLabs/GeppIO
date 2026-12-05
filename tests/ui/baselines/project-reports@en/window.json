@@ -1,0 +1,431 @@
+{
+  "elements": [
+    {
+      "bounds": [645.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [538.0, 5.0, 177.0, 24.0],
+      "id": "app-switcher",
+      "name": "Apps",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [540.0, 7.0, 103.0, 20.0],
+      "id": "app-workbench",
+      "name": "Workbench",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [720.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "All apps",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notifications",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Bottom height",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "code-activity-explorer",
+      "name": "Explorer",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [8.0, 167.0, 32.0, 32.0],
+      "id": "code-activity-git",
+      "name": "Git changes",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [8.0, 126.0, 32.0, 32.0],
+      "id": "code-activity-search",
+      "name": "Search in project",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [839.0, 55.0, 110.0, 34.0],
+      "id": "code-editor-new",
+      "name": "New document",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [957.0, 55.0, 75.0, 34.0],
+      "id": "code-editor-open",
+      "name": "Open file",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [423.0, 103.0, 124.0, 16.0],
+      "id": "code-editor-recovery",
+      "name": "Recovery on · plain text",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1040.0, 55.0, 70.0, 34.0],
+      "id": "code-editor-save",
+      "name": "Save file",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1191.0, 55.0, 66.0, 34.0],
+      "id": "code-editor-save-all",
+      "name": "Save all",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1118.0, 55.0, 65.0, 34.0],
+      "id": "code-editor-save-as",
+      "name": "Save as",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [553.0, 103.0, 59.0, 16.0],
+      "id": "code-editor-split",
+      "name": "Split editor",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [349.0, 103.0, 68.0, 16.0],
+      "id": "code-editor-tabs",
+      "name": "Arrange tabs",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 85.0, 32.0, 32.0],
+      "id": "code-quick-open",
+      "name": "Open project file...",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 208.0, 32.0, 32.0],
+      "id": "code-tools-window",
+      "name": "Open project reports",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [78.0, 189.0, 37.0, 15.0],
+      "id": "explorer-git-refresh",
+      "name": "Refresh Git in the Explorer",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 141.0, 251.0, 63.0],
+      "id": "explorer-git-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [212.0, 116.0, 24.0, 24.0],
+      "id": "explorer-new-file",
+      "name": "New file",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [239.0, 116.0, 24.0, 24.0],
+      "id": "explorer-new-folder",
+      "name": "New folder",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [65.0, 206.0, 249.0, 22.0],
+      "id": "explorer-node-1",
+      "name": "<project>",
+      "role": "tree-item",
+      "states": ["expanded"]
+    },
+    {
+      "bounds": [65.0, 230.0, 249.0, 22.0],
+      "id": "explorer-node-2",
+      "name": ".geppio",
+      "role": "tree-item",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [65.0, 278.0, 249.0, 22.0],
+      "id": "explorer-node-3",
+      "name": "notes.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [65.0, 302.0, 249.0, 22.0],
+      "id": "explorer-node-4",
+      "name": "README.md",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [65.0, 254.0, 249.0, 22.0],
+      "id": "explorer-node-5",
+      "name": "src",
+      "role": "tree-item",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [227.0, 86.0, 26.0, 26.0],
+      "id": "explorer-pick",
+      "name": "Open folder",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [255.0, 86.0, 26.0, 26.0],
+      "id": "explorer-refresh",
+      "name": "Refresh tree",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [283.0, 86.0, 26.0, 26.0],
+      "id": "explorer-release",
+      "name": "Close folder",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [266.0, 120.0, 43.0, 16.0],
+      "id": "explorer-rename",
+      "name": "Rename file",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [309.0, 281.0, 0.0, 16.0],
+      "id": "explorer-rename-3",
+      "name": "Rename notes.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [309.0, 305.0, 0.0, 16.0],
+      "id": "explorer-rename-4",
+      "name": "Rename README.md",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 205.0, 251.0, 560.0],
+      "id": "explorer-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Collapse sidebar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1046.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 200.0, 26.0],
+      "id": "project-chip",
+      "name": "Current project: <project>",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Open profile menu",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Settings",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Sidebar width",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [207.0, 778.0, 103.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: no session",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [702.0, 620.0, 29.0, 34.0],
+      "id": "terminal-close",
+      "name": "End",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [597.0, 620.0, 36.0, 34.0],
+      "id": "terminal-copy",
+      "name": "Copy",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 655.0, 901.0, 109.0],
+      "id": "terminal-host",
+      "name": null,
+      "role": "terminal",
+      "states": []
+    },
+    {
+      "bounds": [641.0, 620.0, 53.0, 34.0],
+      "id": "terminal-interrupt",
+      "name": "Interrupt",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [513.0, 620.0, 76.0, 34.0],
+      "id": "terminal-start",
+      "name": "Start terminal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [641.0, 288.0, 454.0, 101.0],
+      "id": "tools-article",
+      "name": "Summary",
+      "role": "article",
+      "states": []
+    },
+    {
+      "bounds": [1029.0, 221.0, 65.0, 33.0],
+      "id": "tools-refresh",
+      "name": "Refresh",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [641.0, 236.0, 379.0, 19.0],
+      "id": "tools-report",
+      "name": "Report",
+      "role": "combo-box",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [629.0, 203.0, 478.0, 362.0],
+      "id": "tools-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [629.0, 167.0, 478.0, 398.0],
+      "id": "tools-window",
+      "name": "Project reports",
+      "role": "dialog",
+      "states": []
+    },
+    {
+      "bounds": [1071.0, 168.0, 32.0, 32.0],
+      "id": "tools-window-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [629.0, 167.0, 410.0, 35.0],
+      "id": "tools-window-grip",
+      "name": "Project reports",
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1039.0, 168.0, 32.0, 32.0],
+      "id": "tools-window-move",
+      "name": "Move window",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "tools/blocks": 2,
+    "tools/reports": ["Summary", "Sizes"],
+    "tools/selected": "summary",
+    "tools/status": "ready",
+    "tools/window": true
+  }
+}

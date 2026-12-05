@@ -36,7 +36,7 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 
-use crate::document_view::ask;
+use crate::document_text::{ask, copy_name, recovery_button};
 use crate::draft_fs::Io;
 use crate::panels::Menu;
 use crate::workbench::Workbench;
@@ -226,7 +226,7 @@ impl RecoveryUi {
                 .as_ref()
                 .map(|s| s.choices.iter().map(|c| c.name.clone()).collect::<Vec<_>>())
                 .unwrap_or_default(),
-            "label": controls::control_label(view),
+            "label": crate::i18n::text(&controls::control_label(view)),
         })
     }
 }
@@ -369,7 +369,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         if let Some(feedback) = next.feedback {
-            self.documents.notice = Some(feedback.to_owned());
+            self.documents.notice = Some(feedback.into());
         }
         self.recovery_call(next.call, cx);
     }
@@ -581,7 +581,7 @@ impl Workbench {
             .child(
                 button("code-editor-recovery")
                     .plain()
-                    .label(label)
+                    .label(crate::i18n::text(&label))
                     .text(12.0, 400.0)
                     .expanded(open)
                     .focus(&self.documents.recovery_trigger)
@@ -606,24 +606,17 @@ impl Workbench {
         let blocked = self.documents.busy || self.editing();
         let full = self.documents.registry.len() >= geppio_core::document::SESSION_COUNT;
         let content = controls::popover(self.documents.recovery.editor.view(), blocked, full);
+        let tr = crate::i18n::tr(cx);
         let view = cx.entity().downgrade();
         let close = move |window: &mut Window, cx: &mut App| {
             let _ = view.update(cx, |this, cx| this.set_menu(None, None, Some(window), cx));
         };
-        let paragraph = |text: SharedString| div().child(text);
-        let action = |id: SharedString, b: &controls::Button| {
-            button(id)
-                .plain()
-                .label(b.label.clone())
-                .text(12.0, 400.0)
-                .disabled(!b.enabled)
-                .when_some(b.title.clone(), |el, title| el.tooltip(title))
-        };
+        let paragraph = |text: crate::i18n::Msg| div().child(tr.t(text));
         let mut buttons: Vec<AnyElement> = Vec::new();
         for (index, choice) in content.choices.iter().enumerate() {
             let key = choice.key.clone();
             buttons.push(
-                action(
+                recovery_button(
                     SharedString::from(format!("draft-recovery-restore-{index}")),
                     &choice.button,
                 )
@@ -633,7 +626,7 @@ impl Workbench {
         }
         if let Some(later) = &content.later {
             buttons.push(
-                action("draft-recovery-later".into(), later)
+                recovery_button("draft-recovery-later".into(), later)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.set_menu(None, None, Some(window), cx)
                     }))
@@ -641,14 +634,14 @@ impl Workbench {
             );
         }
         buttons.push(
-            action("draft-recovery-toggle".into(), &content.toggle)
+            recovery_button("draft-recovery-toggle".into(), &content.toggle)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.recovery_configure(ConfigureAction::Toggle, cx)
                 }))
                 .into_any_element(),
         );
         buttons.push(
-            action("draft-recovery-clear".into(), &content.clear)
+            recovery_button("draft-recovery-clear".into(), &content.clear)
                 .on_click(
                     cx.listener(|this, _, _, cx| {
                         this.recovery_configure(ConfigureAction::Clear, cx)
@@ -658,7 +651,7 @@ impl Workbench {
         );
         if let Some(retry) = &content.retry {
             buttons.push(
-                action("draft-recovery-retry".into(), retry)
+                recovery_button("draft-recovery-retry".into(), retry)
                     .on_click(cx.listener(|this, _, _, cx| this.recovery_retry(cx)))
                     .into_any_element(),
             );
@@ -671,21 +664,21 @@ impl Workbench {
             .child(
                 div()
                     .id("draft-recovery-content")
-                    .accessible(gpui::Role::Region, content.title)
+                    .accessible(gpui::Role::Region, tr.t(content.title))
                     .flex()
                     .flex_col()
                     .text_size(m.px(13.0))
                     .line_height(m.px(17.0))
-                    .child(paragraph(content.intro.into()))
-                    .when_some(content.message.clone(), |el, message| {
+                    .child(paragraph(content.intro))
+                    .when_some(content.message, |el, message| {
                         el.child(
                             div()
                                 .id("draft-recovery-message")
                                 .accessible_role(gpui::Role::Status)
-                                .child(message),
+                                .child(tr.t(message)),
                         )
                     })
-                    .when_some(content.hint, |el, hint| el.child(paragraph(hint.into())))
+                    .when_some(content.hint, |el, hint| el.child(paragraph(hint)))
                     // The buttons flow inline after the paragraphs, as `.ui-button`s do.
                     .child(div().flex().flex_wrap().items_center().children(buttons)),
             )
@@ -701,12 +694,14 @@ impl Workbench {
         )?;
         Some(
             button("draft-recovery-notice")
-                .label(notice.label)
+                .label(crate::i18n::text(&notice.label))
                 .height(24.0, 7.0)
                 .padding_x(9.0)
                 .text(12.0, 600.0)
                 .disabled(!notice.enabled)
-                .when_some(notice.title, |b, title| b.tooltip(title))
+                .when_some(notice.title, |b, title| {
+                    b.tooltip(crate::i18n::current().arg(&title))
+                })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.select_experience("geppio-code", cx);
                 }))
@@ -732,7 +727,12 @@ async fn run_job(this: WeakEntity<Workbench>, job: Job, cx: &mut AsyncApp) {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let r = &mut this.documents.recovery;
-                r.coordinator = Some(DraftRecovery::new(token(), loaded, interrupted));
+                r.coordinator = Some(DraftRecovery::new(
+                    token(),
+                    loaded,
+                    interrupted,
+                    copy_name(),
+                ));
                 r.connected = true;
                 let call = r.editor.connect();
                 this.recovery_call(Some(call), cx);
@@ -1039,6 +1039,7 @@ mod tests {
             epoch.clone(),
             Ok(DraftGeneration::default()),
             false,
+            "Rascunho".into(),
         ));
         r.connected = true;
         (r, epoch)

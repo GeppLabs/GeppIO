@@ -34,7 +34,7 @@ use gpui::{
     Task, Window, div, prelude::FluentBuilder,
 };
 
-use crate::i18n::Msg;
+use crate::i18n::{self, Msg, Text};
 use crate::search_fs::{self, OpenFailure};
 use crate::workbench::Workbench;
 
@@ -44,7 +44,7 @@ pub struct QuickOpenUi {
     pub field: Entity<TextField>,
     pub query: String,
     pub page: Option<QuickPage>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub opening: bool,
     root: Option<NodeId>,
     /// The window's one inventory scanner: the current job, and whether a scan task still
@@ -73,7 +73,6 @@ impl QuickOpenUi {
             TextField::new("quick-open-query", cx)
                 .font(13.0, 17.0)
                 .max_length(SEARCH_LIMITS.query)
-                .label(FIELD)
         });
         cx.subscribe(&field, |this, field, event, cx| match event {
             geppui::TextFieldEvent::Changed => {
@@ -213,7 +212,7 @@ impl Workbench {
         let valid = valid_query(&query);
         q.timer = None;
         q.page = None;
-        q.error = (!query.is_empty() && !valid).then(|| quick_open::INVALID.to_owned());
+        q.error = (!query.is_empty() && !valid).then(|| quick_open::INVALID.into());
         q.query = query;
         if valid {
             self.quick_open_schedule(DEBOUNCE_MS, cx);
@@ -330,7 +329,7 @@ impl Workbench {
         };
         // The grant must still be the root the dialog and its inventory belong to.
         if Some(root) != q.root || Some(root) != q.job_root {
-            self.quick_open.error = Some(DocumentError::Stale.message().to_owned());
+            self.quick_open.error = Some(DocumentError::Stale.message().into());
             cx.notify();
             return;
         }
@@ -367,10 +366,10 @@ impl Workbench {
                     q.reset();
                     q.page = None;
                 }
-                Some(DocumentError::Stale.message().to_owned())
+                Some(DocumentError::Stale.message())
             }
-            Err(OpenFailure::Stale) => Some(DocumentError::Stale.message().to_owned()),
-            Err(OpenFailure::Document(code)) => Some(code.message().to_owned()),
+            Err(OpenFailure::Stale) => Some(DocumentError::Stale.message()),
+            Err(OpenFailure::Document(code)) => Some(code.message()),
             Ok((opened, names)) => {
                 let location = Some(Location {
                     root: root.0,
@@ -391,8 +390,8 @@ impl Workbench {
         }
         match error {
             Some(message) => {
-                self.documents.notice = Some(message.clone());
-                self.quick_open.error = Some(message);
+                self.documents.notice = Some(message.into());
+                self.quick_open.error = Some(message.into());
                 if self
                     .quick_open
                     .page
@@ -559,14 +558,16 @@ impl Workbench {
             return None;
         }
         let busy = self.quick_open_busy();
+        // The field's accessible name follows the interface language.
+        q.field.update(cx, |f, _| f.relabel(i18n::t(FIELD), ""));
         let focused = q.field.read(cx).is_focused(window);
         let page = q.page.as_ref();
-        let status = quick_open::status_line(
+        let status = i18n::text(&quick_open::status_line(
             q.opening,
-            q.error.as_deref(),
+            q.error.as_ref(),
             &q.query,
             page.map(|p| (p.status, p.items.len(), p.truncated)),
-        );
+        ));
         let field_focus = gpui::Focusable::focus_handle(&q.field, cx);
         let ring = t.ring;
         let rows: Vec<AnyElement> = page
@@ -638,7 +639,7 @@ impl Workbench {
             });
         let list = div()
             .automation_id("quick-open-results")
-            .accessible(gpui::Role::List, LIST)
+            .accessible(gpui::Role::List, i18n::t(LIST))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 this.quick_open_list_key(e, window, cx)
             }))
@@ -651,8 +652,8 @@ impl Workbench {
             );
         let max_list = (self.viewport.1 as f32 * 0.5).min(24.0 * 16.0);
         Some(
-            dialog("quick-open", TITLE)
-                .close_label(crate::i18n::t(Msg::CommonClose))
+            dialog("quick-open", i18n::t(TITLE))
+                .close_label(i18n::t(Msg::CommonClose))
                 .initial_focus(&field_focus)
                 .on_dismiss(dismiss)
                 .child(
@@ -662,7 +663,7 @@ impl Workbench {
                         .gap(m.px(3.0))
                         .text_size(m.px(13.0))
                         .font_weight(css_weight(600.0))
-                        .child(FIELD)
+                        .child(i18n::t(FIELD))
                         .child(div().font_weight(css_weight(400.0)).child(field)),
                 )
                 .child(
@@ -672,14 +673,15 @@ impl Workbench {
                         .mt(m.px(8.0))
                         .mb(m.px(8.2))
                         .text_color(t.text_muted)
-                        .child(SharedString::from(status)),
+                        .child(status),
                 )
                 .child(div().max_h(m.px(max_list)).flex().flex_col().child(list))
                 .into_any_element(),
         )
     }
 
-    /// The trace's view of Quick Open: visibility, status line, result count and focus.
+    /// The trace's view of Quick Open: visibility, status line (in the interface language),
+    /// result count and focus.
     pub(crate) fn trace_quick_open(&self, window: &Window, cx: &gpui::App) -> serde_json::Value {
         let q = &self.quick_open;
         let page = q.page.as_ref();
@@ -693,12 +695,12 @@ impl Workbench {
         };
         serde_json::json!({
             "visible": q.visible,
-            "status": q.visible.then(|| quick_open::status_line(
+            "status": q.visible.then(|| i18n::text(&quick_open::status_line(
                 q.opening,
-                q.error.as_deref(),
+                q.error.as_ref(),
                 &q.query,
                 page.map(|p| (p.status, p.items.len(), p.truncated)),
-            )),
+            ))),
             "count": count,
             "items": page.map(|p| p.items.iter().map(|(_, f)| f.clone()).collect::<Vec<_>>()),
             "focus": focus,

@@ -6,6 +6,8 @@
 //! the session's half of the flow in [`ExplorerSession::mutate`](super::ExplorerSession::mutate),
 //! and the operating-system calls in the host.
 
+use geppio_i18n::Msg;
+
 use super::names::valid_basename;
 use super::{NodeId, NodeKind};
 
@@ -52,32 +54,36 @@ impl Mutation {
         }
     }
     /// The name form's title.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> Msg {
         match self {
-            Mutation::CreateFile => "Criar arquivo",
-            Mutation::CreateDirectory => "Criar pasta",
-            Mutation::RenameFile => "Renomear arquivo",
+            Mutation::CreateFile => Msg::ExplorerCreateFile,
+            Mutation::CreateDirectory => Msg::ExplorerCreateFolder,
+            Mutation::RenameFile => Msg::ExplorerRenameFile,
         }
     }
-    /// The form's location line before the root-relative path.
-    pub fn location(self) -> &'static str {
+    /// The form's location line; `{0}` is the root-relative path.
+    pub fn location(self) -> Msg {
         if self.renames() {
-            "Arquivo: "
+            Msg::ExplorerLocationFile
         } else {
-            "Pasta de destino: "
+            Msg::ExplorerLocationFolder
         }
     }
     /// The name field's label.
-    pub fn field(self) -> &'static str {
+    pub fn field(self) -> Msg {
         match self {
-            Mutation::CreateFile => "Nome do arquivo",
-            Mutation::CreateDirectory => "Nome da pasta",
-            Mutation::RenameFile => "Novo nome",
+            Mutation::CreateFile => Msg::ExplorerFileName,
+            Mutation::CreateDirectory => Msg::ExplorerFolderName,
+            Mutation::RenameFile => Msg::ExplorerNewName,
         }
     }
     /// The submit button.
-    pub fn submit(self) -> &'static str {
-        if self.renames() { "Renomear" } else { "Criar" }
+    pub fn submit(self) -> Msg {
+        if self.renames() {
+            Msg::ExplorerRename
+        } else {
+            Msg::ExplorerCreate
+        }
     }
 }
 
@@ -97,22 +103,22 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub outcome: Outcome,
-    pub message: String,
+    pub message: Msg,
 }
 
 impl Receipt {
     /// A refusal with `message`.
-    pub fn refused(message: &str) -> Self {
+    pub fn refused(message: Msg) -> Self {
         Self {
             outcome: Outcome::Refused,
-            message: message.to_owned(),
+            message,
         }
     }
     /// The unconfirmed outcome ([`UNCONFIRMED`]).
     pub fn unconfirmed() -> Self {
         Self {
             outcome: Outcome::Unconfirmed,
-            message: UNCONFIRMED.to_owned(),
+            message: UNCONFIRMED,
         }
     }
     /// The collision refusal ([`COLLISION`]).
@@ -124,45 +130,45 @@ impl Receipt {
         Self {
             outcome: Outcome::Confirmed { created },
             message: match operation {
-                Mutation::CreateFile => "Arquivo criado.",
-                Mutation::CreateDirectory => "Pasta criada.",
-                Mutation::RenameFile => "Arquivo renomeado.",
-            }
-            .to_owned(),
+                Mutation::CreateFile => Msg::ExplorerFileCreated,
+                Mutation::CreateDirectory => Msg::ExplorerFolderCreated,
+                Mutation::RenameFile => Msg::ExplorerFileRenamed,
+            },
         }
     }
 }
 
-/// `refused('Nome ou operação inválida.')`.
-pub const INVALID: &str = "Nome ou operação inválida.";
+/// `refused(…)` for an invalid name or operation.
+pub const INVALID: Msg = Msg::ExplorerInvalidNameOrOperation;
 /// `collision()`.
-pub const COLLISION: &str = "Já existe um item com esse nome. Escolha outro nome.";
+pub const COLLISION: Msg = Msg::ExplorerNameExists;
 /// `unconfirmed()` without an open-file binding.
-pub const UNCONFIRMED: &str =
-    "Não foi possível confirmar a alteração. Confira a pasta antes de tentar novamente.";
+pub const UNCONFIRMED: Msg = Msg::ExplorerWriteUnconfirmed;
 /// `unconfirmed()` with a rename binding: the open document's new file could not be
 /// confirmed as the same file.
-pub const RENAME_UNCONFIRMED: &str = "Renomeação não confirmada. O rascunho foi mantido. Use Recarregar do disco para conferir o vínculo antes de salvar.";
+pub const RENAME_UNCONFIRMED: Msg = Msg::ExplorerRenameUnconfirmed;
 /// The rename helper reported a refusal (`denied`).
-pub const RENAME_DENIED: &str = "A renomeação foi recusada. Confira o vínculo, as permissões e a disponibilidade do PowerShell.";
+pub const RENAME_DENIED: Msg = Msg::ExplorerRenameDenied;
 /// An operating-system refusal before any write.
-pub const REFUSED: &str =
-    "A alteração foi recusada antes da confirmação. Confira a pasta e as permissões.";
+pub const REFUSED: Msg = Msg::ExplorerWriteRefused;
 /// `unavailable()`: the target is bound or the grant changed before the write.
-pub const BOUND: &str =
-    "A pasta mudou ou o item tem um vínculo ativo. Confira os arquivos abertos e o projeto.";
+pub const BOUND: Msg = Msg::ExplorerWriteBound;
 /// The session refuses a request whose node or name no longer matches.
-pub const CHECK_NAME: &str = "Confira o nome e o vínculo atual do arquivo antes de renomear.";
-/// Appended when the folder could not be listed again after a write.
-pub const TREE_NOT_UPDATED: &str = " Não foi possível atualizar a árvore.";
-/// Appended when a created file is not the one the tree lists.
-pub const NOT_OPENED: &str = " O arquivo não foi aberto. Confira a entrada na árvore.";
+pub const CHECK_NAME: Msg = Msg::ExplorerCheckName;
+/// The notice `{0}` (the write's message) when the folder could not be listed again after
+/// a write.
+pub const TREE_NOT_UPDATED: Msg = Msg::ExplorerNoticeTreeNotUpdated;
+/// The notice `{0}` (the write's message) when a created file is not the one the tree
+/// lists.
+pub const NOT_OPENED: Msg = Msg::ExplorerNoticeNotOpened;
+/// The notice `{0}` (the write's message) when a created file did not open in the editor,
+/// and why (`{1}`, the editor's message).
+pub const NOT_OPENED_BECAUSE: Msg = Msg::ExplorerNoticeNotOpenedBecause;
 
 /// The form's status line for an invalid name.
-pub const NAME_REFUSED: &str = "Informe um único nome de arquivo ou pasta permitido.";
+pub const NAME_REFUSED: Msg = Msg::ExplorerNameRefused;
 /// The form's status line for a rename that only changes case.
-pub const CASE_ONLY: &str =
-    "Escolha outro nome. Alterar apenas maiúsculas e minúsculas não é permitido.";
+pub const CASE_ONLY: Msg = Msg::ExplorerNameCaseOnly;
 
 /// Whether `name` differs from `original` only in case (equal once lowercased).
 pub fn same_folded(original: &str, name: &str) -> bool {
@@ -176,7 +182,7 @@ pub fn form_valid(operation: Mutation, original: &str, name: &str) -> bool {
 }
 
 /// The form's status line: nothing for an empty or valid name, else why it is refused.
-pub fn form_message(operation: Mutation, original: &str, name: &str) -> Option<&'static str> {
+pub fn form_message(operation: Mutation, original: &str, name: &str) -> Option<Msg> {
     if name.is_empty() || form_valid(operation, original, name) {
         None
     } else if operation.renames() && same_folded(original, name) {
@@ -188,11 +194,11 @@ pub fn form_message(operation: Mutation, original: &str, name: &str) -> Option<&
 
 /// Why the selected node cannot be renamed (`None` when it can). `disabled`
 /// is the Explorer's busy or Edit state.
-pub fn rename_reason(disabled: bool, kind: Option<NodeKind>) -> Option<&'static str> {
+pub fn rename_reason(disabled: bool, kind: Option<NodeKind>) -> Option<Msg> {
     if disabled {
-        Some("Aguarde a operação em andamento ou conclua a edição do layout.")
+        Some(Msg::ExplorerRenameBusy)
     } else if kind != Some(NodeKind::File) {
-        Some("Selecione um arquivo para renomear.")
+        Some(Msg::ExplorerRenameSelectFile)
     } else {
         None
     }
@@ -200,7 +206,13 @@ pub fn rename_reason(disabled: bool, kind: Option<NodeKind>) -> Option<&'static 
 
 #[cfg(test)]
 mod tests {
+    use geppio_i18n::{Locale, text};
+
     use super::*;
+
+    fn pt(msg: Option<Msg>) -> Option<&'static str> {
+        msg.map(|msg| text(Locale::PtBr, msg))
+    }
 
     #[test]
     fn the_form_refuses_invalid_and_case_only_names() {
@@ -229,22 +241,52 @@ mod tests {
     fn rename_needs_an_idle_explorer_and_a_file() {
         assert_eq!(rename_reason(false, Some(NodeKind::File)), None);
         assert_eq!(
-            rename_reason(false, Some(NodeKind::Directory)),
+            pt(rename_reason(false, Some(NodeKind::Directory))),
             Some("Selecione um arquivo para renomear.")
         );
         assert_eq!(
-            rename_reason(false, None),
+            pt(rename_reason(false, None)),
             Some("Selecione um arquivo para renomear.")
         );
         assert_eq!(
-            rename_reason(true, Some(NodeKind::File)),
+            pt(rename_reason(true, Some(NodeKind::File))),
             Some("Aguarde a operação em andamento ou conclua a edição do layout.")
         );
         assert_eq!(Mutation::parse("rename-file"), Some(Mutation::RenameFile));
         assert_eq!(Mutation::parse("delete"), None);
         assert_eq!(
-            Receipt::confirmed(Mutation::CreateDirectory, None).message,
-            "Pasta criada."
+            pt(Some(
+                Receipt::confirmed(Mutation::CreateDirectory, None).message
+            )),
+            Some("Pasta criada.")
+        );
+    }
+
+    #[test]
+    fn the_form_texts_keep_their_pt_br() {
+        let pt_br = |msg: Msg| text(Locale::PtBr, msg);
+        let form = |op: Mutation| [op.title(), op.field(), op.submit()].map(pt_br);
+        assert_eq!(
+            form(Mutation::CreateFile),
+            ["Criar arquivo", "Nome do arquivo", "Criar"]
+        );
+        assert_eq!(
+            form(Mutation::CreateDirectory),
+            ["Criar pasta", "Nome da pasta", "Criar"]
+        );
+        assert_eq!(
+            form(Mutation::RenameFile),
+            ["Renomear arquivo", "Novo nome", "Renomear"]
+        );
+        let location = |op: Mutation| {
+            geppio_i18n::Text::new(op.location())
+                .arg("src/a.txt")
+                .render(Locale::PtBr)
+        };
+        assert_eq!(location(Mutation::RenameFile), "Arquivo: src/a.txt");
+        assert_eq!(
+            location(Mutation::CreateFile),
+            "Pasta de destino: src/a.txt"
         );
     }
 }

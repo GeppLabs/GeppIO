@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use geppio_i18n::{Msg, Text, plural};
+
 use super::failure::{GitError, GitFailure, GitReason};
 use super::limits::{HISTORY_COMMIT_BYTES, HISTORY_FILES, HISTORY_PAGE, OUTPUT, TEXT};
 use super::sha::{Sha1, hex};
@@ -455,25 +457,18 @@ pub struct Detail {
 
 impl Detail {
     /// The comparison note under the message.
-    pub fn basis(&self) -> &'static str {
+    pub fn basis(&self) -> Msg {
         match self.parents.len() {
-            0 => "Commit inicial. Comparação com conteúdo vazio.",
-            1 => "Comparação com o primeiro pai.",
-            _ => "Merge. Comparação com o primeiro pai.",
+            0 => Msg::GitBasisInitial,
+            1 => Msg::GitBasisFirstParent,
+            _ => Msg::GitBasisMerge,
         }
     }
-    /// `Pai · …` / `Pais · …`, or `None` for the initial commit.
-    pub fn parents_line(&self) -> Option<String> {
+    /// The parent or parents and their names, or `None` for the initial commit.
+    pub fn parents_line(&self) -> Option<Text> {
         (!self.parents.is_empty()).then(|| {
-            format!(
-                "{} · {}",
-                if self.parents.len() > 1 {
-                    "Pais"
-                } else {
-                    "Pai"
-                },
-                self.parents.join(" · ")
-            )
+            let msg = plural(self.parents.len(), Msg::GitParentsOne, Msg::GitParentsOther);
+            Text::new(msg).arg(self.parents.join(" · "))
         })
     }
 }

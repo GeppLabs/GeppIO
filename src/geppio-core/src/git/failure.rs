@@ -1,6 +1,7 @@
-//! The refusal kinds of the Git pilot and their fixed, path-free Portuguese messages
-//! A message never carries a file name,
-//! a configuration value, a native path or Git's own output.
+//! The refusal kinds of the Git pilot and their fixed, path-free messages. A message never
+//! carries a file name, a configuration value, a native path or Git's own output.
+
+use geppio_i18n::Msg;
 
 use crate::explorer::ExplorerError;
 
@@ -39,35 +40,19 @@ impl GitError {
     }
 
     /// `messages[kind]`.
-    pub fn message(self) -> &'static str {
+    pub fn message(self) -> Msg {
         match self {
-            GitError::NotRepository => {
-                "A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente."
-            }
-            GitError::Version => {
-                "Versão do Git não suportada. Este piloto requer Git para Windows 2.40 ou superior na instalação padrão."
-            }
-            GitError::Uncertain => {
-                "O Git pode ter alterado o índice antes da interrupção. Atualize para conferir; a operação não será repetida nem desfeita automaticamente."
-            }
-            GitError::Invalid => "Solicitação Git inválida.",
-            GitError::Stale => {
-                "A pasta ou a consulta Git mudou. Atualize ou selecione a pasta novamente."
-            }
-            GitError::Busy => "Aguarde a consulta Git em andamento.",
-            GitError::Unsupported => {
-                "Operação Git não suportada para este formato ou arquivo. O status pode continuar disponível quando uma ação individual é recusada."
-            }
-            GitError::Limit => {
-                "Limite Git excedido: 512 alterações, 256 KiB por texto, 64 MiB de metadados ou 20.000 entradas. Escolha um repositório menor."
-            }
-            GitError::Unavailable => {
-                "Não foi possível consultar o Git. Atualize e tente novamente."
-            }
-            GitError::Missing => {
-                "Git para Windows não encontrado na instalação padrão em Arquivos de Programas."
-            }
-            GitError::Timeout => "A consulta Git excedeu 15 segundos. Tente um repositório menor.",
+            GitError::NotRepository => Msg::GitErrorNotRepository,
+            GitError::Version => Msg::GitErrorVersion,
+            GitError::Uncertain => Msg::GitErrorUncertain,
+            GitError::Invalid => Msg::GitErrorInvalid,
+            GitError::Stale => Msg::GitErrorStale,
+            GitError::Busy => Msg::GitErrorBusy,
+            GitError::Unsupported => Msg::GitErrorUnsupported,
+            GitError::Limit => Msg::GitErrorLimit,
+            GitError::Unavailable => Msg::GitErrorUnavailable,
+            GitError::Missing => Msg::GitErrorMissing,
+            GitError::Timeout => Msg::GitErrorTimeout,
         }
     }
 }
@@ -104,38 +89,18 @@ pub enum GitReason {
 
 impl GitReason {
     /// `reasons[reason]`; `None` falls back to the kind's message.
-    pub fn message(self) -> Option<&'static str> {
+    pub fn message(self) -> Option<Msg> {
         Some(match self {
-            GitReason::HistoryMode => {
-                "Comparação histórica indisponível para links simbólicos e submódulos."
-            }
-            GitReason::HistoryBinary => {
-                "Comparação histórica indisponível para conteúdo binário ou texto fora de UTF-8."
-            }
-            GitReason::HistoryBlobSize => {
-                "Comparação histórica indisponível: um dos textos excede 256 KiB."
-            }
-            GitReason::Layout => {
-                "Formato de repositório não suportado: selecione uma raiz local com diretório .git próprio, sem worktree vinculado, repositório aninhado ou histórico raso."
-            }
-            GitReason::Metadata => {
-                "Metadados Git recusados: link, redirecionamento de objetos, arquivo especial ou estrutura incompatível. Nenhum reparo automático foi feito."
-            }
-            GitReason::Configuration => {
-                "Configuração Git não suportada: filtros, extensões ou redirecionamentos nativos exigem outro escopo seguro. Nenhum programa do projeto foi executado."
-            }
-            GitReason::Index => {
-                "Formato ou caminho do índice Git não suportado para esta consulta."
-            }
-            GitReason::WorktreeRedirect => {
-                "Um caminho visível redireciona a árvore de trabalho ou tem tipo de link que não pode ser confirmado com segurança. Dependências não rastreadas e ignoradas não são percorridas."
-            }
-            GitReason::WorktreeSpecial => {
-                "A árvore de trabalho visível contém um arquivo ou nome não suportado. Entradas ignoradas não são abertas."
-            }
-            GitReason::WorktreeRules => {
-                "As regras locais de ignore/atributos não puderam ser confirmadas com segurança. Confira links, tamanho ou alterações simultâneas nesses arquivos."
-            }
+            GitReason::HistoryMode => Msg::GitReasonHistoryMode,
+            GitReason::HistoryBinary => Msg::GitReasonHistoryBinary,
+            GitReason::HistoryBlobSize => Msg::GitReasonHistoryBlobSize,
+            GitReason::Layout => Msg::GitReasonLayout,
+            GitReason::Metadata => Msg::GitReasonMetadata,
+            GitReason::Configuration => Msg::GitReasonConfiguration,
+            GitReason::Index => Msg::GitReasonIndex,
+            GitReason::WorktreeRedirect => Msg::GitReasonWorktreeRedirect,
+            GitReason::WorktreeSpecial => Msg::GitReasonWorktreeSpecial,
+            GitReason::WorktreeRules => Msg::GitReasonWorktreeRules,
             GitReason::WorktreeBudget => return None,
         })
     }
@@ -169,7 +134,7 @@ impl GitFailure {
     }
 
     /// The public message: the reason's own message, else the kind's.
-    pub fn message(self) -> &'static str {
+    pub fn message(self) -> Msg {
         self.reason
             .and_then(GitReason::message)
             .unwrap_or_else(|| self.kind.message())
@@ -190,16 +155,15 @@ impl From<ExplorerError> for GitFailure {
 
 #[cfg(test)]
 mod tests {
+    use geppio_i18n::{Locale, text};
+
     use super::*;
 
     #[test]
     fn reasons_override_only_where_a_message_is_defined() {
         let failure = GitFailure::with(GitError::Unsupported, GitReason::Configuration);
-        assert!(
-            failure
-                .message()
-                .starts_with("Configuração Git não suportada")
-        );
+        let pt = text(Locale::PtBr, failure.message());
+        assert!(pt.starts_with("Configuração Git não suportada"));
         let budget = GitFailure::with(GitError::Limit, GitReason::WorktreeBudget);
         assert_eq!(budget.message(), GitError::Limit.message());
         assert_eq!(
@@ -219,12 +183,14 @@ mod tests {
             GitError::Timeout,
             GitError::Uncertain,
         ] {
-            // Path-free: no drive letter, separator or placeholder.
-            let message = kind.message();
-            assert!(
-                !message.contains(":\\") && !message.contains("{0}"),
-                "{message}"
-            );
+            // Path-free: no drive letter, separator or placeholder, in either language.
+            for locale in [Locale::PtBr, Locale::En] {
+                let message = text(locale, kind.message());
+                assert!(
+                    !message.contains(":\\") && !message.contains("{0}"),
+                    "{message}"
+                );
+            }
         }
     }
 }

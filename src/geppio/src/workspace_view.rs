@@ -79,7 +79,7 @@ impl Workbench {
                     path: evidence.path.clone(),
                     hash: evidence.fingerprint.clone(),
                     dirty: document.dirty(),
-                    language: document.language.map(|l| l.label().to_owned()),
+                    language: document.language.map(|l| l.id().to_owned()),
                     selection,
                 })
             })
@@ -295,7 +295,7 @@ impl Workbench {
             if let Some(language) = remembered
                 .language
                 .as_deref()
-                .and_then(DocumentLanguage::parse)
+                .and_then(DocumentLanguage::from_id)
             {
                 self.documents.registry.set_language(id, language);
             }

@@ -8,8 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
+use geppio_i18n::{Msg, Text};
+
 use super::scan::{FileTarget, Hit, ID_CHARS};
-use super::{Filters, Status, utf16_len};
+use super::{Filters, Status, charged, utf16_len};
 use crate::json;
 
 /// `REPLACE_LIMITS`, plus the output cap of a reviewed file.
@@ -121,57 +123,49 @@ pub fn output_fits(text: &str, bom: bool) -> bool {
 
 /// The visible texts.
 pub mod texts {
-    pub const DISCLOSURE: &str = "Substituir ocorrências";
-    pub const FIELD: &str = "Substituir por";
-    pub const SELECT_ALL: &str = "Selecionar todas as ocorrências";
-    pub const INCLUDE: &str = "Incluir na substituição";
-    pub const PREVIEW: &str = "Gerar prévia";
-    pub const PREPARING: &str = "Conferindo arquivos no disco…";
-    pub const REGION: &str = "Prévia da substituição";
-    pub const CONFIRM: &str = "Confirmar substituição";
-    pub const CANCEL: &str = "Cancelar prévia";
-    pub const INTERRUPT: &str = "Interromper após este arquivo";
-    /// The header's parts around the query and the replacement (shown as code).
-    pub const HEADER_START: &str = "Substituir as ocorrências selecionadas de ";
-    pub const HEADER_BY: &str = " por ";
-    pub const EMPTY_TEXT: &str = "texto vazio";
-    pub const HEADER_END: &str = ". Abas limpas recebem o novo conteúdo. Uma alteração no texto reinicia o histórico de desfazer dessa aba.";
-    pub const PARTIAL: &str =
-        "A busca teve cobertura parcial. Somente os resultados exibidos entraram na prévia.";
-    pub const OPEN_TAB: &str = "Aba aberta";
-    pub const READY: &str = "Pronto";
-    pub const EXCLUDED: &str = "Excluído. ";
+    use geppio_i18n::Msg;
+
+    pub const DISCLOSURE: Msg = Msg::SearchReplace;
+    pub const FIELD: Msg = Msg::SearchReplaceWith;
+    pub const SELECT_ALL: Msg = Msg::SearchReplaceSelectAll;
+    pub const INCLUDE: Msg = Msg::SearchReplaceInclude;
+    pub const PREVIEW: Msg = Msg::SearchReplacePreview;
+    pub const PREPARING: Msg = Msg::SearchReplacePreparing;
+    pub const REGION: Msg = Msg::SearchReplaceRegion;
+    pub const CONFIRM: Msg = Msg::SearchReplaceConfirm;
+    pub const CANCEL: Msg = Msg::SearchReplaceCancel;
+    pub const INTERRUPT: Msg = Msg::SearchReplaceInterrupt;
+    /// The header: `{0}` is the query and `{1}` the replacement, both shown as code
+    /// ([`super::header_pieces`]).
+    pub const HEADER: Msg = Msg::SearchReplaceHeader;
+    /// The header's `{1}` for an empty replacement, shown as plain text.
+    pub const EMPTY_TEXT: Msg = Msg::SearchReplaceEmptyText;
+    pub const PARTIAL: Msg = Msg::SearchReplacePartial;
+    pub const OPEN_TAB: Msg = Msg::SearchReplaceOpenTab;
+    pub const READY: Msg = Msg::SearchReplaceReady;
     /// Every exclusion but an oversized output.
-    pub const EXCLUDED_REASON: &str = "Arquivo alterado, indisponível, protegido ou com rascunho pendente. Confira-o e gere outra prévia.";
-    pub const NOT_RUN: &str = "Não executado";
-    pub const CONFIRMED: &str = "Confirmado";
-    pub const UNCERTAIN: &str = "Incerto. ";
-    pub const REFUSED: &str = "Recusado. ";
-    pub const WAIT: &str = "Aguarde a operação em andamento.";
-    pub const FINISH_SEARCH: &str = "Conclua a busca para revisar os resultados.";
-    pub const RERUN: &str = "Execute a busca com os filtros atuais.";
-    pub const SELECT: &str = "Selecione as ocorrências a substituir.";
-    pub const INVALID_TEXT: &str = "Use até 1.024 caracteres UTF-16 em uma linha.";
+    pub const EXCLUDED_REASON: Msg = Msg::SearchReplaceExcludedReason;
+    pub const NOT_RUN: Msg = Msg::SearchReplaceNotRun;
+    pub const CONFIRMED: Msg = Msg::SearchReplaceConfirmed;
+    pub const WAIT: Msg = Msg::CommonWaitOperation;
+    pub const FINISH_SEARCH: Msg = Msg::SearchReplaceFinishSearch;
+    pub const RERUN: Msg = Msg::SearchReplaceRerun;
+    pub const SELECT: Msg = Msg::SearchReplaceNeedsSelection;
+    pub const INVALID_TEXT: Msg = Msg::SearchReplaceInvalidText;
     // The session's feedback.
-    pub const INTERRUPTING: &str = "Interrompendo após o arquivo em andamento.";
-    pub const CANCELED: &str = "Prévia cancelada.";
-    pub const DONE: &str =
-        "Confira o resultado por arquivo. Para outra substituição, revise uma nova prévia.";
-    pub const PREVIEW_FAILED: &str = "Falha ao obter a prévia. Gere outra prévia.";
+    pub const INTERRUPTING: Msg = Msg::SearchReplaceInterrupting;
+    pub const CANCELED: Msg = Msg::SearchReplaceCanceled;
+    pub const DONE: Msg = Msg::SearchReplaceDone;
     // The preview's refusals.
-    pub const LIMIT: &str =
-        "Reduza a seleção. Cada prévia comporta até 100 arquivos e 128 KiB de metadados.";
-    pub const EXPIRED: &str =
-        "A prévia expirou ou está indisponível. Confira o projeto e os resultados.";
-    pub const INVALID_REQUEST: &str = "Pedido de substituição inválido ou expirado.";
+    pub const LIMIT: Msg = Msg::SearchReplaceLimit;
+    pub const EXPIRED: Msg = Msg::SearchReplaceExpired;
+    pub const INVALID_REQUEST: Msg = Msg::SearchReplaceInvalidRequest;
     // A file's refusals.
-    pub const BUSY: &str = "Aguarde a operação de arquivo e gere outra prévia.";
-    pub const FILE_REFUSED: &str =
-        "Arquivo recusado. Confira a aba e o conteúdo do disco antes de gerar outra prévia.";
-    pub const TAB_CHANGED: &str =
-        "A aba mudou ou está ocupada. Confira o rascunho e gere outra prévia.";
+    pub const BUSY: Msg = Msg::SearchReplaceBusy;
+    pub const FILE_REFUSED: Msg = Msg::SearchReplaceFileRefused;
+    pub const TAB_CHANGED: Msg = Msg::SearchReplaceTabChanged;
     /// An uncertain write (the editor's `lost()`); also the bound tab's error.
-    pub const LOST: &str = "Resultado da substituição incerto. Confira o arquivo no disco antes de gerar outra prévia.";
+    pub const LOST: Msg = Msg::SearchReplaceLost;
 }
 
 /// Why a reviewed file was left out.
@@ -185,7 +179,7 @@ pub enum Exclusion {
 }
 
 impl Exclusion {
-    pub fn reason(self) -> &'static str {
+    pub fn reason(self) -> Msg {
         match self {
             Exclusion::Oversized => crate::document::DocumentError::Oversized.message(),
             Exclusion::Other => texts::EXCLUDED_REASON,
@@ -227,7 +221,7 @@ impl Preview {
 }
 
 /// `Buffer.byteLength(JSON.stringify({ ok: true, preview }))`, every opaque id charged as a
-/// UUID.
+/// UUID and every exclusion as its pt-BR reason ([`charged`]).
 pub fn preview_bytes(preview: &Preview) -> usize {
     let uuid = format!("\"{}\"", "0".repeat(ID_CHARS));
     let files: Vec<String> = preview
@@ -240,7 +234,7 @@ pub fn preview_bytes(preview: &Preview) -> usize {
             };
             let excluded = f
                 .excluded
-                .map(|e| format!(r#","excluded":{}"#, json::quote(e.reason())))
+                .map(|e| format!(r#","excluded":{}"#, json::quote(charged(e.reason()))))
                 .unwrap_or_default();
             format!(
                 r#"{{"id":{uuid},"file":{},"matches":{},"open":{open}{excluded}}}"#,
@@ -276,7 +270,7 @@ pub enum PlanError {
 }
 
 impl PlanError {
-    pub fn message(self) -> &'static str {
+    pub fn message(self) -> Msg {
         match self {
             PlanError::Invalid => texts::INVALID_REQUEST,
             PlanError::Limit => texts::LIMIT,
@@ -331,19 +325,21 @@ pub fn group<W>(hits: &[Hit<W>], selected: &BTreeSet<u64>) -> Result<Vec<Group<W
 pub enum Outcome {
     NotRun,
     /// Written; an optional notice follows.
-    Confirmed(Option<String>),
-    Uncertain(String),
-    Refused(String),
+    Confirmed(Option<Msg>),
+    Uncertain(Msg),
+    Refused(Msg),
 }
 
 impl Outcome {
-    pub fn label(&self) -> String {
-        match self {
-            Outcome::NotRun => texts::NOT_RUN.to_owned(),
-            Outcome::Confirmed(None) => texts::CONFIRMED.to_owned(),
-            Outcome::Confirmed(Some(notice)) => format!("{}. {notice}", texts::CONFIRMED),
-            Outcome::Uncertain(error) => format!("{}{error}", texts::UNCERTAIN),
-            Outcome::Refused(error) => format!("{}{error}", texts::REFUSED),
+    pub fn label(&self) -> Text {
+        match *self {
+            Outcome::NotRun => Text::new(texts::NOT_RUN),
+            Outcome::Confirmed(None) => Text::new(texts::CONFIRMED),
+            Outcome::Confirmed(Some(notice)) => {
+                Text::new(Msg::SearchReplaceConfirmedNotice).arg(notice)
+            }
+            Outcome::Uncertain(error) => Text::new(Msg::SearchReplaceUncertain).arg(error),
+            Outcome::Refused(error) => Text::new(Msg::SearchReplaceRefused).arg(error),
         }
     }
     /// Whether the file may have changed on disk (the tree and Git status follow).
@@ -353,19 +349,61 @@ impl Outcome {
 }
 
 /// A preview row: `{file} · {n} · {Excluído. motivo | receipt | Aba aberta | Pronto}`.
-pub fn row_text(file: &PreviewFile, outcome: Option<&Outcome>) -> String {
+pub fn row_text(file: &PreviewFile, outcome: Option<&Outcome>) -> Text {
     let state = match (file.excluded, outcome) {
-        (Some(excluded), _) => format!("{}{}", texts::EXCLUDED, excluded.reason()),
+        (Some(excluded), _) => Text::new(Msg::SearchReplaceExcluded).arg(excluded.reason()),
         (None, Some(outcome)) => outcome.label(),
-        (None, None) if file.open.is_some() => texts::OPEN_TAB.to_owned(),
-        (None, None) => texts::READY.to_owned(),
+        (None, None) if file.open.is_some() => Text::new(texts::OPEN_TAB),
+        (None, None) => Text::new(texts::READY),
     };
-    format!("{} · {} · {state}", file.file, file.matches)
+    Text::new(Msg::SearchReplaceRow)
+        .arg(file.file.as_str())
+        .arg(file.matches)
+        .arg(state)
+}
+
+/// The preview's header in pieces for styling, each with whether it shows as code:
+/// `template` is [`texts::HEADER`] in the interface language, its `{0}` becomes the query
+/// and its `{1}` the replacement, both code, or `empty` ([`texts::EMPTY_TEXT`]) as plain text
+/// when the replacement is empty.
+pub fn header_pieces(
+    template: &str,
+    query: &str,
+    replacement: &str,
+    empty: &str,
+) -> Vec<(String, bool)> {
+    let args = [
+        ("{0}", query, true),
+        if replacement.is_empty() {
+            ("{1}", empty, false)
+        } else {
+            ("{1}", replacement, true)
+        },
+    ];
+    let mut pieces = Vec::new();
+    let mut rest = template;
+    loop {
+        let next = args
+            .iter()
+            .filter_map(|&(mark, text, code)| rest.find(mark).map(|at| (at, mark, text, code)))
+            .min_by_key(|&(at, ..)| at);
+        let Some((at, mark, text, code)) = next else {
+            break;
+        };
+        pieces.push((rest[..at].to_owned(), false));
+        pieces.push((text.to_owned(), code));
+        rest = &rest[at + mark.len()..];
+    }
+    pieces.push((rest.to_owned(), false));
+    pieces
 }
 
 /// `Selecionar {file}, linha L, coluna C`: a result's checkbox name.
-pub fn include_label(file: &str, line: usize, column: usize) -> String {
-    format!("Selecionar {file}, linha {line}, coluna {column}")
+pub fn include_label(file: &str, line: usize, column: usize) -> Text {
+    Text::new(Msg::SearchReplaceSelectNamed)
+        .arg(file)
+        .arg(line)
+        .arg(column)
 }
 
 /// What the search session provides to decide whether a preview is available.
@@ -451,7 +489,7 @@ impl Review {
     }
 
     /// Why "Gerar prévia" is unavailable, if it is.
-    pub fn unavailable(&self, s: &SearchState<'_>) -> Option<&'static str> {
+    pub fn unavailable(&self, s: &SearchState<'_>) -> Option<Msg> {
         if s.locked || self.preparing || self.applying {
             return Some(texts::WAIT);
         }
@@ -762,48 +800,89 @@ mod tests {
         }
     }
 
+    fn pt(text: Text) -> String {
+        text.render(geppio_i18n::Locale::PtBr)
+    }
+
     #[test]
     fn rows_receipts_and_labels() {
         assert_eq!(
-            row_text(&file(1, "src/main.ts", true, None), None),
+            pt(row_text(&file(1, "src/main.ts", true, None), None)),
             "src/main.ts · 2 · Aba aberta"
         );
         assert_eq!(
-            row_text(&file(1, "LEIA-ME.md", false, None), None),
+            pt(row_text(&file(1, "LEIA-ME.md", false, None), None)),
             "LEIA-ME.md · 2 · Pronto"
         );
         assert_eq!(
-            row_text(
+            pt(row_text(
                 &file(1, "notas.txt", false, Some(Exclusion::Other)),
                 Some(&Outcome::NotRun)
-            ),
+            )),
             "notas.txt · 2 · Excluído. Arquivo alterado, indisponível, protegido ou com rascunho pendente. Confira-o e gere outra prévia."
         );
         assert_eq!(
-            row_text(&file(1, "big.txt", false, Some(Exclusion::Oversized)), None),
+            pt(row_text(
+                &file(1, "big.txt", false, Some(Exclusion::Oversized)),
+                None
+            )),
             "big.txt · 2 · Excluído. O arquivo excede o limite de 1 MiB."
         );
-        let row = |o: Outcome| row_text(&file(1, "a", true, None), Some(&o));
+        let row = |o: Outcome| pt(row_text(&file(1, "a", true, None), Some(&o)));
         assert_eq!(row(Outcome::NotRun), "a · 2 · Não executado");
         assert_eq!(row(Outcome::Confirmed(None)), "a · 2 · Confirmado");
         assert_eq!(
-            row(Outcome::Confirmed(Some("Aviso.".into()))),
-            "a · 2 · Confirmado. Aviso."
+            row(Outcome::Confirmed(Some(texts::CANCELED))),
+            "a · 2 · Confirmado. Prévia cancelada."
         );
         assert_eq!(
-            row(Outcome::Uncertain(texts::LOST.into())),
+            row(Outcome::Uncertain(texts::LOST)),
             "a · 2 · Incerto. Resultado da substituição incerto. Confira o arquivo no disco antes de gerar outra prévia."
         );
         assert_eq!(
-            row(Outcome::Refused(texts::FILE_REFUSED.into())),
+            row(Outcome::Refused(texts::FILE_REFUSED)),
             "a · 2 · Recusado. Arquivo recusado. Confira a aba e o conteúdo do disco antes de gerar outra prévia."
         );
         assert_eq!(
-            include_label("src/main.ts", 4, 10),
+            row_text(&file(1, "a", true, None), Some(&Outcome::NotRun))
+                .render(geppio_i18n::Locale::En),
+            "a · 2 · Not run"
+        );
+        assert_eq!(
+            pt(include_label("src/main.ts", 4, 10)),
             "Selecionar src/main.ts, linha 4, coluna 10"
         );
-        assert!(Outcome::Uncertain(String::new()).wrote());
-        assert!(!Outcome::Refused(String::new()).wrote());
+        assert!(Outcome::Uncertain(texts::LOST).wrote());
+        assert!(!Outcome::Refused(texts::FILE_REFUSED).wrote());
+    }
+
+    #[test]
+    fn the_header_keeps_the_query_and_the_replacement_as_code() {
+        let template = geppio_i18n::text(geppio_i18n::Locale::PtBr, texts::HEADER);
+        let empty = geppio_i18n::text(geppio_i18n::Locale::PtBr, texts::EMPTY_TEXT);
+        let end = ". Abas limpas recebem o novo conteúdo. Uma alteração no texto reinicia o histórico de desfazer dessa aba.";
+        let piece = |text: &str, code: bool| (text.to_owned(), code);
+        assert_eq!(
+            header_pieces(template, "valor", "quantia", empty),
+            [
+                piece("Substituir as ocorrências selecionadas de ", false),
+                piece("valor", true),
+                piece(" por ", false),
+                piece("quantia", true),
+                piece(end, false),
+            ]
+        );
+        // An empty replacement shows as plain text; an argument holding a placeholder stays.
+        assert_eq!(
+            header_pieces(template, "{1}", "", empty),
+            [
+                piece("Substituir as ocorrências selecionadas de ", false),
+                piece("{1}", true),
+                piece(" por ", false),
+                piece("texto vazio", false),
+                piece(end, false),
+            ]
+        );
     }
 
     #[test]
@@ -819,7 +898,7 @@ mod tests {
         let u = "0".repeat(36);
         let expected = format!(
             r#"{{"ok":true,"preview":{{"id":"{u}","files":[{{"id":"{u}","file":"a.ts","matches":2,"open":null}},{{"id":"{u}","file":"b.ts","matches":2,"open":{{"id":"{u}","revision":"{u}"}},"excluded":"{}"}}],"partial":false}}}}"#,
-            texts::EXCLUDED_REASON
+            "Arquivo alterado, indisponível, protegido ou com rascunho pendente. Confira-o e gere outra prévia."
         );
         assert_eq!(preview_bytes(&preview), expected.len());
         // 100 files of long names stay under 128 KiB; a pathological set crosses it.
@@ -981,12 +1060,12 @@ mod tests {
         let v = r.begin_prepare();
         r.finish_prepare(v, Some(preview()));
         r.begin_apply().unwrap();
-        assert!(!r.record(10, Outcome::Refused(texts::FILE_REFUSED.into())));
+        assert!(!r.record(10, Outcome::Refused(texts::FILE_REFUSED)));
         let mut r = Review::default();
         let v = r.begin_prepare();
         r.finish_prepare(v, Some(preview()));
         r.begin_apply().unwrap();
-        assert!(!r.record(10, Outcome::Uncertain(texts::LOST.into())));
+        assert!(!r.record(10, Outcome::Uncertain(texts::LOST)));
         // A preview without a writable file has nothing to apply.
         let mut r = Review::default();
         let v = r.begin_prepare();

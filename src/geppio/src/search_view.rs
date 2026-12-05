@@ -51,6 +51,7 @@ use gpui::{
 };
 
 use crate::floating::Kind;
+use crate::i18n::{Msg, Text};
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
 use crate::search_fs::{self, OpenFailure, Target, Witness};
 use crate::workbench::Workbench;
@@ -110,6 +111,26 @@ impl SurfaceUi {
             Field::Replacement => &self.replacement,
         }
     }
+
+    /// The fields' accessible names and placeholders in the interface language.
+    fn relabel(&self, tr: crate::i18n::Tr, cx: &mut gpui::App) {
+        for (field, label, placeholder) in [
+            (&self.query, texts::QUERY, SharedString::default()),
+            (&self.path, texts::PATH, tr.t(texts::PATH_PLACEHOLDER)),
+            (
+                &self.extensions,
+                texts::EXTENSIONS,
+                texts::EXTENSIONS_PLACEHOLDER.into(),
+            ),
+            (
+                &self.replacement,
+                replace::texts::FIELD,
+                SharedString::default(),
+            ),
+        ] {
+            field.update(cx, |f, _| f.relabel(tr.t(label), placeholder));
+        }
+    }
 }
 
 /// One reviewed file of the current preview: the file the scan froze, the selected spans and
@@ -137,7 +158,7 @@ enum Step {
     /// Interrupted, superseded or locked: the batch ends without a receipt for this file.
     Stop,
     /// Refused before any write: the receipt, and the batch ends.
-    Refuse(&'static str),
+    Refuse(Msg),
 }
 
 /// A file's write once its grant is at hand: the grant's copy, the root, the reviewed file
@@ -166,7 +187,7 @@ pub struct SearchUi {
     /// The last page without its items (its counts and reason).
     pub page: Option<Page>,
     pub matches: Vec<SearchMatch>,
-    pub feedback: Option<String>,
+    pub feedback: Option<Text>,
     /// The window's one scanner: the current job, and whether a scan task still runs.
     scanner: Slot<SearchData<Witness>>,
     /// The search's submitted case option and filters (`submittedCase`, `submittedFilters`).
@@ -196,21 +217,11 @@ pub struct SearchUi {
 impl SearchUi {
     pub fn new(cx: &mut Context<Workbench>) -> Self {
         let surfaces = Surface::ALL.map(|surface| {
-            let field = |cx: &mut Context<Workbench>,
-                         which: Field,
-                         max: usize,
-                         label: &'static str,
-                         placeholder: Option<&'static str>| {
+            // The labels and placeholders follow the language at each render (`relabel`).
+            let field = |cx: &mut Context<Workbench>, which: Field, max: usize| {
                 let entity = cx.new(|cx| {
                     let id = format!("{}-{which:?}", surface.key()).to_lowercase();
-                    let field = TextField::new(id, cx)
-                        .font(12.0, 16.0)
-                        .max_length(max)
-                        .label(label);
-                    match placeholder {
-                        Some(text) => field.placeholder(text),
-                        None => field,
-                    }
+                    TextField::new(id, cx).font(12.0, 16.0).max_length(max)
                 });
                 cx.subscribe(&entity, move |this, _, event, cx| match event {
                     geppui::TextFieldEvent::Changed => {
@@ -223,29 +234,11 @@ impl SearchUi {
                 entity
             };
             SurfaceUi {
-                replacement: field(
-                    cx,
-                    Field::Replacement,
-                    replace::limits::REPLACEMENT,
-                    replace::texts::FIELD,
-                    None,
-                ),
+                replacement: field(cx, Field::Replacement, replace::limits::REPLACEMENT),
                 replace_open: false,
-                query: field(cx, Field::Query, SEARCH_LIMITS.query, texts::QUERY, None),
-                path: field(
-                    cx,
-                    Field::Path,
-                    search::PATH_LIMIT,
-                    texts::PATH,
-                    Some(texts::PATH_PLACEHOLDER),
-                ),
-                extensions: field(
-                    cx,
-                    Field::Extensions,
-                    search::EXTENSIONS_LIMIT,
-                    texts::EXTENSIONS,
-                    Some(texts::EXTENSIONS_PLACEHOLDER),
-                ),
+                query: field(cx, Field::Query, SEARCH_LIMITS.query),
+                path: field(cx, Field::Path, search::PATH_LIMIT),
+                extensions: field(cx, Field::Extensions, search::EXTENSIONS_LIMIT),
                 filters_open: false,
                 excluded_open: false,
                 scroll: ScrollHandle::new(),
@@ -382,14 +375,14 @@ fn search_input(field: &Entity<TextField>, focused: bool, m: Metrics, t: Theme) 
 /// A `<label>` that focuses its field when clicked.
 fn field_label(
     id: SharedString,
-    text: &'static str,
+    text: SharedString,
     field: &Entity<TextField>,
     cx: &mut Context<Workbench>,
 ) -> impl IntoElement {
     let field = field.clone();
     div()
         .automation_id(id)
-        .accessible(gpui::Role::Label, text)
+        .accessible(gpui::Role::Label, text.clone())
         .child(text)
         .on_click(cx.listener(move |_, _, window, cx| {
             let handle = gpui::Focusable::focus_handle(&field, cx);
@@ -498,7 +491,7 @@ impl Workbench {
         self.search.waiting = false;
         let refused = |this: &mut Self| {
             this.search.status = Status::Failed;
-            this.search.feedback = Some(texts::UNAVAILABLE.to_owned());
+            this.search.feedback = Some(texts::UNAVAILABLE.into());
         };
         let Some((root, _, store)) = grant.filter(|(root, _, _)| Some(*root) == self.search.root)
         else {
@@ -629,17 +622,17 @@ impl Workbench {
         s.idle();
         s.root = root;
         if mutated && had_page {
-            s.feedback = Some(texts::TREE_CHANGED.to_owned());
+            s.feedback = Some(texts::TREE_CHANGED.into());
         }
         cx.notify();
     }
 
     /// `expired(feedback)`: the job's root no longer validates; the results go.
-    fn search_expired(&mut self, feedback: &str) {
+    fn search_expired(&mut self, feedback: Msg) {
         let s = &mut self.search;
         s.invalidate();
         s.idle();
-        s.feedback = Some(feedback.to_owned());
+        s.feedback = Some(feedback.into());
     }
 
     /// The window is closing: the search and the Quick Open inventory are revoked at once
@@ -668,7 +661,7 @@ impl Workbench {
         };
         // The grant must still be the root the session and the job belong to.
         if Some(root) != self.search.root || Some(root) != self.search.job_root {
-            self.search.feedback = Some(texts::STALE_RESULT.to_owned());
+            self.search.feedback = Some(texts::STALE_RESULT.into());
             cx.notify();
             return;
         }
@@ -711,7 +704,7 @@ impl Workbench {
         let outcome = match result {
             Err(OpenFailure::Expired) => {
                 let message = DocumentError::Stale.message();
-                self.documents.notice = Some(message.to_owned());
+                self.documents.notice = Some(message.into());
                 if current {
                     self.search_expired(message);
                 }
@@ -722,9 +715,9 @@ impl Workbench {
                     OpenFailure::Document(code) => code.message(),
                     _ => texts::STALE_RESULT,
                 };
-                self.documents.notice = Some(message.to_owned());
+                self.documents.notice = Some(message.into());
                 if current {
-                    self.search.feedback = Some(message.to_owned());
+                    self.search.feedback = Some(message.into());
                 }
                 None
             }
@@ -736,9 +729,9 @@ impl Workbench {
                 match self.document_adopt_found(opened, location, Some(&target.2), cx) {
                     Ok(adopted) => Some(adopted),
                     Err(message) => {
-                        self.documents.notice = Some(message.clone());
+                        self.documents.notice = Some(message.into());
                         if current {
-                            self.search.feedback = Some(message);
+                            self.search.feedback = Some(message.into());
                         }
                         None
                     }
@@ -750,7 +743,7 @@ impl Workbench {
             && current
         {
             let shown = self.document_reveal(id, (found.line, found.column, found.length), cx);
-            self.search.feedback = (!shown).then(|| texts::PRESERVED.to_owned());
+            self.search.feedback = (!shown).then(|| texts::PRESERVED.into());
         }
         cx.notify();
     }
@@ -765,7 +758,7 @@ impl Workbench {
     // ---- filtered replacement --------------------------------------------------------------
 
     /// `previewUnavailable`: why "Gerar prévia" (and "Confirmar substituição") is unavailable.
-    pub(crate) fn replace_unavailable(&self) -> Option<&'static str> {
+    pub(crate) fn replace_unavailable(&self) -> Option<Msg> {
         let locked = self.editing() || self.window_closing();
         let s = &self.search;
         s.review.unavailable(&SearchState {
@@ -831,9 +824,9 @@ impl Workbench {
         self.search.plan = None;
         self.search.feedback = None;
         cx.notify();
-        let refuse = |this: &mut Self, message: &str| {
+        let refuse = |this: &mut Self, message: Msg| {
             if this.search.review.finish_prepare(version, None) {
-                this.search.feedback = Some(message.to_owned());
+                this.search.feedback = Some(message.into());
             }
         };
         if self.documents.busy || self.explorer_writing_now() || self.git.index_writing() {
@@ -944,7 +937,7 @@ impl Workbench {
                 Some(Err(ReviewFailure::Excluded(reason))) => *excluded = Some(reason),
                 Some(Err(ReviewFailure::Expired)) | None => {
                     if self.search.review.finish_prepare(version, None) {
-                        self.search.feedback = Some(replace::texts::EXPIRED.to_owned());
+                        self.search.feedback = Some(replace::texts::EXPIRED.into());
                     }
                     cx.notify();
                     return;
@@ -968,7 +961,7 @@ impl Workbench {
         };
         if replace::preview_bytes(&preview) > replace::limits::METADATA {
             if self.search.review.finish_prepare(version, None) {
-                self.search.feedback = Some(replace::texts::LIMIT.to_owned());
+                self.search.feedback = Some(replace::texts::LIMIT.into());
             }
             cx.notify();
             return;
@@ -1002,11 +995,11 @@ impl Workbench {
         let s = &mut self.search;
         if s.review.applying {
             s.review.stop_requested = true;
-            s.feedback = Some(replace::texts::INTERRUPTING.to_owned());
+            s.feedback = Some(replace::texts::INTERRUPTING.into());
         } else {
             let change = s.review.cancel();
             if s.reviewed(change) {
-                s.feedback = Some(replace::texts::CANCELED.to_owned());
+                s.feedback = Some(replace::texts::CANCELED.into());
             }
         }
         cx.notify();
@@ -1061,7 +1054,7 @@ impl Workbench {
                     this.search.plan = None;
                     this.search.apply_live = None;
                     this.search.review.finish_apply();
-                    this.search.feedback = Some(replace::texts::DONE.to_owned());
+                    this.search.feedback = Some(replace::texts::DONE.into());
                     if wrote {
                         this.explorer_refresh(cx);
                     }
@@ -1089,7 +1082,7 @@ impl Workbench {
         {
             Ok(()) => {}
             Err(Step::Stop) => return None,
-            Err(Step::Refuse(message)) => return Some(Outcome::Refused(message.to_owned())),
+            Err(Step::Refuse(message)) => return Some(Outcome::Refused(message)),
         }
         // The transaction is held from here: every exit ends it. A test profile may hold it
         // for a moment first (the flows' file "in flight"); the checks below come after.
@@ -1122,7 +1115,7 @@ impl Workbench {
                 let _ = this.update(cx, |this, cx| this.document_end(cx));
                 return match step {
                     Step::Stop => None,
-                    Step::Refuse(message) => Some(Outcome::Refused(message.to_owned())),
+                    Step::Refuse(message) => Some(Outcome::Refused(message)),
                 };
             }
         };
@@ -1294,17 +1287,17 @@ impl Workbench {
                 } else {
                     self.search.plan = None;
                     self.document_replace_lost(binding, cx);
-                    Outcome::Uncertain(replace::texts::LOST.to_owned())
+                    Outcome::Uncertain(replace::texts::LOST)
                 }
             }
             Err(ApplyFailure::Uncertain) => {
                 self.search.plan = None;
                 self.document_replace_lost(binding, cx);
-                Outcome::Uncertain(replace::texts::LOST.to_owned())
+                Outcome::Uncertain(replace::texts::LOST)
             }
             Err(ApplyFailure::Refused) => {
                 self.search.plan = None;
-                Outcome::Refused(replace::texts::FILE_REFUSED.to_owned())
+                Outcome::Refused(replace::texts::FILE_REFUSED)
             }
         };
         cx.notify();
@@ -1324,6 +1317,7 @@ impl Workbench {
     ) -> AnyElement {
         let key = surface.key();
         let id = |part: &str| SharedString::from(format!("{key}-replace-{part}"));
+        let tr = crate::i18n::tr(cx);
         let unavailable = self.replace_unavailable();
         let locked = self.editing() || self.window_closing();
         let s = &self.search;
@@ -1358,18 +1352,18 @@ impl Workbench {
             })
             .child(
                 checkbox(id("all"), all)
-                    .label(replace::texts::SELECT_ALL)
+                    .label(tr.t(replace::texts::SELECT_ALL))
                     .disabled(applying)
                     .on_toggle(cx.listener(|this, checked: &bool, _, cx| {
                         this.replace_select_all(*checked, cx)
                     })),
             )
-            .child(replace::texts::SELECT_ALL);
+            .child(tr.t(replace::texts::SELECT_ALL));
         // `.project-search details { color: muted }`: the buttons' text inherits it.
         let muted = t.text_muted;
         let preview_button = div().flex().child(
             button(id("preview"))
-                .label(replace::texts::PREVIEW)
+                .label(tr.t(replace::texts::PREVIEW))
                 .text(12.0, 400.0)
                 .foreground(muted)
                 .disabled(unavailable.is_some())
@@ -1381,7 +1375,7 @@ impl Workbench {
                     .id(id("preparing"))
                     .accessible_role(gpui::Role::Status)
                     .my(m.px(8.0))
-                    .child(replace::texts::PREPARING)
+                    .child(tr.t(replace::texts::PREPARING))
                     .into_any_element(),
             )
         } else {
@@ -1389,24 +1383,18 @@ impl Workbench {
                 div()
                     .id(id("unavailable"))
                     .my(m.px(8.0))
-                    .child(reason)
+                    .child(tr.t(reason))
                     .into_any_element()
             })
         };
         let region = review.preview.as_ref().map(|preview| {
             // The header with the query and the replacement as code.
-            let code = |text: &str| (text.to_owned(), true);
-            let parts: Vec<(String, bool)> = vec![
-                (replace::texts::HEADER_START.to_owned(), false),
-                code(&s.submitted),
-                (replace::texts::HEADER_BY.to_owned(), false),
-                if review.replacement.is_empty() {
-                    (replace::texts::EMPTY_TEXT.to_owned(), false)
-                } else {
-                    code(&review.replacement)
-                },
-                (replace::texts::HEADER_END.to_owned(), false),
-            ];
+            let parts = replace::header_pieces(
+                &tr.t(replace::texts::HEADER),
+                &s.submitted,
+                &review.replacement,
+                &tr.t(replace::texts::EMPTY_TEXT),
+            );
             let text: String = parts.iter().map(|(p, _)| p.as_str()).collect();
             let runs: Vec<gpui::TextRun> = parts
                 .iter()
@@ -1431,10 +1419,7 @@ impl Workbench {
                     div()
                         .id(SharedString::from(format!("{key}-replace-row-{}", file.id)))
                         .accessible_role(gpui::Role::ListItem)
-                        .child(SharedString::from(replace::row_text(
-                            file,
-                            review.outcomes.get(&file.id),
-                        )))
+                        .child(tr.text(&replace::row_text(file, review.outcomes.get(&file.id))))
                         .into_any_element()
                 })
                 .collect();
@@ -1442,7 +1427,7 @@ impl Workbench {
             let confirm = review.confirm_shown().then(|| {
                 div().flex().child(
                     button(id("confirm"))
-                        .label(replace::texts::CONFIRM)
+                        .label(tr.t(replace::texts::CONFIRM))
                         .text(12.0, 400.0)
                         .foreground(muted)
                         .disabled(locked || !writable)
@@ -1452,11 +1437,11 @@ impl Workbench {
             let cancel = review.cancel_shown().then(|| {
                 div().flex().child(
                     button(id("cancel"))
-                        .label(if applying {
+                        .label(tr.t(if applying {
                             replace::texts::INTERRUPT
                         } else {
                             replace::texts::CANCEL
-                        })
+                        }))
                         .text(12.0, 400.0)
                         .foreground(muted)
                         .on_click(cx.listener(|this, _, _, cx| this.replace_cancel(cx))),
@@ -1465,7 +1450,7 @@ impl Workbench {
             // The paragraphs' 8px margins collapse: one 8px gap between them and the list.
             div()
                 .id(id("region"))
-                .accessible(gpui::Role::Region, replace::texts::REGION)
+                .accessible(gpui::Role::Region, tr.t(replace::texts::REGION))
                 .flex()
                 .flex_col()
                 .pt(m.px(8.0))
@@ -1475,7 +1460,9 @@ impl Workbench {
                         .flex_col()
                         .gap(m.px(8.0))
                         .child(gpui::StyledText::new(text).with_runs(runs))
-                        .when(preview.partial, |el| el.child(replace::texts::PARTIAL))
+                        .when(preview.partial, |el| {
+                            el.child(tr.t(replace::texts::PARTIAL))
+                        })
                         .child(
                             div()
                                 .id(id("rows"))
@@ -1494,7 +1481,7 @@ impl Workbench {
             .text_color(t.text_muted)
             .child(field_label(
                 id("field-label"),
-                replace::texts::FIELD,
+                tr.t(replace::texts::FIELD),
                 &ui.replacement,
                 cx,
             ))
@@ -1509,7 +1496,7 @@ impl Workbench {
             .child(
                 disclosure(
                     SharedString::from(format!("{key}-replace")),
-                    replace::texts::DISCLOSURE,
+                    tr.t(replace::texts::DISCLOSURE),
                     open,
                 )
                 .color(t.text_muted)
@@ -1522,8 +1509,10 @@ impl Workbench {
             .into_any_element()
     }
 
-    /// The trace's view of the replacement (names and texts only, never a path).
+    /// The trace's view of the replacement (names and texts only, never a path), its texts
+    /// in the interface language.
     fn trace_replace(&self) -> serde_json::Value {
+        let tr = crate::i18n::current();
         let s = &self.search;
         let r = &s.review;
         let files = r
@@ -1535,7 +1524,7 @@ impl Workbench {
             "open": Surface::ALL.map(|surface| s.surfaces[surface.index()].replace_open),
             "selected": r.selected.len(),
             "replacement": r.replacement,
-            "unavailable": self.replace_unavailable(),
+            "unavailable": self.replace_unavailable().map(|reason| tr.t(reason)),
             "preparing": r.preparing,
             "applying": r.applying,
             "partial": r.preview.as_ref().map(|p| p.partial),
@@ -1544,9 +1533,9 @@ impl Workbench {
             "excluded": files.iter().filter(|f| f.excluded.is_some()).map(|f| f.file.clone()).collect::<Vec<_>>(),
             "outcomes": files
                 .iter()
-                .filter_map(|f| r.outcomes.get(&f.id).map(|o| (f.file.clone(), o.label())))
+                .filter_map(|f| r.outcomes.get(&f.id).map(|o| (f.file.clone(), tr.text(&o.label()))))
                 .collect::<std::collections::BTreeMap<_, _>>(),
-            "rows": files.iter().map(|f| replace::row_text(f, r.outcomes.get(&f.id))).collect::<Vec<_>>(),
+            "rows": files.iter().map(|f| tr.text(&replace::row_text(f, r.outcomes.get(&f.id)))).collect::<Vec<_>>(),
         })
     }
 
@@ -1566,10 +1555,12 @@ impl Workbench {
             .then(|| self.replace_section(surface, m, t, window, cx));
         let key = surface.key();
         let id = |part: &str| SharedString::from(format!("{key}-{part}"));
+        let tr = crate::i18n::tr(cx);
         let locked = self.editing();
         let startable = self.search_startable();
         let s = &self.search;
         let ui = &s.surfaces[surface.index()];
+        ui.relabel(tr, cx);
         let focused = |field: &Entity<TextField>| field.read(cx).is_focused(window);
         let (query_focused, path_focused, extensions_focused) = (
             focused(&ui.query),
@@ -1582,7 +1573,12 @@ impl Workbench {
             .flex()
             .flex_col()
             .text_color(t.text_muted)
-            .child(field_label(id("path-label"), texts::PATH, &ui.path, cx))
+            .child(field_label(
+                id("path-label"),
+                tr.t(texts::PATH),
+                &ui.path,
+                cx,
+            ))
             .child(locked_while(
                 s.review.applying,
                 id("path-cover"),
@@ -1590,7 +1586,7 @@ impl Workbench {
             ))
             .child(field_label(
                 id("extensions-label"),
-                texts::EXTENSIONS,
+                tr.t(texts::EXTENSIONS),
                 &ui.extensions,
                 cx,
             ))
@@ -1605,7 +1601,7 @@ impl Workbench {
                         .id(id("filters-alert"))
                         .accessible_role(gpui::Role::Alert)
                         .my(m.px(8.0))
-                        .child(texts::FILTERS_INVALID),
+                        .child(tr.t(texts::FILTERS_INVALID)),
                 )
             });
         let match_case = s.match_case;
@@ -1620,14 +1616,14 @@ impl Workbench {
             .gap(m.px(6.0))
             .child(
                 button(id("start"))
-                    .label(texts::START)
+                    .label(tr.t(texts::START))
                     .text(12.0, 400.0)
                     .disabled(!startable)
                     .on_click(cx.listener(|this, _, _, cx| this.search_start(cx))),
             )
             .child(
                 button(id("cancel"))
-                    .label(texts::CANCEL)
+                    .label(tr.t(texts::CANCEL))
                     .text(12.0, 400.0)
                     .disabled(!can_cancel)
                     .on_click(cx.listener(|this, _, _, cx| this.search_cancel(cx))),
@@ -1635,7 +1631,7 @@ impl Workbench {
             .when(surface == Surface::Panel, |el| {
                 el.child(
                     button("code-search-window")
-                        .label(texts::OPEN_WINDOW)
+                        .label(tr.t(texts::OPEN_WINDOW))
                         .text(12.0, 400.0)
                         .on_click(cx.listener(|this, _, _, cx| this.search_open_window(cx))),
                 )
@@ -1645,14 +1641,19 @@ impl Workbench {
             .flex()
             .flex_col()
             .gap(m.px(6.0))
-            .child(field_label(id("query-label"), texts::QUERY, &ui.query, cx))
+            .child(field_label(
+                id("query-label"),
+                tr.t(texts::QUERY),
+                &ui.query,
+                cx,
+            ))
             .child(locked_while(
                 applying,
                 id("query-cover"),
                 search_input(&ui.query, query_focused, m, t),
             ))
             .when(query_invalid, |el| {
-                el.child(div().my(m.px(8.0)).child(texts::QUERY_INVALID))
+                el.child(div().my(m.px(8.0)).child(tr.t(texts::QUERY_INVALID)))
             })
             .child(
                 div()
@@ -1666,16 +1667,16 @@ impl Workbench {
                     }))
                     .child(
                         checkbox(id("match-case"), match_case)
-                            .label(texts::MATCH_CASE)
+                            .label(tr.t(texts::MATCH_CASE))
                             .disabled(applying)
                             .on_toggle(cx.listener(|this, checked: &bool, _, cx| {
                                 this.search_set_case(*checked, cx);
                             })),
                     )
-                    .child(texts::MATCH_CASE),
+                    .child(tr.t(texts::MATCH_CASE)),
             )
             .child(
-                disclosure(id("filters"), texts::FILTERS, filters_open)
+                disclosure(id("filters"), tr.t(texts::FILTERS), filters_open)
                     .color(t.text_muted)
                     .on_toggle(cx.listener(move |this, open: &bool, _, cx| {
                         this.search.surfaces[index].filters_open = *open;
@@ -1688,8 +1689,9 @@ impl Workbench {
             search::status_line(
                 s.status,
                 &s.submitted,
-                s.page.as_ref().map(|p| (p.found, p.files, p.skipped)),
-                s.page.as_ref().and_then(|p| p.reason),
+                s.page
+                    .as_ref()
+                    .map(|p| (p.found, p.files, p.skipped, p.reason)),
             )
         });
         let mark = mix(t.accent, t.surface, 0.42);
@@ -1708,7 +1710,7 @@ impl Workbench {
                 .collect();
             div()
                 .id(id("results"))
-                .accessible(gpui::Role::List, texts::RESULTS)
+                .accessible(gpui::Role::List, tr.t(texts::RESULTS))
                 .my(m.px(8.0))
                 .flex()
                 .flex_col()
@@ -1720,17 +1722,17 @@ impl Workbench {
             .p(m.px(10.0))
             .child(form)
             .when(s.root.is_none(), |el| {
-                el.child(div().mt(m.px(8.0)).child(texts::NO_PROJECT))
+                el.child(div().mt(m.px(8.0)).child(tr.t(texts::NO_PROJECT)))
             })
             .child(
                 div()
                     .mt(m.px(8.0))
                     .text_color(t.text_muted)
-                    .child(texts::POLICY),
+                    .child(tr.t(texts::POLICY)),
             )
             .child(
                 div().mt(m.px(8.0)).child(
-                    disclosure(id("excluded"), texts::EXCLUDED, excluded_open)
+                    disclosure(id("excluded"), tr.t(texts::EXCLUDED), excluded_open)
                         .color(t.text_muted)
                         .on_toggle(cx.listener(move |this, open: &bool, _, cx| {
                             this.search.surfaces[index].excluded_open = *open;
@@ -1750,23 +1752,23 @@ impl Workbench {
                         .id(id("status"))
                         .accessible_role(gpui::Role::Status)
                         .mt(m.px(8.0))
-                        .child(SharedString::from(line)),
+                        .child(tr.text(&line)),
                 )
             })
-            .when_some(s.feedback.clone(), |el, feedback| {
+            .when_some(s.feedback.as_ref(), |el, feedback| {
                 el.child(
                     div()
                         .id(id("feedback"))
                         .accessible_role(gpui::Role::Alert)
                         .mt(m.px(8.0))
-                        .child(SharedString::from(feedback)),
+                        .child(tr.text(feedback)),
                 )
             })
             .children(replace)
             .children(results);
         div()
             .id(id(""))
-            .accessible(gpui::Role::Region, texts::TITLE)
+            .accessible(gpui::Role::Region, tr.t(texts::TITLE))
             .size_full()
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
@@ -1784,8 +1786,9 @@ impl Workbench {
     }
 
     /// The trace's view of the search: status, counts, results and whether the window is
-    /// open (never a path).
+    /// open (never a path), its texts in the interface language.
     pub(crate) fn trace_search(&self) -> serde_json::Value {
+        let tr = crate::i18n::current();
         let s = &self.search;
         serde_json::json!({
             "status": s.status.as_str(),
@@ -1793,10 +1796,10 @@ impl Workbench {
             "found": s.page.as_ref().map(|p| p.found),
             "files": s.page.as_ref().map(|p| p.files),
             "skipped": s.page.as_ref().map(|p| p.skipped),
-            "reason": s.page.as_ref().and_then(|p| p.reason),
+            "reason": s.page.as_ref().and_then(|p| p.reason).map(|reason| tr.t(reason)),
             "results": s.matches.len(),
             "first": s.matches.first().map(|m| format!("{} {}:{}", m.file, m.line, m.column)),
-            "feedback": s.feedback,
+            "feedback": s.feedback.as_ref().map(|feedback| tr.text(feedback)),
             "matchCase": s.match_case,
             "window": self.floating.is_open(Kind::Search),
             "replace": self.trace_replace(),
@@ -1852,17 +1855,17 @@ fn result_row(
                 SharedString::from(format!("{}-include-{index}", surface.key())),
                 checked,
             )
-            .label(replace::include_label(
+            .label(crate::i18n::text(&replace::include_label(
                 &found.file,
                 found.line,
                 found.column,
-            ))
+            )))
             .disabled(disabled)
             .on_toggle(
                 cx.listener(move |this, value: &bool, _, cx| this.replace_select(id, *value, cx)),
             ),
         )
-        .child(replace::texts::INCLUDE);
+        .child(crate::i18n::t(replace::texts::INCLUDE));
     div()
         .flex()
         .flex_col()
@@ -1885,7 +1888,7 @@ fn result_button(
 ) -> AnyElement {
     let key = SharedString::from(format!("{}-result-{index}", surface.key()));
     let focus: FocusHandle = geppui::button::registered_focus(&key, cx);
-    let label = search::result_label(&found.file, found.line, found.column);
+    let label = crate::i18n::text(&search::result_label(&found.file, found.line, found.column));
     let snippet = &found.snippet;
     let start = utf16_to_byte(snippet, found.highlight_start);
     let end = utf16_to_byte(snippet, found.highlight_end).max(start);
@@ -1917,7 +1920,7 @@ fn result_button(
     let ring = t.ring;
     div()
         .automation_id(key)
-        .accessible(gpui::Role::Button, SharedString::from(label))
+        .accessible(gpui::Role::Button, label)
         .when(!locked, |el| {
             el.track_focus(&focus)
                 .cursor_pointer()

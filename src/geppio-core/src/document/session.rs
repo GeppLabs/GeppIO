@@ -1,14 +1,17 @@
 //! Open-document and draft rules of one window.
+use geppio_i18n::{Msg, Text};
+
 use super::codec::{DocumentError, encoded_len};
 use super::eol::editor_text;
 use super::{DOCUMENT_LIMIT, SESSION_BYTES, SESSION_COUNT};
 
 /// The error a refused draft edit shows (its code is `oversized`).
-pub const DRAFT_REFUSED: &str = "Edição recusada: Unicode inválido ou limite de 1 MiB por arquivo / 8 MiB na sessão. O rascunho anterior foi mantido.";
+pub const DRAFT_REFUSED: Msg = Msg::DocumentsDraftRefused;
 
-/// The name of the `n`-th untitled document of a window, counting from 1.
-pub fn untitled_name(n: usize) -> String {
-    format!("Sem título {n}")
+/// The name of the `n`-th untitled document of a window, counting from 1. The host renders
+/// it once, when the document is created: from then on it is the document's name.
+pub fn untitled_name(n: usize) -> Text {
+    Text::new(Msg::DocumentsUntitledName).arg(n)
 }
 
 /// Whether one more untitled document fits (`create`): at most eight documents.
@@ -94,7 +97,10 @@ mod tests {
 
     #[test]
     fn limits_names_and_disk_restoration() {
-        assert_eq!(untitled_name(3), "Sem título 3");
+        assert_eq!(
+            untitled_name(3).render(geppio_i18n::Locale::PtBr),
+            "Sem título 3"
+        );
         assert!(admits_untitled(7).is_ok());
         assert_eq!(admits_untitled(8), Err(DocumentError::Limit));
         assert!(admits_document(7, 7 * DOCUMENT_LIMIT, DOCUMENT_LIMIT).is_ok());

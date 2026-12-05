@@ -1,5 +1,7 @@
 //! Regional tab groups: codec, validation and the bounded
 //! group transfer used by cross-region moves.
+use geppio_i18n::Msg;
+
 use super::commands::move_frame;
 use super::model::{
     Registry, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot, active_placements, frame_types,
@@ -211,8 +213,8 @@ pub struct GroupTransferPlan {
     pub destination_frame: Option<String>,
     /// Frame of the remaining part.
     pub source_frame: Option<String>,
-    /// Refusal reason (pt-BR), if any.
-    pub reason: Option<&'static str>,
+    /// Refusal reason, if any.
+    pub reason: Option<Msg>,
 }
 
 impl GroupTransferPlan {
@@ -278,11 +280,11 @@ pub fn group_transfer_plan(
                 != 1
         });
     let reason = if going.is_empty() {
-        Some("Nenhuma aba é compatível com o destino.")
+        Some(Msg::EditGroupNoCompatibleTab)
     } else if !legal(&going) || !legal(&staying) {
-        Some("Uma das partes não tem host compatível.")
+        Some(Msg::EditGroupNoCompatibleHost)
     } else if shared_bar {
-        Some("O grupo está associado a outra barra lateral.")
+        Some(Msg::EditGroupOtherSidebar)
     } else {
         None
     };

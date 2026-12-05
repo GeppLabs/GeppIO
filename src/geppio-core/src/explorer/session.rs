@@ -12,6 +12,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geppio_i18n::{Msg, Text, TextArg};
+
 use super::limits::ExplorerError;
 use super::names::valid_basename;
 use super::write::{self, Mutation, Outcome, Receipt};
@@ -41,10 +43,10 @@ pub struct ExplorerSession {
     children: BTreeMap<NodeId, Vec<ExplorerNode>>,
     expanded: BTreeSet<NodeId>,
     errors: BTreeMap<NodeId, ExplorerError>,
-    error: Option<String>,
+    error: Option<Text>,
     active: Option<NodeId>,
     disk_version: u64,
-    mutation_notice: Option<String>,
+    mutation_notice: Option<Text>,
     focus: Option<NodeId>,
     scroll: f64,
 }
@@ -87,17 +89,17 @@ impl ExplorerSession {
         self.errors.iter().map(|(&id, &error)| (id, error))
     }
     /// The panel-level feedback message.
-    pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+    pub fn error(&self) -> Option<&Text> {
+        self.error.as_ref()
     }
     /// Replaces the panel-level message (a project operation's refusal, or `None` when one
     /// starts).
-    pub fn set_error(&mut self, error: Option<String>) {
+    pub fn set_error(&mut self, error: Option<Text>) {
         self.error = error;
     }
     /// The last write's message, cleared by a new root and a refresh.
-    pub fn mutation_notice(&self) -> Option<&str> {
-        self.mutation_notice.as_deref()
+    pub fn mutation_notice(&self) -> Option<&Text> {
+        self.mutation_notice.as_ref()
     }
     /// The file whose open was confirmed (the selected tree item).
     pub fn active(&self) -> Option<NodeId> {
@@ -131,7 +133,7 @@ impl ExplorerSession {
     pub fn select(&mut self, bridge: &mut impl ExplorerBridge) {
         self.error = None;
         match bridge.select() {
-            Err(error) => self.error = Some(error.message().to_owned()),
+            Err(error) => self.error = Some(error.message().into()),
             Ok(None) => {}
             Ok(Some(root)) => {
                 let id = root.id;
@@ -151,7 +153,7 @@ impl ExplorerSession {
         };
         self.error = None;
         match bridge.release(root) {
-            Err(error) => self.error = Some(error.message().to_owned()),
+            Err(error) => self.error = Some(error.message().into()),
             Ok(()) => {
                 self.scroll = 0.0;
                 self.focus = None;
@@ -269,7 +271,7 @@ impl ExplorerSession {
         &mut self,
         id: NodeId,
         kind: NodeKind,
-        open: impl FnOnce(NodeId, NodeId) -> Result<(), Option<String>>,
+        open: impl FnOnce(NodeId, NodeId) -> Result<(), Option<Text>>,
     ) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
@@ -328,7 +330,7 @@ impl ExplorerSession {
             }
         };
         if refused {
-            self.mutation_notice = Some(write::CHECK_NAME.to_owned());
+            self.mutation_notice = Some(write::CHECK_NAME.into());
             return None;
         }
         let directory = if rename {
@@ -339,14 +341,14 @@ impl ExplorerSession {
         self.error = None;
         self.mutation_notice = None;
         let receipt = bridge.mutate(operation, root.id, node, name);
-        self.mutation_notice = Some(receipt.message.clone());
+        self.mutation_notice = Some(receipt.message.into());
         if receipt.outcome == Outcome::Refused {
             return None;
         }
         self.disk_version += 1;
         self.load(directory, bridge);
         if self.errors.contains_key(&directory) {
-            self.notice_append(write::TREE_NOT_UPDATED);
+            self.notice_append(write::TREE_NOT_UPDATED, None);
             return None;
         }
         self.expanded.insert(directory);
@@ -368,24 +370,33 @@ impl ExplorerSession {
                 Some(child.id)
             }
             _ => {
-                self.notice_append(write::NOT_OPENED);
+                self.notice_append(write::NOT_OPENED, None);
                 None
             }
         }
     }
 
-    /// The created file did not open (`O arquivo não foi aberto.` and why: the editor's
-    /// message, or [`write::NOT_OPENED`]'s advice when the editor was busy).
-    pub fn open_failed(&mut self, reason: Option<&str>) {
+    /// The created file did not open: the notice says so and why (the editor's message,
+    /// [`write::NOT_OPENED_BECAUSE`], or [`write::NOT_OPENED`]'s advice when the editor was
+    /// busy).
+    pub fn open_failed(&mut self, reason: Option<Text>) {
         match reason {
-            Some(reason) => self.notice_append(&format!(" O arquivo não foi aberto. {reason}")),
-            None => self.notice_append(write::NOT_OPENED),
+            Some(reason) => self.notice_append(write::NOT_OPENED_BECAUSE, Some(reason)),
+            None => self.notice_append(write::NOT_OPENED, None),
         }
     }
 
-    fn notice_append(&mut self, tail: &str) {
-        let mut notice = self.mutation_notice.take().unwrap_or_default();
-        notice.push_str(tail);
+    /// The notice `tail`, whose `{0}` is the current notice (empty without one) and whose
+    /// `{1}` is `reason`.
+    fn notice_append(&mut self, tail: Msg, reason: Option<Text>) {
+        let current = self
+            .mutation_notice
+            .take()
+            .map_or_else(|| TextArg::from(""), TextArg::from);
+        let mut notice = Text::new(tail).arg(current);
+        if let Some(reason) = reason {
+            notice = notice.arg(reason);
+        }
         self.mutation_notice = Some(notice);
     }
 }

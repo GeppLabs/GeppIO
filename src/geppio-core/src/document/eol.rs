@@ -4,6 +4,8 @@
 //! and `L` for LF.
 use std::borrow::Cow;
 
+use geppio_i18n::Msg;
+
 /// The LF editor model of `text`: CRLF and CR become LF.
 pub fn editor_text(text: &str) -> Cow<'_, str> {
     if !text.contains('\r') {
@@ -86,13 +88,14 @@ pub enum EolKind {
 }
 
 impl EolKind {
-    pub fn label(self) -> &'static str {
+    /// The status bar's name for it.
+    pub fn label(self) -> Msg {
         match self {
-            Self::None => "Sem EOL",
-            Self::Lf => "LF",
-            Self::Crlf => "CRLF",
-            Self::Cr => "CR",
-            Self::Mixed => "Misto",
+            Self::None => Msg::DocumentsEolNone,
+            Self::Lf => Msg::DocumentsEolLf,
+            Self::Crlf => Msg::DocumentsEolCrlf,
+            Self::Cr => Msg::DocumentsEolCr,
+            Self::Mixed => Msg::DocumentsEolMixed,
         }
     }
 }
@@ -144,7 +147,10 @@ mod tests {
             ("x\r", "CR"),
             ("x\r\ny\nz\r", "Misto"),
         ] {
-            assert_eq!(document_eol(text).label(), label);
+            assert_eq!(
+                geppio_i18n::text(geppio_i18n::Locale::PtBr, document_eol(text).label()),
+                label
+            );
         }
     }
 }

@@ -37,7 +37,9 @@ use gpui::{
 };
 
 use crate::git_fs::{self, GitStore, Reply, Request, Root};
-use crate::{i18n::Msg, workbench::Workbench};
+use crate::git_text;
+use crate::i18n::{Msg, Text};
+use crate::workbench::Workbench;
 
 /// Where a Git panel is shown; each keeps its own list scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,12 +118,12 @@ pub struct GitUi {
     pub comparison: Option<Shown>,
     pub busy: bool,
     pub interactive: bool,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub code: Option<GitError>,
     pub mode: GitMode,
     pub history: Option<Page>,
     pub commit: Option<Detail>,
-    pub history_error: Option<String>,
+    pub history_error: Option<Msg>,
     generation: u64,
     pending: bool,
     requires_refresh: bool,
@@ -129,7 +131,7 @@ pub struct GitUi {
     pending_history: bool,
     reading_history: bool,
     running: bool,
-    /// "Preparar" or "Despreparar" is running (`indexWriting`), and since when.
+    /// Staging or unstaging is running (`indexWriting`), and since when.
     writing: bool,
     writing_since: Option<Instant>,
     cancel: Arc<AtomicBool>,
@@ -643,7 +645,7 @@ impl Workbench {
                         git.requires_refresh = true;
                         git.pending = false;
                     }
-                    git.error = Some(failure.message().to_owned());
+                    git.error = Some(failure.message().into());
                     git.code = Some(failure.kind);
                     if matches!(failure.kind, GitError::Stale | GitError::Uncertain) {
                         git.status = None;
@@ -668,10 +670,8 @@ impl Workbench {
                         git.requires_refresh = true;
                         git.pending = false;
                         git.code = Some(failure.kind);
-                        git.error = Some(format!(
-                            "Índice atualizado; a nova consulta falhou. Atualize para conferir. {}",
-                            failure.message()
-                        ));
+                        git.error =
+                            Some(Text::new(Msg::GitIndexRefreshFailed).arg(failure.message()));
                     }
                     _ => {}
                 }
@@ -767,8 +767,7 @@ impl Workbench {
                     if detail.files.len() > HISTORY_FILES
                         || detail.bytes() + history_bytes > HISTORY_RETAINED_BYTES
                     {
-                        git.history_error =
-                            Some("O detalhe do commit excede o limite de histórico.".to_owned());
+                        git.history_error = Some(Msg::GitCommitDetailLimit);
                     } else {
                         git.commit = Some(detail);
                     }
@@ -783,10 +782,7 @@ impl Workbench {
                         || too_long(&comparison.modified)
                         || retained > HISTORY_RETAINED_BYTES
                     {
-                        git.history_error = Some(
-                            "A comparação excede o limite de texto ou de retenção do histórico."
-                                .to_owned(),
-                        );
+                        git.history_error = Some(Msg::GitComparisonLimit);
                     } else if let Some(diff) = diff {
                         git.comparison = Some(Shown::new(comparison, diff));
                         git.diff_scroll = gpui::UniformListScrollHandle::new();
@@ -799,7 +795,7 @@ impl Workbench {
                     if failure.kind == GitError::Stale {
                         git.clear_history();
                     }
-                    git.history_error = Some(failure.message().to_owned());
+                    git.history_error = Some(failure.message());
                 }
             }
         }
@@ -888,6 +884,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let git = &self.git;
+        let tr = crate::i18n::tr(cx);
         let locked = locked || self.editing();
         let live = interactive && !locked;
         let history = git.mode == GitMode::History;
@@ -918,11 +915,7 @@ impl Workbench {
             ))
             .child(
                 button(id("refresh"))
-                    .label(if history {
-                        "Atualizar histórico"
-                    } else {
-                        "Atualizar Git"
-                    })
+                    .label(tr.t(git_text::refresh(history)))
                     .text(12.0, 400.0)
                     .disabled(refresh_disabled)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -936,7 +929,7 @@ impl Workbench {
             .when(surface == Surface::Activity, |el| {
                 el.child(
                     button("code-git-window")
-                        .label(git::OPEN_WINDOW)
+                        .label(tr.t(git::OPEN_WINDOW))
                         .text(12.0, 400.0)
                         .disabled(!interactive)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -949,14 +942,14 @@ impl Workbench {
                 )
             });
         let modes_disabled = git.interactive || locked || !interactive;
-        let mode_button = |name: &'static str, label: &'static str, mode: GitMode| {
+        let mode_button = |name: &'static str, label: Msg, mode: GitMode| {
             let pressed = git.mode == mode;
             div()
                 .relative()
                 .child(
                     button(id(name))
                         .plain()
-                        .label(label)
+                        .label(tr.t(label))
                         .text(12.0, if pressed { 650.0 } else { 400.0 })
                         .pressed(pressed)
                         .disabled(modes_disabled)
@@ -976,13 +969,21 @@ impl Workbench {
         };
         let modes = div()
             .id(id("modes"))
-            .accessible(gpui::Role::Group, "Conteúdo Git")
+            .accessible(gpui::Role::Group, tr.t(Msg::GitContent))
             .flex()
             .flex_none()
             .flex_wrap()
             .gap(m.px(4.0))
-            .child(mode_button("changes", "Alterações", GitMode::Changes))
-            .child(mode_button("history", "Histórico", GitMode::History));
+            .child(mode_button(
+                "changes",
+                Msg::GitModeChanges,
+                GitMode::Changes,
+            ))
+            .child(mode_button(
+                "history",
+                Msg::GitModeHistory,
+                GitMode::History,
+            ));
         let note = |text: SharedString| {
             div()
                 .flex_none()
@@ -993,7 +994,7 @@ impl Workbench {
         };
         let mut panel = div()
             .id(id("panel"))
-            .accessible(gpui::Role::Region, git::TITLE)
+            .accessible(gpui::Role::Region, tr.t(git::TITLE))
             .size_full()
             .flex()
             .flex_col()
@@ -1008,7 +1009,7 @@ impl Workbench {
             .child(header)
             .child(modes);
         if git.root.is_none() {
-            panel = panel.child(div().flex_none().child(labels::NO_ROOT));
+            panel = panel.child(div().flex_none().child(tr.t(labels::NO_ROOT)));
         }
         if git.busy {
             panel = panel.child(
@@ -1016,7 +1017,7 @@ impl Workbench {
                     .id(id("busy"))
                     .accessible_role(gpui::Role::Status)
                     .flex_none()
-                    .child(labels::QUERYING),
+                    .child(tr.t(labels::QUERYING)),
             );
         }
         if let Some(error) = git
@@ -1029,31 +1030,27 @@ impl Workbench {
                     .id(id("error"))
                     .accessible_role(gpui::Role::Alert)
                     .flex_none()
-                    .child(SharedString::from(error.clone())),
+                    .child(tr.text(error)),
             );
         }
         let scroll = &git.scrolls[surface.index()];
         if history && git.root.is_some() {
-            panel = panel.child(note(labels::HISTORY_POLICY.into()));
-            if let Some(error) = &git.history_error {
+            panel = panel.child(note(tr.t(labels::HISTORY_POLICY)));
+            if let Some(error) = git.history_error {
                 panel = panel.child(
                     div()
                         .id(id("history-error"))
                         .accessible_role(gpui::Role::Alert)
                         .flex_none()
-                        .child(SharedString::from(error.clone())),
+                        .child(tr.t(error)),
                 );
             }
             if let Some(page) = &git.history {
                 if page.detached {
-                    panel = panel.child(div().flex_none().child("HEAD destacado."));
+                    panel = panel.child(div().flex_none().child(tr.t(Msg::GitDetached)));
                 }
                 if page.unborn {
-                    panel = panel.child(
-                        div()
-                            .flex_none()
-                            .child("O repositório ainda não tem commits."),
-                    );
+                    panel = panel.child(div().flex_none().child(tr.t(Msg::GitNoCommits)));
                 } else {
                     let list = self.git_history_list(surface, page, live, m, t, cx);
                     panel = panel.child(
@@ -1075,12 +1072,12 @@ impl Workbench {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(SharedString::from(status.branch.clone())),
+                        .child(git_text::status_branch(tr, status)),
                 )
-                .child(note(labels::CHANGES_POLICY.into()));
+                .child(note(tr.t(labels::CHANGES_POLICY)));
             let mut list = div().flex().flex_col();
             if status.changes.is_empty() {
-                list = list.child(div().child(labels::CLEAN));
+                list = list.child(div().child(tr.t(labels::CLEAN)));
             }
             for (title, layer, members) in labels::groups(&status.changes) {
                 if members.is_empty() {
@@ -1105,7 +1102,7 @@ impl Workbench {
     fn git_group(
         &self,
         surface: Surface,
-        title: &str,
+        title: Msg,
         layer: Layer,
         members: &[&git::GitChange],
         live: bool,
@@ -1114,6 +1111,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Div {
         let git = &self.git;
+        let tr = crate::i18n::tr(cx);
         let key = surface.key();
         let disabled = git.busy || !live;
         let layer_key = match layer {
@@ -1123,12 +1121,13 @@ impl Workbench {
         let mut group = div().flex().flex_col().child(
             div()
                 .id(SharedString::from(format!(
-                    "git-{key}-group-{layer_key}-{title}"
+                    "git-{key}-group-{layer_key}-{}",
+                    git_text::group_key(title)
                 )))
                 .mt(m.px(10.0))
                 .mb(m.px(4.0))
                 .accessible_role(gpui::Role::Heading)
-                .child(format!("{title} ({})", members.len())),
+                .child(format!("{} ({})", tr.t(title), members.len())),
         );
         for change in members {
             let file_id = SharedString::from(format!("git-{key}-file-{layer_key}-{}", change.id));
@@ -1138,8 +1137,8 @@ impl Workbench {
                 Layer::Index => change.unstage,
                 Layer::Working => change.stage,
             };
-            let label = labels::action_label(layer);
-            let tip = change.action_reason.unwrap_or(labels::action_title(layer));
+            let label = tr.t(labels::action_label(layer));
+            let tip = tr.t(change.action_reason.unwrap_or(labels::action_title(layer)));
             let (id, trigger) = (change.id, file_id.clone());
             let from_window = surface == Surface::Window;
             let file = plain_control(file_id.clone(), disabled, t, cx)
@@ -1170,12 +1169,12 @@ impl Workbench {
                         .text_size(m.px(10.0))
                         .line_height(m.px(13.0))
                         .opacity(0.75)
-                        .child(labels::row_label(change, layer)),
+                        .child(git_text::status(tr, labels::row_label(change, layer))),
                 );
             let action_disabled = disabled || !allowed;
             let stage = layer == Layer::Working;
             let action = plain_control(action_id.clone(), action_disabled, t, cx)
-                .accessible_name(SharedString::from(format!("{label} {}", change.name)))
+                .accessible_name(tr.f(labels::action_named(layer), &[&change.name]))
                 .flex_none()
                 .p(m.px(4.0))
                 .text_size(m.px(10.0))
@@ -1195,7 +1194,7 @@ impl Workbench {
                         file_id,
                         Some(SharedString::from(labels::row_title(change))),
                     ))
-                    .child(titled(action, action_id, Some(SharedString::from(tip)))),
+                    .child(titled(action, action_id, Some(tip))),
             );
         }
         group
@@ -1212,6 +1211,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Div {
         let git = &self.git;
+        let tr = crate::i18n::tr(cx);
         let key = surface.key();
         let disabled = git.busy || !live;
         let from_window = surface == Surface::Window;
@@ -1220,11 +1220,7 @@ impl Workbench {
             let entry_id = SharedString::from(format!("git-{key}-commit-{}", entry.id));
             let id = entry.id;
             let expanded = git.commit.as_ref().filter(|c| c.id == entry.id);
-            let subject = if entry.subject.is_empty() {
-                "Commit sem assunto".to_owned()
-            } else {
-                entry.subject.clone()
-            };
+            let subject = git_text::subject(tr, &entry.subject);
             let row = plain_control(entry_id, disabled, t, cx)
                 .accessible_expanded(expanded.is_some())
                 .accessible_name(SharedString::from(format!("{} {subject}", entry.hash)))
@@ -1271,21 +1267,14 @@ impl Workbench {
                 .border_color(t.border)
                 .child(row);
             if let Some(detail) = expanded {
-                let message = if detail.message.is_empty() {
-                    "Commit sem mensagem.".to_owned()
-                } else {
-                    detail.message.trim_end_matches('\n').to_owned()
-                };
+                let message = git_text::message(tr, &detail.message);
                 let mut section = div()
                     .id(SharedString::from(format!(
                         "git-{key}-detail-{}",
                         detail.id
                     )))
                     .accessible_role(gpui::Role::Region)
-                    .accessible_name(SharedString::from(format!(
-                        "Detalhes do commit {}",
-                        detail.hash
-                    )))
+                    .accessible_name(tr.f(Msg::GitCommitDetails, &[&detail.hash]))
                     .flex()
                     .flex_col()
                     .gap(m.px(5.0))
@@ -1293,22 +1282,21 @@ impl Workbench {
                     .px(m.px(6.0))
                     .border_l(m.px(2.0))
                     .border_color(t.accent)
-                    .child(div().whitespace_normal().child(SharedString::from(message)))
-                    .child(div().child(detail.basis()));
+                    .child(div().whitespace_normal().child(message))
+                    .child(div().child(tr.t(detail.basis())));
                 if let Some(parents) = detail.parents_line() {
-                    section = section.child(div().child(SharedString::from(parents)));
+                    section = section.child(div().child(tr.text(&parents)));
                 }
                 section = section.child(
                     div()
                         .id(SharedString::from(format!("git-{key}-files-{}", detail.id)))
                         .accessible_role(gpui::Role::Heading)
-                        .child(format!("Arquivos alterados ({})", detail.files.len())),
+                        .child(tr.f(Msg::GitChangedFiles, &[&detail.files.len().to_string()])),
                 );
                 for file in &detail.files {
                     let file_id = SharedString::from(format!("git-{key}-history-file-{}", file.id));
                     let (fid, trigger) = (file.id, file_id.clone());
-                    let status = geppio_core::git::labels::change_label(file.status)
-                        .map_or_else(|| file.status.to_string(), str::to_owned);
+                    let status = git_text::status(tr, labels::status_label(file.status));
                     let control = plain_control(file_id.clone(), disabled, t, cx)
                         .accessible_name(SharedString::from(file.name.clone()))
                         .w_full()
@@ -1352,7 +1340,7 @@ impl Workbench {
             list = list.child(
                 div().mt(m.px(6.0)).flex().child(
                     button(SharedString::from(format!("git-{key}-more")))
-                        .label("Carregar mais commits")
+                        .label(tr.t(Msg::GitLoadMore))
                         .text(12.0, 400.0)
                         .disabled(disabled)
                         .on_click(cx.listener(|this, _, _, cx| this.git_more_history(cx))),
@@ -1364,7 +1352,7 @@ impl Workbench {
                 div()
                     .id(SharedString::from(format!("git-{key}-limited")))
                     .accessible_role(gpui::Role::Status)
-                    .child("O limite desta consulta foi atingido. Há histórico além dos commits exibidos."),
+                    .child(tr.t(Msg::GitHistoryLimited)),
             );
         }
         list
@@ -1383,7 +1371,8 @@ impl Workbench {
         let dismiss = move |window: &mut Window, cx: &mut gpui::App| {
             let _ = view.update(cx, |this, cx| this.git_close_comparison(window, cx));
         };
-        let title = format!("Comparação Git · {}", shown.comparison.name);
+        let tr = crate::i18n::tr(cx);
+        let title = tr.f(Msg::GitComparisonTitle, &[&shown.comparison.name]);
         let rows = shown.diff.clone();
         let inline_rows = shown.inline.clone();
         // The host fills the dialog (1054px at its 1100px): the original editor, the
@@ -1578,7 +1567,7 @@ impl Workbench {
         };
         let host = div()
             .automation_id("git-diff")
-            .accessible(gpui::Role::Group, "Comparação Git somente leitura")
+            .accessible(gpui::Role::Group, tr.t(Msg::GitComparisonReadOnly))
             .relative()
             .w_full()
             .h(m.px(host_h))
@@ -1621,18 +1610,14 @@ impl Workbench {
         Some(
             dialog("git-comparison", title)
                 .width(dialog_w)
-                .close_label(crate::i18n::t(Msg::CommonClose))
+                .close_label(tr.t(Msg::CommonClose))
                 .on_dismiss(dismiss)
                 .child(
                     div()
                         .text_size(m.px(11.0))
                         .line_height(m.px(15.0))
                         .opacity(0.8)
-                        .child(format!(
-                            "{} {}",
-                            shown.comparison.basis,
-                            labels::COMPARISON_NOTE
-                        )),
+                        .child(tr.text(&labels::comparison_note(shown.comparison.basis))),
                 )
                 .child(host)
                 .into_any_element(),
@@ -1644,8 +1629,8 @@ impl Workbench {
     pub(crate) fn git_status_item(&self, m: Metrics, t: Theme) -> Option<AnyElement> {
         let root = self.explorer.session.root().map(|r| r.id)?;
         let status = self.git.status_of(Some(root));
-        let [(branch, branch_title), (state, _)] =
-            labels::context_chips(self.git.busy, self.git.error.as_deref(), status);
+        let tr = crate::i18n::current();
+        let chips = labels::context_chips(self.git.busy, self.git.error.as_ref(), status);
         Some(
             titled(
                 div()
@@ -1656,10 +1641,10 @@ impl Workbench {
                     .mr(m.px(14.0))
                     .whitespace_nowrap()
                     .child(icon("git", m).size(12.0).color(t.status_foreground))
-                    .child(SharedString::from(branch))
-                    .child(div().opacity(0.75).child(SharedString::from(state))),
+                    .child(git_text::branch_chip(tr, chips.branch.as_ref()))
+                    .child(div().opacity(0.75).child(tr.text(&chips.state))),
                 "status-git",
-                Some(SharedString::from(branch_title)),
+                Some(tr.text(&chips.branch_title)),
             )
             .into_any_element(),
         )
@@ -1676,7 +1661,7 @@ impl Workbench {
         let bounds = self.floating_bounds_of(crate::floating::Kind::Git);
         serde_json::json!({
             "repo": status.is_some(),
-            "branch": status.map(|s| s.branch.clone()),
+            "branch": status.map(|s| git_text::status_branch(crate::i18n::current(), s).to_string()),
             "staged": count(&|c| !c.conflict && !c.untracked && c.index != ' '),
             "unstaged": count(&|c| !c.conflict && !c.untracked && c.working != ' '),
             "untracked": count(&|c| c.untracked),
@@ -1708,12 +1693,11 @@ fn accept_page(git: &mut GitUi, page: Page, previous: Option<Page>) {
         .is_some_and(|p| p.snapshot != page.snapshot)
     {
         git.clear_history();
-        git.history_error =
-            Some("O histórico mudou. Atualize para consultar o HEAD atual.".to_owned());
+        git.history_error = Some(Msg::GitHistoryChanged);
         return;
     }
     if page.commits.len() > HISTORY_PAGE || page.bytes() > HISTORY_PAGE_BYTES {
-        git.history_error = Some("A página excede o limite de histórico.".to_owned());
+        git.history_error = Some(Msg::GitPageLimit);
         return;
     }
     let mut commits = previous
@@ -1726,15 +1710,14 @@ fn accept_page(git: &mut GitUi, page: Page, previous: Option<Page>) {
     ids.dedup();
     if (!page.unborn && commits.is_empty()) || ids.len() != commits.len() {
         git.clear_history();
-        git.history_error =
-            Some("A página de commits é inconsistente. Atualize o histórico.".to_owned());
+        git.history_error = Some(Msg::GitPageInconsistent);
         return;
     }
     let history = Page { commits, ..page };
     if history.commits.len() > HISTORY_COMMITS
         || history.bytes() + git.commit.as_ref().map_or(0, Detail::bytes) > HISTORY_RETAINED_BYTES
     {
-        git.history_error = Some("O histórico atingiu o limite de retenção.".to_owned());
+        git.history_error = Some(Msg::GitHistoryRetentionLimit);
         git.history = previous.map(|p| Page {
             cursor: None,
             limited: true,
@@ -2081,7 +2064,8 @@ mod tests {
         accept_page(&mut git, page(vec![summary(3)], None), previous);
         assert!(git.history.is_none());
         assert_eq!(
-            git.history_error.as_deref(),
+            git.history_error
+                .map(|msg| geppio_i18n::text(crate::i18n::Locale::PtBr, msg)),
             Some("A página de commits é inconsistente. Atualize o histórico.")
         );
     }

@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::text::{Matcher, Occurrences};
-use super::{Filters, SearchLimits, Status, excluded_folder, reason};
+use super::{Filters, Msg, SearchLimits, Status, charged, excluded_folder, reason};
 use crate::explorer::names::{RawName, safe_name};
 use crate::explorer::paths;
 use crate::explorer::store::Expect;
@@ -110,7 +110,7 @@ impl Clock for SystemClock {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub status: Status,
-    pub reason: Option<&'static str>,
+    pub reason: Option<Msg>,
     pub visited: usize,
     pub skipped: usize,
 }
@@ -182,7 +182,7 @@ impl<S> Job<S> {
 
     /// `stop(job, reason)`: partial with `reason` (a job that was canceled meanwhile keeps
     /// its status).
-    fn stop(&self, why: &'static str) -> Halt {
+    fn stop(&self, why: Msg) -> Halt {
         let mut state = self.lock();
         if state.0.status == Status::Running {
             state.0.status = Status::Partial;
@@ -606,7 +606,7 @@ impl<W> Job<SearchData<W>> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub status: Status,
-    pub reason: Option<&'static str>,
+    pub reason: Option<Msg>,
     pub visited: usize,
     pub files: usize,
     pub skipped: usize,
@@ -619,11 +619,11 @@ pub struct Page {
 
 impl Page {
     /// `Buffer.byteLength(JSON.stringify({ ok: true, value: page }))` with no items, the job
-    /// id charged as a UUID.
+    /// id charged as a UUID and the reason as its pt-BR text ([`charged`]).
     fn envelope_bytes(&self) -> usize {
         let reason = self
             .reason
-            .map(|r| format!(r#","reason":{}"#, json::quote(r)))
+            .map(|r| format!(r#","reason":{}"#, json::quote(charged(r))))
             .unwrap_or_default();
         format!(
             r#"{{"ok":true,"value":{{"job":"{}","status":"{}","visited":{},"files":{},"skipped":{},"bytes":{},"found":{},"items":[],"next":{},"more":false{reason}}}}}"#,

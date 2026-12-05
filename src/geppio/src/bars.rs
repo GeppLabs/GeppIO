@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use geppio_core::layout::Region;
 use geppio_core::workbench::model::limits;
+use geppio_core::workbench::names::widget_count;
 use geppio_core::workbench::{
     HOME, UserBar, WorkbenchSnapshot, delete_bar, reorder_bar, update_bar,
 };
@@ -189,11 +190,12 @@ fn normalize(text: &str) -> String {
 }
 
 impl Workbench {
+    /// A bar's name: the default name's message for a bar the user did not name, else (or
+    /// when the stored name is no message id) the stored text.
     pub(crate) fn bar_label(&self, bar: &UserBar, tr: Tr) -> SharedString {
-        if bar.user_named {
-            bar.name.clone().into()
-        } else {
-            tr.legacy(&bar.name)
+        match Msg::from_id(&bar.name).filter(|_| !bar.user_named) {
+            Some(msg) => tr.t(msg),
+            None => bar.name.clone().into(),
         }
     }
 
@@ -220,14 +222,12 @@ impl Workbench {
                     .session
                     .commit_organization(next, &mut self.store)
                     .is_ok();
-                let message = self.session.message().to_owned();
-                if ok || !message.is_empty() {
-                    self.edit.toast(&message, now);
-                }
+                let message = self.session.message().clone();
+                self.edit.toast(&message, now);
                 ok
             }
             None => {
-                self.edit.toast("Limite de barras atingido.", now);
+                self.edit.toast(&Msg::BarsLimitReached.into(), now);
                 false
             }
         };
@@ -355,11 +355,7 @@ impl Workbench {
 
     fn open_bar_form(&mut self, bar: UserBar, cx: &mut Context<Self>) {
         let tr = crate::i18n::tr(cx);
-        let name = if bar.user_named {
-            bar.name.clone()
-        } else {
-            tr.legacy(&bar.name).to_string()
-        };
+        let name = self.bar_label(&bar, tr);
         self.bars.name_field.update(cx, |f, cx| {
             f.set_text(&name, cx);
             f.set_placeholder(tr.t(Msg::BarsNamePlaceholder));
@@ -430,7 +426,7 @@ impl Workbench {
         if ok {
             self.bars.form = None;
             if !editing {
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
         } else if let Some(form) = self.bars.form.as_mut() {
@@ -1439,17 +1435,19 @@ impl Workbench {
                     .font_weight(css_weight(600.0))
                     .line_clamp(2)
                     .child(label);
-                let preview_el =
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(m.px(4.0))
-                        .h(m.px(16.0))
-                        .children(preview)
-                        .child(div().flex_1())
-                        .child(div().text_size(m.px(10.0)).text_color(t.text_muted).child(
-                            tr.f(Msg::CommonWidgetCount, &[&bar.members.len().to_string()]),
-                        ));
+                let preview_el = div()
+                    .flex()
+                    .items_center()
+                    .gap(m.px(4.0))
+                    .h(m.px(16.0))
+                    .children(preview)
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(m.px(10.0))
+                            .text_color(t.text_muted)
+                            .child(tr.text(&widget_count(bar.members.len()))),
+                    );
                 let actions_el = div()
                     .flex()
                     .gap(m.px(5.0))
@@ -1815,12 +1813,8 @@ impl Workbench {
             .iter()
             .filter(|ty| !draft.selected_only || draft.members.contains(&ty.id))
             .filter(|ty| {
-                let title = if ty.owner == "host" {
-                    tr.legacy(&ty.title).to_string()
-                } else {
-                    ty.title.clone()
-                };
-                normalize(&format!("{title} {}", ty.description)).contains(&search)
+                let (title, description) = (tr.arg(&ty.title), tr.arg(&ty.description));
+                normalize(&format!("{title} {description}")).contains(&search)
             })
             .cloned()
             .collect();
@@ -1854,15 +1848,11 @@ impl Workbench {
                     cx.notify();
                 };
                 let toggle2 = toggle.clone();
-                let title = if ty.owner == "host" {
-                    tr.legacy(&ty.title)
-                } else {
-                    ty.title.clone().into()
-                };
+                let title = tr.arg(&ty.title);
                 let owner: SharedString = if ty.owner == "host" {
                     "GeppIO".into()
                 } else {
-                    ty.description.clone().into()
+                    tr.arg(&ty.description)
                 };
                 div()
                     .automation_id(format!("bar-widget-{}", kebab(&toggle_id2)))
@@ -2187,10 +2177,7 @@ impl Workbench {
                                                     .text_size(m.px(12.0))
                                                     .line_height(m.px(18.0))
                                                     .text_color(t.text_muted)
-                                                    .child(tr.f(
-                                                        Msg::CommonWidgetCount,
-                                                        &[&shown.len().to_string()],
-                                                    )),
+                                                    .child(tr.text(&widget_count(shown.len()))),
                                             ),
                                     )
                                     .child(
@@ -2271,7 +2258,7 @@ impl Workbench {
                                     .child(tr.t(Msg::BarsSelectionScopeHint)),
                             )
                             .when(failed, |el| {
-                                let message = tr.legacy(self.session.message());
+                                let message = tr.text(self.session.message());
                                 el.child(
                                     div()
                                         .text_size(m.px(12.0))

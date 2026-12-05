@@ -26,6 +26,8 @@ pub mod store;
 pub mod tree;
 pub mod write;
 
+use geppio_i18n::{Msg, TextArg};
+
 pub use limits::ExplorerError;
 pub use session::{ExplorerBridge, ExplorerSession};
 pub use store::{DirectoryStore, ExplorerFs, MutationTarget, WriteRefusal};
@@ -73,6 +75,38 @@ impl NodeKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExplorerNode {
     pub id: NodeId,
+    /// The entry's name; empty only for the root of a volume, which has none.
     pub name: String,
     pub kind: NodeKind,
+}
+
+impl ExplorerNode {
+    /// The name the Explorer shows: the entry's own name, or a generic folder name for the
+    /// root of a volume.
+    pub fn label(&self) -> TextArg {
+        if self.name.is_empty() {
+            Msg::ExplorerVolumeRoot.into()
+        } else {
+            self.name.as_str().into()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use geppio_i18n::Locale;
+
+    use super::*;
+
+    #[test]
+    fn a_volume_root_shows_a_folder_name() {
+        let node = |name: &str| ExplorerNode {
+            id: NodeId(1),
+            name: name.to_owned(),
+            kind: NodeKind::Directory,
+        };
+        assert_eq!(node("").label().render(Locale::PtBr), "Pasta");
+        assert_eq!(node("").label().render(Locale::En), "Folder");
+        assert_eq!(node("src").label(), TextArg::Plain("src".to_owned()));
+    }
 }

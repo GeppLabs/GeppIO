@@ -3,12 +3,14 @@
 
 use super::{block_comment, is_identifier_char, line_comment, quote, raw_string, string};
 
-/// The value of every normal and raw string literal in `source`, in order. Byte and C
-/// string literals (`b"…"`, `c"…"`) are left out; comments are skipped.
-pub fn literals(source: &str) -> Vec<String> {
+/// The value of every normal and raw string literal in `source`, in order, with the
+/// 1-based line it starts on. Byte and C string literals (`b"…"`, `c"…"`) are left out;
+/// comments are skipped.
+pub fn literals_at(source: &str) -> Vec<(usize, String)> {
     let characters: Vec<char> = source.chars().collect();
     let mut sink = String::new();
     let mut found = Vec::new();
+    let mut lines = Lines::default();
     let mut index = 0;
     while index < characters.len() {
         let character = characters[index];
@@ -22,7 +24,8 @@ pub fn literals(source: &str) -> Vec<String> {
             ('"', _) => {
                 let end = string(&characters, index + 1, &mut sink);
                 if !prefixed {
-                    found.push(unescape(&characters[index + 1..end - 1]));
+                    let line = lines.at(&characters, index);
+                    found.push((line, unescape(&characters[index + 1..end - 1])));
                 }
                 end
             }
@@ -31,7 +34,8 @@ pub fn literals(source: &str) -> Vec<String> {
                 match raw_string(&characters, index + 1, &mut sink) {
                     Some(end) => {
                         if !prefixed {
-                            found.push(raw_body(&characters, index + 1, end));
+                            let line = lines.at(&characters, index);
+                            found.push((line, raw_body(&characters, index + 1, end)));
                         }
                         end
                     }
@@ -43,6 +47,27 @@ pub fn literals(source: &str) -> Vec<String> {
         sink.clear();
     }
     found
+}
+
+/// Counts lines forward as the scan moves on, so that finding every literal's line stays
+/// linear in the length of the source.
+#[derive(Default)]
+struct Lines {
+    scanned: usize,
+    line: usize,
+}
+
+impl Lines {
+    /// The 1-based line of `characters[index]`; `index` never moves backwards.
+    fn at(&mut self, characters: &[char], index: usize) -> usize {
+        let end = index.min(characters.len());
+        self.line += characters[self.scanned.min(end)..end]
+            .iter()
+            .filter(|character| **character == '\n')
+            .count();
+        self.scanned = end;
+        self.line + 1
+    }
 }
 
 /// The body of the raw string whose hashes start at `hashes_start` and that ends before `end`.

@@ -1,28 +1,28 @@
 {
   "elements": [
     {
-      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "bounds": [645.0, 7.0, 68.0, 20.0],
       "id": "app-geppio-code",
       "name": "GeppIO Code",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "bounds": [538.0, 5.0, 177.0, 24.0],
       "id": "app-switcher",
       "name": "Apps",
       "role": "group",
       "states": []
     },
     {
-      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "bounds": [540.0, 7.0, 103.0, 20.0],
       "id": "app-workbench",
-      "name": "Bancada de Trabalho",
+      "name": "Workbench",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "bounds": [720.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
       "name": "All apps",
       "role": "button",
@@ -45,131 +45,131 @@
     {
       "bounds": [7.0, 44.0, 34.0, 34.0],
       "id": "code-activity-explorer",
-      "name": "Explorador",
+      "name": "Explorer",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [8.0, 167.0, 32.0, 32.0],
       "id": "code-activity-git",
-      "name": "Alterações Git",
+      "name": "Git changes",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [8.0, 126.0, 32.0, 32.0],
       "id": "code-activity-search",
-      "name": "Busca no projeto",
+      "name": "Search in project",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [716.0, 55.0, 123.0, 34.0],
+      "bounds": [839.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
-      "name": "Novo documento",
+      "name": "New document",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [847.0, 55.0, 97.0, 34.0],
+      "bounds": [957.0, 55.0, 75.0, 34.0],
       "id": "code-editor-open",
-      "name": "Abrir arquivo",
+      "name": "Open file",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [435.0, 103.0, 176.0, 16.0],
+      "bounds": [423.0, 103.0, 124.0, 16.0],
       "id": "code-editor-recovery",
-      "name": "Recuperação ativa · texto simples",
+      "name": "Recovery on · plain text",
       "role": "button",
       "states": ["collapsed"]
     },
     {
-      "bounds": [952.0, 55.0, 103.0, 34.0],
+      "bounds": [1040.0, 55.0, 70.0, 34.0],
       "id": "code-editor-save",
-      "name": "Salvar arquivo",
+      "name": "Save file",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [1164.0, 55.0, 93.0, 34.0],
+      "bounds": [1191.0, 55.0, 66.0, 34.0],
       "id": "code-editor-save-all",
-      "name": "Salvar todos",
+      "name": "Save all",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [1063.0, 55.0, 93.0, 34.0],
+      "bounds": [1118.0, 55.0, 65.0, 34.0],
       "id": "code-editor-save-as",
-      "name": "Salvar como",
+      "name": "Save as",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [617.0, 103.0, 69.0, 16.0],
+      "bounds": [553.0, 103.0, 59.0, 16.0],
       "id": "code-editor-split",
-      "name": "Dividir editor",
+      "name": "Split editor",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "bounds": [349.0, 103.0, 68.0, 16.0],
       "id": "code-editor-tabs",
-      "name": "Organizar abas",
+      "name": "Arrange tabs",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [8.0, 85.0, 32.0, 32.0],
       "id": "code-quick-open",
-      "name": "Abrir arquivo do projeto...",
+      "name": "Open project file...",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [140.0, 195.0, 102.0, 34.0],
+      "bounds": [141.0, 195.0, 95.0, 34.0],
       "id": "code-search-cancel",
-      "name": "Cancelar busca",
+      "name": "Cancel search",
       "role": "button",
       "states": ["disabled"]
     },
     {
       "bounds": [74.0, 320.0, 220.0, 16.0],
       "id": "code-search-excluded",
-      "name": "Pastas excluídas",
+      "name": "Excluded folders",
       "role": "disclosure-triangle",
       "states": ["collapsed"]
     },
     {
       "bounds": [74.0, 172.0, 220.0, 16.0],
       "id": "code-search-filters",
-      "name": "Filtrar arquivos",
+      "name": "Filter files",
       "role": "disclosure-triangle",
       "states": ["collapsed"]
     },
     {
-      "bounds": [75.0, 706.0, 11.0, 11.0],
+      "bounds": [75.0, 674.0, 11.0, 11.0],
       "id": "code-search-include-0",
-      "name": "Selecionar notes.txt, linha 3, coluna 1",
+      "name": "Select notes.txt, line 3, column 1",
       "role": "check-box",
       "states": ["on"]
     },
     {
-      "bounds": [75.0, 761.0, 11.0, 11.0],
+      "bounds": [75.0, 729.0, 11.0, 11.0],
       "id": "code-search-include-1",
-      "name": "Selecionar src/main.txt, linha 2, coluna 18",
+      "name": "Select src/main.txt, line 2, column 18",
       "role": "check-box",
       "states": ["off"]
     },
     {
-      "bounds": [74.0, 704.0, 220.0, 16.0],
+      "bounds": [74.0, 672.0, 220.0, 16.0],
       "id": "code-search-include-row-0",
       "name": null,
       "role": null,
       "states": []
     },
     {
-      "bounds": [74.0, 759.0, 220.0, 16.0],
+      "bounds": [74.0, 727.0, 220.0, 16.0],
       "id": "code-search-include-row-1",
       "name": null,
       "role": null,
@@ -178,7 +178,7 @@
     {
       "bounds": [75.0, 152.0, 11.0, 11.0],
       "id": "code-search-match-case",
-      "name": "Diferenciar maiúsculas e minúsculas",
+      "name": "Match case",
       "role": "check-box",
       "states": ["off"]
     },
@@ -192,84 +192,84 @@
     {
       "bounds": [82.0, 122.0, 204.0, 16.0],
       "id": "code-search-query",
-      "name": "Texto a buscar",
+      "name": "Text to search for",
       "role": "text-input",
       "states": []
     },
     {
       "bounds": [74.0, 94.0, 220.0, 16.0],
       "id": "code-search-query-label",
-      "name": "Texto a buscar",
+      "name": "Text to search for",
       "role": "label",
       "states": []
     },
     {
-      "bounds": [74.0, 400.0, 220.0, 16.0],
+      "bounds": [74.0, 384.0, 220.0, 16.0],
       "id": "code-search-replace",
-      "name": "Substituir ocorrências",
+      "name": "Replace matches",
       "role": "disclosure-triangle",
       "states": ["expanded"]
     },
     {
-      "bounds": [75.0, 462.0, 11.0, 11.0],
+      "bounds": [75.0, 446.0, 11.0, 11.0],
       "id": "code-search-replace-all",
-      "name": "Selecionar todas as ocorrências",
+      "name": "Select all matches",
       "role": "check-box",
       "states": ["off"]
     },
     {
-      "bounds": [74.0, 460.0, 220.0, 16.0],
+      "bounds": [74.0, 444.0, 220.0, 16.0],
       "id": "code-search-replace-all-row",
       "name": null,
       "role": null,
       "states": []
     },
     {
-      "bounds": [75.0, 661.0, 103.0, 34.0],
+      "bounds": [75.0, 629.0, 102.0, 34.0],
       "id": "code-search-replace-cancel",
-      "name": "Cancelar prévia",
+      "name": "Cancel preview",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [75.0, 625.0, 142.0, 34.0],
+      "bounds": [75.0, 593.0, 134.0, 34.0],
       "id": "code-search-replace-confirm",
-      "name": "Confirmar substituição",
+      "name": "Confirm replacement",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [74.0, 416.0, 220.0, 16.0],
+      "bounds": [74.0, 400.0, 220.0, 16.0],
       "id": "code-search-replace-field-label",
-      "name": "Substituir por",
+      "name": "Replace with",
       "role": "label",
       "states": []
     },
     {
-      "bounds": [75.0, 477.0, 87.0, 34.0],
+      "bounds": [75.0, 461.0, 115.0, 34.0],
       "id": "code-search-replace-preview",
-      "name": "Gerar prévia",
+      "name": "Generate preview",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [82.0, 438.0, 204.0, 16.0],
+      "bounds": [82.0, 422.0, 204.0, 16.0],
       "id": "code-search-replacement",
-      "name": "Substituir por",
+      "name": "Replace with",
       "role": "text-input",
       "states": []
     },
     {
-      "bounds": [74.0, 720.0, 220.0, 39.0],
+      "bounds": [74.0, 688.0, 220.0, 39.0],
       "id": "code-search-result-0",
-      "name": "Abrir notes.txt, linha 3, coluna 1",
+      "name": "Open notes.txt, line 3, column 1",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [74.0, 775.0, 220.0, 39.0],
+      "bounds": [74.0, 743.0, 220.0, 39.0],
       "id": "code-search-result-1",
-      "name": "Abrir src/main.txt, linha 2, coluna 18",
+      "name": "Open src/main.txt, line 2, column 18",
       "role": "button",
       "states": []
     },
@@ -281,23 +281,23 @@
       "states": []
     },
     {
-      "bounds": [75.0, 195.0, 57.0, 34.0],
+      "bounds": [75.0, 195.0, 58.0, 34.0],
       "id": "code-search-start",
-      "name": "Buscar",
+      "name": "Search",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [75.0, 237.0, 137.0, 34.0],
+      "bounds": [75.0, 237.0, 156.0, 34.0],
       "id": "code-search-window",
-      "name": "Abrir busca em janela",
+      "name": "Open search in a window",
       "role": "button",
       "states": []
     },
     {
       "bounds": [8.0, 208.0, 32.0, 32.0],
       "id": "code-tools-window",
-      "name": "Abrir relatórios do projeto",
+      "name": "Open project reports",
       "role": "button",
       "states": []
     },
@@ -351,23 +351,23 @@
       "states": []
     },
     {
-      "bounds": [242.0, 778.0, 107.0, 21.0],
+      "bounds": [207.0, 778.0, 103.0, 21.0],
       "id": "status-terminal",
-      "name": "Terminal: sem sessão",
+      "name": "Terminal: no session",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "bounds": [702.0, 620.0, 29.0, 34.0],
       "id": "terminal-close",
-      "name": "Encerrar",
+      "name": "End",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "bounds": [597.0, 620.0, 36.0, 34.0],
       "id": "terminal-copy",
-      "name": "Copiar",
+      "name": "Copy",
       "role": "button",
       "states": []
     },
@@ -379,16 +379,16 @@
       "states": []
     },
     {
-      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "bounds": [641.0, 620.0, 53.0, 34.0],
       "id": "terminal-interrupt",
-      "name": "Interromper",
+      "name": "Interrupt",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "bounds": [513.0, 620.0, 76.0, 34.0],
       "id": "terminal-start",
-      "name": "Iniciar terminal",
+      "name": "Start terminal",
       "role": "button",
       "states": []
     },
@@ -440,7 +440,7 @@
         "preparing": false,
         "previewFiles": ["notes.txt"],
         "replacement": "delta",
-        "rows": ["notes.txt · 1 · Pronto"],
+        "rows": ["notes.txt · 1 · Ready"],
         "selected": 1,
         "unavailable": null
       },

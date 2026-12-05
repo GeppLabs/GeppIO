@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use super::codec::{DraftGeneration, StoredDraft, document_token, encode_generation};
 use super::storage::StorageError;
-use super::{DISK_ERROR, Draft, EXPIRED, FALLBACK_NAME, QUOTA_ERROR, RecoveryStatus, Stale};
+use super::{DISK_ERROR, Draft, EXPIRED, QUOTA_ERROR, RecoveryStatus, Stale};
 use crate::document::registry::DocumentId;
 use crate::document::{DOCUMENT_LIMIT, SESSION_COUNT};
 use crate::explorer::names::valid_basename;
@@ -35,7 +35,7 @@ pub fn expired() -> RecoveryStatus {
         epoch: String::new(),
         enabled: false,
         choices: Vec::new(),
-        error: Some(EXPIRED.to_owned()),
+        error: Some(EXPIRED),
         stale_ids: None,
     }
 }
@@ -204,10 +204,13 @@ pub struct DraftRecovery {
     offered: Vec<(DocumentId, String)>,
     epoch: String,
     sequence: u64,
-    error: Option<&'static str>,
+    error: Option<geppio_i18n::Msg>,
     attempted: Option<Attempt>,
     /// `key:version` of copies to remove once storage is confirmed again.
     pending_removal: Vec<String>,
+    /// A copy's name when its document's name is not a valid file name
+    /// ([`super::FALLBACK_NAME`], rendered by the host).
+    fallback: String,
 }
 
 fn record<'a>(records: &'a [StoredDraft], key: &str) -> Option<&'a StoredDraft> {
@@ -216,11 +219,13 @@ fn record<'a>(records: &'a [StoredDraft], key: &str) -> Option<&'a StoredDraft> 
 
 impl DraftRecovery {
     /// The coordinator after the storage load: its generation, or an empty enabled one and
-    /// [`DISK_ERROR`] when the load failed or found an interrupted rotation.
+    /// [`DISK_ERROR`] when the load failed or found an interrupted rotation. `fallback` names
+    /// a copy whose document's name is not a valid file name.
     pub fn new(
         epoch: String,
         loaded: Result<DraftGeneration, super::Invalid>,
         interrupted: bool,
+        fallback: String,
     ) -> Self {
         let failed = loaded.is_err() || interrupted;
         Self {
@@ -233,6 +238,7 @@ impl DraftRecovery {
             error: failed.then_some(DISK_ERROR),
             attempted: None,
             pending_removal: Vec::new(),
+            fallback,
         }
     }
 
@@ -243,7 +249,7 @@ impl DraftRecovery {
     pub fn data(&self) -> &DraftGeneration {
         &self.data
     }
-    pub fn error(&self) -> Option<&'static str> {
+    pub fn error(&self) -> Option<geppio_i18n::Msg> {
         self.error
     }
 
@@ -262,7 +268,7 @@ impl DraftRecovery {
         RecoveryStatus {
             epoch: self.epoch.clone(),
             enabled: self.data.enabled,
-            error: self.error.map(str::to_owned),
+            error: self.error,
             choices: self
                 .data
                 .records
@@ -524,7 +530,7 @@ impl DraftRecovery {
             let name = if valid_basename(doc.name) {
                 doc.name
             } else {
-                FALLBACK_NAME
+                self.fallback.as_str()
             };
             accepted.retain(|(id, _)| *id != doc.id);
             accepted.push((
@@ -929,7 +935,12 @@ mod tests {
         let mut t = Tokens(0);
         let mut tokens = || t.next();
         let epoch = "00000000-0000-4000-8000-000000000999".to_owned();
-        let mut r = DraftRecovery::new(epoch.clone(), Ok(DraftGeneration::default()), false);
+        let mut r = DraftRecovery::new(
+            epoch.clone(),
+            Ok(DraftGeneration::default()),
+            false,
+            "Rascunho".into(),
+        );
         let docs = [doc(1, 10, false, "disk"), doc(2, 20, true, "")];
         let step = r.snapshot(
             &epoch,
@@ -971,7 +982,7 @@ mod tests {
         // A disk failure stops normal writes until an inspection.
         let w = write(r.snapshot(&epoch, 2, vec![draft(2, 20, "newer")], &docs, &mut tokens));
         let status = r.written(w, Err(StorageError::Invalid), &docs, &mut tokens);
-        assert_eq!(status.error.as_deref(), Some(DISK_ERROR));
+        assert_eq!(status.error, Some(DISK_ERROR));
         assert!(matches!(
             r.snapshot(&epoch, 3, vec![draft(2, 20, "newest")], &docs, &mut tokens),
             Step::Done(_)
@@ -1002,8 +1013,8 @@ mod tests {
             enabled: true,
             records: vec![copy.clone()],
         };
-        let mut r = DraftRecovery::new(epoch.clone(), Ok(generation), true);
-        assert_eq!(r.status().error.as_deref(), Some(DISK_ERROR), "interrupted");
+        let mut r = DraftRecovery::new(epoch.clone(), Ok(generation), true, "Rascunho".into());
+        assert_eq!(r.status().error, Some(DISK_ERROR), "interrupted");
         assert_eq!(r.status().choices.len(), 1);
         let restore = r.restore(&epoch, &copy.key, &[]).unwrap();
         assert_eq!(

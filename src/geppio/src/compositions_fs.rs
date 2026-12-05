@@ -4,6 +4,8 @@
 //! run these off the UI thread.
 use geppio_core::workbench::portable::{PortableLayout, parse_portable_text};
 
+use crate::i18n::Msg;
+
 /// The safe-name rule for one path component: the Explorer's own rule.
 pub fn safe_file_name(name: &str) -> bool {
     geppio_core::explorer::names::safe_name(name)
@@ -135,13 +137,12 @@ pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
 /// Reads a picked recipe (`importLayoutFile`): the path rules, then a regular file of at most
 /// 64 KiB read through one handle whose identity matches the checked path before and after
 /// the read, UTF-8 with one leading BOM removed.
-pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, &'static str> {
+pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, Msg> {
     use std::io::Read as _;
     if !selected_path(path) {
-        return Err("Selecione um arquivo .geppio-layout.json.");
+        return Err(Msg::CompositionsPickLayoutFile);
     }
-    const UNREADABLE: &str =
-        "Composição ilegível ou incompatível. Verifique o formato e o limite de 64 KiB.";
+    const UNREADABLE: Msg = Msg::CompositionsFileUnreadable;
     let max = geppio_core::layout::policy::MAX_BYTES as u64;
     let checked = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
     if !checked.is_file()
@@ -287,8 +288,9 @@ mod tests {
         assert!(read_recipe(&file("bad.geppio-layout.json", &[0xff, 0xfe, 0x7b])).is_err());
         std::fs::create_dir(dir.join("dir.geppio-layout.json")).unwrap();
         assert!(read_recipe(&dir.join("dir.geppio-layout.json")).is_err());
+        let refused = read_recipe(&dir.join("x.json")).unwrap_err();
         assert_eq!(
-            read_recipe(&dir.join("x.json")).unwrap_err(),
+            geppio_i18n::text(geppio_i18n::Locale::PtBr, refused),
             "Selecione um arquivo .geppio-layout.json."
         );
         std::fs::remove_dir_all(&dir).unwrap();

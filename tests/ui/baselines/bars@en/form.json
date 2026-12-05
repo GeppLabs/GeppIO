@@ -1,0 +1,294 @@
+{
+  "elements": [
+    {
+      "bounds": [645.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [538.0, 5.0, 177.0, 24.0],
+      "id": "app-switcher",
+      "name": "Apps",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [540.0, 7.0, 103.0, 20.0],
+      "id": "app-workbench",
+      "name": "Workbench",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [720.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "All apps",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [351.0, 116.0, 578.0, 568.0],
+      "id": "bar-form",
+      "name": "New bar",
+      "role": "dialog",
+      "states": []
+    },
+    {
+      "bounds": [760.0, 631.0, 60.0, 34.0],
+      "id": "bar-form-cancel",
+      "name": "Cancel",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [875.0, 134.0, 32.0, 32.0],
+      "id": "bar-form-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [833.0, 633.0, 73.0, 30.0],
+      "id": "bar-form-save",
+      "name": "Create bar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [351.0, 116.0, 578.0, 568.0],
+      "id": "bar-form-scroller",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Tools",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [836.0, 244.0, 70.0, 34.0],
+      "id": "bar-icon-picker",
+      "name": "Icon",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [385.0, 252.0, 427.0, 18.0],
+      "id": "bar-name",
+      "name": null,
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [373.0, 358.0, 54.0, 28.0],
+      "id": "bar-selected-only",
+      "name": "Selected",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [387.0, 415.0, 11.0, 11.0],
+      "id": "bar-widget-check-host-file-explorer",
+      "name": null,
+      "role": "check-box",
+      "states": ["on"]
+    },
+    {
+      "bounds": [648.0, 415.0, 11.0, 11.0],
+      "id": "bar-widget-check-host-git-changes",
+      "name": null,
+      "role": "check-box",
+      "states": ["off"]
+    },
+    {
+      "bounds": [377.0, 395.0, 248.0, 52.0],
+      "id": "bar-widget-host-file-explorer",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [638.0, 395.0, 249.0, 52.0],
+      "id": "bar-widget-host-git-changes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [410.0, 327.0, 485.0, 16.0],
+      "id": "bar-widget-search",
+      "name": null,
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [883.0, 329.0, 12.0, 12.0],
+      "id": "bar-widget-search-clear",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [373.0, 391.0, 534.0, 193.0],
+      "id": "bar-widget-viewport",
+      "name": "Available widgets for this bar",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notifications",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [760.0, 708.0, 90.0, 28.0],
+      "id": "bottom-choose",
+      "name": "Choose widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Bottom height",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Edit layout",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [760.0, 338.0, 90.0, 28.0],
+      "id": "main-choose",
+      "name": "Choose widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "New bar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Collapse sidebar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 130.0, 26.0],
+      "id": "project-chip",
+      "name": "Current project: Laboratory",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Open profile menu",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Settings",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Saved bars",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [144.0, 441.0, 90.0, 28.0],
+      "id": "sidebar-choose",
+      "name": "Choose widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Sidebar width",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [90.0, 778.0, 103.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: no session",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "activeBar": "home"
+  }
+}

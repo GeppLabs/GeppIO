@@ -1,5 +1,13 @@
 use super::*;
 
+/// The literals' values without their lines.
+fn literals(source: &str) -> Vec<String> {
+    literals_at(source)
+        .into_iter()
+        .map(|(_, value)| value)
+        .collect()
+}
+
 #[test]
 fn literals_are_read_with_their_escapes_resolved() {
     assert_eq!(
@@ -12,6 +20,19 @@ fn literals_are_read_with_their_escapes_resolved() {
         vec![r"raw\n", r#"a "quoted" b"#]
     );
     assert_eq!(literals("h(\"ação\")"), vec!["ação"]);
+}
+
+#[test]
+fn literals_know_the_line_they_start_on() {
+    assert_eq!(
+        literals_at("f(\"a\");\n// \"no\"\ng(\"b\nc\", r\"d\")\n\nh(\"e\")"),
+        vec![
+            (1, "a".to_owned()),
+            (3, "b\nc".to_owned()),
+            (4, "d".to_owned()),
+            (6, "e".to_owned())
+        ]
+    );
 }
 
 #[test]

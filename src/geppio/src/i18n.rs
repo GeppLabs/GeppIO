@@ -5,7 +5,7 @@
 //! - User content (bar and layout names) is never translated.
 use std::sync::atomic::{AtomicU8, Ordering};
 
-pub use geppio_i18n::{Locale, Msg};
+pub use geppio_i18n::{Locale, Msg, Text, TextArg};
 use gpui::{App, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,21 +67,26 @@ impl Tr {
     pub fn f(self, msg: Msg, params: &[&str]) -> SharedString {
         geppio_i18n::format(self.0, msg, params).into()
     }
-    /// Transitional, removed by the last slice of the text Issue: a pt-BR sentence held as
-    /// data (a model message, a default name, a notice) in the current language, or the
-    /// sentence itself when no catalog entry has it as its pt-BR text.
-    pub fn legacy(self, sentence: &str) -> SharedString {
-        match geppio_i18n::from_pt_br(sentence) {
-            Some(msg) => self.t(msg),
-            None => SharedString::from(sentence.to_owned()),
+    /// A message with its arguments (from the model) in the current language; a text
+    /// without arguments is the static text itself, never a copy.
+    pub fn text(self, text: &Text) -> SharedString {
+        if text.args().is_empty() {
+            self.t(text.msg())
+        } else {
+            text.render(self.0).into()
         }
     }
-    /// Transitional, like [`Tr::legacy`]: the sentence in the current language with
-    /// `{0}`, `{1}`… replaced by `params`.
-    pub fn legacy_f(self, sentence: &str, params: &[&str]) -> SharedString {
-        let template = geppio_i18n::from_pt_br(sentence)
-            .map_or(sentence, |msg| geppio_i18n::text(self.0, msg));
-        geppio_i18n::fill(template, params).into()
+    /// A message or a plain value (a widget title that is either a catalog message or a
+    /// plugin's own text) in the current language.
+    pub fn arg(self, arg: &TextArg) -> SharedString {
+        match arg {
+            TextArg::Plain(value) => value.clone().into(),
+            TextArg::Text(text) => self.text(text),
+        }
+    }
+    /// A local date and time as the current language writes it.
+    pub fn date_time(self, at: geppio_i18n::DateTime) -> SharedString {
+        geppio_i18n::date_time(self.0, at).into()
     }
 }
 
@@ -93,10 +98,36 @@ pub fn tr(cx: &App) -> Tr {
 /// The language of the one window, mirrored for render helpers that have no `App`.
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
-/// Installs the language choice as the app global and the render-helper mirror.
+/// Installs the language choice as the app global and the render-helper mirror, and gives
+/// the libraries their texts in that language.
 pub fn install(cx: &mut App, i18n: I18n) {
     preset(i18n.locale());
     cx.set_global(i18n);
+    editor_labels(Tr(i18n.locale())).install(cx);
+}
+
+/// The code editor's find widget and read-only notice in `tr`'s language.
+pub fn editor_labels(tr: Tr) -> geppui::EditorLabels {
+    geppui::EditorLabels {
+        find: tr.t(Msg::EditorFind),
+        replace: tr.t(Msg::CommonReplace),
+        find_replace: tr.t(Msg::EditorFindReplace),
+        match_case: tr.t(Msg::EditorMatchCase),
+        whole_word: tr.t(Msg::EditorWholeWord),
+        regex: tr.t(Msg::EditorRegex),
+        previous: tr.t(Msg::EditorPreviousMatch),
+        next: tr.t(Msg::EditorNextMatch),
+        in_selection: tr.t(Msg::EditorFindInSelection),
+        close: tr.t(Msg::EditorCloseFind),
+        toggle_replace: tr.t(Msg::EditorToggleReplace),
+        replace_one: tr.t(Msg::EditorReplaceOne),
+        replace_all: tr.t(Msg::EditorReplaceAll),
+        preserve_case: tr.t(Msg::EditorPreserveCase),
+        no_results: tr.t(Msg::EditorNoResults),
+        count: tr.t(Msg::EditorMatchCount),
+        history_hint: tr.t(Msg::EditorHistoryHint),
+        read_only: tr.t(Msg::EditorReadOnly),
+    }
 }
 
 /// The translator for the current language, for code that has no `App`.
@@ -118,9 +149,9 @@ pub fn t(msg: Msg) -> SharedString {
     current().t(msg)
 }
 
-/// Transitional, see [`Tr::legacy`]: a pt-BR sentence held as data, for render helpers.
-pub fn legacy(sentence: &str) -> SharedString {
-    current().legacy(sentence)
+/// A message with its arguments in the current language, for render helpers.
+pub fn text(text: &Text) -> SharedString {
+    current().text(text)
 }
 
 /// The system language: Portuguese display language → pt-BR, otherwise English.
@@ -157,18 +188,5 @@ mod tests {
             let text = geppio_i18n::text(tr.0, Msg::CommonClose);
             assert!(std::ptr::eq(shared.as_ref().as_ptr(), text.as_ptr()));
         }
-    }
-
-    #[test]
-    fn legacy_sentences_resolve_through_their_pt_br_text() {
-        let en = Tr(Locale::En);
-        assert_eq!(en.legacy("Configurações"), "Settings");
-        assert_eq!(en.legacy("Texto que não existe"), "Texto que não existe");
-        assert_eq!(Tr(Locale::PtBr).legacy("Configurações"), "Configurações");
-        assert_eq!(en.legacy_f("Excluir {0}?", &["Foco"]), "Delete Foco?");
-        assert_eq!(
-            Tr(Locale::PtBr).legacy_f("{0} e {1}", &["{1}", "b"]),
-            "{1} e b"
-        );
     }
 }

@@ -24,7 +24,7 @@ use geppio_core::workbench::{
 };
 use gpui::ScrollHandle;
 
-use crate::i18n::{self, Msg};
+use crate::i18n::{self, Msg, Text};
 use crate::{
     automation::Automation,
     bars::BarsUi,
@@ -474,10 +474,8 @@ impl Workbench {
         self.properties.comfortable = local.properties.comfortable;
         self.properties.details = local.properties.details;
         if !self.save_prefs(cx) {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -523,7 +521,7 @@ impl Workbench {
             Ok(()) => {
                 self.last_chrome = self.confirmed_chrome();
                 if !editing {
-                    let message = self.session.message().to_owned();
+                    let message = self.session.message().clone();
                     self.edit.toast(&message, geppui::now(cx));
                 }
             }
@@ -532,7 +530,7 @@ impl Workbench {
                 let confirmed = self.confirmed_chrome();
                 self.regions.sync(&confirmed);
                 self.last_chrome = confirmed;
-                let message = self.session.message().to_owned();
+                let message = self.session.message().clone();
                 self.edit.toast(&message, geppui::now(cx));
             }
         }
@@ -725,10 +723,8 @@ impl Workbench {
         let next = geppui::theme(cx).name.toggled();
         cx.global_mut::<Appearance>().set_theme(next);
         if !self.save_prefs(cx) {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         self.record_local(cx);
         cx.notify();
@@ -887,10 +883,8 @@ impl Workbench {
         self.prefs.zoom_level = level;
         cx.global_mut::<Appearance>().zoom = self.base_zoom * self.prefs.zoom_factor();
         if self.prefs.save(self.profile.as_ref()).is_err() {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -997,8 +991,8 @@ impl Workbench {
         self.required_seq += 1;
         let generation = self.required_seq;
         self.required = Some((field, generation));
-        let message = geppui::value_missing(crate::platform::portuguese_ui());
-        let wait = geppui::validation_duration_ms(message);
+        let message = crate::i18n::tr(cx).t(Msg::CommonFieldRequired);
+        let wait = geppui::validation_duration_ms(&message);
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(wait as u64))
@@ -1020,18 +1014,17 @@ impl Workbench {
         field: RequiredField,
         empty: bool,
     ) -> Option<geppui::ValidationBubble> {
-        (empty && self.required.is_some_and(|(f, _)| f == field)).then(|| {
-            geppui::validation_bubble(geppui::value_missing(crate::platform::portuguese_ui()))
-        })
+        (empty && self.required.is_some_and(|(f, _)| f == field))
+            .then(|| geppui::validation_bubble(crate::i18n::t(Msg::CommonFieldRequired)))
     }
 }
 
-/// The accessible name of a region's widget area (`Área de widgets: {region}`, with the
-/// region key as given).
-fn region_label(region: &str) -> SharedString {
-    i18n::t(Msg::WorkbenchRegionNamed)
-        .replace("{0}", region)
-        .into()
+/// The accessible name of a region's widget area (`Área de widgets: {region}`), with the
+/// region's display name.
+fn region_label(region: Region) -> SharedString {
+    let tr = i18n::current();
+    let name = tr.t(geppio_core::freeform::region_label(region));
+    tr.f(Msg::WorkbenchRegionNamed, &[&name])
 }
 
 struct Ctx {
@@ -1419,7 +1412,7 @@ impl Workbench {
         let code = self.code_active();
         let heading = if code {
             // GeppIO Code titles the Sidebar with the selected activity (`rail.heading`).
-            SharedString::from(self.apps.code.activity.heading())
+            i18n::tr(cx).t(self.apps.code.activity.heading())
         } else {
             let tr = i18n::tr(cx);
             let snapshot = self.session.draft();
@@ -1521,7 +1514,7 @@ impl Workbench {
                         .child(
                             div()
                                 .id("sidebar-port")
-                                .accessible(gpui::Role::Region, region_label("sidebar"))
+                                .accessible(gpui::Role::Region, region_label(Region::Sidebar))
                                 .relative()
                                 .w(m.px(width - 30.0))
                                 .h(m.px(world.max(port_h)))
@@ -1696,9 +1689,9 @@ impl Workbench {
         let fg = t.status_foreground;
         let (state, title) = self.document_status();
         let document = geppui::titled(
-            div().id("status-document").child(state.label()),
+            div().id("status-document").child(i18n::t(state.label())),
             "status-document",
-            Some(title.into()),
+            Some(title),
         );
         let document_items = self.document_status_items(m, t, locked, cx);
         let git = self.git_status_item(m, t);
@@ -1708,7 +1701,7 @@ impl Workbench {
         let terminal = geppui::titled(
             div()
                 .automation_id("status-terminal")
-                .accessible(gpui::Role::Button, SharedString::from(label.clone()))
+                .accessible(gpui::Role::Button, label.clone())
                 .when(failed, |el| el.text_color(Self::terminal_danger()))
                 .when(!locked, |el| el.track_focus(&terminal_focus))
                 .flex()
@@ -1725,11 +1718,11 @@ impl Workbench {
                 })
                 .child(label),
             "status-terminal",
-            Some(terminal_title.into()),
+            Some(terminal_title),
         );
         abs(m, s.status.into())
             .id("status-bar")
-            .accessible(gpui::Role::ContentInfo, "Barra de estado")
+            .accessible(gpui::Role::ContentInfo, i18n::t(Msg::WorkbenchStatusBar))
             .bg(t.status_surface)
             .border_t(m.border(1.0))
             .border_color(t.border)
@@ -1951,7 +1944,7 @@ impl Render for Workbench {
                 port.keyboard(
                     &self.main_port_focus,
                     gpui::Role::Region,
-                    region_label("main"),
+                    region_label(Region::Main),
                 )
             } else {
                 port
@@ -1959,7 +1952,7 @@ impl Render for Workbench {
             abs(m, main_rect)
                 .id("main-region")
                 .when(!keyboard, |el| {
-                    el.accessible(gpui::Role::Region, region_label("main"))
+                    el.accessible(gpui::Role::Region, region_label(Region::Main))
                 })
                 .child(
                     port.child(
@@ -2015,7 +2008,7 @@ impl Render for Workbench {
                             } else {
                                 div()
                                     .id("bottom-port")
-                                    .accessible(gpui::Role::Region, region_label("bottom"))
+                                    .accessible(gpui::Role::Region, region_label(Region::Bottom))
                                     .relative()
                                     .size_full()
                                     .children(bottom_frames)
@@ -2163,7 +2156,7 @@ impl Render for Workbench {
                 .id("rail-nav")
                 .accessible_role(gpui::Role::Navigation)
                 .accessible_name(if code {
-                    SharedString::from("Atividades do Editor")
+                    i18n::t(Msg::WorkbenchCodeActivities)
                 } else {
                     i18n::t(Msg::RailUserBars)
                 })

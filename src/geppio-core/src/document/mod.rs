@@ -2,14 +2,14 @@
 //! pipeline, held to recorded expected results by the differential tests (`tests/fixtures/documents.json`).
 //!
 //! - [`codec`]: disk bytes ↔ text (strict UTF-8, preserved byte-order mark, the 1 MiB cap,
-//!   binary refusal) and the Portuguese refusal messages.
+//!   binary refusal) and the refusal messages.
 //! - [`dialogs`]: the native dialogs of the document flows (texts, buttons, defaults).
 //! - [`eol`]: the LF editor model and each version's exact disk endings
 //!   and the status bar's EOL label.
 //! - [`edits`]: LF-model edits applied to the exact draft so untouched EOL tokens survive.
 //! - [`draft`]: the editor-to-draft bridge: candidates for edits, undo and redo, and the endings ledger.
 //! - [`history`]: the accepted-history budget and its messages.
-//! - [`language`]: language by extension and the status bar's list.
+//! - [`language`]: language by extension, the status bar's list and the stable ids.
 //! - [`status`]: Ln/Col and the status bar's labels.
 //! - [`registry`]: the window's open documents (tabs, active, drafts, scopes) without I/O.
 //! - [`session`]: open-document and draft limits, untitled names and tab labels.

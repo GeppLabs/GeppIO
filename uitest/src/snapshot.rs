@@ -236,6 +236,37 @@ fn compare_element(id: &str, old: &Value, new: &Value, diff: &mut Vec<String>) {
     }
 }
 
+/// Characters beyond ASCII that an English name may hold: typographic punctuation and
+/// arrows the interface uses in both languages.
+const ENGLISH_EXTRA: &[char] = &[
+    '\u{b7}', '\u{2026}', '\u{2192}', '\u{2190}', '\u{2191}', '\u{2193}', '\u{21c5}', '\u{d7}',
+    '\u{2014}', '\u{2013}', '\u{2022}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}',
+];
+
+/// Names written the same in every language: the Portuguese language's own name in the
+/// language list.
+const SAME_IN_EVERY_LANGUAGE: &[&str] = &["Portugu\u{ea}s (Brasil)"];
+
+/// The elements of a snapshot taken in English whose name holds a character outside ASCII
+/// and [`ENGLISH_EXTRA`] (and is not [`SAME_IN_EVERY_LANGUAGE`]): a text left in Portuguese.
+/// Each is `id: "name"`.
+pub fn untranslated_names(snapshot: &Value) -> Vec<String> {
+    snapshot["elements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let name = e["name"].as_str()?;
+            if SAME_IN_EVERY_LANGUAGE.contains(&name) {
+                return None;
+            }
+            name.chars()
+                .any(|c| !c.is_ascii() && !ENGLISH_EXTRA.contains(&c))
+                .then(|| format!("{}: {name:?}", e["id"].as_str().unwrap_or_default()))
+        })
+        .collect()
+}
+
 fn summary(element: &Value) -> String {
     let mut parts = Vec::new();
     if let Some(role) = element["role"].as_str() {
@@ -254,6 +285,19 @@ mod tests {
 
     fn tree(elements: Value) -> Value {
         json!({ "elements": elements })
+    }
+
+    #[test]
+    fn english_names_beyond_ascii_are_reported() {
+        let t = tree(json!([
+            {"id": "a", "bounds": [0, 0, 1, 1], "role": "button", "name": "Close", "states": []},
+            {"id": "b", "bounds": [0, 0, 1, 1], "role": "button", "name": "Fechar ação", "states": []},
+            {"id": "c", "bounds": [0, 0, 1, 1], "role": "status", "name": "Git · main …", "states": []},
+            {"id": "d", "bounds": [0, 0, 1, 1], "role": "group", "states": []},
+            {"id": "e", "bounds": [0, 0, 1, 1], "role": "menuitem", "name": "Português (Brasil)", "states": []},
+        ]));
+        let snapshot = build(&t, &json!({}), &[]);
+        assert_eq!(untranslated_names(&snapshot), ["b: \"Fechar ação\""]);
     }
 
     #[test]

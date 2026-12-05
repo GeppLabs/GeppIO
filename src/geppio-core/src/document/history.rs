@@ -4,6 +4,8 @@
 //! This is a budget of edit text and endings metadata, not a measure of editor memory.
 use std::collections::HashMap;
 
+use geppio_i18n::Msg;
+
 use super::{DOCUMENT_LIMIT, SESSION_COUNT};
 
 /// Bytes of accepted history in a window (`DOCUMENT_HISTORY_LIMITS.bytes`).
@@ -15,11 +17,11 @@ pub const HISTORY_VERSIONS: u64 = 20_000;
 pub const HISTORY_SHARED_BYTES: u64 = HISTORY_BYTES - (SESSION_COUNT * DOCUMENT_LIMIT * 8) as u64;
 
 /// The notice when an edit no longer fits the history budget.
-pub const HISTORY_LIMIT_NOTICE: &str = "Limite de histórico atingido (96 MiB reservados na sessão ou 20.000 versões por aba). Desfaça/refaça, copie ou salve; feche e reabra a aba para continuar editando. Nenhum rascunho foi descartado.";
+pub const HISTORY_LIMIT_NOTICE: Msg = Msg::DocumentsHistoryLimit;
 /// The notice when a refused edit was repaired from the draft.
-pub const EDIT_REPAIRED_NOTICE: &str = "Edição recusada; o rascunho foi recuperado com o histórico preservado. Salve ou copie e feche/reabra esta aba para continuar editando. Desfazer/refazer continua disponível.";
+pub const EDIT_REPAIRED_NOTICE: Msg = Msg::DocumentsEditRepaired;
 /// The notice an active tab keeps while it is limited.
-pub const LIMITED_TAB_NOTICE: &str = "Esta aba atingiu um limite de histórico ou precisou recuperar uma edição recusada. Desfaça/refaça, salve ou copie; feche e reabra a aba para continuar editando.";
+pub const LIMITED_TAB_NOTICE: Msg = Msg::DocumentsLimitedTab;
 
 /// `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE: i64 = (1 << 53) - 1;

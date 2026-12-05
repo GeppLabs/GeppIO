@@ -9,11 +9,13 @@
 //! `geppio_core::workbench::{compositions, portable_compositions}`.
 use std::collections::HashMap;
 
+use geppio_core::freeform::CodecError;
 use geppio_core::layout::Region;
 use geppio_core::workbench::compositions::{
     capture_current_composition, composition_order, favorite_composition, reorder_composition,
     system_compositions,
 };
+use geppio_core::workbench::names::composition_name;
 use geppio_core::workbench::portable::{PortableLayout, serialize_portable_layout};
 use geppio_core::workbench::portable_compositions::{
     export_portable_composition, import_portable_composition, portable_dependencies,
@@ -33,7 +35,7 @@ use gpui::{
 
 use crate::compositions_controls::{restore_button, tile_control, tool_button};
 use crate::compositions_fs::{ExportOutcome, read_recipe, selected_path, write_export};
-use crate::i18n::{Msg, Tr};
+use crate::i18n::{Msg, Text, Tr};
 use crate::identity::kebab;
 use crate::workbench::Workbench;
 
@@ -162,7 +164,7 @@ impl CompositionsUi {
             TextField::new("composition-import-name", cx)
                 .max_length(100)
                 .font(13.0, 18.0)
-                .label("Nome da composição")
+                .label(crate::i18n::t(Msg::CompositionsImportNameLabel))
         });
         cx.subscribe(&search, |_, _, _, cx| cx.notify()).detach();
         cx.subscribe(&name_field, |this, _, event, cx| match event {
@@ -336,11 +338,12 @@ pub fn thumbnail(c: &Composition, w: f32, h: f32, m: Metrics, t: Theme) -> Div {
 // ---- helpers --------------------------------------------------------------------------------
 
 fn display_name(item: &Composition, tr: Tr) -> SharedString {
-    if item.system {
-        tr.legacy(&item.name)
-    } else {
-        item.name.clone().into()
-    }
+    tr.arg(&composition_name(item))
+}
+
+/// The message of a refused import or export.
+fn refusal(error: &CodecError) -> Msg {
+    error.notice().unwrap_or(Msg::CompositionsFileInvalid)
 }
 
 /// The library order of one tab, resolved against the available entries.
@@ -365,24 +368,25 @@ impl Workbench {
 
     /// The dependency stamp of a portable record (`stamp`): without plugins, the dependency
     /// list itself.
-    fn portable_stamp(&self, item: &Composition) -> String {
+    pub(crate) fn portable_stamp(&self, item: &Composition) -> String {
         format!(
             "{:?}",
             portable_dependencies(self.session.draft(), self.session.registry(), item, &[],)
         )
     }
 
-    /// The transaction's latest message (`tx.message`): the last one shown, else the
-    /// session's.
-    fn latest_message(&self) -> String {
-        self.edit
-            .toast
-            .as_ref()
-            .map_or_else(|| self.session.message().to_owned(), |(m, _)| m.clone())
+    /// The transaction's latest message (`tx.message`) in the current language: the last one
+    /// shown, nothing once it was cleared, else the session's.
+    pub(crate) fn latest_message(&self, tr: Tr) -> SharedString {
+        match &self.edit.toast {
+            Some((Some(message), _)) => tr.text(message),
+            Some((None, _)) => SharedString::default(),
+            None => tr.text(self.session.message()),
+        }
     }
 
-    fn library_message(&mut self, message: &str, cx: &mut Context<Self>) {
-        self.edit.toast(message, geppui::now(cx));
+    fn library_message(&mut self, message: impl Into<Text>, cx: &mut Context<Self>) {
+        self.edit.toast(&message.into(), geppui::now(cx));
         cx.notify();
     }
 
@@ -508,8 +512,8 @@ impl Workbench {
             ConfirmAction::SaveFirst => {
                 let surfaces = self.ports.surfaces;
                 let ok = self.session.save(&surfaces, &mut self.store).is_ok();
-                let message = self.session.message().to_owned();
-                self.library_message(&message, cx);
+                let message = self.session.message().clone();
+                self.library_message(message, cx);
                 if ok {
                     self.open_save_form(cx);
                 }
@@ -596,8 +600,8 @@ impl Workbench {
                 .name_field
                 .update(cx, |f, cx| f.set_text("", cx));
         }
-        let message = self.session.message().to_owned();
-        self.library_message(&message, cx);
+        let message = self.session.message().clone();
+        self.library_message(message, cx);
     }
 
     /// "Restaurar layout padrão": the default favorite (or Padrão) with its widgets.
@@ -625,29 +629,27 @@ impl Workbench {
     // ---- portable records ----------------------------------------------------------------
 
     /// Why a portable record cannot restore its widgets (`reason`), if it cannot.
-    fn portable_reason(&self, item: &Composition) -> Option<String> {
+    fn portable_reason(&self, item: &Composition) -> Option<Text> {
         let recipe = item.portable.as_ref()?;
         if recipe.mode == CompositionMode::FormatWidgets && recipe.views.is_empty() {
-            return Some("Esta composição não contém associações de widgets.".into());
+            return Some(Msg::CompositionsNoWidgetBindings.into());
         }
         let deps = portable_dependencies(self.session.draft(), self.session.registry(), item, &[]);
         deps.iter()
             .find(|d| d.reason.is_some() || d.candidates.is_empty())
             .map(|d| {
-                format!(
-                    "{} — {}",
-                    d.label,
-                    d.reason.map_or_else(
-                        || crate::i18n::t(Msg::CompositionsNoCompatiblePresentation),
-                        crate::i18n::legacy
-                    )
-                )
+                let reason = d
+                    .reason
+                    .unwrap_or(Msg::CompositionsNoCompatiblePresentation);
+                Text::new(Msg::CompositionsDependencyReason)
+                    .arg(d.label.clone())
+                    .arg(reason)
             })
     }
 
     fn portable_widgets(&mut self, item: Composition, cx: &mut Context<Self>) {
         if let Some(problem) = self.portable_reason(&item) {
-            self.library_message(&problem, cx);
+            self.library_message(problem, cx);
             return;
         }
         let stamp = self.portable_stamp(&item);
@@ -666,7 +668,7 @@ impl Workbench {
         }
     }
 
-    fn resolve_portable(
+    pub(crate) fn resolve_portable(
         &mut self,
         item: Composition,
         choices: Vec<(String, String)>,
@@ -686,10 +688,7 @@ impl Workbench {
                 && self.portable_stamp(c) == expected
                 && c.portable == item.portable
         }) else {
-            self.library_message(
-                "A composição ou as dependências mudaram. Confira as opções e tente novamente.",
-                cx,
-            );
+            self.library_message(Msg::CompositionsChangedRetry, cx);
             return;
         };
         let (view, _) = self.session.view(&self.ports.surfaces);
@@ -712,7 +711,7 @@ impl Workbench {
                 self.compositions.mapping = None;
                 self.apply_local(value, ApplyMode::Widgets, cx);
             }
-            None => self.library_message("As apresentações atuais são incompatíveis com a composição. Confira os widgets disponíveis.", cx),
+            None => self.library_message(Msg::CompositionsPresentationsIncompatible, cx),
         }
     }
 
@@ -740,10 +739,7 @@ impl Workbench {
                 _ => {
                     let _ = this.update(cx, |this, cx| {
                         this.compositions.working = false;
-                        this.library_message(
-                            "Não foi possível receber a composição selecionada.",
-                            cx,
-                        );
+                        this.library_message(Msg::CompositionsPickFailed, cx);
                     });
                     return;
                 }
@@ -796,12 +792,12 @@ impl Workbench {
                     .update(cx, |f, cx| f.set_text(&name, cx));
                 self.pending_text_focus = Some(self.compositions.import_name.clone());
             }
-            Err(e) => self.library_message(e.message(), cx),
+            Err(e) => self.library_message(refusal(&e), cx),
         }
         cx.notify();
     }
 
-    fn import_preview_submit(&mut self, save_checkpoint: bool, cx: &mut Context<Self>) {
+    pub(crate) fn import_preview_submit(&mut self, save_checkpoint: bool, cx: &mut Context<Self>) {
         let Some(preview) = self.compositions.import.clone() else {
             return;
         };
@@ -811,24 +807,22 @@ impl Workbench {
             return;
         }
         if self.portable_stamp(&preview.record) != preview.stamp {
-            self.library_message(
-                "As dependências mudaram. Atualize a prévia antes de importar.",
-                cx,
-            );
+            self.library_message(Msg::CompositionsDependenciesChangedImport, cx);
             return;
         }
         if self.session.draft().organization.compositions.len()
             >= geppio_core::workbench::model::limits::COMPOSITIONS
         {
-            self.library_message("Limite de composições salvas atingido.", cx);
+            self.library_message(Msg::CompositionsLimitReached, cx);
             return;
         }
         if self.session.pending_import_checkpoint() {
             if !save_checkpoint {
+                let tr = crate::i18n::tr(cx);
                 self.compositions.confirm = Some(Confirm {
-                    title: "Salvar a edição primeiro?".into(),
-                    text: "Salve o checkpoint da edição para continuar a importação. Cancelar mantém o rascunho e a prévia abertos.".into(),
-                    label: "Salvar edição e continuar".into(),
+                    title: tr.t(Msg::CompositionsSaveEditFirstTitle),
+                    text: tr.t(Msg::CompositionsImportCheckpointMessage),
+                    label: tr.t(Msg::CompositionsSaveEditFirstConfirm),
                     destructive: false,
                     action: ConfirmAction::ImportCheckpoint,
                 });
@@ -837,8 +831,8 @@ impl Workbench {
             }
             let surfaces = self.ports.surfaces;
             if self.session.save(&surfaces, &mut self.store).is_err() {
-                let message = self.session.message().to_owned();
-                self.library_message(&message, cx);
+                let message = self.session.message().clone();
+                self.library_message(message, cx);
                 return;
             }
         }
@@ -853,7 +847,7 @@ impl Workbench {
         ) {
             Ok(record) => record,
             Err(e) => {
-                self.library_message(e.message(), cx);
+                self.library_message(refusal(&e), cx);
                 return;
             }
         };
@@ -868,11 +862,11 @@ impl Workbench {
                 self.compositions
                     .search
                     .update(cx, |f, cx| f.set_text("", cx));
-                self.library_message(&format!("Composição importada: {label}."), cx);
+                self.library_message(Text::new(Msg::CompositionsImportedNamed).arg(label), cx);
             }
             Err(_) => {
-                let message = self.session.message().to_owned();
-                self.library_message(&message, cx);
+                let message = self.session.message().clone();
+                self.library_message(message, cx);
             }
         }
     }
@@ -884,45 +878,45 @@ impl Workbench {
             return;
         }
         let Some(saved) = self.session.saved_composition(id).cloned() else {
-            self.library_message("Salve a composição antes de exportá-la.", cx);
+            self.library_message(Msg::CompositionsExportSaveFirst, cx);
             return;
         };
         let content = match export_portable_composition(&saved, self.session.registry()) {
             Ok(recipe) => serialize_portable_layout(&recipe),
             Err(e) => {
-                self.library_message(e.message(), cx);
+                self.library_message(refusal(&e), cx);
                 return;
             }
         };
         self.compositions.working = true;
-        let picked = cx.prompt_for_new_path(
-            std::path::Path::new(""),
-            Some("composicao.geppio-layout.json"),
-        );
+        let suggested = crate::i18n::tr(cx).t(Msg::CompositionsExportFileName);
+        let picked = cx.prompt_for_new_path(std::path::Path::new(""), Some(&suggested));
         cx.spawn(async move |this, cx| {
             let message = match picked.await {
-                Ok(Ok(None)) => "Exportação cancelada.",
+                Ok(Ok(None)) => Msg::CompositionsExportCancelled,
                 Ok(Ok(Some(path))) => {
                     // The session may have moved on while the dialog was open (`checkOwner`).
-                    let current = this.update(cx, |this, _| this.import_allowed()).unwrap_or(false);
+                    let current = this
+                        .update(cx, |this, _| this.import_allowed())
+                        .unwrap_or(false);
                     if !current {
-                        "A janela mudou durante a operação. Abra o seletor novamente."
+                        Msg::CompositionsWindowChanged
                     } else if selected_path(&path) {
                         let outcome = cx
                             .background_executor()
                             .spawn(async move { write_export(&path, &content) })
                             .await;
                         match outcome {
-                            ExportOutcome::Written => "Composição exportada.",
-                            ExportOutcome::Exists => "Esse arquivo já existe. Escolha um novo nome para a composição.",
-                            ExportOutcome::Unconfirmed => "A saída pode estar vazia, parcial ou já gravada. Confira o arquivo antes de exportar novamente.",
-                            ExportOutcome::Failed => "Não foi possível criar a composição no destino escolhido.",
+                            ExportOutcome::Written => Msg::CompositionsExported,
+                            ExportOutcome::Exists => Msg::CompositionsExportExists,
+                            ExportOutcome::Unconfirmed => Msg::CompositionsExportUnconfirmed,
+                            ExportOutcome::Failed => Msg::CompositionsExportFailed,
                         }
                     } else {
-                        "Escolha um nome terminado em .geppio-layout.json."
+                        Msg::CompositionsExportNameRule
                     }
                 }
-                _ => "Não foi possível confirmar a exportação. Confira o destino antes de tentar novamente.",
+                _ => Msg::CompositionsExportNotConfirmed,
             };
             let _ = this.update(cx, |this, cx| {
                 this.compositions.working = false;
@@ -1576,7 +1570,7 @@ impl Workbench {
                                 .pb(m.px(29.0))
                                 .text_size(m.px(11.0))
                                 .text_color(t.text_muted)
-                                .child(reason),
+                                .child(tr.text(&reason)),
                         )
                     })
                     // Default pin and favorite star; hidden controls keep their place and an
@@ -2188,7 +2182,7 @@ impl Workbench {
             self.session.slots(),
         );
         let disabled = form.scopes.is_empty() && !form.side_width;
-        let message = tr.legacy(&self.latest_message());
+        let message = self.latest_message(tr);
         let choice =
             |id: &'static str, label: Msg, checked: bool, toggle: Box<dyn Fn(&mut SaveForm)>| {
                 let toggle = std::rc::Rc::new(toggle);
@@ -2563,289 +2557,10 @@ impl Workbench {
         )
         .into_any_element()
     }
-
-    fn import_dialog(
-        &mut self,
-        m: Metrics,
-        t: Theme,
-        tr: Tr,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let preview = self.compositions.import.clone().expect("import open");
-        let focused = self.compositions.import_name.read(cx).is_focused(window);
-        let name_empty = self
-            .compositions
-            .import_name
-            .read(cx)
-            .text()
-            .trim()
-            .is_empty();
-        let stale = self.portable_stamp(&preview.record) != preview.stamp;
-        let full = self.session.draft().organization.compositions.len()
-            >= geppio_core::workbench::model::limits::COMPOSITIONS;
-        let deps = portable_dependencies(
-            self.session.draft(),
-            self.session.registry(),
-            &preview.record,
-            &[],
-        );
-        let record = &preview.record;
-        let region_name = |r: Region| {
-            if r == Region::Main {
-                "Área principal"
-            } else {
-                "Barra inferior"
-            }
-        };
-        let status: SharedString = if stale {
-            "As dependências mudaram. Atualize a prévia.".into()
-        } else if full {
-            "Limite de composições salvas atingido.".into()
-        } else {
-            let latest = self
-                .edit
-                .toast
-                .as_ref()
-                .filter(|(_, at)| *at >= preview.opened_at)
-                .map(|(m, _)| m.clone())
-                .unwrap_or_default();
-            tr.legacy(&latest)
-        };
-        let working = self.compositions.working;
-        let js = |v: f64| geppio_core::json::js_number(v);
-        dialog("composition-import", "Importar composição")
-            .close_label(tr.t(Msg::CommonClose))
-            .on_dismiss({
-                let view = cx.entity().downgrade();
-                move |_, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        if !this.compositions.working {
-                            this.compositions.import = None;
-                        }
-                        cx.notify();
-                    });
-                }
-            })
-            .child(
-                div()
-                    .mt(m.px(18.0))
-                    .flex()
-                    .flex_col()
-                    .gap(m.px(18.0))
-                    .child(div().flex().justify_center().child(div().w(m.px(128.0)).p(m.px(6.0)).rounded(m.px(9.0)).border(m.border(1.0)).border_color(t.border).child(thumbnail(record, 114.0, 57.0, m, t))))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(m.px(9.0))
-                            // `label.custom-bar-field`: weight 500.
-                            .child(div().font_weight(css_weight(500.0)).child("Nome da composição"))
-                            .child(text_input(&self.compositions.import_name, focused, m, t)),
-                    )
-                    // A bare `<ul>` under the base reset: no markers, indent or gap.
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .children(record.scopes.iter().map(|r| {
-                                let size = record.reference.get(*r);
-                                div().child(format!("{} · {} × {} px", region_name(*r), js(size.width), js(size.height)))
-                            }))
-                            .when_some(record.chrome.and_then(|c| c.sidebar).and_then(|e| e.size), |el, size| {
-                                el.child(div().child(format!("Largura da barra lateral · {} px", js(size))))
-                            }),
-                    )
-                    .child(div().child(format!("Espaços: {}. Grupos: {}.", record.format.len(), preview.recipe.groups.len())))
-                    .when(!preview.recipe.views.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .child(div().font_weight(css_weight(700.0)).child("Widgets necessários"))
-                                .children(deps.iter().map(|d| {
-                                    let reason = d.reason.map_or_else(|| format!("{} apresentação(ões) local(is)", d.candidates.len()), str::to_owned);
-                                    div().child(format!("{} — {}", d.label, reason))
-                                })),
-                        )
-                    })
-                    .child(div().text_size(m.px(12.0)).line_height(m.px(18.0)).text_color(t.text_muted).child("A importação adiciona uma cópia à biblioteca. Use Formato ou Widgets para aplicá-la depois."))
-                    .when(stale, |el| {
-                        el.child(geppui::button("composition-import-refresh").label("Atualizar prévia").on_click(cx.listener(|this, _, _, cx| {
-                            let stamp = this.compositions.import.as_ref().map(|p| this.portable_stamp(&p.record));
-                            if let (Some(preview), Some(stamp)) = (this.compositions.import.as_mut(), stamp) {
-                                preview.stamp = stamp;
-                            }
-                            cx.notify();
-                        })))
-                    })
-                    // `<p role="status">`: an empty one has no height but keeps its flex gap.
-                    .child(div().when(!status.is_empty(), |el| el.child(status)))
-                    // `.custom-bar-actions`: Cancelar is a 36px `.tool-button`, the submit a
-                    // `.plugins-button` (min-height 32, 13px/650, its own 11px margin-left).
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .items_center()
-                            .gap(m.px(11.0))
-                            .pt(m.px(9.0))
-                            .border_t(m.border(1.0))
-                            .border_color(t.border)
-                            .child(geppui::button("composition-import-cancel").label(tr.t(Msg::CommonCancel)).height(36.0, 7.0).disabled(working).on_click(cx.listener(|this, _, _, cx| {
-                                this.compositions.import = None;
-                                cx.notify();
-                            })))
-                            .child(
-                                div().flex().flex_none().ml(m.px(11.0)).child(
-                                    geppui::button("composition-import-submit")
-                                        .label("Importar como nova composição")
-                                        .accent()
-                                        .height(32.0, 7.0)
-                                        .text(13.0, 650.0)
-                                        .disabled(working || stale || full || name_empty)
-                                        .on_click(cx.listener(|this, _, _, cx| this.import_preview_submit(false, cx))),
-                                ),
-                            ),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn mapping_dialog(
-        &mut self,
-        mapping: &Mapping,
-        m: Metrics,
-        _t: Theme,
-        tr: Tr,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let deps = portable_dependencies(
-            self.session.draft(),
-            self.session.registry(),
-            &mapping.item,
-            &[],
-        );
-        let ambiguous: Vec<_> = deps
-            .into_iter()
-            .filter(|d| d.candidates.len() > 1)
-            .collect();
-        let stale = self.portable_stamp(&mapping.item) != mapping.stamp;
-        let complete = ambiguous.iter().all(|d| {
-            mapping
-                .choices
-                .iter()
-                .any(|(k, v)| *k == d.key && !v.is_empty())
-        });
-        let status = if stale {
-            SharedString::from("As apresentações mudaram. Cancele e confira os widgets novamente.")
-        } else {
-            tr.legacy(&self.latest_message())
-        };
-        dialog("composition-mapping", "Escolher apresentações")
-            .close_label(tr.t(Msg::CommonClose))
-            .on_dismiss({
-                let view = cx.entity().downgrade();
-                move |_, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.compositions.mapping = None;
-                        cx.notify();
-                    });
-                }
-            })
-            // The children sit directly in the dialog: a margin-less paragraph, one
-            // field per widget, the status and the actions.
-            .child(div().child(format!(
-                "Escolha a apresentação local de cada widget em “{}”.",
-                mapping.item.name
-            )))
-            .children(ambiguous.iter().map(|d| {
-                let key = d.key.clone();
-                let options: Vec<(SharedString, SharedString)> =
-                    std::iter::once((SharedString::from(""), SharedString::from("Escolher…")))
-                        .chain(d.candidates.iter().map(|c| {
-                            (
-                                SharedString::from(c.id.clone()),
-                                SharedString::from(c.label.clone()),
-                            )
-                        }))
-                        .collect();
-                let value = mapping
-                    .choices
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map_or(SharedString::from(""), |(_, v)| v.clone().into());
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(m.px(9.0))
-                    .font_weight(css_weight(500.0))
-                    .child(d.label.clone())
-                    .child(
-                        geppui::select(
-                            SharedString::from(format!("composition-map-{}", kebab(&key))),
-                            options,
-                            value,
-                        )
-                        // `.custom-bar-field .ui-input`: 36px, 13px text.
-                        .metrics(36.0, 13.0, 17.0)
-                        .label(d.label.clone())
-                        .on_change(cx.listener(
-                            move |this, value: &SharedString, _, cx| {
-                                if let Some(mapping) = this.compositions.mapping.as_mut() {
-                                    mapping.choices.retain(|(k, _)| *k != key);
-                                    mapping.choices.push((key.clone(), value.to_string()));
-                                }
-                                cx.notify();
-                            },
-                        )),
-                    )
-            }))
-            // `<p role="status">`: empty (the message is cleared as the dialog opens) it has no
-            // height.
-            .child(div().when(!status.is_empty(), |el| el.child(status)))
-            .child(
-                div()
-                    .mt(m.px(22.0))
-                    .flex()
-                    .justify_end()
-                    .gap(m.px(9.0))
-                    .child(
-                        dialog_button(
-                            "composition-mapping-cancel",
-                            tr.t(Msg::CommonCancel),
-                            DialogButtonKind::Secondary,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.compositions.mapping = None;
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        dialog_button(
-                            "composition-mapping-run",
-                            "Aplicar widgets",
-                            DialogButtonKind::Primary,
-                        )
-                        .disabled(stale || !complete)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(mapping) = this.compositions.mapping.clone() {
-                                this.resolve_portable(
-                                    mapping.item,
-                                    mapping.choices,
-                                    mapping.stamp,
-                                    cx,
-                                );
-                            }
-                        })),
-                    ),
-            )
-            .into_any_element()
-    }
 }
 
 /// `.ui-input` at 36px holding a text field.
-fn text_input(field: &Entity<TextField>, focused: bool, m: Metrics, t: Theme) -> Div {
+pub(crate) fn text_input(field: &Entity<TextField>, focused: bool, m: Metrics, t: Theme) -> Div {
     div()
         .flex()
         .items_center()

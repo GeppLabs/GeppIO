@@ -10,7 +10,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "compositions",
         description: "the composition library: presets, a format applied, a composition saved, its options",
-        launches: &[Launch::PLAIN],
+        launches: &[
+            Launch::PLAIN,
+            super::english(Launch::PLAIN, &["favorites", "save-form"]),
+        ],
         snapshots: &[
             "favorites",
             "saved-empty",
@@ -28,7 +31,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "presentations-and-pairs",
         description: "a pair resized by keyboard, two widgets swapped, widgets docked and floating",
-        launches: &[DEMO_LAUNCH],
+        launches: &[
+            DEMO_LAUNCH,
+            super::english(DEMO_LAUNCH, &["modes", "docked"]),
+        ],
         snapshots: &[
             "edit",
             "pair-resized",

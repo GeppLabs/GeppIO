@@ -1,5 +1,7 @@
 //! Saved compositions and format-slot reservations: system presets, capture, apply format or widgets, the
 //! favorite/default/order library and session slots.
+use geppio_i18n::Msg;
+
 use super::chrome::{ChromePatch, ChromePatchEntry, apply_chrome};
 use super::commands::{add_widget, fit_targets, move_view};
 use super::model::{
@@ -7,21 +9,16 @@ use super::model::{
     SessionSlot, View, WidgetGroups, WorkbenchSnapshot, initial_workbench, limits,
     surface_placements,
 };
+use super::names::PRESETS;
 use crate::layout::policy::{GAP, MAX_WIDGETS};
 use crate::layout::{Bounds, Placement, Region, Size, Surface, collides};
 
 pub use super::model::ApplyMode;
 
-/// The built-in presets Padrão, Foco and Equilibrado.
+/// The built-in presets Standard, Focus and Balanced, each named by its message id.
 pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
     let initial = initial_workbench(demo_fixtures);
-    [
-        ("default", "Padrão"),
-        ("focus", "Foco"),
-        ("balanced", "Equilibrado"),
-    ]
-    .into_iter()
-    .map(|(id, name)| {
+    let preset = |(id, name): (&str, Msg)| {
         let focus = id == "focus";
         let ids: [&str; 2] = if focus {
             ["summary", "queue"]
@@ -81,7 +78,7 @@ pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
         };
         Composition {
             id: format!("system:{id}"),
-            name: name.to_owned(),
+            name: name.id().to_owned(),
             system: true,
             scopes: if focus {
                 vec![Region::Main]
@@ -107,8 +104,8 @@ pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
             groups: None,
             portable: None,
         }
-    })
-    .collect()
+    };
+    PRESETS.into_iter().map(preset).collect()
 }
 
 /// A composition with retired views (and their placements) removed.
@@ -565,14 +562,14 @@ pub fn apply_composition(
 
 /// The library's "Formato" / "Widgets" on the edit draft. `view` is the displayed scene. Applying the current format
 /// again empties its regions into reserved slots and holds their widgets aside; applying a
-/// format afterwards deals them back. Returns the next draft or the refusal (pt-BR).
+/// format afterwards deals them back. Returns the next draft or the refusal's message.
 pub fn apply_to_draft(
     draft: &SessionDraft,
     view: &WorkbenchSnapshot,
     registry: &Registry,
     item: &Composition,
     requested: ApplyMode,
-) -> Result<SessionDraft, &'static str> {
+) -> Result<SessionDraft, Msg> {
     let scoped = |region: Region| item.scopes.contains(&region);
     let scene = composition_scene(&draft.snapshot, view, &item.scopes);
     let remaining: Vec<Placement> = draft
@@ -616,7 +613,7 @@ pub fn apply_to_draft(
             })
         });
         if grouped {
-            return Err("Separe as abas antes de converter grupos em espaços reservados.");
+            return Err(Msg::CompositionsDetachTabsFirst);
         }
         let mut next = composition_chrome(&scene, item);
         next.placements = scene
@@ -664,8 +661,8 @@ pub fn apply_to_draft(
         }
         _ => scene,
     };
-    let next = apply_composition(&base, registry, item, requested)
-        .ok_or("Composição incompatível ou sem espaço. Amplie a região e tente novamente.")?;
+    let next =
+        apply_composition(&base, registry, item, requested).ok_or(Msg::CompositionsApplyNoSpace)?;
     let slots = slots_with(&next);
     Ok(SessionDraft {
         snapshot: next,

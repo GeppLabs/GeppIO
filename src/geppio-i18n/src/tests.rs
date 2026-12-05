@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use super::*;
 
 #[test]
@@ -63,19 +61,65 @@ fn braces_that_open_no_placeholder_stay() {
 }
 
 #[test]
-fn the_reverse_lookup_finds_pt_br_texts_only() {
-    assert_eq!(from_pt_br("Fechar"), Some(Msg::CommonClose));
-    assert_eq!(from_pt_br("Configurações"), Some(Msg::SettingsTitle));
-    assert_eq!(from_pt_br("Close"), None);
-    assert_eq!(from_pt_br("Texto que não existe"), None);
-    assert_eq!(from_pt_br(""), None);
+fn a_text_renders_its_arguments_in_the_same_language() {
+    let plain = Text::new(Msg::CommonClose);
+    assert_eq!(plain.render(Locale::PtBr), "Fechar");
+    assert_eq!(plain.render(Locale::En), "Close");
+    assert_eq!(Text::from(Msg::CommonClose), plain);
+    let named = Text::new(Msg::CommonDeleteConfirmTitle).arg("Foco");
+    assert_eq!(named.render(Locale::PtBr), "Excluir Foco?");
+    assert_eq!(named.render(Locale::En), "Delete Foco?");
+    // A nested message follows the language of the text that holds it.
+    let nested = Text::new(Msg::CommonDeleteConfirmTitle).arg(Msg::CommonClose);
+    assert_eq!(nested.render(Locale::PtBr), "Excluir Fechar?");
+    assert_eq!(nested.render(Locale::En), "Delete Close?");
+    let built = Text::with(Msg::CommonDeleteConfirmTitle, ["{0}"]);
+    assert_eq!(built.render(Locale::En), "Delete {0}?");
+    assert_eq!(built.msg(), Msg::CommonDeleteConfirmTitle);
+    assert_eq!(built.args(), &[TextArg::Plain("{0}".to_owned())]);
+    assert_eq!(
+        Text::new(Msg::CommonDeleteConfirmTitle)
+            .arg(12_usize)
+            .render(Locale::En),
+        "Delete 12?"
+    );
 }
 
 #[test]
-fn pt_br_texts_are_unique_while_the_reverse_lookup_exists() {
-    let mut seen = HashSet::new();
-    for msg in Msg::ALL {
-        assert!(seen.insert(text(Locale::PtBr, msg)), "{}", msg.id());
-        assert_eq!(from_pt_br(text(Locale::PtBr, msg)), Some(msg));
-    }
+fn plural_forms_split_at_one() {
+    let (one, other) = (Msg::CommonClose, Msg::CommonDeleteConfirmTitle);
+    assert_eq!(plural(1, one, other), one);
+    assert_eq!(plural(0, one, other), other);
+    assert_eq!(plural(2, one, other), other);
+    assert_eq!(Text::count(1, one, other), Text::new(one).arg(1_usize));
+    assert_eq!(
+        Text::count(3, one, other).render(Locale::PtBr),
+        "Excluir 3?"
+    );
+}
+
+#[test]
+fn dates_follow_the_language() {
+    let t = DateTime {
+        year: 2026,
+        month: 11,
+        day: 29,
+        hour: 21,
+        minute: 15,
+        second: 21,
+    };
+    assert_eq!(date_time(Locale::PtBr, t), "29/11/2026, 21:15:21");
+    assert_eq!(date_time(Locale::En, t), "2026-11-29 21:15:21");
+    let early = DateTime {
+        year: 2027,
+        month: 1,
+        day: 2,
+        hour: 3,
+        minute: 4,
+        second: 5,
+    };
+    assert_eq!(date_time(Locale::PtBr, early), "02/01/2027, 03:04:05");
+    assert_eq!(date_time(Locale::En, early), "2027-01-02 03:04:05");
+    assert_eq!(clock(9, 7), "09:07");
+    assert_eq!(clock(21, 15), "21:15");
 }

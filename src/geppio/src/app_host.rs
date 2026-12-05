@@ -27,9 +27,9 @@ use crate::i18n::Msg;
 use crate::{code_view::CodeUi, panels::Menu, workbench::Workbench};
 
 /// The toast of a change refused by the live guard.
-const CHANGE_REFUSED: &str = "Conclua ou cancele a operação atual antes de trocar de experiência.";
+const CHANGE_REFUSED: Msg = Msg::AppsChangeRefused;
 /// The switch's tooltip while Edit is open (only then).
-const SWITCH_LOCKED: &str = "Conclua ou cancele a edição do layout antes de trocar de experiência.";
+const SWITCH_LOCKED: Msg = Msg::AppsSwitchLocked;
 /// The switcher's segmented control id (also the trace probe's).
 pub(crate) const SWITCHER: &str = "app-switcher";
 /// How long a switch waits after the click before the experience changes, so the pill's
@@ -75,7 +75,7 @@ impl AppHost {
 }
 
 /// A `.workspace-actions p` (12px, line height 1.45).
-fn note_text(text: String, m: Metrics) -> impl IntoElement {
+fn note_text(text: SharedString, m: Metrics) -> impl IntoElement {
     div()
         .text_size(m.px(12.0))
         .line_height(m.px(12.0 * 1.45))
@@ -151,7 +151,8 @@ impl Workbench {
         match apps::experience_transition(self.apps.experience, requested, || blocked) {
             ExperienceTransition::Unsupported => false,
             ExperienceTransition::Blocked => {
-                self.edit.toast(CHANGE_REFUSED, geppui::now(cx));
+                self.edit
+                    .toast(&crate::i18n::Text::new(CHANGE_REFUSED), geppui::now(cx));
                 cx.notify();
                 false
             }
@@ -266,10 +267,8 @@ impl Workbench {
         };
         self.prefs.pinned_apps = Some(next);
         if !self.save_prefs(cx) {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = crate::i18n::Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -294,10 +293,10 @@ impl Workbench {
             .map(|(e, temporary)| {
                 Segment::new(
                     SharedString::from(format!("app-{}", e.id())),
-                    e.short_name(),
+                    tr.t(e.short_name()),
                 )
                 .icon(app_icon(*e))
-                .name(tr.legacy(e.name()))
+                .name(tr.t(e.name()))
                 .italic(*temporary)
             })
             .collect();
@@ -327,7 +326,7 @@ impl Workbench {
                     .selected(selected)
                     .pressed(pressed)
                     .disabled(disabled)
-                    .disabled_tooltip(SWITCH_LOCKED)
+                    .disabled_tooltip(tr.t(SWITCH_LOCKED))
                     .on_select(move |i, _, cx| {
                         let id = ids[i];
                         let _ = view.update(cx, |this, cx| this.switcher_select(id, cx));
@@ -414,7 +413,7 @@ impl Workbench {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(tr.legacy(e.name())),
+                            .child(tr.t(e.name())),
                     )
                     .child(
                         div()
@@ -424,11 +423,11 @@ impl Workbench {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(tr.legacy(e.description())),
+                            .child(tr.t(e.description())),
                     );
                 let opener = div()
                     .automation_id(open_id)
-                    .accessible(gpui::Role::MenuItem, tr.legacy(e.name()))
+                    .accessible(gpui::Role::MenuItem, tr.t(e.name()))
                     .when(is_current, |el| el.accessible_selected(true))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
@@ -597,6 +596,7 @@ impl Workbench {
         t: Theme,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<SharedString>) {
+        let tr = crate::i18n::tr(cx);
         let locked = self.explorer_disabled();
         // `editor.tabs.length`: a restoration never replaces open documents.
         let tabs_open = !self.documents.registry.is_empty();
@@ -607,11 +607,13 @@ impl Workbench {
             .explorer
             .session
             .error()
-            .map(str::to_owned)
+            .map(|e| tr.text(e))
             .or_else(|| {
-                workspace
-                    .as_ref()
-                    .and_then(|w| w.error.map(str::to_owned).or_else(|| w.notice.clone()))
+                workspace.as_ref().and_then(|w| {
+                    w.error
+                        .map(|e| tr.t(e))
+                        .or_else(|| w.notice.as_ref().map(|n| tr.text(n)))
+                })
             });
         let remember = workspace.as_ref().is_none_or(|w| w.remember);
         let remember_locked = locked || workspace.is_none();
@@ -639,15 +641,21 @@ impl Workbench {
             recovery.is_some() && !locked && !tabs_open,
         );
         push("workspace-forget", forgettable && !locked);
-        let note = |text: &'static str| {
+        let note = |msg: Msg| {
             div()
                 .px(m.px(11.0))
                 .text_size(m.px(11.0))
                 .line_height(m.px(11.0 * 1.45))
                 .text_color(t.text_muted)
                 .whitespace_normal()
-                .child(text)
+                .child(tr.t(msg))
         };
+        // `text-transform: uppercase` of the section heading.
+        let heading = tr.t(if open {
+            Msg::ProjectSectionOpen
+        } else {
+            Msg::ProjectSectionNone
+        });
         let mut out: Vec<AnyElement> = Vec::new();
         out.push(
             div()
@@ -655,55 +663,43 @@ impl Workbench {
                 .pt(m.px(24.0))
                 .pb(m.px(13.0))
                 .child(
-                    geppui::spaced_text(
-                        if open {
-                            "PASTA DO PROJETO"
-                        } else {
-                            "SEM PASTA ABERTA"
-                        },
-                        m,
-                    )
-                    .size(10.0, 16.0)
-                    .weight(css_weight(650.0))
-                    .color(t.text_muted)
-                    .letter_spacing_em(0.09),
+                    geppui::spaced_text(heading.to_uppercase(), m)
+                        .size(10.0, 16.0)
+                        .weight(css_weight(650.0))
+                        .color(t.text_muted)
+                        .letter_spacing_em(0.09),
                 )
                 .into_any_element(),
         );
+        let open_label = tr.t(if open {
+            Msg::ProjectSwitch
+        } else {
+            Msg::ProjectOpen
+        });
         out.push(
-            menu_item(
-                "project-open",
-                if open {
-                    "Trocar projeto…"
-                } else {
-                    "Abrir projeto…"
-                },
-            )
-            .icon("folder-open")
-            .disabled(locked)
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.set_menu(None, None, Some(window), cx);
-                this.select_project_folder(true, cx)
-            }))
-            .into_any_element(),
+            menu_item("project-open", open_label)
+                .icon("folder-open")
+                .disabled(locked)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.set_menu(None, None, Some(window), cx);
+                    this.select_project_folder(true, cx)
+                }))
+                .into_any_element(),
         );
         if open {
             out.push(
-                menu_item(
-                    "project-browse",
-                    crate::i18n::tr(cx).t(Msg::ProjectBrowseFiles),
-                )
-                .icon("document-text")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.set_menu(None, None, Some(window), cx);
-                    this.browse_project(cx)
-                }))
-                .into_any_element(),
+                menu_item("project-browse", tr.t(Msg::ProjectBrowseFiles))
+                    .icon("document-text")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.set_menu(None, None, Some(window), cx);
+                        this.browse_project(cx)
+                    }))
+                    .into_any_element(),
             );
         }
         // `standalone`: a picked file opens; then the project closes.
         out.push(
-            menu_item("project-standalone", "Abrir arquivo avulso…")
+            menu_item("project-standalone", tr.t(Msg::ProjectOpenSingleFile))
                 .icon("document-plus")
                 .disabled(standalone_locked)
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -714,7 +710,7 @@ impl Workbench {
         );
         if open {
             out.push(
-                menu_item("project-close", "Fechar projeto")
+                menu_item("project-close", tr.t(Msg::ProjectClose))
                     .icon("x-mark")
                     .disabled(locked)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -733,17 +729,21 @@ impl Workbench {
                 .py(m.px(6.0))
                 .child(
                     checkbox("workspace-remember", remember)
-                        .label("Lembrar projeto e abas salvas")
+                        .label(tr.t(Msg::ProjectRemember))
                         .disabled(remember_locked)
                         .on_toggle(cx.listener(move |this, _, _, cx| {
                             this.workspace_configure(!remember, cx)
                         })),
                 )
-                .child("Lembrar projeto e abas salvas")
+                .child(tr.t(Msg::ProjectRemember))
                 .into_any_element(),
         );
         // `.workspace-recovery`: the remembered project while none is open.
         if let Some(recovery) = recovery {
+            // "Último projeto: {nome} · {n} aba(s)", "1 aba" for one.
+            let tabs = recovery.tabs;
+            let last = geppio_i18n::plural(tabs, Msg::ProjectLastOne, Msg::ProjectLastOther);
+            let last = tr.f(last, &[&tr.arg(&recovery.name), &tabs.to_string()]);
             out.push(
                 div()
                     .flex()
@@ -753,32 +753,23 @@ impl Workbench {
                     .pt(m.px(8.0))
                     .border_t(m.border(1.0))
                     .border_color(t.border)
-                    .child(div().px(m.px(11.0)).child(format!(
-                        "Último projeto: {} · {} aba(s)",
-                        recovery.name, recovery.tabs
-                    )))
+                    .child(div().px(m.px(11.0)).child(last))
                     .when(recovery.unsaved > 0, |el| {
-                        el.child(note(
-                            "Havia rascunhos não salvos. Consulte as cópias no editor. Restaurar o projeto abre os arquivos do disco.",
-                        ))
+                        el.child(note(Msg::ProjectLastDrafts))
                     })
                     .child(
-                        menu_item("workspace-restore", "Restaurar projeto anterior")
+                        menu_item("workspace-restore", tr.t(Msg::ProjectRestorePrevious))
                             .icon("arrow-path")
                             .disabled(locked || tabs_open)
                             .on_click(cx.listener(|this, _, _, cx| this.workspace_restore(cx))),
                     )
-                    .when(tabs_open, |el| {
-                        el.child(note(
-                            "A recuperação não substitui os arquivos já abertos. Abra uma pasta explicitamente para continuar com essas abas.",
-                        ))
-                    })
+                    .when(tabs_open, |el| el.child(note(Msg::ProjectRestoreTabsOpen)))
                     .into_any_element(),
             );
         }
         if forgettable {
             out.push(
-                menu_item("workspace-forget", "Esquecer recuperação local")
+                menu_item("workspace-forget", tr.t(Msg::ProjectForget))
                     .icon("archive-box")
                     .disabled(locked)
                     .on_click(cx.listener(|this, _, _, cx| this.workspace_forget(cx)))

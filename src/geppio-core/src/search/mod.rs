@@ -19,6 +19,8 @@ pub mod replace;
 pub mod scan;
 pub mod text;
 
+use geppio_i18n::{Locale, Msg, Text, TextArg};
+
 /// `SEARCH_LIMITS`: the search budgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchLimits {
@@ -230,17 +232,17 @@ pub enum Status {
 }
 
 impl Status {
-    /// The status labels of the search panel.
-    pub fn label(self) -> &'static str {
+    /// The status labels of the search panel; idle has none.
+    pub fn label(self) -> Option<Msg> {
         match self {
-            Status::Idle => "",
-            Status::Starting => "Iniciando busca",
-            Status::Running => "Buscando",
-            Status::Complete => "Busca concluída",
-            Status::Partial => "Busca parcial",
-            Status::Canceled => "Busca cancelada",
-            Status::Canceling => "Cancelando busca",
-            Status::Failed => "Falha na busca",
+            Status::Idle => None,
+            Status::Starting => Some(Msg::SearchStatusStarting),
+            Status::Running => Some(Msg::SearchStatusRunning),
+            Status::Complete => Some(Msg::SearchStatusComplete),
+            Status::Partial => Some(Msg::SearchStatusPartial),
+            Status::Canceled => Some(Msg::SearchStatusCanceled),
+            Status::Canceling => Some(Msg::SearchStatusCanceling),
+            Status::Failed => Some(Msg::SearchStatusFailed),
         }
     }
     /// The trace's name.
@@ -260,76 +262,89 @@ impl Status {
 
 /// The reasons a job reports (the traversal's, the search's and Quick Open's).
 pub mod reason {
-    pub const SKIPPED: &str =
-        "Parte do conteúdo foi ignorada por limite, indisponibilidade ou formato não suportado.";
-    pub const TIME: &str = "A busca atingiu o limite de tempo.";
-    pub const ROOT: &str = "Não foi possível validar a pasta selecionada.";
-    pub const ENTRIES: &str = "A busca atingiu o limite de entradas do projeto.";
-    pub const READ_BUDGET: &str = "A busca atingiu o orçamento de leitura de arquivos.";
-    pub const RESULTS: &str = "A busca atingiu o limite de resultados.";
-    pub const CANCELED: &str =
-        "Busca cancelada. Os resultados já encontrados continuam disponíveis.";
-    pub const METADATA: &str = "Limite de metadados atingido.";
+    use geppio_i18n::Msg;
+
+    pub const SKIPPED: Msg = Msg::SearchReasonSkipped;
+    pub const TIME: Msg = Msg::SearchReasonTime;
+    pub const ROOT: Msg = Msg::SearchReasonRoot;
+    pub const ENTRIES: Msg = Msg::SearchReasonEntries;
+    pub const READ_BUDGET: Msg = Msg::SearchReasonReadBudget;
+    pub const RESULTS: Msg = Msg::SearchReasonResults;
+    pub const CANCELED: Msg = Msg::SearchReasonCanceled;
+    pub const METADATA: Msg = Msg::SearchReasonMetadata;
+}
+
+/// The text a message is charged as in the serialized byte budgets (a page's reason, a
+/// reviewed file's exclusion): its pt-BR text, so that the budgets do not depend on the
+/// interface language.
+pub fn charged(msg: Msg) -> &'static str {
+    geppio_i18n::text(Locale::PtBr, msg)
 }
 
 /// The panel's fixed texts.
 pub mod texts {
-    pub const TITLE: &str = "Busca no projeto";
-    pub const QUERY: &str = "Texto a buscar";
-    pub const QUERY_INVALID: &str =
-        "Use até 256 caracteres UTF-16 em uma linha, sem caracteres de controle.";
-    pub const MATCH_CASE: &str = "Diferenciar maiúsculas e minúsculas";
-    pub const FILTERS: &str = "Filtrar arquivos";
-    pub const PATH: &str = "Caminho relativo";
-    pub const PATH_PLACEHOLDER: &str = "src/ ou src/editor.ts";
-    pub const EXTENSIONS: &str = "Extensões";
+    use geppio_i18n::Msg;
+
+    pub const TITLE: Msg = Msg::SearchTitle;
+    pub const QUERY: Msg = Msg::SearchQuery;
+    pub const QUERY_INVALID: Msg = Msg::SearchQueryInvalid;
+    pub const MATCH_CASE: Msg = Msg::SearchMatchCase;
+    pub const FILTERS: Msg = Msg::SearchFilters;
+    pub const PATH: Msg = Msg::SearchPath;
+    pub const PATH_PLACEHOLDER: Msg = Msg::SearchPathPlaceholder;
+    pub const EXTENSIONS: Msg = Msg::SearchExtensions;
+    /// File extensions as an example of the field's format, the same in every language.
     pub const EXTENSIONS_PLACEHOLDER: &str = "ts, txt";
-    pub const FILTERS_INVALID: &str = "Use um caminho relativo literal, com / no fim para pastas. Separe as extensões por vírgula, sem ponto.";
-    pub const START: &str = "Buscar";
-    pub const CANCEL: &str = "Cancelar busca";
-    pub const OPEN_WINDOW: &str = "Abrir busca em janela";
-    pub const NO_PROJECT: &str = "Abra uma pasta no Explorador para buscar no projeto.";
-    pub const POLICY: &str =
-        "A busca lê os arquivos salvos no disco. Rascunhos do editor ficam de fora.";
-    pub const EXCLUDED: &str = "Pastas excluídas";
-    pub const REPLACE: &str = "Substituir ocorrências";
-    pub const RESULTS: &str = "Resultados da busca";
-    pub const ROOT_CHANGED: &str =
-        "A pasta do projeto mudou. Abra a pasta novamente no Explorador.";
-    pub const TREE_CHANGED: &str = "A árvore do projeto mudou. Busque novamente.";
-    pub const UNAVAILABLE: &str =
-        "Busca indisponível ou expirada. Confira o projeto e inicie outra busca.";
-    pub const STALE_RESULT: &str =
-        "Resultado de busca desatualizado. Confira o projeto e busque novamente.";
-    pub const PRESERVED: &str =
-        "A ocorrência se refere ao arquivo salvo no disco. O conteúdo da aba foi preservado.";
-    pub const OPEN_FAILED: &str = "Não foi possível abrir o resultado da busca.";
+    pub const FILTERS_INVALID: Msg = Msg::SearchFiltersInvalid;
+    pub const START: Msg = Msg::SearchStart;
+    pub const CANCEL: Msg = Msg::SearchCancel;
+    pub const OPEN_WINDOW: Msg = Msg::SearchOpenWindow;
+    pub const NO_PROJECT: Msg = Msg::SearchNoProject;
+    pub const POLICY: Msg = Msg::SearchPolicy;
+    pub const EXCLUDED: Msg = Msg::SearchExcluded;
+    pub const RESULTS: Msg = Msg::SearchResults;
+    pub const TREE_CHANGED: Msg = Msg::SearchTreeChanged;
+    pub const UNAVAILABLE: Msg = Msg::SearchUnavailable;
+    pub const STALE_RESULT: Msg = Msg::SearchStaleResult;
+    pub const PRESERVED: Msg = Msg::SearchPreserved;
 }
 
-/// The status line (`role="status"`): `{label} para “{query}”.`, the counts once a page
-/// arrived, and the job's reason.
+/// The status line (`role="status"`): `{label} para “{query}”.`, then, once a page arrived,
+/// its counts (found, files searched, skipped) and its reason.
 pub fn status_line(
     status: Status,
     submitted: &str,
-    counts: Option<(usize, usize, usize)>,
-    reason: Option<&str>,
-) -> String {
-    let mut line = format!("{} para “{submitted}”.", status.label());
-    if let Some((found, files, skipped)) = counts {
-        line.push_str(&format!(
-            " Ocorrências: {found}. Arquivos pesquisados: {files}. Itens ignorados: {skipped}."
-        ));
+    page: Option<(usize, usize, usize, Option<Msg>)>,
+) -> Text {
+    // Idle has no label; its line keeps an empty one.
+    let label = status
+        .label()
+        .map_or_else(|| TextArg::Plain(String::new()), TextArg::from);
+    let Some((found, files, skipped, reason)) = page else {
+        return Text::new(Msg::SearchStatusLine).arg(label).arg(submitted);
+    };
+    let msg = match reason {
+        Some(_) => Msg::SearchStatusLineCountsReason,
+        None => Msg::SearchStatusLineCounts,
+    };
+    let line = Text::new(msg)
+        .arg(label)
+        .arg(submitted)
+        .arg(found)
+        .arg(files)
+        .arg(skipped);
+    match reason {
+        Some(reason) => line.arg(reason),
+        None => line,
     }
-    if let Some(reason) = reason {
-        line.push(' ');
-        line.push_str(reason);
-    }
-    line
 }
 
 /// `Abrir {file}, linha L, coluna C`: a result's accessible name.
-pub fn result_label(file: &str, line: usize, column: usize) -> String {
-    format!("Abrir {file}, linha {line}, coluna {column}")
+pub fn result_label(file: &str, line: usize, column: usize) -> Text {
+    Text::new(Msg::SearchOpenResultNamed)
+        .arg(file)
+        .arg(line)
+        .arg(column)
 }
 
 /// Whether a root path lies at or beneath a `.git` component (`scope` refuses it).
@@ -406,27 +421,42 @@ mod tests {
         );
         assert!(excluded_folder("node_modules"));
         assert!(!excluded_folder(".git"));
+        let pt = |text: Text| text.render(Locale::PtBr);
         assert_eq!(
-            status_line(Status::Complete, "valor", Some((12, 8, 0)), None),
+            pt(status_line(
+                Status::Complete,
+                "valor",
+                Some((12, 8, 0, None))
+            )),
             "Busca concluída para “valor”. Ocorrências: 12. Arquivos pesquisados: 8. Itens ignorados: 0."
         );
         assert_eq!(
-            status_line(Status::Starting, "x", None, None),
+            pt(status_line(Status::Starting, "x", None)),
             "Iniciando busca para “x”."
         );
+        assert_eq!(pt(status_line(Status::Idle, "x", None)), " para “x”.");
         assert_eq!(
-            status_line(
+            pt(status_line(
                 Status::Canceled,
                 "x",
-                Some((1, 2, 3)),
-                Some(reason::CANCELED)
-            ),
+                Some((1, 2, 3, Some(reason::CANCELED)))
+            )),
             "Busca cancelada para “x”. Ocorrências: 1. Arquivos pesquisados: 2. Itens ignorados: 3. Busca cancelada. Os resultados já encontrados continuam disponíveis."
         );
+        let en = |text: Text| text.render(Locale::En);
         assert_eq!(
-            result_label("src/main.ts", 4, 10),
+            en(status_line(
+                Status::Complete,
+                "valor",
+                Some((1, 1, 0, None))
+            )),
+            "Search complete for “valor”. Matches: 1. Files searched: 1. Items skipped: 0."
+        );
+        assert_eq!(
+            pt(result_label("src/main.ts", 4, 10)),
             "Abrir src/main.ts, linha 4, coluna 10"
         );
+        assert_eq!(charged(reason::TIME), "A busca atingiu o limite de tempo.");
         assert!(inside_git(r"C:\p\.GIT\objects"));
         assert!(!inside_git(r"C:\p\.github"));
         assert!(SEARCH_LIMITS.bounded().is_some());

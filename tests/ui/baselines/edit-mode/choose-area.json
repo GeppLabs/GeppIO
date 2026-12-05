@@ -129,7 +129,7 @@
     {
       "bounds": [813.0, 540.0, 134.0, 58.0],
       "id": "catalog-explore",
-      "name": "Explore plugins",
+      "name": "Explorar plugins",
       "role": "button",
       "states": []
     },

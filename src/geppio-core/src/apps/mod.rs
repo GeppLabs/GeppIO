@@ -10,6 +10,8 @@
 pub mod code;
 pub mod pins;
 
+use geppio_i18n::Msg;
+
 /// How the shell presents an official App.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Presentation {
@@ -43,22 +45,22 @@ impl Capability {
 #[derive(Debug, PartialEq, Eq)]
 pub struct OfficialApp {
     pub id: &'static str,
-    pub name: &'static str,
+    pub name: Msg,
     /// The app switcher's segment label; the full [`Self::name`] is its tooltip and
     /// accessible name.
-    pub short_name: &'static str,
+    pub short_name: Msg,
     /// The one-line description of the "Aplicativos" list.
-    pub description: &'static str,
+    pub description: Msg,
     pub presentation: Presentation,
     pub capabilities: &'static [Capability],
 }
 
-/// GeppIO Code.
+/// GeppIO Code (a product name, the same text in every language).
 pub const GEPPIO_CODE: OfficialApp = OfficialApp {
     id: "geppio-code",
-    name: "GeppIO Code",
-    short_name: "Code",
-    description: "Arquivos, editor, Git e terminal",
+    name: Msg::AppsGeppioCode,
+    short_name: Msg::AppsGeppioCodeShort,
+    description: Msg::AppsGeppioCodeDescription,
     presentation: Presentation::Code,
     capabilities: &[
         Capability::Documents,
@@ -104,23 +106,23 @@ impl Experience {
         }
     }
     /// The switch label (`EXPERIENCES[].name`).
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> Msg {
         match self {
-            Self::Workbench => "Bancada de Trabalho",
+            Self::Workbench => Msg::AppsWorkbench,
             Self::App(app) => app.name,
         }
     }
     /// The app switcher's segment label ("Bancada", "Code").
-    pub fn short_name(self) -> &'static str {
+    pub fn short_name(self) -> Msg {
         match self {
-            Self::Workbench => "Bancada",
+            Self::Workbench => Msg::AppsWorkbenchShort,
             Self::App(app) => app.short_name,
         }
     }
     /// The one-line description of the "Aplicativos" list.
-    pub fn description(self) -> &'static str {
+    pub fn description(self) -> Msg {
         match self {
-            Self::Workbench => "Seus widgets e ferramentas",
+            Self::Workbench => Msg::AppsWorkbenchDescription,
             Self::App(app) => app.description,
         }
     }
@@ -185,6 +187,12 @@ pub fn experience_transition(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geppio_i18n::{Locale, text};
+
+    /// The experiences' texts of one kind in `locale`.
+    fn texts(locale: Locale, of: fn(Experience) -> Msg) -> Vec<&'static str> {
+        experiences().map(|e| text(locale, of(e))).collect()
+    }
 
     #[test]
     fn workbench_is_the_default_experience_independently_of_the_registry() {
@@ -195,29 +203,32 @@ mod tests {
             experiences().map(Experience::id).collect::<Vec<_>>(),
             ["workbench", "geppio-code"]
         );
+        let pt = Locale::PtBr;
         assert_eq!(
-            experiences().map(Experience::name).collect::<Vec<_>>(),
+            texts(pt, Experience::name),
             ["Bancada de Trabalho", "GeppIO Code"]
         );
+        assert_eq!(texts(pt, Experience::short_name), ["Bancada", "Code"]);
         assert_eq!(
-            experiences()
-                .map(Experience::short_name)
-                .collect::<Vec<_>>(),
-            ["Bancada", "Code"]
-        );
-        assert_eq!(
-            experiences()
-                .map(Experience::description)
-                .collect::<Vec<_>>(),
+            texts(pt, Experience::description),
             [
                 "Seus widgets e ferramentas",
                 "Arquivos, editor, Git e terminal"
             ]
         );
+        // The product name is the same in every language.
+        assert_eq!(
+            texts(Locale::En, Experience::name),
+            ["Workbench", "GeppIO Code"]
+        );
+        assert_eq!(
+            texts(Locale::En, Experience::short_name),
+            ["Workbench", "Code"]
+        );
         assert_eq!(official_ids(), ["geppio-code"]);
         let code = official_app("geppio-code").unwrap();
         assert_eq!(code.id, "geppio-code");
-        assert_eq!(code.name, "GeppIO Code");
+        assert_eq!(code.name, Msg::AppsGeppioCode);
         assert_eq!(code.presentation, Presentation::Code);
         assert_eq!(
             code.capabilities

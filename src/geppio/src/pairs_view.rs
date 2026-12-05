@@ -275,7 +275,7 @@ impl Workbench {
         self.edit.pairs.snapped = false;
         let now = geppui::now(cx);
         let editing = self.editing();
-        let before = self.session.message().to_owned();
+        let before = self.session.message().clone();
         let mut store = self.store.clone();
         let saved = self
             .session
@@ -283,7 +283,7 @@ impl Workbench {
             .is_ok();
         self.store = store;
         if !editing && !cancel && d.delta != 0.0 {
-            let message = self.session.message().to_owned();
+            let message = self.session.message().clone();
             if saved || message != before {
                 self.edit.toast(&message, now);
             }
@@ -359,12 +359,12 @@ impl Workbench {
         let reduced = geppui::appearance(cx).reduced_motion;
         let mut store = self.store.clone();
         let mut message = None;
-        let before = self.session.message().to_owned();
+        let before = self.session.message().clone();
         let surfaces = self.ports.surfaces;
         self.flip_quietly(now, reduced, |w| {
             let ok = w.session.step_pair(&surfaces, &intent, &mut store).is_ok();
-            if !editing && (ok || w.session.message() != before) {
-                message = Some(w.session.message().to_owned());
+            if !editing && (ok || *w.session.message() != before) {
+                message = Some(w.session.message().clone());
             }
             true
         });
@@ -769,7 +769,7 @@ impl Workbench {
                 .draft()
                 .type_of(&d.id)
                 .and_then(|ty| self.session.registry().get(ty))
-                .map(|ty| ty.title.clone())
+                .map(|ty| crate::i18n::current().arg(&ty.title))
                 .unwrap_or_default();
             out.push(
                 gpui::deferred(

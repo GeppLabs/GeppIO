@@ -35,7 +35,7 @@ use gpui::{
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::git_view::DiskChange;
-use crate::i18n::{self, Msg};
+use crate::i18n::{Msg, TextArg};
 pub(crate) use crate::workspace_view::RememberState;
 use crate::{panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
@@ -54,8 +54,8 @@ pub struct NameForm {
     pub parent: Option<NodeId>,
     /// The node's name (a rename starts from it and may not only change its case).
     pub original: String,
-    /// The root-relative path shown ("Pasta de destino: …", "Arquivo: …").
-    pub path: String,
+    /// The root-relative path the location line shows (the root's label for the root).
+    pub path: TextArg,
     /// The write is running: the form stays, inert, until it ends.
     pub submitting: bool,
     return_focus: Option<FocusHandle>,
@@ -217,8 +217,9 @@ impl ExplorerUi {
             .map(|(path, chain)| (path.to_owned(), chain.to_owned()))
     }
 
-    pub fn root_name(&self) -> Option<&str> {
-        self.session.root().map(|root| root.name.as_str())
+    pub fn root_name(&self) -> Option<SharedString> {
+        let tr = crate::i18n::current();
+        self.session.root().map(|root| tr.arg(&root.label()))
     }
 
     /// What the terminal's start revalidates (`startupDirectory`): `None` while an operation
@@ -273,7 +274,7 @@ impl Workbench {
     pub(crate) fn shown_project_name(&self) -> SharedString {
         self.explorer
             .root_name()
-            .map_or_else(|| self.project_name(), |name| name.to_owned().into())
+            .unwrap_or_else(|| self.project_name())
     }
 
     /// The startup read of the remembered project: status only, no automatic open. It does
@@ -544,9 +545,8 @@ impl Workbench {
                         self.explorer.session.open_failed(None);
                     } else if !self.document_explorer_opened(node, result, cx) {
                         let reason = self.documents.notice.clone();
-                        self.explorer
-                            .session
-                            .open_failed(Some(reason.as_deref().unwrap_or("Confira a árvore.")));
+                        let reason = reason.unwrap_or_else(|| Msg::ExplorerCheckTree.into());
+                        self.explorer.session.open_failed(Some(reason));
                     }
                 }
             }
@@ -668,18 +668,18 @@ impl Workbench {
             unsaved,
             project,
         } = offer;
+        // The dialog's texts in the current language, rendered before its thread starts.
+        let tr = crate::i18n::tr(cx);
+        let title = tr.t(workspace::RESTORE_TITLE);
+        let question = tr.text(&workspace::restore_question(&name));
+        let detail = tr.text(&workspace::restore_detail(&path, unsaved));
+        let yes = tr.t(workspace::RESTORE_CONFIRM);
+        let no = tr.t(workspace::RESTORE_CANCEL);
         let (sender, receiver) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("geppio-restore-consent".into())
             .spawn(move || {
-                let answer = crate::platform::confirm(
-                    owner,
-                    workspace::RESTORE_TITLE,
-                    &workspace::restore_question(&name),
-                    &workspace::restore_detail(&path, unsaved),
-                    workspace::RESTORE_CONFIRM,
-                    workspace::RESTORE_CANCEL,
-                );
+                let answer = crate::platform::confirm(owner, &title, &question, &detail, &yes, &no);
                 let _ = sender.send(answer);
             });
         if spawned.is_err() {
@@ -892,9 +892,9 @@ impl Workbench {
             parent: row.parent,
             original: row.node.name.clone(),
             path: if row.path.is_empty() {
-                root.name.clone()
+                root.label()
             } else {
-                row.path.clone()
+                row.path.as_str().into()
             },
             submitting: false,
             return_focus: window.focused(cx),
@@ -1099,16 +1099,7 @@ impl Workbench {
         self.explorer.closing = Closing::Warning;
         let owner = crate::platform::active_window();
         cx.spawn(async move |this, cx| {
-            use geppio_core::document::recovery::controls;
-            let dialog = geppio_core::document::dialogs::MessageBox {
-                title: controls::PROFILE_TITLE,
-                message: controls::PROFILE_MESSAGE.to_owned(),
-                detail: controls::PROFILE_DETAIL.to_owned(),
-                buttons: &["OK"],
-                default: 0,
-                cancel: 0,
-                warning: true,
-            };
+            let dialog = geppio_core::document::recovery::controls::profile_dialog();
             crate::document_view::ask(cx, owner, dialog).await;
             let _ = this.update(cx, |this, cx| {
                 this.explorer.closing = Closing::Done;
@@ -1169,6 +1160,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let session = &self.explorer.session;
+        let tr = crate::i18n::tr(cx);
         // `disabled = state.busy || editor.busy || session.locked`: a pending document
         // operation (closing a dirty tab, a save) disables the whole Explorer too.
         let disabled = self.explorer_disabled() || locked;
@@ -1187,13 +1179,9 @@ impl Workbench {
             .border_b(m.border(1.0))
             .border_color(t.border)
             .child({
-                let name = root.as_ref().map_or_else(
-                    || SharedString::from("Nenhuma pasta aberta"),
-                    |root| root.name.clone().into(),
-                );
-                let title = root
-                    .as_ref()
-                    .map(|root| SharedString::from(root.name.clone()));
+                let title = root.as_ref().map(|root| tr.arg(&root.label()));
+                let empty = tr.t(Msg::ExplorerNoFolder);
+                let name = title.clone().unwrap_or(empty);
                 titled(
                     div()
                         .id("explorer-root-name")
@@ -1210,7 +1198,7 @@ impl Workbench {
             })
             .child(
                 icon_button("explorer-pick", "folder-open")
-                    .label("Abrir pasta")
+                    .label(tr.t(Msg::ExplorerOpenFolder))
                     .size(26.0, 20.0)
                     .color(t.text)
                     .disabled(disabled || !live)
@@ -1219,7 +1207,7 @@ impl Workbench {
             .when(root.is_some(), |el| {
                 el.child(
                     icon_button("explorer-refresh", "arrow-path")
-                        .label("Atualizar árvore")
+                        .label(tr.t(Msg::ExplorerRefreshTree))
                         .size(26.0, 20.0)
                         .color(t.text)
                         .disabled(disabled || !live)
@@ -1227,7 +1215,7 @@ impl Workbench {
                 )
                 .child(
                     icon_button("explorer-release", "x-mark")
-                        .label("Fechar pasta")
+                        .label(tr.t(Msg::ExplorerCloseFolder))
                         .size(26.0, 20.0)
                         .color(t.text)
                         .disabled(disabled || !live)
@@ -1236,7 +1224,7 @@ impl Workbench {
             });
         let mut panel = div()
             .id("explorer")
-            .accessible(gpui::Role::Region, "Explorador de arquivos")
+            .accessible(gpui::Role::Region, tr.t(Msg::WidgetsFileExplorer))
             .w(m.px(width))
             .h(m.px(height))
             .flex()
@@ -1251,37 +1239,36 @@ impl Workbench {
             .child(header);
         if let Some(root) = root.as_ref() {
             let selected = rows.iter().find(|row| Some(row.node.id) == focused);
-            let selected_name = selected.map(|row| SharedString::from(row.node.name.clone()));
+            let selected_name = selected.map(|row| tr.arg(&row.node.label()));
             let selected_title = selected.map(|row| {
-                SharedString::from(if row.path.is_empty() {
-                    root.name.clone()
+                if row.path.is_empty() {
+                    tr.arg(&root.label())
                 } else {
-                    row.path.clone()
-                })
+                    row.path.clone().into()
+                }
             });
             // `.explorer-write-actions`: the selected (focused) row's writes.
             let selected_kind = selected.map(|row| row.node.kind);
             let creates = !disabled && live && selected_kind == Some(NodeKind::Directory);
             let rename_reason = write::rename_reason(disabled || !live, selected_kind);
-            let create = |id: &'static str,
-                          glyph: &'static str,
-                          label: &'static str,
-                          operation: Mutation| {
-                div().w(m.px(25.0)).flex().justify_center().child(
-                    icon_button(id, glyph)
-                        .label(label)
-                        .size(24.0, 20.0)
-                        .color(t.text)
-                        .disabled(!creates)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.explorer_prompt(operation, None, window, cx)
-                        })),
-                )
-            };
+            let rename_tip = rename_reason.unwrap_or(Msg::ExplorerRenameFileShortcut);
+            let create =
+                |id: &'static str, glyph: &'static str, label: Msg, operation: Mutation| {
+                    div().w(m.px(25.0)).flex().justify_center().child(
+                        icon_button(id, glyph)
+                            .label(tr.t(label))
+                            .size(24.0, 20.0)
+                            .color(t.text)
+                            .disabled(!creates)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.explorer_prompt(operation, None, window, cx)
+                            })),
+                    )
+                };
             panel = panel.child(
                 div()
                     .id("explorer-write-actions")
-                    .accessible(gpui::Role::Group, "Ações do item selecionado")
+                    .accessible(gpui::Role::Group, tr.t(Msg::ExplorerSelectedActions))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1305,21 +1292,21 @@ impl Workbench {
                     .child(create(
                         "explorer-new-file",
                         "document-plus",
-                        "Novo arquivo",
+                        Msg::ExplorerNewFile,
                         Mutation::CreateFile,
                     ))
                     .child(create(
                         "explorer-new-folder",
                         "folder-plus",
-                        "Nova pasta",
+                        Msg::ExplorerNewFolder,
                         Mutation::CreateDirectory,
                     ))
                     .child(
                         button("explorer-rename")
                             .plain()
-                            .label("Renomear")
-                            .accessible_name("Renomear arquivo")
-                            .tooltip(rename_reason.unwrap_or("Renomear arquivo (F2)"))
+                            .label(tr.t(Msg::ExplorerRename))
+                            .accessible_name(tr.t(Msg::ExplorerRenameFile))
+                            .tooltip(tr.t(rename_tip))
                             .text(12.0, 400.0)
                             .disabled(rename_reason.is_some())
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -1330,13 +1317,13 @@ impl Workbench {
             // `.explorer-git-status`: the session's state for this root and "Atualizar".
             let git = &self.git;
             let status = git.status_of(Some(root.id));
-            let line = git::labels::explorer_line(git.busy, git.error.as_deref(), status);
-            let title = git::labels::explorer_title(git.error.as_deref());
+            let line = git::labels::explorer_line(git.busy, git.error.as_ref(), status);
+            let title = git::labels::explorer_title(git.error.as_ref());
             let max = (height * 0.2).min(64.0);
             let refresh = button("explorer-git-refresh")
                 .plain()
-                .label("Atualizar")
-                .accessible_name("Atualizar Git no Explorador")
+                .label(tr.t(Msg::CommonRefresh))
+                .accessible_name(tr.t(Msg::ExplorerGitRefreshName))
                 .text(11.0, 400.0)
                 .foreground(t.text_muted)
                 .disabled(git.busy || disabled || !live)
@@ -1345,7 +1332,7 @@ impl Workbench {
                 Some((x, row)) => (Some((x, row, refresh)), None),
                 None => (None, Some(refresh)),
             };
-            let line = SharedString::from(line);
+            let line = tr.text(&line);
             panel = panel.child(titled(
                 div()
                     .id("explorer-git-status")
@@ -1379,6 +1366,7 @@ impl Workbench {
                                             .relative()
                                             .child(git_inline_probe(
                                                 line.clone(),
+                                                tr.t(Msg::CommonRefresh),
                                                 self.explorer.git_inline.clone(),
                                                 m,
                                             ))
@@ -1399,7 +1387,7 @@ impl Workbench {
                             ),
                     ),
                 "explorer-git-status",
-                Some(SharedString::from(title)),
+                Some(tr.text(&title)),
             ));
         } else {
             panel = panel.child(
@@ -1408,11 +1396,11 @@ impl Workbench {
                     .px(m.px(10.0))
                     .py(m.px(6.0))
                     .text_color(t.text_muted)
-                    .child(div().child("Escolha uma pasta local para navegar pelos arquivos."))
+                    .child(div().child(tr.t(Msg::ExplorerNoFolderHint)))
                     .child(
                         div().flex().mt(m.px(6.0)).child(
                             button("explorer-open")
-                                .label("Abrir pasta")
+                                .label(tr.t(Msg::ExplorerOpenFolder))
                                 .text(12.0, 400.0)
                                 .foreground(t.text_muted)
                                 .disabled(disabled || !live)
@@ -1455,7 +1443,7 @@ impl Workbench {
                                 .px(m.px(10.0))
                                 .py(m.px(6.0))
                                 .text_color(t.text_muted)
-                                .child("Pasta vazia")
+                                .child(tr.t(Msg::ExplorerEmptyFolder))
                                 .into_any_element(),
                         );
                     }
@@ -1463,7 +1451,7 @@ impl Workbench {
             }
             div()
                 .id("explorer-tree")
-                .accessible(gpui::Role::Tree, "Arquivos da pasta")
+                .accessible(gpui::Role::Tree, tr.t(Msg::ExplorerTree))
                 .flex()
                 .flex_col()
                 .children(items)
@@ -1484,9 +1472,9 @@ impl Workbench {
             ),
         );
         let feedback: Option<SharedString> = if self.explorer.busy {
-            Some("Carregando…".into())
+            Some(tr.t(Msg::ExplorerLoading))
         } else {
-            session.error().map(|e| SharedString::from(e.to_owned()))
+            session.error().map(|error| tr.text(error))
         };
         // `.explorer-feedback` (`max-height: min(20%, 4rem)`), then the last write's notice
         // (`data-explorer-write-feedback`) in the same style.
@@ -1503,9 +1491,7 @@ impl Workbench {
                 .line_height(m.px(15.0))
                 .child(text)
         };
-        let notice = session
-            .mutation_notice()
-            .map(|text| SharedString::from(text.to_owned()));
+        let notice = session.mutation_notice().map(|text| tr.text(text));
         panel
             .when_some(feedback, |el, text| {
                 el.child(line("explorer-feedback", text))
@@ -1531,7 +1517,9 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let session = &self.explorer.session;
+        let tr = crate::i18n::tr(cx);
         let node = row.node;
+        let name = tr.arg(&node.label());
         let (id, kind) = (node.id, node.kind);
         let folder = kind == NodeKind::Directory;
         let expanded = folder && session.is_expanded(id);
@@ -1541,9 +1529,9 @@ impl Workbench {
         let accent = t.accent;
         let key = SharedString::from(format!("explorer-node-{}", id.0));
         let title = match decoration {
-            _ if blocked => format!("{} — item não suportado", node.name),
-            Some(d) => format!("{} — {}", node.name, d.description),
-            None => node.name.clone(),
+            _ if blocked => tr.f(Msg::ExplorerRowUnsupported, &[&name]),
+            Some(d) => format!("{name} — {}", tr.text(&d.description)).into(),
+            None => name.clone(),
         };
         let chevron = if folder {
             icon("chevron-right", m)
@@ -1558,9 +1546,9 @@ impl Workbench {
         let element = div()
             .automation_id(key.clone())
             .group(group.clone())
-            .accessible(gpui::Role::TreeItem, SharedString::from(node.name.clone()))
+            .accessible(gpui::Role::TreeItem, name.clone())
             .when_some(decoration, |el, d| {
-                el.aria_description(SharedString::from(d.description.clone()))
+                el.aria_description(tr.text(&d.description))
             })
             .aria_level(row.level)
             .aria_position_in_set(row.position)
@@ -1612,7 +1600,7 @@ impl Workbench {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .child(SharedString::from(node.name.clone())),
+                    .child(name),
             )
             // The trailing `.explorer-git-badge` and `.explorer-row-rename` (a file row's
             // pencil, shown on hover or focus; hidden, it takes no room, as `display: none`).
@@ -1622,7 +1610,7 @@ impl Workbench {
                     titled(
                         div()
                             .automation_id(badge_id.clone())
-                            .accessible_name(SharedString::from(d.description.clone()))
+                            .accessible_name(tr.text(&d.description))
                             .flex_none()
                             .flex()
                             .justify_center()
@@ -1637,7 +1625,7 @@ impl Workbench {
                             .text_color(t.accent)
                             .child(SharedString::from(d.badge.clone())),
                         badge_id,
-                        Some(SharedString::from(d.description.clone())),
+                        Some(tr.text(&d.description)),
                     )
                 });
                 let gap = if badge.is_some() { 4.0 } else { 0.0 };
@@ -1650,8 +1638,8 @@ impl Workbench {
                     .when(kind == NodeKind::File, |el| {
                         let reason = write::rename_reason(disabled || !live, Some(kind));
                         let pencil = SharedString::from(format!("explorer-rename-{}", id.0));
-                        let label = SharedString::from(format!("Renomear {}", node.name));
-                        let tip = reason.map_or_else(|| label.clone(), SharedString::from);
+                        let label = tr.f(Msg::ExplorerRenameNamed, &[&node.name]);
+                        let tip = reason.map_or_else(|| label.clone(), |r| tr.t(r));
                         let shown = focused && live && self.explorer.tree_focused;
                         el.child(
                             div()
@@ -1699,7 +1687,7 @@ impl Workbench {
                         )
                     })
             });
-        titled(element, key, Some(title.into())).into_any_element()
+        titled(element, key, Some(title)).into_any_element()
     }
 
     /// `.explorer-inline-error`: a folder's refused listing and "Tentar novamente".
@@ -1712,6 +1700,7 @@ impl Workbench {
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tr = crate::i18n::tr(cx);
         div()
             .id(SharedString::from(format!("explorer-error-{}", id.0)))
             .accessible_role(gpui::Role::Alert)
@@ -1722,11 +1711,11 @@ impl Workbench {
             .px(m.px(10.0))
             .py(m.px(6.0))
             .text_color(t.text_muted)
-            .child(div().child(error.message()))
+            .child(div().child(tr.t(error.message())))
             .child(
                 button(SharedString::from(format!("explorer-retry-{}", id.0)))
                     .plain()
-                    .label("Tentar novamente")
+                    .label(tr.t(Msg::ExplorerRetry))
                     .text(12.0, 400.0)
                     .foreground(t.text_muted)
                     .disabled(disabled)
@@ -1738,23 +1727,24 @@ impl Workbench {
     /// The trace's view of the Explorer: names, levels and kinds only, never a path.
     pub(crate) fn trace_explorer(&self) -> serde_json::Value {
         let session = &self.explorer.session;
+        let tr = crate::i18n::current();
         let rows = tree::rows(session);
         let focus = tree::focused(&rows, session.focus())
             .and_then(|id| rows.iter().find(|row| row.node.id == id))
-            .map(|row| row.node.name.clone());
+            .map(|row| tr.arg(&row.node.label()));
         serde_json::json!({
             "rows": rows
                 .iter()
                 .map(|row| serde_json::json!([
-                    row.node.name,
+                    tr.arg(&row.node.label()),
                     row.level,
                     row.node.kind.as_str(),
                     session.is_expanded(row.node.id),
                 ]))
                 .collect::<Vec<_>>(),
             "focus": focus,
-            "error": session.error(),
-            "notice": session.mutation_notice(),
+            "error": session.error().map(|error| tr.text(error)),
+            "notice": session.mutation_notice().map(|notice| tr.text(notice)),
             "busy": self.explorer.busy,
             "git": self.explorer.has_git,
         })
@@ -1763,18 +1753,19 @@ impl Workbench {
     /// The trace's view of the remembered project: the preference, the remembered folder's
     /// name (never its path), the metadata error and the notice.
     pub(crate) fn trace_workspace(&self) -> serde_json::Value {
+        let tr = crate::i18n::current();
         self.explorer
             .workspace
             .as_ref()
             .map_or(serde_json::Value::Null, |status| {
                 serde_json::json!({
                     "remember": status.remember,
-                    "recovery": status.recovery.as_ref().map(|r| r.name.as_str()),
+                    "recovery": status.recovery.as_ref().map(|r| crate::i18n::current().arg(&r.name)),
                     // The remembered tabs and drafts the popover counts (never a name).
                     "tabs": status.recovery.as_ref().map(|r| r.tabs),
                     "unsaved": status.recovery.as_ref().map(|r| r.unsaved),
                     "error": status.error.is_some(),
-                    "notice": status.notice,
+                    "notice": status.notice.as_ref().map(|notice| tr.text(notice)),
                     "restoring": self.explorer.restoring,
                 })
             })
@@ -1808,12 +1799,14 @@ impl Workbench {
             return None;
         }
         let operation = form.operation;
+        let tr = crate::i18n::tr(cx);
         let field = self.explorer.form_field.read(cx);
         let name = field.text().to_owned();
         let focused = field.is_focused(window);
         let message = write::form_message(operation, &form.original, &name);
         let valid = write::form_valid(operation, &form.original, &name);
         let submitting = form.submitting;
+        let location = tr.f(operation.location(), &[&tr.arg(&form.path)]);
         let view = cx.entity().downgrade();
         let dismiss = move |window: &mut Window, cx: &mut gpui::App| {
             let _ = view.update(cx, |this, cx| this.explorer_form_close(window, cx));
@@ -1829,17 +1822,13 @@ impl Workbench {
             .text_size(m.px(13.0))
             .line_height(m.px(18.0))
             .font_weight(css_weight(400.0))
-            .child(div().whitespace_normal().child(format!(
-                "{}{}",
-                operation.location(),
-                form.path
-            )))
+            .child(div().whitespace_normal().child(location))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(m.px(4.8))
-                    .child(operation.field())
+                    .child(tr.t(operation.field()))
                     .child(
                         // A borderless input: the focus ring is a 2px outline,
                         // 2px outside the field.
@@ -1867,7 +1856,7 @@ impl Workbench {
                         .id("explorer-name-status")
                         .accessible_role(gpui::Role::Status)
                         .whitespace_normal()
-                        .child(message),
+                        .child(tr.t(message)),
                 )
             });
         // The footer is the form's last grid item: its 22px margin adds to the 11.2px gap.
@@ -1880,7 +1869,7 @@ impl Workbench {
             .child(
                 dialog_button(
                     "explorer-name-cancel",
-                    "Cancelar",
+                    tr.t(Msg::CommonCancel),
                     DialogButtonKind::Secondary,
                 )
                 .disabled(submitting)
@@ -1889,7 +1878,7 @@ impl Workbench {
             .child(
                 dialog_button(
                     "explorer-name-submit",
-                    operation.submit(),
+                    tr.t(operation.submit()),
                     DialogButtonKind::Primary,
                 )
                 .disabled(self.explorer_disabled() || !valid)
@@ -1897,9 +1886,8 @@ impl Workbench {
             );
         let focus = gpui::Focusable::focus_handle(self.explorer.form_field.read(cx), cx);
         Some(
-            // The dialog passes its title and close label through the translator.
-            dialog("explorer-name-dialog", i18n::legacy(operation.title()))
-                .close_label(i18n::t(Msg::CommonClose))
+            dialog("explorer-name-dialog", tr.t(operation.title()))
+                .close_label(tr.t(Msg::CommonClose))
                 .initial_focus(&focus)
                 .on_dismiss(dismiss)
                 .child(body)
@@ -1926,6 +1914,7 @@ fn deadline_remembered(closing: Closing, save_needed: bool) -> bool {
 /// there. A change is stored for the next frame, which is requested.
 fn git_inline_probe(
     line: SharedString,
+    button: SharedString,
     cell: std::rc::Rc<std::cell::Cell<Option<(f32, usize)>>>,
     m: Metrics,
 ) -> impl IntoElement {
@@ -1949,7 +1938,7 @@ fn git_inline_probe(
             let width = bounds.size.width;
             let text = window.text_system();
             let button = f32::from(
-                text.shape_line("Atualizar".into(), size, &[run(9)], None)
+                text.shape_line(button.clone(), size, &[run(button.len())], None)
                     .width,
             );
             let placed = text

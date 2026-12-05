@@ -1,20 +1,19 @@
 //! Session-local host events. No remote source, no
 //! persisted sample news: the list starts empty at launch and keeps the newest 20.
+use geppio_i18n::{Msg, Text};
 
 /// Most entries kept, newest first.
 pub const MAX_NOTIFICATIONS: usize = 20;
 
-/// One entry. `title` and `message` are untranslated catalogue keys; `params` fill `{0}`.
+/// One entry: its title and message, shown in the interface language.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notification {
     /// Entry identity.
     pub id: String,
-    /// Title key.
-    pub title: String,
-    /// Message key.
-    pub message: String,
-    /// Values for `{0}`, `{1}`… in the message.
-    pub params: Vec<String>,
+    /// Title.
+    pub title: Msg,
+    /// Message, with its values.
+    pub message: Text,
     /// Optional untranslated detail (a plugin failure text).
     pub detail: Option<String>,
     /// Milliseconds since the Unix epoch.
@@ -70,9 +69,8 @@ mod tests {
     fn item(id: &str) -> Notification {
         Notification {
             id: id.into(),
-            title: "Plugin instalado".into(),
-            message: "“{0}” foi instalado. Ative quando quiser usar.".into(),
-            params: vec!["Contador".into()],
+            title: Msg::NotificationsTitle,
+            message: Text::new(Msg::CommonOptionsNamed).arg("Contador"),
             detail: None,
             at: 0.0,
             read: false,

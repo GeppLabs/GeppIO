@@ -1,0 +1,852 @@
+{
+  "elements": [
+    {
+      "bounds": [645.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off", "disabled"]
+    },
+    {
+      "bounds": [538.0, 5.0, 177.0, 24.0],
+      "id": "app-switcher",
+      "name": "Apps",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [540.0, 7.0, 103.0, 20.0],
+      "id": "app-workbench",
+      "name": "Workbench",
+      "role": "button",
+      "states": ["on", "disabled"]
+    },
+    {
+      "bounds": [720.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "All apps",
+      "role": "button",
+      "states": ["collapsed", "disabled"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Tools",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notifications",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Bottom height",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1245.0, 390.0, 28.0, 28.0],
+      "id": "catalog-toggle",
+      "name": "Show editor",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [640.0, 12.0, 51.0, 24.0],
+      "id": "edit-cancel",
+      "name": "Cancel",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [778.0, 12.0, 47.0, 24.0],
+      "id": "edit-conclude",
+      "name": "Finish",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Edit layout",
+      "role": "button",
+      "states": ["selected", "on"]
+    },
+    {
+      "bounds": [606.0, 11.0, 26.0, 26.0],
+      "id": "edit-redo",
+      "name": "Redo (Ctrl+Y or Ctrl+Shift+Z)",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [700.0, 12.0, 69.0, 24.0],
+      "id": "edit-save",
+      "name": "Save edits",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [577.0, 11.0, 26.0, 26.0],
+      "id": "edit-undo",
+      "name": "Undo (Ctrl+Z)",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 326.0, 514.0, 273.0],
+      "id": "frame-activity",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [354.0, 618.0, 903.0, 147.0],
+      "id": "frame-chart",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [63.0, 393.0, 253.0, 230.0],
+      "id": "frame-library",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [63.0, 83.0, 253.0, 300.0],
+      "id": "frame-notes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [866.0, 326.0, 403.0, 273.0],
+      "id": "frame-properties",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [811.0, 43.0, 458.0, 273.0],
+      "id": "frame-queue",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 459.0, 273.0],
+      "id": "frame-summary",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [351.0, 335.0, 24.0, 24.0],
+      "id": "grip-activity",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [363.0, 627.0, 24.0, 24.0],
+      "id": "grip-chart",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 402.0, 24.0, 24.0],
+      "id": "grip-library",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 92.0, 24.0, 24.0],
+      "id": "grip-notes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [875.0, 335.0, 24.0, 24.0],
+      "id": "grip-properties",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [820.0, 52.0, 24.0, 24.0],
+      "id": "grip-queue",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [351.0, 52.0, 24.0, 24.0],
+      "id": "grip-summary",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 326.0, 514.0, 42.0],
+      "id": "heading-activity",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [354.0, 618.0, 903.0, 28.0],
+      "id": "heading-chart",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [63.0, 393.0, 253.0, 42.0],
+      "id": "heading-library",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [63.0, 83.0, 253.0, 42.0],
+      "id": "heading-notes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [866.0, 326.0, 403.0, 42.0],
+      "id": "heading-properties",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [811.0, 43.0, 458.0, 42.0],
+      "id": "heading-queue",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 459.0, 42.0],
+      "id": "heading-summary",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 927.0, 556.0],
+      "id": "main-port",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "New bar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [856.0, 326.0, 10.0, 273.0],
+      "id": "pair-activity-propertiesx",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [63.0, 383.0, 253.0, 10.0],
+      "id": "pair-notes-libraryy",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [811.0, 316.0, 45.0, 10.0],
+      "id": "pair-queue-activityy",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [866.0, 316.0, 403.0, 10.0],
+      "id": "pair-queue-propertiesy",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 316.0, 459.0, 10.0],
+      "id": "pair-summary-activityy",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [801.0, 43.0, 10.0, 273.0],
+      "id": "pair-summary-queuex",
+      "name": "Resize widgets together",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Collapse sidebar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [753.0, 336.0, 65.0, 22.0],
+      "id": "presentation-activity",
+      "name": "Activity presentation",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [649.0, 114.0, 110.0, 26.0],
+      "id": "presentation-mode-docked",
+      "name": "Docked",
+      "role": "menu-item",
+      "states": []
+    },
+    {
+      "bounds": [649.0, 88.0, 110.0, 26.0],
+      "id": "presentation-mode-normal",
+      "name": "Normal",
+      "role": "menu-item",
+      "states": ["on"]
+    },
+    {
+      "bounds": [649.0, 140.0, 110.0, 26.0],
+      "id": "presentation-mode-overlay",
+      "name": "Floating",
+      "role": "menu-item",
+      "states": []
+    },
+    {
+      "bounds": [1166.0, 336.0, 65.0, 22.0],
+      "id": "presentation-properties",
+      "name": "Properties presentation",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1166.0, 53.0, 65.0, 22.0],
+      "id": "presentation-queue",
+      "name": "Work queue presentation",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [698.0, 53.0, 65.0, 22.0],
+      "id": "presentation-summary",
+      "name": "Overview presentation",
+      "role": "button",
+      "states": ["expanded"]
+    },
+    {
+      "bounds": [40.0, 4.0, 130.0, 26.0],
+      "id": "project-chip",
+      "name": "Current project: Laboratory",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [884.0, 497.0, 367.0, 14.0],
+      "id": "properties-details",
+      "name": "Show example details",
+      "role": "check-box",
+      "states": ["on"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Open profile menu",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Settings",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [823.0, 335.0, 24.0, 24.0],
+      "id": "remove-activity",
+      "name": "Remove Activity",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1224.0, 627.0, 24.0, 24.0],
+      "id": "remove-chart",
+      "name": "Remove Rhythm",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [283.0, 402.0, 24.0, 24.0],
+      "id": "remove-library",
+      "name": "Remove Library",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [283.0, 92.0, 24.0, 24.0],
+      "id": "remove-notes",
+      "name": "Remove Open ideas",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1236.0, 335.0, 24.0, 24.0],
+      "id": "remove-properties",
+      "name": "Remove Properties",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1236.0, 52.0, 24.0, 24.0],
+      "id": "remove-queue",
+      "name": "Remove Work queue",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [768.0, 52.0, 24.0, 24.0],
+      "id": "remove-summary",
+      "name": "Remove Overview",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [849.0, 340.0, 7.0, 245.0],
+      "id": "resize-activity-e",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [356.0, 326.0, 486.0, 7.0],
+      "id": "resize-activity-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [842.0, 326.0, 14.0, 14.0],
+      "id": "resize-activity-ne",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 326.0, 14.0, 14.0],
+      "id": "resize-activity-nw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [356.0, 592.0, 486.0, 7.0],
+      "id": "resize-activity-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [842.0, 585.0, 14.0, 14.0],
+      "id": "resize-activity-se",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 585.0, 14.0, 14.0],
+      "id": "resize-activity-sw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 340.0, 7.0, 245.0],
+      "id": "resize-activity-w",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1250.0, 632.0, 7.0, 119.0],
+      "id": "resize-chart-e",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [354.0, 632.0, 7.0, 119.0],
+      "id": "resize-chart-w",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [77.0, 393.0, 225.0, 7.0],
+      "id": "resize-library-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [77.0, 616.0, 225.0, 7.0],
+      "id": "resize-library-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [77.0, 83.0, 225.0, 7.0],
+      "id": "resize-notes-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [77.0, 376.0, 225.0, 7.0],
+      "id": "resize-notes-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1262.0, 340.0, 7.0, 245.0],
+      "id": "resize-properties-e",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [880.0, 326.0, 375.0, 7.0],
+      "id": "resize-properties-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1255.0, 326.0, 14.0, 14.0],
+      "id": "resize-properties-ne",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [866.0, 326.0, 14.0, 14.0],
+      "id": "resize-properties-nw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [880.0, 592.0, 375.0, 7.0],
+      "id": "resize-properties-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1255.0, 585.0, 14.0, 14.0],
+      "id": "resize-properties-se",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [866.0, 585.0, 14.0, 14.0],
+      "id": "resize-properties-sw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [866.0, 340.0, 7.0, 245.0],
+      "id": "resize-properties-w",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1262.0, 57.0, 7.0, 245.0],
+      "id": "resize-queue-e",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [825.0, 43.0, 430.0, 7.0],
+      "id": "resize-queue-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1255.0, 43.0, 14.0, 14.0],
+      "id": "resize-queue-ne",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [811.0, 43.0, 14.0, 14.0],
+      "id": "resize-queue-nw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [825.0, 309.0, 430.0, 7.0],
+      "id": "resize-queue-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1255.0, 302.0, 14.0, 14.0],
+      "id": "resize-queue-se",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [811.0, 302.0, 14.0, 14.0],
+      "id": "resize-queue-sw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [811.0, 57.0, 7.0, 245.0],
+      "id": "resize-queue-w",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [794.0, 57.0, 7.0, 245.0],
+      "id": "resize-summary-e",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [356.0, 43.0, 431.0, 7.0],
+      "id": "resize-summary-n",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [787.0, 43.0, 14.0, 14.0],
+      "id": "resize-summary-ne",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 14.0, 14.0],
+      "id": "resize-summary-nw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [356.0, 309.0, 431.0, 7.0],
+      "id": "resize-summary-s",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [787.0, 302.0, 14.0, 14.0],
+      "id": "resize-summary-se",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 302.0, 14.0, 14.0],
+      "id": "resize-summary-sw",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 57.0, 7.0, 245.0],
+      "id": "resize-summary-w",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Saved bars",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [63.0, 83.0, 268.0, 683.0],
+      "id": "sidebar-scroll",
+      "name": "Sidebar",
+      "role": "complementary",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Sidebar width",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [90.0, 778.0, 103.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: no session",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [583.0, 446.0, 32.0, 32.0],
+      "id": "swap-activity",
+      "name": "Replace Activity widget",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [1051.0, 446.0, 32.0, 32.0],
+      "id": "swap-properties",
+      "name": "Replace Properties widget",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [343.0, 369.0, 512.0, 229.0],
+      "id": "widget-scroll-activity",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [64.0, 436.0, 251.0, 186.0],
+      "id": "widget-scroll-library",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [64.0, 126.0, 251.0, 256.0],
+      "id": "widget-scroll-notes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [867.0, 369.0, 401.0, 229.0],
+      "id": "widget-scroll-properties",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [812.0, 86.0, 456.0, 229.0],
+      "id": "widget-scroll-queue",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [343.0, 86.0, 457.0, 229.0],
+      "id": "widget-scroll-summary",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "pairs": ["summary|queue|x", "summary|activity|y", "queue|properties|y", "queue|activity|y", "activity|properties|x", "notes|library|y"],
+    "panels/panels": {},
+    "placements": [
+      ["summary", "main", 0.0, 0.0, 458.49999999999994, 273.0],
+      ["queue", "main", 468.50000000000006, 0.0, 458.49999999999994, 273.0],
+      ["properties", "main", 523.52, 283.0, 403.48, 273.0],
+      ["activity", "main", 0.0, 283.0, 513.5199999999999, 273.0],
+      ["notes", "sidebar", 0.0, 0.0, 253.0, 300.0],
+      ["library", "sidebar", 0.0, 310.0, 253.0, 230.0],
+      ["chart", "bottom", 0.0, 0.0, 903.0, 147.0]
+    ],
+    "swapSelected": ["properties", "activity"],
+    "swapSelection": null
+  }
+}

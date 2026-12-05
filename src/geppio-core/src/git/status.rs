@@ -1,5 +1,7 @@
 //! Porcelain status and the snapshot model.
 
+use geppio_i18n::Msg;
+
 use super::failure::{GitError, GitFailure};
 use super::limits::ENTRIES;
 use crate::explorer::names::{safe_name, utf16_len};
@@ -18,12 +20,12 @@ pub struct GitChange {
     pub working: char,
     pub conflict: bool,
     pub untracked: bool,
-    /// Whether "Preparar" may run (`change.stage`).
+    /// Whether staging may run (`change.stage`).
     pub stage: bool,
-    /// Whether "Despreparar" may run (`change.unstage`).
+    /// Whether unstaging may run (`change.unstage`).
     pub unstage: bool,
     /// Why neither action may run.
-    pub action_reason: Option<&'static str>,
+    pub action_reason: Option<Msg>,
 }
 
 /// A status snapshot of the selected root (`GitStatus`, the root token kept by the caller).
@@ -31,7 +33,7 @@ pub struct GitChange {
 pub struct GitStatus {
     /// The folder's name (`basename(path)`).
     pub name: String,
-    /// The branch, or `HEAD destacado · <12 hex>`.
+    /// The branch's name, or the detached object's 12 hex digits (`detached`).
     pub branch: String,
     pub detached: bool,
     pub changes: Vec<GitChange>,
@@ -43,15 +45,13 @@ pub struct GitComparison {
     pub name: String,
     pub original: String,
     pub modified: String,
-    pub basis: &'static str,
+    pub basis: Msg,
 }
 
 /// The basis line of a working comparison.
-pub const WORKING_BASIS: &str =
-    "HEAD → arquivo salvo no disco; não representa o índice nem alterações não salvas do Editor.";
+pub const WORKING_BASIS: Msg = Msg::GitWorkingBasis;
 /// The basis line of a historical comparison.
-pub const HISTORY_BASIS: &str =
-    "Histórico Git · primeiro pai (vazio no commit inicial) → commit selecionado.";
+pub const HISTORY_BASIS: Msg = Msg::GitHistoryBasis;
 
 /// Strict UTF-8 (a BOM stays a character), else unsupported.
 pub fn decode(bytes: &[u8]) -> Result<&str, GitFailure> {

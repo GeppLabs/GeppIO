@@ -1,28 +1,28 @@
 {
   "elements": [
     {
-      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "bounds": [645.0, 7.0, 68.0, 20.0],
       "id": "app-geppio-code",
       "name": "GeppIO Code",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "bounds": [538.0, 5.0, 177.0, 24.0],
       "id": "app-switcher",
       "name": "Apps",
       "role": "group",
       "states": []
     },
     {
-      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "bounds": [540.0, 7.0, 103.0, 20.0],
       "id": "app-workbench",
-      "name": "Bancada de Trabalho",
+      "name": "Workbench",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "bounds": [720.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
       "name": "All apps",
       "role": "button",
@@ -45,105 +45,105 @@
     {
       "bounds": [7.0, 44.0, 34.0, 34.0],
       "id": "code-activity-explorer",
-      "name": "Explorador",
+      "name": "Explorer",
       "role": "button",
       "states": ["on"]
     },
     {
       "bounds": [8.0, 167.0, 32.0, 32.0],
       "id": "code-activity-git",
-      "name": "Alterações Git",
+      "name": "Git changes",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [8.0, 126.0, 32.0, 32.0],
       "id": "code-activity-search",
-      "name": "Busca no projeto",
+      "name": "Search in project",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [1150.0, 55.0, 107.0, 34.0],
+      "bounds": [1183.0, 55.0, 74.0, 34.0],
       "id": "code-editor-close",
-      "name": "Fechar arquivo",
+      "name": "Close file",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [456.0, 55.0, 123.0, 34.0],
+      "bounds": [630.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
-      "name": "Novo documento",
+      "name": "New document",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [587.0, 55.0, 97.0, 34.0],
+      "bounds": [748.0, 55.0, 75.0, 34.0],
       "id": "code-editor-open",
-      "name": "Abrir arquivo",
+      "name": "Open file",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [435.0, 103.0, 176.0, 16.0],
+      "bounds": [423.0, 103.0, 124.0, 16.0],
       "id": "code-editor-recovery",
-      "name": "Recuperação ativa · texto simples",
+      "name": "Recovery on · plain text",
       "role": "button",
       "states": ["collapsed"]
     },
     {
-      "bounds": [1005.0, 55.0, 137.0, 34.0],
+      "bounds": [1056.0, 55.0, 119.0, 34.0],
       "id": "code-editor-reload",
-      "name": "Recarregar do disco",
+      "name": "Reload from disk",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [692.0, 55.0, 103.0, 34.0],
+      "bounds": [831.0, 55.0, 70.0, 34.0],
       "id": "code-editor-save",
-      "name": "Salvar arquivo",
+      "name": "Save file",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [904.0, 55.0, 93.0, 34.0],
+      "bounds": [982.0, 55.0, 66.0, 34.0],
       "id": "code-editor-save-all",
-      "name": "Salvar todos",
+      "name": "Save all",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [803.0, 55.0, 93.0, 34.0],
+      "bounds": [909.0, 55.0, 65.0, 34.0],
       "id": "code-editor-save-as",
-      "name": "Salvar como",
+      "name": "Save as",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [617.0, 103.0, 69.0, 16.0],
+      "bounds": [553.0, 103.0, 59.0, 16.0],
       "id": "code-editor-split",
-      "name": "Dividir editor",
+      "name": "Split editor",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "bounds": [349.0, 103.0, 68.0, 16.0],
       "id": "code-editor-tabs",
-      "name": "Organizar abas",
+      "name": "Arrange tabs",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [8.0, 85.0, 32.0, 32.0],
       "id": "code-quick-open",
-      "name": "Abrir arquivo do projeto...",
+      "name": "Open project file...",
       "role": "button",
       "states": []
     },
     {
       "bounds": [8.0, 208.0, 32.0, 32.0],
       "id": "code-tools-window",
-      "name": "Abrir relatórios do projeto",
+      "name": "Open project reports",
       "role": "button",
       "states": []
     },
@@ -164,21 +164,21 @@
     {
       "bounds": [405.0, 123.0, 22.0, 22.0],
       "id": "document-tab-close-1",
-      "name": "Fechar aba notes.txt",
+      "name": "Close tab notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [343.0, 151.0, 925.0, 387.0],
       "id": "editor-left-1",
-      "name": "Conteúdo do arquivo",
+      "name": "File content",
       "role": "multiline-text-input",
       "states": []
     },
     {
-      "bounds": [165.0, 189.0, 43.0, 15.0],
+      "bounds": [78.0, 189.0, 37.0, 15.0],
       "id": "explorer-git-refresh",
-      "name": "Atualizar Git no Explorador",
+      "name": "Refresh Git in the Explorer",
       "role": "button",
       "states": []
     },
@@ -190,16 +190,16 @@
       "states": []
     },
     {
-      "bounds": [200.0, 116.0, 24.0, 24.0],
+      "bounds": [212.0, 116.0, 24.0, 24.0],
       "id": "explorer-new-file",
-      "name": "Novo arquivo",
+      "name": "New file",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [227.0, 116.0, 24.0, 24.0],
+      "bounds": [239.0, 116.0, 24.0, 24.0],
       "id": "explorer-new-folder",
-      "name": "Nova pasta",
+      "name": "New folder",
       "role": "button",
       "states": ["disabled"]
     },
@@ -234,42 +234,42 @@
     {
       "bounds": [227.0, 86.0, 26.0, 26.0],
       "id": "explorer-pick",
-      "name": "Abrir pasta",
+      "name": "Open folder",
       "role": "button",
       "states": []
     },
     {
       "bounds": [255.0, 86.0, 26.0, 26.0],
       "id": "explorer-refresh",
-      "name": "Atualizar árvore",
+      "name": "Refresh tree",
       "role": "button",
       "states": []
     },
     {
       "bounds": [283.0, 86.0, 26.0, 26.0],
       "id": "explorer-release",
-      "name": "Fechar pasta",
+      "name": "Close folder",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [254.0, 120.0, 55.0, 16.0],
+      "bounds": [266.0, 120.0, 43.0, 16.0],
       "id": "explorer-rename",
-      "name": "Renomear arquivo",
+      "name": "Rename file",
       "role": "button",
       "states": []
     },
     {
       "bounds": [289.0, 257.0, 20.0, 16.0],
       "id": "explorer-rename-2",
-      "name": "Renomear notes.txt",
+      "name": "Rename notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [309.0, 281.0, 0.0, 16.0],
       "id": "explorer-rename-3",
-      "name": "Renomear README.md",
+      "name": "Rename README.md",
       "role": "button",
       "states": []
     },
@@ -330,30 +330,30 @@
       "states": []
     },
     {
-      "bounds": [1109.0, 778.0, 92.0, 21.0],
+      "bounds": [1125.0, 778.0, 70.0, 21.0],
       "id": "status-language",
-      "name": "Linguagem do documento",
+      "name": "Document language",
       "role": "combo-box",
       "states": ["collapsed"]
     },
     {
-      "bounds": [167.0, 778.0, 107.0, 21.0],
+      "bounds": [168.0, 778.0, 103.0, 21.0],
       "id": "status-terminal",
-      "name": "Terminal: sem sessão",
+      "name": "Terminal: no session",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "bounds": [702.0, 620.0, 29.0, 34.0],
       "id": "terminal-close",
-      "name": "Encerrar",
+      "name": "End",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "bounds": [597.0, 620.0, 36.0, 34.0],
       "id": "terminal-copy",
-      "name": "Copiar",
+      "name": "Copy",
       "role": "button",
       "states": []
     },
@@ -365,16 +365,16 @@
       "states": []
     },
     {
-      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "bounds": [641.0, 620.0, 53.0, 34.0],
       "id": "terminal-interrupt",
-      "name": "Interromper",
+      "name": "Interrupt",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "bounds": [513.0, 620.0, 76.0, 34.0],
       "id": "terminal-start",
-      "name": "Iniciar terminal",
+      "name": "Start terminal",
       "role": "button",
       "states": []
     },
@@ -420,7 +420,7 @@
         "selections": 1
       },
       "errors": [],
-      "feedback": "Salvo · UTF-8",
+      "feedback": "Saved · UTF-8",
       "find": "closed",
       "groups": {
         "active": 0,
@@ -441,8 +441,8 @@
         "cursor": "Ln 1, Col 1",
         "encoding": "UTF-8",
         "eol": "LF",
-        "language": "Texto simples",
-        "state": "Salvo"
+        "language": "Plain text",
+        "state": "Saved"
       },
       "tabs": [
         ["notes.txt", false, "project"]

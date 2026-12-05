@@ -2,8 +2,8 @@ use super::*;
 
 const EN_TEXT: &str = "{\n \"common.close\": \"Close\",\n \"edit.saved\": \"Saved {0}.\"\n}\n";
 const PT_TEXT: &str = "{\n \"common.close\": \"Fechar\",\n \"edit.saved\": \"{0} salvo.\"\n}\n";
-/// Uses `common.close` by its variant and `edit.saved` by its pt-BR text.
-const USES: &str = "fn f(tr: Tr) { tr.t(Msg::CommonClose); toast(\"{0} salvo.\"); }\n";
+/// Uses both ids by their variants.
+const USES: &str = "fn f(tr: Tr) { tr.t(Msg::CommonClose); toast(tr.t(Msg::EditSaved)); }\n";
 
 fn sources(files: &[(&str, &str)]) -> Vec<(String, String)> {
     files
@@ -13,11 +13,21 @@ fn sources(files: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 fn run(en: Option<&str>, pt_br: Option<&str>, files: &[(&str, &str)]) -> Vec<String> {
+    run_with(en, pt_br, files, None)
+}
+
+fn run_with(
+    en: Option<&str>,
+    pt_br: Option<&str>,
+    files: &[(&str, &str)],
+    allowlist: Option<&str>,
+) -> Vec<String> {
     let sources = sources(files);
     check(&Inputs {
         en,
         pt_br,
         rust_sources: &sources,
+        allowlist,
     })
     .iter()
     .map(Violation::to_string)
@@ -34,7 +44,8 @@ fn used_canonical_catalogs_pass() {
 
 #[test]
 fn an_unused_id_fails() {
-    let unused_text = USES.replace("toast(\"{0} salvo.\")", "toast(\"outro\")");
+    // A pt-BR sentence in the source no longer counts as a use of its id.
+    let unused_text = USES.replace("toast(tr.t(Msg::EditSaved))", "toast(\"Saved\")");
     let found = run(
         Some(EN_TEXT),
         Some(PT_TEXT),
@@ -43,9 +54,8 @@ fn an_unused_id_fails() {
     assert_eq!(
         found,
         vec![
-            "src/geppio-i18n/locales/en.json: id `edit.saved` is not used: neither \
-             `Msg::EditSaved` nor its pt-BR text appears in non-test source under src/ \
-             (docs/development/text.md)"
+            "src/geppio-i18n/locales/en.json: id `edit.saved` is not used: `Msg::EditSaved` \
+             appears in no non-test source under src/ (docs/development/text.md)"
         ]
     );
 }
@@ -53,7 +63,7 @@ fn an_unused_id_fails() {
 #[test]
 fn uses_in_tests_comments_and_other_folders_do_not_count() {
     let in_test = format!("fn g() {{}}\n#[cfg(test)]\n{USES}");
-    let commented = "// Msg::CommonClose \"{0} salvo.\"\nfn g() {}\n";
+    let commented = "// Msg::CommonClose Msg::EditSaved\nfn g() {}\n";
     for files in [
         vec![("src/a/src/tests.rs", USES)],
         vec![("src/a/tests/case.rs", USES)],
@@ -139,4 +149,97 @@ fn variants_follow_the_generated_names() {
     assert_eq!(variant("bars.archive_title"), "BarsArchiveTitle");
     assert_eq!(variant("demo.summary_line_1"), "DemoSummaryLine1");
     assert_eq!(variant("common.ok"), "CommonOk");
+}
+
+#[test]
+fn sentence_literals_outside_the_allowlist_fail() {
+    let code = "fn f() {\n    toast(\"Arquivo salvo.\");\n    toast(\"Ação\");\n    \
+                font(\"Segoe UI\");\n    arrow(\"a → b\");\n}\n";
+    let file = ("src/a/src/lib.rs", code);
+    let found = run_with(
+        Some(EN_TEXT),
+        Some(PT_TEXT),
+        &[file, ("src/a/src/b.rs", USES)],
+        None,
+    );
+    assert_eq!(found.len(), 1, "{found:#?}");
+    // The report writes non-ASCII characters as escapes.
+    assert!(
+        found[0].starts_with("src/a/src/lib.rs: line 3: string literal \"A\\u{e7}\\u{e3}o\" holds"),
+        "{found:#?}"
+    );
+    let allow = "# comment\nsrc/a/src/lib.rs\t\"Ação\"\ta sample word of the test\n";
+    let found = run_with(
+        Some(EN_TEXT),
+        Some(PT_TEXT),
+        &[file, ("src/a/src/b.rs", USES)],
+        Some(allow),
+    );
+    assert_eq!(found, Vec::<String>::new());
+    // Tests, comments and other folders are not checked.
+    for other in [
+        ("src/a/src/tests.rs", "fn t() { f(\"Ação\"); }\n"),
+        (
+            "src/a/src/c.rs",
+            "// \"Ação\"\nfn g() {}\n#[cfg(test)]\nfn t() { f(\"Ação\"); }\n",
+        ),
+        ("uitest/src/x.rs", "fn t() { f(\"Ação\"); }\n"),
+    ] {
+        let found = run(
+            Some(EN_TEXT),
+            Some(PT_TEXT),
+            &[other, ("src/a/src/b.rs", USES)],
+        );
+        assert_eq!(found, Vec::<String>::new(), "{other:?}");
+    }
+}
+
+#[test]
+fn allowlist_entries_need_a_reason_and_a_literal() {
+    let files = [("src/a/src/b.rs", USES)];
+    for (allow, message) in [
+        ("src/a/src/b.rs\t\"Ação\"\t \n", "line 1: expected a path"),
+        ("src/a/src/b.rs\tAção\twhy\n", "line 1: expected a path"),
+        (
+            "\n\nsrc/a/src/b.rs\t\"Ação\"\twhy\n",
+            "line 3: no such literal",
+        ),
+    ] {
+        let found = run_with(Some(EN_TEXT), Some(PT_TEXT), &files, Some(allow));
+        assert_eq!(found.len(), 1, "{allow:?}: {found:#?}");
+        assert!(
+            found[0].starts_with(&format!("xtask/i18n-allowlist.txt: {message}")),
+            "{found:#?}"
+        );
+    }
+}
+
+#[test]
+fn the_transitional_lookup_fails() {
+    for code in [
+        "fn f(tr: Tr) { tr.legacy(name); }\n",
+        "fn f() { i18n::legacy_f(name, &[]); }\n",
+        "pub fn legacy(sentence: &str) {}\n",
+        "fn f() { geppio_i18n::from_pt_br(s); }\n",
+    ] {
+        let found = run(
+            Some(EN_TEXT),
+            Some(PT_TEXT),
+            &[("src/a/src/lib.rs", code), ("src/a/src/b.rs", USES)],
+        );
+        assert_eq!(found.len(), 1, "{code:?}: {found:#?}");
+        assert!(
+            found[0].contains("is the transitional lookup"),
+            "{found:#?}"
+        );
+    }
+    // Other things called `legacy` are fine.
+    let other =
+        "fn f(prefs: P) { if let Some(legacy) = prefs.legacy_chrome() { use_it(legacy); } }\n";
+    let found = run(
+        Some(EN_TEXT),
+        Some(PT_TEXT),
+        &[("src/a/src/lib.rs", other), ("src/a/src/b.rs", USES)],
+    );
+    assert_eq!(found, Vec::<String>::new());
 }

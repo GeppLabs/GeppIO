@@ -9,12 +9,12 @@
 //! - **Read** ([`tools_fs::read`]): off the UI thread with a copy of the Explorer's grant
 //!   (a read waits while an Explorer operation holds it).
 //! - **Window**: the "Relatório" select (only with a report) and "Atualizar"; the status,
-//!   with "Última leitura: {data}" in `toLocaleString('pt-BR')` local time; the article with
-//!   its title and blocks as literal text: paragraphs, bulleted lists and the focusable,
-//!   horizontally scrolling "Tabela do relatório".
+//!   with "Última leitura: {data}" in local time as the current language writes it; the
+//!   article with its title and blocks as literal text: paragraphs, bulleted lists and the
+//!   focusable, horizontally scrolling "Tabela do relatório".
 use std::collections::HashMap;
 
-use geppio_core::workspace_tools::{Block, ReadResult, Session, format_pt_br, texts};
+use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
 use geppui::{Accessible, AutomationId, Metrics, Theme, button, select};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
@@ -22,6 +22,7 @@ use gpui::{
 };
 
 use crate::floating::Kind;
+use crate::i18n::Tr;
 use crate::tools_fs;
 use crate::workbench::Workbench;
 
@@ -64,10 +65,14 @@ fn now_ms() -> f64 {
         .map_or(0.0, |d| d.as_millis() as f64)
 }
 
-/// "Última leitura: {data}", local time as `toLocaleString('pt-BR')` writes it.
-pub fn last_read_label(epoch_ms: f64) -> Option<String> {
+/// "Última leitura: {data}", the local date and time as `tr`'s language writes it.
+pub fn last_read_label(tr: Tr, epoch_ms: f64) -> Option<SharedString> {
     let local = crate::platform::local_time(epoch_ms)?;
-    Some(format!("{}{}", texts::LAST_READ, format_pt_br(local)))
+    Some(last_read_text(tr, local))
+}
+
+fn last_read_text(tr: Tr, at: geppio_i18n::DateTime) -> SharedString {
+    tr.f(texts::LAST_READ, &[&tr.date_time(at)])
 }
 
 impl Workbench {
@@ -133,7 +138,7 @@ impl Workbench {
     /// The rail's "Abrir relatórios do projeto" button.
     pub(crate) fn tools_rail_button(&self, t: Theme, cx: &mut Context<Self>) -> geppui::IconButton {
         geppui::icon_button("code-tools-window", "document-chart-bar")
-            .label(texts::OPEN_WINDOW)
+            .label(crate::i18n::tr(cx).t(texts::OPEN_WINDOW))
             .color(t.text_muted)
             .on_click(cx.listener(|this, _, _, cx| this.tools_open_from_rail(cx)))
     }
@@ -146,10 +151,11 @@ impl Workbench {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tr = crate::i18n::tr(cx);
         let session = &self.tools.session;
         let report = session.report().cloned();
-        let message = session.message();
-        let last_read = session.last_read.and_then(last_read_label);
+        let message = session.message().map(|m| tr.text(&m));
+        let last_read = session.last_read.and_then(|at| last_read_label(tr, at));
         let disabled = session.root.is_none() || session.reading;
         let options: Vec<(SharedString, SharedString)> = session
             .reports
@@ -163,10 +169,10 @@ impl Workbench {
                 .flex_1()
                 .min_w_0()
                 .gap(m.px(4.0))
-                .child(texts::REPORT)
+                .child(tr.t(texts::REPORT))
                 .child(
                     select("tools-report", options, report.id.clone())
-                        .label(texts::REPORT)
+                        .label(tr.t(texts::REPORT))
                         .plain()
                         .metrics(19.0, TEXT, LINE)
                         .on_change(cx.listener(|this, id: &SharedString, _, cx| {
@@ -185,14 +191,14 @@ impl Workbench {
             .children(picker)
             .child(
                 button("tools-refresh")
-                    .label(texts::REFRESH)
+                    .label(tr.t(texts::REFRESH))
                     .text(TEXT, 400.0)
                     .height(35.0, 10.0)
                     .disabled(disabled)
                     .on_click(cx.listener(|this, _, _, cx| this.tools_refresh(cx))),
             );
         // The paragraphs' 8px margins collapse between blocks: the columns use 8px gaps.
-        let lines: Vec<String> = [Some(message).filter(|m| !m.is_empty()), last_read]
+        let lines: Vec<SharedString> = [message.filter(|m| !m.is_empty()), last_read]
             .into_iter()
             .flatten()
             .collect();
@@ -204,7 +210,7 @@ impl Workbench {
                 .flex_col()
                 .gap(m.px(8.0))
                 .text_color(t.text_muted)
-                .children(lines.into_iter().map(SharedString::from))
+                .children(lines)
         });
         let article = report.map(|report| {
             let blocks: Vec<AnyElement> = report
@@ -347,7 +353,7 @@ impl Workbench {
                     .children(rows.iter().map(|r| row(r, false)));
                 div()
                     .id(key)
-                    .accessible(gpui::Role::Region, texts::TABLE)
+                    .accessible(gpui::Role::Region, crate::i18n::tr(cx).t(texts::TABLE))
                     .track_focus(&focus)
                     .focus_visible(move |s| {
                         s.shadow(vec![
@@ -368,15 +374,42 @@ impl Workbench {
     /// runs and the window (never a path).
     pub(crate) fn trace_tools(&self) -> serde_json::Value {
         let s = &self.tools.session;
+        let tr = crate::i18n::current();
         serde_json::json!({
             "status": s.status.as_str(),
             "reports": s.reports.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
             "selected": s.selected,
             "reading": s.reading,
-            "message": s.message(),
-            "lastRead": s.last_read.and_then(last_read_label),
+            "message": s.message().map_or_else(String::new, |m| tr.text(&m).to_string()),
+            "lastRead": s.last_read.and_then(|at| last_read_label(tr, at)).map(|l| l.to_string()),
             "blocks": s.report().map(|r| r.blocks.len()),
             "window": self.floating.is_open(Kind::Tools),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Locale;
+
+    #[test]
+    fn the_last_read_line_follows_the_language() {
+        let at = geppio_i18n::DateTime {
+            year: 2026,
+            month: 11,
+            day: 29,
+            hour: 21,
+            minute: 15,
+            second: 21,
+        };
+        assert_eq!(
+            last_read_text(Tr(Locale::PtBr), at),
+            "Última leitura: 29/11/2026, 21:15:21"
+        );
+        assert_eq!(
+            last_read_text(Tr(Locale::En), at),
+            "Last read: 2026-11-29 21:15:21"
+        );
     }
 }

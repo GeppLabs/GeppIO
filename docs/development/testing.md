@@ -135,7 +135,7 @@ A case is a function over a `Session`: `click(id)`, `click_with(id, "ctrl")`, `h
 
 `snapshot(name)` waits for idle and records a semantic snapshot: the elements on screen (id, bounds, role, name, states), sorted by id, and the state fields the case keeps (`keep_state`: a top-level field such as `documents`, or a path into one such as `tools/reports`), as pretty JSON with sorted keys. Random record ids (a new bar, a saved composition) become `<uuid-1>`, `<uuid-2>`… in paint order. Baselines are tracked in `tests/ui/baselines/<case>/<name>.json` (a case with several launches adds the launch to the name, such as `rest-dark-125`); English launches write to `tests/ui/baselines/<case>@en/`. `run` compares: ids, roles, names, states and the kept state must match exactly, bounds within 1 logical pixel, and differences print one line each. A changed baseline is an intended visible change: `bless`, review the diff like code and say why in the Issue.
 
-A case declares its snapshot names, and each launch records all of them (or the ones its `only` lists) exactly once; a runner test fails when two cases would write the same baseline file or a file under `tests/ui/baselines/` belongs to no case. `run edit-mode@en` (or `bless`) runs only a case's English launches. Each launch prints its time; the last line gives the launches, failures, skips and the total time.
+A case declares its snapshot names, and each launch records all of them (or the ones its `only` lists) exactly once; a runner test fails when two cases would write the same baseline file or a file under `tests/ui/baselines/` belongs to no case. `run edit-mode@en` (or `bless`) runs only a case's English launches. A snapshot taken in English fails, in `run` and in `bless`, when an element's name holds a character outside ASCII and a short list of typographic marks (`·`, `…`, arrows, dashes, quotes): a text left in Portuguese. Names written the same in every language (the language list's "Português (Brasil)") are exempt. Each launch prints its time; the last line gives the launches, failures, skips and the total time.
 
 | Case | Covers |
 | --- | --- |
@@ -149,18 +149,18 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `code-search` | a project search lists its results and a result opens its file |
 | `title-bar-menus` | the project menu, the applications list, the profile menu and the notification center (also in English) |
 | `settings-sections` | every page of Settings, the language list and the about dialog (also in English) |
-| `bars` | a bar created through its form, shown in the rail and the library, archived and restored |
-| `compositions` | the composition library: presets, a composition saved and its options, a preset's format, its confirmation, the default restored |
-| `presentations-and-pairs` | with the demonstration widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating |
+| `bars` | a bar created through its form, shown in the rail and the library, archived and restored (the form and the library also in English) |
+| `compositions` | the composition library: presets, a composition saved and its options, a preset's format, its confirmation, the default restored (the presets and the save form also in English) |
+| `presentations-and-pairs` | with the demonstration widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating (the presentation choices and a docked widget also in English) |
 | `maximize` | a file editor in Main maximized and restored |
-| `code-documents` | two tabs, two editor groups, the "Organizar abas" menu, a pinned and a moved tab, the find and replace rows, a changed tab |
-| `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it |
+| `code-documents` | two tabs, two editor groups, the tab arrangement menu, a pinned and a moved tab, the find and replace rows, a changed tab (the menu and the find and replace rows also in English) |
+| `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it (the results also in English) |
 | `code-search-replace` | search options and an empty result, a replacement previewed and applied (checked on disk), one interrupted (the preview also in English) |
 | `code-git` | a Git repository: Explorer decorations, the Git activity, a comparison, staging and unstaging, the history, the Git window (the activity also in English) |
-| `code-terminal` | the terminal in the fixture project: no session, running, ended; toolbar, status and phase only |
-| `code-recovery` | an unsaved draft written, offered again after the application reopens on the same profile, and restored |
-| `project-reports` | the project reports in their floating window: a report, the list of reports, another report |
-| `floating-windows` | the Git, Search and Reports windows together: one raised, moved by keyboard and closed with Escape |
+| `code-terminal` | the terminal in the fixture project: no session, running, ended; toolbar, status and phase only (no session and running also in English) |
+| `code-recovery` | an unsaved draft written, offered again after the application reopens on the same profile, and restored (the notice and the copies also in English) |
+| `project-reports` | the project reports in their floating window: a report, the list of reports, another report (the first report also in English) |
+| `floating-windows` | the Git, Search and Reports windows together: one raised, moved by keyboard and closed with Escape (the three windows also in English) |
 
 ## Visual comparison
 

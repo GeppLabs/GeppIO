@@ -13,6 +13,8 @@
 
 use std::collections::BTreeSet;
 
+use geppio_i18n::{Msg, Text, TextArg};
+
 use crate::document::dialogs::MessageBox;
 use crate::document::groups::{Side, TabArrangement, map_tab_arrangement, valid_tab_arrangement};
 use crate::explorer::names::{is_git, safe_name, utf16_len};
@@ -31,46 +33,45 @@ pub const FILES: usize = 8;
 pub const DOCUMENT_LIMIT: f64 = 1024.0 * 1024.0;
 /// Path components of a remembered file (the Explorer's depth).
 pub const NAMES: usize = 32;
-/// `DOCUMENT_LANGUAGES`.
+/// The stored language ids (`DocumentLanguage::id`): the record holds an id, never a
+/// display name.
 pub const LANGUAGES: [&str; 7] = [
-    "Texto simples",
-    "JSON",
-    "TypeScript",
-    "JavaScript",
-    "Markdown",
-    "CSS",
-    "HTML",
+    "plain-text",
+    "json",
+    "typescript",
+    "javascript",
+    "markdown",
+    "css",
+    "html",
 ];
 
 /// The file cannot be confirmed (damaged, from a newer version,
 /// linked, changed by someone else, or the profile folder failed); it is kept untouched.
-pub const METADATA_ERROR: &str = "Não foi possível confirmar a sessão local. Metadados incompatíveis ou alterados foram preservados. Use Esquecer recuperação para removê-los; arquivos e rascunhos abertos continuam independentes.";
+pub const METADATA_ERROR: Msg = Msg::ProjectMetadataError;
 /// A remembered state could not be written (`persist`).
-pub const NOT_REMEMBERED: &str =
-    "A sessão não foi lembrada. Os arquivos e rascunhos abertos foram mantidos.";
+pub const NOT_REMEMBERED: Msg = Msg::ProjectNotRemembered;
 /// After "Fechar projeto" or "Fechar pasta" (`close`).
-pub const PROJECT_CLOSED: &str =
-    "Projeto fechado. As abas abertas e o Terminal continuam nesta sessão.";
+pub const PROJECT_CLOSED: Msg = Msg::ProjectClosed;
 /// After "Esquecer recuperação local" (`forget`).
-pub const FORGOTTEN: &str = "Recuperação local removida. As abas e o Terminal continuam abertos.";
+pub const FORGOTTEN: Msg = Msg::ProjectForgotten;
 /// Every refused project operation (the generic message).
-pub const REFUSED: &str = "Operação de projeto recusada. A pasta, a sessão local ou a autorização mudou. Rascunhos e arquivos existentes foram preservados.";
+pub const REFUSED: Msg = Msg::ProjectRefused;
 /// The consent dialog's title.
-pub const RESTORE_TITLE: &str = "Restaurar projeto";
+pub const RESTORE_TITLE: Msg = Msg::ProjectRestoreTitle;
 /// The consent dialog's buttons; Cancel is the default and the cancel answer.
-pub const RESTORE_CONFIRM: &str = "Restaurar";
-pub const RESTORE_CANCEL: &str = "Cancelar";
+pub const RESTORE_CONFIRM: Msg = Msg::CommonRestore;
+pub const RESTORE_CANCEL: Msg = Msg::CommonCancel;
 /// The open files and the ones a restoration could not open do not fit in
 /// the eight remembered files together; the previous record stays on disk.
-pub const BUDGET_KEPT: &str = "A lembrança anterior foi preservada porque inclui arquivos indisponíveis e atingiu o limite de abas.";
+pub const BUDGET_KEPT: Msg = Msg::ProjectBudgetKept;
 /// The changed-file decision of a restoration: "Abrir versão atual",
 /// "Ignorar arquivo" or "Cancelar restauração" (the default and the cancel answer).
-pub const CHANGED_TITLE: &str = "Arquivo alterado";
-pub const CHANGED_DETAIL: &str = "Nenhum conteúdo será gravado. Escolha abrir a versão atual do disco sem restaurar a posição antiga, ignorar esta aba ou cancelar toda a restauração.";
-pub const CHANGED_BUTTONS: [&str; 3] = [
-    "Abrir versão atual",
-    "Ignorar arquivo",
-    "Cancelar restauração",
+pub const CHANGED_TITLE: Msg = Msg::ProjectChangedTitle;
+pub const CHANGED_DETAIL: Msg = Msg::ProjectChangedDetail;
+pub const CHANGED_BUTTONS: [Msg; 3] = [
+    Msg::ProjectChangedOpenCurrent,
+    Msg::ProjectChangedSkip,
+    Msg::ProjectChangedCancel,
 ];
 
 /// A changed file's answer.
@@ -99,8 +100,8 @@ impl Changed {
 pub fn changed_dialog(name: &str) -> MessageBox {
     MessageBox {
         title: CHANGED_TITLE,
-        message: format!("{} mudou desde a sessão anterior.", display_safe(name)),
-        detail: CHANGED_DETAIL.to_owned(),
+        message: Text::new(Msg::ProjectChangedMessage).arg(display_safe(name)),
+        detail: CHANGED_DETAIL.into(),
         buttons: &CHANGED_BUTTONS,
         default: 2,
         cancel: 2,
@@ -153,47 +154,48 @@ pub fn display_safe(text: &str) -> String {
 }
 
 /// The consent dialog's question (display-safe).
-pub fn restore_question(name: &str) -> String {
-    format!("Restaurar {}?", display_safe(name))
+pub fn restore_question(name: &str) -> Text {
+    Text::new(Msg::ProjectRestoreQuestion).arg(display_safe(name))
 }
 
-/// The consent dialog's detail: the exact folder (display-safe) and what restoring reopens.
-pub fn restore_detail(path: &str, unsaved: usize) -> String {
-    let path = display_safe(path);
-    let mut detail = format!(
-        "Pasta: {path}\n\nSomente arquivos salvos, abas e estado limpo de visualização serão reabertos após validação. As cópias de rascunhos são oferecidas separadamente no editor."
-    );
-    if unsaved > 0 {
-        detail.push_str(&format!(
-            " Havia {unsaved} rascunho(s) na última lembrança do projeto."
-        ));
+/// `first` and `then` as two sentences of one text, separated by a space.
+fn sentences(first: Text, then: Text) -> Text {
+    Text::with(Msg::ProjectSentences, [first, then])
+}
+
+/// The consent dialog's detail: the exact folder (display-safe) and what restoring reopens,
+/// then the remembered drafts when there were any.
+pub fn restore_detail(path: &str, unsaved: usize) -> Text {
+    let detail = Text::new(Msg::ProjectRestoreDetail).arg(display_safe(path));
+    if unsaved == 0 {
+        return detail;
     }
-    detail
+    let drafts = Msg::ProjectRestoreDraftsOne;
+    sentences(
+        detail,
+        Text::count(unsaved, drafts, Msg::ProjectRestoreDraftsOther),
+    )
 }
 
 /// The notice after a restoration that opened `missing` fewer and `changed` different files,
-/// and whether the remembered tabs held drafts.
-pub fn restored_message(missing: usize, changed: usize, dirty: bool) -> String {
-    let mut parts = Vec::new();
-    if missing > 0 {
-        parts.push(format!(
-            "{missing} aba(s) indisponível(is) não foram abertas."
-        ));
-    }
+/// and whether the remembered tabs held drafts: one sentence per part, in that order.
+pub fn restored_message(missing: usize, changed: usize, dirty: bool) -> Text {
+    let mut message = Text::new(if dirty {
+        Msg::ProjectRestoredWithoutDrafts
+    } else {
+        Msg::ProjectRestored
+    });
     if changed > 0 {
-        parts.push(format!(
-            "{changed} arquivo(s) alterado(s) foram abertos pela decisão explícita."
-        ));
+        let one = Msg::ProjectRestoredChangedOne;
+        let part = Text::count(changed, one, Msg::ProjectRestoredChangedOther);
+        message = sentences(part, message);
     }
-    parts.push(
-        if dirty {
-            "Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
-        } else {
-            "Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
-        }
-        .to_owned(),
-    );
-    parts.join(" ")
+    if missing > 0 {
+        let one = Msg::ProjectRestoredMissingOne;
+        let part = Text::count(missing, one, Msg::ProjectRestoredMissingOther);
+        message = sentences(part, message);
+    }
+    message
 }
 
 /// The remembered project root: its absolute path and identity chain (the
@@ -466,7 +468,7 @@ pub struct OpenTab {
     /// could not be computed (the file is then not remembered).
     pub hash: Option<String>,
     pub dirty: bool,
-    /// The language the user chose (`null` follows the name).
+    /// The id of the language the user chose (`null` follows the name).
     pub language: Option<String>,
     pub selection: Selection,
 }
@@ -700,7 +702,7 @@ fn selection(value: &Json) -> Option<Selection> {
     })
 }
 
-/// `null` or one of [`LANGUAGES`].
+/// `null` or one of the ids of [`LANGUAGES`].
 fn language(value: &Json) -> Option<Option<String>> {
     match value {
         Json::Null => Some(None),
@@ -849,8 +851,9 @@ fn project_of(value: &Json) -> Option<Project> {
     })
 }
 
-/// The project's display name (`basename(path).slice(0, 255) || 'Projeto'`): never a path.
-pub fn recovery_name(path: &str) -> String {
+/// The project's display name (`basename(path).slice(0, 255)`, else the unnamed project's
+/// message): never a path.
+pub fn recovery_name(path: &str) -> TextArg {
     let base = if paths::lexical(path) {
         paths::basename(path)
     } else {
@@ -866,16 +869,16 @@ pub fn recovery_name(path: &str) -> String {
         name.push(c);
     }
     if name.is_empty() {
-        "Projeto".to_owned()
+        Msg::ProjectUnnamed.into()
     } else {
-        name
+        TextArg::Plain(name)
     }
 }
 
 /// The remembered project as the popover shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recovery {
-    pub name: String,
+    pub name: TextArg,
     pub tabs: usize,
     pub unsaved: usize,
 }
@@ -887,9 +890,9 @@ pub struct WorkspaceStatus {
     pub remember: bool,
     pub recovery: Option<Recovery>,
     /// [`METADATA_ERROR`] while the file cannot be confirmed.
-    pub error: Option<&'static str>,
+    pub error: Option<Msg>,
     /// The last project notice (closed, forgotten, restored, not remembered).
-    pub notice: Option<String>,
+    pub notice: Option<Text>,
 }
 
 /// The owner's state between file operations: the record last read or written, whether the
@@ -899,7 +902,7 @@ pub struct WorkspaceStatus {
 pub struct WorkspaceState {
     pub record: WorkspaceRecord,
     pub error: bool,
-    pub message: Option<String>,
+    pub message: Option<Text>,
 }
 
 impl Default for WorkspaceState {
@@ -951,6 +954,7 @@ impl WorkspaceState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geppio_i18n::Locale::{En, PtBr};
 
     fn record(text: &str) -> Result<WorkspaceRecord, Invalid> {
         parse(text.as_bytes())
@@ -1057,27 +1061,31 @@ mod tests {
         ));
         let recovery = state.status().recovery.expect("recovery");
         assert_eq!(
-            (recovery.name.as_str(), recovery.tabs),
-            ("projeto-teste", 0)
+            (recovery.name, recovery.tabs),
+            (TextArg::Plain("projeto-teste".into()), 0)
         );
         state.loaded(Err(Invalid));
         assert_eq!(state.status().error, Some(METADATA_ERROR));
         assert!(!state.status().remember && state.status().recovery.is_none());
-        assert_eq!(recovery_name("C:\\"), "Projeto");
+        assert_eq!(recovery_name("C:\\"), TextArg::from(Msg::ProjectUnnamed));
+        assert_eq!(recovery_name("C:\\").render(PtBr), "Projeto");
         assert_eq!(
             recovery_name(&format!("C:\\{}", "é".repeat(300)))
+                .render(PtBr)
                 .chars()
                 .count(),
             255
         );
-        assert_eq!(restore_question("app"), "Restaurar app?");
+        assert_eq!(restore_question("app").render(PtBr), "Restaurar app?");
+        assert_eq!(restore_question("app").render(En), "Restore app?");
         // Bidirectional and other format controls never reach the consent as such.
         assert_eq!(
-            restore_question("a\u{202E}txt.exe"),
+            restore_question("a\u{202E}txt.exe").render(PtBr),
             "Restaurar a\u{FFFD}txt.exe?"
         );
         assert!(
             restore_detail("C:\\p\u{2066}x\u{200F}\u{061C}\u{FEFF}", 0)
+                .render(PtBr)
                 .starts_with("Pasta: C:\\p\u{FFFD}x\u{FFFD}\u{FFFD}\u{FFFD}\n")
         );
         assert_eq!(display_safe("café 😀"), "café 😀");
@@ -1086,18 +1094,68 @@ mod tests {
             display_safe("a\u{85}Pasta: b\u{2028}c\u{7}"),
             "a\u{FFFD}Pasta: b\u{FFFD}c\u{FFFD}"
         );
-        assert!(restore_detail("C:\\app", 0).starts_with("Pasta: C:\\app\n\nSomente"));
+        assert_eq!(
+            restore_detail("C:\\app", 0).render(PtBr),
+            "Pasta: C:\\app\n\nSomente arquivos salvos, abas e estado limpo de visualização serão reabertos após validação. As cópias de rascunhos são oferecidas separadamente no editor."
+        );
         assert!(
             restore_detail("C:\\app", 2)
-                .ends_with(" Havia 2 rascunho(s) na última lembrança do projeto.")
+                .render(PtBr)
+                .ends_with("no editor. Havia 2 rascunho(s) na última lembrança do projeto.")
+        );
+        assert!(
+            restore_detail("C:\\app", 1)
+                .render(PtBr)
+                .ends_with("no editor. Havia 1 rascunho na última lembrança do projeto.")
+        );
+        // A path that looks like a placeholder stays as written.
+        assert!(
+            restore_detail("C:\\{1}", 2)
+                .render(En)
+                .starts_with("Folder: C:\\{1}\n")
         );
         assert_eq!(
-            restored_message(0, 0, false),
+            restored_message(0, 0, false).render(PtBr),
             "Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
         );
         assert_eq!(
-            restored_message(1, 2, true),
-            "1 aba(s) indisponível(is) não foram abertas. 2 arquivo(s) alterado(s) foram abertos pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
+            restored_message(3, 2, true).render(PtBr),
+            "3 aba(s) indisponível(is) não foram abertas. 2 arquivo(s) alterado(s) foram abertos pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
         );
+        assert_eq!(
+            restored_message(1, 0, false).render(PtBr),
+            "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+        );
+        assert_eq!(
+            restored_message(0, 1, true).render(En),
+            "1 changed file was opened by explicit decision. Unsaved drafts were not recovered; only the current content on disk was opened."
+        );
+        let changed = changed_dialog("src/a\u{202E}.md");
+        assert_eq!(
+            changed.message.render(PtBr),
+            "src/a\u{FFFD}.md mudou desde a sessão anterior."
+        );
+        assert_eq!(changed.buttons[changed.default], Msg::ProjectChangedCancel);
+        assert_eq!(Changed::from_button(changed.cancel), Changed::Cancel);
+    }
+
+    #[test]
+    fn languages_are_stored_as_ids() {
+        let with_language = |language: &str| {
+            let file = file(r#"["a.ts"]"#, false)
+                .replace(r#""language":null"#, &format!(r#""language":{language}"#));
+            record(&format!(
+                r#"{{"schemaVersion":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},"files":[{file}],"active":0}}"#
+            ))
+        };
+        for id in LANGUAGES {
+            let parsed = with_language(&format!("\"{id}\"")).expect("a language id");
+            assert_eq!(parsed.files[0].language.as_deref(), Some(id));
+            assert!(crate::document::DocumentLanguage::from_id(id).is_some());
+        }
+        // Display names are not ids.
+        for label in ["\"TypeScript\"", "\"Texto simples\"", "\"Rust\"", "1"] {
+            assert_eq!(with_language(label), Err(Invalid), "{label}");
+        }
     }
 }

@@ -11,7 +11,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "code-terminal",
         description: "the terminal in the fixture project: no session, running, ended",
-        launches: &[super::code::PROJECT_LAUNCH],
+        launches: &[
+            super::code::PROJECT_LAUNCH,
+            super::english(super::code::PROJECT_LAUNCH, &["none", "running"]),
+        ],
         snapshots: &["none", "running", "closed"],
         skip: None,
         run: terminal,
@@ -19,7 +22,7 @@ pub const CASES: &[Case] = &[
     Case {
         name: "project-reports",
         description: "the project reports in their floating window: a report, the list, another report",
-        launches: &[REPORTS_LAUNCH],
+        launches: &[REPORTS_LAUNCH, super::english(REPORTS_LAUNCH, &["window"])],
         snapshots: &["window", "report-list", "second-report"],
         skip: None,
         run: project_reports,
@@ -27,7 +30,7 @@ pub const CASES: &[Case] = &[
     Case {
         name: "floating-windows",
         description: "the Git, Search and Reports windows together: raised, moved by keyboard, closed",
-        launches: &[REPORTS_LAUNCH],
+        launches: &[REPORTS_LAUNCH, super::english(REPORTS_LAUNCH, &["stack"])],
         snapshots: &["stack", "raised", "moved", "closed-one"],
         skip: None,
         run: floating_windows,

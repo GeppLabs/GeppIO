@@ -19,6 +19,7 @@
 //! the name and a name like `COM1 .txt` is never mapped to a DOS device.
 use std::path::{Path, PathBuf};
 
+use geppio_core::document::DocumentError;
 use geppio_core::document::groups::TabArrangement;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::names::{RawName, valid_basename};
@@ -32,6 +33,8 @@ use geppio_core::workspace::{
     self, Missing, OpenTabs, Project, WorkspaceRecord, WorkspaceStatus, restored_layout,
 };
 
+use crate::document_fs::Opened;
+use crate::i18n::Msg;
 use crate::platform::RenameOutcome;
 use crate::workspace_fs::Memory;
 
@@ -319,10 +322,7 @@ pub enum Op {
 
 /// A file the Explorer read for the editor: the document and its names below the root, or
 /// the refusal (a document error, or the Explorer's own message).
-pub type FileOpen = Result<
-    (crate::document_fs::Opened, Vec<String>),
-    (Option<geppio_core::document::DocumentError>, String),
->;
+pub type FileOpen = Result<(Opened, Vec<String>), (Option<DocumentError>, Msg)>;
 
 /// The consent the restore asks for: the folder's name and exact path, the remembered
 /// drafts, and the project witness the commit checks again.
@@ -671,7 +671,7 @@ pub fn run(
             memory.persist(store.descriptor(), open, false);
             session.release(&mut MemoryBridge(&mut store));
             if session.root().is_none() {
-                memory.state.message = Some(workspace::PROJECT_CLOSED.to_owned());
+                memory.state.message = Some(workspace::PROJECT_CLOSED.into());
             }
         }
         Op::Mutate {
@@ -710,26 +710,26 @@ pub fn run(
         Op::Configure(remember) => {
             session.set_error(None);
             if !memory.configure(remember, store.descriptor(), open) {
-                session.set_error(Some(workspace::REFUSED.to_owned()));
+                session.set_error(Some(workspace::REFUSED.into()));
             }
         }
         Op::Forget => {
             session.set_error(None);
             if !memory.forget() {
-                session.set_error(Some(workspace::REFUSED.to_owned()));
+                session.set_error(Some(workspace::REFUSED.into()));
             }
         }
         Op::RestoreCheck => {
             session.set_error(None);
             offer = restore_check(&session, &store, memory, &spellings, open);
             if offer.is_none() {
-                session.set_error(Some(workspace::REFUSED.to_owned()));
+                session.set_error(Some(workspace::REFUSED.into()));
             }
         }
         Op::RestoreCommit(project) => {
             restoring = restore_commit(&mut session, &mut store, memory, &project, &spellings);
             if restoring.is_none() {
-                session.set_error(Some(workspace::REFUSED.to_owned()));
+                session.set_error(Some(workspace::REFUSED.into()));
             }
         }
         Op::RestoreFinish(reads) => {
@@ -738,7 +738,7 @@ pub fn run(
                 // "Restauração expirada": the new grant goes and the record stays.
                 store.revoke();
                 session = ExplorerSession::new();
-                session.set_error(Some(workspace::REFUSED.to_owned()));
+                session.set_error(Some(workspace::REFUSED.into()));
             }
         }
         Op::Persist => {
@@ -845,7 +845,7 @@ pub fn remember(
 /// to that chain (its handle is the node's object before a byte is read), the grant checked
 /// again (`authorize`), and the names below the revalidated root.
 fn open_file(session: &ExplorerSession, store: &DirectoryStore, node: NodeId) -> FileOpen {
-    let refused = |error: ExplorerError| (None, error.message().to_owned());
+    let refused = |error: ExplorerError| (None, error.message());
     let root = session
         .root()
         .map(|root| root.id)
@@ -854,7 +854,7 @@ fn open_file(session: &ExplorerSession, store: &DirectoryStore, node: NodeId) ->
         .file_evidence(root, node, &mut HostFs)
         .map_err(refused)?;
     let opened = crate::document_fs::open_granted(&path, &chain)
-        .map_err(|code| (Some(code), code.message().to_owned()))?;
+        .map_err(|code| (Some(code), code.message()))?;
     if store.file(root, node, &mut HostFs).map_err(refused)? != path {
         return Err(refused(ExplorerError::Stale));
     }
@@ -1111,6 +1111,14 @@ fn attempt(
 mod tests {
     use super::*;
 
+    use crate::i18n::Text;
+
+    /// A message as the pt-BR interface shows it.
+    #[cfg(windows)]
+    fn pt(text: Option<&Text>) -> Option<String> {
+        text.map(|text| text.render(crate::i18n::Locale::PtBr))
+    }
+
     /// A fresh grant with a memory that has no profile: nothing is ever written there.
     fn held() -> Held {
         Held {
@@ -1191,7 +1199,7 @@ mod tests {
         );
         assert!(refused.session.root().is_none());
         assert_eq!(
-            refused.session.error(),
+            refused.session.error().map(Text::msg),
             Some(ExplorerError::Unavailable.message())
         );
     }
@@ -1332,7 +1340,7 @@ mod tests {
         );
         assert!(refused.session.root().is_none());
         assert_eq!(
-            refused.session.error(),
+            refused.session.error().map(Text::msg),
             Some(ExplorerError::Unavailable.message())
         );
     }
@@ -1348,7 +1356,7 @@ mod tests {
         scratch.dir(r"dir\sub");
         let outcome = select(&scratch, scratch.text(r"dir.\sub"));
         assert!(outcome.session.root().is_none());
-        let error = outcome.session.error().expect("refused");
+        let error = outcome.session.error().expect("refused").msg();
         assert!(
             error == ExplorerError::Unavailable.message()
                 || error == ExplorerError::Unsupported.message()
@@ -1464,7 +1472,7 @@ mod tests {
         let through = select(&scratch, scratch.text(r"link\inner"));
         assert!(through.session.root().is_none());
         assert_eq!(
-            through.session.error(),
+            through.session.error().map(Text::msg),
             Some(ExplorerError::Unsupported.message())
         );
     }
@@ -1493,7 +1501,7 @@ mod tests {
         );
         assert!(refused.session.root().is_none());
         assert_eq!(
-            refused.session.error(),
+            refused.session.error().map(Text::msg),
             Some(ExplorerError::Unavailable.message())
         );
     }
@@ -1558,19 +1566,31 @@ mod tests {
             None,
             "novo.txt",
         );
-        assert_eq!(o.session.mutation_notice(), Some("Arquivo criado."));
+        assert_eq!(
+            pt(o.session.mutation_notice()).as_deref(),
+            Some("Arquivo criado.")
+        );
         let created = scratch.root.join("novo.txt");
         assert_eq!(std::fs::metadata(&created).map(|m| m.len()).ok(), Some(0));
         assert_eq!(o.session.focus(), Some(child(&o, "novo.txt")));
         assert!(o.session.is_expanded(root));
 
         let o = mutate(&scratch, o, Mutation::CreateFile, root, None, "NOVO.TXT");
-        assert_eq!(o.session.mutation_notice(), Some(write::COLLISION));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::COLLISION)
+        );
         let o = mutate(&scratch, o, Mutation::CreateDirectory, root, None, "Src");
-        assert_eq!(o.session.mutation_notice(), Some(write::COLLISION));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::COLLISION)
+        );
 
         let o = mutate(&scratch, o, Mutation::CreateDirectory, root, None, "docs");
-        assert_eq!(o.session.mutation_notice(), Some("Pasta criada."));
+        assert_eq!(
+            pt(o.session.mutation_notice()).as_deref(),
+            Some("Pasta criada.")
+        );
         assert!(scratch.root.join("docs").is_dir());
         assert_eq!(o.session.focus(), Some(child(&o, "docs")));
 
@@ -1583,7 +1603,10 @@ mod tests {
             Some(root),
             "README.md",
         );
-        assert_eq!(o.session.mutation_notice(), Some("Arquivo renomeado."));
+        assert_eq!(
+            pt(o.session.mutation_notice()).as_deref(),
+            Some("Arquivo renomeado.")
+        );
         assert!(!scratch.root.join("LEIA-ME.md").exists());
         assert_eq!(
             std::fs::read(scratch.root.join("README.md")).ok(),
@@ -1601,7 +1624,10 @@ mod tests {
             Some(root),
             "novo.txt",
         );
-        assert_eq!(o.session.mutation_notice(), Some(write::COLLISION));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::COLLISION)
+        );
         let o = mutate(
             &scratch,
             o,
@@ -1610,18 +1636,30 @@ mod tests {
             Some(root),
             "readme.MD",
         );
-        assert_eq!(o.session.mutation_notice(), Some(write::CHECK_NAME));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::CHECK_NAME)
+        );
         let o = mutate(&scratch, o, Mutation::CreateFile, root, None, "con .txt");
-        assert_eq!(o.session.mutation_notice(), Some(write::CHECK_NAME));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::CHECK_NAME)
+        );
         assert!(scratch.root.join("README.md").exists());
         assert!(!scratch.root.join("con .txt").exists());
 
         // A file is never a creation target, a folder never renamed.
         let src = child(&o, "src");
         let o = mutate(&scratch, o, Mutation::RenameFile, src, Some(root), "lib");
-        assert_eq!(o.session.mutation_notice(), Some(write::CHECK_NAME));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::CHECK_NAME)
+        );
         let o = mutate(&scratch, o, Mutation::CreateFile, readme, Some(root), "x");
-        assert_eq!(o.session.mutation_notice(), Some(write::CHECK_NAME));
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::CHECK_NAME)
+        );
         assert!(scratch.root.join("src").is_dir());
 
         // A file replaced behind the grant's back is refused before any rename.
@@ -1636,7 +1674,7 @@ mod tests {
             "outro.md",
         );
         assert_eq!(
-            o.session.mutation_notice(),
+            o.session.mutation_notice().map(Text::msg),
             Some(ExplorerError::Stale.message())
         );
         assert!(!scratch.root.join("outro.md").exists());
@@ -1747,7 +1785,7 @@ mod tests {
             &open,
         );
         assert_eq!(
-            opened.session.mutation_notice(),
+            opened.session.mutation_notice().map(Text::msg),
             Some(geppio_core::explorer::write::BOUND)
         );
         assert!(project.root.join("a.txt").exists());
@@ -1830,9 +1868,9 @@ mod tests {
         );
         assert_eq!(restored.active, Some(1));
         assert_eq!(
-            done.status.notice.as_deref(),
+            pt(done.status.notice.as_ref()).as_deref(),
             Some(
-                "1 aba(s) indisponível(is) não foram abertas. 1 arquivo(s) alterado(s) foram abertos pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
+                "1 aba indisponível não foi aberta. 1 arquivo alterado foi aberto pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
             )
         );
         // The missing file stays remembered (and pinned) while the others are open again.
@@ -1903,9 +1941,9 @@ mod tests {
         let restored = done.restored.expect("committed");
         assert_eq!(restored.files.len(), 2);
         assert_eq!(
-            done.status.notice.as_deref(),
+            pt(done.status.notice.as_ref()).as_deref(),
             Some(
-                "1 aba(s) indisponível(is) não foram abertas. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+                "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
             )
         );
     }
@@ -2013,7 +2051,7 @@ mod tests {
         let kept: Vec<usize> = restored.files.iter().map(|(f, _)| f.index).collect();
         assert_eq!(kept, [0]);
         assert_eq!(
-            done.status.notice.as_deref(),
+            pt(done.status.notice.as_ref()).as_deref(),
             Some(
                 "2 aba(s) indisponível(is) não foram abertas. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
             )

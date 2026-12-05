@@ -153,6 +153,7 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
 fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
     let en = read_text(root, i18n::EN)?;
     let pt_br = read_text(root, i18n::PT_BR)?;
+    let allowlist = read_text(root, i18n::ALLOWLIST)?;
     let rust_sources = read_selected(root, entries, |entry| {
         entry.extension() == Some("rs") && entry.path.starts_with(i18n::SOURCE_FOLDER)
     })?;
@@ -160,6 +161,7 @@ fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         en: en.as_deref(),
         pt_br: pt_br.as_deref(),
         rust_sources: &rust_sources,
+        allowlist: allowlist.as_deref(),
     }))
 }
 

@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use geppio_core::document::draft::{Candidate, ModelStep};
-use geppio_core::document::eol::{document_eol, editor_text, model_endings};
+use geppio_core::document::eol::{editor_text, model_endings};
 use geppio_core::document::groups::{
     self, Close, CloseScope, DividerKey, EditorGroups, GroupTools, Side, SplitGeometry, TabAction,
 };
@@ -34,10 +34,10 @@ use geppio_core::document::history::{self, edit_cost};
 use geppio_core::document::recovery::Draft;
 use geppio_core::document::recovery::coordinator::Captured;
 use geppio_core::document::registry::{DocumentId, Location, Registry, SaveStatus, save_summary};
-use geppio_core::document::status::{self, DocumentState, FeedbackDocument};
+use geppio_core::document::status::{self, FeedbackDocument};
 use geppio_core::document::{
-    DOCUMENT_LANGUAGES, DocumentError, DocumentHistoryBudget, DocumentLanguage, EndingsLedger,
-    InvalidChange, SESSION_COUNT, TextChange, codec, dialogs, registry,
+    DocumentError, DocumentHistoryBudget, DocumentLanguage, EndingsLedger, InvalidChange,
+    SESSION_COUNT, TextChange, codec, dialogs, registry,
 };
 use geppio_core::explorer::NodeId;
 use geppio_core::search::replace;
@@ -56,17 +56,19 @@ use gpui::{
 };
 
 use crate::document_fs::{self, Destination, Evidence, Opened};
+pub(crate) use crate::document_text::ask;
+use crate::i18n::{Msg, Text};
 use crate::panels::Menu;
 use crate::recovery_view::{CloseRetire, RecoveryUi, resolved_drafts};
 use crate::workbench::Workbench;
 
 /// The pilot note shown under the editor.
-const LIMIT_NOTE: &str = "Piloto para arquivos comuns em pasta privada. Salvar substitui o arquivo: permissões específicas e metadados adicionais do Windows não são preservados.";
+const LIMIT_NOTE: Msg = Msg::DocumentsLimitNote;
 /// The editor's accessible label.
-const EDITOR_LABEL: &str = "Conteúdo do arquivo";
-const COPIED: &str = "Rascunho copiado.";
+const EDITOR_LABEL: Msg = Msg::DocumentsEditorLabel;
+const COPIED: Msg = Msg::DocumentsDraftCopied;
 /// The dirty mark's accessible name.
-const UNSAVED_MARK: &str = "Alterações não salvas";
+const UNSAVED_MARK: Msg = Msg::DocumentsUnsavedChanges;
 
 /// The window's documents, their groups and their editor views.
 pub struct DocumentUi {
@@ -86,7 +88,7 @@ pub struct DocumentUi {
     /// A disk operation or a native dialog is running.
     pub busy: bool,
     /// The feedback line's notice (`state.notice`).
-    pub notice: Option<String>,
+    pub notice: Option<Text>,
     /// Editor versions produced by the host itself (a refusal's undo or repair): their
     /// change events, which GPUI delivers after the update, are not edits.
     ignored: HashSet<(DocumentId, u64)>,
@@ -185,7 +187,7 @@ impl DocumentUi {
             .or_else(|| self.any_view(id))
     }
 
-    fn names(&self, ids: &[DocumentId]) -> Vec<String> {
+    pub(crate) fn names(&self, ids: &[DocumentId]) -> Vec<String> {
         ids.iter()
             .filter_map(|id| self.registry.get(*id))
             .map(|d| d.name.clone())
@@ -216,36 +218,6 @@ struct SaveJob {
     /// The paths other documents hold (lower case): a Save As may not take them.
     reserved: Vec<String>,
     owner: Option<isize>,
-}
-
-/// A native message box on a thread of its own; Escape and failures answer its cancel.
-pub(crate) async fn ask(
-    cx: &mut AsyncApp,
-    owner: Option<isize>,
-    dialog: dialogs::MessageBox,
-) -> usize {
-    let cancel = dialog.cancel;
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let spawned = std::thread::Builder::new()
-        .name("geppio-document-dialog".into())
-        .spawn(move || {
-            let answer = crate::platform::choose(
-                owner,
-                dialog.title,
-                &dialog.message,
-                &dialog.detail,
-                dialog.buttons,
-                dialog.default,
-                dialog.warning,
-            );
-            let _ = sender.send(answer.unwrap_or(dialog.cancel));
-        });
-    if spawned.is_err() {
-        return cancel;
-    }
-    cx.background_executor()
-        .spawn(async move { receiver.recv().unwrap_or(cancel) })
-        .await
 }
 
 /// A picked path as the plain drive spelling the document side uses.
@@ -612,7 +584,7 @@ impl Workbench {
                     geppio_core::explorer::write::RENAME_UNCONFIRMED,
                 );
                 self.documents.notice =
-                    Some(geppio_core::explorer::write::RENAME_UNCONFIRMED.to_owned());
+                    Some(geppio_core::explorer::write::RENAME_UNCONFIRMED.into());
             }
         }
         cx.notify();
@@ -701,7 +673,7 @@ impl Workbench {
         let editor = match source {
             Some(source) => cx.new(|cx| CodeEditor::shared_view(view_id, &source, cx)),
             None => cx.new(|cx| {
-                let mut editor = CodeEditor::new(view_id, cx).label(EDITOR_LABEL);
+                let mut editor = CodeEditor::new(view_id, cx).label(crate::i18n::t(EDITOR_LABEL));
                 editor.set_style(
                     EditorStyle {
                         colors: Some(colors),
@@ -839,7 +811,7 @@ impl Workbench {
                         && self.documents.budget.fits(&key, cost));
                 if !capacity {
                     self.documents.limited.insert(id);
-                    self.documents.notice = Some(history::HISTORY_LIMIT_NOTICE.to_owned());
+                    self.documents.notice = Some(history::HISTORY_LIMIT_NOTICE.into());
                 }
                 if capacity && self.documents.registry.propose(id, &candidate.text) {
                     if !candidate.known {
@@ -899,7 +871,7 @@ impl Workbench {
             });
             self.document_ignore_since(id, editor, before, cx);
             self.documents.limited.insert(id);
-            self.documents.notice = Some(history::EDIT_REPAIRED_NOTICE.to_owned());
+            self.documents.notice = Some(history::EDIT_REPAIRED_NOTICE.into());
         }
         let version = editor.read(cx).alternative_version();
         if let Some(ledger) = self.documents.ledgers.get_mut(&id) {
@@ -1165,7 +1137,7 @@ impl Workbench {
                     closed,
                     plan.len(),
                     stopped,
-                    notice.as_deref(),
+                    notice.as_ref(),
                 ));
                 this.document_end(cx);
             });
@@ -1351,13 +1323,18 @@ impl Workbench {
             return;
         }
         self.documents.notice = None;
-        match self.documents.registry.create() {
+        // The untitled name is rendered once: from then on it is the document's name.
+        match self
+            .documents
+            .registry
+            .create(|n| crate::i18n::text(n).into())
+        {
             Ok(id) => {
                 self.document_editor(id, "", cx);
                 self.documents_view(Some(id), cx);
                 self.documents_changed(cx);
             }
-            Err(code) => self.documents.notice = Some(code.message().to_owned()),
+            Err(code) => self.documents.notice = Some(code.message().into()),
         }
         self.document_sync_editing(cx);
         cx.notify();
@@ -1392,7 +1369,7 @@ impl Workbench {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some(prompt.into()),
+            prompt: Some(crate::i18n::t(prompt)),
         });
         cx.spawn(async move |this, cx| {
             let path = match picked.await {
@@ -1443,7 +1420,7 @@ impl Workbench {
     pub(crate) fn document_explorer_opened(
         &mut self,
         node: NodeId,
-        result: Result<(Opened, Vec<String>), (Option<DocumentError>, String)>,
+        result: crate::explorer_fs::FileOpen,
         cx: &mut Context<Self>,
     ) -> bool {
         let root = self.explorer.session.root().map(|r| r.id.0);
@@ -1459,7 +1436,7 @@ impl Workbench {
                 }
             }
             Err((_, message)) => {
-                self.documents.notice = Some(message);
+                self.documents.notice = Some(message.into());
                 Err(None)
             }
         };
@@ -1482,7 +1459,7 @@ impl Workbench {
         let (opened, location) = match result {
             Ok(value) => value,
             Err(code) => {
-                self.documents.notice = Some(code.message().to_owned());
+                self.documents.notice = Some(code.message().into());
                 return false;
             }
         };
@@ -1499,7 +1476,7 @@ impl Workbench {
             return true;
         }
         if let Err(code) = self.documents.registry.admit(opened.evidence.bytes.len()) {
-            self.documents.notice = Some(code.message().to_owned());
+            self.documents.notice = Some(code.message().into());
             return false;
         }
         let Opened {
@@ -1531,7 +1508,7 @@ impl Workbench {
         location: Option<Location>,
         witness: Option<&crate::search_fs::Witness>,
         cx: &mut Context<Self>,
-    ) -> Result<DocumentId, String> {
+    ) -> Result<DocumentId, Msg> {
         let path = opened.evidence.path.to_lowercase();
         let existing = self
             .documents
@@ -1546,7 +1523,7 @@ impl Workbench {
             return Ok(id);
         }
         if let Err(code) = self.documents.registry.admit(opened.evidence.bytes.len()) {
-            return Err(code.message().to_owned());
+            return Err(code.message());
         }
         let Opened {
             evidence,
@@ -1669,9 +1646,9 @@ impl Workbench {
             .map(|d| d.label.clone())
             .unwrap_or_default();
         self.documents.notice = Some(if self.documents.current_id() == Some(id) {
-            message.to_owned()
+            message.into()
         } else {
-            format!("{label} — {message}")
+            registry::named_error(&label, message)
         });
         self.documents_changed(cx);
         cx.notify();
@@ -1745,6 +1722,7 @@ impl Workbench {
                 }
             }
             let _ = this.update(cx, |this, cx| {
+                let fallback = crate::i18n::t(Msg::DocumentsFallbackName);
                 let entries: Vec<(String, SaveStatus)> = statuses
                     .iter()
                     .map(|(id, status)| {
@@ -1752,7 +1730,7 @@ impl Workbench {
                             .documents
                             .registry
                             .get(*id)
-                            .map_or_else(|| "Documento".to_owned(), |d| d.name.clone());
+                            .map_or_else(|| fallback.to_string(), |d| d.name.clone());
                         (name, *status)
                     })
                     .collect();
@@ -1761,11 +1739,10 @@ impl Workbench {
                     .notice
                     .clone()
                     .filter(|_| statuses.iter().any(|(_, s)| *s == SaveStatus::Failed));
-                let mut summary = save_summary(&entries);
-                if let Some(failure) = failure {
-                    summary = format!("{summary}. {failure}");
-                }
-                this.documents.notice = Some(summary);
+                this.documents.notice = save_summary(&entries).map(|summary| match failure {
+                    Some(failure) => Text::with(Msg::DocumentsSaveAllFailure, [summary, failure]),
+                    None => summary,
+                });
                 let resolved_ids: Vec<DocumentId> = statuses
                     .iter()
                     .filter(|(_, s)| matches!(s, SaveStatus::Saved | SaveStatus::Clean))
@@ -1828,7 +1805,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.document_take_disk(id, evidence, decoded.text, decoded.bom, cx);
-        self.documents.notice = Some(registry::RELOADED.to_owned());
+        self.documents.notice = Some(registry::RELOADED.into());
     }
 
     /// A new confirmed disk state replaces document `id`'s draft (a reload, or a replacement
@@ -2002,10 +1979,10 @@ impl Workbench {
         active
     }
 
-    /// The status bar's language (`setLanguage`): the session-only label, never the bytes.
-    pub(crate) fn document_set_language(&mut self, label: &str, cx: &mut Context<Self>) {
+    /// The status bar's language (`setLanguage`) by its stable id: never the bytes.
+    pub(crate) fn document_set_language(&mut self, id: &str, cx: &mut Context<Self>) {
         let (Some(id), Some(language)) =
-            (self.documents.current_id(), DocumentLanguage::parse(label))
+            (self.documents.current_id(), DocumentLanguage::from_id(id))
         else {
             return;
         };
@@ -2133,6 +2110,7 @@ impl Workbench {
     ) -> Div {
         self.document_follow_focus(window, cx);
         self.document_sync_editing(cx);
+        let tr = crate::i18n::tr(cx);
         self.documents.area_width = width;
         let compact = width <= 700.0;
         let disabled = self.documents_disabled() || locked;
@@ -2143,24 +2121,21 @@ impl Workbench {
         let scope = active
             .as_ref()
             .and_then(|d| registry.scope(d.id, root))
-            .map(|s| s.label());
+            .map(|s| tr.t(s.label()));
         let dirty = active.as_ref().is_some_and(|d| d.dirty());
         let can_reload = active.as_ref().is_some_and(|d| !d.untitled);
-        let tool = |id: &'static str,
-                    label: &'static str,
-                    icon_name: &'static str,
-                    title: &'static str,
-                    off: bool| {
-            let b = button(id).disabled(off);
-            let b = if compact {
-                b.icon(icon_name, 18.0)
-                    .padding_x(4.0)
-                    .accessible_name(label)
-            } else {
-                b.label(label)
+        let tool =
+            |id: &'static str, label: Msg, icon_name: &'static str, title: Msg, off: bool| {
+                let b = button(id).disabled(off);
+                let b = if compact {
+                    b.icon(icon_name, 18.0)
+                        .padding_x(4.0)
+                        .accessible_name(tr.t(label))
+                } else {
+                    b.label(tr.t(label))
+                };
+                b.tooltip(tr.t(title))
             };
-            b.tooltip(title)
-        };
         let view = cx.entity().downgrade();
         let act = move |f: fn(&mut Workbench, &mut Context<Workbench>)| {
             let view = view.clone();
@@ -2168,10 +2143,9 @@ impl Workbench {
                 let _ = view.update(cx, f);
             }
         };
-        let title_text = active.as_ref().map_or(
-            SharedString::from(geppio_core::apps::code::NO_OPEN_FILE),
-            |d| SharedString::from(format!("{}{}", d.name, if dirty { " •" } else { "" })),
-        );
+        let title_text = active.as_ref().map_or(tr.t(status::NO_FILE), |d| {
+            SharedString::from(format!("{}{}", d.name, if dirty { " •" } else { "" }))
+        });
         // `<strong>` name (and " •" while dirty) with `<small> · scope</small>`.
         let title = div()
             .flex()
@@ -2189,7 +2163,7 @@ impl Workbench {
                     .text_ellipsis()
                     .child(title_text),
             )
-            .when_some(scope, |el, scope| {
+            .when_some(scope.clone(), |el, scope| {
                 el.child(
                     div()
                         .min_w_0()
@@ -2234,12 +2208,12 @@ impl Workbench {
             .child(
                 tool(
                     "code-editor-new",
-                    "Novo documento",
+                    Msg::DocumentsNewDocument,
                     "document-plus",
                     if count >= SESSION_COUNT {
-                        "Feche uma aba para criar outro documento."
+                        Msg::DocumentsNewDocumentFull
                     } else {
-                        "Novo documento"
+                        Msg::DocumentsNewDocument
                     },
                     disabled || count >= SESSION_COUNT,
                 )
@@ -2248,9 +2222,9 @@ impl Workbench {
             .child(
                 tool(
                     "code-editor-open",
-                    "Abrir arquivo",
+                    Msg::DocumentsOpenFile,
                     "folder-open",
-                    "Abrir arquivo",
+                    Msg::DocumentsOpenFile,
                     disabled,
                 )
                 .on_click(act(|this, cx| this.document_open(false, cx))),
@@ -2258,9 +2232,9 @@ impl Workbench {
             .child(
                 tool(
                     "code-editor-save",
-                    "Salvar arquivo",
+                    Msg::DocumentsSaveFile,
                     "document-arrow-down",
-                    "Salvar arquivo",
+                    Msg::DocumentsSaveFile,
                     disabled || !has_document,
                 )
                 .on_click(act(|this, cx| this.document_save(false, cx))),
@@ -2268,12 +2242,12 @@ impl Workbench {
             .child(
                 tool(
                     "code-editor-save-as",
-                    "Salvar como",
+                    Msg::DocumentsSaveAs,
                     "pencil-square",
                     if has_document {
-                        "Salvar como"
+                        Msg::DocumentsSaveAs
                     } else {
-                        "Abra ou crie um documento."
+                        Msg::DocumentsOpenOrCreate
                     },
                     disabled || !has_document,
                 )
@@ -2282,12 +2256,12 @@ impl Workbench {
             .child(
                 tool(
                     "code-editor-save-all",
-                    "Salvar todos",
+                    Msg::DocumentsSaveAll,
                     "document-duplicate",
                     if count > 0 {
-                        "Salvar documentos em ordem de abertura"
+                        Msg::DocumentsSaveAllTitle
                     } else {
-                        "Abra ou crie um documento."
+                        Msg::DocumentsOpenOrCreate
                     },
                     disabled || count == 0,
                 )
@@ -2297,12 +2271,12 @@ impl Workbench {
                 el.child(
                     tool(
                         "code-editor-reload",
-                        "Recarregar do disco",
+                        Msg::DocumentsReloadFromDisk,
                         "arrow-path",
                         if can_reload {
-                            "Recarregar do disco"
+                            Msg::DocumentsReloadFromDisk
                         } else {
-                            "O documento ainda não tem destino."
+                            Msg::DocumentsNoDestination
                         },
                         disabled || !can_reload,
                     )
@@ -2311,9 +2285,9 @@ impl Workbench {
                 .child(
                     tool(
                         "code-editor-close",
-                        "Fechar arquivo",
+                        Msg::DocumentsCloseFile,
                         "x-mark",
-                        "Fechar arquivo",
+                        Msg::DocumentsCloseFile,
                         disabled,
                     )
                     .on_click(act(|this, cx| {
@@ -2341,17 +2315,17 @@ impl Workbench {
             .border_color(t.border)
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
-            .child(div().min_w_0().child(feedback))
+            .child(div().min_w_0().child(tr.text(&feedback)))
             .when(show_copy, |el| {
                 el.child(
                     button("code-editor-copy-draft")
-                        .label("Copiar rascunho")
+                        .label(tr.t(Msg::DocumentsCopyDraft))
                         .text(12.0, 400.0)
                         .disabled(locked)
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(d) = this.documents.current() {
                                 cx.write_to_clipboard(ClipboardItem::new_string(d.draft.clone()));
-                                this.documents.notice = Some(COPIED.to_owned());
+                                this.documents.notice = Some(COPIED.into());
                                 cx.notify();
                             }
                         })),
@@ -2378,7 +2352,7 @@ impl Workbench {
                     .text_size(m.px(11.0))
                     .line_height(m.px(11.0 * 1.4))
                     .text_color(t.text_muted)
-                    .child(LIMIT_NOTE),
+                    .child(tr.t(LIMIT_NOTE)),
             )
             // Edit: the widget's content is inert.
             .when(locked, |el| {
@@ -2404,6 +2378,7 @@ impl Workbench {
         m: Metrics,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
+        let tr = crate::i18n::tr(cx);
         let tools = GroupTools::new(
             self.documents.groups.split,
             disabled,
@@ -2413,15 +2388,15 @@ impl Workbench {
         let tool = |id: &'static str, b: &groups::ToolButton| {
             button(id)
                 .plain()
-                .label(b.label)
+                .label(tr.t(b.label))
                 .text(12.0, 400.0)
                 .disabled(!b.enabled)
-                .when_some(b.title, |el, title| el.tooltip(title))
+                .when_some(b.title, |el, title| el.tooltip(tr.t(title)))
         };
         let organize_open = self.menu == Some(Menu::OrganizeTabs);
         div()
             .id("code-editor-groups")
-            .accessible(gpui::Role::Group, groups::GROUP_TOOLS)
+            .accessible(gpui::Role::Group, tr.t(groups::GROUP_TOOLS))
             .flex()
             .flex_none()
             .items_center()
@@ -2437,7 +2412,7 @@ impl Workbench {
                     .child(
                         button("code-editor-tabs")
                             .plain()
-                            .label(groups::ORGANIZE_TABS)
+                            .label(tr.t(groups::ORGANIZE_TABS))
                             .text(12.0, 400.0)
                             .expanded(organize_open)
                             .disabled(disabled)
@@ -2487,6 +2462,7 @@ impl Workbench {
     /// "Organizar abas" (`TabActions`): six items for the focused group's selected tab, with
     /// their disabled reasons, or the wait title while busy. A choice closes the menu first.
     pub(crate) fn document_organize_menu(&self, m: Metrics, cx: &mut Context<Self>) -> AnyElement {
+        let tr = crate::i18n::tr(cx);
         let items = groups::tab_actions(&self.documents.groups, self.documents_disabled());
         let id = |action: TabAction| -> SharedString {
             match action {
@@ -2517,7 +2493,7 @@ impl Workbench {
             .child(
                 div()
                     .id("organize-tabs-menu")
-                    .accessible(gpui::Role::Menu, groups::ORGANIZE_TABS)
+                    .accessible(gpui::Role::Menu, tr.t(groups::ORGANIZE_TABS))
                     .flex()
                     .flex_col()
                     // `.file-editor-group-tools button { font-size: 12px }` also reaches the
@@ -2528,7 +2504,7 @@ impl Workbench {
                         let key = id(action);
                         titled(
                             div().id(SharedString::from(format!("{key}-title"))).child(
-                                menu_item(key.clone(), item.label)
+                                menu_item(key.clone(), tr.t(item.label))
                                     .disabled(!item.enabled)
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.set_menu(None, None, Some(window), cx);
@@ -2536,7 +2512,7 @@ impl Workbench {
                                     })),
                             ),
                             format!("{key}-title"),
-                            Some(SharedString::from(item.title)),
+                            Some(tr.t(item.title)),
                         )
                     })),
             )
@@ -2585,7 +2561,7 @@ impl Workbench {
         let accent = t.accent;
         let divider = div()
             .automation_id("code-editor-divider")
-            .accessible(gpui::Role::Splitter, groups::DIVIDER)
+            .accessible(gpui::Role::Splitter, crate::i18n::t(groups::DIVIDER))
             .aria_orientation(gpui::Orientation::Vertical)
             .aria_min_numeric_value(geometry.value_min)
             .aria_max_numeric_value(geometry.value_max)
@@ -2657,14 +2633,14 @@ impl Workbench {
                 .child(editor)
                 .into_any_element(),
             None if split => self.document_empty_group(side, disabled, m, cx),
-            None => empty_state(m).into_any_element(),
+            None => crate::document_text::empty_state(m).into_any_element(),
         };
         div()
             .id(match side {
                 Side::Left => "code-editor-group-left",
                 Side::Right => "code-editor-group-right",
             })
-            .accessible(gpui::Role::Region, side.label())
+            .accessible(gpui::Role::Region, crate::i18n::t(side.label()))
             .flex()
             .flex_col()
             .min_h_0()
@@ -2700,7 +2676,11 @@ impl Workbench {
                 div()
                     .max_w(m.px(520.0))
                     .p(m.px(24.0))
-                    .child(div().my(m.px(10.0)).child(groups::EMPTY_GROUP))
+                    .child(
+                        div()
+                            .my(m.px(10.0))
+                            .child(crate::i18n::t(groups::EMPTY_GROUP)),
+                    )
                     .child(
                         div()
                             .flex()
@@ -2711,7 +2691,7 @@ impl Workbench {
                                     "code-editor-open-here-{suffix}"
                                 )))
                                 .plain()
-                                .label(groups::OPEN_HERE)
+                                .label(crate::i18n::t(groups::OPEN_HERE))
                                 .disabled(!open)
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| this.document_into_group(side, false, cx),
@@ -2722,7 +2702,7 @@ impl Workbench {
                                     "code-editor-create-here-{suffix}"
                                 )))
                                 .plain()
-                                .label(groups::CREATE_HERE)
+                                .label(crate::i18n::t(groups::CREATE_HERE))
                                 .disabled(!create)
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| this.document_into_group(side, true, cx),
@@ -2734,12 +2714,12 @@ impl Workbench {
     }
 
     /// The feedback line: an operation, a notice, the error, else the document's state.
-    fn document_feedback(&self) -> String {
+    pub(crate) fn document_feedback(&self) -> Text {
         let active = self.documents.current();
         status::feedback_label(
             self.documents.busy,
-            self.documents.notice.as_deref(),
-            active.and_then(|d| d.error.as_deref()),
+            self.documents.notice.as_ref(),
+            active.and_then(|d| d.error.as_ref()),
             false,
             active.map(|d| FeedbackDocument {
                 untitled: d.untitled,
@@ -2761,6 +2741,7 @@ impl Workbench {
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tr = crate::i18n::tr(cx);
         let group = self.documents.groups.group(side).clone();
         let split = self.documents.groups.split;
         let prefix = match side {
@@ -2788,7 +2769,7 @@ impl Workbench {
                     .accessible(gpui::Role::Tab, name.clone())
                     .accessible_selected(selected)
                     .aria_keyshortcuts(groups::REORDER_SHORTCUTS)
-                    .when(pinned, |el| el.aria_description(groups::PINNED_TAB))
+                    .when(pinned, |el| el.aria_description(tr.t(groups::PINNED_TAB)))
                     .when(!disabled, |el| el.track_focus(&focus.tab_stop(selected)))
                     .flex()
                     .items_center()
@@ -2843,19 +2824,19 @@ impl Workbench {
                         el.child(
                             div()
                                 .id(SharedString::from(format!("{tab_id}-dirty")))
-                                .accessible_name(UNSAVED_MARK)
+                                .accessible_name(tr.t(UNSAVED_MARK))
                                 .flex_none()
                                 .text_size(m.px(9.0))
                                 .child("●"),
                         )
                     });
-            let tab = titled(tab, tab_id.clone(), Some(d.title().into()));
+            let tab = titled(tab, tab_id.clone(), Some(tr.arg(&d.title())));
             let close =
                 geppui::icon_button(
                     SharedString::from(format!("document-tab-close-{prefix}{}", id.0)),
                     "x-mark",
                 )
-                .label(groups::close_tab_label(&d.name))
+                .label(tr.text(&groups::close_tab_label(&d.name)))
                 .size(22.0, 14.0)
                 .color(t.text)
                 .disabled(disabled)
@@ -2913,7 +2894,7 @@ impl Workbench {
                 Side::Left => "code-editor-tabs-strip",
                 Side::Right => "code-editor-tabs-strip-right",
             })
-            .accessible(gpui::Role::TabList, side.tablist_label(split))
+            .accessible(gpui::Role::TabList, tr.text(&side.tablist_label(split)))
             .flex()
             .flex_none()
             .min_h(m.px(30.0))
@@ -2974,163 +2955,6 @@ impl Workbench {
         }
         true
     }
-
-    /// The status bar's document items when one is active:
-    /// "Ln, Col", the encoding, the actual line endings and the language select.
-    pub(crate) fn document_status_items(
-        &self,
-        m: Metrics,
-        t: Theme,
-        locked: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<Vec<AnyElement>> {
-        let document = self.documents.current()?;
-        let position = self
-            .documents
-            .active_editor()
-            .map(|e| e.read(cx).cursor_position())
-            .map_or((1, 1), |p| (p.line, p.column));
-        let cursor = status::cursor_label(status::CursorPosition {
-            line: position.0,
-            column: position.1,
-        });
-        let options: Vec<(SharedString, SharedString)> = DOCUMENT_LANGUAGES
-            .iter()
-            .map(|l| (l.label().into(), l.label().into()))
-            .collect();
-        let language: SharedString = document.language().label().into();
-        let view = cx.entity().downgrade();
-        let item = |id: &'static str, text: String, title: &'static str| {
-            titled(
-                div().id(id).child(text),
-                id,
-                Some(SharedString::from(title)),
-            )
-            .into_any_element()
-        };
-        Some(vec![
-            item("status-cursor", cursor, status::CURSOR_TITLE),
-            item(
-                "status-encoding",
-                status::encoding_label(document.bom).to_owned(),
-                status::ENCODING_TITLE,
-            ),
-            item(
-                "status-eol",
-                document_eol(&document.draft).label().to_owned(),
-                status::EOL_TITLE,
-            ),
-            titled(
-                div().id("status-language-box").mt(m.px(-4.0)).child(
-                    geppui::select("status-language", options, language)
-                        .label(status::LANGUAGE_LABEL)
-                        .metrics(23.0, 11.0, 15.0)
-                        .boxed(0.0, t.region, t.region, 3.0)
-                        .on_change(move |value, _, cx| {
-                            let value = value.to_string();
-                            let _ = view.update(cx, |this, cx| {
-                                if !locked {
-                                    this.document_set_language(&value, cx)
-                                }
-                            });
-                        }),
-                ),
-                "status-language-box",
-                Some(status::LANGUAGE_TITLE.into()),
-            )
-            .into_any_element(),
-        ])
-    }
-
-    /// The status bar's document state (`status-document`): its label, its key and its
-    /// tooltip (the error, else `nome · estado`).
-    pub(crate) fn document_status(&self) -> (DocumentState, String) {
-        let active = self.documents.current();
-        let state = DocumentState::of(
-            self.documents.busy,
-            active.and_then(|d| d.code.filter(|_| d.error.is_some())),
-            active.is_some(),
-            active.is_some_and(|d| d.dirty()),
-        );
-        let title = active.and_then(|d| d.error.clone()).unwrap_or_else(|| {
-            format!(
-                "{} · {}",
-                active.map_or(status::NO_FILE, |d| d.name.as_str()),
-                state.label()
-            )
-        });
-        (state, title)
-    }
-
-    /// The trace's view of the documents (names only, never paths): the tabs in opening
-    /// order, the session's document, the groups, the find widget of the active view, the
-    /// feedback and the status bar.
-    pub(crate) fn trace_documents(&self, cx: &gpui::App) -> serde_json::Value {
-        let documents = &self.documents;
-        let registry = &documents.registry;
-        let root = self.explorer.session.root().map(|r| r.id.0);
-        let active = documents.current();
-        let (state, _) = self.document_status();
-        let editor = documents.active_editor().map(|e| e.read(cx));
-        let cursor = editor.as_ref().map(|e| e.cursor_position());
-        let g = &documents.groups;
-        let name =
-            |id: &Option<DocumentId>| id.and_then(|id| registry.get(id)).map(|d| d.name.clone());
-        serde_json::json!({
-            "tabs": registry.documents().iter().map(|d| serde_json::json!([
-                d.name,
-                d.dirty(),
-                registry.scope(d.id, root).map(|s| s.key()),
-            ])).collect::<Vec<_>>(),
-            "active": active.map(|d| d.name.as_str()),
-            "busy": documents.busy,
-            "feedback": self.document_feedback(),
-            "groups": {
-                "split": g.split,
-                "active": g.active.index(),
-                "sides": [documents.names(&g.sides[0].tabs), documents.names(&g.sides[1].tabs)],
-                "selected": [name(&g.sides[0].selected), name(&g.sides[1].selected)],
-                "pinned": documents.names(g.pinned()),
-                "ratio": g.ratio,
-                "readOnly": Side::BOTH.map(|side| g
-                    .group(side)
-                    .selected
-                    .and_then(|id| documents.view(id, side))
-                    .map(|e| e.read(cx).read_only())),
-            },
-            "find": editor.as_ref().map(|e| if e.is_find_open() { "open" } else { "closed" }),
-            // Whether the active view can undo (a replacement or reload resets the history).
-            "undo": editor.as_ref().map(|e| e.can_undo()),
-            "redo": editor.as_ref().map(|e| e.can_redo()),
-            // The active draft's length in UTF-16 units (never its text).
-            "textLength": active.map(|d| d.draft.encode_utf16().count()),
-            "errors": registry.documents().iter().filter_map(|d| d.error.as_ref().map(|e| format!("{} — {e}", d.name))).collect::<Vec<_>>(),
-            // The primary selection as UTF-16 offsets in the model (anchor, head).
-            "selection": editor.as_ref().map(|e| {
-                let (anchor, head) = e.selection_utf16();
-                [anchor, head]
-            }),
-            "editor": editor.as_ref().map(|e| serde_json::json!({
-                "selections": e.selections().len(),
-                "folded": e.folded_lines(),
-                "readOnly": e.read_only(),
-                "readOnlyMessage": e.is_read_only_message_shown(),
-                "findInputs": e.find_inputs(),
-            })),
-            // The focused view's scroll offset (left, top) in CSS px, whole pixels.
-            "scroll": editor.as_ref().map(|e| {
-                let (left, top) = e.scroll_offset();
-                [left.round(), top.round()]
-            }),
-            "status": {
-                "state": state.label(),
-                "cursor": cursor.map(|p| status::cursor_label(status::CursorPosition { line: p.line, column: p.column })),
-                "encoding": active.map(|d| status::encoding_label(d.bom)),
-                "eol": active.map(|d| document_eol(&d.draft).label()),
-                "language": active.map(|d| d.language().label()),
-            },
-        })
-    }
 }
 
 /// `searchBinding`'s decision for the open tab `document` whose saved evidence is `held`:
@@ -3168,7 +2992,7 @@ fn reuse_tab(
     held: &Evidence,
     opened: &Evidence,
     witness: Option<&crate::search_fs::Witness>,
-) -> Result<(), String> {
+) -> Result<(), Msg> {
     let same_object = document_fs::same_file(held.stamp.identity, opened.stamp.identity);
     match witness {
         Some(w) => {
@@ -3179,11 +3003,11 @@ fn reuse_tab(
             if scanned {
                 Ok(())
             } else {
-                Err(geppio_core::search::texts::STALE_RESULT.to_owned())
+                Err(geppio_core::search::texts::STALE_RESULT)
             }
         }
         None if same_object && held.chain == opened.chain => Ok(()),
-        None => Err(DocumentError::Stale.message().to_owned()),
+        None => Err(DocumentError::Stale.message()),
     }
 }
 
@@ -3210,34 +3034,6 @@ fn model_range(
     let from = geppio_core::search::text::utf16_to_byte(text, column - 1);
     let to = geppio_core::search::text::utf16_to_byte(text, column - 1 + length);
     Some(start + from..start + to)
-}
-
-/// `.file-editor-empty` without a document.
-fn empty_state(m: Metrics) -> Div {
-    div()
-        .flex_1()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .overflow_hidden()
-        .child(
-            div()
-                .max_w(m.px(520.0))
-                .p(m.px(24.0))
-                .child(
-                    div()
-                        .id("code-editor-heading")
-                        .accessible_role(gpui::Role::Heading)
-                        .aria_level(2)
-                        .text_size(m.px(20.0))
-                        .line_height(m.px((20.0f32 * 1.33).round()))
-                        .mb(m.px(12.0))
-                        .child(groups::FIRST_DOCUMENT),
-                )
-                .child(div().mb(m.px(10.0)).child(groups::FIRST_DOCUMENT_HINT)),
-        )
 }
 
 #[cfg(test)]
@@ -3291,18 +3087,18 @@ mod tests {
         let changed = evidence(7, 101, b"VALOR");
         assert_eq!(
             reuse_tab(&held, &changed, Some(&witness(&changed))),
-            Err(geppio_core::search::texts::STALE_RESULT.to_owned())
+            Err(geppio_core::search::texts::STALE_RESULT)
         );
         let other = evidence(8, 100, b"valor");
         assert_eq!(
             reuse_tab(&held, &other, Some(&witness(&other))),
-            Err(geppio_core::search::texts::STALE_RESULT.to_owned())
+            Err(geppio_core::search::texts::STALE_RESULT)
         );
         // Quick Open: the same object through the same chain, whatever its content now.
         assert_eq!(reuse_tab(&held, &changed, None), Ok(()));
         assert_eq!(
             reuse_tab(&held, &other, None),
-            Err(DocumentError::Stale.message().to_owned())
+            Err(DocumentError::Stale.message())
         );
     }
 
@@ -3343,8 +3139,12 @@ mod tests {
         // error (a conflict, a failed reload) or a cleared error does not.
         registry.set_error(id, DocumentError::Unconfirmed, replace::texts::LOST);
         assert!(replace_binding(registry.get(id).unwrap(), &held, &witness).is_err());
-        registry.set_error(id, DocumentError::Conflict, "conflito");
-        registry.set_error(id, DocumentError::Unavailable, "indisponível");
+        registry.set_error(id, DocumentError::Conflict, Msg::DocumentsErrorConflict);
+        registry.set_error(
+            id,
+            DocumentError::Unavailable,
+            Msg::DocumentsErrorUnavailable,
+        );
         registry.clear_error(id);
         assert!(replace_binding(registry.get(id).unwrap(), &held, &witness).is_err());
         assert!(registry.any_uncertain());

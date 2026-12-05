@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Failure,
-    launch::{self, Fixture, Launch},
+    launch::{self, Fixture, Language, Launch},
     snapshot,
 };
 
@@ -356,6 +356,16 @@ impl Session {
             if let Some(name) = s.project_folder().and_then(Path::file_name) {
                 let name = name.to_string_lossy().into_owned();
                 snapshot::replace_text(&mut actual, &name, "<project>");
+            }
+            // An English launch shows no text left in Portuguese.
+            if s.launch.language == Language::En {
+                let left = snapshot::untranslated_names(&actual);
+                if !left.is_empty() {
+                    return Err(Failure::new(format!(
+                        "names in English hold text left in Portuguese: {}",
+                        left.join("; ")
+                    )));
+                }
             }
             s.record(&name, &actual)?;
             match s.recording.captures.clone() {

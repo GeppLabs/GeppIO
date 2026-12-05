@@ -11,7 +11,13 @@ pub const CASES: &[Case] = &[
     Case {
         name: "code-documents",
         description: "tabs, two editor groups, a pinned and a moved tab, find and replace, a changed tab",
-        launches: &[super::code::PROJECT_LAUNCH],
+        launches: &[
+            super::code::PROJECT_LAUNCH,
+            super::english(
+                super::code::PROJECT_LAUNCH,
+                &["organize-menu", "find-replace"],
+            ),
+        ],
         snapshots: &[
             "two-tabs",
             "split",
@@ -28,7 +34,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "code-quick-open",
         description: "Quick Open lists a query's files, Enter opens one, Escape closes it",
-        launches: &[super::code::PROJECT_LAUNCH],
+        launches: &[
+            super::code::PROJECT_LAUNCH,
+            super::english(super::code::PROJECT_LAUNCH, &["results"]),
+        ],
         snapshots: &["open", "results", "opened", "closed"],
         skip: None,
         run: quick_open,
@@ -36,7 +45,10 @@ pub const CASES: &[Case] = &[
     Case {
         name: "code-recovery",
         description: "an unsaved draft offered again after the application reopens, and restored",
-        launches: &[Launch::PLAIN],
+        launches: &[
+            Launch::PLAIN,
+            super::english(Launch::PLAIN, &["notice", "copies"]),
+        ],
         snapshots: &["draft-written", "notice", "copies", "restored"],
         skip: None,
         run: recovery,

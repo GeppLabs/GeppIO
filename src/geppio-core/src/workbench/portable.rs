@@ -1,15 +1,16 @@
 //! Portable composition recipes.
 //! A foreign association never enters the executable view registry during recovery.
+use geppio_i18n::Msg;
+
 use super::chrome::{ChromePatch, ChromePatchEntry, ChromeRegion};
 use super::model::{Composition, CompositionMode, FormatSlot};
 use crate::freeform::CodecError;
 use crate::freeform::default_freeform;
-use crate::freeform::schema::reject;
+use crate::freeform::schema::{refuse, reject};
 use crate::json::{Json, JsonObject, ObjectWriter, write_array, write_string_array};
 use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Bounds, EPSILON, Region, Size, collides};
 
-const INVALID: &str = "Arquivo de composição inválido ou incompatível.";
 const OFFICIAL: [&str; 4] = [
     "host:file-editor",
     "host:file-explorer",
@@ -92,7 +93,7 @@ pub struct PortableLayout {
 }
 
 fn invalid<T>() -> Result<T, CodecError> {
-    reject(INVALID)
+    refuse(Msg::CompositionsFileInvalid)
 }
 
 fn record(value: Option<&Json>) -> Result<&JsonObject, CodecError> {

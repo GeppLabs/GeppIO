@@ -15,6 +15,8 @@
 //!
 //! Ids are generic: the host uses [`super::registry::DocumentId`]; the differential tests use
 //! strings. Ids are never empty, so `Some` is the only "present".
+use geppio_i18n::{Msg, Text, plural};
+
 use crate::js;
 use crate::json::Json;
 
@@ -56,18 +58,18 @@ impl Side {
         }
     }
     /// The group's accessible name (`GroupPane` `aria-label`).
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Msg {
         match self {
-            Side::Left => "Grupo esquerdo",
-            Side::Right => "Grupo direito",
+            Side::Left => Msg::DocumentsGroupLeft,
+            Side::Right => Msg::DocumentsGroupRight,
         }
     }
     /// The tab list's accessible name: per group with a split, else "Arquivos abertos".
-    pub fn tablist_label(self, split: bool) -> String {
+    pub fn tablist_label(self, split: bool) -> Text {
         if split {
-            format!("Arquivos do grupo {}", self.index() + 1)
+            Text::new(Msg::DocumentsGroupFiles).arg(self.index() + 1)
         } else {
-            "Arquivos abertos".to_owned()
+            Text::new(Msg::DocumentsOpenFiles)
         }
     }
 }
@@ -626,29 +628,26 @@ pub fn close_tabs_feedback(
     closed: usize,
     planned: usize,
     stopped: bool,
-    notice: Option<&str>,
-) -> String {
-    let mut text = format!(
-        "{}{closed} de {planned} abas fechadas.",
-        if stopped {
-            "Fechamento interrompido. "
-        } else {
-            ""
+    notice: Option<&Text>,
+) -> Text {
+    let one = Msg::DocumentsTabsClosedOne;
+    let count = Text::new(plural(planned, one, Msg::DocumentsTabsClosedOther));
+    let count = count.arg(closed).arg(planned);
+    match (stopped, notice) {
+        (false, _) => count,
+        (true, None) => Text::new(Msg::DocumentsClosingStopped).arg(count),
+        (true, Some(notice)) => {
+            Text::with(Msg::DocumentsClosingStoppedNotice, [count, notice.clone()])
         }
-    );
-    if let Some(notice) = notice.filter(|n| stopped && !n.is_empty()) {
-        text.push(' ');
-        text.push_str(notice);
     }
-    text
 }
 
 // ----- "Organizar abas" -----------------------------------
 
 /// The "Organizar abas" button and its popover title.
-pub const ORGANIZE_TABS: &str = "Organizar abas";
+pub const ORGANIZE_TABS: Msg = Msg::DocumentsOrganizeTabs;
 /// Every disabled item's title while the editor is locked or busy.
-pub const WAIT: &str = "Aguarde a operação em andamento.";
+pub const WAIT: Msg = Msg::CommonWaitOperation;
 
 /// One "Organizar abas" item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -666,9 +665,9 @@ pub enum TabAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuItem {
     pub action: TabAction,
-    pub label: &'static str,
+    pub label: Msg,
     pub enabled: bool,
-    pub title: &'static str,
+    pub title: Msg,
 }
 
 /// The six items for the focused group, in order; `busy` is `locked || busy`.
@@ -678,59 +677,58 @@ pub fn tab_actions<T: Clone + PartialEq>(groups: &EditorGroups<T>, busy: bool) -
     let tabs = &group.tabs;
     let index = current.and_then(|id| tabs.iter().position(|tab| tab == id));
     let unpinned = |id: &T| !groups.is_pinned(id);
-    let item =
-        |action: TabAction, label: &'static str, allowed: bool, reason: &'static str| MenuItem {
-            action,
-            label,
-            enabled: !busy && allowed,
-            title: if busy {
-                WAIT
-            } else if allowed {
-                label
-            } else {
-                reason
-            },
-        };
+    let item = |action: TabAction, label: Msg, allowed: bool, reason: Msg| MenuItem {
+        action,
+        label,
+        enabled: !busy && allowed,
+        title: if busy {
+            WAIT
+        } else if allowed {
+            label
+        } else {
+            reason
+        },
+    };
     [
         item(
             TabAction::MoveLeft,
-            "Mover aba para a esquerda",
+            Msg::DocumentsMoveTabLeft,
             index.is_some_and(|i| i > 0),
-            "A aba já está no início do grupo.",
+            Msg::DocumentsTabAtStart,
         ),
         item(
             TabAction::MoveRight,
-            "Mover aba para a direita",
+            Msg::DocumentsMoveTabRight,
             index.is_some_and(|i| i + 1 < tabs.len()),
-            "A aba já está no fim do grupo.",
+            Msg::DocumentsTabAtEnd,
         ),
         item(
             TabAction::TogglePin,
             if current.is_some_and(|id| groups.is_pinned(id)) {
-                "Desafixar aba"
+                Msg::DocumentsUnpinTab
             } else {
-                "Fixar aba"
+                Msg::DocumentsPinTab
             },
             current.is_some(),
-            "Selecione uma aba.",
+            Msg::DocumentsSelectTab,
         ),
         item(
             TabAction::CloseOthers,
-            "Fechar outras abas",
+            Msg::DocumentsCloseOtherTabs,
             tabs.iter().any(|id| Some(id) != current && unpinned(id)),
-            "As demais abas estão fixadas ou o grupo tem apenas uma aba.",
+            Msg::DocumentsCloseOtherTabsReason,
         ),
         item(
             TabAction::CloseGroup,
-            "Fechar grupo",
+            Msg::DocumentsCloseGroup,
             tabs.iter().any(unpinned),
-            "O grupo está vazio ou só contém abas fixadas.",
+            Msg::DocumentsCloseGroupReason,
         ),
         item(
             TabAction::CloseAll,
-            "Fechar todas as abas",
+            Msg::DocumentsCloseAllTabs,
             groups.sides.iter().any(|g| g.tabs.iter().any(unpinned)),
-            "Há apenas abas fixadas ou nenhum documento aberto.",
+            Msg::DocumentsCloseAllTabsReason,
         ),
     ]
 }
@@ -738,35 +736,35 @@ pub fn tab_actions<T: Clone + PartialEq>(groups: &EditorGroups<T>, busy: bool) -
 // ----- The group tools row and the panes -------------------------------
 
 /// The tools row's accessible name.
-pub const GROUP_TOOLS: &str = "Grupos do editor";
-pub const SPLIT: &str = "Dividir editor";
-pub const MERGE: &str = "Unir grupos";
-pub const OPEN_IN_OTHER: &str = "Abrir no outro grupo";
-pub const OPEN_IN_OTHER_TITLE: &str = "Abrir a aba atual no outro grupo";
-pub const MOVE_TO_OTHER: &str = "Mover para o outro grupo";
-pub const MOVE_TO_OTHER_TITLE: &str = "Mover a aba atual para o outro grupo";
+pub const GROUP_TOOLS: Msg = Msg::DocumentsGroupTools;
+pub const SPLIT: Msg = Msg::DocumentsSplitEditor;
+pub const MERGE: Msg = Msg::DocumentsMergeGroups;
+pub const OPEN_IN_OTHER: Msg = Msg::DocumentsOpenInOther;
+pub const OPEN_IN_OTHER_TITLE: Msg = Msg::DocumentsOpenInOtherTitle;
+pub const MOVE_TO_OTHER: Msg = Msg::DocumentsMoveToOther;
+pub const MOVE_TO_OTHER_TITLE: Msg = Msg::DocumentsMoveToOtherTitle;
 /// The title of the send buttons without an active document.
-pub const SELECT_DOCUMENT: &str = "Selecione um documento.";
+pub const SELECT_DOCUMENT: Msg = Msg::DocumentsSelectDocument;
 /// Narrow layouts show one group at a time.
-pub const SHOW_OTHER: &str = "Mostrar outro grupo";
+pub const SHOW_OTHER: Msg = Msg::DocumentsShowOtherGroup;
 /// An empty group of a split.
-pub const EMPTY_GROUP: &str = "Este grupo está vazio.";
-pub const OPEN_HERE: &str = "Abrir arquivo neste grupo";
-pub const CREATE_HERE: &str = "Novo documento neste grupo";
+pub const EMPTY_GROUP: Msg = Msg::DocumentsEmptyGroup;
+pub const OPEN_HERE: Msg = Msg::DocumentsOpenHere;
+pub const CREATE_HERE: Msg = Msg::DocumentsCreateHere;
 /// The editor without documents (no split).
-pub const FIRST_DOCUMENT: &str = "Seu primeiro documento";
-pub const FIRST_DOCUMENT_HINT: &str = "Abra um arquivo de texto ou código UTF-8 de até 1 MiB. O mesmo documento fica disponível no widget Editor de arquivo.";
+pub const FIRST_DOCUMENT: Msg = Msg::DocumentsFirstDocument;
+pub const FIRST_DOCUMENT_HINT: Msg = Msg::DocumentsFirstDocumentHint;
 /// A pinned tab's accessible description and its glyph.
-pub const PINNED_TAB: &str = "Aba fixada";
+pub const PINNED_TAB: Msg = Msg::DocumentsPinnedTab;
 pub const PIN_GLYPH: &str = "◆";
-/// The tabs' reorder shortcuts (`aria-keyshortcuts`).
+/// The tabs' reorder shortcuts (`aria-keyshortcuts`: key names, not text).
 pub const REORDER_SHORTCUTS: &str = "Alt+Shift+ArrowLeft Alt+Shift+ArrowRight";
 /// The divider's accessible name.
-pub const DIVIDER: &str = "Largura do grupo esquerdo";
+pub const DIVIDER: Msg = Msg::DocumentsDivider;
 
 /// A tab close button's accessible name.
-pub fn close_tab_label(name: &str) -> String {
-    format!("Fechar aba {name}")
+pub fn close_tab_label(name: &str) -> Text {
+    Text::new(Msg::DocumentsCloseTabNamed).arg(name)
 }
 
 /// Below this content width a split shows only the focused group.
@@ -775,9 +773,9 @@ pub const NARROW: f64 = 468.0;
 /// A tools row button: its label, whether it is enabled and its title (if any).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolButton {
-    pub label: &'static str,
+    pub label: Msg,
     pub enabled: bool,
-    pub title: Option<&'static str>,
+    pub title: Option<Msg>,
 }
 
 /// The group tools row after "Organizar abas" and the recovery control: the split toggle,
@@ -1018,14 +1016,26 @@ mod tests {
         assert_eq!(g.plan_close_tabs(CloseScope::All).len(), 2);
         let merge = g.plan_merge(None);
         assert_eq!(merge.selected, None);
+        let pt = |text: Text| text.render(geppio_i18n::Locale::PtBr);
+        let x = Text::new(Msg::DocumentsSelectTab);
         assert_eq!(
-            close_tabs_feedback(1, 3, true, Some("x")),
-            "Fechamento interrompido. 1 de 3 abas fechadas. x"
+            pt(close_tabs_feedback(1, 3, true, Some(&x))),
+            "Fechamento interrompido. 1 de 3 abas fechadas. Selecione uma aba."
         );
         assert_eq!(
-            close_tabs_feedback(2, 2, false, Some("x")),
+            pt(close_tabs_feedback(1, 3, true, None)),
+            "Fechamento interrompido. 1 de 3 abas fechadas."
+        );
+        assert_eq!(
+            pt(close_tabs_feedback(2, 2, false, Some(&x))),
             "2 de 2 abas fechadas."
         );
+        assert_eq!(
+            pt(close_tabs_feedback(1, 1, false, None)),
+            "1 de 1 aba fechada."
+        );
+        assert_eq!(pt(close_tab_label("a.md")), "Fechar aba a.md");
+        assert_eq!(pt(Side::Right.tablist_label(true)), "Arquivos do grupo 2");
     }
 
     #[test]
@@ -1033,7 +1043,7 @@ mod tests {
         let mut g = EditorGroups::<String>::new();
         let items = tab_actions(&g, false);
         assert!(items.iter().all(|i| !i.enabled));
-        assert_eq!(items[2].title, "Selecione uma aba.");
+        assert_eq!(items[2].title, Msg::DocumentsSelectTab);
         g.sync(&ids(&["a", "b"]), Some(&s("a")));
         g.toggle_pin(&s("a"));
         let items = tab_actions(&g, false);
@@ -1041,7 +1051,7 @@ mod tests {
             items.iter().map(|i| i.enabled).collect::<Vec<_>>(),
             [false, true, true, true, true, true]
         );
-        assert_eq!(items[2].label, "Desafixar aba");
+        assert_eq!(items[2].label, Msg::DocumentsUnpinTab);
         assert!(
             tab_actions(&g, true)
                 .iter()

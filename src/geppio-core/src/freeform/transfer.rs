@@ -1,16 +1,19 @@
 //! Minimal region transfer route: the destination area's
 //! acceptance rule, then the GeppUI Board's transfer (a vacant seed or a bounded insertion
 //! through the same solver). A failed transfer is atomic.
+use geppio_i18n::Msg;
+
 use super::policy::{constraint_in_region, constraints_for};
 use crate::js;
 use crate::layout::{Constraints, Placement, References, Region, Size, Surface, area, regions};
 
-/// `REGION_LABELS`.
-pub fn region_label(region: Region) -> &'static str {
+/// The display name of a region in GeppIO's messages and accessible names: the glossary's
+/// Main area, Sidebar and Bottom panel.
+pub fn region_label(region: Region) -> Msg {
     match region {
-        Region::Main => "Main",
-        Region::Sidebar => "Sidebar",
-        Region::Bottom => "Bottom",
+        Region::Main => Msg::CommonMainArea,
+        Region::Sidebar => Msg::WorkbenchSidebar,
+        Region::Bottom => Msg::CommonBottomPanel,
     }
 }
 

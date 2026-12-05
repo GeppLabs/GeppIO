@@ -1,10 +1,11 @@
 //! GeppIO Code's presentation state and the summaries
-//! its panels and the status bar show before any project, document or terminal session
-//! exists.
+//! its panels and the status bar show before any project or document exists.
 //!
 //! The Code Sidebar is session-only: it starts docked at the Workbench's width and never
 //! writes the layout document. Bottom changes made in Code go to the shared layout (the
 //! Workbench's `organization.chrome`), so both experiences keep one terminal height.
+
+use geppio_i18n::Msg;
 
 use crate::workbench::{RegionChrome, WorkbenchChrome};
 
@@ -28,15 +29,15 @@ impl CodeActivity {
         }
     }
     /// The rail button's accessible name, which is also its tooltip.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Msg {
         match self {
-            Self::Explorer => "Explorador",
-            Self::Search => "Busca no projeto",
-            Self::Git => "Alterações Git",
+            Self::Explorer => Msg::CodeActivityExplorer,
+            Self::Search => Msg::SearchTitle,
+            Self::Git => Msg::WidgetsGitChanges,
         }
     }
     /// The Sidebar heading while the activity is selected (`rail.heading`).
-    pub fn heading(self) -> &'static str {
+    pub fn heading(self) -> Msg {
         self.label()
     }
 }
@@ -158,10 +159,10 @@ pub enum GitMode {
 
 impl GitMode {
     /// The header's refresh action for this mode.
-    pub fn refresh_label(self) -> &'static str {
+    pub fn refresh_label(self) -> Msg {
         match self {
-            Self::Changes => "Atualizar Git",
-            Self::History => "Atualizar histórico",
+            Self::Changes => Msg::GitRefresh,
+            Self::History => Msg::GitRefreshHistory,
         }
     }
 }
@@ -169,22 +170,9 @@ impl GitMode {
 // ---- status bar ---------------------------------------------------------
 
 /// The document summary without an open document.
-pub const NO_DOCUMENT: &str = "Nenhum documento";
+pub const NO_DOCUMENT: Msg = Msg::DocumentsStateNone;
 /// The document name in summaries without an open document.
-pub const NO_OPEN_FILE: &str = "Nenhum arquivo aberto";
-/// The terminal label of a terminal that never started.
-pub const TERMINAL_NO_SESSION: &str = "Terminal: sem sessão";
-
-/// The document item's tooltip: `{name ?? 'Nenhum arquivo aberto'} · {status}`.
-pub fn document_title(name: Option<&str>, status: &str) -> String {
-    format!("{} · {status}", name.unwrap_or(NO_OPEN_FILE))
-}
-
-/// The terminal item's tooltip: `{label}. Mostrar Terminal. {error ?? ''}` (the trailing
-/// space stays when there is no error).
-pub fn terminal_title(label: &str, error: Option<&str>) -> String {
-    format!("{label}. Mostrar Terminal. {}", error.unwrap_or(""))
-}
+pub const NO_OPEN_FILE: Msg = Msg::DocumentsNoOpenFile;
 
 // ---- project search policy ----------
 
@@ -263,8 +251,9 @@ mod tests {
             code.select_activity(CodeActivity::Git),
             ActivityRequest::Reveal
         );
+        let pt = |a: CodeActivity| geppio_i18n::text(geppio_i18n::Locale::PtBr, a.heading());
         assert_eq!(
-            CodeActivity::ALL.map(CodeActivity::heading),
+            CodeActivity::ALL.map(pt),
             ["Explorador", "Busca no projeto", "Alterações Git"]
         );
         // Pressed: the selected activity while the Sidebar shows, docked or as a peek.
@@ -282,17 +271,18 @@ mod tests {
     }
 
     #[test]
-    fn status_summaries_without_document_or_terminal_session() {
+    fn status_summaries_without_document_and_git_refresh_labels() {
+        use geppio_i18n::{Locale::PtBr, text};
+        assert_eq!(text(PtBr, NO_OPEN_FILE), "Nenhum arquivo aberto");
+        assert_eq!(text(PtBr, NO_DOCUMENT), "Nenhum documento");
         assert_eq!(
-            document_title(None, NO_DOCUMENT),
-            "Nenhum arquivo aberto · Nenhum documento"
+            text(PtBr, GitMode::default().refresh_label()),
+            "Atualizar Git"
         );
         assert_eq!(
-            terminal_title(TERMINAL_NO_SESSION, None),
-            "Terminal: sem sessão. Mostrar Terminal. "
+            text(PtBr, GitMode::History.refresh_label()),
+            "Atualizar histórico"
         );
-        assert_eq!(GitMode::default().refresh_label(), "Atualizar Git");
-        assert_eq!(GitMode::History.refresh_label(), "Atualizar histórico");
     }
 
     #[test]

@@ -1,28 +1,28 @@
 {
   "elements": [
     {
-      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "bounds": [645.0, 7.0, 68.0, 20.0],
       "id": "app-geppio-code",
       "name": "GeppIO Code",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "bounds": [538.0, 5.0, 177.0, 24.0],
       "id": "app-switcher",
       "name": "Apps",
       "role": "group",
       "states": []
     },
     {
-      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "bounds": [540.0, 7.0, 103.0, 20.0],
       "id": "app-workbench",
-      "name": "Bancada de Trabalho",
+      "name": "Workbench",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "bounds": [720.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
       "name": "All apps",
       "role": "button",
@@ -211,9 +211,9 @@
       "states": []
     },
     {
-      "bounds": [123.0, 778.0, 107.0, 21.0],
+      "bounds": [90.0, 778.0, 103.0, 21.0],
       "id": "status-terminal",
-      "name": "Terminal: sem sessão",
+      "name": "Terminal: no session",
       "role": "button",
       "states": []
     },

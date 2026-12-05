@@ -17,8 +17,8 @@
 //! - the overview ruler inside the vertical scrollbar (carets, bracket match, occurrences,
 //!   find matches);
 //! - box selection (Shift+Alt+drag, Ctrl+Shift+Alt+arrows);
-//! - a per-view read-only mode ([`CodeEditor::set_read_only`]) and the "Cannot edit in
-//!   read-only editor" message when typing into a read-only view or document.
+//! - a per-view read-only mode ([`CodeEditor::set_read_only`]) and its notice (from
+//!   [`EditorLabels`](super::labels::EditorLabels)) when typing into a read-only view or document.
 //!
 //! The host sizes the editor (it fills its parent), draws any frame or focus ring around it
 //! and subscribes to [`CodeEditorEvent`].
@@ -80,8 +80,6 @@ const CHEVRON_FADE_MS: f64 = 500.0;
 /// The read-only message fades in and out (`fadeIn 150ms`, `fadeOut 100ms`).
 const MESSAGE_IN_MS: f64 = 150.0;
 const MESSAGE_OUT_MS: f64 = 100.0;
-/// The message when typing into a read-only editor (the editor stays in English).
-pub const READ_ONLY_MESSAGE: &str = "Cannot edit in read-only editor";
 /// Bracket matching runs for at most this many carets.
 const BRACKET_CARETS: usize = 100;
 /// The overview ruler's smallest mark and its caret marks, CSS pixels.
@@ -145,7 +143,7 @@ enum ReadOnlyKey {
     /// Not an edit attempt (navigation, copy), or a command that is disabled without a
     /// message (its precondition is a writable editor: line moves, indentation, comments).
     Pass,
-    /// Typing, Enter, Backspace, Delete and paste: "Cannot edit in read-only editor".
+    /// Typing, Enter, Backspace, Delete and paste: the read-only notice.
     Refuse,
     /// A cut: copies, then shows the message.
     CopyRefuse,
@@ -439,7 +437,7 @@ pub struct CodeEditor {
     find: FindState,
     /// This view refuses edits; the document's own mode applies as well.
     read_only: bool,
-    /// "Cannot edit in read-only editor", while shown.
+    /// the read-only notice, while shown.
     message: Option<Message>,
     /// When the selections or the text last changed (bracket matching follows 50 ms later).
     changed_at: f64,
@@ -676,7 +674,7 @@ impl CodeEditor {
     }
     /// Makes this view read-only (or not) without touching the shared document: the other
     /// views of the document keep editing. The view stays selectable, scrollable and
-    /// copyable; typing shows "Cannot edit in read-only editor" and undo and redo do nothing.
+    /// copyable; typing shows the read-only notice and undo and redo do nothing.
     pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
         if self.read_only != read_only {
             self.read_only = read_only;
@@ -848,7 +846,7 @@ impl CodeEditor {
         cx.notify();
     }
 
-    /// Shows "Cannot edit in read-only editor" above the primary caret after a refused edit.
+    /// Shows the read-only notice above the primary caret after a refused edit.
     fn refuse_edit(&mut self, cx: &mut Context<Self>) {
         let head = self.cursors.primary().head;
         let line = self.model.borrow().doc.buffer().line_of(head);
@@ -2165,6 +2163,7 @@ impl Element for EditorElement {
             e.run(|c| c.sync_folds());
         });
         let theme = crate::theme(cx);
+        let read_only = super::labels::EditorLabels::current(cx).read_only;
         let m = metrics(window, cx);
         let reduced = appearance(cx).reduced_motion;
         let now = appearance(cx).clock.now();
@@ -3011,7 +3010,7 @@ impl Element for EditorElement {
             }
             let w = colors.widget;
             let run = TextRun {
-                len: READ_ONLY_MESSAGE.len(),
+                len: read_only.len(),
                 font: Font {
                     family: crate::metrics::UI_FONT.into(),
                     ..font.clone()
@@ -3021,7 +3020,7 @@ impl Element for EditorElement {
                 underline: None,
                 strikethrough: None,
             };
-            let shaped = text_system.shape_line(READ_ONLY_MESSAGE.into(), m.px(13.0), &[run], None);
+            let shaped = text_system.shape_line(read_only.clone(), m.px(13.0), &[run], None);
             let (pad_x, pad_y, border, gap) = (m.px(4.0), m.px(2.0), m.px(1.0), m.px(8.0));
             let text_h = m.px(17.0);
             let box_size = size(
@@ -3446,7 +3445,10 @@ mod tests {
         assert_eq!(k("c", true, false, false), ReadOnlyKey::Pass);
         assert_eq!(k("up", false, false, true), ReadOnlyKey::Pass);
         assert_eq!(k("tab", false, false, false), ReadOnlyKey::Pass);
-        assert_eq!(READ_ONLY_MESSAGE, "Cannot edit in read-only editor");
+        assert_eq!(
+            crate::editor::labels::EditorLabels::default().read_only,
+            "Cannot edit in a read-only editor"
+        );
     }
 
     #[test]

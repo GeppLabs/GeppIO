@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use crate::bars::{BAR_PITCH, HOME_TOP};
+use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// `.editor-region-panel` / `.direct-file-editor`: a 12px card on the surface colour.
@@ -65,7 +66,7 @@ impl Workbench {
                 SharedString::from(format!("code-activity-{}", a.id())),
                 icon,
             )
-            .label(a.label())
+            .label(tr.t(a.label()))
             .size(size, glyph)
             .color(t.text_muted)
             .pressed(state.pressed(a, presence))
@@ -82,7 +83,7 @@ impl Workbench {
         let git = activity(CodeActivity::Git, "git", 32.0, 20.0);
         // Quick Open (`QuickOpenControl`), then the reports window.
         let quick_open = icon_button("code-quick-open", "document-magnifying-glass")
-            .label(geppio_core::search::quick_open::LABEL)
+            .label(tr.t(geppio_core::search::quick_open::LABEL))
             .color(t.text_muted)
             .disabled(!self.quick_open_available())
             .on_click(cx.listener(|this, _, _, cx| {
@@ -165,11 +166,12 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let content = self.document_card(rect.w - 2.0, false, m, t, window, cx);
+        let name = crate::i18n::tr(cx).t(Msg::CodeEditorRegion);
         crate::workbench::abs(m, rect.into())
             .child(
                 card(m, t)
                     .id("code-editor")
-                    .accessible(gpui::Role::Region, "Arquivos & Editor")
+                    .accessible(gpui::Role::Region, name)
                     .size_full()
                     .child(content),
             )

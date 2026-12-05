@@ -10,6 +10,7 @@
 //!
 //! Only one of them is open at a time.
 use geppio_core::workbench::active_placements;
+use geppio_core::workbench::names::widget_count;
 use geppio_core::workbench::notifications::{
     Notification, NotificationAction, reduce_notifications, unread,
 };
@@ -25,7 +26,7 @@ use gpui::{
 };
 
 use crate::compositions_fs::{LayoutFileError, read_layout_file};
-use crate::i18n::{I18n, Msg, Preference, Tr};
+use crate::i18n::{I18n, Msg, Preference, Text, Tr};
 use crate::workbench::{VERSION, Workbench};
 
 /// The open header panel.
@@ -690,7 +691,7 @@ impl Workbench {
             let tool = |id: &'static str, label: SharedString| {
                 geppui::button(id).label(label).text(13.0, 400.0)
             };
-            let message = tr.legacy(self.session.message());
+            let message = tr.text(self.session.message());
             div()
                 .child(
                     text_action("settings-back", tr.t(Msg::SettingsBack)).on_click(cx.listener(
@@ -824,8 +825,7 @@ impl Workbench {
         let entries = visible.iter().enumerate().map(|(i, item)| {
             let id = item.id.clone();
             let dismiss = item.id.clone();
-            let title = tr.legacy(&item.title);
-            let params: Vec<&str> = item.params.iter().map(String::as_str).collect();
+            let title = tr.t(item.title);
             let time = format_time(item.at, tr.0 == crate::i18n::Locale::En);
             div()
                 .flex()
@@ -883,7 +883,7 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .text_color(t.text_muted)
-                                .child(tr.legacy_f(&item.message, &params)),
+                                .child(tr.text(&item.message)),
                         )
                         .when_some(item.detail.clone(), |el, d| {
                             el.child(
@@ -906,7 +906,7 @@ impl Workbench {
                             SharedString::from(format!("notification-dismiss-{dismiss}")),
                             "x-mark",
                         )
-                        .label(tr.f(Msg::NotificationsDismissNamed, &[&tr.legacy(&item.title)]))
+                        .label(tr.f(Msg::NotificationsDismissNamed, &[&tr.t(item.title)]))
                         .color(t.text_muted)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.notification_action(
@@ -1046,11 +1046,10 @@ impl Workbench {
     ) -> AnyElement {
         let layout_only = self.explorer.root_name().is_some();
         let windows = !self.code_active();
-        let demo = |this: &mut Self, text: &str, cx: &mut Context<Self>| {
+        let demo = |this: &mut Self, message: Msg, cx: &mut Context<Self>| {
             this.menu = None;
             this.panels.return_focus = true;
-            let message = text.to_owned();
-            this.edit.toast(&message, geppui::now(cx));
+            this.edit.toast(&message.into(), geppui::now(cx));
             cx.notify();
         };
         let (section, mut items) = self.project_section(m, t, cx);
@@ -1083,7 +1082,7 @@ impl Workbench {
             .child(
                 div()
                     .id("project-folder")
-                    .accessible(gpui::Role::Group, "Projeto local")
+                    .accessible(gpui::Role::Group, tr.t(Msg::WorkbenchLocalProject))
                     .flex()
                     .flex_col()
                     .children(section),
@@ -1113,21 +1112,21 @@ impl Workbench {
                             .text_size(m.px(11.0))
                             .text_color(t.text_muted)
                             // `layoutOnly` while a folder is open: the name is the layout's.
-                            .child(if layout_only {
-                                SharedString::from("Layout de widgets")
+                            .child(tr.t(if layout_only {
+                                Msg::WorkbenchLayoutKind
                             } else {
-                                tr.t(Msg::ProjectCurrent)
-                            }),
+                                Msg::ProjectCurrent
+                            })),
                     ),
             )
             .child(
                 menu_item(
                     "project-rename",
-                    if layout_only {
-                        SharedString::from("Renomear layout…")
+                    tr.t(if layout_only {
+                        Msg::WorkbenchRenameLayoutMenu
                     } else {
-                        tr.t(Msg::ProjectRenameMenu)
-                    },
+                        Msg::ProjectRenameMenu
+                    }),
                 )
                 .icon("pencil-square")
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1138,19 +1137,18 @@ impl Workbench {
             .child(
                 menu_item("project-copy-path", tr.t(Msg::ProjectCopyPath))
                     .icon("clipboard-document")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let text = crate::i18n::tr(cx).t(Msg::ProjectCopyPathDemo);
-                        demo(this, &text, cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| demo(this, Msg::ProjectCopyPathDemo, cx)),
+                    ),
             )
             .child(
                 menu_item(
                     "project-info",
-                    if layout_only {
-                        SharedString::from("Informações do layout")
+                    tr.t(if layout_only {
+                        Msg::WorkbenchLayoutInfo
                     } else {
-                        tr.t(Msg::ProjectInfo)
-                    },
+                        Msg::ProjectInfo
+                    }),
                 )
                 .icon("information-circle")
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1161,15 +1159,14 @@ impl Workbench {
             .child(
                 menu_item("project-export", tr.t(Msg::ProjectExport))
                     .icon("arrow-down-tray")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let text = crate::i18n::tr(cx).t(Msg::ProjectExportDemo);
-                        demo(this, &text, cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| demo(this, Msg::ProjectExportDemo, cx)),
+                    ),
             )
             // The shared views' windows (`openWindow`), while the Workbench shows.
             .when(windows, |el| {
                 el.child(
-                    menu_item("project-git-window", geppio_core::git::OPEN_WINDOW)
+                    menu_item("project-git-window", tr.t(geppio_core::git::OPEN_WINDOW))
                         .icon("git")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.menu = None;
@@ -1181,7 +1178,7 @@ impl Workbench {
                 .child(
                     menu_item(
                         "project-search-window",
-                        geppio_core::search::texts::OPEN_WINDOW,
+                        tr.t(geppio_core::search::texts::OPEN_WINDOW),
                     )
                     .icon("magnifying-glass")
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1193,7 +1190,7 @@ impl Workbench {
                 .child(
                     menu_item(
                         "project-tools-window",
-                        geppio_core::workspace_tools::texts::OPEN_WINDOW,
+                        tr.t(geppio_core::workspace_tools::texts::OPEN_WINDOW),
                     )
                     .icon("document-chart-bar")
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1215,11 +1212,11 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let focused = self.panels.rename_field.read(cx).is_focused(window);
-        let title = if self.explorer.root_name().is_some() {
-            SharedString::from("Renomear layout")
+        let title = tr.t(if self.explorer.root_name().is_some() {
+            Msg::WorkbenchRenameLayoutTitle
         } else {
-            tr.t(Msg::ProjectRenameTitle)
-        };
+            Msg::ProjectRenameTitle
+        });
         dialog("rename", title)
             .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(self.close_handler(cx))
@@ -1317,14 +1314,14 @@ impl Workbench {
             (tr.t(Msg::CommonOrganization), tr.t(Msg::ProjectInfoRegions)),
             (
                 tr.t(Msg::ProjectInfoVisibleWidgets),
-                tr.f(Msg::CommonWidgetCount, &[&widgets.to_string()]),
+                tr.text(&widget_count(widgets)),
             ),
         ];
-        let title = if self.explorer.root_name().is_some() {
-            SharedString::from("Informações do layout")
+        let title = tr.t(if self.explorer.root_name().is_some() {
+            Msg::WorkbenchLayoutInfo
         } else {
-            tr.t(Msg::ProjectInfo)
-        };
+            Msg::ProjectInfo
+        });
         dialog("info", title)
             .close_label(tr.t(Msg::CommonClose))
             .on_dismiss(self.close_handler(cx))
@@ -1363,10 +1360,8 @@ impl Workbench {
     pub(crate) fn set_snap(&mut self, on: bool, cx: &mut Context<Self>) {
         self.prefs.snap_center = on;
         if self.prefs.save(self.profile.as_ref()).is_err() {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         self.record_local(cx);
         cx.notify();
@@ -1377,10 +1372,8 @@ impl Workbench {
         self.edit_cancel_gesture(cx);
         self.prefs.horizontal_expansion = on;
         if self.prefs.save(self.profile.as_ref()).is_err() {
-            self.edit.toast(
-                "Preferência alterada somente nesta sessão.",
-                geppui::now(cx),
-            );
+            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
+            self.edit.toast(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -1388,7 +1381,7 @@ impl Workbench {
     /// After a Settings preview opened Edit: catalog closed, message shown.
     pub(crate) fn after_preview(&mut self, cx: &mut Context<Self>) {
         let now = geppui::now(cx);
-        let message = self.session.message().to_owned();
+        let message = self.session.message().clone();
         self.edit.toast(&message, now);
         self.pending_focus = Some(true);
         cx.notify();
@@ -1425,13 +1418,11 @@ impl Workbench {
                     this.after_preview(cx);
                 } else {
                     let message = match read {
-                        Err(LayoutFileError::TooLarge) => {
-                            "A composição deve ter até 64 KiB.".to_owned()
-                        }
+                        Err(LayoutFileError::TooLarge) => Msg::CompositionsImportTooLarge.into(),
                         Err(LayoutFileError::Unreadable) => {
-                            "Arquivo incompatível. Dados anteriores preservados.".to_owned()
+                            Msg::CompositionsImportIncompatible.into()
                         }
-                        Ok(_) => this.session.message().to_owned(),
+                        Ok(_) => this.session.message().clone(),
                     };
                     this.edit.toast(&message, geppui::now(cx));
                     cx.notify();

@@ -149,7 +149,8 @@ impl DirectoryStore {
     }
 
     /// Selects `path` as the root (`select`), replacing the previous grant only once the new
-    /// one is inspected. The root is named after its last component, or `Pasta` for a volume.
+    /// one is inspected. The root is named after its last component; a volume has none and
+    /// shows [`ExplorerNode::label`].
     pub fn select(
         &mut self,
         path: &str,
@@ -158,13 +159,9 @@ impl DirectoryStore {
         let evidence = inspect(path, Expect::Directory, fs)?;
         self.revoke();
         let id = self.issue();
-        let name = match paths::basename(path) {
-            "" => "Pasta",
-            name => name,
-        };
         let display = ExplorerNode {
             id,
-            name: name.to_owned(),
+            name: paths::basename(path).to_owned(),
             kind: NodeKind::Directory,
         };
         self.nodes.insert(

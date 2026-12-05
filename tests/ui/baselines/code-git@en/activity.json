@@ -1,28 +1,28 @@
 {
   "elements": [
     {
-      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "bounds": [645.0, 7.0, 68.0, 20.0],
       "id": "app-geppio-code",
       "name": "GeppIO Code",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "bounds": [538.0, 5.0, 177.0, 24.0],
       "id": "app-switcher",
       "name": "Apps",
       "role": "group",
       "states": []
     },
     {
-      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "bounds": [540.0, 7.0, 103.0, 20.0],
       "id": "app-workbench",
-      "name": "Bancada de Trabalho",
+      "name": "Workbench",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "bounds": [720.0, 5.0, 24.0, 24.0],
       "id": "apps-all",
       "name": "All apps",
       "role": "button",
@@ -45,161 +45,161 @@
     {
       "bounds": [7.0, 44.0, 34.0, 34.0],
       "id": "code-activity-explorer",
-      "name": "Explorador",
+      "name": "Explorer",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [8.0, 167.0, 32.0, 32.0],
       "id": "code-activity-git",
-      "name": "Alterações Git",
+      "name": "Git changes",
       "role": "button",
       "states": ["on"]
     },
     {
       "bounds": [8.0, 126.0, 32.0, 32.0],
       "id": "code-activity-search",
-      "name": "Busca no projeto",
+      "name": "Search in project",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [716.0, 55.0, 123.0, 34.0],
+      "bounds": [839.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
-      "name": "Novo documento",
+      "name": "New document",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [847.0, 55.0, 97.0, 34.0],
+      "bounds": [957.0, 55.0, 75.0, 34.0],
       "id": "code-editor-open",
-      "name": "Abrir arquivo",
+      "name": "Open file",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [435.0, 103.0, 176.0, 16.0],
+      "bounds": [423.0, 103.0, 124.0, 16.0],
       "id": "code-editor-recovery",
-      "name": "Recuperação ativa · texto simples",
+      "name": "Recovery on · plain text",
       "role": "button",
       "states": ["collapsed"]
     },
     {
-      "bounds": [952.0, 55.0, 103.0, 34.0],
+      "bounds": [1040.0, 55.0, 70.0, 34.0],
       "id": "code-editor-save",
-      "name": "Salvar arquivo",
+      "name": "Save file",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [1164.0, 55.0, 93.0, 34.0],
+      "bounds": [1191.0, 55.0, 66.0, 34.0],
       "id": "code-editor-save-all",
-      "name": "Salvar todos",
+      "name": "Save all",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [1063.0, 55.0, 93.0, 34.0],
+      "bounds": [1118.0, 55.0, 65.0, 34.0],
       "id": "code-editor-save-as",
-      "name": "Salvar como",
+      "name": "Save as",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [617.0, 103.0, 69.0, 16.0],
+      "bounds": [553.0, 103.0, 59.0, 16.0],
       "id": "code-editor-split",
-      "name": "Dividir editor",
+      "name": "Split editor",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "bounds": [349.0, 103.0, 68.0, 16.0],
       "id": "code-editor-tabs",
-      "name": "Organizar abas",
+      "name": "Arrange tabs",
       "role": "button",
       "states": ["collapsed"]
     },
     {
-      "bounds": [75.0, 137.0, 121.0, 34.0],
+      "bounds": [75.0, 137.0, 137.0, 34.0],
       "id": "code-git-window",
-      "name": "Abrir Git em janela",
+      "name": "Open Git in a window",
       "role": "button",
       "states": []
     },
     {
       "bounds": [8.0, 85.0, 32.0, 32.0],
       "id": "code-quick-open",
-      "name": "Abrir arquivo do projeto...",
+      "name": "Open project file...",
       "role": "button",
       "states": []
     },
     {
       "bounds": [8.0, 208.0, 32.0, 32.0],
       "id": "code-tools-window",
-      "name": "Abrir relatórios do projeto",
+      "name": "Open project reports",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [242.0, 329.0, 63.0, 21.0],
+      "bounds": [260.0, 329.0, 45.0, 21.0],
       "id": "git-code-action-index-2",
-      "name": "Despreparar src/main.txt",
+      "name": "Unstage src/main.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [259.0, 387.0, 46.0, 21.0],
+      "bounds": [272.0, 387.0, 33.0, 21.0],
       "id": "git-code-action-working-1",
-      "name": "Preparar notes.txt",
+      "name": "Stage notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [259.0, 445.0, 46.0, 21.0],
+      "bounds": [272.0, 445.0, 33.0, 21.0],
       "id": "git-code-action-working-3",
-      "name": "Preparar draft.txt",
+      "name": "Stage draft.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [74.0, 180.0, 60.0, 16.0],
+      "bounds": [74.0, 180.0, 48.0, 16.0],
       "id": "git-code-changes",
-      "name": "Alterações",
+      "name": "Changes",
       "role": "button",
       "states": ["on"]
     },
     {
-      "bounds": [74.0, 326.0, 164.0, 28.0],
+      "bounds": [74.0, 326.0, 182.0, 28.0],
       "id": "git-code-file-index-2",
       "name": "src/main.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [74.0, 384.0, 181.0, 28.0],
+      "bounds": [74.0, 384.0, 194.0, 28.0],
       "id": "git-code-file-working-1",
       "name": "notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [74.0, 442.0, 181.0, 28.0],
+      "bounds": [74.0, 442.0, 194.0, 28.0],
       "id": "git-code-file-working-3",
       "name": "draft.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [138.0, 180.0, 48.0, 16.0],
+      "bounds": [126.0, 180.0, 38.0, 16.0],
       "id": "git-code-history",
-      "name": "Histórico",
+      "name": "History",
       "role": "button",
       "states": ["off"]
     },
     {
-      "bounds": [207.0, 95.0, 87.0, 34.0],
+      "bounds": [207.0, 95.0, 81.0, 34.0],
       "id": "git-code-refresh",
-      "name": "Atualizar Git",
+      "name": "Refresh Git",
       "role": "button",
       "states": []
     },
@@ -260,23 +260,23 @@
       "states": []
     },
     {
-      "bounds": [252.0, 778.0, 107.0, 21.0],
+      "bounds": [209.0, 778.0, 103.0, 21.0],
       "id": "status-terminal",
-      "name": "Terminal: sem sessão",
+      "name": "Terminal: no session",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "bounds": [702.0, 620.0, 29.0, 34.0],
       "id": "terminal-close",
-      "name": "Encerrar",
+      "name": "End",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "bounds": [597.0, 620.0, 36.0, 34.0],
       "id": "terminal-copy",
-      "name": "Copiar",
+      "name": "Copy",
       "role": "button",
       "states": []
     },
@@ -288,16 +288,16 @@
       "states": []
     },
     {
-      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "bounds": [641.0, 620.0, 53.0, 34.0],
       "id": "terminal-interrupt",
-      "name": "Interromper",
+      "name": "Interrupt",
       "role": "button",
       "states": ["disabled"]
     },
     {
-      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "bounds": [513.0, 620.0, 76.0, 34.0],
       "id": "terminal-start",
-      "name": "Iniciar terminal",
+      "name": "Start terminal",
       "role": "button",
       "states": []
     },

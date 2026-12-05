@@ -1,5 +1,7 @@
 //! Quick Open's pure parts: the ranking, the limits and the dialog's texts.
 
+use geppio_i18n::{Msg, Text};
+
 use super::text::Matcher;
 use super::{Status, valid_query};
 
@@ -12,12 +14,11 @@ pub const DEBOUNCE_MS: u64 = 150;
 /// A running inventory is read again after this long.
 pub const POLL_MS: u64 = 100;
 
-pub const LABEL: &str = "Abrir arquivo do projeto...";
-pub const TITLE: &str = "Abrir arquivo do projeto";
-pub const FIELD: &str = "Nome ou caminho relativo";
-pub const LIST: &str = "Arquivos encontrados";
-pub const INVALID: &str = "Informe um nome sem quebras de linha ou caracteres de controle.";
-pub const OPEN_FAILED: &str = "Não foi possível abrir o arquivo.";
+pub const LABEL: Msg = Msg::QuickOpenCommand;
+pub const TITLE: Msg = Msg::QuickOpenTitle;
+pub const FIELD: Msg = Msg::QuickOpenField;
+pub const LIST: Msg = Msg::QuickOpenResults;
+pub const INVALID: Msg = Msg::QuickOpenInvalid;
 
 /// UTF-16 code unit order (the `<` order of UTF-16 strings).
 fn compare_utf16(a: &str, b: &str) -> std::cmp::Ordering {
@@ -62,41 +63,39 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
     )
 }
 
-/// `{n} arquivo(s)`.
-fn count(items: usize) -> String {
-    format!(
-        "{items}{}",
-        if items == 1 { " arquivo" } else { " arquivos" }
-    )
+/// `{n} arquivo(s)`: the singular for exactly one.
+fn count(items: usize) -> Text {
+    Text::count(items, Msg::QuickOpenFilesOne, Msg::QuickOpenFilesOther)
 }
 
 /// The dialog's status line (`role="status"`). `page` is the last reply: its status, how
 /// many names it holds and whether it was truncated.
 pub fn status_line(
     opening: bool,
-    error: Option<&str>,
+    error: Option<&Text>,
     query: &str,
     page: Option<(Status, usize, bool)>,
-) -> String {
-    let mut line = if opening {
-        "Abrindo arquivo…".to_owned()
+) -> Text {
+    let line = if opening {
+        Text::new(Msg::QuickOpenOpening)
     } else if let Some(error) = error {
-        error.to_owned()
+        error.clone()
     } else if query.is_empty() {
-        "Digite parte do nome ou do caminho do arquivo.".to_owned()
+        Text::new(Msg::QuickOpenPrompt)
     } else {
         match page {
-            None | Some((Status::Running, _, _)) => "Procurando arquivos…".to_owned(),
-            Some((Status::Failed, _, _)) => "Não foi possível concluir a listagem.".to_owned(),
-            Some((Status::Partial, items, _)) => format!("Listagem parcial · {}", count(items)),
-            Some((_, 0, _)) => "Nenhum arquivo encontrado.".to_owned(),
+            None | Some((Status::Running, _, _)) => Text::new(Msg::QuickOpenSearching),
+            Some((Status::Failed, _, _)) => Text::new(Msg::QuickOpenFailed),
+            Some((Status::Partial, items, _)) => Text::new(Msg::QuickOpenPartial).arg(count(items)),
+            Some((_, 0, _)) => Text::new(Msg::QuickOpenNone),
             Some((_, items, _)) => count(items),
         }
     };
     if page.is_some_and(|(_, _, truncated)| truncated) {
-        line.push_str(&format!(" · Exibindo os primeiros {RESULTS} resultados."));
+        Text::new(Msg::QuickOpenTruncated).arg(line).arg(RESULTS)
+    } else {
+        line
     }
-    line
 }
 
 #[cfg(test)]
@@ -163,36 +162,48 @@ mod tests {
 
     #[test]
     fn status_texts() {
+        let line = |opening: bool,
+                    error: Option<&Text>,
+                    query: &str,
+                    page: Option<(Status, usize, bool)>| {
+            status_line(opening, error, query, page).render(geppio_i18n::Locale::PtBr)
+        };
         assert_eq!(
-            status_line(false, None, "", None),
+            line(false, None, "", None),
             "Digite parte do nome ou do caminho do arquivo."
         );
-        assert_eq!(status_line(false, None, "ma", None), "Procurando arquivos…");
+        assert_eq!(line(false, None, "ma", None), "Procurando arquivos…");
         assert_eq!(
-            status_line(false, None, "ma", Some((Status::Running, 3, false))),
+            line(false, None, "ma", Some((Status::Running, 3, false))),
             "Procurando arquivos…"
         );
         assert_eq!(
-            status_line(false, None, "ma", Some((Status::Complete, 3, false))),
+            line(false, None, "ma", Some((Status::Complete, 3, false))),
             "3 arquivos"
         );
         assert_eq!(
-            status_line(false, None, "ma", Some((Status::Complete, 1, false))),
+            line(false, None, "ma", Some((Status::Complete, 1, false))),
             "1 arquivo"
         );
         assert_eq!(
-            status_line(false, None, "zz", Some((Status::Complete, 0, false))),
+            line(false, None, "zz", Some((Status::Complete, 0, false))),
             "Nenhum arquivo encontrado."
         );
         assert_eq!(
-            status_line(false, None, "a", Some((Status::Partial, 200, true))),
+            line(false, None, "a", Some((Status::Partial, 200, true))),
             "Listagem parcial · 200 arquivos · Exibindo os primeiros 200 resultados."
         );
         assert_eq!(
-            status_line(false, None, "a", Some((Status::Failed, 0, false))),
+            line(false, None, "a", Some((Status::Failed, 0, false))),
             "Não foi possível concluir a listagem."
         );
-        assert_eq!(status_line(true, Some("x"), "a", None), "Abrindo arquivo…");
-        assert_eq!(status_line(false, Some(INVALID), "a\n", None), INVALID);
+        let invalid = Text::new(INVALID);
+        assert_eq!(line(true, Some(&invalid), "a", None), "Abrindo arquivo…");
+        assert_eq!(status_line(false, Some(&invalid), "a\n", None), invalid);
+        assert_eq!(
+            status_line(false, None, "a", Some((Status::Partial, 1, true)))
+                .render(geppio_i18n::Locale::En),
+            "Partial listing · 1 file · Showing the first 200 results."
+        );
     }
 }

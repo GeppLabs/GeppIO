@@ -8,6 +8,8 @@
 //! - **Undo/redo** move between whole intentions; a pointer gesture is one intention.
 //! - **Gestures**: pickup → preview frames (each solved from the gesture's starting scene,
 //!   so reversal restores it exactly) → commit, drop into another region, or cancel.
+use geppio_i18n::{Msg, Text};
+
 use super::codec::{parse_workbench, serialize_workbench};
 use super::commands::{
     ResizePair, add_widget as add_command, move_view, reconcile_bar_heights, remove_presence,
@@ -262,7 +264,7 @@ pub struct EditSession {
     editing: bool,
     baseline: String,
     gesture: Option<ActiveGesture>,
-    message: String,
+    message: Text,
     demo_fixtures: bool,
     /// A pair resize outside Edit shows here until it is saved or cancelled (`preview`).
     preview: Option<WorkbenchSnapshot>,
@@ -279,20 +281,20 @@ impl EditSession {
             None => (
                 initial_workbench(demo_fixtures),
                 false,
-                "Modo de uso · layout livre protegido.",
+                Msg::EditUseModeProtected,
             ),
             Some(raw) => match parse_workbench(raw, &registry) {
                 // With the demo widgets on, archived demos return (native round trip).
                 Ok(snapshot) if demo_fixtures => (
                     super::retirement::restore_demo_views(&snapshot, &registry).unwrap_or(snapshot),
                     false,
-                    "Composição protegida.",
+                    Msg::EditCompositionProtected,
                 ),
-                Ok(snapshot) => (snapshot, false, "Composição protegida."),
+                Ok(snapshot) => (snapshot, false, Msg::EditCompositionProtected),
                 Err(_) => (
                     initial_workbench(false),
                     true,
-                    "Composição incompatível, plugin ausente ou armazenamento indisponível. Dados preservados; escolha uma prévia explícita em Configurações.",
+                    Msg::RecoveryCompositionUnavailable,
                 ),
             },
         };
@@ -316,7 +318,7 @@ impl EditSession {
             editing: false,
             baseline,
             gesture: None,
-            message: message.to_owned(),
+            message: message.into(),
             demo_fixtures,
             preview: None,
             pair_mode: None,
@@ -383,8 +385,8 @@ impl EditSession {
     pub fn has_pending(&self) -> bool {
         format_signature(&self.draft.snapshot, &self.draft.slots) != self.baseline
     }
-    /// The status message (pt-BR) of the last transition.
-    pub fn message(&self) -> &str {
+    /// The status message of the last transition.
+    pub fn message(&self) -> &Text {
         &self.message
     }
     /// The visible scene for `surfaces` and each region's feasibility.
@@ -398,9 +400,7 @@ impl EditSession {
 
     fn put(&mut self, next: WorkbenchSnapshot) -> Result<(), SessionError> {
         if validate_presentation_edges(&next).is_err() {
-            self.message = String::from(
-                "Borda de apresentação ocupada. Mova o outro painel antes de restaurar esta presença.",
-            );
+            self.message = Msg::PresentationsEdgeBusyRestore.into();
             return Err(SessionError::PresentationEdge);
         }
         self.draft.snapshot = next;
@@ -430,9 +430,7 @@ impl EditSession {
     /// One whole intention that may also change slots and the applied format.
     fn action_draft(&mut self, after: SessionDraft) -> Result<(), SessionError> {
         if validate_presentation_edges(&after.snapshot).is_err() {
-            self.message = String::from(
-                "Borda de apresentação ocupada. Mova o outro painel antes de restaurar esta presença.",
-            );
+            self.message = Msg::PresentationsEdgeBusyRestore.into();
             return Err(SessionError::PresentationEdge);
         }
         let before = self.draft.clone();
@@ -475,9 +473,7 @@ impl EditSession {
             self.editing = true;
         }
         let _ = self.put(settle_snapshot(&visible));
-        self.message = String::from(
-            "Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.",
-        );
+        self.message = Msg::EditStarted.into();
         Ok(())
     }
 
@@ -684,9 +680,7 @@ impl EditSession {
                 )
             });
         if adapted.as_ref().is_some_and(|a| !a.feasible) {
-            self.message = String::from(
-                "Sem espaço para os mínimos deste widget. A última prévia válida foi mantida.",
-            );
+            self.message = Msg::EditPreviewNoSpace.into();
             if let Some(g) = &mut self.gesture {
                 g.locks = None;
             }
@@ -725,9 +719,7 @@ impl EditSession {
             g.locks = aligned.held.clone();
         }
         if !valid {
-            self.message = String::from(
-                "Sem espaço para os mínimos deste widget. A última prévia válida foi mantida.",
-            );
+            self.message = Msg::EditPreviewNoSpace.into();
             let mut preview = unchanged(self, Status::Blocked, aligned.result.reason);
             preview.states = aligned.result.states;
             preview.probes = aligned.result.probes;
@@ -742,9 +734,7 @@ impl EditSession {
             }
         }
         let _ = self.put(next);
-        self.message = String::from(
-            "Prévia válida. Ao soltar, posições e tamanhos serão mantidos para o próximo gesto. Salve ou cancele.",
-        );
+        self.message = Msg::EditPreviewValid.into();
         Ok(Preview {
             status: Status::Valid,
             reason: None,
@@ -807,12 +797,10 @@ impl EditSession {
             .is_some_and(|p| p != Presentation::Normal)
             && grouped
         {
-            self.message = String::from(
-                "Separe a aba do grupo antes de alterar a apresentação. O grupo foi preservado.",
-            );
+            self.message = Msg::PresentationsDetachTabFirst.into();
             return Err(SessionError::Rejected);
         }
-        let refused = "Apresentação incompatível ou borda ocupada. Dados anteriores preservados.";
+        let refused = Msg::PresentationsChangeFailed;
         let current = presentation_for(&self.draft.snapshot, id, &self.registry)
             .map_or(Presentation::Normal, |p| p.presentation);
         let next = if patch.presentation == Some(Presentation::Normal)
@@ -831,13 +819,11 @@ impl EditSession {
             match converted {
                 Some(Ok(Some(next))) => next,
                 Some(Err(_)) => {
-                    self.message = String::from(refused);
+                    self.message = refused.into();
                     return Err(SessionError::Rejected);
                 }
                 _ => {
-                    self.message = String::from(
-                        "Libere o local ou reduza o painel antes de voltar a Normal. Dados anteriores preservados.",
-                    );
+                    self.message = Msg::PresentationsNormalNoSpace.into();
                     return Err(SessionError::Rejected);
                 }
             }
@@ -845,7 +831,7 @@ impl EditSession {
             match change_presentation(&self.draft.snapshot, patch, &self.registry, id) {
                 Ok(next) => next,
                 Err(_) => {
-                    self.message = String::from(refused);
+                    self.message = refused.into();
                     return Err(SessionError::Rejected);
                 }
             }
@@ -854,12 +840,10 @@ impl EditSession {
             return self.action(next);
         }
         if self.recovery || self.normalization_pending || self.draft.snapshot != self.committed {
-            self.message = String::from(
-                "Confirme ou recupere a composição em Editar antes de alterar a apresentação.",
-            );
+            self.message = Msg::PresentationsConfirmEditFirst.into();
             return Err(SessionError::Rejected);
         }
-        self.commit_with(next, false, store, Some("Apresentação salva."))
+        self.commit_with(next, false, store, Some(Msg::PresentationsSaved))
     }
 
     /// Starts a pair divider drag: inside Edit the history gesture opens; outside, the
@@ -954,9 +938,7 @@ impl EditSession {
             return Err(SessionError::Rejected);
         }
         if self.normalization_pending {
-            self.message = String::from(
-                "Confirme a composição em Editar antes de redimensionar pares. Os dados anteriores foram preservados.",
-            );
+            self.message = Msg::EditPairResizeConfirmFirst.into();
             return Err(SessionError::Rejected);
         }
         if self.recovery || self.draft.snapshot != self.committed {
@@ -964,7 +946,7 @@ impl EditSession {
         }
         let next =
             resize_pair(&self.committed, &self.registry, intent).ok_or(SessionError::Rejected)?;
-        self.commit_with(next, false, store, Some("Redimensionamento salvo."))
+        self.commit_with(next, false, store, Some(Msg::EditPairResizeSaved))
     }
 
     /// Swaps two views of the projected draft through `action`: one intention in Edit.
@@ -984,7 +966,7 @@ impl EditSession {
         match swap_views(&view, &self.registry, a, b) {
             Some(next) => self.action(next),
             None => {
-                self.message = String::from("Troca incompatível ou sem espaço.");
+                self.message = Msg::EditSwapFailed.into();
                 Err(SessionError::Rejected)
             }
         }
@@ -1053,7 +1035,7 @@ impl EditSession {
             self.apply(before);
         }
         let _ = self.put(gesture.source);
-        self.message = String::from("Gesto cancelado. A prévia anterior foi restaurada.");
+        self.message = Msg::EditGestureCancelled.into();
         Ok(())
     }
 
@@ -1105,33 +1087,24 @@ impl EditSession {
             Some(next) => {
                 self.action(settle_snapshot(&next))?;
                 self.message = if region == gesture.original.region {
-                    String::from("Widget inserido na barra lateral. Salve ou cancele.")
+                    Msg::EditInsertedInSidebar.into()
                 } else {
-                    format!(
-                        "Widget transferido para {}. Salve ou cancele.",
-                        region_label(region)
-                    )
+                    Text::new(Msg::EditTransferred).arg(region_label(region))
                 };
                 Ok(())
             }
             None if region == gesture.original.region => {
                 let _ = self.put(gesture.source.with_active_bar(&active_bar));
-                self.message =
-                    String::from("Destino incompatível. A composição anterior foi preservada.");
+                self.message = Msg::EditDestinationIncompatible.into();
                 Err(SessionError::Rejected)
             }
             None => {
-                self.message = String::from(
-                    match group_transfer_plan(&gesture.source, &self.registry, &gesture.id, region)
-                    {
-                        Some(plan) => plan.reason.unwrap_or(
-                            "Sem espaço para todas as abas elegíveis. Composição preservada.",
-                        ),
-                        None => {
-                            "Transferência incompatível ou sem espaço. A composição anterior foi restaurada."
-                        }
-                    },
-                );
+                let plan =
+                    group_transfer_plan(&gesture.source, &self.registry, &gesture.id, region);
+                self.message = Text::new(match plan {
+                    Some(plan) => plan.reason.unwrap_or(Msg::EditTransferTabsNoSpace),
+                    None => Msg::EditTransferFailed,
+                });
                 Err(SessionError::Rejected)
             }
         }
@@ -1159,15 +1132,12 @@ impl EditSession {
                 .placement(id)
                 .is_some_and(|p| p.region != region)
         {
-            self.message =
-                String::from("Volte a Normal antes de transferir este widget para outra região.");
+            self.message = Msg::EditTransferNeedsNormal.into();
             return Err(SessionError::Rejected);
         }
         let (view, feasible) = self.view(surfaces);
         if !self.editing || !*feasible.get(region) {
-            self.message = String::from(
-                "Região sem espaço disponível. Reabra ou amplie a região antes de transferir.",
-            );
+            self.message = Msg::EditTransferRegionFull.into();
             return Err(SessionError::Rejected);
         }
         match move_view(
@@ -1182,17 +1152,11 @@ impl EditSession {
         ) {
             Some(next) => {
                 self.action(settle_snapshot(&next))?;
-                self.message = format!(
-                    "Widget transferido para {} na prévia. Salve ou cancele.",
-                    region_label(region)
-                );
+                self.message = Text::new(Msg::EditTransferredInPreview).arg(region_label(region));
                 Ok(())
             }
             None => {
-                self.message = format!(
-                    "Transferência para {} incompatível ou sem espaço para os mínimos. Composição preservada.",
-                    region_label(region)
-                );
+                self.message = Text::new(Msg::EditTransferToFailed).arg(region_label(region));
                 Err(SessionError::Rejected)
             }
         }
@@ -1274,7 +1238,7 @@ impl EditSession {
         ) {
             Some(next) => self.action(next),
             None => {
-                self.message = String::from("Widget incompatível ou sem espaço nesta área.");
+                self.message = Msg::EditWidgetNoSpaceArea.into();
                 Err(SessionError::Rejected)
             }
         }
@@ -1291,7 +1255,7 @@ impl EditSession {
 
     /// Opens Edit on a previewed scene without touching the stored document (`preview`):
     /// Save adopts it and leaves recovery; Cancel keeps the previous data (and recovery).
-    pub fn preview_scene(&mut self, next: WorkbenchSnapshot, message: &str) {
+    pub fn preview_scene(&mut self, next: WorkbenchSnapshot, message: Msg) {
         self.end_pair_preview();
         self.gesture = None;
         self.history.clear();
@@ -1301,7 +1265,7 @@ impl EditSession {
             super::retirement::retire_demo_views(next.clone(), &self.registry).unwrap_or(next);
         let _ = self.put(settle_snapshot(&next));
         self.editing = true;
-        self.message = message.to_owned();
+        self.message = message.into();
     }
 
     /// Settings "Importar layout": a workbench envelope or a freeform layout
@@ -1309,11 +1273,11 @@ impl EditSession {
     /// whether the preview opened.
     pub fn import_preview(&mut self, text: &str) -> bool {
         if self.editing {
-            self.message = String::from("Conclua ou cancele a edição antes de importar.");
+            self.message = Msg::CompositionsImportWhileEditing.into();
             return false;
         }
         if text.len() > crate::layout::policy::MAX_BYTES {
-            self.message = String::from("A composição deve ter até 64 KiB.");
+            self.message = Msg::CompositionsImportTooLarge.into();
             return false;
         }
         let next = match parse_workbench(text, &self.registry) {
@@ -1321,26 +1285,19 @@ impl EditSession {
             Err(_) => match crate::freeform::schema::parse_freeform(text) {
                 Ok(layout) => super::model::adopt_layout(&layout),
                 Err(_) => {
-                    self.message =
-                        String::from("Arquivo incompatível. Dados anteriores preservados.");
+                    self.message = Msg::CompositionsImportIncompatible.into();
                     return false;
                 }
             },
         };
-        self.preview_scene(
-            next,
-            "Composição importada na prévia. Salvar adota sem alterar originais.",
-        );
+        self.preview_scene(next, Msg::CompositionsImportPreviewed);
         true
     }
 
     /// The initial-composition preview of Settings.
     pub fn reset_preview(&mut self, demo_fixtures: bool) {
         let next = super::retirement::reset_workbench(&self.draft.snapshot, demo_fixtures);
-        self.preview_scene(
-            next,
-            "Composição inicial na prévia. Salvar confirma; Cancelar preserva os dados anteriores.",
-        );
+        self.preview_scene(next, Msg::CompositionsInitialPreviewed);
     }
 
     /// Creates or edits a bar from the bar form. Inside Edit it is
@@ -1363,15 +1320,13 @@ impl EditSession {
             let Some(next) =
                 super::commands::configure_bar(&base, &self.registry, bar, surface, disabled)
             else {
-                self.message = String::from("Widget incompatível ou sem espaço nesta barra.");
+                self.message = Msg::BarsWidgetNoSpace.into();
                 return Err(SessionError::Rejected);
             };
             return self.action(next);
         }
         if self.normalization_pending {
-            self.message = String::from(
-                "Confirme a composição em Editar antes de alterar as barras. Os dados anteriores foram preservados.",
-            );
+            self.message = Msg::BarsConfirmEditFirst.into();
             return Err(SessionError::Rejected);
         }
         if self.recovery || self.draft.snapshot != self.committed {
@@ -1380,12 +1335,10 @@ impl EditSession {
         let Some(next) =
             super::commands::configure_bar(&self.committed, &self.registry, bar, surface, disabled)
         else {
-            self.message = String::from(
-                "Barra incompatível ou sem espaço. Os dados anteriores foram preservados.",
-            );
+            self.message = Msg::BarsSaveFailed.into();
             return Err(SessionError::Rejected);
         };
-        self.commit_with(next, false, store, Some("Barra salva."))
+        self.commit_with(next, false, store, Some(Msg::BarsSaved))
     }
 
     /// Commits an organization change (bars). Inside Edit it is one more whole intention;
@@ -1400,20 +1353,17 @@ impl EditSession {
             return self.action(next);
         }
         if self.normalization_pending {
-            self.message = String::from(
-                "Confirme a composição em Editar antes de alterar as barras. Os dados anteriores foram preservados.",
-            );
+            self.message = Msg::BarsConfirmEditFirst.into();
             return Err(SessionError::Rejected);
         }
         if self.recovery {
-            self.message =
-                String::from("Escolha e confirme uma prévia explícita antes de alterar as barras.");
+            self.message = Msg::BarsChoosePreviewFirst.into();
             return Err(SessionError::Recovery);
         }
         if next.placements != self.committed.placements {
             return Err(SessionError::Rejected);
         }
-        self.commit_with(next, false, store, Some("Preferência salva."))
+        self.commit_with(next, false, store, Some(Msg::SettingsPreferenceSaved))
     }
 
     fn commit_with(
@@ -1421,7 +1371,7 @@ impl EditSession {
         next: WorkbenchSnapshot,
         conclude: bool,
         store: &mut dyn WorkbenchStore,
-        success: Option<&str>,
+        success: Option<Msg>,
     ) -> Result<(), SessionError> {
         let validated = self.persist(next, store)?;
         self.end_pair_preview();
@@ -1447,10 +1397,10 @@ impl EditSession {
             self.editing = false;
             self.history.clear();
         }
-        self.message = String::from(success.unwrap_or(if conclude {
-            "Composição salva. Edição concluída."
+        self.message = Text::new(success.unwrap_or(if conclude {
+            Msg::EditSavedAndFinished
         } else {
-            "Edição salva. O checkpoint de Cancelar foi atualizado."
+            Msg::EditSavedCheckpoint
         }));
         Ok(())
     }
@@ -1468,26 +1418,20 @@ impl EditSession {
         let validated = serialize_workbench(&settled, &self.registry)
             .and_then(|raw| parse_workbench(&raw, &self.registry))
             .map_err(|e| {
-                self.message = String::from("Composição inválida ou sem espaço. A prévia e os dados salvos foram preservados.");
+                self.message = Msg::EditSaveInvalid.into();
                 SessionError::Invalid(e)
             })?;
         let raw = serialize_workbench(&validated, &self.registry).map_err(SessionError::Invalid)?;
         let current = store.get().map_err(|e| {
-            self.message = String::from(
-                "Não foi possível salvar. A prévia e todos os dados anteriores foram preservados.",
-            );
+            self.message = Msg::EditSaveFailed.into();
             SessionError::Storage(e)
         })?;
         if current != self.observed {
-            self.message = String::from(
-                "A composição salva mudou em outra sessão. Sua prévia foi mantida; reabra para recuperar.",
-            );
+            self.message = Msg::EditSaveConflict.into();
             return Err(SessionError::Conflict);
         }
         store.set(&raw).map_err(|e| {
-            self.message = String::from(
-                "Não foi possível salvar. A prévia e todos os dados anteriores foram preservados.",
-            );
+            self.message = Msg::EditSaveFailed.into();
             SessionError::Storage(e)
         })?;
         self.observed = Some(raw);
@@ -1544,8 +1488,7 @@ impl EditSession {
         let next = match self.save_target(surfaces) {
             Ok(next) => next,
             Err(e) => {
-                self.message =
-                    String::from("Espaço insuficiente. Amplie a região antes de salvar.");
+                self.message = Msg::WorkbenchBottomRecovery.into();
                 return Err(e);
             }
         };
@@ -1564,8 +1507,7 @@ impl EditSession {
         let next = match self.save_target(surfaces) {
             Ok(next) => next,
             Err(e) => {
-                self.message =
-                    String::from("Espaço insuficiente. Amplie a região antes de salvar.");
+                self.message = Msg::WorkbenchBottomRecovery.into();
                 return Err(e);
             }
         };
@@ -1588,7 +1530,7 @@ impl EditSession {
         self.apply(restored);
         self.editing = false;
         self.recovery = self.initial_recovery && self.observed == self.initial_raw;
-        self.message = String::from("Edição cancelada. Último checkpoint confirmado restaurado.");
+        self.message = Msg::EditCancelled.into();
     }
 
     /// Whether the opened document still needs an explicit confirmation of normalized sizes.
@@ -1714,7 +1656,7 @@ impl EditSession {
         match apply_to_draft(&self.draft, &view, &self.registry, item, mode) {
             Ok(after) => self.action_draft(after),
             Err(message) => {
-                self.message = message.to_owned();
+                self.message = message.into();
                 Err(SessionError::Rejected)
             }
         }
@@ -1795,7 +1737,7 @@ impl EditSession {
             slots,
             ..self.draft.clone()
         })?;
-        self.message = String::from("Espaço preenchido. Salve ou cancele.");
+        self.message = Msg::EditSlotFilled.into();
         Ok(())
     }
 
@@ -1841,7 +1783,7 @@ impl EditSession {
         let before = self.draft.clone();
         let mut next = self.draft.snapshot.clone();
         next.organization.compositions.push(record);
-        self.commit_with(next, false, store, Some("Composição salva."))?;
+        self.commit_with(next, false, store, Some(Msg::CompositionsSaved))?;
         self.history.record(&before, &self.draft);
         Ok(())
     }
@@ -1869,7 +1811,7 @@ impl EditSession {
         let mut draft = self.draft.snapshot.clone();
         draft.organization.compositions.push(record);
         let _ = self.put(draft);
-        self.message = String::from("Composição importada.");
+        self.message = Msg::CompositionsImported.into();
         self.history.record(&before, &self.draft);
         Ok(())
     }

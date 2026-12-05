@@ -1,5 +1,7 @@
 //! The pilot budgets (`EXPLORER_LIMITS` and the inspection bound) and the refusal kinds with
-//! their fixed, path-free Portuguese messages.
+//! their fixed, path-free messages.
+
+use geppio_i18n::Msg;
 
 use super::NodeKind;
 use crate::json;
@@ -62,30 +64,24 @@ impl ExplorerError {
     pub fn parse(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
-    /// The fixed user-facing message (pt-BR).
-    pub fn message(self) -> &'static str {
+    /// The fixed user-facing message.
+    pub fn message(self) -> Msg {
         match self {
-            ExplorerError::Invalid => "Solicitação do Explorador inválida.",
-            ExplorerError::Stale => {
-                "A pasta ou o item mudou. Atualize a árvore ou abra a pasta novamente."
-            }
-            ExplorerError::Busy => "Aguarde a operação de arquivo em andamento.",
-            ExplorerError::Unsupported => {
-                "Pasta ou item não suportado: links e caminhos especiais não são permitidos."
-            }
-            ExplorerError::Limit => {
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-            }
-            ExplorerError::Unavailable => {
-                "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
-            }
+            ExplorerError::Invalid => Msg::ExplorerErrorInvalid,
+            ExplorerError::Stale => Msg::ExplorerErrorStale,
+            // The same refusal as a document's file operation in progress.
+            ExplorerError::Busy => Msg::DocumentsErrorBusy,
+            ExplorerError::Unsupported => Msg::ExplorerErrorUnsupported,
+            ExplorerError::Limit => Msg::ExplorerErrorLimit,
+            ExplorerError::Unavailable => Msg::ExplorerErrorUnavailable,
         }
     }
 }
 
+/// The stable code; the view shows [`ExplorerError::message`].
 impl std::fmt::Display for ExplorerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.message())
+        f.write_str(self.code())
     }
 }
 

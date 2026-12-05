@@ -7,13 +7,16 @@
 //!   fit [`SESSION_BYTES`] ([`admits_document`]).
 //! - Tabs follow the opening order; a new or opened document becomes active. Closing the
 //!   active one selects the previous tab, else the next.
-//! - Untitled documents are named "Sem título N" with a counter that never repeats; a
-//!   recovered copy reopens untitled under its own name without advancing it.
+//! - Untitled documents are named by [`untitled_name`] with a counter that never repeats
+//!   (the host renders the name once, at creation); a recovered copy reopens untitled under
+//!   its own name without advancing it.
 //! - Every confirmed disk state (open, save, reload, rename) gets a new revision, which the
 //!   draft recovery binds copies to (`DocumentSnapshot.revision`).
 //! - A draft edit is accepted only within the draft limits ([`accepts_draft`]); an exact
 //!   proposal whose LF model equals the disk text becomes the disk text, so returning to it
 //!   is clean ([`restore_disk_text`]).
+use geppio_i18n::{Msg, Text, TextArg};
+
 use super::codec::DocumentError;
 use super::language::{DocumentLanguage, document_language};
 use super::session::{
@@ -38,11 +41,11 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Msg {
         match self {
-            Self::Untitled => "Sem destino",
-            Self::Project => "No projeto",
-            Self::Standalone => "Arquivo avulso",
+            Self::Untitled => Msg::DocumentsScopeUntitled,
+            Self::Project => Msg::DocumentsScopeProject,
+            Self::Standalone => Msg::DocumentsScopeStandalone,
         }
     }
     /// The trace's key.
@@ -66,7 +69,7 @@ pub struct Location {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Document {
     pub id: DocumentId,
-    /// The tab name (the file name, or "Sem título N").
+    /// The tab name (the file name, or the untitled name rendered at creation).
     pub name: String,
     /// `parent/name` (the tab's tooltip without a project location).
     pub label: String,
@@ -82,7 +85,7 @@ pub struct Document {
     /// The session-only language choice; `None` follows the name.
     pub language: Option<DocumentLanguage>,
     /// The document's last error and its code.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub code: Option<DocumentError>,
     /// An outcome could not be confirmed (an unconfirmed save, rename or replacement): the
     /// file may now hold other bytes or lie at another path. Sticky: set by every
@@ -107,15 +110,15 @@ impl Document {
         draft_bytes(&self.draft, self.bom)
     }
     /// The tab's tooltip: the project-relative path, else the label, then the error.
-    pub fn title(&self) -> String {
+    pub fn title(&self) -> TextArg {
         let base = self
             .location
             .as_ref()
             .map(|l| l.names.join("/"))
             .unwrap_or_else(|| self.label.clone());
         match &self.error {
-            Some(error) => format!("{base} — {error}"),
-            None => base,
+            Some(error) => named_error(&base, error.clone()).into(),
+            None => TextArg::Plain(base),
         }
     }
 }
@@ -132,29 +135,41 @@ pub enum SaveStatus {
 }
 
 impl SaveStatus {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Msg {
         match self {
-            Self::Saved => "salvo",
-            Self::Clean => "sem alterações",
-            Self::Canceled => "cancelado",
-            Self::Failed => "falhou",
-            Self::Unconfirmed => "não confirmado",
-            Self::Pending => "pendente",
+            Self::Saved => Msg::DocumentsSaveStatusSaved,
+            Self::Clean => Msg::DocumentsSaveStatusClean,
+            Self::Canceled => Msg::DocumentsSaveStatusCanceled,
+            Self::Failed => Msg::DocumentsSaveStatusFailed,
+            Self::Unconfirmed => Msg::DocumentsSaveStatusUnconfirmed,
+            Self::Pending => Msg::DocumentsSaveStatusPending,
         }
     }
 }
 
-/// The feedback of "Salvar todos": `nome — estado` for every document, joined by ` · `.
-pub fn save_summary(entries: &[(String, SaveStatus)]) -> String {
+/// `{name} — {message}`: a message about one document (a tab's error, a notice about a
+/// document other than the session's).
+pub fn named_error(name: &str, message: impl Into<Text>) -> Text {
+    Text::new(Msg::DocumentsNamedError)
+        .arg(name)
+        .arg(message.into())
+}
+
+/// The feedback of "Salvar todos": `nome — estado` for every document, joined by ` · `;
+/// `None` without documents.
+pub fn save_summary(entries: &[(String, SaveStatus)]) -> Option<Text> {
     entries
         .iter()
-        .map(|(name, status)| format!("{name} — {}", status.label()))
-        .collect::<Vec<_>>()
-        .join(" · ")
+        .map(|(name, status)| named_error(name, status.label()))
+        .reduce(|summary, next| {
+            Text::new(Msg::DocumentsSaveSummaryNext)
+                .arg(summary)
+                .arg(next)
+        })
 }
 
 /// The notice after a reload.
-pub const RELOADED: &str = "Arquivo recarregado do disco.";
+pub const RELOADED: Msg = Msg::DocumentsReloaded;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Registry {
@@ -213,11 +228,15 @@ impl Registry {
         self.documents.iter().map(|d| d.id).collect()
     }
 
-    /// "Novo documento": an empty untitled document, active.
-    pub fn create(&mut self) -> Result<DocumentId, DocumentError> {
+    /// "Novo documento": an empty untitled document, active, named by `render` from its
+    /// [`untitled_name`] (the host renders it in the current language).
+    pub fn create(
+        &mut self,
+        render: impl FnOnce(&Text) -> String,
+    ) -> Result<DocumentId, DocumentError> {
         admits_untitled(self.documents.len())?;
         self.untitled += 1;
-        let name = untitled_name(self.untitled);
+        let name = render(&untitled_name(self.untitled));
         Ok(self.push_untitled(name, false))
     }
 
@@ -361,7 +380,7 @@ impl Registry {
         if !accepts_draft(&text, document.bom, others) {
             // An uncertain outcome keeps its own error.
             if !document.uncertain {
-                document.error = Some(DRAFT_REFUSED.to_owned());
+                document.error = Some(DRAFT_REFUSED.into());
                 document.code = Some(DocumentError::Oversized);
             }
             return false;
@@ -433,7 +452,7 @@ impl Registry {
 
     /// Records an error. An `Unconfirmed` one makes the document uncertain; while it is
     /// uncertain, later errors keep the uncertain error and code.
-    pub fn set_error(&mut self, id: DocumentId, code: DocumentError, message: impl Into<String>) {
+    pub fn set_error(&mut self, id: DocumentId, code: DocumentError, message: impl Into<Text>) {
         if let Some(document) = self.get_mut(id) {
             if document.uncertain && code != DocumentError::Unconfirmed {
                 return;
@@ -493,6 +512,12 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geppio_i18n::Locale;
+
+    /// "Novo documento" with the pt-BR name.
+    fn create(registry: &mut Registry) -> Result<DocumentId, DocumentError> {
+        registry.create(|name| name.render(Locale::PtBr))
+    }
 
     fn opened(registry: &mut Registry, name: &str, text: &str) -> DocumentId {
         registry.open(name.into(), name.into(), None, text.into(), false)
@@ -501,7 +526,7 @@ mod tests {
     #[test]
     fn untitled_names_limits_and_tab_selection() {
         let mut r = Registry::new();
-        let a = r.create().unwrap();
+        let a = create(&mut r).unwrap();
         assert_eq!(r.get(a).unwrap().name, "Sem título 1");
         let b = opened(&mut r, "b.md", "x");
         let c = opened(&mut r, "c.md", "y");
@@ -510,7 +535,7 @@ mod tests {
         r.activate(a);
         assert_eq!(r.close(a), Some(b), "the first closes to the next");
         assert_eq!(r.close(b), None);
-        let d = r.create().unwrap();
+        let d = create(&mut r).unwrap();
         assert_eq!(
             r.get(d).unwrap().name,
             "Sem título 2",
@@ -519,7 +544,7 @@ mod tests {
         for i in 0..7 {
             opened(&mut r, &format!("{i}"), "");
         }
-        assert_eq!(r.create(), Err(DocumentError::Limit));
+        assert_eq!(create(&mut r), Err(DocumentError::Limit));
         assert_eq!(r.admit(0), Err(DocumentError::Limit));
         assert!(r.reorder(d, 3));
         assert_eq!(r.index_of(d), Some(3));
@@ -557,7 +582,7 @@ mod tests {
             !r.adopt_recovered(a, r.get(a).unwrap().revision, "z"),
             "not untitled"
         );
-        let c = r.create().unwrap();
+        let c = create(&mut r).unwrap();
         assert_eq!(
             r.get(c).unwrap().name,
             "Sem título 1",
@@ -585,14 +610,32 @@ mod tests {
             names: vec!["src".into(), "a.txt".into()],
         });
         assert_eq!(r.scope(a, Some(1)), Some(Scope::Project));
-        assert_eq!(r.get(a).unwrap().title(), "src/a.txt");
         assert_eq!(
-            save_summary(&[
-                ("a".into(), SaveStatus::Saved),
-                ("b".into(), SaveStatus::Clean)
-            ]),
-            "a — salvo · b — sem alterações"
+            r.get(a).unwrap().title(),
+            TextArg::Plain("src/a.txt".into())
         );
+        r.set_error(
+            a,
+            DocumentError::Conflict,
+            DocumentError::Conflict.message(),
+        );
+        assert!(
+            r.get(a)
+                .unwrap()
+                .title()
+                .render(Locale::PtBr)
+                .starts_with("src/a.txt — O arquivo ou seu destino mudou no disco.")
+        );
+        let summary = save_summary(&[
+            ("a".into(), SaveStatus::Saved),
+            ("b".into(), SaveStatus::Clean),
+            ("c".into(), SaveStatus::Canceled),
+        ]);
+        assert_eq!(
+            summary.map(|s| s.render(Locale::PtBr)).as_deref(),
+            Some("a — salvo · b — sem alterações · c — cancelado")
+        );
+        assert_eq!(save_summary(&[]), None);
     }
 
     #[test]
@@ -602,7 +645,11 @@ mod tests {
         let b = opened(&mut r, "b.md", "y");
         assert!(!r.any_uncertain());
         assert_eq!(r.may_save(a), Ok(()));
-        r.set_error(a, DocumentError::Unconfirmed, "incerto");
+        r.set_error(
+            a,
+            DocumentError::Unconfirmed,
+            Msg::DocumentsErrorUnconfirmed,
+        );
         assert!(r.get(a).unwrap().uncertain && r.any_uncertain());
         assert_eq!(
             r.may_save(a),
@@ -611,10 +658,17 @@ mod tests {
         );
         // A later error, a refused draft, a confirmed save or rename and a cleared error keep
         // the uncertain error and code.
-        r.set_error(a, DocumentError::Conflict, "conflito");
-        r.set_error(a, DocumentError::Unavailable, "indisponível");
+        r.set_error(a, DocumentError::Conflict, Msg::DocumentsErrorConflict);
+        r.set_error(
+            a,
+            DocumentError::Unavailable,
+            Msg::DocumentsErrorUnavailable,
+        );
         assert_eq!(r.get(a).unwrap().code, Some(DocumentError::Unconfirmed));
-        assert_eq!(r.get(a).unwrap().error.as_deref(), Some("incerto"));
+        assert_eq!(
+            r.get(a).unwrap().error,
+            Some(Text::new(Msg::DocumentsErrorUnconfirmed))
+        );
         assert!(!r.propose(a, &"z".repeat(super::super::DOCUMENT_LIMIT + 1)));
         assert_eq!(r.get(a).unwrap().code, Some(DocumentError::Unconfirmed));
         r.saved(a, "x".into(), None);
@@ -624,14 +678,18 @@ mod tests {
         assert!(doc.uncertain && doc.code == Some(DocumentError::Unconfirmed));
         assert_eq!(r.may_save(a), Err(DocumentError::Unconfirmed));
         // Another document is unaffected.
-        r.set_error(b, DocumentError::Conflict, "conflito");
+        r.set_error(b, DocumentError::Conflict, Msg::DocumentsErrorConflict);
         r.clear_error(b);
         assert!(!r.get(b).unwrap().uncertain && r.get(b).unwrap().code.is_none());
         // A confirmed reload resolves it; closing the tab does too.
         r.reloaded(a, "novo".into(), false);
         assert!(!r.get(a).unwrap().uncertain && r.get(a).unwrap().code.is_none());
         assert_eq!(r.may_save(a), Ok(()));
-        r.set_error(b, DocumentError::Unconfirmed, "incerto");
+        r.set_error(
+            b,
+            DocumentError::Unconfirmed,
+            Msg::DocumentsErrorUnconfirmed,
+        );
         assert!(r.any_uncertain());
         r.close(b);
         assert!(!r.any_uncertain());

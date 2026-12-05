@@ -81,7 +81,7 @@ impl Workbench {
             self.panels
                 .notifications
                 .iter()
-                .map(|n| [n.title.clone(), n.message.clone()])
+                .map(|n| [crate::i18n::t(n.title), crate::i18n::text(&n.message)])
                 .collect::<Vec<_>>()
         );
         state["theme"] = serde_json::json!(format!("{:?}", geppui::theme(cx).name));
@@ -191,7 +191,7 @@ impl Workbench {
             "tab": format!("{:?}", c.tab),
             "search": c.search,
             "areas": c.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
-            "category": c.category,
+            "category": c.category.map(crate::i18n::t),
             "slot": c.slot,
             "destination": c.destination,
             "moving": c.moving,
@@ -202,7 +202,7 @@ impl Workbench {
             "blocked": self.edit.blocked,
             "removing": self.removing,
             "focused": focused,
-            "toast": self.edit.toast_text(now),
+            "toast": self.edit.toast_text(now).map(crate::i18n::text),
             "activeBar": self.session.draft().organization.active_bar,
             "undo": self.session.can_undo(),
             "redo": self.session.can_redo(),

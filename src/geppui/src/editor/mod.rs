@@ -17,6 +17,7 @@
 //! - [`column`](mod@column): box (column) selection.
 //! - [`guides`]: indentation guides and the active one.
 //! - [`style`]: font, metrics and colours (from the GeppUI theme by default).
+//! - [`labels`]: the texts it shows, English unless the application installs its own.
 //! - [`view`]: the GPUI view [`CodeEditor`] and its [`CodeEditorEvent`]s.
 //!
 //! Offsets are UTF-8 bytes of the LF text. The text never holds CR: inserted text is
@@ -66,6 +67,7 @@ pub mod find;
 pub mod folding;
 pub mod guides;
 pub mod history;
+pub mod labels;
 mod lines;
 pub mod occurrences;
 pub mod search;
@@ -80,6 +82,7 @@ pub use buffer::{Point, TextBuffer};
 pub use find::{FindOptions, Matcher};
 pub use folding::{FoldAction, FoldRange, Folds};
 pub use history::EditKind;
+pub use labels::EditorLabels;
 pub use select::MAX_OCCURRENCES;
 pub use state::{
     ChangeKind, Clip, Commands, Cursors, Document, Editing, EditorChange, EditorState, Indent,
