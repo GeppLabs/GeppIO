@@ -4,7 +4,7 @@
 //! (a free area expanded beyond its viewport).
 use gpui::{ScrollHandle, point};
 
-use crate::metrics::Metrics;
+use geppui::Metrics;
 
 /// How an area scrolls while the pointer is near one of its edges on one axis.
 #[derive(Clone, Copy, Debug, PartialEq)]

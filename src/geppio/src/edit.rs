@@ -1,13 +1,13 @@
 //! Edit-mode UI state around `geppio_core::workbench::EditSession`. The GeppUI Board
-//! component (`geppui::board_view`) owns the gesture state with its 5px lift threshold and
+//! component (`geppui_board_view`) owns the gesture state with its 5px lift threshold and
 //! pickup lerp, drop flights and FLIP; this module adds GeppIO's data about a gesture (the
 //! fixture, a catalog tile, a single-view move and the format slot under the pointer), the
 //! catalog column and transaction toasts. The core owns geometry, transactions and history.
 use std::collections::HashMap;
 
 use geppio_core::layout::Region;
-use geppui::board_view::{self, BoardMotion, Entering, ZoneHover};
 use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
+use geppui_board_view::{self as board_view, BoardMotion, Entering, ZoneHover};
 use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
@@ -40,8 +40,8 @@ pub fn place_in(area: Area) -> Msg {
 }
 
 /// A gesture's kind: a move, a resize, or a catalog tile (`External` with the type id).
-pub use geppui::board_view::DragKind as GestureKind;
-pub use geppui::board_view::Flip;
+pub use geppui_board_view::DragKind as GestureKind;
+pub use geppui_board_view::Flip;
 
 /// GeppIO's data about a gesture, beside the component's.
 #[derive(Clone, Debug, Default)]
@@ -254,7 +254,7 @@ impl EditUi {
 }
 
 /// Flips for every frame whose rectangle changed between two renders of the scene, with
-/// the board motion (`geppui::board_view::flips_between`).
+/// the board motion (`geppui_board_view::flips_between`).
 pub fn flips_between(
     before: &[(String, Rect)],
     after: &[(String, Rect)],

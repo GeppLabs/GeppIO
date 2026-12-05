@@ -221,7 +221,8 @@ pub mod segmented {
     }
 }
 
-/// The Board component's keyboard chrome: an arrow on a focused grip moves the widget, on a
+/// The keyboard chrome of the Board component (the `geppui-board-view` library, which sets
+/// this context and handles these actions): an arrow on a focused grip moves the widget, on a
 /// focused resize zone resizes it, by one pixel or (with Shift) ten. Ctrl and Alt are
 /// ignored.
 pub mod board {

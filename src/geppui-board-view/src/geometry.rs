@@ -7,7 +7,7 @@
 //! `(x, y)` (both positive when scrolled right or down).
 use geppui_board::{Constraint, Direction, Inset, allows_resize};
 
-use crate::metrics::Rect;
+use geppui::Rect;
 
 /// How far a drop zone extends outside its port (the zone is drawn and hit-tested there).
 pub const ZONE_OUTSET: f32 = 3.0;

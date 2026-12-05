@@ -254,13 +254,17 @@ fn a_library_holding_a_pt_br_text_fails() {
             Some(PT_TEXT),
             &[
                 ("src/a/src/lib.rs", USES),
-                ("src/geppui/src/dialog.rs", library)
+                ("src/geppui/src/dialog.rs", library),
+                ("src/geppui-board-view/src/render.rs", library)
             ]
         ),
         vec![
             "src/geppui/src/dialog.rs: line 1: holds the src/geppio-i18n/locales/pt-BR.json text \
              \"Fechar\": libraries take their texts from the caller, with English defaults \
-             (docs/development/text.md)"
+             (docs/development/text.md)",
+            "src/geppui-board-view/src/render.rs: line 1: holds the \
+             src/geppio-i18n/locales/pt-BR.json text \"Fechar\": libraries take their texts \
+             from the caller, with English defaults (docs/development/text.md)"
         ]
     );
 }

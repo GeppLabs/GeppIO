@@ -1,9 +1,12 @@
-//! The GeppUI Board component: it draws the areas of a [`geppui_board::Board`] in GPUI and
-//! runs their widget gestures. The calculation (clearance, reflow, alignment, projection,
-//! transfers, transactions) stays in `geppui-board`; this module turns pointer and keyboard
-//! input into calls on the consumer's [`BoardModel`] and the model's answers into motion and
-//! feedback. It knows nothing about any consumer: widget content, every label and accessible
-//! name, the motion and the edited document come from the consumer.
+//! GeppUI Board view: the component that draws the areas of a [`geppui_board::Board`] in
+//! GPUI and runs their widget gestures. The calculation (clearance, reflow, alignment,
+//! projection, transfers, transactions) stays in `geppui-board`, re-exported here as
+//! [`board`]; this crate turns pointer and keyboard input into calls on the consumer's
+//! [`BoardModel`] and the model's answers into motion and feedback. It knows nothing about
+//! any consumer: widget content, every label and accessible name, the motion and the edited
+//! document come from the consumer. Colours, fonts and metrics come from GeppUI's
+//! appearance, keys from GeppUI's keymap (`geppui::keymap::controls::board`) and the
+//! spacing guide's measure from `geppui::Labels`.
 //!
 //! - [`geometry`]: an area's port from its container and the area's inset, window and
 //!   content coordinates, drop-zone and area hit-testing, and a frame's resize zones.
@@ -15,40 +18,63 @@
 //! - [`render`]: the frame box and its edit chrome (move heading, eight resize zones, grip),
 //!   the drag picture and label, the origin placeholder, drop zones, guides, a stack's
 //!   insertion line and the edit outline.
-//! - [`BoardView`]: the whole gesture lifecycle over a [`BoardModel`] for consumers without
-//!   gestures of their own; a consumer with gestures of its own (drags from a catalog,
-//!   extra drop targets) composes the parts above in the same order.
+//! - [`ids`]: the element ids of one board ([`BoardIds`]).
+//! - [`content`]: what the consumer draws for each widget ([`WidgetContent`]: its content,
+//!   its frame and its edit chrome).
+//! - [`targets`]: the consumer's drop targets inside an area ([`DropTarget`]).
+//! - [`announce`]: what a completed gesture did, for assistive technology
+//!   ([`Announcement`]).
+//! - [`BoardView`]: the whole gesture lifecycle over a [`BoardModel`]: edit mode, pointer and
+//!   keyboard gestures, drop targets, announcements, the frames and the overlays. A consumer
+//!   with gestures of its own (drags from a catalog) composes the parts above in the same
+//!   order.
 //!
 //! **Model seam.** A consumer implements [`BoardModel`] over its own document: an edit
-//! session whose committed state it stores, or simply a [`geppui_board::Transaction`]. A gesture is one intention: [`BoardModel::pick_up`]
-//! opens it, [`BoardModel::preview`] shows each frame solved from the starting scene, and
-//! [`BoardModel::commit`], [`BoardModel::transfer`] or [`BoardModel::cancel`] close it.
+//! session whose committed state it stores, or simply a [`geppui_board::Transaction`]. A
+//! gesture is one intention: [`BoardModel::pick_up`] opens it, [`BoardModel::preview`]
+//! shows each frame solved from the starting scene, and [`BoardModel::commit`],
+//! [`BoardModel::transfer`], [`BoardModel::drop_on`] or [`BoardModel::cancel`] close it.
 //!
 //! **Events.** [`BoardView`] reports what happened as [`BoardEvent`]s: a gesture started, a
-//! preview frame, a commit, a transfer, a cancel, a refusal with its
+//! preview frame, a commit, a transfer, a drop on a target, a cancel, a refusal with its
 //! [`Refusal`] reason, and a click on a grip.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+pub mod announce;
+pub mod content;
 pub mod drag;
 pub mod geometry;
+pub mod ids;
 pub mod keyboard;
 pub mod render;
 pub mod scroll;
+pub mod targets;
 mod view;
 
+pub use announce::Announcement;
+pub use content::{FrameState, Place, Shown, WidgetContent};
 pub use drag::{
     BoardMotion, Drag, DragKind, Entering, Flight, Flip, LIFT_DISTANCE, Landing, ZoneHover,
     flipped, flips_between,
 };
 pub use geometry::{area_under, content_point, port, to_content, to_window, zone_at};
+pub use ids::BoardIds;
 pub use render::{
     Chrome, Grip, Guide, KeyboardChrome, OnPress, OnStep, Press, ZoneLabel, chrome, chrome_in,
-    drop_zone, edit_outline, frame_box, guide, guides_in, insertion_line, label, origin, picture,
+    chrome_with, drop_zone, edit_outline, frame_box, guide, guides_in, insertion_line, label,
+    origin, picture,
 };
 pub use scroll::{EdgeScroll, ScrollDirection};
+pub use targets::{DropTarget, Held};
 pub use view::{AreaView, BoardView, Scene};
 
-use geppui_board::{AlignmentGuide, Gesture, Pointer, Refusal};
+/// GeppUI Board: the pure layout calculation of widget boards (clearance, bounded reflow and
+/// alignment for free and stacked areas) this component draws.
+pub use geppui_board as board;
 
-use crate::metrics::Rect;
+use geppui::Rect;
+use geppui_board::{AlignmentGuide, Gesture, Pointer, Refusal};
 
 /// A widget the model shows, in its area's content coordinates.
 #[derive(Clone, Debug, PartialEq)]
@@ -75,8 +101,9 @@ pub struct Preview {
 ///
 /// One gesture is one intention: [`Self::pick_up`] opens it, [`Self::preview`] shows each
 /// pointer frame solved from the scene at pickup (so a pointer back at its origin restores
-/// that scene exactly), and exactly one of [`Self::commit`], [`Self::transfer`] or
-/// [`Self::cancel`] closes it. A refused operation leaves the document as it was.
+/// that scene exactly), and exactly one of [`Self::commit`], [`Self::transfer`],
+/// [`Self::drop_on`] or [`Self::cancel`] closes it. A refused operation leaves the document
+/// as it was.
 pub trait BoardModel<A> {
     /// The widgets shown now (FLIP, landing rectangles and keyboard steps read them).
     fn frames(&self) -> Vec<WidgetFrame<A>>;
@@ -94,6 +121,27 @@ pub trait BoardModel<A> {
     fn transfer(&mut self, to: A, at: (f64, f64)) -> Result<(), Refusal>;
     /// Ends the gesture without a change: the scene at pickup returns.
     fn cancel(&mut self);
+
+    /// The consumer's drop targets inside `area` (an empty slot waiting for a widget): places
+    /// a held widget can be dropped on besides the area's own layout, in the area's content
+    /// coordinates. None by default.
+    fn targets(&self, area: A) -> Vec<DropTarget> {
+        let _ = area;
+        Vec::new()
+    }
+    /// Whether `target` takes the held widget. Asked once each time the pointer enters a
+    /// target; `false` by default.
+    fn accepts(&mut self, target: &str, held: &Held<'_, A>) -> bool {
+        let _ = (target, held);
+        false
+    }
+    /// Drops the held widget on `target`. The view has already closed the move with
+    /// [`Self::cancel`], so the scene is the one at pickup; a refusal leaves it as it is.
+    /// Refused by default.
+    fn drop_on(&mut self, target: &str, held: &Held<'_, A>) -> Result<(), Refusal> {
+        let _ = (target, held);
+        Err(Refusal::Invalid)
+    }
 }
 
 /// What a [`BoardView`] gesture did.
@@ -125,7 +173,15 @@ pub enum BoardEvent<A> {
         /// Its new area.
         to: A,
     },
-    /// The gesture ended without a change (Escape, a lost button, a refused lift).
+    /// The widget was dropped on one of the consumer's targets ([`BoardModel::drop_on`]).
+    Dropped {
+        /// The widget.
+        id: String,
+        /// The target.
+        target: String,
+    },
+    /// The gesture ended without a change (Escape, a lost button, a refused lift, leaving
+    /// edit mode).
     Cancelled {
         /// The widget.
         id: String,
@@ -143,3 +199,6 @@ pub enum BoardEvent<A> {
         id: String,
     },
 }
+
+#[cfg(test)]
+mod tests;

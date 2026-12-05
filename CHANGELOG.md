@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.31
+
+- What the application shows does not change.
+- The Board component, which draws a board of widgets and runs its drag, resize, guide and transfer gestures, is now a library of its own, `geppui-board-view`, built on GeppUI and the layout engine; GeppUI itself no longer contains it.
+- A program using the Board component can draw each widget with its own content and frame, switch the frames' edit handles and gestures on and off with an edit mode, offer places inside an area where a widget can be dropped (an empty slot), and read what each completed gesture did (moved, resized, moved to another area, placed, cancelled or refused, with the widget's new position and size) to tell assistive technology. The board's frames, handles and guides have element ids derived from the board's id, so two boards in one window never share one.
+- GeppUI's view tests can drag an element by its id.
+- The example program that uses GeppUI switches its board's edit mode on and off and gives each completed gesture a sentence for assistive technology.
+
 ## 0.2.0-beta.30
 
 - What the application shows does not change.

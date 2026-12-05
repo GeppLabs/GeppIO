@@ -22,6 +22,10 @@ fn a_library_that_names_the_product_fails_in_any_case() {
             "description = \"for ACMELABS\"\n".to_owned(),
         ),
         (
+            "src/geppui-board-view/src/c.rs".to_owned(),
+            "/// Draws the Widgetry board.\n".to_owned(),
+        ),
+        (
             "src/widgetry-core/src/b.rs".to_owned(),
             "// Widgetry may name itself\n".to_owned(),
         ),
@@ -35,6 +39,7 @@ fn a_library_that_names_the_product_fails_in_any_case() {
         [
             ("src/geppui/src/a.rs".to_owned(), true),
             ("src/geppui-board/Cargo.toml".to_owned(), true),
+            ("src/geppui-board-view/src/c.rs".to_owned(), true),
         ]
     );
     assert!(

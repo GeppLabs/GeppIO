@@ -1,6 +1,6 @@
 //! Edit-mode chrome: the header banner with Undo, Redo, Cancelar, Salvar edição and Concluir.
 //! The 2px window frame is the
-//! Board component's edit outline (`geppui::board_view::edit_outline`).
+//! Board component's edit outline (`geppui_board_view::edit_outline`).
 use std::rc::Rc;
 
 use geppui::{

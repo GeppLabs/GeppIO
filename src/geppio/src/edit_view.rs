@@ -1,5 +1,5 @@
 //! Widgets and edit mode on the main screen: the scene projected by `geppio-core`, drawn and
-//! driven by the GeppUI Board component (`geppui::board_view`: frames with their edit chrome,
+//! driven by the GeppUI Board component (`geppui_board_view`: frames with their edit chrome,
 //! the lift, the picture, flights, FLIP, drop zones, guides and edge scrolling) over GeppIO's
 //! model seam ([`SessionModel`]), plus GeppIO's own parts of a gesture (catalog drags, format
 //! slots, bar switching), the catalog column, the banner and keyboard shortcuts.
@@ -15,11 +15,10 @@ use geppio_core::workbench::{
     EditSession, PointerFrame, Presence, SessionSlot, SessionSurfaces, WorkbenchSnapshot,
     active_placements,
 };
-use geppui::board::{Pointer, Refusal};
-use geppui::board_view::{
-    self, BoardModel, Chrome, EdgeScroll, Entering, Grip, Landing, Preview, WidgetFrame,
-};
 use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, motion};
+use geppui_board_view::board::{Pointer, Refusal};
+use geppui_board_view::{self as board_view, BoardModel, Chrome, EdgeScroll, Entering, Grip};
+use geppui_board_view::{Landing, Preview, WidgetFrame};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -208,7 +207,7 @@ impl BoardModel<Region> for SessionModel<'_> {
 /// (`allowsResize`).
 fn zones_for(c: &Constraint) -> Vec<Direction> {
     // Region eligibility never affects resize handles.
-    board_view::geometry::resize_zones(&geppui::board::Constraint {
+    board_view::geometry::resize_zones(&board_view::board::Constraint {
         min: c.min,
         max: c.max,
         resize_x: c.resize_x,

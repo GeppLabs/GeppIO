@@ -5,8 +5,7 @@
 //! reduced motion and the motion clock) and the [`Labels`] in its language, then composes
 //! the primitives; without either, primitives draw with the defaults (the built-in dark
 //! theme, English labels). Element ids, labels and open/close decisions come from the
-//! caller. The [`board_view`] component draws a consumer's widget board and runs its
-//! gestures over a model the consumer supplies.
+//! caller.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
@@ -15,7 +14,6 @@ pub mod anchor;
 mod appearance;
 pub mod assets;
 pub mod automation;
-pub mod board_view;
 pub mod button;
 pub mod controls;
 pub mod dialog;
@@ -86,9 +84,3 @@ pub use theme::{Brightness, Shadow, Theme, ThemeName};
 pub use toast::{Toast, toast};
 pub use tree::{Tree, TreeNodes, TreeRow, TreeState, tree};
 pub use validation::{ValidationBubble, validation_bubble, validation_duration_ms};
-
-pub use board_view::{BoardEvent, BoardModel, BoardView};
-/// GeppUI Board: the pure layout calculation of widget boards (clearance, bounded reflow and
-/// alignment for free and stacked areas), re-exported through the GeppUI facade. Its GPUI
-/// component, which draws the areas and runs their gestures, is [`board_view`].
-pub use geppui_board as board;

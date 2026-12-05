@@ -15,4 +15,4 @@
 | Product vocabulary in code and in the interface | [product/glossary.md](product/glossary.md) |
 | Third-party notices | [legal/README.md](legal/README.md) |
 
-Code map: `src/geppui-board` and `src/geppui` are the reusable libraries; `src/geppio-platform` holds the operating-system calls and `src/geppio-fs` the path authority; `src/geppio-i18n` holds the interface text; `src/geppio-core` is the product model; `src/geppio` is the application.
+Code map: `src/geppui-board`, `src/geppui` and `src/geppui-board-view` are the reusable libraries; `src/geppio-platform` holds the operating-system calls and `src/geppio-fs` the path authority; `src/geppio-i18n` holds the interface text; `src/geppio-core` is the product model; `src/geppio` is the application.

@@ -8,7 +8,8 @@ use crate::report::Violation;
 /// Each workspace member and the dependencies it may declare (normal, dev and build alike).
 pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui-board", &[]),
-    ("geppui", &["gpui", "geppui-board", "regex"]),
+    ("geppui", &["gpui", "regex"]),
+    ("geppui-board-view", &["geppui", "geppui-board", "gpui"]),
     ("geppio-i18n", &["serde_json"]),
     ("geppio-platform", &[]),
     ("geppio-fs", &["geppio-platform"]),
@@ -28,6 +29,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         "geppio",
         &[
             "geppui",
+            "geppui-board-view",
             "geppio-i18n",
             "geppio-platform",
             "geppio-fs",

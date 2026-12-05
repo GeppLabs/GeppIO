@@ -191,6 +191,28 @@ impl<V: 'static> ViewTest<V> {
         self.settle();
     }
 
+    /// Drags `id` with the primary button: presses at its centre, moves through each offset
+    /// of `path` (logical pixels from that centre) with the button held, settling after
+    /// each move, and releases at the last one; then settles.
+    pub fn drag(&mut self, id: &str, path: &[(f32, f32)]) {
+        let start = self.bounds(id).center();
+        let at = |(dx, dy): (f32, f32)| gpui::point(start.x + px(dx), start.y + px(dy));
+        self.cx
+            .simulate_mouse_move(start, None::<MouseButton>, Modifiers::none());
+        self.cx
+            .simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        self.settle();
+        for step in path {
+            self.cx
+                .simulate_mouse_move(at(*step), MouseButton::Left, Modifiers::none());
+            self.settle();
+        }
+        let end = path.last().map_or(start, |step| at(*step));
+        self.cx
+            .simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        self.settle();
+    }
+
     /// Presses and releases space-separated keystrokes, for example `"ctrl-z"` or
     /// `"down down enter"`, then settles. The release matters to an element that acts when
     /// a key comes back up.

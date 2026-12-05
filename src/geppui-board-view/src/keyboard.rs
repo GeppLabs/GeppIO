@@ -1,7 +1,7 @@
 //! Keyboard move and resize: an arrow key on a frame's focused grip moves the widget, on a
 //! focused resize zone resizes it, one intention per key press; the focused control keeps
 //! the focus and the area scrolls to reveal the widget.
-use crate::metrics::Rect;
+use geppui::Rect;
 
 /// One arrow-key step in CSS px.
 pub const STEP: f64 = 1.0;

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 alacritty_terminal.workspace = true
 geppui.workspace = true
+geppui-board-view.workspace = true
 geppio-core.workspace = true
 geppio-i18n.workspace = true
 geppio-fs.workspace = true

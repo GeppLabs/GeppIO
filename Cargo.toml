@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "src/geppui-board",
     "src/geppui",
+    "src/geppui-board-view",
     "src/geppio-i18n",
     "src/geppio-platform",
     "src/geppio-fs",
@@ -15,7 +16,7 @@ members = [
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.30"
+version = "0.2.0-beta.31"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -39,6 +40,7 @@ regex = "=1.13.2"
 similar = { version = "=3.2.1", default-features = false, features = ["std"] }
 geppui-board = { path = "src/geppui-board" }
 geppui = { path = "src/geppui" }
+geppui-board-view = { path = "src/geppui-board-view" }
 geppio-core = { path = "src/geppio-core" }
 geppio-i18n = { path = "src/geppio-i18n" }
 geppio-platform = { path = "src/geppio-platform" }

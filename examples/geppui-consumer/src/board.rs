@@ -1,11 +1,11 @@
 //! The demo's board: two areas of the consumer's own (a free area and a vertical stack),
 //! its widget types and the model seam over a `Transaction` of its document.
 use geppui::Rect;
-use geppui::board::{
+use geppui_board_view::board::{
     Area, Arrangement, Board, Bounds, Direction, Document, Gesture, Inset, Pickup, Placement,
     Pointer, Refusal, ScrollAxis, Size, Status, Transaction, Widget,
 };
-use geppui::board_view::{BoardModel, Preview, WidgetFrame, geometry};
+use geppui_board_view::{BoardModel, Preview, WidgetFrame, geometry};
 
 /// The demo's areas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,7 +154,7 @@ impl Model {
         );
         Size::new(p.w as f64, p.h as f64)
     }
-    pub(crate) fn surface(&self, zone: Zone) -> geppui::board::Surface {
+    pub(crate) fn surface(&self, zone: Zone) -> geppui_board_view::board::Surface {
         let s = self.size(zone);
         self.area(zone).surface(s.width, s.height, false)
     }

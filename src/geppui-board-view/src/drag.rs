@@ -2,11 +2,11 @@
 //! pickup picture, drop-zone hover ([`ZoneHover`]), the flight of a released picture
 //! ([`Flight`]), the FLIP of frames an intention moved ([`Flip`]) and frames entering after a
 //! change ([`Entering`]). Durations and curves come from a [`BoardMotion`] the consumer
-//! chooses; its default is `geppui::motion`.
+//! chooses; its default is GeppUI's motion (`geppui::motion`).
 use geppui_board::{AlignmentGuide, Direction, Gesture, Pointer};
 
-use crate::metrics::Rect;
-use crate::motion::{self, CubicBezier, Transition, Tween};
+use geppui::Rect;
+use geppui::motion::{self, CubicBezier, Transition, Tween};
 
 /// The pointer travel that lifts a pressed move (CSS px): shorter presses are clicks.
 pub const LIFT_DISTANCE: f32 = 5.0;
@@ -115,6 +115,9 @@ pub struct Drag<A, P = ()> {
     pub zones: Vec<A>,
     /// The guide lines of the latest accepted snap, in area content coordinates.
     pub guides: Vec<AlignmentGuide>,
+    /// The consumer's drop target under the pointer and whether it takes the held widget
+    /// ([`crate::targets`]).
+    pub target: Option<(String, bool)>,
     /// Pressed on the frame's grip: a short click there is a click, not a gesture.
     pub handle: bool,
     /// The origin area's scroll at the press (scrolling during the gesture moves the frame).
@@ -151,6 +154,7 @@ impl<A: Copy + PartialEq, P> Drag<A, P> {
             origin,
             zones: Vec::new(),
             guides: Vec::new(),
+            target: None,
             handle: false,
             scroll0: scroll,
             extension: 0.0,

@@ -28,7 +28,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 
 | Tier | Use it for | Where |
 | --- | --- | --- |
-| View tests | behaviour of a view: keys, pointer, focus, time, state | `geppui::testing::ViewTest`: GeppUI components in `src/geppui/src/testing/tests.rs`, the Workbench through `src/geppio/src/testkit/`; no OS window, no GPU |
+| View tests | behaviour of a view: keys, pointer, focus, time, state | `geppui::testing::ViewTest` (`click`, `press`, `press_held` for a held key, `drag` along a path, `advance` for time): GeppUI components beside each component, the Board in `src/geppui-board-view/src/tests.rs`, the Workbench through `src/geppio/src/testkit/`; no OS window, no GPU |
 | Application cases | flows across features on the automation build | `uitest/src/cases/`, run by `scripts/uitest.sh run` (on a separate desktop that is never shown) after `cargo build --locked --profile uitest -p geppio --features automation` and `cargo build --locked -p geppio-uitest` |
 | Semantic baselines | ids, bounds, roles, names, states and kept state fields of known states | tracked in `tests/ui/baselines/<case>/<name>.json` (English launches in `<case>@en/`); `bless` rewrites them |
 | Captures | a PNG of each snapshot, for visual review | `.local/ui/<run>/<case>/<name>.png`, never tracked |

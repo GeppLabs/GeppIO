@@ -5,20 +5,18 @@
 //! pixels; labels and content always come from the consumer.
 use std::rc::Rc;
 
+use geppui::outline::dashed_outline;
+use geppui::{Accessible, AutomationId, Labels, Metrics, Rect, Theme, css_weight};
 use geppui_board::{AlignmentGuide, Axis, Direction, GuideKind};
 use gpui::{
     AnyElement, App, Div, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, SharedString, Stateful, Styled, Window, div,
-    prelude::FluentBuilder,
+    MouseDownEvent, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, div, prelude::FluentBuilder,
 };
 
-use super::drag::DragKind;
-use super::geometry::{CORNER, EDGE, ZONE_OUTSET, outset};
-use crate::Labels;
-use crate::automation::{Accessible, AutomationId};
-use crate::metrics::{Metrics, Rect, css_weight};
-use crate::outline::dashed_outline;
-use crate::theme::Theme;
+use crate::drag::DragKind;
+use crate::geometry::{CORNER, EDGE, ZONE_OUTSET, outset};
+use crate::ids::BoardIds;
 
 /// A press on a frame's chrome: the widget, what the press starts and whether it was the grip.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +32,7 @@ pub struct Press {
 /// Receives a left-button press on the chrome; the component stops its propagation after.
 pub type OnPress = Rc<dyn Fn(&Press, &MouseDownEvent, &mut Window, &mut App)>;
 /// Receives an arrow step `(dx, dy)` in CSS px on a focused grip or resize zone (keyboard
-/// move and resize), from the actions of [`crate::keymap::controls::board`].
+/// move and resize), from the actions of `geppui::keymap::controls::board`.
 pub type OnStep = Rc<dyn Fn(&Press, (f64, f64), &mut Window, &mut App)>;
 /// A label per resize direction (tooltips and accessible names).
 pub type ZoneLabel = Rc<dyn Fn(Direction) -> SharedString>;
@@ -49,6 +47,10 @@ pub struct KeyboardChrome {
     pub grip_label: SharedString,
     /// Each zone's accessible name (for example "Resize Notes: top edge").
     pub zone_label: ZoneLabel,
+    /// The sentence about the last completed gesture ([`crate::Announcement`]), in the
+    /// consumer's language: assistive technology reads it as the description of the
+    /// frame's focused grip or zone.
+    pub announcement: Option<SharedString>,
 }
 
 /// The grip at a frame's top-left corner: a move handle shown while the frame is hovered
@@ -64,11 +66,12 @@ pub struct Grip {
 /// The edit chrome of one frame.
 #[derive(Clone)]
 pub struct Chrome {
-    /// The widget (element ids derive from it: `heading-`, `resize-…-{dir}` and `grip-`).
+    /// The widget (element ids derive from it: [`BoardIds::heading`], [`BoardIds::resize`]
+    /// and [`BoardIds::grip`]).
     pub id: String,
     /// Height of the move heading across the top of the frame.
     pub heading: f32,
-    /// The resize zones the frame offers (see [`super::geometry::resize_zones`]).
+    /// The resize zones the frame offers (see [`crate::geometry::resize_zones`]).
     pub zones: Vec<Direction>,
     /// The grip at the frame's top-left corner, if it shows one.
     pub grip: Option<Grip>,
@@ -132,8 +135,8 @@ fn press_listener(
 /// The keyboard chrome's key context and its arrow steps, each sent to `on_step` with
 /// `press`.
 fn steps(el: Stateful<Div>, press: &Press, on_step: &OnStep) -> Stateful<Div> {
-    use super::keyboard::{Arrow, step};
-    use crate::keymap::controls::board as keys;
+    use crate::keyboard::{Arrow, step};
+    use geppui::keymap::controls::board as keys;
     let at = |arrow: Arrow, far: bool| {
         let (press, on_step) = (press.clone(), on_step.clone());
         move |window: &mut Window, cx: &mut App| on_step(&press, step(arrow, far), window, cx)
@@ -154,9 +157,9 @@ fn steps(el: Stateful<Div>, press: &Press, on_step: &OnStep) -> Stateful<Div> {
 
 /// The edit chrome of a frame, in paint order: the move heading, the resize zones and the
 /// grip. Each press reaches [`Chrome::on_press`]; with [`Chrome::keyboard`] the grip and the
-/// zones take the focus and arrow keys. Its element ids are `heading-{id}`,
-/// `resize-{id}-{dir}` and `grip-{id}`: for a window with one board ([`chrome_in`] serves
-/// several).
+/// zones take the focus and arrow keys. Its element ids are those of the only board of a
+/// window ([`BoardIds::sole`]): `heading-{id}`, `resize-{id}-{dir}` and `grip-{id}`
+/// ([`chrome_in`] serves several boards).
 pub fn chrome(
     c: Chrome,
     m: Metrics,
@@ -164,7 +167,7 @@ pub fn chrome(
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
-    scoped_chrome(None, c, m, t, window, cx)
+    chrome_with(&BoardIds::sole(), c, m, t, window, cx)
 }
 
 /// [`chrome`] on the board `scope`: the element ids start with `{scope}-`, so two boards
@@ -177,11 +180,12 @@ pub fn chrome_in(
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
-    scoped_chrome(Some(scope), c, m, t, window, cx)
+    chrome_with(&BoardIds::from(scope), c, m, t, window, cx)
 }
 
-fn scoped_chrome(
-    scope: Option<&str>,
+/// [`chrome`] with the element ids of `ids`.
+pub fn chrome_with(
+    ids: &BoardIds,
     c: Chrome,
     m: Metrics,
     t: &Theme,
@@ -189,10 +193,6 @@ fn scoped_chrome(
     cx: &mut App,
 ) -> Vec<AnyElement> {
     let id = c.id.clone();
-    let scoped = |name: String| match scope {
-        Some(scope) => format!("{scope}-{name}"),
-        None => name,
-    };
     let mut out = Vec::with_capacity(c.zones.len() + 2);
     let heading = Press {
         id: id.clone(),
@@ -201,10 +201,7 @@ fn scoped_chrome(
     };
     out.push(
         div()
-            .automation_id(scoped(format!(
-                "heading-{}",
-                crate::automation::id_part(&id)
-            )))
+            .automation_id(ids.heading(&id))
             .absolute()
             .top_0()
             .left_0()
@@ -219,11 +216,7 @@ fn scoped_chrome(
     );
     let ring = t.ring;
     for d in c.zones.iter().copied() {
-        let key = scoped(format!(
-            "resize-{}-{}",
-            crate::automation::id_part(&id),
-            d.as_str()
-        ));
+        let key = ids.resize(&id, d);
         let mut zone = div().automation_id(key.clone()).absolute();
         zone = match d {
             Direction::N => zone
@@ -279,7 +272,7 @@ fn scoped_chrome(
         let focus = c
             .keyboard
             .as_ref()
-            .map(|_| crate::focus::handle(key.clone(), window, cx));
+            .map(|_| geppui::focus::handle(key.clone(), window, cx));
         let mut zone = zone.on_mouse_down(
             MouseButton::Left,
             press_listener(press.clone(), c.on_press.clone(), focus.clone()),
@@ -289,11 +282,12 @@ fn scoped_chrome(
                 .track_focus(&focus)
                 .accessible_role(gpui::Role::Button)
                 .accessible_name((k.zone_label)(d))
+                .when_some(k.announcement.clone(), |el, text| el.aria_description(text))
                 // A zone has no background, so its focus ring is a border.
                 .focus_visible(move |s| s.border_2().border_color(ring).rounded(gpui::px(2.0)));
             zone = steps(zone, &press, &k.on_step);
         }
-        out.push(crate::button::titled(zone, key, Some((c.zone_title)(d))).into_any_element());
+        out.push(geppui::button::titled(zone, key, Some((c.zone_title)(d))).into_any_element());
     }
     if let Some(Grip { group, icon }) = c.grip {
         let press = Press {
@@ -301,11 +295,11 @@ fn scoped_chrome(
             kind: DragKind::Move,
             handle: true,
         };
-        let key = scoped(format!("grip-{}", crate::automation::id_part(&id)));
+        let key = ids.grip(&id);
         let focus = c
             .keyboard
             .as_ref()
-            .map(|_| crate::focus::handle(key.clone(), window, cx));
+            .map(|_| geppui::focus::handle(key.clone(), window, cx));
         let mut grip = div()
             .automation_id(key.clone())
             .absolute()
@@ -332,6 +326,7 @@ fn scoped_chrome(
                 .track_focus(&focus)
                 .accessible_role(gpui::Role::Button)
                 .accessible_name(k.grip_label.clone())
+                .when_some(k.announcement.clone(), |el, text| el.aria_description(text))
                 .focus_visible(move |s| {
                     s.shadow(vec![
                         gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
@@ -341,7 +336,7 @@ fn scoped_chrome(
             grip = steps(grip, &press, &k.on_step);
         }
         out.push(
-            grip.child(crate::icon::icon(&icon, m).size(14.0).color(t.text_muted))
+            grip.child(geppui::icon(&icon, m).size(14.0).color(t.text_muted))
                 .into_any_element(),
         );
     }

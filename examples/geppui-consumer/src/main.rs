@@ -3,8 +3,9 @@
 //! whose select-all key the host rebound, buttons, a popover, a dialog, a scroll area, an
 //! interruptible transition, a segmented control with a sliding indicator, and a widget
 //! board with a free area and a vertical stack (drag, resize, transfer with refusals,
-//! undo/redo and keyboard move). A second window shows a virtual list of 100,000 rows and a
-//! tree of 1,000 folders ([`lists`]).
+//! undo/redo, keyboard move, edit mode switched on and off, and announcements of each
+//! completed gesture in the host's language). A second window shows a virtual list of
+//! 100,000 rows and a tree of 1,000 folders ([`lists`]).
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
@@ -14,21 +15,22 @@ mod lists;
 mod setup;
 
 use board::{Kind, Model, Zone, refusal_text};
-use geppui::board::{Direction, Gesture, Widget};
-use geppui::board_view::{
-    AreaView, BoardEvent, BoardModel, BoardView, Chrome, Grip, KeyboardChrome, Press, Scene,
-};
 use geppui::{
     AnchorHandle, GeppuiAssets, Metrics, Rect, Segment, TextField, Transition, anchor_probe,
     button, dialog, icon_button, menu_item,
     motion::{self, duration},
     popover, scroll_area, segmented, spaced_text,
 };
+use geppui_board_view::board::{Direction, Gesture, Widget};
+use geppui_board_view::{
+    Announcement, AreaView, BoardEvent, BoardIds, BoardModel, BoardView, Chrome, Grip,
+    KeyboardChrome, Press, Scene, Shown, WidgetContent,
+};
 use gpui::{
     AnyElement, App, AppContext, Bounds as WindowRect, Context, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, point,
+    Styled, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowOptions, div, point,
     prelude::FluentBuilder, px, size,
 };
 
@@ -103,6 +105,7 @@ impl Demo {
                 BoardEvent::Transferred { id, to } => {
                     (format!("{} foi para {}.", title(id), to.label()), false)
                 }
+                BoardEvent::Dropped { id, .. } => (format!("{} foi colocado.", title(id)), false),
                 BoardEvent::Cancelled { .. } => ("Gesto cancelado.".to_owned(), false),
                 BoardEvent::Refused { id, refusal } => {
                     let zone = self.view.zones.over();
@@ -175,6 +178,100 @@ impl Demo {
             );
         }
         cx.notify();
+    }
+
+    /// Enters or leaves edit mode: outside it the frames show no chrome and take no gesture.
+    fn toggle_editing(&mut self, cx: &mut Context<Self>) {
+        let (now, reduced) = (geppui::now(cx), geppui::appearance(cx).reduced_motion);
+        let areas = self.areas.clone();
+        let scene = Scene {
+            areas: &areas,
+            m: self.m,
+            now,
+            reduced,
+        };
+        let editing = !self.view.editing();
+        let events = self.view.set_editing(editing, &scene, &mut self.model);
+        self.report(events);
+        cx.notify();
+    }
+}
+
+/// What the demo draws for each widget: its card, and the edit chrome with keyboard move
+/// and resize and the last announcement in Portuguese.
+struct Cards<'a> {
+    m: Metrics,
+    t: geppui::Theme,
+    model: &'a Model,
+    ids: BoardIds,
+    host: WeakEntity<Demo>,
+    /// The widget the last announcement is about and its sentence.
+    announcement: Option<(String, SharedString)>,
+}
+
+impl WidgetContent<Zone> for Cards<'_> {
+    fn content(&mut self, shown: &Shown<Zone>, _: &mut Window, _: &mut App) -> AnyElement {
+        let state = shown.state;
+        card(
+            self.m,
+            &self.t,
+            self.model.widget(&shown.id),
+            shown.rect,
+            state.selected,
+            state.blocked,
+        )
+    }
+
+    fn chrome(&mut self, shown: &Shown<Zone>) -> Option<Chrome> {
+        let (id, zone) = (shown.id.clone(), shown.area?);
+        let title = self.model.widget(&id).data.label();
+        let (v1, v2) = (self.host.clone(), self.host.clone());
+        let announcement = self
+            .announcement
+            .as_ref()
+            .filter(|(widget, _)| *widget == id)
+            .map(|(_, text)| text.clone());
+        Some(Chrome {
+            id: id.clone(),
+            heading: 34.0,
+            zones: self.model.zones(&id, zone),
+            grip: Some(Grip {
+                group: self.ids.group(&id),
+                icon: "arrows-pointing-out".into(),
+            }),
+            zone_title: Rc::new(|d: Direction| {
+                SharedString::from(format!("Redimensionar pela {}", side(d)))
+            }),
+            on_press: Rc::new(move |press, e, _, cx| {
+                let _ = v1.update(cx, |this, cx| this.board_press(press, e, cx));
+            }),
+            keyboard: Some(KeyboardChrome {
+                on_step: Rc::new(move |press, step, _, cx| {
+                    let _ = v2.update(cx, |this, cx| this.board_step(press, step, cx));
+                }),
+                grip_label: SharedString::from(format!("Mover {title}")),
+                zone_label: Rc::new(move |d: Direction| {
+                    SharedString::from(format!("Redimensionar {title}: {}", side(d)))
+                }),
+                announcement,
+            }),
+        })
+    }
+}
+
+/// The demo's sentence about a completed gesture.
+fn announce(a: &Announcement<Zone>, title: &str) -> String {
+    match a {
+        Announcement::Moved { rect, .. } => {
+            format!("{title} foi para {:.0}, {:.0}.", rect.x, rect.y)
+        }
+        Announcement::Resized { rect, .. } => {
+            format!("{title} agora mede {:.0} por {:.0}.", rect.w, rect.h)
+        }
+        Announcement::Transferred { area, .. } => format!("{title} foi para {}.", area.label()),
+        Announcement::Dropped { .. } => format!("{title} foi colocado."),
+        Announcement::Cancelled { .. } => format!("{title}: gesto cancelado."),
+        Announcement::Refused { .. } => format!("{title} ficou onde estava."),
     }
 }
 
@@ -334,10 +431,34 @@ impl Render for Demo {
                     .label("Refazer")
                     .disabled(busy || !can_redo)
                     .on_click(cx.listener(|this, _, _, cx| this.history(true, cx))),
+            )
+            .child(
+                button("editing")
+                    .label(if self.view.editing() {
+                        "Concluir edição"
+                    } else {
+                        "Editar"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_editing(cx))),
             );
         let mut layers: Vec<AnyElement> =
             vec![controls.into_any_element(), toolbar.into_any_element()];
         let frames = self.model.frames();
+        let announcement = self.view.announcement().map(|a| {
+            let title = self.model.widget(a.widget()).data.label();
+            (
+                a.widget().to_owned(),
+                SharedString::from(announce(a, title)),
+            )
+        });
+        let mut cards = Cards {
+            m,
+            t: t.clone(),
+            model: &self.model,
+            ids: self.view.ids().clone(),
+            host: view.clone(),
+            announcement,
+        };
         for zone in Zone::ALL {
             let (cx0, cy0, cw, ch) = zone.container();
             let area = self.model.area(zone);
@@ -363,48 +484,9 @@ impl Render for Demo {
                     .child(header)
                     .into_any_element(),
             );
-            let mut children = Vec::new();
-            for f in frames.iter().filter(|f| f.area == zone) {
-                let id = f.id.clone();
-                let title = self.model.widget(&id).data.label();
-                let (v1, v2) = (view.clone(), view.clone());
-                let chrome = Chrome {
-                    id: id.clone(),
-                    heading: 34.0,
-                    zones: self.model.zones(&id, zone),
-                    grip: Some(Grip {
-                        group: self.view.group(&id),
-                        icon: "arrows-pointing-out".into(),
-                    }),
-                    zone_title: Rc::new(|d: Direction| {
-                        SharedString::from(format!("Redimensionar pela {}", side(d)))
-                    }),
-                    on_press: Rc::new(move |press, e, _, cx| {
-                        let _ = v1.update(cx, |this, cx| this.board_press(press, e, cx));
-                    }),
-                    keyboard: Some(KeyboardChrome {
-                        on_step: Rc::new(move |press, step, _, cx| {
-                            let _ = v2.update(cx, |this, cx| this.board_step(press, step, cx));
-                        }),
-                        grip_label: SharedString::from(format!("Mover {title}")),
-                        zone_label: Rc::new(move |d: Direction| {
-                            SharedString::from(format!("Redimensionar {title}: {}", side(d)))
-                        }),
-                    }),
-                };
-                let selected = self.view.selected.as_deref() == Some(id.as_str());
-                let blocked = self.view.blocked.as_deref() == Some(id.as_str());
-                let widget = self.model.widget(&id);
-                let frame = self.view.frame(
-                    f,
-                    &scene,
-                    |r| card(m, &t, widget, r, selected, blocked),
-                    Some(chrome),
-                    window,
-                    cx,
-                );
-                children.push(frame);
-            }
+            let children = self
+                .view
+                .frames(zone, &scene, &frames, &mut cards, window, cx);
             let world = frames
                 .iter()
                 .filter(|f| f.area == zone)
@@ -423,7 +505,7 @@ impl Render for Demo {
                 .h(m.px(world + 2.0 * inset.y as f32))
                 .child(port);
             let container = div()
-                .id(SharedString::from(format!("area-{}", zone.id())))
+                .id(self.view.ids().area(zone.id()))
                 .absolute()
                 .left(m.px(cx0 as f32))
                 .top(m.px(cy0 as f32))
@@ -479,15 +561,9 @@ impl Render for Demo {
             .map(|g| format!("Movendo {}", self.model.widget(&g.id).data.label()));
         let viewport = window.viewport_size();
         let viewport = (m.css(viewport.width), m.css(viewport.height));
-        let model = &self.model;
-        let overlays = self.view.overlays(
-            &scene,
-            viewport,
-            &t,
-            geppui::labels(cx),
-            label.as_deref(),
-            |id, r| card(m, &t, model.widget(id), r, false, false),
-        );
+        let overlays =
+            self.view
+                .overlays(&scene, viewport, label.as_deref(), &mut cards, window, cx);
         layers.extend(overlays);
 
         div()
