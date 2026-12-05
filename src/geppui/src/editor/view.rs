@@ -33,11 +33,11 @@ use gpui::{
     App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, DispatchPhase,
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior,
-    InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point,
-    Render, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled,
-    TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window, div, fill, outline,
-    point, prelude::FluentBuilder, px, relative, size,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollEvent,
+    ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, WeakEntity, Window, div, fill, outline, point,
+    prelude::FluentBuilder, px, relative, size,
 };
 
 use super::brackets;
@@ -57,8 +57,10 @@ use crate::scroll::{bars_needed, thumb_geometry};
 mod find_widget;
 #[path = "view_ids.rs"]
 mod ids;
+#[path = "keys.rs"]
+mod keys;
 use crate::{Accessible, AutomationId, Metrics, appearance, metrics};
-use find_widget::{FindState, FindToggle};
+use find_widget::FindState;
 
 /// Caret blink phase, as the GeppUI text field.
 const BLINK_MS: f64 = 500.0;
@@ -136,32 +138,6 @@ type WordMatches = (u64, Range<usize>, Rc<Vec<Range<usize>>>);
 /// Selection occurrences: what they were found for (version, selection, options and the
 /// find widget's search) and the matches.
 type SelectionMatches = (String, Rc<Vec<Range<usize>>>);
-
-/// What a key does in a view that refuses edits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReadOnlyKey {
-    /// Not an edit attempt (navigation, copy), or a command that is disabled without a
-    /// message (its precondition is a writable editor: line moves, indentation, comments).
-    Pass,
-    /// Typing, Enter, Backspace, Delete and paste: the read-only notice.
-    Refuse,
-    /// A cut: copies, then shows the message.
-    CopyRefuse,
-}
-
-fn read_only_key(key: &str, control: bool, shift: bool, alt: bool) -> ReadOnlyKey {
-    let ctrl = control && !alt;
-    match key {
-        "x" if ctrl && !shift => ReadOnlyKey::CopyRefuse,
-        "delete" if shift && !control && !alt => ReadOnlyKey::CopyRefuse,
-        "v" if ctrl && !shift => ReadOnlyKey::Refuse,
-        "insert" if shift && !control && !alt => ReadOnlyKey::Refuse,
-        // deleteLeft and deleteRight have no writable precondition; the word deletions do.
-        "backspace" | "delete" if !alt && !control => ReadOnlyKey::Refuse,
-        "enter" if !control && !alt => ReadOnlyKey::Refuse,
-        _ => ReadOnlyKey::Pass,
-    }
-}
 
 /// The read-only message: where it points and when it appeared (or began to fade out).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1053,320 +1029,6 @@ impl CodeEditor {
         self.word_occurrences = session || single_caret;
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        // Keys of other focused elements inside the editor (its find widget) are theirs.
-        if !self.focus.is_focused(window) {
-            return;
-        }
-        // While the IME composes, its keys are its own.
-        if self.model.borrow().doc.composing() {
-            return;
-        }
-        let k = &event.keystroke;
-        let control = k.modifiers.control || k.modifiers.platform;
-        let (shift, alt) = (k.modifiers.shift, k.modifiers.alt);
-        let ctrl = control && !alt;
-        let editable = self.writable();
-        let history = self.can_history();
-        let page = self.frame.as_ref().map_or(1, |f| f.page_rows);
-        let key = k.key.as_str();
-        // The second key of a Ctrl+K chord; any other key ends the chord.
-        if self.chord {
-            self.chord = false;
-            let action = match key {
-                "0" if ctrl => Some(FoldAction::FoldAll),
-                "j" if ctrl => Some(FoldAction::UnfoldAll),
-                "l" if ctrl => Some(FoldAction::Toggle),
-                "[" if ctrl => Some(FoldAction::FoldRecursively),
-                "]" if ctrl => Some(FoldAction::UnfoldRecursively),
-                _ => None,
-            };
-            if let Some(action) = action {
-                self.fold(action, cx);
-            }
-            cx.stop_propagation();
-            return;
-        }
-        if !editable {
-            let outcome = read_only_key(key, control, shift, alt);
-            if outcome == ReadOnlyKey::CopyRefuse {
-                self.copy(cx);
-            }
-            if outcome != ReadOnlyKey::Pass {
-                self.refuse_edit(cx);
-                cx.stop_propagation();
-                return;
-            }
-        }
-        let handled = match key {
-            "escape" if self.is_read_only_message_shown() => {
-                self.close_message(appearance(cx).clock.now());
-                cx.notify();
-                true
-            }
-            "k" if ctrl && !shift => {
-                self.chord = true;
-                true
-            }
-            // Ctrl+Shift+[ and Ctrl+Shift+] (GPUI reports the shifted characters).
-            "{" if ctrl => {
-                self.fold(FoldAction::Fold, cx);
-                true
-            }
-            "[" if ctrl && shift => {
-                self.fold(FoldAction::Fold, cx);
-                true
-            }
-            "}" if ctrl => {
-                self.fold(FoldAction::Unfold, cx);
-                true
-            }
-            "]" if ctrl && shift => {
-                self.fold(FoldAction::Unfold, cx);
-                true
-            }
-            "left" | "right" | "up" | "down" | "pageup" | "pagedown" if control && shift && alt => {
-                let step = match key {
-                    "left" => ColumnStep::Left,
-                    "right" => ColumnStep::Right,
-                    "up" => ColumnStep::Up(1),
-                    "down" => ColumnStep::Down(1),
-                    "pageup" => ColumnStep::Up(page),
-                    _ => ColumnStep::Down(page),
-                };
-                self.column_step(step, cx);
-                true
-            }
-            "left" if !alt => {
-                let motion = if ctrl { Motion::WordLeft } else { Motion::Left };
-                self.select(cx, true, |c| c.move_caret(motion, shift));
-                true
-            }
-            "right" if !alt => {
-                let motion = if ctrl {
-                    Motion::WordRight
-                } else {
-                    Motion::Right
-                };
-                self.select(cx, true, |c| c.move_caret(motion, shift));
-                true
-            }
-            "up" | "down" if control && alt && !shift => {
-                let down = k.key == "down";
-                if let Some(offset) = self.run(|c| c.add_cursor_vertical(down)) {
-                    self.moved(false, cx);
-                    self.reveal = Reveal::Offset(offset);
-                }
-                true
-            }
-            "up" | "down" if alt && !control && editable => {
-                let down = k.key == "down";
-                if shift {
-                    self.edit(cx, |c| c.copy_lines(down));
-                } else {
-                    self.edit(cx, |c| c.move_lines(down));
-                }
-                true
-            }
-            "up" if ctrl && !shift => {
-                self.scroll_lines(-1.0, cx);
-                true
-            }
-            "down" if ctrl && !shift => {
-                self.scroll_lines(1.0, cx);
-                true
-            }
-            "up" if !alt => {
-                self.select(cx, true, |c| c.move_caret(Motion::Up, shift));
-                true
-            }
-            "down" if !alt => {
-                self.select(cx, true, |c| c.move_caret(Motion::Down, shift));
-                true
-            }
-            "home" => {
-                let motion = if ctrl {
-                    Motion::DocStart
-                } else {
-                    Motion::LineStart
-                };
-                self.select(cx, true, |c| c.move_caret(motion, shift));
-                true
-            }
-            "end" => {
-                let motion = if ctrl {
-                    Motion::DocEnd
-                } else {
-                    Motion::LineEnd
-                };
-                self.select(cx, true, |c| c.move_caret(motion, shift));
-                true
-            }
-            "pageup" if !ctrl => {
-                self.scroll.1 = (self.scroll.1 - page as f32 * self.style.line_height).max(0.0);
-                self.select(cx, true, |c| c.move_caret(Motion::PageUp(page), shift));
-                true
-            }
-            "pagedown" if !ctrl => {
-                self.scroll.1 += page as f32 * self.style.line_height;
-                self.select(cx, true, |c| c.move_caret(Motion::PageDown(page), shift));
-                true
-            }
-            "a" if ctrl && !shift => {
-                self.select(cx, false, |c| c.select_all());
-                true
-            }
-            "a" if shift && alt && !control => {
-                if editable {
-                    self.edit(cx, |c| c.toggle_block_comment());
-                }
-                true
-            }
-            "c" | "insert" if ctrl && !shift => {
-                self.copy(cx);
-                true
-            }
-            "x" if ctrl && !shift && editable => {
-                let (clip, change) = self.run(|c| c.cut());
-                self.write_clip(clip, cx);
-                self.edit(cx, |_| change);
-                true
-            }
-            "delete" if shift && !ctrl && !alt && editable => {
-                let (clip, change) = self.run(|c| c.cut());
-                self.write_clip(clip, cx);
-                self.edit(cx, |_| change);
-                true
-            }
-            "v" if ctrl && !shift && editable => {
-                self.paste(cx);
-                true
-            }
-            "insert" if shift && !ctrl && editable => {
-                self.paste(cx);
-                true
-            }
-            "z" if ctrl && !shift && history => {
-                self.undo(cx);
-                true
-            }
-            "y" if ctrl && !shift && history => {
-                self.redo(cx);
-                true
-            }
-            "z" if ctrl && shift && history => {
-                self.redo(cx);
-                true
-            }
-            "backspace" if editable && !alt => {
-                self.edit(cx, |c| c.backspace(ctrl));
-                true
-            }
-            "delete" if editable && !alt && !shift => {
-                self.edit(cx, |c| c.delete(ctrl));
-                true
-            }
-            "enter" if editable && ctrl => {
-                self.edit(cx, |c| c.insert_line(!shift));
-                true
-            }
-            "enter" if editable && !control && !alt => {
-                self.edit(cx, |c| c.newline());
-                true
-            }
-            "tab" if editable && !control && !alt => {
-                if shift {
-                    self.edit(cx, |c| c.outdent());
-                } else {
-                    self.edit(cx, |c| c.tab());
-                }
-                true
-            }
-            "k" if ctrl && shift && editable => {
-                self.edit(cx, |c| c.delete_lines());
-                true
-            }
-            "l" if ctrl && !shift => {
-                self.select(cx, true, |c| c.expand_line_selection());
-                true
-            }
-            "l" if ctrl && shift => {
-                let options = self.find.options;
-                self.select(cx, true, |c| {
-                    c.select_all_occurrences(options.match_case, options.whole_word)
-                });
-                true
-            }
-            "f" if ctrl && !shift => {
-                self.open_find(false, true, window, cx);
-                true
-            }
-            "h" if ctrl && !shift => {
-                self.open_find(true, true, window, cx);
-                true
-            }
-            "f3" if !control && !alt => {
-                if !self.find.visible {
-                    self.open_find(false, false, window, cx);
-                }
-                self.find_step(!shift, cx);
-                true
-            }
-            "escape" if self.find.visible => {
-                self.close_find(window, cx);
-                true
-            }
-            "enter" if alt && !control && self.find.visible => {
-                self.select_all_matches(window, cx);
-                true
-            }
-            "c" | "w" | "r" | "l" | "p" if alt && !control && self.find.visible => {
-                let toggle = match k.key.as_str() {
-                    "c" => FindToggle::MatchCase,
-                    "w" => FindToggle::WholeWord,
-                    "r" => FindToggle::Regex,
-                    "p" => FindToggle::PreserveCase,
-                    _ => FindToggle::InSelection,
-                };
-                self.toggle_find(toggle, cx);
-                true
-            }
-            "]" if ctrl && !shift && editable => {
-                self.edit(cx, |c| c.indent_lines());
-                true
-            }
-            "[" if ctrl && !shift && editable => {
-                self.edit(cx, |c| c.outdent_lines());
-                true
-            }
-            "/" if ctrl && editable => {
-                self.edit(cx, |c| c.toggle_line_comment());
-                true
-            }
-            "d" if ctrl && !shift => {
-                self.add_next_occurrence(cx);
-                true
-            }
-            "u" if ctrl && !shift => {
-                self.cursor_undo(cx);
-                true
-            }
-            "escape" if self.cursors.is_multiple() => {
-                self.select(cx, true, |c| c.keep_primary());
-                true
-            }
-            "escape" if !self.cursors.primary().is_empty() => {
-                let head = self.cursors.primary().head;
-                self.select(cx, false, |c| c.set_selection(head, head));
-                true
-            }
-            _ => false,
-        };
-        if handled {
-            cx.stop_propagation();
-        }
-    }
-
     /// The line and visible column of `offset`.
     fn line_column(doc: &Document, offset: usize) -> (usize, usize) {
         let b = doc.buffer();
@@ -2004,11 +1666,11 @@ impl Render for CodeEditor {
             .when_some(self.label.clone(), |el, label| el.accessible_name(label))
             .aria_value(self.accessible_line())
             .track_focus(&self.focus)
-            .key_context("CodeEditor")
+            .key_context(self.key_context())
+            .map(|el| Self::editor_actions(el, cx))
             .size_full()
             .relative()
             .overflow_hidden()
-            .on_key_down(cx.listener(Self::on_key))
             .child(EditorElement {
                 editor: cx.entity(),
             })
@@ -3423,31 +3085,6 @@ mod tests {
         let (shown, _) = display_text("ab\tc", 1..4, 4);
         assert_eq!(shown, "b  c");
         assert_eq!(utf8_in("a😀b", 1..3), 1..5);
-    }
-
-    #[test]
-    fn read_only_keys_refuse_edits() {
-        let k = |key: &str, control: bool, shift: bool, alt: bool| {
-            read_only_key(key, control, shift, alt)
-        };
-        assert_eq!(k("backspace", false, false, false), ReadOnlyKey::Refuse);
-        assert_eq!(k("backspace", false, true, false), ReadOnlyKey::Refuse);
-        assert_eq!(k("delete", false, false, false), ReadOnlyKey::Refuse);
-        assert_eq!(k("enter", false, false, false), ReadOnlyKey::Refuse);
-        assert_eq!(k("v", true, false, false), ReadOnlyKey::Refuse);
-        assert_eq!(k("x", true, false, false), ReadOnlyKey::CopyRefuse);
-        assert_eq!(k("delete", false, true, false), ReadOnlyKey::CopyRefuse);
-        // Navigation, copy and the writable-only commands pass silently.
-        assert_eq!(k("backspace", true, false, false), ReadOnlyKey::Pass);
-        assert_eq!(k("enter", true, false, false), ReadOnlyKey::Pass);
-        assert_eq!(k("enter", false, false, true), ReadOnlyKey::Pass);
-        assert_eq!(k("c", true, false, false), ReadOnlyKey::Pass);
-        assert_eq!(k("up", false, false, true), ReadOnlyKey::Pass);
-        assert_eq!(k("tab", false, false, false), ReadOnlyKey::Pass);
-        assert_eq!(
-            crate::editor::labels::EditorLabels::default().read_only,
-            "Cannot edit in a read-only editor"
-        );
     }
 
     #[test]

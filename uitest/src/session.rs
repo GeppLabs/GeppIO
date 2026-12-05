@@ -210,18 +210,51 @@ impl Session {
         ))
     }
 
-    /// Clicks the centre of element `id`.
+    /// Waits, as a person would, while element `id` is on screen but disabled, for at most
+    /// 15 s: a click on a disabled element does nothing, and would only show as a later step
+    /// that never comes. An element that is not on screen is left to the click, which names
+    /// the ids that are.
+    fn enabled(&mut self, id: &str) -> Result<(), Failure> {
+        let deadline = Instant::now() + CONDITION;
+        loop {
+            let tree = self.request(json!({"cmd": "tree"}), Duration::ZERO)?;
+            let disabled = tree["elements"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|element| element["id"] == id)
+                .is_some_and(|element| {
+                    element["states"]
+                        .as_array()
+                        .is_some_and(|states| states.iter().any(|state| state == "disabled"))
+                });
+            if !disabled {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(Failure::new(format!(
+                    "`{id}` stayed disabled for {} s",
+                    CONDITION.as_secs()
+                )));
+            }
+            self.idle()?;
+        }
+    }
+
+    /// Clicks the centre of element `id`, once it is enabled.
     pub fn click(&mut self, id: &str) -> Result<(), Failure> {
         self.step(format!("click {id}"), |s| {
+            s.enabled(id)?;
             s.request(json!({"cmd": "click", "target": id}), Duration::ZERO)
                 .map(drop)
         })
     }
 
-    /// Clicks the centre of element `id` with modifier keys held (`ctrl`, `shift`, `alt`,
-    /// joined by `-`).
+    /// Clicks the centre of element `id`, once it is enabled, with modifier keys held
+    /// (`ctrl`, `shift`, `alt`, joined by `-`).
     pub fn click_with(&mut self, id: &str, modifiers: &str) -> Result<(), Failure> {
         self.step(format!("click {id} with {modifiers}"), |s| {
+            s.enabled(id)?;
             s.request(
                 json!({"cmd": "click", "target": id, "modifiers": modifiers}),
                 Duration::ZERO,

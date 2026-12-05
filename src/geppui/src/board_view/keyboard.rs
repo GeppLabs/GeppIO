@@ -8,16 +8,27 @@ pub const STEP: f64 = 1.0;
 /// One Shift+arrow step in CSS px.
 pub const SHIFT_STEP: f64 = 10.0;
 
-/// The `(dx, dy)` of an arrow key (`"left"`, `"right"`, `"up"`, `"down"`): [`STEP`], or
-/// [`SHIFT_STEP`] with Shift. Any other key is not a step.
-pub fn step(key: &str, shift: bool) -> Option<(f64, f64)> {
-    let s = if shift { SHIFT_STEP } else { STEP };
-    match key {
-        "left" => Some((-s, 0.0)),
-        "right" => Some((s, 0.0)),
-        "up" => Some((0.0, -s)),
-        "down" => Some((0.0, s)),
-        _ => None,
+/// The direction of an arrow step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrow {
+    /// Towards smaller x.
+    Left,
+    /// Towards larger x.
+    Right,
+    /// Towards smaller y.
+    Up,
+    /// Towards larger y.
+    Down,
+}
+
+/// The `(dx, dy)` of an arrow step: [`STEP`], or [`SHIFT_STEP`] when `far`.
+pub fn step(arrow: Arrow, far: bool) -> (f64, f64) {
+    let s = if far { SHIFT_STEP } else { STEP };
+    match arrow {
+        Arrow::Left => (-s, 0.0),
+        Arrow::Right => (s, 0.0),
+        Arrow::Up => (0.0, -s),
+        Arrow::Down => (0.0, s),
     }
 }
 
@@ -49,11 +60,10 @@ mod tests {
 
     #[test]
     fn arrows_step_one_pixel_or_ten_with_shift() {
-        assert_eq!(step("right", false), Some((1.0, 0.0)));
-        assert_eq!(step("left", true), Some((-10.0, 0.0)));
-        assert_eq!(step("up", false), Some((0.0, -1.0)));
-        assert_eq!(step("down", true), Some((0.0, 10.0)));
-        assert_eq!(step("enter", false), None);
+        assert_eq!(step(Arrow::Right, false), (1.0, 0.0));
+        assert_eq!(step(Arrow::Left, true), (-10.0, 0.0));
+        assert_eq!(step(Arrow::Up, false), (0.0, -1.0));
+        assert_eq!(step(Arrow::Down, true), (0.0, 10.0));
     }
 
     #[test]

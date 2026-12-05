@@ -8,7 +8,7 @@
 //!
 //! Each view has its own find state; searching runs on the shared text, cached per version.
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Hsla, KeyDownEvent, PathBuilder,
+    AnyElement, AppContext, ClickEvent, Div, Hsla, PathBuilder, Stateful,
     StatefulInteractiveElement, canvas,
 };
 
@@ -18,6 +18,7 @@ use crate::editor::find::{
     FindOptions, HistoryCursor, InputHistory, MATCHES_LIMIT, Matcher, escape, within,
 };
 use crate::editor::labels::EditorLabels;
+use crate::keymap::find as find_keys;
 use crate::{Accessible, AutomationId, TextField, TextFieldEvent, titled};
 
 /// Widget width, its right offset (twice the scrollbar) and its heights.
@@ -683,87 +684,68 @@ impl CodeEditor {
         cx.notify();
     }
 
-    /// Keys while the focus is inside the widget (captured before its inputs).
-    pub(super) fn find_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((query, replace)) = self.find.fields.clone() else {
+    /// The find widget's element with a handler for each of its actions
+    /// ([`crate::keymap::find`]); the inputs are its only focusable elements.
+    fn find_actions(el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        el.on_action(cx.listener(|e, _: &find_keys::Close, w, cx| e.close_find(w, cx)))
+            .on_action(
+                cx.listener(|e, _: &find_keys::HistoryPrevious, w, cx| e.history(true, w, cx)),
+            )
+            .on_action(cx.listener(|e, _: &find_keys::HistoryNext, w, cx| e.history(false, w, cx)))
+            .on_action(cx.listener(|e, _: &find_keys::NextMatch, _, cx| e.find_step(true, cx)))
+            .on_action(cx.listener(|e, _: &find_keys::PreviousMatch, _, cx| e.find_step(false, cx)))
+            .on_action(cx.listener(|e, _: &find_keys::ReplaceOne, _, cx| e.replace_one(cx)))
+            .on_action(cx.listener(|e, _: &find_keys::ReplaceAll, _, cx| e.replace_all(cx)))
+            .on_action(
+                cx.listener(|e, _: &find_keys::FocusQuery, w, cx| e.focus_input(false, w, cx)),
+            )
+            .on_action(
+                cx.listener(|e, _: &find_keys::FocusReplace, w, cx| e.focus_input(true, w, cx)),
+            )
+            .on_action(cx.listener(|e, _: &find_keys::NextInput, w, cx| e.next_input(true, w, cx)))
+            .on_action(
+                cx.listener(|e, _: &find_keys::PreviousInput, w, cx| e.next_input(false, w, cx)),
+            )
+    }
+
+    /// Up (`previous`) or Down in a focused input: its history.
+    fn history(&mut self, previous: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match self.find.fields.clone() {
+            Some((_, replace)) => {
+                let in_replace = replace.focus_handle(cx).is_focused(window);
+                self.show_history(in_replace, previous, cx);
+            }
+            None => cx.propagate(),
+        }
+    }
+
+    /// Ctrl+F (the find input) or Ctrl+H (the replace input, opening its row): selects the
+    /// input's text and focuses it.
+    fn focus_input(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((query, replace_field)) = self.find.fields.clone() else {
+            cx.propagate();
             return;
         };
-        let k = &event.keystroke;
-        let control = k.modifiers.control || k.modifiers.platform;
-        let (shift, alt) = (k.modifiers.shift, k.modifiers.alt);
-        let in_replace = replace.focus_handle(cx).is_focused(window);
-        let in_query = query.focus_handle(cx).is_focused(window);
-        let handled = match k.key.as_str() {
-            "escape" => {
-                self.close_find(window, cx);
-                true
-            }
-            "up" | "down" if !control && !alt && !shift && (in_query || in_replace) => {
-                self.show_history(in_replace, k.key == "up", cx);
-                true
-            }
-            "enter" if control && alt => {
-                self.replace_all(cx);
-                true
-            }
-            "enter" if alt && !control => {
-                self.select_all_matches(window, cx);
-                true
-            }
-            "enter" if !control && !alt => {
-                if in_replace {
-                    self.replace_one(cx);
-                } else {
-                    self.find_step(!shift, cx);
-                }
-                true
-            }
-            "f3" if !control && !alt => {
-                self.find_step(!shift, cx);
-                true
-            }
-            "1" if control && shift && !alt => {
-                self.replace_one(cx);
-                true
-            }
-            "f" if control && !alt && !shift => {
-                query.update(cx, |f, cx| f.select_all(cx));
-                window.focus(&query.focus_handle(cx), cx);
-                true
-            }
-            "h" if control && !alt && !shift => {
-                self.find.replace = true;
-                self.set_zone(self.find.height());
-                replace.update(cx, |f, cx| f.select_all(cx));
-                window.focus(&replace.focus_handle(cx), cx);
-                true
-            }
-            "c" | "w" | "r" | "l" | "p" if alt && !control => {
-                let toggle = match k.key.as_str() {
-                    "c" => FindToggle::MatchCase,
-                    "w" => FindToggle::WholeWord,
-                    "r" => FindToggle::Regex,
-                    "p" => FindToggle::PreserveCase,
-                    _ => FindToggle::InSelection,
-                };
-                self.toggle_find(toggle, cx);
-                true
-            }
-            "tab" if !control && !alt && self.find.replace => {
-                let target = if shift { &query } else { &replace };
-                window.focus(&target.focus_handle(cx), cx);
-                true
-            }
-            _ => false,
+        let field = if replace {
+            self.find.replace = true;
+            self.set_zone(self.find.height());
+            replace_field
+        } else {
+            query
         };
-        if handled {
-            cx.stop_propagation();
-        }
+        field.update(cx, |f, cx| f.select_all(cx));
+        window.focus(&field.focus_handle(cx), cx);
+    }
+
+    /// Tab (to the replace input) or Shift+Tab (to the find input), while the replace row
+    /// shows; otherwise the key goes on.
+    fn next_input(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((query, replace)) = self.find.fields.clone().filter(|_| self.find.replace) else {
+            cx.propagate();
+            return;
+        };
+        let target = if forward { replace } else { query };
+        window.focus(&target.focus_handle(cx), cx);
     }
 
     /// The widget element.
@@ -920,6 +902,11 @@ impl CodeEditor {
                 };
                 div()
                     .id(id)
+                    .key_context(if top == FIND_TOP {
+                        find_keys::QUERY
+                    } else {
+                        find_keys::REPLACE
+                    })
                     .absolute()
                     .left(m.px(INPUT_LEFT))
                     .top(m.px(top))
@@ -962,7 +949,8 @@ impl CodeEditor {
             .font_family(crate::fonts(cx).ui.name.clone())
             .text_size(m.px(12.0))
             .accessible(gpui::Role::Dialog, labels.find_replace.clone())
-            .capture_key_down(cx.listener(Self::find_key))
+            .key_context(find_keys::CONTEXT)
+            .map(|el| Self::find_actions(el, cx))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()

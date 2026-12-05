@@ -7,12 +7,12 @@
 //! (`overflow: auto`). [`ScrollArea::both_axes`] scrolls horizontally too, with the same thin
 //! bars on the right and bottom edges.
 use gpui::{
-    AnyElement, App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, PathBuilder, Pixels, RenderOnce, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
-    size,
+    AnyElement, App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
+    PathBuilder, Pixels, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 
+use crate::keymap::controls::scroll_area as scroll_keys;
 use crate::{Accessible, Metrics, metrics};
 
 /// A scroll area with a custom scrollbar; build it with [`scroll_area`].
@@ -57,33 +57,50 @@ pub fn scroll_area(id: impl Into<SharedString>, handle: &ScrollHandle) -> Scroll
     }
 }
 
-/// Keyboard scrolling of a focused scroller: arrows move 40px, Page Up/Down and
-/// Space move 87.5% of the viewport, Home/End go to the ends. Returns the new offset
-/// (`ScrollHandle` offsets are zero or negative) or `None` when the key does not scroll.
+/// One keyboard scroll of a focused scroller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollKey {
+    /// One step up.
+    Up,
+    /// One step down.
+    Down,
+    /// One step left.
+    Left,
+    /// One step right.
+    Right,
+    /// One page up.
+    PageUp,
+    /// One page down.
+    PageDown,
+    /// To the top.
+    Top,
+    /// To the bottom.
+    Bottom,
+}
+
+/// Keyboard scrolling of a focused scroller: a step moves `step` pixels, a page 87.5% of
+/// the viewport, the ends go to the ends. Returns the new offset (`ScrollHandle` offsets
+/// are zero or negative).
 pub fn keyboard_offset(
-    key: &str,
-    shift: bool,
+    key: ScrollKey,
     offset: (f32, f32),
     max: (f32, f32),
     viewport: (f32, f32),
     step: f32,
-) -> Option<(f32, f32)> {
-    let page = |extent: f32| (extent * 0.875).max(1.0);
+) -> (f32, f32) {
+    let page = (viewport.1 * 0.875).max(1.0);
     let (x, y) = offset;
     let next = match key {
-        "up" => (x, y + step),
-        "down" => (x, y - step),
-        "left" => (x + step, y),
-        "right" => (x - step, y),
-        "pageup" => (x, y + page(viewport.1)),
-        "pagedown" => (x, y - page(viewport.1)),
-        "space" if shift => (x, y + page(viewport.1)),
-        "space" => (x, y - page(viewport.1)),
-        "home" => (x, 0.0),
-        "end" => (x, -max.1),
-        _ => return None,
+        ScrollKey::Up => (x, y + step),
+        ScrollKey::Down => (x, y - step),
+        ScrollKey::Left => (x + step, y),
+        ScrollKey::Right => (x - step, y),
+        ScrollKey::PageUp => (x, y + page),
+        ScrollKey::PageDown => (x, y - page),
+        ScrollKey::Top => (x, 0.0),
+        ScrollKey::Bottom => (x, -max.1),
     };
-    Some((next.0.clamp(-max.0, 0.0), next.1.clamp(-max.1, 0.0)))
+    (next.0.clamp(-max.0, 0.0), next.1.clamp(-max.1, 0.0))
 }
 
 impl ScrollArea {
@@ -362,31 +379,55 @@ impl RenderOnce for ScrollArea {
                 el.track_focus(&focus.tab_stop(true))
                     .accessible_role(role)
                     .accessible_name(label)
-                    .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                        let k = &e.keystroke;
-                        if !own.is_focused(window)
-                            || k.modifiers.control
-                            || k.modifiers.alt
-                            || k.modifiers.platform
-                        {
-                            return;
-                        }
-                        let o = keys.offset();
-                        let max = keys.max_offset();
-                        let view = keys.bounds().size;
-                        if let Some((x, y)) = keyboard_offset(
-                            k.key.as_str(),
-                            k.modifiers.shift,
-                            (f32::from(o.x), f32::from(o.y)),
-                            (f32::from(max.x), f32::from(max.y)),
-                            (f32::from(view.width), f32::from(view.height)),
-                            step,
-                        ) {
-                            keys.set_offset(point(px(x), px(y)));
-                            cx.stop_propagation();
-                            window.refresh();
-                        }
-                    })
+                    .key_context(scroll_keys::CONTEXT)
+                    .on_action(scrolls::<scroll_keys::ScrollUp>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Up,
+                    ))
+                    .on_action(scrolls::<scroll_keys::ScrollDown>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Down,
+                    ))
+                    .on_action(scrolls::<scroll_keys::ScrollLeft>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Left,
+                    ))
+                    .on_action(scrolls::<scroll_keys::ScrollRight>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Right,
+                    ))
+                    .on_action(scrolls::<scroll_keys::PageUp>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::PageUp,
+                    ))
+                    .on_action(scrolls::<scroll_keys::PageDown>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::PageDown,
+                    ))
+                    .on_action(scrolls::<scroll_keys::Top>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Top,
+                    ))
+                    .on_action(scrolls::<scroll_keys::Bottom>(
+                        &own,
+                        &keys,
+                        step,
+                        ScrollKey::Bottom,
+                    ))
             })
             .when_some(self.max_height, |el, h| el.w_full().max_h(h))
             .when(self.max_height.is_none(), |el| el.size_full())
@@ -461,23 +502,47 @@ impl RenderOnce for ScrollArea {
     }
 }
 
+/// A scroll key of the scroller focused through `own`: scrolls `handle` and redraws. With
+/// the focus elsewhere (a control inside) the key goes on.
+fn scrolls<A: gpui::Action>(
+    own: &FocusHandle,
+    handle: &ScrollHandle,
+    step: f32,
+    key: ScrollKey,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    let (own, handle) = (own.clone(), handle.clone());
+    move |_, window, cx| {
+        if !own.is_focused(window) {
+            cx.propagate();
+            return;
+        }
+        let (o, max, view) = (handle.offset(), handle.max_offset(), handle.bounds().size);
+        let (x, y) = keyboard_offset(
+            key,
+            (f32::from(o.x), f32::from(o.y)),
+            (f32::from(max.x), f32::from(max.y)),
+            (f32::from(view.width), f32::from(view.height)),
+            step,
+        );
+        handle.set_offset(point(px(x), px(y)));
+        window.refresh();
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{bars_needed, keyboard_offset, thumb_geometry};
+    use super::{ScrollKey, bars_needed, keyboard_offset, thumb_geometry};
 
     #[test]
     fn keyboard_scrolls_like_a_focused_scroller() {
-        let at = |key, shift, y| {
-            keyboard_offset(key, shift, (0.0, y), (0.0, 600.0), (300.0, 400.0), 40.0)
-        };
-        assert_eq!(at("down", false, 0.0), Some((0.0, -40.0)));
-        assert_eq!(at("up", false, 0.0), Some((0.0, 0.0)));
-        assert_eq!(at("pagedown", false, 0.0), Some((0.0, -350.0)));
-        assert_eq!(at("space", false, -350.0), Some((0.0, -600.0)));
-        assert_eq!(at("space", true, -350.0), Some((0.0, 0.0)));
-        assert_eq!(at("end", false, 0.0), Some((0.0, -600.0)));
-        assert_eq!(at("home", false, -600.0), Some((0.0, 0.0)));
-        assert_eq!(at("a", false, 0.0), None);
+        let at = |key, y| keyboard_offset(key, (0.0, y), (0.0, 600.0), (300.0, 400.0), 40.0);
+        assert_eq!(at(ScrollKey::Down, 0.0), (0.0, -40.0));
+        assert_eq!(at(ScrollKey::Up, 0.0), (0.0, 0.0));
+        assert_eq!(at(ScrollKey::PageDown, 0.0), (0.0, -350.0));
+        assert_eq!(at(ScrollKey::PageDown, -350.0), (0.0, -600.0));
+        assert_eq!(at(ScrollKey::PageUp, -350.0), (0.0, 0.0));
+        assert_eq!(at(ScrollKey::Bottom, 0.0), (0.0, -600.0));
+        assert_eq!(at(ScrollKey::Top, -600.0), (0.0, 0.0));
     }
 
     #[test]

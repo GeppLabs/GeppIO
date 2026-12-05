@@ -16,11 +16,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, Font, FontStyle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, TextRun, Window, div,
-    prelude::FluentBuilder,
+    App, ElementId, Font, FontStyle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, TextRun, Window, div, prelude::FluentBuilder,
 };
 
+use crate::keymap::controls::segmented as segmented_keys;
 use crate::{
     Accessible, AutomationId, appearance,
     button::{hover_listener, hover_state, toggled, tooltip},
@@ -438,7 +438,6 @@ impl RenderOnce for SegmentedControl {
                         .border_color(t.accent_border),
                 )
         });
-        let ids: Vec<SharedString> = self.segments.iter().map(|s| s.id.clone()).collect();
         let keys = focus.clone();
         div()
             .automation_id(self.id.clone())
@@ -460,22 +459,28 @@ impl RenderOnce for SegmentedControl {
                 self.disabled_tooltip.clone().filter(|_| self.disabled),
                 |el, text| el.tooltip(tooltip(text)),
             )
-            .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                let step: isize = match e.keystroke.key.as_str() {
-                    "left" => -1,
-                    "right" => 1,
-                    _ => return,
-                };
-                let Some(at) = keys.iter().position(|h| h.is_focused(window)) else {
-                    return;
-                };
-                let n = ids.len() as isize;
-                let next = (at as isize + step).rem_euclid(n) as usize;
-                cx.stop_propagation();
-                window.focus(&keys[next], cx);
-            })
+            .key_context(segmented_keys::CONTEXT)
+            .on_action(steps::<segmented_keys::Previous>(&keys, -1))
+            .on_action(steps::<segmented_keys::Next>(&keys, 1))
             .children(buttons)
             .children(indicator)
+    }
+}
+
+/// A segment key that moves the focus `by` segments, wrapping around; with the focus on no
+/// segment the key goes on.
+fn steps<A: gpui::Action>(
+    segments: &[gpui::FocusHandle],
+    by: isize,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    let segments = segments.to_vec();
+    move |_, window, cx| {
+        let Some(at) = segments.iter().position(|h| h.is_focused(window)) else {
+            cx.propagate();
+            return;
+        };
+        let next = (at as isize + by).rem_euclid(segments.len() as isize) as usize;
+        window.focus(&segments[next], cx);
     }
 }
 

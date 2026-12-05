@@ -14,15 +14,18 @@
 use std::{ops::Range, time::Duration};
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Element, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight, GlobalElementId,
-    InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ShapedLine,
-    SharedString, StatefulInteractiveElement, Style, Styled, TextAlign, TextRun, UTF16Selection,
-    Window, div, fill, point, prelude::FluentBuilder, px, relative, size,
+    App, Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    EventEmitter, FocusHandle, Focusable, FontWeight, GlobalElementId, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, ShapedLine, SharedString,
+    StatefulInteractiveElement, Style, Styled, TextAlign, TextRun, UTF16Selection, Window, div,
+    fill, point, prelude::FluentBuilder, px, relative, size,
 };
 
-use crate::field_words::{next_boundary, prev_boundary};
+mod keys;
+
+use crate::field_words::next_boundary;
+
 pub use crate::field_words::{word_end, word_start};
 use crate::{Accessible, AutomationId, appearance, metrics};
 
@@ -330,134 +333,6 @@ impl TextField {
         cx.emit(TextFieldEvent::Changed);
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let k = &event.keystroke;
-        let ctrl = (k.modifiers.control || k.modifiers.platform) && !k.modifiers.alt;
-        let shift = k.modifiers.shift;
-        let head = self.head();
-        let collapsed = self.selection.is_empty();
-        let handled = match k.key.as_str() {
-            "left" => {
-                let to = if ctrl {
-                    word_start(&self.text, head)
-                } else if !shift && !collapsed {
-                    self.selection.start
-                } else {
-                    prev_boundary(&self.text, head)
-                };
-                if shift {
-                    self.select_to(to, cx)
-                } else {
-                    self.move_to(to, cx)
-                }
-                true
-            }
-            "right" => {
-                let to = if ctrl {
-                    word_end(&self.text, head)
-                } else if !shift && !collapsed {
-                    self.selection.end
-                } else {
-                    next_boundary(&self.text, head)
-                };
-                if shift {
-                    self.select_to(to, cx)
-                } else {
-                    self.move_to(to, cx)
-                }
-                true
-            }
-            "home" => {
-                if shift {
-                    self.select_to(0, cx)
-                } else {
-                    self.move_to(0, cx)
-                }
-                true
-            }
-            "end" => {
-                let end = self.text.len();
-                if shift {
-                    self.select_to(end, cx)
-                } else {
-                    self.move_to(end, cx)
-                }
-                true
-            }
-            "backspace" => {
-                if collapsed {
-                    let from = if ctrl {
-                        word_start(&self.text, head)
-                    } else {
-                        prev_boundary(&self.text, head)
-                    };
-                    if from < head {
-                        self.replace(from..head, "", cx);
-                    }
-                } else {
-                    self.replace(self.selection.clone(), "", cx);
-                }
-                true
-            }
-            "delete" => {
-                if collapsed {
-                    let to = if ctrl {
-                        word_end(&self.text, head)
-                    } else {
-                        next_boundary(&self.text, head)
-                    };
-                    if to > head {
-                        self.replace(head..to, "", cx);
-                    }
-                } else {
-                    self.replace(self.selection.clone(), "", cx);
-                }
-                true
-            }
-            "a" if ctrl => {
-                self.select_all(cx);
-                true
-            }
-            "c" | "x" if ctrl => {
-                if !collapsed {
-                    let text = self.text[self.selection.clone()].to_owned();
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    if k.key == "x" {
-                        self.replace(self.selection.clone(), "", cx);
-                    }
-                }
-                true
-            }
-            "v" if ctrl => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.replace(self.selection.clone(), &text, cx);
-                }
-                true
-            }
-            "z" if ctrl && !shift => {
-                self.step(true, cx);
-                true
-            }
-            "y" if ctrl => {
-                self.step(false, cx);
-                true
-            }
-            "z" if ctrl => {
-                self.step(false, cx);
-                true
-            }
-            "enter" => {
-                cx.emit(TextFieldEvent::Submitted);
-                true
-            }
-            _ => false,
-        };
-        if handled {
-            cx.stop_propagation();
-        }
-        let _ = window;
-    }
-
     /// Undo (`back`) or redo one step of the field's own history.
     fn step(&mut self, back: bool, cx: &mut Context<Self>) {
         let (from, to) = if back {
@@ -661,10 +536,10 @@ impl Render for TextField {
                 el.aria_placeholder(self.placeholder.clone())
             })
             .track_focus(&self.focus)
-            .key_context("TextField")
+            .key_context(crate::keymap::text_field::CONTEXT)
+            .map(|el| Self::on_actions(el, cx))
             .w_full()
             .cursor_text()
-            .on_key_down(cx.listener(Self::on_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))

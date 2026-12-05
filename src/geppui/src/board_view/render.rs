@@ -7,8 +7,9 @@ use std::rc::Rc;
 
 use geppui_board::{AlignmentGuide, Axis, Direction, GuideKind};
 use gpui::{
-    AnyElement, App, Div, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
+    AnyElement, App, Div, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, SharedString, Stateful, Styled, Window, div,
+    prelude::FluentBuilder,
 };
 
 use super::drag::DragKind;
@@ -32,17 +33,18 @@ pub struct Press {
 
 /// Receives a left-button press on the chrome; the component stops its propagation after.
 pub type OnPress = Rc<dyn Fn(&Press, &MouseDownEvent, &mut Window, &mut App)>;
-/// Receives a key pressed on a focused grip or resize zone (keyboard move and resize).
-pub type OnKey = Rc<dyn Fn(&Press, &KeyDownEvent, &mut Window, &mut App)>;
+/// Receives an arrow step `(dx, dy)` in CSS px on a focused grip or resize zone (keyboard
+/// move and resize), from the actions of [`crate::keymap::controls::board`].
+pub type OnStep = Rc<dyn Fn(&Press, (f64, f64), &mut Window, &mut App)>;
 /// A label per resize direction (tooltips and accessible names).
 pub type ZoneLabel = Rc<dyn Fn(Direction) -> SharedString>;
 
 /// Keyboard move and resize on a frame's chrome: the grip and the zones become focusable and
-/// arrow keys reach `on_key`.
+/// their arrow steps reach `on_step`.
 #[derive(Clone)]
 pub struct KeyboardChrome {
-    /// Receives keys on the focused grip or zone.
-    pub on_key: OnKey,
+    /// Receives the arrow steps of the focused grip or zone.
+    pub on_step: OnStep,
     /// The grip's accessible name (for example "Move Notes").
     pub grip_label: SharedString,
     /// Each zone's accessible name (for example "Resize Notes: top edge").
@@ -127,11 +129,27 @@ fn press_listener(
     }
 }
 
-fn key_listener(
-    press: Press,
-    on_key: OnKey,
-) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
-    move |e, window, cx| on_key(&press, e, window, cx)
+/// The keyboard chrome's key context and its arrow steps, each sent to `on_step` with
+/// `press`.
+fn steps(el: Stateful<Div>, press: &Press, on_step: &OnStep) -> Stateful<Div> {
+    use super::keyboard::{Arrow, step};
+    use crate::keymap::controls::board as keys;
+    let at = |arrow: Arrow, far: bool| {
+        let (press, on_step) = (press.clone(), on_step.clone());
+        move |window: &mut Window, cx: &mut App| on_step(&press, step(arrow, far), window, cx)
+    };
+    let (l, r, u, d) = (Arrow::Left, Arrow::Right, Arrow::Up, Arrow::Down);
+    let (sl, sr, su, sd) = (at(l, false), at(r, false), at(u, false), at(d, false));
+    let (fl, fr, fu, fd) = (at(l, true), at(r, true), at(u, true), at(d, true));
+    el.key_context(keys::CONTEXT)
+        .on_action(move |_: &keys::StepLeft, w, cx| sl(w, cx))
+        .on_action(move |_: &keys::StepRight, w, cx| sr(w, cx))
+        .on_action(move |_: &keys::StepUp, w, cx| su(w, cx))
+        .on_action(move |_: &keys::StepDown, w, cx| sd(w, cx))
+        .on_action(move |_: &keys::FarLeft, w, cx| fl(w, cx))
+        .on_action(move |_: &keys::FarRight, w, cx| fr(w, cx))
+        .on_action(move |_: &keys::FarUp, w, cx| fu(w, cx))
+        .on_action(move |_: &keys::FarDown, w, cx| fd(w, cx))
 }
 
 /// The edit chrome of a frame, in paint order: the move heading, the resize zones and the
@@ -272,8 +290,8 @@ fn scoped_chrome(
                 .accessible_role(gpui::Role::Button)
                 .accessible_name((k.zone_label)(d))
                 // A zone has no background, so its focus ring is a border.
-                .focus_visible(move |s| s.border_2().border_color(ring).rounded(gpui::px(2.0)))
-                .on_key_down(key_listener(press, k.on_key.clone()));
+                .focus_visible(move |s| s.border_2().border_color(ring).rounded(gpui::px(2.0)));
+            zone = steps(zone, &press, &k.on_step);
         }
         out.push(crate::button::titled(zone, key, Some((c.zone_title)(d))).into_any_element());
     }
@@ -319,8 +337,8 @@ fn scoped_chrome(
                         gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
                             .spread_radius(gpui::px(2.0)),
                     ])
-                })
-                .on_key_down(key_listener(press, k.on_key.clone()));
+                });
+            grip = steps(grip, &press, &k.on_step);
         }
         out.push(
             grip.child(crate::icon::icon(&icon, m).size(14.0).color(t.text_muted))

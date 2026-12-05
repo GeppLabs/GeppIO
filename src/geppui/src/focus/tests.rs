@@ -106,3 +106,38 @@ fn a_handle_the_host_keeps_outlives_its_control(cx: &mut TestAppContext) {
     }
     assert_eq!(registered(&mut view), ["menu-trigger"]);
 }
+
+/// A host that looks controls up through both paths on every render and counts renders.
+struct Host {
+    renders: usize,
+    registry: Option<Registry>,
+}
+
+impl Render for Host {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.renders += 1;
+        let registry = *self.registry.get_or_insert_with(|| Registry::of(window));
+        let _ = registry.handle("host-control", cx);
+        let _ = handle("host-other", window, cx);
+        div().child(button("menu-trigger").label("Menu"))
+    }
+}
+
+#[gpui::test]
+fn the_registry_asks_for_no_frame_at_rest(cx: &mut TestAppContext) {
+    let mut view = ViewTest::open(cx, (320.0, 200.0), |_, _| Host {
+        renders: 0,
+        registry: None,
+    });
+    let renders = view.read(|host, _| host.renders);
+    // After the frame that asked for controls, one sweep ran; nothing is pending now, and
+    // delivering frames again neither draws nor schedules anything.
+    for _ in 0..3 {
+        let pending = view
+            .cx()
+            .update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(pending, 0);
+        view.cx().run_until_parked();
+    }
+    assert_eq!(view.read(|host, _| host.renders), renders);
+}

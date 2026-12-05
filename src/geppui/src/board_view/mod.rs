@@ -40,7 +40,7 @@ pub use drag::{
 };
 pub use geometry::{area_under, content_point, port, to_content, to_window, zone_at};
 pub use render::{
-    Chrome, Grip, Guide, KeyboardChrome, OnKey, OnPress, Press, ZoneLabel, chrome, chrome_in,
+    Chrome, Grip, Guide, KeyboardChrome, OnPress, OnStep, Press, ZoneLabel, chrome, chrome_in,
     drop_zone, edit_outline, frame_box, guide, guides_in, insertion_line, label, origin, picture,
 };
 pub use scroll::{EdgeScroll, ScrollDirection};

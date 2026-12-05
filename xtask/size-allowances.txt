@@ -16,5 +16,5 @@ src/geppio/src/search_view.rs 1588
 src/geppio/src/terminal_view.rs 2012
 src/geppio/src/workbench.rs 1975
 src/geppui-board/src/reflow.rs 818
-src/geppui/src/editor/find_widget.rs 1078
-src/geppui/src/editor/view.rs 3061
+src/geppui/src/editor/find_widget.rs 1057
+src/geppui/src/editor/view.rs 2736

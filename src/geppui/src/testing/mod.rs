@@ -20,8 +20,9 @@
 //!
 //! The window has scale 1.0 and GeppUI is installed with the light theme, zoom 1, reduced
 //! motion on and its motion clock driven by the test, starting at 0 ms ([`appearance`],
-//! [`crate::Clock::drive`]). The test platform's text system gives fixed glyph metrics, so
-//! assert on ids and state, not on text widths. Its application context takes no asset
+//! [`crate::Clock::drive`]), and with the default keymap unless the test gives its own
+//! ([`ViewTest::open_with_keymap`]). The test platform's text system gives fixed glyph
+//! metrics, so assert on ids and state, not on text widths. Its application context takes no asset
 //! source, so icons and images are laid out but not drawn.
 //!
 //! Built for this crate's tests and, with the `test-support` feature, for other crates'
@@ -40,7 +41,7 @@ use gpui::{
     Pixels, Render, SharedString, TestAppContext, VisualTestContext, Window, px, size,
 };
 
-use crate::{Appearance, ThemeName};
+use crate::{Appearance, Keymap, ThemeName};
 
 /// Rounds of animation-frame callbacks one [`ViewTest::settle`] delivers at most. A motion
 /// waits for the test to move the clock and asks for frames until then; a few rounds let a
@@ -64,14 +65,30 @@ pub struct ViewTest<V: 'static> {
 }
 
 impl<V: Render + 'static> ViewTest<V> {
-    /// Installs GeppUI ([`appearance`]), then opens a `width × height` (logical pixels)
-    /// window at scale 1.0 whose root view `build` makes, and settles it.
+    /// Installs GeppUI ([`appearance`] and the default keymap, [`Keymap::defaults`]), then
+    /// opens a `width × height` (logical pixels) window at scale 1.0 whose root view `build`
+    /// makes, and settles it.
     pub fn open(
         cx: &mut TestAppContext,
+        size: (f32, f32),
+        build: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Self {
+        Self::open_with_keymap(cx, &Keymap::defaults(), size, build)
+    }
+
+    /// [`ViewTest::open`] with `keymap` instead of the default one.
+    pub fn open_with_keymap(
+        cx: &mut TestAppContext,
+        keymap: &Keymap,
         (width, height): (f32, f32),
         build: impl FnOnce(&mut Window, &mut Context<V>) -> V,
     ) -> Self {
-        cx.update(|cx| crate::init(cx, appearance()));
+        cx.update(|cx| {
+            crate::init(cx, appearance());
+            keymap
+                .install(cx)
+                .expect("a test keymap is valid: its keystrokes and contexts parse");
+        });
         let window = cx.open_window(size(px(width), px(height)), build);
         let view = window
             .root(cx)

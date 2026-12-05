@@ -53,7 +53,7 @@ pub fn open_with_profile(cx: &mut TestAppContext, profile: &Profile) -> ViewTest
 
 /// Opens the Workbench with `options` and settles it.
 pub fn open_with(cx: &mut TestAppContext, options: Options) -> ViewTest<Workbench> {
-    ViewTest::open(cx, SIZE, move |window, cx| {
+    ViewTest::open_with_keymap(cx, &crate::keymap::keymap(), SIZE, move |window, cx| {
         Workbench::new(&options, window, cx)
     })
 }

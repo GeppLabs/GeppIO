@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.25
+
+- The keys of text fields, the code editor and its find widget, selects, menus, dialogs, scroll areas and segmented controls work as before; GeppUI now sends each of them as a named command through a keymap that a program using GeppUI can extend, rebind or replace, and the application installs GeppUI's default keys.
+- The Windows key no longer stands in for Ctrl in text fields and the code editor, nor for the other modifiers in menus, selects and segmented controls; the system keeps nearly all of those combinations for itself.
+- In a read-only editor, Alt+Shift+Insert and Ctrl+Alt+Shift+Insert show the read-only notice, as Shift+Insert does; before, they did nothing.
+- The example program that uses GeppUI switches among the light, the dark and a theme of its own, shows GeppUI's texts in Portuguese and selects a field's text with Ctrl+Shift+A instead of Ctrl+A.
+- The automated application cases wait while the element they are about to click is disabled, as a person would; a click that came a moment too early used to do nothing and fail the case later.
+
 ## 0.2.0-beta.24
 
 - What the application shows and how it behaves do not change.

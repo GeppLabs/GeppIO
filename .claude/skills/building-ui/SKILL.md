@@ -18,6 +18,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 
 - a stable id (see the `testing-ui` skill);
 - a visible keyboard focus ring and a keyboard path (Tab order, Enter/Space, arrows where a list or menu);
+- keys as data: a GeppUI component declares actions and a key context and takes its keys from the installed `geppui::Keymap` (defaults in `geppui::keymap`, the application's in `src/geppio/src/keymap.rs`); never a key if-chain inside a component for something that is an action;
 - an accessibility role, name and state;
 - its label from the application's text (see the `writing-text` skill), never a literal in a library.
 

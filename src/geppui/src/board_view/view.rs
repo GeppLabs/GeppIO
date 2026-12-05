@@ -494,21 +494,19 @@ impl<A: Copy + PartialEq> BoardView<A> {
         ));
     }
 
-    /// An arrow key on a focused grip (move) or resize zone: one step as one intention,
-    /// without snapping; the area scrolls to reveal the widget. `None` when the key is not a
-    /// step or a gesture is running.
-    pub fn key(
+    /// An arrow step `(dx, dy)` on a focused grip (move) or resize zone
+    /// ([`render::OnStep`]): one step as one intention, without snapping; the area scrolls
+    /// to reveal the widget. `None` while a gesture is running.
+    pub fn step(
         &mut self,
         press: &render::Press,
-        key: &str,
-        shift: bool,
+        (dx, dy): (f64, f64),
         scene: &Scene<A>,
         model: &mut impl BoardModel<A>,
     ) -> Option<Vec<BoardEvent<A>>> {
         if self.busy() {
             return None;
         }
-        let (dx, dy) = keyboard::step(key, shift)?;
         let gesture = match press.kind {
             DragKind::Move => Gesture::Move,
             DragKind::Resize(d) => Gesture::Resize(d),
@@ -872,10 +870,9 @@ mod tests {
             reduced: false,
         };
         let (mut view, mut model) = (BoardView::new("board", [0, 1]), fake());
-        let events = view.key(
+        let events = view.step(
             &press(DragKind::Move, true),
-            "right",
-            true,
+            (10.0, 0.0),
             &scene,
             &mut model,
         );
@@ -885,15 +882,5 @@ mod tests {
             ["pick_up a 0 move", "preview a 10 0 false", "commit"]
         );
         assert_eq!(view.selected.as_deref(), Some("a"));
-        assert!(
-            view.key(
-                &press(DragKind::Move, true),
-                "enter",
-                false,
-                &scene,
-                &mut model
-            )
-            .is_none()
-        );
     }
 }

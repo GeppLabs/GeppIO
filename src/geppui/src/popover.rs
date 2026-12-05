@@ -13,12 +13,13 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, KeyDownEvent,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement,
     MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point,
     prelude::FluentBuilder, px,
 };
 
+use crate::keymap::controls::popover as popover_keys;
 use crate::{
     Accessible, AnchorHandle, AutomationId, appearance, button::hover_state, css_weight, icon,
     icon_button, metrics, motion, scroll_area,
@@ -334,32 +335,19 @@ impl RenderOnce for Popover {
                     .when(contained, |el| el.flex().flex_col().overflow_hidden())
                     .when(!contained && scroll.is_none(), |el| el.overflow_y_scroll())
                     .when(scroll.is_some(), |el| el.overflow_hidden())
-                    .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                        let key = e.keystroke.key.as_str();
-                        if key == "escape" {
-                            if let Some(h) = &escape {
-                                cx.stop_propagation();
-                                h(window, cx);
-                            }
-                            return;
-                        }
-                        if items.is_empty() {
-                            return;
-                        }
-                        let at = items.iter().position(|h| h.is_focused(window));
-                        let n = items.len();
-                        let next = match key {
-                            "down" => Some(at.map_or(0, |i| (i + 1) % n)),
-                            "up" => Some(at.map_or(n - 1, |i| (i + n - 1) % n)),
-                            "home" => Some(0),
-                            "end" => Some(n - 1),
-                            _ => None,
-                        };
-                        if let Some(i) = next {
-                            cx.stop_propagation();
-                            window.focus(&items[i], cx);
-                        }
+                    .key_context(popover_keys::CONTEXT)
+                    .on_action(move |_: &popover_keys::Dismiss, window, cx| match &escape {
+                        Some(h) => h(window, cx),
+                        None => cx.propagate(),
                     })
+                    .on_action(to_item::<popover_keys::NextItem>(&items, |at, n| {
+                        at.map_or(0, |i| (i + 1) % n)
+                    }))
+                    .on_action(to_item::<popover_keys::PreviousItem>(&items, |at, n| {
+                        at.map_or(n - 1, |i| (i + n - 1) % n)
+                    }))
+                    .on_action(to_item::<popover_keys::FirstItem>(&items, |_, _| 0))
+                    .on_action(to_item::<popover_keys::LastItem>(&items, |_, n| n - 1))
                     .when(contained, |el| {
                         el.child(probe_canvas(0.0))
                             .py(m.px(self.padding.0))
@@ -621,5 +609,22 @@ impl RenderOnce for MenuItem {
             .when_some(self.trailing.clone(), |el, name| {
                 el.child(icon(&name, m).size(14.0).color(t.text_muted).scale(scale))
             })
+    }
+}
+
+/// A menu key that focuses the item `to(focused, count)` gives; without items it lets the
+/// key go on.
+fn to_item<A: gpui::Action>(
+    items: &[FocusHandle],
+    to: fn(Option<usize>, usize) -> usize,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    let items = items.to_vec();
+    move |_, window, cx| {
+        if items.is_empty() {
+            cx.propagate();
+            return;
+        }
+        let at = items.iter().position(|h| h.is_focused(window));
+        window.focus(&items[to(at, items.len())], cx);
     }
 }

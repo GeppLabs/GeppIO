@@ -36,6 +36,7 @@ mod git_view;
 mod host_fs;
 mod i18n;
 mod identity;
+mod keymap;
 mod labels;
 mod layout_store;
 mod maximize_view;
@@ -144,6 +145,11 @@ fn main() {
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             geppui::init(cx, appearance.clone());
+            if let Err(error) = keymap::keymap().install(cx) {
+                crash::window_failed(&error.to_string());
+                cx.quit();
+                return;
+            }
             let zoom = options.zoom;
             // Centred on the work area; a window
             // larger than the work area starts at its top-left so the header stays on screen.

@@ -5,11 +5,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseDownEvent, ParentElement, RenderOnce, SharedString, Styled, Window, deferred, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, MouseDownEvent,
+    ParentElement, RenderOnce, SharedString, Styled, Window, deferred, div, prelude::FluentBuilder,
+    px,
 };
 
+use crate::keymap::controls::dialog as dialog_keys;
 use crate::{
     Accessible, AutomationId, css_weight, icon_button, metrics, popover::enter_progress,
     scroll_area,
@@ -138,7 +139,7 @@ impl RenderOnce for Dialog {
                 }
             });
         }
-        let trap = panel.clone();
+        let (trap, back) = (panel.clone(), panel.clone());
         let close = icon_button(SharedString::from(format!("{}-close", self.id)), "x-mark")
             .label(
                 self.close_label
@@ -166,12 +167,12 @@ impl RenderOnce for Dialog {
                         .accessible_role(gpui::Role::Dialog)
                         .accessible_name(self.title.clone())
                         .track_focus(&panel)
-                        .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                            let k = &e.keystroke;
-                            if k.key == "tab" && !k.modifiers.control {
-                                cx.stop_propagation();
-                                focus_inside(&trap, k.modifiers.shift, window, cx);
-                            }
+                        .key_context(dialog_keys::CONTEXT)
+                        .on_action(move |_: &dialog_keys::FocusNext, window, cx| {
+                            focus_inside(&trap, false, window, cx)
+                        })
+                        .on_action(move |_: &dialog_keys::FocusPrevious, window, cx| {
+                            focus_inside(&back, true, window, cx)
                         })
                         .occlude()
                         .relative()

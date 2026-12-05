@@ -11,6 +11,7 @@ use gpui::{
     deferred, div, point, prelude::FluentBuilder, px,
 };
 
+use crate::keymap::controls::select as select_keys;
 use crate::{Accessible, AnchorHandle, AutomationId, anchor_probe, css_weight, icon, metrics};
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -413,49 +414,37 @@ impl RenderOnce for Select {
             .focus_visible(move |s| s.shadow(vec![ring(t.ring, m, 0.0)]))
             // `<select>` keys: arrows change the value while closed; with the list open they
             // move the pointed option, Enter (a click) picks it and Escape closes only the list.
-            .on_key_down(move |e: &gpui::KeyDownEvent, w, cx| {
-                let k = e.keystroke.key.as_str();
-                let open = keys.read(cx).open;
-                let last = values.len().saturating_sub(1);
-                if open {
-                    let next = match k {
-                        "escape" | "tab" => {
-                            keys.update(cx, |s, cx| {
-                                s.open = false;
-                                cx.notify();
-                            });
-                            if k == "escape" {
-                                cx.stop_propagation();
-                            }
-                            return;
-                        }
-                        "down" => (keys.read(cx).highlight + 1).min(last),
-                        "up" => keys.read(cx).highlight.saturating_sub(1),
-                        "home" => 0,
-                        "end" => last,
-                        _ => return,
-                    };
-                    keys.update(cx, |s, cx| {
-                        s.highlight = next;
-                        cx.notify();
-                    });
-                    cx.stop_propagation();
-                } else {
-                    let next = match k {
-                        "down" => (selected_index + 1).min(last),
-                        "up" => selected_index.saturating_sub(1),
-                        "home" => 0,
-                        "end" => last,
-                        _ => return,
-                    };
-                    if next != selected_index
-                        && let (Some(pick), Some(value)) = (&pick_key, values.get(next))
-                    {
-                        pick(value, w, cx);
-                    }
-                    cx.stop_propagation();
-                }
-            })
+            .key_context(select_keys::CONTEXT)
+            .on_action(moves::<select_keys::Next>(
+                &keys,
+                &pick_key,
+                &values,
+                selected_index,
+                |at, last| (at + 1).min(last),
+            ))
+            .on_action(moves::<select_keys::Previous>(
+                &keys,
+                &pick_key,
+                &values,
+                selected_index,
+                |at, _| at.saturating_sub(1),
+            ))
+            .on_action(moves::<select_keys::First>(
+                &keys,
+                &pick_key,
+                &values,
+                selected_index,
+                |_, _| 0,
+            ))
+            .on_action(moves::<select_keys::Last>(
+                &keys,
+                &pick_key,
+                &values,
+                selected_index,
+                |_, last| last,
+            ))
+            .on_action(closes::<select_keys::Dismiss>(&keys, false))
+            .on_action(closes::<select_keys::Leave>(&keys, true))
             .relative()
             .flex()
             .items_center()
@@ -513,5 +502,55 @@ impl RenderOnce for Select {
             )
             .child(icon("chevron-down", m).size(12.0).color(t.text_muted))
             .children(list)
+    }
+}
+
+/// A select key that moves to the option `to(at, last)` gives: the pointed one while the
+/// list is open, else the chosen one (reported through `pick`).
+fn moves<A: gpui::Action>(
+    keys: &gpui::Entity<SelectState>,
+    pick: &Option<Pick>,
+    values: &[SharedString],
+    selected: usize,
+    to: fn(usize, usize) -> usize,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    let (keys, pick, values) = (keys.clone(), pick.clone(), values.to_vec());
+    move |_, w, cx| {
+        let last = values.len().saturating_sub(1);
+        if keys.read(cx).open {
+            let next = to(keys.read(cx).highlight, last);
+            keys.update(cx, |s, cx| {
+                s.highlight = next;
+                cx.notify();
+            });
+        } else {
+            let next = to(selected, last);
+            if next != selected
+                && let (Some(pick), Some(value)) = (&pick, values.get(next))
+            {
+                pick(value, w, cx);
+            }
+        }
+    }
+}
+
+/// A select key that closes the open list. Escape (`leave` false) stops there; Tab
+/// (`leave`) always goes on to move the focus, and a closed list lets both go on.
+fn closes<A: gpui::Action>(
+    keys: &gpui::Entity<SelectState>,
+    leave: bool,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    let keys = keys.clone();
+    move |_, _, cx| {
+        let open = keys.read(cx).open;
+        if open {
+            keys.update(cx, |s, cx| {
+                s.open = false;
+                cx.notify();
+            });
+        }
+        if leave || !open {
+            cx.propagate();
+        }
     }
 }

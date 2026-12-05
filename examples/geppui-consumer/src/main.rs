@@ -1,13 +1,15 @@
-//! A host that knows nothing about GeppIO: theme switch, buttons, a popover, a dialog,
-//! a scroll area, an interruptible transition, a segmented control with a sliding indicator,
-//! and a widget board with a free area and a
-//! vertical stack (drag, resize, transfer with refusals, undo/redo and keyboard move),
-//! through GeppUI's public API only.
+//! A host of its own built on GeppUI's public API only: a theme switch over the built-in
+//! themes and the host's own ([`setup`]), GeppUI's texts in the host's language, a text field
+//! whose select-all key the host rebound, buttons, a popover, a dialog, a scroll area, an
+//! interruptible transition, a segmented control with a sliding indicator, and a widget
+//! board with a free area and a vertical stack (drag, resize, transfer with refusals,
+//! undo/redo and keyboard move).
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
 
 mod board;
+mod setup;
 
 use board::{Kind, Model, Zone, refusal_text};
 use geppui::board::{Direction, Gesture, Widget};
@@ -15,17 +17,17 @@ use geppui::board_view::{
     AreaView, BoardEvent, BoardModel, BoardView, Chrome, Grip, KeyboardChrome, Press, Scene,
 };
 use geppui::{
-    AnchorHandle, Appearance, GeppuiAssets, Metrics, Rect, Segment, ThemeName, Transition,
-    anchor_probe, button, dialog, icon_button, menu_item,
+    AnchorHandle, GeppuiAssets, Metrics, Rect, Segment, TextField, Transition, anchor_probe,
+    button, dialog, icon_button, menu_item,
     motion::{self, duration},
     popover, scroll_area, segmented, spaced_text,
 };
 use gpui::{
-    AnyElement, App, AppContext, Bounds as WindowRect, Context, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, prelude::FluentBuilder, px,
-    size,
+    AnyElement, App, AppContext, Bounds as WindowRect, Context, Entity, FocusHandle,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, point,
+    prelude::FluentBuilder, px, size,
 };
 
 // ---- the demo window ----------------------------------------------------------------------
@@ -47,6 +49,8 @@ struct Demo {
     areas: Vec<AreaView<Zone>>,
     m: Metrics,
     status: (String, bool),
+    /// A text field: Ctrl+Shift+A selects its text ([`setup::keymap`]).
+    name: Entity<TextField>,
 }
 
 impl Demo {
@@ -128,9 +132,8 @@ impl Demo {
         cx.notify();
     }
 
-    fn board_key(&mut self, press: &Press, e: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn board_step(&mut self, press: &Press, step: (f64, f64), cx: &mut Context<Self>) {
         let (now, reduced) = (geppui::now(cx), geppui::appearance(cx).reduced_motion);
-        let k = &e.keystroke;
         let areas = self.areas.clone();
         let scene = Scene {
             areas: &areas,
@@ -138,12 +141,8 @@ impl Demo {
             now,
             reduced,
         };
-        if let Some(events) =
-            self.view
-                .key(press, &k.key, k.modifiers.shift, &scene, &mut self.model)
-        {
+        if let Some(events) = self.view.step(press, step, &scene, &mut self.model) {
             self.report(events);
-            cx.stop_propagation();
             cx.notify();
         }
     }
@@ -221,11 +220,24 @@ impl Render for Demo {
                     .gap(m.px(11.0))
                     .child(button("theme").label("Alternar tema").on_click(cx.listener(
                         |_, _, _, cx| {
-                            let next = ThemeName::from(geppui::theme(cx).brightness.toggled());
+                            let next = setup::next_theme(geppui::appearance(cx).theme_name());
                             geppui::appearance_mut(cx).set_theme(next);
                             cx.refresh_windows();
                         },
                     )))
+                    .child(
+                        div()
+                            .w(m.px(260.0))
+                            .h(m.px(36.0))
+                            .px(m.px(9.0))
+                            .flex()
+                            .items_center()
+                            .rounded(m.px(8.0))
+                            .border(m.border(1.0))
+                            .border_color(t.input_border)
+                            .bg(t.input)
+                            .child(self.name.clone()),
+                    )
                     .child(
                         button("slide")
                             .label("Mover")
@@ -369,8 +381,8 @@ impl Render for Demo {
                         let _ = v1.update(cx, |this, cx| this.board_press(press, e, cx));
                     }),
                     keyboard: Some(KeyboardChrome {
-                        on_key: Rc::new(move |press, e, _, cx| {
-                            let _ = v2.update(cx, |this, cx| this.board_key(press, e, cx));
+                        on_step: Rc::new(move |press, step, _, cx| {
+                            let _ = v2.update(cx, |this, cx| this.board_step(press, step, cx));
                         }),
                         grip_label: SharedString::from(format!("Mover {title}")),
                         zone_label: Rc::new(move |d: Direction| {
@@ -667,7 +679,11 @@ fn main() {
     gpui_platform::application()
         .with_assets(GeppuiAssets)
         .run(|cx: &mut App| {
-            geppui::init(cx, Appearance::new(ThemeName::Light));
+            geppui::init(cx, setup::appearance());
+            setup::labels().install(cx);
+            if let Err(error) = setup::keymap().install(cx) {
+                eprintln!("the keymap was not installed: {error}");
+            }
             let bounds = WindowRect {
                 origin: point(px(40.0), px(40.0)),
                 size: size(px(1180.0), px(640.0)),
@@ -696,6 +712,11 @@ fn main() {
                             focus,
                             model: Model::new(),
                             view: BoardView::new("board", Zone::ALL),
+                            name: cx.new(|cx| {
+                                TextField::new("name", cx)
+                                    .placeholder("Nome (Ctrl+Shift+A seleciona tudo)")
+                                    .label("Nome")
+                            }),
                             stack_scroll: ScrollHandle::new(),
                             areas: Vec::new(),
                             m,
