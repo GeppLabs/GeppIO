@@ -14,6 +14,9 @@ fn drive_and_network_paths_are_accepted_as_written() {
         r"\\server\share",
         r"\\server\share\a\b",
         r"D:\café 😀",
+        // Existing folders keep the shown rule's device names: ordinary names in verbatim form.
+        r"C:\Users\com0\proj",
+        r"C:\x\conin$\con .txt",
     ] {
         assert_eq!(abs(text).as_str(), text);
     }

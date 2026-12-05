@@ -97,23 +97,6 @@ fn plain(canonical: &str) -> Result<AbsPath, FsError> {
     AbsPath::parse(&text)
 }
 
-/// A listed name as enumerated (UTF-16 on Windows, so an unpaired surrogate is kept as
-/// invalid).
-fn listed_name(name: &std::ffi::OsStr) -> ListedName {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt as _;
-        let units: Vec<u16> = name.encode_wide().collect();
-        String::from_utf16(&units).map_or(ListedName::Invalid, ListedName::Text)
-    }
-    #[cfg(not(windows))]
-    {
-        name.to_str().map_or(ListedName::Invalid, |text| {
-            ListedName::Text(text.to_owned())
-        })
-    }
-}
-
 /// The kind of a listed entry, from what the enumeration reported (nothing is opened).
 fn listed_kind(entry: &std::fs::DirEntry) -> Result<Kind, FsError> {
     let metadata = entry.metadata().map_err(|e| io_error(&e))?;
@@ -387,7 +370,7 @@ impl Disk for RealDisk {
         Ok(Box::new(entries.map(|entry| {
             let entry = entry.map_err(|e| io_error(&e))?;
             Ok(Listed {
-                name: listed_name(&entry.file_name()),
+                name: ListedName::from_os(&entry.file_name()),
                 kind: listed_kind(&entry)?,
             })
         })))

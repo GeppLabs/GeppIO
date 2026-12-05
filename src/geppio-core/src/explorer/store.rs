@@ -8,11 +8,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES, PATH};
+use geppio_fs::name::{self as names, ListedName};
+use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
+
+use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES};
 use super::listing::{Admit, Stat, StatKind, admit, classify};
-use super::names::{RawName, safe_name, utf16_len, valid_basename};
 use super::write::Mutation;
-use super::{ExplorerNode, NodeId, NodeKind, paths, sort};
+use super::{ExplorerNode, NodeId, NodeKind, sort};
+use crate::host::Expect;
 
 /// The operating-system calls (`lstat` with big integers, `realpath`,
 /// `opendir`). Any failure the host cannot classify is [`ExplorerError::Unavailable`].
@@ -27,15 +30,7 @@ pub trait ExplorerFs {
     /// `opendir`.
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError>;
     /// The next enumerated name (without `.` and `..`), `None` at the end.
-    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<RawName, ExplorerError>>;
-}
-
-/// What the inspected target must be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Expect {
-    Directory,
-    /// A regular file with exactly one link.
-    File,
+    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>>;
 }
 
 /// The evidence of one inspection: the path and its identity chain, the target first and
@@ -47,7 +42,7 @@ pub struct Evidence {
 }
 
 /// Path inspection: the [`paths::lexical`] rules, then every lexical ancestor up to
-/// the volume root is a [`safe_name`] component and an `lstat`-ed directory that is not a
+/// the volume root is a [`names::shown`] component and an `lstat`-ed directory that is not a
 /// link (the target being a single-link file for [`Expect::File`]), then the canonical path
 /// may differ only in case.
 pub fn inspect(
@@ -60,7 +55,7 @@ pub fn inspect(
     }
     let mut chain = Vec::new();
     for (current, name) in paths::ancestors(path) {
-        if name.is_some_and(|name| !safe_name(name)) {
+        if name.is_some_and(|name| names::shown(name).is_err()) {
             return Err(ExplorerError::Unsupported);
         }
         let stat = fs.lstat(current)?;
@@ -413,7 +408,7 @@ impl DirectoryStore {
             || names.len() > DEPTH
             || !names
                 .iter()
-                .all(|name| safe_name(name) && !super::names::is_git(name))
+                .all(|name| names::shown(name).is_ok() && !names::is_git(name))
         {
             return Err(ExplorerError::Invalid);
         }
@@ -449,8 +444,10 @@ impl DirectoryStore {
         Err(ExplorerError::Stale)
     }
 
-    /// Resolves a write intent: the node must be held by the current root;
-    /// `name` and every component of the node's path must be allowed basenames; creation
+    /// Resolves a write intent: the node must be held by the current root; `name` must be a
+    /// name the Explorer may create (`geppio_fs::name::created`) and every component of the
+    /// node's path, which exists, a shown name (`geppio_fs::name::shown`) other than `.git`;
+    /// creation
     /// starts from a folder, a rename from a file whose parent folder is held with the chain
     /// the file extends; that folder must be above [`DEPTH`] (a missing parent is reported as
     /// the limit); the destination stays a direct child of it.
@@ -468,7 +465,13 @@ impl DirectoryStore {
         let components = held.path[paths::volume(&held.path).len()..]
             .split(paths::SEPARATOR)
             .filter(|part| !part.is_empty());
-        if !valid_basename(name) || !components.into_iter().all(valid_basename) {
+        // The new name follows the creation rule; the folders on the way exist already and
+        // follow the shown rule, and none of them is `.git`.
+        if names::created(name).is_err()
+            || !components
+                .into_iter()
+                .all(|component| names::shown(component).is_ok() && !names::is_git(component))
+        {
             return Err(ExplorerError::Unsupported);
         }
         if held.kind != operation.source_kind() {
@@ -488,7 +491,7 @@ impl DirectoryStore {
             .filter(|parent| parent.depth < DEPTH)
             .ok_or(ExplorerError::Limit)?;
         let destination = paths::join(&parent.path, name);
-        if utf16_len(&destination) > PATH || paths::parent(&destination) != Some(&parent.path) {
+        if names::units(&destination) > PATH || paths::parent(&destination) != Some(&parent.path) {
             return Err(ExplorerError::Unsupported);
         }
         Ok(MutationTarget {

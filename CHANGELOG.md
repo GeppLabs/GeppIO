@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.22
+
+- Creating or renaming a file or folder in the Explorer, and choosing a name in Save As, now refuse the few names Windows reserves that they still allowed: `COM0` and `LPT0` (with or without an extension) and `CONIN$` spelled with a dotless ı. The refusal shows the message they already show for a name that cannot be used.
+- Files and folders that already exist with such names are still listed and still open as before, and creating or renaming inside a folder with such a name works. Inside a folder named like `conin$` or `con .txt`, which the Explorer already showed and opened, creating and renaming now work too.
+- The data folder may now sit inside a folder with such a name (`com0`, `conin$`, `con .txt`); before, the application ran without saving there.
+- Exporting a composition to a file name the application may not create (`COM0.geppio-layout.json`, `conin$.geppio-layout.json`, `con .geppio-layout.json`) is refused before anything is created, with the message shown when the destination cannot be written. Names the export already refused keep their message.
+- A composition or layout file whose name Windows would take for a device outside its full path form (`con .geppio-layout.json`) is now read as the ordinary file it is.
+- Nothing new can be named `.gıt` (with a dotless ı), a look-alike of `.git`; an existing `.gıt`, which Windows keeps apart from `.git`, is still listed and opened.
+- A layout file larger than its 64 KiB limit is no longer read at all: the layout opens in recovery as before, the file stays on disk, and saving a preview replaces it (before, a file above 512 KiB could not be replaced from the application).
+- Draft copies and project reports keep the names and ids they always accepted. The rules for names, paths and file sizes now live in one place, shared by every part of the application.
+
 ## 0.2.0-beta.21
 
 - Every file the application keeps is written on one background thread. Changing a preference, choosing a bar, or showing, hiding or resizing a region no longer waits for the disk: if that write fails, its message comes a moment later ("Preferência alterada somente nesta sessão." for a preference, the layout's save or conflict message for the layout), after the change was shown as saved.

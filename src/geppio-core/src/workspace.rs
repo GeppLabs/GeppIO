@@ -20,9 +20,9 @@ use crate::document::dialogs::MessageBox;
 use crate::document::groups::{
     Side, StatedArrangement, TabArrangement, map_tab_arrangement, valid_tab_arrangement,
 };
-use crate::explorer::names::{is_git, safe_name, utf16_len};
-use crate::explorer::paths;
 use crate::stored::{self, Format};
+use geppio_fs::name as names;
+use geppio_fs::path::native as paths;
 
 /// Bytes of the session file.
 pub const LIMIT: usize = geppio_fs::limits::WORKSPACE_SESSION;
@@ -457,11 +457,13 @@ pub fn remembered_names(root: &str, path: &str) -> Option<Vec<String>> {
         return None;
     }
     let rest = path.get(root.len()..)?.strip_prefix(paths::SEPARATOR)?;
-    let names: Vec<String> = rest.split(paths::SEPARATOR).map(str::to_owned).collect();
-    (!names.is_empty()
-        && names.len() <= NAMES
-        && names.iter().all(|name| safe_name(name) && !is_git(name)))
-    .then_some(names)
+    let parts: Vec<String> = rest.split(paths::SEPARATOR).map(str::to_owned).collect();
+    (!parts.is_empty()
+        && parts.len() <= NAMES
+        && parts
+            .iter()
+            .all(|name| names::shown(name).is_ok() && !names::is_git(name)))
+    .then_some(parts)
 }
 
 /// A view's selection as the record may hold it: character offsets within
@@ -695,7 +697,7 @@ fn remembered(file: FileV1) -> Option<RememberedFile> {
         || !file
             .names
             .iter()
-            .all(|name| safe_name(name) && !is_git(name))
+            .all(|name| names::shown(name).is_ok() && !names::is_git(name))
         || !lowercase_hex(&file.hash)
         || file
             .language
@@ -796,7 +798,7 @@ fn validate(record: RecordV1) -> Result<WorkspaceRecord, Invalid> {
 
 /// The `project` object: `{ path, chain }` with its checks.
 fn project_of(project: ProjectV1) -> Option<Project> {
-    let path_ok = utf16_len(&project.path) <= crate::explorer::limits::PATH
+    let path_ok = names::units(&project.path) <= geppio_fs::path::MAX_UNITS
         && !project
             .path
             .chars()

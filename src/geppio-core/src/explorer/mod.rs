@@ -2,9 +2,10 @@
 //! navigation, so the application only adds the operating-system calls and the drawing.
 //!
 //! Parts:
-//! - limits, name rules and node shape ([`limits`], [`names`]).
+//! - limits and node shape ([`limits`]); the names and paths it accepts are the path
+//!   authority's rules (`geppio_fs::name`, `geppio_fs::path::native`).
 //! - the per-window navigation grant `DirectoryStore`, its path inspection, listing and
-//!   ordering ([`paths`], [`sort`], [`listing`], [`store`]).
+//!   ordering ([`sort`], [`listing`], [`store`]).
 //! - the shared navigation state `ExplorerSession` ([`session`]).
 //! - visible rows and the roving tree keyboard ([`tree`]), the name form and rename rules
 //!   ([`write`]).
@@ -18,8 +19,6 @@
 
 pub mod limits;
 pub mod listing;
-pub mod names;
-pub mod paths;
 pub mod session;
 pub mod sort;
 pub mod store;

@@ -22,16 +22,18 @@ use std::io::Read as _;
 
 use geppio_core::digest;
 use geppio_core::document::{DocumentError, codec};
-use geppio_core::explorer::names::RawName;
-use geppio_core::explorer::store::{self, Expect};
-use geppio_core::explorer::{DirectoryStore, NodeId, paths};
+use geppio_core::explorer::store;
+use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::host::Expect;
 use geppio_core::search::inside_git;
 use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
+use geppio_fs::ListedName;
 use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
+use geppio_fs::path::native as paths;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Opened};
-use crate::explorer_fs::{HostFs, frozen_identity, verbatim};
+use crate::host_fs::{HostFs, frozen_identity, verbatim};
 
 /// What a search read froze about a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,18 +55,6 @@ const STEP: usize = 64 * 1024;
 /// The host file system for the traversal.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostScanFs;
-
-#[cfg(windows)]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    use std::os::windows::ffi::OsStrExt;
-    RawName::from_utf16(&name.encode_wide().collect::<Vec<u16>>())
-}
-
-#[cfg(not(windows))]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    name.to_str()
-        .map_or(RawName::Invalid, |name| RawName::Text(name.to_owned()))
-}
 
 /// The entry's own kind: links, junctions and other reparse points are never a directory
 /// or a file here.
@@ -112,7 +102,7 @@ impl ScanFs for HostScanFs {
         Some(
             entry
                 .map(|entry| Entry {
-                    name: raw_name(&entry.file_name()),
+                    name: ListedName::from_os(&entry.file_name()),
                     kind: entry_kind(&entry),
                 })
                 .map_err(|_| Halt::Skip),
@@ -333,8 +323,8 @@ mod tests {
                     .expect("clock")
                     .as_nanos()
             );
-            let root = PathBuf::from(crate::explorer_fs::plain_path(&temp).expect("drive temp"))
-                .join(unique);
+            let root =
+                PathBuf::from(crate::host_fs::plain_path(&temp).expect("drive temp")).join(unique);
             std::fs::create_dir(&root).expect("scratch folder");
             Self {
                 root,

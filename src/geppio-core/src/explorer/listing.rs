@@ -7,8 +7,8 @@
 //! already enumerated and classified directory.
 
 use super::limits::{self, ENTRIES, ExplorerError};
-use super::names::{RawName, is_git, safe_name};
 use super::{NodeKind, sort};
+use geppio_fs::name::{self as names, ListedName};
 
 /// What `lstat` (never following links) found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,16 +54,16 @@ pub enum Admit<'a> {
 
 /// The rule for the next enumerated name when `accepted` entries are already listed:
 /// [`Admit::Skip`] for `.git`, `Err(Limit)` once [`ENTRIES`] are listed, `Err(Unsupported)`
-/// for a name that is not [`safe_name`] (refusing the whole listing rather than hiding it).
-pub fn admit(accepted: usize, name: &RawName) -> Result<Admit<'_>, ExplorerError> {
-    if name.as_str().is_some_and(is_git) {
+/// for a name that is not [`names::shown`] (refusing the whole listing rather than hiding it).
+pub fn admit(accepted: usize, name: &ListedName) -> Result<Admit<'_>, ExplorerError> {
+    if name.as_str().is_some_and(names::is_git) {
         return Ok(Admit::Skip);
     }
     if accepted >= ENTRIES {
         return Err(ExplorerError::Limit);
     }
     match name.as_str() {
-        Some(text) if safe_name(text) => Ok(Admit::Inspect(text)),
+        Some(text) if names::shown(text).is_ok() => Ok(Admit::Inspect(text)),
         _ => Err(ExplorerError::Unsupported),
     }
 }
@@ -89,7 +89,7 @@ pub fn finish(mut entries: Vec<Entry>) -> Result<Vec<Entry>, ExplorerError> {
 /// The listing of one enumerated directory, in enumeration order, each name with the kind
 /// its `lstat` would show: the accepted, sorted entries or the refusal.
 pub fn accept(
-    raw: impl IntoIterator<Item = (RawName, NodeKind)>,
+    raw: impl IntoIterator<Item = (ListedName, NodeKind)>,
 ) -> Result<Vec<Entry>, ExplorerError> {
     let mut entries = Vec::new();
     for (name, kind) in raw {
@@ -109,14 +109,14 @@ mod tests {
 
     #[test]
     fn git_is_skipped_before_the_count() {
-        let text = |name: &str| RawName::Text(name.to_owned());
+        let text = |name: &str| ListedName::Text(name.to_owned());
         let mut raw = vec![(text(".GIT"), NodeKind::Directory)];
         raw.extend((0..ENTRIES).map(|i| (text(&format!("f{i}")), NodeKind::File)));
         assert_eq!(accept(raw.clone()).map(|e| e.len()), Ok(ENTRIES));
         raw.push((text("CON"), NodeKind::File));
         assert_eq!(accept(raw), Err(ExplorerError::Limit));
         assert_eq!(
-            accept([(RawName::Invalid, NodeKind::File)]),
+            accept([(ListedName::Invalid, NodeKind::File)]),
             Err(ExplorerError::Unsupported)
         );
         assert_eq!(classify(StatKind::File, 2), NodeKind::Blocked);

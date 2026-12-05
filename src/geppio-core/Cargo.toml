@@ -10,8 +10,10 @@ repository.workspace = true
 
 [dependencies]
 geppui-board.workspace = true
-# The size limit of each stored file kind and the data folder's file names, defined once in
-# the path authority. The model performs no I/O: it never names the crate's disk.
+# The path authority's pure rules, defined there once: names, relative paths, the drive paths a
+# person picks, the size limit of each stored file kind and the data folder's file names. The
+# model performs no I/O: it never names a disk, the data folder, a root or the writer
+# (`xtask check policy`).
 geppio-fs.workspace = true
 # Model code returns message ids (`Msg`) and messages with arguments (`Text`); the view
 # renders them in the current language.

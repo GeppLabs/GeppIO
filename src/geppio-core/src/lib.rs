@@ -8,9 +8,9 @@
 //! - [`workbench`]: the widget registry its caller supplies (the product's types in
 //!   [`workbench::product`]), the workbench document, edit commands, history and the
 //!   [`workbench::EditSession`] transaction the app drives.
-//! - [`explorer`]: the Explorer: name and path rules, ordering, listing budgets, the
-//!   navigation grant behind an injected filesystem, write targets, the shared session and
-//!   the tree.
+//! - [`explorer`]: the Explorer: ordering, listing budgets, the navigation grant behind an
+//!   injected filesystem, write targets, the shared session and the tree. Its name and path
+//!   rules are the path authority's (`geppio_fs::name`, `geppio_fs::path::native`).
 //! - [`terminal`]: the first-party terminal's session contract, budgets, launch configuration
 //!   and keyboard encoding.
 //! - [`workspace`]: the remembered project file (`workspace-session.json`): format,
@@ -32,6 +32,8 @@ pub mod freeform;
 pub mod geometry;
 /// The first-party Git pilot: status, index, history, labels and the comparison.
 pub mod git;
+/// What the features share about the host's file system: inspection targets and reply costs.
+pub mod host;
 pub mod layout;
 /// The order of names in user-visible lists.
 pub mod order;

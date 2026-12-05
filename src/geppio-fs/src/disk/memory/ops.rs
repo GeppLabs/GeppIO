@@ -145,6 +145,7 @@ impl Disk for MemoryDisk {
         };
         entry.plain_file()?;
         if entry.witness.size > limit as u64 {
+            state.rewrite_after_read(nth, node);
             return Err(FsError::TooLarge);
         }
         let contents = match state.node(node).map(|node| &node.body) {

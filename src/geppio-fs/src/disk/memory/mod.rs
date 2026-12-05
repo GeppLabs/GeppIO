@@ -317,8 +317,8 @@ impl MemoryDisk {
     }
 
     /// Right after the `nth` read (from 1) of a file, another writer replaces that file's
-    /// bytes with `bytes`: the read returns the old content and witness, which no longer
-    /// match the file.
+    /// bytes with `bytes`: the read returns the old content and witness (or refuses the file
+    /// for its size), which no longer match the file.
     pub fn rewrite_after_read(&self, nth: u32, bytes: &[u8]) {
         self.state().rewrites.push((nth, bytes.to_vec()));
     }

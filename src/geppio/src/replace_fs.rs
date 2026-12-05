@@ -53,7 +53,7 @@ fn read_scanned(
 ) -> Result<(Evidence, Decoded), DocumentError> {
     // The app profiles are ineligible (`permitted`), and so are encrypted files.
     if protected.is_empty()
-        || crate::explorer_fs::inside_protected(path, protected)
+        || crate::host_fs::inside_protected(path, protected)
         || witness.stamp.attributes & ENCRYPTED != 0
     {
         return Err(DocumentError::Unsupported);
@@ -154,7 +154,7 @@ pub fn apply(
 #[cfg(windows)]
 mod tests {
     use super::*;
-    use crate::explorer_fs::{HostFs, verbatim};
+    use crate::host_fs::{HostFs, verbatim};
     use geppio_core::search::SEARCH_LIMITS;
     use geppio_core::search::replace::{Group, group};
     use geppio_core::search::scan::{Job, SystemClock};
@@ -180,8 +180,8 @@ mod tests {
                     .expect("clock")
                     .as_nanos()
             );
-            let root = PathBuf::from(crate::explorer_fs::plain_path(&temp).expect("drive temp"))
-                .join(unique);
+            let root =
+                PathBuf::from(crate::host_fs::plain_path(&temp).expect("drive temp")).join(unique);
             std::fs::create_dir(&root).expect("scratch folder");
             Self {
                 root,

@@ -50,10 +50,41 @@ fn an_unreadable_document_is_an_error_until_it_reads() {
     // Unreadable documents are errors (kept by recovery), never "no document".
     disk.add_file(&file, &[0x7b, 0xff, 0x7d]).unwrap();
     assert!(store.get().is_err(), "invalid UTF-8");
-    disk.write_file(&file, &vec![b' '; READ_CAP + 1]).unwrap();
-    assert!(store.get().is_err(), "over the cap");
-    disk.write_file(&file, &vec![b' '; READ_CAP]).unwrap();
-    assert!(store.get().unwrap().is_some(), "exactly at the cap");
+    disk.write_file(&file, &vec![b' '; LIMIT + 1]).unwrap();
+    assert!(store.get().is_err(), "over the format's limit");
+    disk.write_file(&file, &vec![b' '; LIMIT]).unwrap();
+    assert!(store.get().unwrap().is_some(), "exactly at the limit");
+}
+
+#[test]
+fn a_document_above_the_limit_stays_on_disk_until_a_saved_preview_replaces_it() {
+    let (disk, mut store, file) = store();
+    let large = vec![b' '; LIMIT + 1];
+    disk.add_file(&file, &large).unwrap();
+    // Not read, not "no document": the session opens in recovery without a document.
+    assert!(store.get().is_err());
+    assert_eq!(disk.file(&file).unwrap(), large);
+    assert_eq!(store.holds(None), Ok(true));
+    assert_eq!(store.holds(Some("{}")), Ok(false));
+    // Another program rewrites it meanwhile: the save is a conflict, and it is kept.
+    disk.write_file(&file, &vec![b'x'; LIMIT + 2]).unwrap();
+    assert_eq!(store.waited().set("\"um\""), Err(StoreError::Conflict));
+    assert_eq!(disk.file(&file).unwrap().len(), LIMIT + 2);
+    // Replaced by a small document between the refused read and the lookup of its entry: the
+    // store records nothing, and the session's check then finds another content.
+    let (disk, store, file) = super::tests::store();
+    disk.add_file(&file, &large).unwrap();
+    disk.rewrite_after_read(disk.count(geppio_fs::disk::memory::Step::Read) + 1, b"{}");
+    assert!(store.get().is_err());
+    assert_eq!(store.holds(None), Ok(false));
+    assert_eq!(disk.file(&file).unwrap(), b"{}");
+    // Found again as it is now, a saved preview replaces it.
+    let (disk, mut store, file) = super::tests::store();
+    disk.add_file(&file, &large).unwrap();
+    assert!(store.get().is_err());
+    assert_eq!(store.waited().set("\"um\""), Ok(()));
+    assert_eq!(disk.file(&file).unwrap(), b"\"um\"");
+    assert_eq!(store.holds(Some("\"um\"")), Ok(true));
 }
 
 #[test]

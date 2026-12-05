@@ -26,10 +26,25 @@ const TERMINAL_FORBIDDEN_MODULES: [&str; 2] = ["tty", "event_loop"];
 
 /// The model's sources, which perform no I/O.
 const MODEL_SOURCES: &str = "src/geppio-core/";
-/// The path authority, and the only parts of it the model may name: the size limit of each
-/// file kind and the data folder's file names, never a disk.
+/// The path authority, and the only parts of it the model may name: its pure rules and types
+/// for names, relative paths and the drive paths a person picks, the size limit of each file
+/// kind and the data folder's file names; never a disk, the data folder, a granted root or the
+/// writer. Inside `path`, only the items listed with their module.
 const PATH_AUTHORITY: &str = "geppio_fs";
-const MODEL_MAY_NAME: [&str; 2] = ["limits", "ProfileFile"];
+const MODEL_MAY_NAME: [&str; 10] = [
+    "limits",
+    "ProfileFile",
+    "name",
+    "FileName",
+    "NameError",
+    "ListedName",
+    "RelPath",
+    "path::native",
+    "path::MAX_UNITS",
+    "path::RelPath",
+];
+/// The modules of the path authority the model may reach only in part ([`MODEL_MAY_NAME`]).
+const PARTLY_NAMED: [&str; 1] = ["path"];
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
 /// that allows, warns or expects `unsafe_code`, outside the platform crate.
@@ -152,8 +167,8 @@ pub fn check_terminal_modules(path: &str, source: &str) -> Vec<Violation> {
     violations
 }
 
-/// In the model's sources, every path into the path authority names its size limits or its
-/// layout's file names only: the model never reaches a disk.
+/// In the model's sources, every path into the path authority names one of its pure rules or
+/// types ([`MODEL_MAY_NAME`]): the model never reaches a disk.
 pub fn check_model_disk(path: &str, source: &str) -> Vec<Violation> {
     if !path.starts_with(MODEL_SOURCES) {
         return Vec::new();
@@ -166,25 +181,86 @@ pub fn check_model_disk(path: &str, source: &str) -> Vec<Violation> {
             continue;
         }
         let named = match tokens.get(index + 1).map(|(_, t)| *t) {
-            Some("::") => first_segments(&tokens[index + 2..]),
+            Some("::") => named_paths(&tokens[index + 2..]),
             // The crate itself (`use geppio_fs;`, `geppio_fs as fs`) reaches everything in it.
-            _ => vec!["*"],
+            _ => vec!["*".to_owned()],
         };
         for name in named
             .into_iter()
-            .filter(|name| !MODEL_MAY_NAME.contains(name))
+            .filter(|name| !MODEL_MAY_NAME.contains(&name.as_str()))
         {
             violations.push(Violation::at(
                 path,
                 line_of(&code, *offset),
                 format!(
-                    "the model names `{PATH_AUTHORITY}::{name}`; it may name only `limits` and \
-                     `ProfileFile` (docs/architecture/crates.md)"
+                    "the model names `{PATH_AUTHORITY}::{name}`; it may name only its rules and \
+                     types for names, paths and limits, never a disk, the data folder, a root or \
+                     the writer (docs/architecture/crates.md)"
                 ),
             ));
         }
     }
     violations
+}
+
+/// What a path into the path authority names, spelled as [`MODEL_MAY_NAME`] spells it: the
+/// first segment of the item (or of each item in a `{ ... }` group), with its second segment
+/// for a module the model may reach only in part ([`PARTLY_NAMED`]). Such a module named
+/// alone reaches everything in it and stays as it is.
+fn named_paths(tokens: &[(usize, &str)]) -> Vec<String> {
+    match tokens.first().map(|(_, token)| *token) {
+        Some("{") => item_starts(tokens)
+            .into_iter()
+            .flat_map(|start| item_paths(&tokens[start..]))
+            .collect(),
+        Some(_) => item_paths(tokens),
+        None => Vec::new(),
+    }
+}
+
+/// The paths one item names ([`named_paths`]).
+fn item_paths(tokens: &[(usize, &str)]) -> Vec<String> {
+    let Some(first) = tokens.first().map(|(_, token)| *token) else {
+        return Vec::new();
+    };
+    // A group inside a group names its items under the same prefix.
+    if first == "{" {
+        return named_paths(tokens);
+    }
+    if !PARTLY_NAMED.contains(&first) {
+        return vec![first.to_owned()];
+    }
+    match (tokens.get(1).map(|t| t.1), tokens.get(2).map(|t| t.1)) {
+        (Some("::"), Some("{")) => named_paths(&tokens[2..])
+            .into_iter()
+            .map(|second| format!("{first}::{second}"))
+            .collect(),
+        (Some("::"), Some(second)) => vec![format!("{first}::{second}")],
+        _ => vec![first.to_owned()],
+    }
+}
+
+/// The index of each item's first token in the `{ ... }` group that starts `tokens`; an item
+/// may itself be a group.
+fn item_starts(tokens: &[(usize, &str)]) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut depth = 0usize;
+    let mut previous = "{";
+    for (index, (_, token)) in tokens.iter().enumerate() {
+        if depth == 1 && (previous == "{" || previous == ",") && *token != "}" {
+            starts.push(index);
+        }
+        match *token {
+            "{" => depth += 1,
+            "}" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        previous = token;
+        if depth == 0 {
+            break;
+        }
+    }
+    starts
 }
 
 /// The names right after a `crate::`: the next segment, or the first segment of each item in

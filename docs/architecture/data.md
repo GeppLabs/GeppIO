@@ -32,7 +32,7 @@ Stored files hold ids, never text in an interface language ([text](../developmen
 
 ## The workbench document
 
-`workbench.json` holds the layout and its organization. Records in `src/geppio-core/src/workbench/records.rs`, checks in `codec.rs`.
+`workbench.json` holds the layout and its organization. Records in `src/geppio-core/src/workbench/records.rs`, checks in `codec.rs`. The file is read up to its limit and no further: a larger one is not read; the layout opens in recovery and the file stays as it is until the person saves a preview, which replaces it only while it is still the file found.
 
 ```json
 {
@@ -118,7 +118,7 @@ Preferences are read leniently within their version: a field this version does n
 | --- | --- |
 | `remember` | the preference to remember the project |
 | `project` | `null`, or `path` (an absolute, normalized drive path of at most 8,192 UTF-16 units, no control characters) and `chain` (the identities of the folders from the drive to the project: 1 to 65,536 characters among digits, `:`, `/` and `-`) |
-| `files[]` | at most 8: `names` (1 to 32 safe names below the project, none `.git`), `hash` (lowercase SHA-256 of the confirmed bytes), `dirty`, `language` (`plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css`, `html` or `null`), `selection` |
+| `files[]` | at most 8: `names` (1 to 32 names below the project, each one a name the Explorer shows as it exists (`geppio_fs::name::shown`), none `.git`), `hash` (lowercase SHA-256 of the confirmed bytes), `dirty`, `language` (`plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css`, `html` or `null`), `selection` |
 | `files[].selection` | `start` and `end`: the primary selection's anchor and head as offsets in characters (Unicode scalar values) from the start of the text, at most 1,048,576; `top` and `left`: the scroll in whole pixels, at most 10,000,000 |
 | `active` | the index of the active file, or `null` |
 | `arrangement` | optional, only with a project: the editor groups over file indices: `split`, `active` (0 or 1), `sides` (two lists of distinct indices, every file in one), `selected` (each group's selected index among its tabs, `null` for an empty group) and `pinned` |
@@ -138,7 +138,7 @@ Without the preference or a project nothing else is remembered; no two files hav
 | Field | Holds |
 | --- | --- |
 | `enabled` | whether recovery is on; a disabled file holds no copies |
-| `records[]` | at most 8: `key` (the copy's lowercase UUID v4, unique), `revision` (a UUID v4 per content), `name` (a safe file name), `bom` (the text had a byte-order mark), `length` (bytes of its text) and `hash` (its lowercase SHA-256) |
+| `records[]` | at most 8: `key` (the copy's lowercase UUID v4, unique), `revision` (a UUID v4 per content), `name` (a name recorded by the rule this format was published with, `geppio_fs::name::recorded`), `bom` (the text had a byte-order mark), `length` (bytes of its text) and `hash` (its lowercase SHA-256) |
 
 A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header is at most 16 KiB; the texts follow exactly, with no trailing bytes. A header of another kind or version makes the file unreadable: it is kept and reported.
 
@@ -195,7 +195,7 @@ A project may describe reports for the Reports window in `.geppio/tools.json` (`
 
 | Field | Holds |
 | --- | --- |
-| `reports[]` | at most 8: `id` (lowercase letters and digits in parts joined by `.` or `-`, at most 64, unique, not a device name), `title` (at most 80 UTF-16 units) and `blocks` |
+| `reports[]` | at most 8: `id` (lowercase letters and digits in parts joined by `.` or `-`, at most 64, unique, not a device name by the rule of recorded names, `geppio_fs::name::recorded`), `title` (at most 80 UTF-16 units) and `blocks` |
 | `blocks[]` | at most 8, each with its `type`: `text` (`text`, at most 4,096 UTF-16 units), `list` (`items`, at most 50) or `table` (`columns`, at most 6, and `rows`, at most 50, each as wide as the columns) |
 
 List items, column headers and cells are at most 256 UTF-16 units each and 1,000 in the whole file. One leading byte-order mark is skipped.

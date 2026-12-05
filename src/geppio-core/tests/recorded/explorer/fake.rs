@@ -8,11 +8,11 @@ use std::collections::{HashMap, HashSet};
 use crate::common::json::{Json, JsonExt};
 use geppio_core::explorer::limits::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
-use geppio_core::explorer::names::RawName;
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs};
 use geppio_core::explorer::tree::KeyEffect;
 use geppio_core::explorer::{ExplorerNode, NodeId, NodeKind};
+use geppio_fs::name::ListedName;
 
 use crate::common::{get, num, text};
 
@@ -196,8 +196,8 @@ impl ExplorerFs for FakeFs {
             _ => Err(ExplorerError::Unavailable),
         }
     }
-    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<RawName, ExplorerError>> {
-        dir.next().map(|name| Ok(RawName::from_utf16(&name)))
+    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
+        dir.next().map(|name| Ok(ListedName::from_utf16(&name)))
     }
 }
 
@@ -223,7 +223,7 @@ impl ExplorerFs for OpenFs {
     fn open_dir(&mut self, _: &str) -> Result<(), ExplorerError> {
         Err(ExplorerError::Unavailable)
     }
-    fn next_entry(&mut self, _: &mut ()) -> Option<Result<RawName, ExplorerError>> {
+    fn next_entry(&mut self, _: &mut ()) -> Option<Result<ListedName, ExplorerError>> {
         None
     }
 }

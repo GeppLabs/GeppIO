@@ -115,29 +115,65 @@ fn other_terminal_modules_and_text_mentions_pass() {
 }
 
 #[test]
-fn the_model_names_only_the_limits_and_file_names_of_the_path_authority() {
-    let allowed = "pub const LIMIT: usize = geppio_fs::limits::WORKSPACE_SESSION;\n\
-                   use geppio_fs::{limits, ProfileFile};\n\
-                   const F: &str = geppio_fs :: ProfileFile::DraftRecovery.name();\n\
-                   // geppio_fs::RealDisk\nlet s = \"geppio_fs::Profile\";\n";
-    assert!(check_model_disk("src/geppio-core/src/a.rs", allowed).is_empty());
-    let source = "use geppio_fs::RealDisk;\nuse geppio_fs::{limits, disk::memory::MemoryDisk};\n\
-                  use geppio_fs;\nlet p = geppio_fs::Profile::new(d, l);\n";
+fn the_model_names_only_the_pure_rules_of_the_path_authority() {
+    let allowed = [
+        "pub const LIMIT: usize = geppio_fs::limits::WORKSPACE_SESSION;",
+        "use geppio_fs::{limits, ProfileFile};",
+        "const F: &str = geppio_fs :: ProfileFile::DraftRecovery.name();",
+        "use geppio_fs::name::{self as names, ListedName};",
+        "use geppio_fs::path::native as paths;",
+        "let n = geppio_fs::path::MAX_UNITS + geppio_fs::name::MAX_UNITS;",
+        "use geppio_fs::{FileName, NameError, path::{native, RelPath}};",
+        "// geppio_fs::RealDisk",
+        r#"let s = "geppio_fs::Profile";"#,
+    ]
+    .join("\n");
+    assert!(check_model_disk("src/geppio-core/src/a.rs", &allowed).is_empty());
+    let source = [
+        "use geppio_fs::RealDisk;",
+        "use geppio_fs::{limits, disk::memory::MemoryDisk};",
+        "use geppio_fs;",
+        "let p = geppio_fs::Profile::new(d, l);",
+        "use geppio_fs::path;",
+        "use geppio_fs::path::AbsPath;",
+        "use geppio_fs::{name, path::{native, AbsPath}, Root, writer::Writer};",
+        // Groups inside groups name their items too.
+        "use geppio_fs::{limits, {RealDisk, Profile}};",
+        "use geppio_fs::{{Writer}};",
+        "use geppio_fs::path::{native, {AbsPath}};",
+    ]
+    .join("\n");
+    let source = source.as_str();
+    let named = [
+        (1, "RealDisk"),
+        (2, "disk"),
+        (3, "*"),
+        (4, "Profile"),
+        (5, "path"),
+        (6, "path::AbsPath"),
+        (7, "path::AbsPath"),
+        (7, "Root"),
+        (7, "writer"),
+        (8, "RealDisk"),
+        (8, "Profile"),
+        (9, "Writer"),
+        (10, "path::AbsPath"),
+    ];
     assert_eq!(
         messages(&check_model_disk("src/geppio-core/src/a.rs", source)),
-        [1, 2, 3, 4]
+        named
             .iter()
-            .zip(["RealDisk", "disk", "*", "Profile"])
             .map(|(line, name)| format!(
                 "src/geppio-core/src/a.rs: line {line}: the model names `geppio_fs::{name}`; it \
-                 may name only `limits` and `ProfileFile` (docs/architecture/crates.md)"
+                 may name only its rules and types for names, paths and limits, never a disk, the \
+                 data folder, a root or the writer (docs/architecture/crates.md)"
             ))
             .collect::<Vec<_>>()
     );
     // The model's tests too; elsewhere the rule does not apply.
     assert_eq!(
         check_model_disk("src/geppio-core/tests/recorded/a.rs", source).len(),
-        4
+        named.len()
     );
     assert!(check_model_disk("src/geppio/src/a.rs", source).is_empty());
 }

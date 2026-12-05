@@ -12,7 +12,7 @@ use geppio_i18n::{Msg, Text};
 
 use super::scan::{FileTarget, Hit, ID_CHARS};
 use super::{Filters, Status, charged, utf16_len};
-use crate::explorer::limits::quoted;
+use crate::host::quoted;
 
 /// `REPLACE_LIMITS`, plus the output cap of a reviewed file.
 pub mod limits {
@@ -23,7 +23,7 @@ pub mod limits {
     /// UTF-16 units of the replacement text.
     pub const REPLACEMENT: usize = 1024;
     /// Bytes of one file's new content, its byte-order mark included.
-    pub const OUTPUT: usize = crate::document::DOCUMENT_LIMIT;
+    pub const OUTPUT: usize = geppio_fs::limits::DOCUMENT;
     /// Serialized preview metadata (one response chunk).
     pub const METADATA: usize = 128 * 1024;
 }

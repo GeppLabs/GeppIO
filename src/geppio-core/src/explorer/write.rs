@@ -8,8 +8,8 @@
 
 use geppio_i18n::Msg;
 
-use super::names::valid_basename;
 use super::{NodeId, NodeKind};
+use geppio_fs::name as names;
 
 /// One write intent (`ExplorerMutation`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -178,7 +178,7 @@ pub fn same_folded(original: &str, name: &str) -> bool {
 /// Whether the form's name is valid: an allowed basename and, for a rename, not the same name in
 /// another case (nor the same name).
 pub fn form_valid(operation: Mutation, original: &str, name: &str) -> bool {
-    valid_basename(name) && !(operation.renames() && same_folded(original, name))
+    names::created(name).is_ok() && !(operation.renames() && same_folded(original, name))
 }
 
 /// The form's status line: nothing for an empty or valid name, else why it is refused.

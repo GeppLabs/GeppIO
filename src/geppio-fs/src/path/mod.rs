@@ -4,8 +4,11 @@
 //! An absolute path is a drive path (`C:\a\b`, the drive root `C:\` included) or a network
 //! path (`\\server\share\a`), with `\` separators only, no empty component, no trailing
 //! separator (except the drive root) and at most [`MAX_UNITS`] UTF-16 units. Every component
-//! after the root passes [`crate::name::component`]: no `.` or `..`, no stream colon, no
-//! device name, no trailing dot or space. The namespace and device forms (`\\?\`, `\\.\`,
+//! after the root passes [`crate::name::component`], the rule for folders that already exist:
+//! no `.` or `..`, no control character, no stream colon or other reserved character, none of
+//! the device names the shown rule refuses (`CON`, `NUL`, `COM1`…), no trailing dot or space.
+//! A component the system also maps to a device only outside the verbatim form (`com0`,
+//! `conin$`, `con .txt`) is an ordinary name here. The namespace and device forms (`\\?\`, `\\.\`,
 //! `\??\`), drive-relative (`C:a`) and root-relative (`\a`) paths and `/` separators are
 //! refused. Nothing is normalised: a path is accepted as written or refused. The system
 //! receives the verbatim spelling ([`AbsPath::verbatim`]), so it never rewrites a component.
@@ -13,6 +16,8 @@
 //! Comparing two spellings says nothing about identity: a folder is the same folder when its
 //! identity is ([`crate::witness`]). [`AbsPath::within`] compares spellings, for paths a caller
 //! already resolved.
+pub mod native;
+
 use std::path::{Path, PathBuf};
 
 use crate::error::FsError;

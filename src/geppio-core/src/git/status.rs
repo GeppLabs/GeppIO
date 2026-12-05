@@ -4,7 +4,7 @@ use geppio_i18n::Msg;
 
 use super::failure::{GitError, GitFailure};
 use super::limits::ENTRIES;
-use crate::explorer::names::{safe_name, utf16_len};
+use geppio_fs::name as names;
 
 /// One changed path of a status snapshot (`GitChange`). `id` is an opaque token, unique
 /// within the store that issued it.
@@ -70,14 +70,14 @@ pub fn text(bytes: &[u8]) -> Result<String, GitFailure> {
     Ok(value.to_owned())
 }
 
-/// At most 2048 UTF-16 units and 32 components, each a safe Explorer
-/// name other than `.git`.
+/// At most 2048 UTF-16 units and 32 components, each a shown name
+/// (`geppio_fs::name::shown`) other than `.git`.
 pub fn relative_name(name: &str) -> bool {
-    utf16_len(name) <= 2048
+    names::units(name) <= 2048
         && name.split('/').count() <= 32
         && name
             .split('/')
-            .all(|part| safe_name(part) && part.to_lowercase() != ".git")
+            .all(|part| names::shown(part).is_ok() && !names::is_git(part))
 }
 
 /// NUL records of `status --porcelain=v1 -z`, keeping the rename order.

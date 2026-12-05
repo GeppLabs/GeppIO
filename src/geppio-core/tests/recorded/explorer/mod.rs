@@ -7,11 +7,13 @@ mod fake;
 use crate::common::json::{self, Json};
 use geppio_core::explorer::limits::{self, ExplorerError};
 use geppio_core::explorer::listing::{self, Stat};
-use geppio_core::explorer::names::{self, RawName};
 use geppio_core::explorer::session::{self, ExplorerSession};
-use geppio_core::explorer::store::{self, DirectoryStore, Expect, ExplorerFs};
+use geppio_core::explorer::store::{self, DirectoryStore, ExplorerFs};
 use geppio_core::explorer::tree::{self, Key, KeyEffect};
-use geppio_core::explorer::{ExplorerNode, Mutation, NodeId, NodeKind, WriteRefusal, paths, sort};
+use geppio_core::explorer::{ExplorerNode, Mutation, NodeId, NodeKind, WriteRefusal, sort};
+use geppio_core::host::Expect;
+use geppio_fs::name::{self as names, ListedName};
+use geppio_fs::path::native as paths;
 
 use crate::common::{
     Case, Cases, EXACT, array, count, fnv1a, get, object, pt, pt_arg, pt_text, text, with_some,
@@ -150,9 +152,9 @@ fn explorer_limits_and_messages() {
             ("entries", count(limits::ENTRIES)),
             ("depth", count(limits::DEPTH)),
             ("nodes", count(limits::NODES)),
-            ("name", count(limits::NAME)),
+            ("name", count(names::MAX_UNITS)),
             ("bytes", count(limits::BYTES)),
-            ("path", count(limits::PATH)),
+            ("path", count(geppio_fs::path::MAX_UNITS)),
             ("idLength", count(limits::ID_LENGTH)),
             ("messages", Json::Object(messages)),
         ]);
@@ -168,13 +170,11 @@ fn explorer_names_match_the_recorded_results() {
     let mut golden = cases.golden("names", EXACT);
     for case in &section {
         let spelling = spelled(get(case, "spelling"));
-        let safe = names::safe_name_utf16(&spelling);
-        let basename = match String::from_utf16(&spelling) {
-            Ok(name) => {
-                assert_eq!(names::safe_name(&name), safe, "safe {name:?}");
-                names::valid_basename(&name)
-            }
-            Err(_) => false,
+        // `safe`: listed and opened as it exists; `basename`: given to what the Explorer
+        // creates or renames.
+        let (safe, basename) = match ListedName::from_utf16(&spelling).as_str() {
+            Some(name) => (names::shown(name).is_ok(), names::created(name).is_ok()),
+            None => (false, false),
         };
         golden.record(
             case,
@@ -201,7 +201,7 @@ fn inspected_json(path: &str, canonical: Option<String>) -> Json {
     };
     // Nothing is inspected for a non-lexical path or a refused last component.
     let target = paths::lexical(path).then(|| paths::basename(path));
-    let refused = target.is_some_and(|name| !name.is_empty() && !names::safe_name(name));
+    let refused = target.is_some_and(|name| !name.is_empty() && names::shown(name).is_err());
     assert_eq!(
         fs.calls.is_empty(),
         !paths::lexical(path) || refused,
@@ -211,7 +211,7 @@ fn inspected_json(path: &str, canonical: Option<String>) -> Json {
         .calls
         .iter()
         .map(|(op, called)| {
-            let length = names::utf16_len(called);
+            let length = names::units(called);
             let shown = if length > CALLED_PATH {
                 count(length)
             } else {
@@ -307,10 +307,10 @@ fn explorer_listings_match_the_recorded_results() {
         }
         // The listing rules alone, over the enumerated and classified folder…
         let enumerated = fs.entries[&units("C:\\l")].children.clone();
-        let raw: Vec<(RawName, NodeKind)> = enumerated
+        let raw: Vec<(ListedName, NodeKind)> = enumerated
             .iter()
             .map(|spelling| {
-                let raw = RawName::from_utf16(spelling);
+                let raw = ListedName::from_utf16(spelling);
                 let kind = raw.as_str().map_or(NodeKind::Blocked, |text| {
                     let stat: Stat = fs.lstat(&paths::join("C:\\l", text)).expect("entry");
                     listing::classify(stat.kind, stat.links)

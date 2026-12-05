@@ -23,10 +23,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::text::{Matcher, Occurrences};
 use super::{Filters, Msg, SearchLimits, Status, charged, excluded_folder, reason};
-use crate::explorer::limits::quoted;
-use crate::explorer::names::{RawName, safe_name};
-use crate::explorer::paths;
-use crate::explorer::store::Expect;
+use crate::host::{Expect, quoted};
+use geppio_fs::name::{self as names, ListedName};
+use geppio_fs::path::native as paths;
 
 /// The length of a UUID id string, which the application charges for its
 /// own opaque ids so that the byte budgets match.
@@ -45,7 +44,7 @@ pub enum EntryKind {
 /// One enumerated entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
-    pub name: RawName,
+    pub name: ListedName,
     pub kind: EntryKind,
 }
 
@@ -383,7 +382,7 @@ fn walk<F: ScanFs, S: Visit<F>>(fs: &mut F, job: &Job<S>, folder: &Folder<'_>) -
     for child in children {
         job.running()?;
         let name = match child.name.as_str() {
-            Some(name) if safe_name(name) && child.kind != EntryKind::Other => name,
+            Some(name) if names::shown(name).is_ok() && child.kind != EntryKind::Other => name,
             _ => {
                 job.skip();
                 continue;
@@ -939,7 +938,7 @@ mod tests {
                 .iter()
                 .filter(|p| p.starts_with(&prefix) && !p[prefix.len()..].contains('\\'))
                 .map(|p| Entry {
-                    name: RawName::Text(p[prefix.len()..].to_owned()),
+                    name: ListedName::Text(p[prefix.len()..].to_owned()),
                     kind: self.nodes[p].0,
                 })
                 .collect();

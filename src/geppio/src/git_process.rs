@@ -27,13 +27,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use geppio_core::explorer::paths;
-use geppio_core::explorer::store::{self, Expect};
+use geppio_core::explorer::store;
 use geppio_core::git::limits::OUTPUT;
 use geppio_core::git::{GitError, GitFailure};
+use geppio_core::host::Expect;
+use geppio_fs::path::native as paths;
 use geppio_platform::{Child, ChildSpec};
 
-use crate::explorer_fs::{HostFs, plain_path, verbatim};
+use crate::host_fs::{HostFs, plain_path, verbatim};
 
 /// The arguments every invocation starts with.
 pub const FIXED_ARGS: [&str; 2] = ["--no-optional-locks", "--no-pager"];

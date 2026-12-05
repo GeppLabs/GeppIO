@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::digest::sha256_hex;
-use crate::explorer::names::valid_basename;
 use crate::stored::{self, Format};
+use geppio_fs::name::recorded;
 
 use super::RecoveryChoice;
 use crate::document::{DOCUMENT_LIMIT, SESSION_BYTES, SESSION_COUNT};
@@ -144,7 +144,7 @@ pub fn encode_generation(generation: &DraftGeneration) -> Result<Vec<u8>, Genera
         // Well-formed text always holds for a Rust string.
         if !document_token(&record.key)
             || !document_token(&record.version)
-            || !valid_basename(&record.name)
+            || recorded(&record.name).is_err()
         {
             return Err(GenerationError::Invalid);
         }
@@ -221,7 +221,7 @@ pub fn decode_generation(bytes: &[u8]) -> Result<DraftGeneration, Invalid> {
         let stop = offset.checked_add(length).ok_or(Invalid)?;
         if !document_token(&key)
             || !document_token(&version)
-            || !valid_basename(&name)
+            || recorded(&name).is_err()
             || cost > DOCUMENT_LIMIT
             || stop > bytes.len()
         {

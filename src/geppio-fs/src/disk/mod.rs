@@ -14,6 +14,7 @@
 //! the path still leads to the held folder, then enumerates by that path.
 use crate::error::FsError;
 use crate::name::FileName;
+pub use crate::name::ListedName;
 use crate::path::AbsPath;
 use crate::witness::{Identity, Witness};
 
@@ -75,14 +76,6 @@ impl Entry {
 pub struct Contents {
     pub bytes: Vec<u8>,
     pub witness: Witness,
-}
-
-/// A listed name as the system enumerated it. A name with an unpaired surrogate cannot be a
-/// `String`; it is only known as invalid.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ListedName {
-    Text(String),
-    Invalid,
 }
 
 /// One entry of a folder listing: its name and its kind as enumerated (not opened).

@@ -1858,7 +1858,7 @@ fn resolve_launch(witness: Option<DirectoryStore>, root: Option<NodeId>) -> Opti
             .filter(|p| model::win32_directory(p))
     };
     let (directory, note) = match (witness, root) {
-        (Some(store), Some(root)) => match store.folder(root, &mut crate::explorer_fs::HostFs) {
+        (Some(store), Some(root)) => match store.folder(root, &mut crate::host_fs::HostFs) {
             Ok(folder) if model::win32_directory(&folder) => (folder, None),
             _ => (home()?, Some(model::PROJECT_UNAVAILABLE)),
         },

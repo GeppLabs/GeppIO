@@ -15,9 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use geppio_i18n::{Msg, Text, TextArg};
 
 use super::limits::ExplorerError;
-use super::names::valid_basename;
 use super::write::{self, Mutation, Outcome, Receipt};
 use super::{ExplorerNode, NodeId, NodeKind};
+use geppio_fs::name as names;
 
 /// The navigation calls of the `ExplorerBridge`, normally served by a
 /// [`DirectoryStore`](super::DirectoryStore) and the host's folder picker.
@@ -324,7 +324,7 @@ impl ExplorerSession {
         let refused = match &target {
             None => true,
             Some(target) => {
-                !valid_basename(name)
+                names::created(name).is_err()
                     || target.kind != operation.source_kind()
                     || rename && (parent.is_none() || write::same_folded(&target.name, name))
             }

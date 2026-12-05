@@ -1,5 +1,4 @@
-//! The Explorer's operating-system side: the four read-only calls of [`ExplorerFs`] over
-//! the standard library and [`geppio_platform::file_identity`], the [`ExplorerBridge`] that serves an
+//! The Explorer's operating-system side: the [`ExplorerBridge`] that serves an
 //! [`ExplorerSession`] from the [`DirectoryStore`] grant, the three writes ([`write`]), the
 //! remembered-project flows (open, close, configure, forget, restore and the window close)
 //! and the one operation the host runs off the UI thread at a time ([`run`]).
@@ -13,28 +12,30 @@
 //! afterwards. Nothing is deleted, and an unverified outcome is reported, never rolled back.
 //! Paths stay in the store; the session and the UI only see names and ids.
 //!
-//! Every host call receives the same verbatim spelling (`\\?\` + the drive path the core
-//! validated), so the standard library and the identity query always name the same object,
-//! and Win32 normalization never rewrites a component: a trailing dot or space stays part of
-//! the name and a name like `COM1 .txt` is never mapped to a DOS device.
-use std::path::{Path, PathBuf};
+//! Every host call receives the verbatim spelling of the drive path the core validated
+//! ([`crate::host_fs`]).
+use std::path::PathBuf;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::groups::TabArrangement;
-use geppio_core::explorer::listing::{Stat, StatKind};
-use geppio_core::explorer::names::{RawName, valid_basename};
-use geppio_core::explorer::store::{self, Expect};
+use geppio_core::explorer::store;
 use geppio_core::explorer::write;
 use geppio_core::explorer::{
-    DirectoryStore, ExplorerBridge, ExplorerError, ExplorerFs, ExplorerNode, ExplorerSession,
-    Mutation, NodeId, NodeKind, Receipt, WriteRefusal,
+    DirectoryStore, ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Mutation, NodeId,
+    NodeKind, Receipt, WriteRefusal,
 };
+use geppio_core::host::Expect;
 use geppio_core::workspace::{
     self, Missing, OpenTabs, Project, WorkspaceRecord, WorkspaceStatus, restored_layout,
 };
+use geppio_fs::name as names;
+use geppio_fs::path::native as paths;
 use geppio_platform::RenameOutcome;
 
 use crate::document_fs::Opened;
+use crate::host_fs::{
+    HostFs, frozen_identity, identity_text, overlaps_protected, protected_spellings, verbatim,
+};
 use crate::i18n::Msg;
 use crate::workspace_fs::Memory;
 
@@ -47,161 +48,6 @@ pub(crate) fn lock(memory: &SharedMemory) -> std::sync::MutexGuard<'_, Memory> {
     memory
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
-/// lexical drive paths; anything else is refused rather than guessed.
-pub(crate) fn verbatim(path: &str) -> Result<String, ExplorerError> {
-    let bytes = path.as_bytes();
-    let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\";
-    if !drive || path.contains('\0') {
-        return Err(ExplorerError::Unsupported);
-    }
-    Ok(format!(r"\\?\{path}"))
-}
-
-/// The host file system: every failure it cannot classify is `Unavailable`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct HostFs;
-
-impl ExplorerFs for HostFs {
-    type Dir = std::fs::ReadDir;
-
-    /// `lstat`: never follows a link. On Windows the standard library reports symbolic links
-    /// and junctions (mount points) as links; other reparse points
-    /// (cloud placeholders, for example) are their directory or file kind. The kind and the identity are read from the same verbatim path.
-    fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
-        let path = verbatim(path)?;
-        let meta = std::fs::symlink_metadata(&path).map_err(|_| ExplorerError::Unavailable)?;
-        let kind = meta.file_type();
-        let kind = if kind.is_symlink() {
-            StatKind::Link
-        } else if kind.is_dir() {
-            StatKind::Directory
-        } else if kind.is_file() {
-            StatKind::File
-        } else {
-            StatKind::Other
-        };
-        let id = geppio_platform::file_identity(&path).ok_or(ExplorerError::Unavailable)?;
-        Ok(Stat {
-            kind,
-            links: u64::from(id.links),
-            identity: format!(
-                "{}:{}:{}",
-                id.volume_serial, id.file_index, id.creation_time
-            ),
-        })
-    }
-
-    /// `realpath`: the canonical spelling without the verbatim `\\?\` prefix; a canonical
-    /// UNC path or one that is not Unicode cannot be compared and is refused.
-    fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
-        let path = verbatim(path)?;
-        let canonical = std::fs::canonicalize(&path).map_err(|_| ExplorerError::Unavailable)?;
-        plain_path(&canonical).ok_or(ExplorerError::Unsupported)
-    }
-
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
-        let path = verbatim(path)?;
-        std::fs::read_dir(&path).map_err(|_| ExplorerError::Unavailable)
-    }
-
-    /// The next name as enumerated (UTF-16 on Windows, so an unpaired surrogate is kept as
-    /// [`RawName::Invalid`] and refused by the listing rules).
-    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<RawName, ExplorerError>> {
-        let entry = dir.next()?;
-        Some(
-            entry
-                .map(|entry| raw_name(&entry.file_name()))
-                .map_err(|_| ExplorerError::Unavailable),
-        )
-    }
-}
-
-#[cfg(windows)]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    use std::os::windows::ffi::OsStrExt;
-    RawName::from_utf16(&name.encode_wide().collect::<Vec<u16>>())
-}
-
-#[cfg(not(windows))]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    name.to_str()
-        .map_or(RawName::Invalid, |name| RawName::Text(name.to_owned()))
-}
-
-/// A canonical path as the drive spelling the Explorer compares: `\\?\C:\x` → `C:\x`.
-/// `\\?\UNC\…`, any other device form and non-Unicode paths give `None`.
-pub(crate) fn plain_path(path: &Path) -> Option<String> {
-    let text = path.to_str()?;
-    let text = text.strip_prefix(r"\\?\").unwrap_or(text);
-    let bytes = text.as_bytes();
-    let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\";
-    drive.then(|| text.to_owned())
-}
-
-/// Whether choosing `project` would touch a protected folder (an app profile): `project` is
-/// that folder, one of its ancestors, or lies inside it. Because the Explorer writes,
-/// a project inside any protected folder. Windows paths compare without regard to case and
-/// lexically; the canonical spellings of the protected folders join the list beforehand
-/// ([`protected_spellings`]).
-pub fn overlaps_protected(project: &str, protected: &[String]) -> bool {
-    let fold = |p: &str| p.trim_end_matches('\\').to_lowercase();
-    let project = fold(project);
-    protected.iter().any(|dir| {
-        let dir = fold(dir);
-        dir == project
-            || dir.starts_with(&format!("{project}\\"))
-            || project.starts_with(&format!("{dir}\\"))
-    })
-}
-
-/// Whether the file `path` is a protected folder or lies inside one (a Save As destination
-/// that is refused: never write into an app profile). Compared like
-/// [`overlaps_protected`], with the protected folders' canonical spellings.
-pub fn inside_protected(path: &str, protected: &[PathBuf]) -> bool {
-    let fold = |p: &str| p.trim_end_matches('\\').to_lowercase();
-    let path = fold(path);
-    protected_spellings(protected).iter().any(|dir| {
-        let dir = fold(dir);
-        path == dir || path.starts_with(&format!("{dir}\\"))
-    })
-}
-
-/// The canonical drive spelling of `dir` even when it does not exist yet: the deepest
-/// existing ancestor is canonicalized (links, junctions and short names resolved) and the
-/// missing components are appended as they are.
-fn canonical_with_tail(dir: &Path) -> Option<String> {
-    let mut missing = Vec::new();
-    let mut current = dir;
-    loop {
-        if let Ok(canonical) = std::fs::canonicalize(current) {
-            let mut path = PathBuf::from(plain_path(&canonical)?);
-            for part in missing.iter().rev() {
-                path.push(part);
-            }
-            return path.to_str().map(str::to_owned);
-        }
-        missing.push(current.file_name()?.to_owned());
-        current = current.parent()?;
-    }
-}
-
-/// The protected folders as the check compares them: each given spelling and the canonical
-/// spelling of its deepest existing ancestor with the missing tail (a junction or short name
-/// may hide a profile that does not exist yet).
-fn protected_spellings(protected: &[PathBuf]) -> Vec<String> {
-    let mut out = Vec::new();
-    for dir in protected {
-        if let Some(text) = dir.to_str() {
-            out.push(text.to_owned());
-        }
-        if let Some(canonical) = canonical_with_tail(dir) {
-            out.push(canonical);
-        }
-    }
-    out
 }
 
 /// The [`ExplorerBridge`] over the grant. `select` takes the path the picker
@@ -395,7 +241,7 @@ pub struct Outcome {
 /// through the revalidated root path; the listing itself never inspects `.git`.
 fn root_has_git(store: &DirectoryStore, root: NodeId) -> Option<bool> {
     let folder = store.folder(root, &mut HostFs).ok()?;
-    let git = geppio_core::explorer::paths::join(&folder, ".git");
+    let git = paths::join(&folder, ".git");
     Some(std::fs::symlink_metadata(verbatim(&git).ok()?).is_ok())
 }
 
@@ -426,7 +272,7 @@ fn restore_check(
         return None;
     }
     (evidence.chain == project.chain).then(|| Offer {
-        name: geppio_core::explorer::paths::basename(&project.path).to_owned(),
+        name: paths::basename(&project.path).to_owned(),
         path: project.path.clone(),
         unsaved: record.unsaved(),
         project,
@@ -809,7 +655,7 @@ fn remembered_paths(store: &DirectoryStore, memory: &Memory, bound: &[String]) -
     for file in files {
         let mut path = root.to_owned();
         for name in &file.names {
-            path = geppio_core::explorer::paths::join(&path, name);
+            path = paths::join(&path, name);
         }
         let path = path.to_lowercase();
         if !bound.contains(&path) && !out.contains(&path) {
@@ -862,26 +708,6 @@ fn open_file(session: &ExplorerSession, store: &DirectoryStore, node: NodeId) ->
     let names = crate::document_fs::names_below(&folder, &path)
         .ok_or_else(|| refused(ExplorerError::Stale))?;
     Ok((opened, names))
-}
-
-/// The identity a frozen chain recorded for its first object (`volume:index:creation`).
-pub(crate) fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
-    let mut parts = chain.split('/').next()?.split(':');
-    let identity = geppio_platform::Identity {
-        volume_serial: parts.next()?.parse().ok()?,
-        file_index: parts.next()?.parse().ok()?,
-        creation_time: parts.next()?.parse().ok()?,
-        links: 1,
-    };
-    parts.next().is_none().then_some(identity)
-}
-
-/// The text form of an identity in a chain.
-fn identity_text(id: geppio_platform::Identity) -> String {
-    format!(
-        "{}:{}:{}",
-        id.volume_serial, id.file_index, id.creation_time
-    )
 }
 
 /// Why a write attempt stopped.
@@ -938,7 +764,7 @@ pub fn write(
     (bound, remembered): (&[String], &[String]),
     moved: &mut Option<(String, String)>,
 ) -> Receipt {
-    if !valid_basename(name) {
+    if names::created(name).is_err() {
         return Receipt::refused(write::INVALID);
     }
     // Set once a write may have happened: every later failure is unconfirmed, never
@@ -1109,8 +935,13 @@ fn attempt(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use geppio_core::explorer::ExplorerFs as _;
+
     use super::*;
 
+    use crate::host_fs::plain_path;
     use crate::i18n::Text;
 
     /// A message as the pt-BR interface shows it.
@@ -1490,7 +1321,7 @@ mod tests {
             return;
         }
         let profile = scratch.root.join(r"alias\geppio-native");
-        let canonical = canonical_with_tail(&profile).expect("canonical tail");
+        let canonical = crate::host_fs::canonical_with_tail(&profile).expect("canonical tail");
         assert!(canonical.to_lowercase().ends_with(r"\data\geppio-native"));
         let refused = run(
             Op::Select(Ok(scratch.text("data"))),
@@ -1682,6 +1513,42 @@ mod tests {
             std::fs::read(scratch.root.join("README.md")).ok(),
             Some(b"y".to_vec())
         );
+    }
+
+    /// Folders that exist on the way to a write follow the shown rule: inside a folder named
+    /// `com0` a file is created as anywhere else, while `com0` as the new name is refused.
+    #[cfg(windows)]
+    #[test]
+    fn existing_folders_on_the_way_follow_the_shown_rule() {
+        let Some(scratch) = Scratch::new("shown") else {
+            return;
+        };
+        scratch.dir("com0");
+        scratch.dir(r"com0\proj");
+        let outcome = select(&scratch, scratch.text(r"com0\proj"));
+        let Some(root) = outcome.session.root().map(|root| root.id) else {
+            // The temp folder sits under a link on this machine: nothing to write.
+            return;
+        };
+        let o = mutate(
+            &scratch,
+            outcome,
+            Mutation::CreateFile,
+            root,
+            None,
+            "notes.txt",
+        );
+        assert_eq!(
+            pt(o.session.mutation_notice()).as_deref(),
+            Some("Arquivo criado.")
+        );
+        assert!(scratch.root.join(r"com0\proj\notes.txt").is_file());
+        let o = mutate(&scratch, o, Mutation::CreateDirectory, root, None, "com0");
+        assert_eq!(
+            o.session.mutation_notice().map(Text::msg),
+            Some(write::CHECK_NAME)
+        );
+        assert!(!scratch.root.join(r"com0\proj\com0").exists());
     }
 
     /// The remembered documents (D2c part B): a project with four files and an untitled

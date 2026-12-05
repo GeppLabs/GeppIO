@@ -181,7 +181,7 @@
     {"case": 32, "result": {"basename": false, "safe": true}},
     {"case": 33, "result": {"basename": false, "safe": true}},
     {"case": 34, "result": {"basename": false, "safe": false}},
-    {"case": 35, "result": {"basename": true, "safe": true}},
+    {"case": 35, "result": {"basename": false, "safe": true}},
     {"case": 36, "result": {"basename": false, "safe": false}},
     {"case": 37, "result": {"basename": false, "safe": false}},
     {"case": 38, "result": {"basename": false, "safe": false}},
@@ -190,7 +190,7 @@
     {"case": 41, "result": {"basename": false, "safe": false}},
     {"case": 42, "result": {"basename": false, "safe": false}},
     {"case": 43, "result": {"basename": false, "safe": false}},
-    {"case": 44, "result": {"basename": true, "safe": true}},
+    {"case": 44, "result": {"basename": false, "safe": true}},
     {"case": 45, "result": {"basename": false, "safe": false}},
     {"case": 46, "result": {"basename": false, "safe": false}},
     {"case": 47, "result": {"basename": false, "safe": false}},
@@ -204,7 +204,7 @@
     {"case": 55, "result": {"basename": false, "safe": false}},
     {"case": 56, "result": {"basename": false, "safe": false}},
     {"case": 57, "result": {"basename": true, "safe": true}},
-    {"case": 58, "result": {"basename": true, "safe": true}},
+    {"case": 58, "result": {"basename": false, "safe": true}},
     {"case": 59, "result": {"basename": true, "safe": true}},
     {"case": 60, "result": {"basename": true, "safe": true}},
     {"case": 61, "result": {"basename": true, "safe": true}},
@@ -4540,6 +4540,17 @@
               [2106, "novo.txt", "file"]
             ],
             "ok": true
+          },
+          "nodes": 521
+        },
+        {
+          "expected": {
+            "destination": "C:\\proj\\con .x\\g.txt",
+            "ok": true,
+            "parent": "C:\\proj\\con .x",
+            "parentChain": "7:13:13000/7:2:2000/7:1:1000",
+            "source": null,
+            "sourceChain": null
           },
           "nodes": 521
         },

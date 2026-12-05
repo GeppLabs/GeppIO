@@ -3,9 +3,10 @@
 //! creating a folder by name inside a held one, listing a folder) and `geppio-platform` (every
 //! open, hold, rename, removal and creation checked on a handle).
 //!
-//! - [`name`]: [`FileName`], one validated name component.
-//! - [`path`]: [`AbsPath`] (the accepted absolute forms) and [`RelPath`] (names below a
-//!   folder).
+//! - [`name`]: [`FileName`], one validated name component, and the rules for names the
+//!   application lists, opens or records without creating them.
+//! - [`path`]: [`AbsPath`] (the accepted absolute forms), [`RelPath`] (names below a
+//!   folder) and the lexical rules of the drive paths a person picks ([`path::native`]).
 //! - [`limits`]: one size limit per file kind, shared by the readers and the codecs.
 //! - [`witness`]: what an observation saw ([`Witness`]), to defend a read-then-write race.
 //! - [`disk`]: the [`Disk`] trait, its real implementation ([`RealDisk`]) and, for tests, an
@@ -31,9 +32,9 @@ pub mod writer;
 
 pub use atomic::{Expect, Staging};
 pub use deny::DenySet;
-pub use disk::{Contents, Disk, Entry, Kind, Listed, ListedName, RealDisk};
+pub use disk::{Contents, Disk, Entry, Kind, Listed, RealDisk};
 pub use error::FsError;
-pub use name::{FileName, NameError};
+pub use name::{FileName, ListedName, NameError};
 pub use path::{AbsPath, RelPath};
 pub use profile::{Diagnostics, Profile, ProfileFile, ProfileFolder, ProfileKind};
 pub use root::Root;

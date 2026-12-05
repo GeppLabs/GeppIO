@@ -494,11 +494,11 @@ pub fn environment(
 
 /// Whether Win32 opens `path` as the same folder when it becomes a process's working
 /// directory: an absolute drive path shorter than `MAX_PATH` whose
-/// components neither end in a dot or a space (which Win32 strips) nor name a DOS device
-/// (`CON`, `NUL`, `COM1`…, which Win32 maps to the device). The Explorer reaches such
+/// components neither end in a dot or a space (which Win32 strips) nor name a device
+/// (`geppio_fs::name::device`: `CON`, `NUL`, `COM1`…, which Win32 maps to the device). The
+/// Explorer reaches such
 /// folders through verbatim `\\?\` paths, where none of this applies.
 pub fn win32_directory(path: &str) -> bool {
-    const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
     if !absolute_drive_path(path) || utf16_len(path) >= 258 || path.contains('/') {
         return false;
     }
@@ -506,22 +506,10 @@ pub fn win32_directory(path: &str) -> bool {
         .split('\\')
         .filter(|c| !c.is_empty())
         .all(|component| {
-            if component == "." || component == ".." || component.ends_with(['.', ' ']) {
-                return false;
-            }
-            let stem = component
-                .split('.')
-                .next()
-                .unwrap_or_default()
-                .trim_end_matches(' ')
-                .to_uppercase();
-            let numbered = |prefix: &str| {
-                stem.strip_prefix(prefix).is_some_and(|n| {
-                    matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
-                        || matches!(n, "¹" | "²" | "³")
-                })
-            };
-            !(DEVICES.contains(&stem.as_str()) || numbered("COM") || numbered("LPT"))
+            component != "."
+                && component != ".."
+                && !component.ends_with(['.', ' '])
+                && !geppio_fs::name::device(component)
         })
 }
 

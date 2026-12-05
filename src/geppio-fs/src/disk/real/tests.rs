@@ -117,6 +117,29 @@ fn symbolic_links_are_never_read_or_replaced() {
     );
 }
 
+/// Whether the file system takes `.gıt` (a dotless ı) for `.git`. Found on the NTFS temp volume
+/// of the development machine (2026-12-05): it does not; `.gıt` is created beside `.git` as a
+/// different name. So an existing `.gıt` is not the Git folder ([`crate::name::is_git`]) and
+/// stays shown, while a new name `.gıt` is refused ([`crate::name::created`]) in case another
+/// file system folds `ı` to `I`. This test records the finding and checks the rule either way.
+#[test]
+fn a_dotless_git_name_exists_apart_and_is_refused_only_as_a_new_name() {
+    let scratch = Scratch::new("gitname");
+    std::fs::create_dir(scratch.text(".git")).unwrap();
+    let same = match std::fs::create_dir(scratch.text(".gıt")) {
+        Ok(()) => false,
+        Err(error) => {
+            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            true
+        }
+    };
+    let entries = std::fs::read_dir(scratch.root.as_str()).unwrap().count();
+    assert_eq!(entries, if same { 1 } else { 2 });
+    eprintln!("this file system takes .gıt for .git: {same}");
+    assert!(!crate::name::is_git(".gıt") && crate::name::shown(".gıt").is_ok());
+    assert!(crate::name::created(".gıt").is_err());
+}
+
 #[test]
 fn a_write_to_a_name_deleted_moments_before_is_confirmed() {
     use crate::atomic::{Expect, Staging};

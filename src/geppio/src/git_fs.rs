@@ -34,9 +34,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use geppio_core::explorer::NodeId;
-use geppio_core::explorer::names::{RawName, safe_name};
-use geppio_core::explorer::paths;
-use geppio_core::explorer::store::{self, Expect};
+use geppio_core::explorer::store;
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::limits::{
@@ -46,10 +44,14 @@ use geppio_core::git::limits::{
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS, relative_name};
 use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason, GitStatus};
+use geppio_core::host::Expect;
+use geppio_fs::ListedName;
+use geppio_fs::name as names;
+use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
-use crate::explorer_fs::{HostFs, plain_path, verbatim};
 use crate::git_process::{self, Io};
+use crate::host_fs::{HostFs, plain_path, verbatim};
 use crate::i18n::Msg;
 
 type R<T> = Result<T, GitFailure>;
@@ -257,27 +259,15 @@ fn join(parent: &str, relative: &str) -> String {
 }
 
 /// The names in a folder, enumerated lazily (an
-/// unpaired surrogate is [`RawName::Invalid`]): callers check the deadline, cancellation and
+/// unpaired surrogate is [`ListedName::Invalid`]): callers check the deadline, cancellation and
 /// the entry budget per name, so a huge folder is never read in full first.
-fn list(path: &str) -> R<impl Iterator<Item = R<RawName>>> {
+fn list(path: &str) -> R<impl Iterator<Item = R<ListedName>>> {
     let entries =
         std::fs::read_dir(host(path)?).map_err(|_| GitFailure::new(GitError::Unavailable))?;
     Ok(entries.map(|entry| {
         let entry = entry.map_err(|_| GitFailure::new(GitError::Unavailable))?;
-        Ok(raw_name(&entry.file_name()))
+        Ok(ListedName::from_os(&entry.file_name()))
     }))
-}
-
-#[cfg(windows)]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    use std::os::windows::ffi::OsStrExt;
-    RawName::from_utf16(&name.encode_wide().collect::<Vec<u16>>())
-}
-
-#[cfg(not(windows))]
-fn raw_name(name: &std::ffi::OsStr) -> RawName {
-    name.to_str()
-        .map_or(RawName::Invalid, |name| RawName::Text(name.to_owned()))
 }
 
 /// `boundedRead`: a single-link regular file in a plain folder chain, at most `cap` bytes,
@@ -571,7 +561,7 @@ impl Run<'_> {
                 return Err(GitFailure::limit());
             }
             let raw = raw?;
-            let Some(name) = raw.as_str().filter(|n| safe_name(n)) else {
+            let Some(name) = raw.as_str().filter(|n| names::shown(n).is_ok()) else {
                 return Err(GitFailure::unsupported());
             };
             let child = paths::join(source, name);
@@ -679,7 +669,7 @@ impl Run<'_> {
                     return Err(GitFailure::limit());
                 }
                 match raw?.as_str() {
-                    Some(name) if safe_name(name) => children.push(name.to_owned()),
+                    Some(name) if names::shown(name).is_ok() => children.push(name.to_owned()),
                     _ => return Err(GitFailure::unsupported()),
                 }
             }

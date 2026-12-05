@@ -1343,7 +1343,7 @@
         {"op": "target", "root": 1, "node": 44, "operation": "rename-file", "name": "b.ts"},
         {"op": "target", "root": 1, "node": 2, "operation": "create-directory", "name": "lib2"},
         {"op": "list", "root": 1, "node": 7},
-        {"op": "target", "root": 1, "node": 7, "operation": "create-file", "name": "g.txt"},
+        {"op": "target", "root": 1, "node": 7, "operation": "create-file", "name": "com0"},
         {"op": "list", "root": 1, "node": 8},
         {"op": "target", "root": 1, "node": 8, "operation": "create-file", "name": "one-more"},
         {"op": "list", "root": 1, "node": 8},
@@ -1357,6 +1357,7 @@
         {"op": "fs", "change": {"op": "remove", "path": "C:\\proj\\README.md"}},
         {"op": "target", "root": 1, "node": 4, "operation": "rename-file", "name": "gone.md"},
         {"op": "list", "root": 1, "node": 1},
+        {"op": "target", "root": 1, "node": 7, "operation": "create-file", "name": "g.txt"},
         {"op": "release", "root": 1},
         {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": "x"}
       ]

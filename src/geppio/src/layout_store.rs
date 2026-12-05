@@ -35,10 +35,10 @@ use std::time::Duration;
 use geppio_core::workbench::{StoreError, WorkbenchStore};
 use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Writer};
 
-/// How much of `workbench.json` is read. A document above the format's limit
-/// (`geppio_fs::limits::WORKBENCH`) but within this cap is read and then refused by the codec:
-/// it opens in recovery, where a preview can replace it.
-const READ_CAP: usize = 512 * 1024;
+/// The most of `workbench.json` that is read: the format's own limit. A larger file is not
+/// read; it opens in recovery and stays on disk until a preview the person saves replaces it
+/// ([`Known::Oversized`]).
+const LIMIT: usize = geppio_fs::limits::WORKBENCH;
 
 /// The most contents of unconfirmed writes a store counts as its own at once.
 const UNCONFIRMED: usize = 3;
@@ -62,6 +62,9 @@ enum Known {
     Unread,
     /// What it last read or was given (`None`: no document).
     Content(Option<Arc<str>>),
+    /// A file above [`LIMIT`], not read. The session opened it in recovery as no readable
+    /// document; a preview it saves replaces the file while the file is still the one found.
+    Oversized,
 }
 
 /// What the store's writes expect of the file.
@@ -157,7 +160,7 @@ fn attempt<D: Disk>(
     bytes: &[u8],
     expect: &Expect,
 ) -> Result<(), FsError> {
-    let written = profile.write(ProfileFile::Workbench, bytes, expect, READ_CAP);
+    let written = profile.write(ProfileFile::Workbench, bytes, expect, LIMIT);
     let mut seen = lock(seen);
     match written {
         Ok(witness) => {
@@ -189,7 +192,7 @@ fn write_document<D: Disk>(
     let expect = before.expect.unwrap_or(Expect::Any);
     match attempt(profile, seen, bytes, &expect) {
         // Read again: only a content of this store's own, or none, lets the write go on.
-        Err(FsError::Changed) => match profile.read(ProfileFile::Workbench, READ_CAP) {
+        Err(FsError::Changed) => match profile.read(ProfileFile::Workbench, LIMIT) {
             Ok(None) | Err(FsError::Missing) => attempt(profile, seen, bytes, &Expect::Absent),
             Ok(Some(current)) if before.owns(&digest(&current.bytes)) => {
                 attempt(profile, seen, bytes, &Expect::Unchanged(current.witness))
@@ -202,10 +205,35 @@ fn write_document<D: Disk>(
     }
 }
 
+impl<D: Disk> FileStore<D> {
+    /// Records a file above the format's limit, found by its entry and not read: a save
+    /// replaces it only while it is still that file. The error the session keeps as data.
+    /// The entry is looked up after the read refused the file: it is recorded only while it is
+    /// still a plain file above the limit, so a file another program put there meanwhile is
+    /// never taken for the one refused.
+    fn oversized(&self, profile: &Profile<D>) -> String {
+        match profile.entry(ProfileFile::Workbench) {
+            Ok(Some(entry)) if entry.plain_file().is_ok() && entry.witness.size > LIMIT as u64 => {
+                *lock(&self.seen) = Seen {
+                    expect: Some(Expect::Unchanged(entry.witness)),
+                    ..Seen::default()
+                };
+                *lock(&self.known) = Known::Oversized;
+                format!("layout document: {}", FsError::TooLarge)
+            }
+            // Gone, replaced or unreadable meanwhile: nothing is recorded; the store stays
+            // unread, so the session's next check reads the file again and finds a conflict.
+            Ok(_) => format!("layout document: {}", FsError::Changed),
+            Err(error) => format!("layout document: {error}"),
+        }
+    }
+}
+
 impl<D: Disk> WorkbenchStore for FileStore<D> {
     /// The document as this store knows it; read from disk only while it was not read yet.
-    /// Only a missing file is "no document"; any other failure, an oversized file or invalid
-    /// UTF-8 is an error, so the caller keeps the file instead of starting over it.
+    /// Only a missing file is "no document"; any other failure, a file above the format's
+    /// limit or invalid UTF-8 is an error, so the caller keeps the file instead of starting
+    /// over it (it opens in recovery).
     fn get(&self) -> Result<Option<String>, String> {
         let Some(profile) = &self.profile else {
             return Ok(None);
@@ -214,8 +242,9 @@ impl<D: Disk> WorkbenchStore for FileStore<D> {
             return Ok(content.as_deref().map(str::to_owned));
         }
         // Internal reasons: the session keeps them as data and shows its own message.
-        let read = match profile.read(ProfileFile::Workbench, READ_CAP) {
+        let read = match profile.read(ProfileFile::Workbench, LIMIT) {
             Err(FsError::Missing) => None,
+            Err(FsError::TooLarge) => return Err(self.oversized(profile)),
             other => other.map_err(|e| format!("layout document: {e}"))?,
         };
         let text = read
@@ -240,9 +269,13 @@ impl<D: Disk> WorkbenchStore for FileStore<D> {
 
     /// Whether the document as this store knows it is `expected`, compared in place (no copy
     /// of it on the caller's thread); read from disk only while it was not read yet.
+    /// A file above the format's limit answers as no document, which is what the session
+    /// that opened it in recovery observed.
     fn holds(&self, expected: Option<&str>) -> Result<bool, String> {
-        if let Known::Content(content) = &*lock(&self.known) {
-            return Ok(content.as_deref() == expected);
+        match &*lock(&self.known) {
+            Known::Content(content) => return Ok(content.as_deref() == expected),
+            Known::Oversized => return Ok(expected.is_none()),
+            Known::Unread => {}
         }
         self.get().map(|stored| stored.as_deref() == expected)
     }

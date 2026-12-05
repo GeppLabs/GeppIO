@@ -275,8 +275,9 @@ impl EditSession {
     }
 
     /// Opens over a stored document that exists but could not be read (too large, invalid
-    /// UTF-8, an I/O error): the same recovery as an invalid document, and nothing observed,
-    /// so edit stays closed and the file is never replaced.
+    /// UTF-8, an I/O error): the same recovery as an invalid document, and nothing observed.
+    /// The file is kept; a preview saved from recovery replaces it only where the store vouches
+    /// for it (a file above the format's limit, still the one found), and otherwise is refused.
     pub fn open_unreadable(widgets: WidgetSet) -> Self {
         let mut session = Self::open(widgets, Some(""));
         session.observed = None;

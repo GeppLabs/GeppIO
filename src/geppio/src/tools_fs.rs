@@ -16,14 +16,16 @@
 //! - The bytes go to the strict parser ([`workspace_tools::parse`]).
 use std::io::Read as _;
 
-use geppio_core::explorer::store::{self, Expect};
-use geppio_core::explorer::{DirectoryStore, NodeId, paths};
+use geppio_core::explorer::store;
+use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::host::Expect;
 use geppio_core::workspace_tools::{self, ReadResult};
 use geppio_fs::limits;
+use geppio_fs::path::native as paths;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Binding};
-use crate::explorer_fs::{HostFs, verbatim};
+use crate::host_fs::{HostFs, verbatim};
 
 /// Why a step stopped.
 enum Fail {
@@ -200,8 +202,8 @@ mod tests {
                     .expect("clock")
                     .as_nanos()
             );
-            let root = PathBuf::from(crate::explorer_fs::plain_path(&temp).expect("drive temp"))
-                .join(unique);
+            let root =
+                PathBuf::from(crate::host_fs::plain_path(&temp).expect("drive temp")).join(unique);
             std::fs::create_dir(&root).expect("scratch folder");
             Self {
                 root,

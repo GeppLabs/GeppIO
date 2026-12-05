@@ -14,7 +14,7 @@ use super::storage::StorageError;
 use super::{DISK_ERROR, Draft, EXPIRED, QUOTA_ERROR, RecoveryStatus, Stale};
 use crate::document::registry::DocumentId;
 use crate::document::{DOCUMENT_LIMIT, SESSION_COUNT};
-use crate::explorer::names::valid_basename;
+use geppio_fs::name::recorded;
 
 /// An open document as the coordinator sees it (`DocumentStore.snapshots`): its revision
 /// (which changes whenever the confirmed disk state changes), its name, whether it is
@@ -527,7 +527,7 @@ impl DraftRecovery {
                     _ => tokens(),
                 },
             };
-            let name = if valid_basename(doc.name) {
+            let name = if recorded(doc.name).is_ok() {
                 doc.name
             } else {
                 self.fallback.as_str()

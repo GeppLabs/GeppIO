@@ -1,9 +1,11 @@
-//! The pilot budgets (`EXPLORER_LIMITS` and the inspection bound) and the refusal kinds with
-//! their fixed, path-free messages.
+//! The Explorer's budgets and the refusal kinds with their fixed, path-free messages. A name's
+//! and a path's length are the path authority's (`geppio_fs::name::MAX_UNITS`,
+//! `geppio_fs::path::MAX_UNITS`).
 
 use geppio_i18n::Msg;
 
 use super::NodeKind;
+use crate::host::quoted;
 
 /// Visible immediate entries per folder; `.git` is skipped before counting and the next
 /// entry refuses the whole listing.
@@ -12,12 +14,8 @@ pub const ENTRIES: usize = 512;
 pub const DEPTH: usize = 32;
 /// Retained metadata nodes in one grant, root and blocked entries included.
 pub const NODES: usize = 4096;
-/// UTF-16 code units per name.
-pub const NAME: usize = 255;
 /// UTF-8 bytes of the serialized children (`JSON.stringify` of `{id, name, kind}` objects).
 pub const BYTES: usize = 256 * 1024;
-/// UTF-16 code units per inspected native path.
-pub const PATH: usize = 8192;
 /// Characters of a node id (a UUID string), counted by the byte budget.
 pub const ID_LENGTH: usize = 36;
 
@@ -85,12 +83,6 @@ impl std::fmt::Display for ExplorerError {
 }
 
 impl std::error::Error for ExplorerError {}
-
-/// `text` written as a JSON string, quotes and escapes included: what a reply's budget
-/// charges for it.
-pub fn quoted(text: &str) -> String {
-    serde_json::to_string(text).unwrap_or_default()
-}
 
 /// The UTF-8 byte length of the JSON serialization of the children, for `{ id, name, kind }` objects whose ids
 /// are [`ID_LENGTH`] ASCII characters.

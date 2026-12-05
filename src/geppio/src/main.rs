@@ -33,6 +33,7 @@ mod git_fs;
 mod git_process;
 mod git_text;
 mod git_view;
+mod host_fs;
 mod i18n;
 mod identity;
 mod labels;
@@ -66,6 +67,7 @@ mod workbench;
 mod workspace_fs;
 mod workspace_view;
 mod writes;
+mod writes_ui;
 
 use std::borrow::Cow;
 

@@ -30,13 +30,14 @@ use std::io::{Read as _, Write as _};
 use geppio_core::document::codec::{self, Decoded, DocumentError};
 use geppio_core::document::session;
 use geppio_core::explorer::ExplorerError;
-use geppio_core::explorer::names::{is_git, valid_basename};
-use geppio_core::explorer::paths;
-use geppio_core::explorer::store::{self, Expect};
+use geppio_core::explorer::store;
+use geppio_core::host::Expect;
 use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
+use geppio_fs::name as names;
+use geppio_fs::path::native as paths;
 use geppio_platform::{CreateOutcome, RenameOutcome, Stamp};
 
-use crate::explorer_fs::{HostFs, frozen_identity, verbatim};
+use crate::host_fs::{HostFs, frozen_identity, verbatim};
 
 /// `FILE_ATTRIBUTE_READONLY`.
 const READ_ONLY: u32 = 0x1;
@@ -543,12 +544,10 @@ pub fn destination(
     let name = paths::basename(path);
     if path.len() > 8192
         || !paths::lexical(path)
-        || !valid_basename(name)
-        || path
-            .split('\\')
-            .any(|part| is_git(part) || part.eq_ignore_ascii_case(".git"))
+        || names::created(name).is_err()
+        || path.split('\\').any(names::is_git)
         || protected.is_empty()
-        || crate::explorer_fs::inside_protected(path, protected)
+        || crate::host_fs::inside_protected(path, protected)
     {
         return Err(DocumentError::Unsupported);
     }
@@ -680,7 +679,7 @@ mod tests {
         let (a, b) = (temporary_name(), temporary_name());
         assert_ne!(a, b);
         assert!(a.starts_with(".geppio-") && a.ends_with(".tmp") && a.len() == 48);
-        assert!(valid_basename(&a));
+        assert!(names::created(&a).is_ok());
     }
 
     /// A disposable canonical folder under the temp folder, removed afterwards.

@@ -131,14 +131,8 @@ pub fn safe_id(value: &str) -> bool {
         }
         ok && !previous_separator
     };
-    let reserved = {
-        let head = value.split('.').next().unwrap_or("");
-        matches!(head, "con" | "prn" | "aux" | "nul")
-            || (head.len() == 4
-                && (head.starts_with("com") || head.starts_with("lpt"))
-                && matches!(head.as_bytes()[3], b'1'..=b'9'))
-    };
-    shape && value.len() <= 64 && !reserved
+    // The device rule of the names stored formats record (`geppio_fs::name::recorded`).
+    shape && value.len() <= 64 && geppio_fs::name::recorded(value).is_ok()
 }
 
 /// At most `max` UTF-16 units.

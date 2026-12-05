@@ -2,19 +2,40 @@
 //! written once and read back through the same handle, and a picked recipe read bounded
 //! from a plain regular file; and a layout file picked in Settings, read bounded. Callers
 //! run these off the UI thread.
+//!
+//! Every system call receives the verbatim spelling of the picked path ([`system`]), so the
+//! system takes each component as written: a name such as `con .geppio-layout.json` is an
+//! ordinary file here, never a device.
+use std::path::{Path, PathBuf};
+
 use geppio_core::workbench::portable::{PortableLayout, parse_portable_text};
 
 use crate::i18n::Msg;
 
-/// The safe-name rule for one path component: the Explorer's own rule.
+/// The spelling the system receives for `path`: the verbatim form of a drive path
+/// ([`crate::host_fs::verbatim`]) or of a network path (`\\?\UNC\server\share\…`); `None` for
+/// any other form, which is then not reached at all.
+fn system(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    if let Some(network) = text.strip_prefix(r"\\") {
+        if network.starts_with(['?', '.']) {
+            return None;
+        }
+        return Some(PathBuf::from(format!(r"\\?\UNC\{network}")));
+    }
+    crate::host_fs::verbatim(text).ok().map(PathBuf::from)
+}
+
+/// The rule for one component of a picked path: a name shown as it exists
+/// (`geppio_fs::name::shown`).
 pub fn safe_file_name(name: &str) -> bool {
-    geppio_core::explorer::names::safe_name(name)
+    geppio_fs::name::shown(name).is_ok()
 }
 
 /// A picked `.geppio-layout.json` path that is accepted: valid UTF-16
 /// (no lone surrogates), absolute on a drive, every component safe, the name ending in the
 /// extension.
-pub fn selected_path(path: &std::path::Path) -> bool {
+pub fn selected_path(path: &Path) -> bool {
     let Some(text) = path.to_str() else {
         return false;
     };
@@ -30,17 +51,19 @@ pub fn selected_path(path: &std::path::Path) -> bool {
 }
 
 /// No component of `path` (nor `path`) is a link or junction, and its canonical form is the
-/// same path (`inspectExplorerPath`).
-fn plain_chain(path: &std::path::Path) -> bool {
+/// same path (`inspectExplorerPath`). Each folder is reached by its verbatim spelling; the
+/// prefix is dropped only for the comparison.
+fn plain_chain(path: &Path) -> bool {
     let mut current = Some(path);
     while let Some(p) = current {
-        match std::fs::symlink_metadata(p) {
-            Ok(meta) if !meta.file_type().is_symlink() => {}
+        match system(p).map(std::fs::symlink_metadata) {
+            Some(Ok(meta)) if !meta.file_type().is_symlink() => {}
             _ => return false,
         }
         current = p.parent().filter(|parent| !parent.as_os_str().is_empty());
     }
-    let (Ok(canonical), Some(text)) = (std::fs::canonicalize(path), path.to_str()) else {
+    let canonical = system(path).map(std::fs::canonicalize);
+    let (Some(Ok(canonical)), Some(text)) = (canonical, path.to_str()) else {
         return false;
     };
     let Some(canonical) = canonical.to_str() else {
@@ -88,11 +111,17 @@ pub enum ExportOutcome {
 }
 
 /// Creates the picked file only if it does not exist, writes, flushes and reads it back through
-/// the same handle, then confirms the path still names that file (`exportLayoutFile`). A file
-/// this call created is never removed: its state is reported.
-pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
+/// the same handle, then confirms the path still names that file (`exportLayoutFile`). The new
+/// file's name must be one the application may create (`geppio_fs::name::created`); the folder
+/// the system's dialog chose exists and follows the shown rule ([`selected_path`]). A file this
+/// call created is never removed: its state is reported.
+pub fn write_export(path: &Path, content: &str) -> ExportOutcome {
     use std::io::{Read as _, Seek as _, Write as _};
-    let Some(parent) = path.parent() else {
+    let creatable = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| geppio_fs::name::created(name).is_ok());
+    let (Some(parent), Some(target), true) = (path.parent(), system(path), creatable) else {
         return ExportOutcome::Failed;
     };
     if !plain_chain(parent) {
@@ -105,7 +134,7 @@ pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
             .write(true)
             .create_new(true),
     )
-    .open(path)
+    .open(&target)
     {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return ExportOutcome::Exists,
@@ -125,7 +154,7 @@ pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
         drop(file);
         Ok(back == content.as_bytes()
             && plain_chain(path)
-            && std::fs::symlink_metadata(path)
+            && std::fs::symlink_metadata(&target)
                 .is_ok_and(|m| m.is_file() && identity(&m) == written))
     })();
     match confirmed {
@@ -137,14 +166,15 @@ pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
 /// Reads a picked recipe (`importLayoutFile`): the path rules, then a regular file of at most
 /// 64 KiB read through one handle whose identity matches the checked path before and after
 /// the read, UTF-8 with one leading BOM removed.
-pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, Msg> {
+pub fn read_recipe(path: &Path) -> Result<PortableLayout, Msg> {
     use std::io::Read as _;
     if !selected_path(path) {
         return Err(Msg::CompositionsPickLayoutFile);
     }
     const UNREADABLE: Msg = Msg::CompositionsFileUnreadable;
     let max = geppio_fs::limits::COMPOSITION as u64;
-    let checked = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
+    let target = system(path).ok_or(UNREADABLE)?;
+    let checked = std::fs::symlink_metadata(&target).map_err(|_| UNREADABLE)?;
     if !checked.is_file()
         || checked.file_type().is_symlink()
         || checked.len() > max
@@ -153,7 +183,7 @@ pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, Msg> {
         return Err(UNREADABLE);
     }
     let file = exclusive(std::fs::OpenOptions::new().read(true))
-        .open(path)
+        .open(&target)
         .map_err(|_| UNREADABLE)?;
     let opened = file.metadata().map_err(|_| UNREADABLE)?;
     if !opened.is_file() || opened.len() > max || identity(&opened) != identity(&checked) {
@@ -164,7 +194,7 @@ pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, Msg> {
         .take(max + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
-    let after = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
+    let after = std::fs::symlink_metadata(&target).map_err(|_| UNREADABLE)?;
     if bytes.len() as u64 > max || identity(&after) != identity(&checked) || !plain_chain(path) {
         return Err(UNREADABLE);
     }
@@ -181,10 +211,11 @@ pub enum LayoutFileError {
 }
 
 /// Reads a user-picked layout file: a regular file of at most 64 KiB, UTF-8, BOM removed
-pub fn read_layout_file(path: &std::path::Path) -> Result<String, LayoutFileError> {
+pub fn read_layout_file(path: &Path) -> Result<String, LayoutFileError> {
     use std::io::Read as _;
     let max = geppio_fs::limits::WORKBENCH as u64;
-    let meta = std::fs::metadata(path).map_err(|_| LayoutFileError::Unreadable)?;
+    let target = system(path).ok_or(LayoutFileError::Unreadable)?;
+    let meta = std::fs::metadata(&target).map_err(|_| LayoutFileError::Unreadable)?;
     if !meta.is_file() {
         return Err(LayoutFileError::Unreadable);
     }
@@ -192,7 +223,7 @@ pub fn read_layout_file(path: &std::path::Path) -> Result<String, LayoutFileErro
         return Err(LayoutFileError::TooLarge);
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
+    std::fs::File::open(&target)
         .and_then(|f| f.take(max + 1).read_to_end(&mut bytes))
         .map_err(|_| LayoutFileError::Unreadable)?;
     if bytes.len() as u64 > max {
@@ -233,7 +264,7 @@ mod tests {
 
     #[test]
     fn exports_are_created_once_and_read_back() {
-        let dir = std::env::temp_dir().join(format!("geppio-export-test-{}", crate::bars::uuid()));
+        let dir = std::env::temp_dir().join(format!("geppio-export-test-{}", unique()));
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(&dir).unwrap();
         let dir = std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
@@ -242,18 +273,71 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"x\":1}");
         assert_eq!(write_export(&path, "{}"), ExportOutcome::Exists);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"x\":1}");
+        // A name the application may not create is refused before anything is created, as a
+        // destination it cannot write.
+        for name in [
+            "COM0.geppio-layout.json",
+            "con .geppio-layout.json",
+            "conin$.geppio-layout.json",
+        ] {
+            assert_eq!(
+                write_export(&dir.join(name), "{}"),
+                ExportOutcome::Failed,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            1,
+            "nothing created"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A suffix no other test folder has: the process, the time and a counter.
+    fn unique() -> String {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        format!("{}-{nanos}-{next}", std::process::id())
     }
 
     /// A fresh directory in a plain (canonical, link-free) temp path.
     fn scratch(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("geppio-{tag}-{}", crate::bars::uuid()));
+        let dir = std::env::temp_dir().join(format!("geppio-{tag}-{}", unique()));
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(&dir).unwrap();
         std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"))
     }
 
     const RECIPE: &str = r#"{"kind":"geppio-layout","version":1,"name":"R","mode":"format","scopes":["main"],"reference":{"main":{"width":1200,"height":700}},"chrome":{},"format":[{"key":"s1","region":"main","x":0,"y":0,"width":590,"height":700}],"views":[],"placements":[],"groups":[]}"#;
+
+    /// A file whose name the system maps to a device outside the verbatim form (`con` with a
+    /// space before the dot) is read as the ordinary file it is.
+    #[cfg(windows)]
+    #[test]
+    fn device_looking_names_are_ordinary_files_through_the_verbatim_form() {
+        let dir = scratch("verbatim");
+        let recipe = dir.join("con .geppio-layout.json");
+        let layout = dir.join("con .json");
+        let verbatim = |path: &Path| PathBuf::from(format!(r"\\?\{}", path.display()));
+        std::fs::write(verbatim(&recipe), RECIPE).unwrap();
+        std::fs::write(verbatim(&layout), "{\"a\":1}").unwrap();
+        assert!(read_recipe(&recipe).is_ok());
+        assert!(matches!(read_layout_file(&layout), Ok(text) if text == "{\"a\":1}"));
+        // Network paths keep their verbatim form; other forms reach nothing.
+        assert_eq!(
+            system(Path::new(r"\\server\share\a.json")),
+            Some(PathBuf::from(r"\\?\UNC\server\share\a.json"))
+        );
+        assert_eq!(system(Path::new(r"\\?\C:\a.json")), None);
+        assert_eq!(system(Path::new("relative.json")), None);
+        std::fs::remove_file(verbatim(&recipe)).unwrap();
+        std::fs::remove_file(verbatim(&layout)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn names_refuse_dot_dot_prefixes_and_lone_surrogates() {
