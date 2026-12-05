@@ -29,6 +29,8 @@ fn every_rule_contributes_to_the_repo_check() {
         agents: Some("# Agents\n"),
         markdown: &markdown,
         text_files: &text_files,
+        rust_sources: &[],
+        user: None,
     };
     let found = messages(&check(&inputs));
     let required = super::files::REQUIRED_FILES.len() - 1;

@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.11
+
+- The repository checks refuse a tracked file that contains the name of the account running them.
+
 ## 0.2.0-beta.10
 
 - The whole interface is now available in English and in Portuguese: GeppIO Code (Explorer, editor tabs and groups, project search and replacement, Quick Open, Git, the terminal, local copies, project reports, the project menu) and every dialog, notice and accessibility name follow the chosen language.

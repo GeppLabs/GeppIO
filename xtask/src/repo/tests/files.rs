@@ -101,3 +101,13 @@ fn machine_paths_are_read_only_in_tracked_text_kinds() {
     }
     assert!(!reads_machine_paths(&Entry::new("docs/x.md", Kind::Link)));
 }
+
+#[test]
+fn the_account_name_fails_as_a_whole_word_in_any_case() {
+    let text = "let home = \"/home/Maria.Silva/notes\";\nok\n";
+    let found = check_user_name("src/a.rs", text, "maria.silva");
+    assert_eq!(found.len(), 1);
+    assert!(check_user_name("src/a.rs", "let mariasilvana = 1;", "mariasilva").is_empty());
+    assert!(check_user_name("docs/a.md", "the user opens a file", "user").is_empty());
+    assert!(check_user_name("docs/a.md", "abc", "abc").is_empty());
+}

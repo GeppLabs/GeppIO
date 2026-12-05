@@ -139,6 +139,10 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
     let agents = read_text(root, "AGENTS.md")?;
     let markdown = read_selected(root, entries, repo::reads_links)?;
     let text_files = read_selected(root, entries, repo::reads_machine_paths)?;
+    let rust_sources = read_selected(root, entries, is_rust_source)?;
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok();
     Ok(repo::check(&repo::Inputs {
         entries,
         root_manifest: root_manifest.as_deref(),
@@ -147,6 +151,8 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         agents: agents.as_deref(),
         markdown: &markdown,
         text_files: &text_files,
+        rust_sources: &rust_sources,
+        user: user.as_deref(),
     }))
 }
 

@@ -25,6 +25,10 @@ pub struct Inputs<'a> {
     pub markdown: &'a [(String, String)],
     /// `(path, text)` of every file [`reads_machine_paths`] selects.
     pub text_files: &'a [(String, String)],
+    /// `(path, text)` of every Rust source file.
+    pub rust_sources: &'a [(String, String)],
+    /// The name of the account running the check, when the system gives one.
+    pub user: Option<&'a str>,
 }
 
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
@@ -44,6 +48,11 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     violations.extend(files::check_links_absent(inputs.entries));
     for (path, text) in inputs.text_files {
         violations.extend(files::check_machine_paths(path, text));
+    }
+    if let Some(user) = inputs.user {
+        for (path, text) in inputs.text_files.iter().chain(inputs.rust_sources) {
+            violations.extend(files::check_user_name(path, text, user));
+        }
     }
     if let Some(agents) = inputs.agents {
         violations.extend(files::check_git_authority(agents));

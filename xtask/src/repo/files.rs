@@ -105,6 +105,45 @@ pub fn check_machine_paths(path: &str, text: &str) -> Vec<Violation> {
         .collect()
 }
 
+/// Account names too short or too generic to look for.
+const IGNORED_USERS: [&str; 6] = [
+    "user",
+    "admin",
+    "administrator",
+    "runner",
+    "runneradmin",
+    "root",
+];
+
+/// The name of the account running the check must not appear in a tracked file: a path or a
+/// name copied from the machine is personal data. Compared without regard to ASCII case, as
+/// a whole word. Names of fewer than four characters and generic ones are not looked for.
+pub fn check_user_name(path: &str, text: &str, user: &str) -> Vec<Violation> {
+    let user = user.to_ascii_lowercase();
+    if user.len() < 4 || IGNORED_USERS.contains(&user.as_str()) {
+        return Vec::new();
+    }
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| has_word(&line.to_ascii_lowercase(), &user))
+        .map(|(index, _)| {
+            Violation::at(
+                path,
+                index + 1,
+                "contains the name of the account running the check; use a neutral name",
+            )
+        })
+        .collect()
+}
+
+fn has_word(line: &str, word: &str) -> bool {
+    line.match_indices(word).any(|(start, _)| {
+        let before = line[..start].chars().next_back();
+        let after = line[start + word.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
+}
+
 fn has_machine_path(bytes: &[u8]) -> bool {
     (1..bytes.len()).any(|colon| {
         bytes[colon] == b':'
