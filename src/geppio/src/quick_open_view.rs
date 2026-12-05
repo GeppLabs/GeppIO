@@ -22,9 +22,7 @@ use std::time::Duration;
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
 use geppio_core::explorer::NodeId;
-use geppio_core::search::quick_open::{
-    self, DEBOUNCE_MS, FIELD, LIST, METADATA_BYTES, POLL_MS, TITLE,
-};
+use geppio_core::search::quick_open::{self, DEBOUNCE_MS, FIELD, LIST, POLL_MS, TITLE};
 use geppio_core::search::scan::{Job, QuickData, QuickPage, Slot, SystemClock};
 use geppio_core::search::{SEARCH_LIMITS, Status, valid_query};
 use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
@@ -264,7 +262,6 @@ impl Workbench {
                 let job = Arc::new(Job::quick(
                     q.next_job,
                     SEARCH_LIMITS,
-                    METADATA_BYTES,
                     Box::new(SystemClock::start()),
                 ));
                 q.scanner.begin(job.clone());

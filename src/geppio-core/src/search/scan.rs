@@ -4,9 +4,9 @@
 //! The walk is generic over [`ScanFs`], which the host implements with the Explorer's
 //! identity chains, the directory enumeration and a guarded,
 //! bounded read. A [`Job`] is shared between the scanning thread and the window: the
-//! window reads [`Job::page`] or [`Job::quick_page`], cancels and revokes; the walker checks
-//! `running` (the deadline, the revocation and the status) before
-//! every step.
+//! search's scanning thread pushes its matches in batches ([`Push`]) and the window takes
+//! them with [`Job::batch`]; the window reads [`Job::quick_page`], cancels and revokes; the
+//! walker checks `running` (the deadline, the revocation and the status) before every step.
 //!
 //! Traversal rules, in order: the depth limit is checked when a folder is
 //! entered; the folder's chain is revalidated before its listing, after it and after its
@@ -22,14 +22,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::text::{Matcher, Occurrences};
-use super::{Filters, Msg, SearchLimits, Status, charged, excluded_folder, reason};
-use crate::host::{Expect, quoted};
+use super::{Filters, Msg, SearchLimits, Status, excluded_folder, reason};
+use crate::host::Expect;
 use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::native as paths;
-
-/// The length of a UUID id string, which the application charges for its
-/// own opaque ids so that the byte budgets match.
-pub const ID_CHARS: usize = 36;
 
 /// What an enumerated entry is, from the entry itself (never following it): a plain
 /// directory, a plain file, or anything else (a link, junction, other reparse point,
@@ -280,6 +276,8 @@ pub trait Visit<F: ScanFs>: Sized {
         chain: &str,
         relative: &str,
     ) -> Result<(), Halt>;
+    /// The scan ended (its final status is set).
+    fn finished(_job: &Job<Self>) {}
 }
 
 /// A folder being walked.
@@ -332,6 +330,7 @@ pub fn run<F: ScanFs, S: Visit<F>>(fs: &mut F, job: &Job<S>, root: Option<(&str,
             }
         }
     }
+    S::finished(job);
 }
 
 /// `walk(job, folder)`.
@@ -460,32 +459,20 @@ pub struct SearchMatch {
     pub highlight_end: usize,
 }
 
-/// `Buffer.byteLength(JSON.stringify(match))`, the id charged as a UUID.
-pub fn match_bytes(m: &SearchMatch) -> usize {
-    format!(
-        r#"{{"line":{},"column":{},"length":{},"snippet":{},"highlightStart":{},"highlightEnd":{},"id":"{}","file":{}}}"#,
-        m.line,
-        m.column,
-        m.length,
-        quoted(&m.snippet),
-        m.highlight_start,
-        m.highlight_end,
-        "0".repeat(ID_CHARS),
-        quoted(&m.file),
-    )
-    .len()
-}
-
 /// A matched file as the job keeps it: its path, frozen chain and witness (shared by its
 /// matches; never shown).
 pub type FileTarget<W> = Arc<(String, String, W)>;
 
-/// A retained match with its serialized size and the file it came from.
+/// A retained match and the file it came from.
 pub struct Hit<W> {
     pub found: SearchMatch,
-    pub bytes: usize,
     pub target: FileTarget<W>,
 }
+
+/// How the scanning thread tells the window that matches or a final status are waiting: it is
+/// called on that thread after each batch of [`SearchLimits::batch`] matches and once when the
+/// scan ends, outside the job's lock.
+pub type Push = Arc<dyn Fn() + Send + Sync>;
 
 /// The search job's data.
 pub struct SearchData<W> {
@@ -495,8 +482,10 @@ pub struct SearchData<W> {
     matcher: Option<Matcher>,
     pub files: usize,
     pub bytes: u64,
-    pub result_bytes: usize,
     pub hits: Vec<Hit<W>>,
+    /// The matches pushed to the window so far (a prefix of `hits`).
+    pushed: usize,
+    push: Option<Push>,
     next_id: u64,
 }
 
@@ -506,11 +495,13 @@ pub type SearchJob<W> = Job<SearchData<W>>;
 impl<W> Release for SearchData<W> {
     fn release(&mut self) {
         self.hits = Vec::new();
+        self.pushed = 0;
     }
 }
 
 impl<W> Job<SearchData<W>> {
-    /// `start`: a running job for a valid query and filters (`None` otherwise).
+    /// `start`: a running job for a valid query and filters (`None` otherwise). `push`, if
+    /// any, is how the scanning thread reaches the window.
     pub fn search(
         id: u64,
         query: &str,
@@ -533,12 +524,19 @@ impl<W> Job<SearchData<W>> {
                 matcher: Some(matcher),
                 files: 0,
                 bytes: 0,
-                result_bytes: 2,
                 hits: Vec::new(),
+                pushed: 0,
+                push: None,
                 next_id: 0,
             },
             clock,
         ))
+    }
+
+    /// The same job, pushing its batches through `push`.
+    pub fn pushing(self, push: Push) -> Self {
+        self.lock().1.push = Some(push);
+        self
     }
 
     /// `cancel`: a running job becomes canceled and keeps its matches.
@@ -551,14 +549,21 @@ impl<W> Job<SearchData<W>> {
         }
     }
 
-    /// `page(job, offset)`: up to `chunk_matches` matches from `offset`, within
-    /// `chunk_bytes` including the envelope.
-    pub fn page(&self, offset: usize) -> Page {
+    /// The progress and up to [`SearchLimits::batch`] of the pushed matches from `offset`,
+    /// in the order they were found.
+    pub fn batch(&self, offset: usize) -> Page {
         let mut state = self.lock();
         self.deadline(&mut state.0);
         let (progress, data) = &*state;
-        let found = data.hits.len();
-        let mut page = Page {
+        let found = data.pushed.min(data.hits.len());
+        let from = offset.min(found);
+        let items: Vec<SearchMatch> = data.hits[from..found]
+            .iter()
+            .take(self.limits.batch)
+            .map(|hit| hit.found.clone())
+            .collect();
+        let next = from + items.len();
+        Page {
             status: progress.status,
             reason: progress.reason,
             visited: progress.visited,
@@ -566,27 +571,10 @@ impl<W> Job<SearchData<W>> {
             skipped: progress.skipped,
             bytes: data.bytes,
             found,
-            items: Vec::new(),
-            next: found,
-            more: false,
-        };
-        let mut bytes = page.envelope_bytes();
-        for hit in data
-            .hits
-            .iter()
-            .skip(offset.min(found))
-            .take(self.limits.chunk_matches)
-        {
-            let addition = hit.bytes + usize::from(!page.items.is_empty());
-            if bytes + addition > self.limits.chunk_bytes {
-                break;
-            }
-            bytes += addition;
-            page.items.push(hit.found.clone());
+            items,
+            next,
+            more: next < found,
         }
-        page.next = offset.min(found) + page.items.len();
-        page.more = page.next < found;
-        page
     }
 
     /// The match `id` and its file's path, chain and witness.
@@ -599,9 +587,27 @@ impl<W> Job<SearchData<W>> {
             .find(|hit| hit.found.id == id)
             .map(|hit| (hit.found.clone(), hit.target.clone()))
     }
+
+    /// Pushes the matches found since the last push when `all` or when a whole batch waits.
+    fn publish(&self, all: bool) {
+        let push = {
+            let mut state = self.lock();
+            let data = &mut state.1;
+            let waiting = data.hits.len() - data.pushed.min(data.hits.len());
+            if !all && waiting < self.limits.batch {
+                return;
+            }
+            data.pushed = data.hits.len();
+            data.push.clone()
+        };
+        if let Some(push) = push {
+            push();
+        }
+    }
 }
 
-/// One page of matches (`SearchPage`).
+/// The progress of a search and one batch of its matches (`SearchPage`): `found` counts the
+/// matches pushed so far, `items` start at the offset asked for and `next` follows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub status: Status,
@@ -614,29 +620,6 @@ pub struct Page {
     pub items: Vec<SearchMatch>,
     pub next: usize,
     pub more: bool,
-}
-
-impl Page {
-    /// `Buffer.byteLength(JSON.stringify({ ok: true, value: page }))` with no items, the job
-    /// id charged as a UUID and the reason as its pt-BR text ([`charged`]).
-    fn envelope_bytes(&self) -> usize {
-        let reason = self
-            .reason
-            .map(|r| format!(r#","reason":{}"#, quoted(charged(r))))
-            .unwrap_or_default();
-        format!(
-            r#"{{"ok":true,"value":{{"job":"{}","status":"{}","visited":{},"files":{},"skipped":{},"bytes":{},"found":{},"items":[],"next":{},"more":false{reason}}}}}"#,
-            "0".repeat(ID_CHARS),
-            self.status.as_str(),
-            self.visited,
-            self.files,
-            self.skipped,
-            self.bytes,
-            self.found,
-            self.found,
-        )
-        .len()
-    }
 }
 
 /// The search's read control: the file and scan budgets, charged as bytes arrive.
@@ -690,40 +673,41 @@ impl<F: ScanFs> Visit<F> for SearchData<F::Witness> {
         let target = Arc::new((path.to_owned(), chain.to_owned(), witness));
         for position in Occurrences::with(&text, matcher, job.limits.snippet) {
             job.running()?;
-            let mut state = job.lock();
-            let data = &mut state.1;
-            data.next_id += 1;
-            let found = SearchMatch {
-                id: data.next_id,
-                file: relative.to_owned(),
-                line: position.line,
-                column: position.column,
-                length: position.length,
-                snippet: position.snippet,
-                highlight_start: position.highlight_start,
-                highlight_end: position.highlight_end,
+            let full = {
+                let mut state = job.lock();
+                let data = &mut state.1;
+                if data.hits.len() >= job.limits.matches {
+                    true
+                } else {
+                    data.next_id += 1;
+                    let found = SearchMatch {
+                        id: data.next_id,
+                        file: relative.to_owned(),
+                        line: position.line,
+                        column: position.column,
+                        length: position.length,
+                        snippet: position.snippet,
+                        highlight_start: position.highlight_start,
+                        highlight_end: position.highlight_end,
+                    };
+                    data.hits.push(Hit {
+                        found,
+                        target: target.clone(),
+                    });
+                    data.hits.len() == job.limits.matches
+                }
             };
-            let bytes = match_bytes(&found);
-            let addition = bytes + usize::from(!data.hits.is_empty());
-            if data.hits.len() >= job.limits.matches
-                || data.result_bytes + addition > job.limits.result_bytes
-            {
-                drop(state);
+            if full {
                 return Err(job.stop(reason::RESULTS));
             }
-            data.result_bytes += addition;
-            data.hits.push(Hit {
-                found,
-                bytes,
-                target: target.clone(),
-            });
-            if data.hits.len() == job.limits.matches || data.result_bytes == job.limits.result_bytes
-            {
-                drop(state);
-                return Err(job.stop(reason::RESULTS));
-            }
+            job.publish(false);
         }
         Ok(())
+    }
+
+    /// Whatever was not pushed yet goes with the final status.
+    fn finished(job: &Job<Self>) {
+        job.publish(true);
     }
 }
 
@@ -738,11 +722,10 @@ pub struct QuickTarget {
     pub chain: String,
 }
 
-/// The inventory's data.
+/// The inventory's data: at most one target per entry the traversal visits
+/// ([`SearchLimits::entries`]).
 pub struct QuickData {
     pub targets: Vec<QuickTarget>,
-    pub metadata_bytes: usize,
-    metadata_limit: usize,
     next_id: u64,
 }
 
@@ -767,20 +750,13 @@ pub struct QuickPage {
 }
 
 impl Job<QuickData> {
-    /// Starts an inventory with the traversal budgets and `metadata_limit` bytes.
-    pub fn quick(
-        id: u64,
-        limits: SearchLimits,
-        metadata_limit: usize,
-        clock: Box<dyn Clock>,
-    ) -> Self {
+    /// Starts an inventory with the traversal budgets.
+    pub fn quick(id: u64, limits: SearchLimits, clock: Box<dyn Clock>) -> Self {
         Self::new(
             id,
             limits,
             QuickData {
                 targets: Vec::new(),
-                metadata_bytes: 2,
-                metadata_limit,
                 next_id: 0,
             },
             clock,
@@ -814,29 +790,11 @@ impl Job<QuickData> {
     }
 }
 
-/// `Buffer.byteLength(JSON.stringify(target))`, the id charged as a UUID.
-pub fn target_bytes(file: &str, chain: &str) -> usize {
-    format!(
-        r#"{{"id":"{}","file":{},"chain":{}}}"#,
-        "0".repeat(ID_CHARS),
-        quoted(file),
-        quoted(chain)
-    )
-    .len()
-}
-
 impl<F: ScanFs> Visit<F> for QuickData {
     fn file(job: &Job<Self>, _: &mut F, _: &str, chain: &str, relative: &str) -> Result<(), Halt> {
         job.running()?;
         let mut state = job.lock();
         let data = &mut state.1;
-        // The whole retained entry is charged, its private identity witness included.
-        let addition = target_bytes(relative, chain) + usize::from(!data.targets.is_empty());
-        if data.metadata_bytes + addition > data.metadata_limit {
-            drop(state);
-            return Err(job.stop(reason::METADATA));
-        }
-        data.metadata_bytes += addition;
         data.next_id += 1;
         let id = data.next_id;
         data.targets.push(QuickTarget {
@@ -1039,7 +997,7 @@ mod tests {
     }
 
     fn where_(job: &SearchJob<usize>) -> Vec<String> {
-        job.page(0)
+        job.batch(0)
             .items
             .iter()
             .map(|m| format!("{} {}:{}", m.file, m.line, m.column))
@@ -1050,7 +1008,7 @@ mod tests {
     fn the_capture_project_finds_twelve_matches_in_eight_files() {
         let mut fake = project();
         let job = search(&mut fake, "valor", false, SEARCH_LIMITS);
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!(page.status, Status::Complete);
         assert_eq!((page.found, page.files, page.skipped), (12, 8, 0));
         assert_eq!(page.reason, None);
@@ -1079,7 +1037,7 @@ mod tests {
         );
         // The case toggle changes the counts.
         let job = search(&mut project(), "valor", true, SEARCH_LIMITS);
-        assert_eq!(job.page(0).found, 8);
+        assert_eq!(job.batch(0).found, 8);
     }
 
     #[test]
@@ -1092,7 +1050,7 @@ mod tests {
             Filters::new("src/", "ts"),
             SEARCH_LIMITS,
         );
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!((page.found, page.files), (7, 3));
         assert!(
             fake.reads
@@ -1137,7 +1095,7 @@ mod tests {
         f.link("junction");
         f.file("con.txt", "valor");
         let job = search(&mut f, "valor", false, SEARCH_LIMITS);
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!(where_(&job), ["build 1:1", ".env 1:1"]);
         // The link and the refused name are counted; `.git` and the excluded folder are not.
         assert_eq!((page.visited, page.skipped), (4, 2));
@@ -1157,7 +1115,7 @@ mod tests {
             depth: 2,
             ..SEARCH_LIMITS
         };
-        let page = search(&mut f, "valor", false, limits).page(0);
+        let page = search(&mut f, "valor", false, limits).batch(0);
         assert_eq!(
             (page.found, page.skipped, page.status),
             (1, 1, Status::Partial)
@@ -1172,7 +1130,7 @@ mod tests {
             children: 3,
             ..SEARCH_LIMITS
         };
-        let page = search(&mut f, "valor", false, limits).page(0);
+        let page = search(&mut f, "valor", false, limits).batch(0);
         assert_eq!((page.found, page.visited, page.skipped), (3, 3, 1));
         assert_eq!(page.reason, Some(reason::SKIPPED));
 
@@ -1185,7 +1143,7 @@ mod tests {
         for i in 0..5 {
             f.file(&format!("f{i}.txt"), "valor");
         }
-        let page = search(&mut f, "valor", false, limits).page(0);
+        let page = search(&mut f, "valor", false, limits).batch(0);
         assert_eq!(
             (page.found, page.visited, page.status),
             (2, 2, Status::Partial)
@@ -1200,7 +1158,7 @@ mod tests {
         let mut f = Fake::new();
         f.file("big.txt", "valor valor");
         f.file("ok.txt", "val");
-        let page = search(&mut f, "val", false, limits).page(0);
+        let page = search(&mut f, "val", false, limits).batch(0);
         assert_eq!((page.found, page.skipped, page.files), (1, 1, 1));
 
         // Scan bytes: the budget stops the scan.
@@ -1211,7 +1169,7 @@ mod tests {
         let mut f = Fake::new();
         f.file("a.txt", "valor");
         f.file("b.txt", "valor");
-        let page = search(&mut f, "valor", false, limits).page(0);
+        let page = search(&mut f, "valor", false, limits).batch(0);
         assert_eq!(
             (page.found, page.bytes, page.status),
             (1, 5, Status::Partial)
@@ -1225,7 +1183,7 @@ mod tests {
         };
         let mut f = Fake::new();
         f.file("a.txt", "valor valor valor valor");
-        let page = search(&mut f, "valor", false, limits).page(0);
+        let page = search(&mut f, "valor", false, limits).batch(0);
         assert_eq!((page.found, page.status), (3, Status::Partial));
         assert_eq!(page.reason, Some(reason::RESULTS));
 
@@ -1233,60 +1191,67 @@ mod tests {
         let mut f = Fake::new();
         f.add(r"C:\p\bin.dat", EntryKind::File, Some(b"valor\0"));
         f.add(r"C:\p\latin.txt", EntryKind::File, Some(b"valor \xe9"));
-        let page = search(&mut f, "valor", false, SEARCH_LIMITS).page(0);
+        let page = search(&mut f, "valor", false, SEARCH_LIMITS).batch(0);
         assert_eq!((page.found, page.skipped, page.files), (0, 2, 0));
     }
 
-    #[test]
-    fn serialized_result_budget() {
-        let mut f = Fake::new();
-        f.file("a.txt", "valor\nvalor\nvalor");
-        let one = SearchMatch {
-            id: 1,
-            file: "a.txt".into(),
-            line: 1,
-            column: 1,
-            length: 5,
-            snippet: "valor".into(),
-            highlight_start: 0,
-            highlight_end: 5,
-        };
-        let bytes = match_bytes(&one);
-        assert_eq!(
-            bytes,
-            r#"{"line":1,"column":1,"length":5,"snippet":"valor","highlightStart":0,"highlightEnd":5,"id":"00000000-0000-0000-0000-000000000000","file":"a.txt"}"#.len()
-        );
-        // Room for two matches plus the brackets and one comma.
-        let limits = SearchLimits {
-            result_bytes: 2 + 2 * bytes + 1,
-            ..SEARCH_LIMITS
-        };
-        let page = search(&mut f, "valor", false, limits).page(0);
-        assert_eq!((page.found, page.reason), (2, Some(reason::RESULTS)));
-    }
+    /// The job the window follows and what it saw at each push.
+    type Seen = Arc<Mutex<(Option<Arc<SearchJob<usize>>>, Vec<usize>)>>;
 
     #[test]
-    fn pages_hold_at_most_the_chunk_budgets() {
+    fn matches_are_pushed_in_batches_and_taken_in_order() {
         let mut f = Fake::new();
         f.file("a.txt", &"valor\n".repeat(250));
-        let job = search(&mut f, "valor", false, SEARCH_LIMITS);
-        let first = job.page(0);
+        // What the window would see at each push.
+        let seen: Seen = Arc::default();
+        let at_push = seen.clone();
+        let job = Job::search(
+            1,
+            "valor",
+            false,
+            Filters::default(),
+            SEARCH_LIMITS,
+            clock().0,
+        )
+        .unwrap()
+        .pushing(Arc::new(move || {
+            let mut seen = at_push.lock().unwrap();
+            let found = seen.0.as_ref().map_or(0, |job| job.batch(0).found);
+            seen.1.push(found);
+        }));
+        let job = Arc::new(job);
+        seen.lock().unwrap().0 = Some(job.clone());
+        assert_eq!(job.batch(0).found, 0, "nothing is pushed before the scan");
+        let chain = f.chain(ROOT);
+        run(&mut f, &*job, Some((ROOT, &chain)));
+        // Two whole batches while the scan runs, then the rest with the final status.
+        assert_eq!(seen.lock().unwrap().1, [100, 200, 250]);
+        seen.lock().unwrap().0 = None;
+        let first = job.batch(0);
         assert_eq!(
-            (first.found, first.items.len(), first.next, first.more),
-            (250, 100, 100, true)
+            (
+                first.status,
+                first.found,
+                first.items.len(),
+                first.next,
+                first.more
+            ),
+            (Status::Complete, 250, 100, 100, true)
         );
-        let last = job.page(200);
+        let last = job.batch(200);
         assert_eq!((last.items.len(), last.next, last.more), (50, 250, false));
         assert_eq!(last.items[0].line, 201);
-        let limits = SearchLimits {
-            chunk_bytes: 1200,
-            ..SEARCH_LIMITS
-        };
-        let mut f = Fake::new();
-        f.file("a.txt", &"valor\n".repeat(20));
-        let page = search(&mut f, "valor", false, limits).page(0);
-        assert!(page.items.len() < 20 && !page.items.is_empty());
-        assert!(page.more);
+        // Taken batch after batch, the matches keep the order they were found in.
+        let (mut lines, mut offset) = (Vec::new(), 0);
+        loop {
+            let batch = job.batch(offset);
+            lines.extend(batch.items.iter().map(|m| m.line));
+            offset = batch.next;
+            if !batch.more {
+                break;
+            }
+        }
+        assert_eq!(lines, (1..=250).collect::<Vec<_>>());
     }
 
     #[test]
@@ -1298,7 +1263,7 @@ mod tests {
         time.store(30_000, Ordering::SeqCst);
         let chain = f.chain(ROOT);
         run(&mut f, &job, Some((ROOT, &chain)));
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!(
             (page.status, page.reason, page.found),
             (Status::Partial, Some(reason::TIME), 0)
@@ -1307,7 +1272,7 @@ mod tests {
         // Cancel keeps what was found; a canceled job stays canceled.
         let job = search(&mut project(), "valor", false, SEARCH_LIMITS);
         job.cancel();
-        assert_eq!(job.page(0).status, Status::Complete);
+        assert_eq!(job.batch(0).status, Status::Complete);
         let (clock, _) = super::tests::clock();
         let job: SearchJob<usize> =
             Job::search(2, "valor", false, Filters::default(), SEARCH_LIMITS, clock).unwrap();
@@ -1315,7 +1280,7 @@ mod tests {
         let mut f = project();
         let chain = f.chain(ROOT);
         run(&mut f, &job, Some((ROOT, &chain)));
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!(
             (page.status, page.reason),
             (Status::Canceled, Some(reason::CANCELED))
@@ -1332,7 +1297,7 @@ mod tests {
         run(&mut f, &job, Some((ROOT, &chain)));
         assert!(!job.current());
         assert!(f.reads.is_empty());
-        assert_eq!(job.page(0).found, 0);
+        assert_eq!(job.batch(0).found, 0);
     }
 
     #[test]
@@ -1366,7 +1331,7 @@ mod tests {
         let mut f = project();
         f.broken.push(r"C:\p\src".into());
         let job = search(&mut f, "valor", false, SEARCH_LIMITS);
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!(
             (page.found, page.skipped, page.status),
             (5, 1, Status::Partial)
@@ -1378,11 +1343,11 @@ mod tests {
         let mut f = project();
         f.replaced_after_read = Some(r"C:\p\notas.txt".into());
         let job = search(&mut f, "valor", false, SEARCH_LIMITS);
-        let page = job.page(0);
+        let page = job.batch(0);
         assert_eq!((page.found, page.skipped), (9, 1));
         assert!(where_(&job).iter().all(|w| !w.starts_with("notas.txt")));
         // The witness of a kept match names its file.
-        let first = job.page(0).items[0].clone();
+        let first = job.batch(0).items[0].clone();
         let (found, target) = job.target(first.id).unwrap();
         assert_eq!(found, first);
         assert_eq!(target.0, r"C:\p\docs\guia.md");
@@ -1429,13 +1394,13 @@ mod tests {
         let mut fake = project();
         let chain = fake.chain(ROOT);
         run(&mut fake, &second, Some((ROOT, &chain)));
-        assert_eq!(second.page(0).found, 12);
+        assert_eq!(second.batch(0).found, 12);
         drop(slot);
         assert!(!second.current());
-        assert_eq!(second.page(0).found, 0);
+        assert_eq!(second.batch(0).found, 0);
         // The same for an inventory.
         let mut slot: Slot<QuickData> = Slot::default();
-        let inventory = Arc::new(Job::quick(3, SEARCH_LIMITS, 1024 * 1024, clock().0));
+        let inventory = Arc::new(Job::quick(3, SEARCH_LIMITS, clock().0));
         assert!(slot.begin(inventory.clone()));
         let mut fake = project();
         run(&mut fake, &inventory, Some((ROOT, &chain)));
@@ -1446,9 +1411,9 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_never_reads_and_charges_its_witnesses() {
+    fn the_inventory_never_reads_and_keeps_within_the_entries() {
         let mut f = project();
-        let job = Job::quick(1, SEARCH_LIMITS, 1024 * 1024, clock().0);
+        let job = Job::quick(1, SEARCH_LIMITS, clock().0);
         let chain = f.chain(ROOT);
         run(&mut f, &job, Some((ROOT, &chain)));
         assert!(f.reads.is_empty());
@@ -1462,15 +1427,21 @@ mod tests {
         );
         let id = page.items[0].0;
         assert_eq!(job.quick_target(id).unwrap().file, "src/main.ts");
-        // The metadata budget stops the inventory.
+        // The traversal's entries bound the inventory.
         let mut f = project();
-        let small = 2 + target_bytes("docs/guia.md", &f.chain(r"C:\p\docs\guia.md")) + 1;
-        let job = Job::quick(2, SEARCH_LIMITS, small, clock().0);
+        let limits = SearchLimits {
+            entries: 3,
+            ..SEARCH_LIMITS
+        };
+        let job = Job::quick(2, limits, clock().0);
         let chain = f.chain(ROOT);
         run(&mut f, &job, Some((ROOT, &chain)));
         let page = job.quick_page("a");
-        assert_eq!((page.status, page.total), (Status::Partial, 1));
-        assert_eq!(job.progress().reason, Some(reason::METADATA));
+        assert!(page.total <= 3, "{}", page.total);
+        assert_eq!(
+            (page.status, job.progress().reason),
+            (Status::Partial, Some(reason::ENTRIES))
+        );
         job.revoke_inventory();
         assert_eq!(job.quick_page("a").total, 0);
     }

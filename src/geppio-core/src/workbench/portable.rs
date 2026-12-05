@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::chrome::{ChromePatch, ChromePatchEntry, ChromeRegion};
 use super::model::{Composition, CompositionMode, FormatSlot};
-use super::names::{blank_char, name_units};
+use super::names::{blank_char, name_len};
 use super::records::identifier;
 use crate::freeform::CodecError;
 use crate::freeform::SizeV1;
@@ -207,11 +207,11 @@ fn size(width: f64, height: f64, max: f64) -> Result<Size, CodecError> {
     ))
 }
 
-/// A recipe or composition name: non-blank, at most 100 UTF-16 units and no control
+/// A recipe or composition name: non-blank, at most 100 characters and no control
 /// characters.
 pub fn portable_name(value: &str) -> Result<String, CodecError> {
     if value.chars().all(blank_char)
-        || name_units(value) > 100
+        || name_len(value) > 100
         || value
             .chars()
             .any(|c| matches!(c, '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}'))

@@ -434,7 +434,7 @@ mod tests {
     }
 
     fn files(job: &SearchJob) -> Vec<String> {
-        let mut files: Vec<String> = job.page(0).items.iter().map(|m| m.file.clone()).collect();
+        let mut files: Vec<String> = job.batch(0).items.iter().map(|m| m.file.clone()).collect();
         files.dedup();
         files
     }
@@ -452,7 +452,7 @@ mod tests {
         scratch.write("bin.dat", "valor\0");
         let (store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
-        let page = job.page(0);
+        let page = job.batch(0);
         let mut found = files(&job);
         found.sort();
         assert_eq!(found, [".env", "LEIA-ME.md", "bom.txt", "src/main.ts"]);
@@ -468,7 +468,7 @@ mod tests {
             .collect();
         assert_eq!((main[0].line, main[0].column), (1, 8));
         assert_eq!((main[1].line, main[1].column), (2, 3));
-        assert_eq!(search(&store, root, "valor", true).page(0).found, 4);
+        assert_eq!(search(&store, root, "valor", true).batch(0).found, 4);
     }
 
     #[test]
@@ -485,7 +485,7 @@ mod tests {
         );
         let (store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
-        let page = job.page(0);
+        let page = job.batch(0);
         let mut found = files(&job);
         found.sort();
         // Neither the junction's target nor the doubly linked files are read.
@@ -519,21 +519,22 @@ mod tests {
             let store = store.clone();
             std::thread::spawn(move || run_search(&job, &store, root))
         };
-        while job.page(0).found == 0 && job.page(0).status == Status::Running {
+        while job.progress().visited == 0 && job.progress().status == Status::Running {
             std::thread::yield_now();
         }
         job.cancel();
         worker.join().unwrap();
-        let page = job.page(0);
+        // What was found before the cancel was pushed when the scan ended.
+        let page = job.batch(0);
         if page.status == Status::Canceled {
-            assert!(page.found >= 1);
+            assert!(page.found <= 40);
             assert_eq!(page.reason, Some(geppio_core::search::reason::CANCELED));
         } else {
             // The scan finished before the cancel arrived.
             assert_eq!((page.status, page.found), (Status::Complete, 40));
         }
-        let kept = job.page(0).found;
-        assert_eq!(job.page(0).found, kept);
+        let kept = job.batch(0).found;
+        assert_eq!(job.batch(0).found, kept);
 
         // A revoked job reads nothing.
         let job = Job::search(
@@ -548,7 +549,7 @@ mod tests {
         job.revoke();
         run_search(&job, &store, root);
         assert_eq!(
-            (job.page(0).found, job.page(0).status),
+            (job.batch(0).found, job.batch(0).status),
             (0, Status::Running)
         );
     }
@@ -559,7 +560,7 @@ mod tests {
         scratch.write("a.txt", "valor");
         let (mut store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
-        let (_, target) = job.target(job.page(0).items[0].id).unwrap();
+        let (_, target) = job.target(job.batch(0).items[0].id).unwrap();
         // The grant goes: the scan fails and the match no longer opens.
         let mut revoked = store.clone();
         revoked.revoke();
@@ -593,7 +594,7 @@ mod tests {
         scratch.write("outro.txt", "valor");
         let (store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
-        let items = job.page(0).items;
+        let items = job.batch(0).items;
         let main = items.iter().find(|m| m.file == "src/main.ts").unwrap();
         let other = items.iter().find(|m| m.file == "outro.txt").unwrap();
         let (_, target) = job.target(main.id).unwrap();
@@ -626,10 +627,10 @@ mod tests {
             .expect("a .git folder is a grantable Explorer root");
         let job = search(&store, node.id, "valor", false);
         assert_eq!(
-            (job.progress().status, job.page(0).found),
+            (job.progress().status, job.batch(0).found),
             (Status::Failed, 0)
         );
-        let inventory = Job::quick(1, SEARCH_LIMITS, 1024, Box::new(SystemClock::start()));
+        let inventory = Job::quick(1, SEARCH_LIMITS, Box::new(SystemClock::start()));
         run_inventory(&inventory, &store, node.id);
         assert_eq!(inventory.progress().status, Status::Failed);
         assert_eq!(inventory.quick_page("valor").total, 0);
@@ -658,13 +659,8 @@ mod tests {
         scratch.write(r"sub\a.txt", "valor");
         let (store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
-        let (_, target) = job.target(job.page(0).items[0].id).unwrap();
-        let inventory = Job::quick(
-            1,
-            SEARCH_LIMITS,
-            1024 * 1024,
-            Box::new(SystemClock::start()),
-        );
+        let (_, target) = job.target(job.batch(0).items[0].id).unwrap();
+        let inventory = Job::quick(1, SEARCH_LIMITS, Box::new(SystemClock::start()));
         run_inventory(&inventory, &store, root);
         let page = inventory.quick_page("a.txt");
         let listed = inventory.quick_target(page.items[0].0).unwrap();
@@ -716,7 +712,7 @@ mod tests {
         let (store, root) = grant(&scratch);
         let job = search(&store, root, "valor", false);
         let a = job
-            .page(0)
+            .batch(0)
             .items
             .iter()
             .find(|m| m.file == "a.txt")
@@ -738,7 +734,7 @@ mod tests {
                 & 0x1000,
             0
         );
-        let page = search(&store, root, "valor", false).page(0);
+        let page = search(&store, root, "valor", false).batch(0);
         assert_eq!((page.found, page.skipped), (1, 1));
         assert_eq!(page.items[0].file, "b.txt");
         assert!(open_match(&store, root, &target).is_err());
@@ -759,12 +755,7 @@ mod tests {
         scratch.write(r"src\util\manual.txt", "y");
         scratch.write(r"node_modules\m.js", "z");
         let (store, root) = grant(&scratch);
-        let job = Job::quick(
-            1,
-            SEARCH_LIMITS,
-            geppio_core::search::quick_open::METADATA_BYTES,
-            Box::new(SystemClock::start()),
-        );
+        let job = Job::quick(1, SEARCH_LIMITS, Box::new(SystemClock::start()));
         run_inventory(&job, &store, root);
         let page = job.quick_page("ma");
         let names: Vec<&str> = page.items.iter().map(|(_, f)| f.as_str()).collect();

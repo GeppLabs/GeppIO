@@ -176,9 +176,9 @@ pub const NO_OPEN_FILE: Msg = Msg::DocumentsNoOpenFile;
 
 // ---- project search policy ----------
 
-/// `SEARCH_LIMITS.query` in UTF-16 code units.
+/// `SEARCH_LIMITS.query` in characters.
 pub const SEARCH_QUERY_LIMIT: usize = crate::search::SEARCH_LIMITS.query;
-/// The search filter limits in UTF-16 code units.
+/// The search filter limits in characters.
 pub const SEARCH_PATH_LIMIT: usize = crate::search::PATH_LIMIT;
 pub const SEARCH_EXTENSIONS_LIMIT: usize = crate::search::EXTENSIONS_LIMIT;
 /// Folders the project search never enters, besides `.git`.

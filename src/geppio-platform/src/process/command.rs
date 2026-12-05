@@ -90,7 +90,7 @@ impl EnvironmentBlock {
             if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
                 return None;
             }
-            // A replacement placed first wins over any spelling that collides with it.
+            // The first entry wins over any later spelling of the same name.
             let key: Vec<u16> = environment_key(name).encode_utf16().collect();
             if !entries.iter().any(|(k, _, _)| *k == key) {
                 entries.push((key, name, value));

@@ -1079,8 +1079,8 @@ impl Workbench {
         self.documents_settle(current, cx);
     }
 
-    /// A tab's close button, Delete on a tab, "Fechar arquivo" (`id` `None`: the focused
-    /// group's tab).
+    /// A tab's close button, Delete on a tab, "Fechar arquivo" and Ctrl+W (`id` `None`: the
+    /// focused group's tab).
     pub(crate) fn document_close_occurrence(
         &mut self,
         side: Side,
@@ -1542,7 +1542,7 @@ impl Workbench {
         Ok(id)
     }
 
-    /// `revealMatch`: selects `line:column` (UTF-16, from 1) and `length` units in the
+    /// `revealMatch`: selects `line:column` (from 1) and `length` characters in the
     /// focused group's view of `id` and centres it, only while `id` is the session's
     /// document, its draft equals the saved text and the model shows it. The editor takes
     /// the focus at the next frame.
@@ -2009,7 +2009,7 @@ impl Workbench {
         true
     }
 
-    /// The window is closing (caption, Alt+F4, Ctrl+W): every dirty draft asks Salvar,
+    /// The window is closing (caption, Alt+F4, its close button): every dirty draft asks Salvar,
     /// Descartar or Cancelar in opening order; a cancel or a failed save keeps the window
     /// and every draft. Then the resolved drafts' recovery copies are retired, the project is
     /// remembered and the window closes. Returns whether it may close now.
@@ -3011,7 +3011,8 @@ fn reuse_tab(
     }
 }
 
-/// The byte range of `line:column` and `length` UTF-16 units in an LF model (the range from `line:column` to `column + length`, within the line's maximum column).
+/// The byte range of `line:column` and `length` characters in an LF model (the range from
+/// `line:column` to `column + length`, within the line's maximum column).
 fn model_range(
     model: &str,
     line: usize,
@@ -3028,11 +3029,11 @@ fn model_range(
     };
     let text = &model[start..];
     let text = &text[..text.find('\n').unwrap_or(text.len())];
-    if column + length > text.encode_utf16().count() + 1 {
+    if column + length > text.chars().count() + 1 {
         return None;
     }
-    let from = geppio_core::search::text::utf16_to_byte(text, column - 1);
-    let to = geppio_core::search::text::utf16_to_byte(text, column - 1 + length);
+    let from = geppio_core::search::text::char_to_byte(text, column - 1);
+    let to = geppio_core::search::text::char_to_byte(text, column - 1 + length);
     Some(start + from..start + to)
 }
 
@@ -3182,8 +3183,8 @@ export function main() {
         assert_eq!(model_range(model, 1, 14, 5), None);
         assert_eq!(model_range(model, 9, 1, 1), None);
         assert_eq!(model_range(model, 1, 0, 1), None);
-        // UTF-16 columns.
-        assert_eq!(model_range("😀é valor", 1, 5, 5), Some(7..12));
+        // Columns count characters, as the status bar does.
+        assert_eq!(model_range("😀é valor", 1, 4, 5), Some(7..12));
     }
 
     #[test]

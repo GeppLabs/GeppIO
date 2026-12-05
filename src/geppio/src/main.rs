@@ -55,6 +55,7 @@ mod replace_fs;
 mod samples;
 mod search_fs;
 mod search_view;
+mod signal;
 mod terminal_ed;
 mod terminal_session;
 mod terminal_view;
@@ -63,6 +64,7 @@ mod testkit;
 mod tools_fs;
 mod tools_view;
 mod widgets;
+mod window_keys;
 mod workbench;
 mod workspace_fs;
 mod workspace_view;
@@ -131,7 +133,7 @@ fn main() {
         writes::writer(&options.writes).cloned(),
     );
     let mut appearance = Appearance::new(options.theme.unwrap_or(prefs.theme()));
-    // The emulated comparison zoom times the user's page zoom (View → Zoom).
+    // The emulated comparison zoom times the user's interface scale (Ctrl+=, Ctrl+-, Ctrl+0).
     appearance.zoom = options.zoom * prefs.zoom_factor();
     appearance.reduced_motion = options
         .reduced_motion

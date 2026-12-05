@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.23
+
+- Zoom scales the whole interface from 50% to 300% in steps of 10%. Ctrl+= now zooms in, as Ctrl+Plus does; Ctrl+- zooms out and Ctrl+0 returns to 100%, also while the terminal has the focus. The preferences keep the scale as a percentage; a zoom chosen in an earlier build starts again at 100%.
+- Ctrl+W closes the current tab of the focused editor group and asks first about unsaved changes, as the tab's close button does; with no tab open it does nothing. The window no longer closes with Ctrl+W, only with its close button and Alt+F4.
+- The terminal's shell gets the application's environment as it is, except the test variables (`GEPPIO_TEST_*`); its PowerShell module path is no longer replaced.
+- The status bar's column counts characters, one per step of the caret with the arrow keys, so a character such as 😀 counts once. Search results count their columns the same way, and so do the length limits of text fields, of the search and replacement texts, of names and of project reports, and the terminal's input limit. The cursor tooltip and the search messages no longer mention UTF-16.
+- Project search results arrive as the scan finds them, in batches of 100, instead of being asked for every 80 ms; the results and their order are the same. A search, a Quick Open list and a replacement preview are limited by what they hold (1,000 matches, the project's 4,096 entries, 100 files) instead of an estimate of their size in bytes, and the preview's limit message no longer mentions 128 KiB of metadata.
+
 ## 0.2.0-beta.22
 
 - Creating or renaming a file or folder in the Explorer, and choosing a name in Save As, now refuse the few names Windows reserves that they still allowed: `COM0` and `LPT0` (with or without an extension) and `CONIN$` spelled with a dotless ı. The refusal shows the message they already show for a name that cannot be used.

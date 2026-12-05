@@ -5,9 +5,10 @@
 //!   `Valor`, `valor` and `VALOR` match each other, `á` never matches `a`.
 //! - CR, LF and CRLF each end a line; the decoded text starts after a
 //!   UTF-8 BOM, so the BOM never counts.
-//! - Lines count from 1 and columns are UTF-16 units from 1.
-//! - The snippet is at most 240 UTF-16 units of the match's line, centred on the match
-//!   and never splitting a surrogate pair; the highlight offsets are UTF-16 units within it.
+//! - Lines count from 1 and columns are characters (Unicode scalar values) from 1, the steps
+//!   the editor's caret takes and its status bar counts.
+//! - The snippet is at most 240 characters of the match's line, centred on the match; the
+//!   highlight offsets are characters within it.
 
 use super::{SEARCH_LIMITS, valid_query};
 
@@ -16,7 +17,7 @@ use super::{SEARCH_LIMITS, valid_query};
 pub struct Position {
     pub line: usize,
     pub column: usize,
-    /// The matched text's length in UTF-16 units.
+    /// The matched text's length in characters.
     pub length: usize,
     pub snippet: String,
     pub highlight_start: usize,
@@ -71,7 +72,7 @@ fn find_break(text: &str, from: usize) -> Option<(usize, usize)> {
 }
 
 /// An iterator over the occurrences; each step costs the match plus at most a snippet's
-/// worth of characters (the UTF-16 offsets are counted incrementally).
+/// worth of characters (the character offsets are counted incrementally).
 pub struct Occurrences<'t> {
     text: &'t str,
     matcher: Option<Matcher>,
@@ -81,14 +82,14 @@ pub struct Occurrences<'t> {
     line: usize,
     line_start: (usize, usize),
     next_break: Option<(usize, usize)>,
-    /// The current line's end (bytes, UTF-16), once computed.
+    /// The current line's end (bytes, characters), once computed.
     line_end: Option<(usize, usize)>,
-    /// A running (bytes, UTF-16) offset, only ever moved forward.
+    /// A running (bytes, characters) offset, only ever moved forward.
     cursor: (usize, usize),
 }
 
 impl<'t> Occurrences<'t> {
-    /// The occurrences of an already compiled query, with snippets of `snippet` units.
+    /// The occurrences of an already compiled query, with snippets of `snippet` characters.
     pub fn with(text: &'t str, matcher: Matcher, snippet: usize) -> Self {
         Self::new(text, Some(matcher), snippet)
     }
@@ -107,11 +108,11 @@ impl<'t> Occurrences<'t> {
         }
     }
 
-    /// The UTF-16 offset of byte `at` (never behind the cursor).
+    /// The character offset of byte `at` (never behind the cursor).
     fn advance(&mut self, at: usize) -> usize {
-        let (b, u) = self.cursor;
-        let units = self.text[b..at].encode_utf16().count();
-        self.cursor = (at, u + units);
+        let (b, counted) = self.cursor;
+        let chars = self.text[b..at].chars().count();
+        self.cursor = (at, counted + chars);
         self.cursor.1
     }
 }
@@ -135,52 +136,33 @@ impl Iterator for Occurrences<'_> {
             self.line_end = None;
         }
         let line_end_b = self.next_break.map_or(text.len(), |(at, _)| at);
-        let line_end_u = match self.line_end {
-            Some((_, u)) => u,
+        let line_end_c = match self.line_end {
+            Some((_, chars)) => chars,
             None => {
-                let u =
-                    self.line_start.1 + text[self.line_start.0..line_end_b].encode_utf16().count();
-                self.line_end = Some((line_end_b, u));
-                u
+                let chars = self.line_start.1 + text[self.line_start.0..line_end_b].chars().count();
+                self.line_end = Some((line_end_b, chars));
+                chars
             }
         };
         let offset = self.advance(start) as i64;
-        let length = text[start..end].encode_utf16().count() as i64;
+        let length = text[start..end].chars().count() as i64;
         let window = self.snippet as i64;
-        let line_start_u = self.line_start.1 as i64;
+        let line_start_c = self.line_start.1 as i64;
         let context = ((window - length) / 2).max(0);
-        let mut left = line_start_u.max((offset - context).min(line_end_u as i64 - window));
-        // `left` never passes the match: walk back from it, then step over a pair split.
+        // `left` never passes the match: the snippet starts at most at the match.
+        let left = line_start_c.max((offset - context).min(line_end_c as i64 - window));
         let mut left_b = start;
-        let mut cur = offset;
-        while cur > left {
-            let c = text[..left_b].chars().next_back()?;
-            cur -= c.len_utf16() as i64;
-            left_b -= c.len_utf8();
+        for _ in left..offset {
+            left_b -= text[..left_b].chars().next_back()?.len_utf8();
         }
-        if cur < left {
-            let c = text[left_b..].chars().next()?;
-            cur += c.len_utf16() as i64;
-            left_b += c.len_utf8();
-        }
-        left = cur;
-        let right = (line_end_u as i64).min(left + window);
+        let right = (line_end_c as i64).min(left + window);
         let mut right_b = left_b;
-        let mut cur = left;
-        while cur < right {
-            let c = text[right_b..].chars().next()?;
-            cur += c.len_utf16() as i64;
-            right_b += c.len_utf8();
+        for _ in left..right {
+            right_b += text[right_b..].chars().next()?.len_utf8();
         }
-        if cur > right {
-            let c = text[..right_b].chars().next_back()?;
-            cur -= c.len_utf16() as i64;
-            right_b -= c.len_utf8();
-        }
-        let right = cur;
         Some(Position {
             line: self.line,
-            column: (offset - line_start_u + 1) as usize,
+            column: (offset - line_start_c + 1) as usize,
             length: length as usize,
             snippet: text[left_b..right_b].to_owned(),
             highlight_start: (offset - left) as usize,
@@ -189,17 +171,11 @@ impl Iterator for Occurrences<'_> {
     }
 }
 
-/// The byte offset of UTF-16 offset `units` in `text` (clamped to the end; a split pair
-/// rounds up).
-pub fn utf16_to_byte(text: &str, units: usize) -> usize {
-    let mut count = 0;
-    for (i, c) in text.char_indices() {
-        if count >= units {
-            return i;
-        }
-        count += c.len_utf16();
-    }
-    text.len()
+/// The byte offset of character offset `chars` in `text` (clamped to the end).
+pub fn char_to_byte(text: &str, chars: usize) -> usize {
+    text.char_indices()
+        .nth(chars)
+        .map_or(text.len(), |(at, _)| at)
 }
 
 #[cfg(test)]
@@ -250,14 +226,18 @@ mod tests {
     }
 
     #[test]
-    fn columns_count_utf16_units() {
-        // "😀" is two UTF-16 units, "é" one.
+    fn columns_count_characters() {
+        // "😀" and "é" are one character each (two and one UTF-16 units, four and two bytes).
         let p = all("😀é valor", "valor", true).remove(0);
-        assert_eq!((p.line, p.column, p.length), (1, 5, 5));
-        assert_eq!((p.highlight_start, p.highlight_end), (4, 9));
-        assert_eq!(utf16_to_byte(&p.snippet, p.highlight_start), 7);
+        assert_eq!((p.line, p.column, p.length), (1, 4, 5));
+        assert_eq!((p.highlight_start, p.highlight_end), (3, 8));
+        assert_eq!(char_to_byte(&p.snippet, p.highlight_start), 7);
         let p = all("x😀y", "😀", true).remove(0);
-        assert_eq!((p.column, p.length), (2, 2));
+        assert_eq!((p.column, p.length), (2, 1));
+        // A combining mark is a character of its own, as the caret steps over it.
+        let p = all("e\u{301}valor", "valor", true).remove(0);
+        assert_eq!(p.column, 3);
+        assert_eq!(char_to_byte("ab", 9), 2);
     }
 
     #[test]
@@ -272,15 +252,15 @@ mod tests {
     fn snippets_are_centred_and_bounded() {
         let line = format!("{}valor{}", "a".repeat(300), "b".repeat(300));
         let p = all(&line, "valor", true).remove(0);
-        assert_eq!(p.snippet.encode_utf16().count(), 240);
-        // context = floor((240 - 5) / 2) = 117 units before the match.
+        assert_eq!(p.snippet.chars().count(), 240);
+        // context = floor((240 - 5) / 2) = 117 characters before the match.
         assert_eq!(p.highlight_start, 117);
         assert_eq!(p.highlight_end, 122);
         assert_eq!(&p.snippet[117..122], "valor");
-        // Near the line end the window keeps 240 units, ending at the line end.
+        // Near the line end the window keeps 240 characters, ending at the line end.
         let line = format!("{}valor", "a".repeat(300));
         let p = all(&line, "valor", true).remove(0);
-        assert_eq!(p.snippet.encode_utf16().count(), 240);
+        assert_eq!(p.snippet.chars().count(), 240);
         assert_eq!((p.highlight_start, p.highlight_end), (235, 240));
         // A short line is the snippet.
         let p = all("  return valor * 2", "valor", true).remove(0);
@@ -289,27 +269,30 @@ mod tests {
     }
 
     #[test]
-    fn snippets_never_split_a_surrogate_pair() {
-        // The left edge would fall inside a pair: it moves past it.
+    fn snippets_count_whole_characters() {
+        // Four-byte characters on both sides of the match: 240 of them, whole.
         let line = format!(
             "{}{}valor{}",
             "a".repeat(10),
-            "😀".repeat(100),
-            "b".repeat(300)
+            "😀".repeat(200),
+            "😀".repeat(300)
         );
         let p = all(&line, "valor", true).remove(0);
-        assert!(p.snippet.starts_with('😀'));
-        let units = p.snippet.encode_utf16().count();
-        assert!(units <= 240);
+        assert!(p.snippet.starts_with('😀') && p.snippet.ends_with('😀'));
+        assert_eq!(p.snippet.chars().count(), 240);
         assert_eq!(
-            &p.snippet[utf16_to_byte(&p.snippet, p.highlight_start)
-                ..utf16_to_byte(&p.snippet, p.highlight_end)],
+            (p.column, p.highlight_start, p.highlight_end),
+            (211, 117, 122)
+        );
+        assert_eq!(
+            &p.snippet[char_to_byte(&p.snippet, p.highlight_start)
+                ..char_to_byte(&p.snippet, p.highlight_end)],
             "valor"
         );
-        // The right edge would fall inside a pair: it moves before it.
+        // A line shorter than the window is the whole snippet.
         let line = format!("valor{}", "😀".repeat(200));
         let p = all(&line, "valor", true).remove(0);
-        assert_eq!(p.snippet.encode_utf16().count(), 239);
+        assert_eq!(p.snippet, line);
         assert_eq!((p.highlight_start, p.highlight_end), (0, 5));
     }
 
@@ -319,6 +302,6 @@ mod tests {
         let found = all(&line, "valor", true);
         assert_eq!(found.len(), 500);
         assert_eq!(found[499].column, 499 * 6 + 1);
-        assert_eq!(found[499].snippet.encode_utf16().count(), 240);
+        assert_eq!(found[499].snippet.chars().count(), 240);
     }
 }

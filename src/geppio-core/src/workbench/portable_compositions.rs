@@ -48,15 +48,9 @@ pub fn export_portable_composition(
     }
 }
 
-/// The UTF-16 prefix of `value` with at most `units` code units, never ending inside a
-/// surrogate pair (`slice(0, n).replace(/[\ud800-\udbff]$/, '')`).
-fn utf16_prefix(value: &str, units: usize) -> String {
-    let code: Vec<u16> = value.encode_utf16().collect();
-    let mut cut = units.min(code.len());
-    if cut > 0 && (0xd800..=0xdbff).contains(&code[cut - 1]) {
-        cut -= 1;
-    }
-    String::from_utf16_lossy(&code[..cut])
+/// The first `chars` characters of `value` (all of it when shorter).
+fn char_prefix(value: &str, chars: usize) -> String {
+    value.chars().take(chars).collect()
 }
 
 /// A recipe added to the library as a new inert record. The
@@ -87,7 +81,7 @@ pub fn import_portable_composition(
     let mut i = 2;
     while names.contains(&name.to_lowercase()) {
         let suffix = format!(" ({i})");
-        name = utf16_prefix(&base, 100usize.saturating_sub(suffix.len())) + &suffix;
+        name = char_prefix(&base, 100usize.saturating_sub(suffix.len())) + &suffix;
         i += 1;
     }
     stored_portable_composition(id, &name, validate(&record(input))?)

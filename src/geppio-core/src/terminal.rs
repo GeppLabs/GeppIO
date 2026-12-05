@@ -7,22 +7,24 @@
 //!   that waits between the reader and the emulator.
 //! - [`shell_candidates`], [`SHELL_ARGUMENTS`] and [`environment`]: the fixed launch
 //!   configuration (absolute PowerShell paths, the PSReadLine `SaveNothing` script and the
-//!   filtered environment). Nothing here reads the process environment or the disk; the host
-//!   passes both in, and `geppio-platform` quotes the command line when it starts the shell.
+//!   environment without the test hooks). Nothing here reads the process environment or the
+//!   disk; the host passes both in, and `geppio-platform` quotes the command line when it
+//!   starts the shell.
 //! - [`fit`] and [`keys`]: the emulator's size for a viewport, and keystrokes as the bytes
 //!   the terminal sends.
 //!
-//! Lengths are UTF-16 code units, as in ECMAScript strings.
+//! Lengths are characters (Unicode scalar values, [`char_len`]); UTF-16 units appear only
+//! where the platform counts them: the input method's ranges and the Win32 path limit.
 
 use geppio_i18n::{Msg, Text, TextArg};
 
-/// One input (a paste) in UTF-16 units.
+/// One input (a paste) in characters.
 pub const INPUT_LIMIT: usize = 8192;
-/// Output waiting for the emulator, in UTF-16 units.
+/// Output waiting for the emulator, in characters.
 pub const OUTPUT_LIMIT: usize = 262_144;
-/// Output the emulator takes at once, in UTF-16 units.
+/// Output the emulator takes at once, in characters.
 pub const PAGE_LIMIT: usize = 32_768;
-/// Input admitted per second, in UTF-16 units.
+/// Input admitted per second, in characters.
 pub const INPUT_BUDGET: usize = 65_536;
 /// Lines of scrollback.
 pub const SCROLLBACK: usize = 2000;
@@ -217,9 +219,15 @@ pub fn failed(state: &TerminalState) -> bool {
     state.phase == Phase::Failed || state.phase == Phase::Exited && state.exit_code != Some(0)
 }
 
-/// The UTF-16 length of `text`.
+/// The UTF-16 length of `text` (the input method's ranges and the Win32 path limit).
 pub fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
+}
+
+/// The length of `text` in characters (Unicode scalar values): the terminal's input and
+/// output limits.
+pub fn char_len(text: &str) -> usize {
+    text.chars().count()
 }
 
 /// Input admitted per one-second window (`TerminalService.input`): excess is refused, not
@@ -231,16 +239,17 @@ pub struct InputBudget {
 }
 
 impl InputBudget {
-    /// Admits `units` at `now_ms` (a monotonic clock in milliseconds), or refuses them.
-    pub fn admit(&mut self, now_ms: f64, units: usize) -> bool {
+    /// Admits `chars` characters at `now_ms` (a monotonic clock in milliseconds), or refuses
+    /// them.
+    pub fn admit(&mut self, now_ms: f64, chars: usize) -> bool {
         if now_ms - self.since_ms >= 1000.0 {
             self.since_ms = now_ms;
             self.used = 0;
         }
-        if self.used + units > INPUT_BUDGET {
+        if self.used + chars > INPUT_BUDGET {
             return false;
         }
-        self.used += units;
+        self.used += chars;
         true
     }
 }
@@ -254,12 +263,12 @@ pub struct OutputPage {
 }
 
 /// `TerminalOutput`: decoded shell output waiting for the emulator. It keeps at most
-/// [`OUTPUT_LIMIT`] UTF-16 units, dropping the oldest, and hands out pages of at most
-/// [`PAGE_LIMIT`] units that never split a character.
+/// [`OUTPUT_LIMIT`] characters, dropping the oldest, and hands out pages of at most
+/// [`PAGE_LIMIT`] characters.
 #[derive(Clone, Debug, Default)]
 pub struct TerminalOutput {
     chunks: std::collections::VecDeque<String>,
-    /// Retained UTF-16 units.
+    /// Retained characters.
     length: usize,
     dropped: bool,
 }
@@ -273,7 +282,7 @@ impl TerminalOutput {
         self.length == 0 && !self.dropped
     }
 
-    /// Retained UTF-16 units.
+    /// Retained characters.
     pub fn len(&self) -> usize {
         self.length
     }
@@ -282,7 +291,7 @@ impl TerminalOutput {
         if data.is_empty() {
             return;
         }
-        self.length += utf16_len(data);
+        self.length += char_len(data);
         self.chunks.push_back(data.to_owned());
         while self.length > OUTPUT_LIMIT {
             let excess = self.length - OUTPUT_LIMIT;
@@ -291,12 +300,12 @@ impl TerminalOutput {
                 break;
             };
             self.dropped = true;
-            let first_len = utf16_len(&first);
+            let first_len = char_len(&first);
             if first_len > excess {
-                // Cut at the first character boundary that removes at least the excess.
-                let (cut, removed) = split_utf16(&first, excess, true);
-                self.chunks.push_front(first[cut..].to_owned());
-                self.length -= removed;
+                // The excess goes from the front of the oldest chunk.
+                self.chunks
+                    .push_front(first[byte_of(&first, excess)..].to_owned());
+                self.length -= excess;
             } else {
                 self.length -= first_len;
             }
@@ -309,50 +318,36 @@ impl TerminalOutput {
             return None;
         }
         let mut data = String::new();
-        let mut units = 0;
+        let mut taken = 0;
         while let Some(first) = self.chunks.front_mut() {
-            let room = PAGE_LIMIT - units;
+            let room = PAGE_LIMIT - taken;
             if room == 0 {
                 break;
             }
-            let first_len = utf16_len(first);
+            let first_len = char_len(first);
             if first_len <= room {
-                units += first_len;
+                taken += first_len;
                 data.push_str(first);
                 self.chunks.pop_front();
             } else {
-                let (cut, taken) = split_utf16(first, room, false);
-                if cut == 0 {
-                    break;
-                }
-                units += taken;
+                let cut = byte_of(first, room);
+                taken += room;
                 data.push_str(&first[..cut]);
                 first.drain(..cut);
                 break;
             }
         }
-        self.length -= units;
+        self.length -= taken;
         let dropped = std::mem::take(&mut self.dropped);
         Some(OutputPage { data, dropped })
     }
 }
 
-/// The byte index after the characters that make up `units` UTF-16 units of `text`, and the
-/// units actually covered: with `up`, the cut may pass `units` to finish a character;
-/// otherwise it stays at or below it (a surrogate pair is never split).
-fn split_utf16(text: &str, units: usize, up: bool) -> (usize, usize) {
-    let mut count = 0;
-    for (i, c) in text.char_indices() {
-        if count >= units {
-            return (i, count);
-        }
-        let next = count + c.len_utf16();
-        if next > units && !up {
-            return (i, count);
-        }
-        count = next;
-    }
-    (text.len(), count)
+/// The byte index after the first `chars` characters of `text` (its length when shorter).
+fn byte_of(text: &str, chars: usize) -> usize {
+    text.char_indices()
+        .nth(chars)
+        .map_or(text.len(), |(at, _)| at)
 }
 
 /// The emulator's size for a viewport (CSS px) and a cell (CSS px): the width keeps 16px for the scrollbar; columns and rows are clamped to the valid
@@ -452,44 +447,26 @@ pub fn shell_candidates(
     ]
 }
 
-/// `PSModulePath` rebuilt from the shell's own modules and the machine's Windows PowerShell
-/// modules, so the project folder never supplies an automatically imported module.
-pub fn module_path(shell: &str, program_files: Option<&str>) -> String {
-    let folder = shell.rfind('\\').map_or(shell, |i| &shell[..i]);
-    let program_files = folder_or(program_files, DEFAULT_PROGRAM_FILES);
-    format!(
-        "{};{}",
-        join(folder, &["Modules"]),
-        join(&program_files, &["WindowsPowerShell", "Modules"])
-    )
-}
-
 /// How environment names compare (Windows ignores their case): the Unicode uppercase, so a
-/// spelling such as `PſModulePath` counts as `PSMODULEPATH`. The environment filter uses it;
-/// the platform's environment block compares the same way, which the application's tests
-/// check.
+/// spelling such as `geppio_test_trace` counts as `GEPPIO_TEST_TRACE`. The environment filter
+/// uses it; the platform's environment block compares the same way, which the application's
+/// tests check.
 pub fn environment_key(name: &str) -> String {
     name.to_uppercase()
 }
 
-/// The shell's environment: the host's variables without the hidden per-drive `=C:` ones,
-/// the removed keys, the comparison hooks and every spelling of `PSModulePath`,
-/// with the rebuilt `PSModulePath` first (where a colliding name could never win). Names
-/// compare as [`environment_key`].
-pub fn environment(
-    vars: impl IntoIterator<Item = (String, String)>,
-    shell: &str,
-    program_files: Option<&str>,
-) -> Vec<(String, String)> {
-    let mut out = vec![("PSModulePath".to_owned(), module_path(shell, program_files))];
-    out.extend(vars.into_iter().filter(|(name, _)| {
-        let key = environment_key(name);
-        !name.is_empty()
-            && !name.starts_with('=')
-            && !key.starts_with(TEST_ENVIRONMENT_PREFIX)
-            && key != "PSMODULEPATH"
-    }));
-    out
+/// The shell's environment: the host's variables unchanged, except the test hooks
+/// (`GEPPIO_TEST_*`, names compared as [`environment_key`]), which the shell never inherits.
+/// The hidden per-drive entries (`=C:`) are the application's own working folders, not
+/// variables: they are not passed on either (an environment block refuses a name with `=`).
+pub fn environment(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
+    vars.into_iter()
+        .filter(|(name, _)| {
+            !name.is_empty()
+                && !name.starts_with('=')
+                && !environment_key(name).starts_with(TEST_ENVIRONMENT_PREFIX)
+        })
+        .collect()
 }
 
 /// Whether Win32 opens `path` as the same folder when it becomes a process's working
@@ -591,16 +568,16 @@ pub mod keys {
     }
 
     /// Whether the keystroke is one of the window's zoom accelerators that win over the
-    /// terminal: the zoom keys the terminal leaves unhandled (Ctrl+0, Ctrl+Plus as
-    /// Ctrl+Shift+=, Ctrl+-; exact modifiers). F11, Ctrl+M and Ctrl+W belong to the terminal
+    /// terminal: the zoom keys the terminal leaves unhandled (Ctrl+0, Ctrl+= and Ctrl+Plus,
+    /// Ctrl+-; exact modifiers). F11, Ctrl+M and Ctrl+W belong to the terminal
     /// (`ESC [ 23 ~`, CR, ETB), so they reach the shell instead.
     pub fn app_accelerator(key: &str, m: Mods) -> bool {
         zoom_accelerator(key, m).is_some()
     }
 
     /// The zoom accelerators with their exact modifiers: `Some(0)` resets
-    /// (Ctrl+0), `Some(1)` zooms in (Ctrl+Plus, which is Ctrl+Shift+= on the keyboard),
-    /// `Some(-1)` zooms out (Ctrl+-). Ctrl+= alone and Ctrl+Shift+- are not accelerators.
+    /// (Ctrl+0), `Some(1)` zooms in (Ctrl+= and Ctrl+Plus, which is Ctrl+Shift+= on the
+    /// keyboard), `Some(-1)` zooms out (Ctrl+-). Ctrl+Shift+- is not an accelerator.
     pub fn zoom_accelerator(key: &str, m: Mods) -> Option<i8> {
         let ctrl = (m.ctrl || m.meta) && !m.alt;
         if !ctrl {
@@ -610,8 +587,7 @@ pub mod keys {
             "0" if !m.shift => Some(0),
             "-" if !m.shift => Some(-1),
             // The shifted key may arrive as "+" without the Shift flag.
-            "+" => Some(1),
-            "=" if m.shift => Some(1),
+            "+" | "=" => Some(1),
             _ => None,
         }
     }
@@ -1341,33 +1317,36 @@ mod tests {
             })
         );
         assert!(out.is_empty());
-        // Pages stop at the page limit and never split a surrogate pair.
+        // Pages stop at the page limit, counted in characters.
         let mut text = "a".repeat(PAGE_LIMIT - 1);
         text.push('😀');
         text.push('b');
         out.append(&text);
         let first = out.take_page().unwrap();
-        assert_eq!(utf16_len(&first.data), PAGE_LIMIT - 1);
-        assert_eq!(out.take_page().unwrap().data, "😀b");
-        // Excess output drops the oldest units and reports it once.
+        assert_eq!(char_len(&first.data), PAGE_LIMIT);
+        assert!(first.data.ends_with('😀'));
+        assert_eq!(out.take_page().unwrap().data, "b");
+        // Excess output drops the oldest characters and reports it once.
         out.append(&"x".repeat(OUTPUT_LIMIT));
         out.append("yz");
         assert_eq!(out.len(), OUTPUT_LIMIT);
         let page = out.take_page().unwrap();
         assert!(page.dropped);
-        assert_eq!(utf16_len(&page.data), PAGE_LIMIT);
+        assert_eq!(char_len(&page.data), PAGE_LIMIT);
         assert!(!out.take_page().unwrap().dropped);
         let mut rest = String::new();
         while let Some(page) = out.take_page() {
             rest = page.data;
         }
         assert!(rest.ends_with("xyz"));
-        // A drop that cuts inside a pair removes the whole character.
+        // An astral character is one character of the limit.
         let mut out = TerminalOutput::new();
         out.append("😀");
         out.append(&"x".repeat(OUTPUT_LIMIT - 1));
-        assert_eq!(out.len(), OUTPUT_LIMIT - 1);
-        assert!(out.take_page().unwrap().data.starts_with('x'));
+        assert_eq!(out.len(), OUTPUT_LIMIT);
+        assert!(out.take_page().unwrap().data.starts_with('😀'));
+        out.append("x");
+        assert_eq!(out.len(), OUTPUT_LIMIT - PAGE_LIMIT + 1);
     }
 
     #[test]
@@ -1418,39 +1397,42 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_drops_hooks_and_rebuilds_the_module_path() {
+    fn the_environment_passes_through_without_the_test_hooks() {
         let vars = [
             ("Path", r"C:\Windows"),
             ("GEPPIO_TEST_PROFILE", "p"),
             ("geppio_test_trace", "t"),
-            ("PSModulePath", r"C:\proj\Modules"),
-            ("psmodulepath", r"C:\other"),
-            // A Unicode case spelling of the same name (ſ uppercases to S).
-            ("PſModulePath", r"C:\proj\Modules"),
-            // The hidden per-drive variables.
+            // Unicode case spellings of hooks (ſ uppercases to S, ı to I).
+            ("GEPPIO_TEſT_ZOOM", "1.25"),
+            ("GEPPıO_TEST_THEME", "dark"),
+            (
+                "PSModulePath",
+                r"C:\Users\someone\Documents\PowerShell\Modules",
+            ),
+            // The hidden per-drive entries.
             ("=C:", r"C:\proj"),
             ("=ExitCode", "00000000"),
             ("GEPPIO_OTHER", "kept"),
+            ("GEPPIO_TESTS", "kept"),
         ]
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
-        let shell = r"C:\Program Files\PowerShell\7\pwsh.exe";
-        let env = environment(vars, shell, Some(r"C:\Program Files"));
-        let keys: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
-        // The rebuilt module path comes first, so no colliding spelling can win.
-        assert_eq!(keys, ["PSModulePath", "Path", "GEPPIO_OTHER"]);
+        let env = environment(vars);
+        let kept: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        // Everything else is passed on as it is, in its order: the module path included.
         assert_eq!(
-            env[0].1,
-            r"C:\Program Files\PowerShell\7\Modules;C:\Program Files\WindowsPowerShell\Modules"
+            kept,
+            [
+                ("Path", r"C:\Windows"),
+                (
+                    "PSModulePath",
+                    r"C:\Users\someone\Documents\PowerShell\Modules"
+                ),
+                ("GEPPIO_OTHER", "kept"),
+                ("GEPPIO_TESTS", "kept"),
+            ]
         );
-        assert_eq!(environment_key("PſModulePath"), "PSMODULEPATH");
-        assert!(env.iter().all(|(k, _)| !k.starts_with('=')));
-        assert_eq!(
-            module_path(
-                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
-                None
-            ),
-            r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules;C:\Program Files\WindowsPowerShell\Modules"
-        );
+        assert_eq!(environment_key("geppio_teſt_x"), "GEPPIO_TEST_X");
+        assert_eq!(environment(Vec::new()), []);
     }
 
     #[test]
@@ -1608,17 +1590,20 @@ mod tests {
             encode("q", Some("@"), m(false, true, true), false),
             Key::Text
         );
-        // Only the zoom accelerators win over the terminal: Ctrl+0, Ctrl+Shift+= and
+        // Only the zoom accelerators win over the terminal: Ctrl+0, Ctrl+=, Ctrl+Shift+= and
         // Ctrl+-, with their exact modifiers.
         for (key, mods) in [
             ("0", m(false, true, false)),
+            ("=", m(false, true, false)),
             ("=", m(true, true, false)),
             ("+", m(true, true, false)),
             ("-", m(false, true, false)),
         ] {
             assert_eq!(encode(key, None, mods, false), Key::App, "{key}");
         }
-        assert_eq!(keys::zoom_accelerator("=", m(false, true, false)), None);
+        assert_eq!(keys::zoom_accelerator("=", m(false, true, false)), Some(1));
+        assert_eq!(keys::zoom_accelerator("=", m(false, false, false)), None);
+        assert_eq!(keys::zoom_accelerator("=", m(false, true, true)), None);
         assert_eq!(keys::zoom_accelerator("-", m(true, true, false)), None);
         assert_eq!(keys::zoom_accelerator("+", m(true, true, false)), Some(1));
         assert_eq!(keys::zoom_accelerator("+", m(false, true, false)), Some(1));

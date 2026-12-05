@@ -16,16 +16,15 @@
 //!
 //! Every thread wakes the UI through one [`Signal`], a waker the UI's task awaits. Nothing
 //! here logs: paths and output never leave the session.
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use geppio_core::terminal::{OutputPage, TerminalOutput, valid_size};
 use geppio_platform::{ProcessError, Pty, PtySpec};
+
+pub use crate::signal::Signal;
 
 /// How long "Encerrar" waits for the shell after closing its pseudoconsole before
 /// terminating it.
@@ -36,52 +35,6 @@ const DISPOSE_BOUND: Duration = Duration::from_millis(500);
 pub const INPUT_QUEUE: usize = 64;
 /// One read from the output pipe.
 const READ_CHUNK: usize = 16 * 1024;
-
-/// A wake-up for the UI's task: set by any thread, awaited by one task.
-#[derive(Default)]
-pub struct Signal {
-    state: Mutex<(bool, Option<Waker>)>,
-}
-
-impl Signal {
-    /// Marks the signal and wakes the waiting task, if any.
-    pub fn notify(&self) {
-        let waker = match self.state.lock() {
-            Ok(mut state) => {
-                state.0 = true;
-                state.1.take()
-            }
-            Err(_) => None,
-        };
-        if let Some(waker) = waker {
-            waker.wake();
-        }
-    }
-
-    /// Resolves once the signal was marked since the last wait.
-    pub fn wait(self: &Arc<Self>) -> Wait {
-        Wait(self.clone())
-    }
-}
-
-/// The future of [`Signal::wait`].
-pub struct Wait(Arc<Signal>);
-
-impl Future for Wait {
-    type Output = ();
-    fn poll(self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<()> {
-        let Ok(mut state) = self.0.state.lock() else {
-            return Poll::Ready(());
-        };
-        if state.0 {
-            state.0 = false;
-            Poll::Ready(())
-        } else {
-            state.1 = Some(cx.waker().clone());
-            Poll::Pending
-        }
-    }
-}
 
 /// What the session's threads report to the UI.
 pub struct Shared {
@@ -391,12 +344,12 @@ mod tests {
     }
 
     /// The model's environment filter and the platform's environment block compare names the
-    /// same way, so the replacement the filter places first is the one the shell gets.
+    /// same way, so every spelling the system takes for a test hook is one the filter drops.
     #[test]
     fn the_filter_and_the_block_compare_names_alike() {
         for name in [
-            "PSModulePath",
-            "PſModulePath",
+            "GEPPIO_TEST_PROFILE",
+            "geppio_teſt_trace",
             "path",
             "Straße",
             "ǅ",
@@ -410,29 +363,5 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn the_signal_wakes_once_per_notification() {
-        use std::task::{Context, Wake};
-        struct Count(std::sync::atomic::AtomicUsize);
-        impl Wake for Count {
-            fn wake(self: Arc<Self>) {
-                self.0.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-        let count = Arc::new(Count(Default::default()));
-        let waker = Waker::from(count.clone());
-        let mut cx = Context::from_waker(&waker);
-        let signal = Arc::new(Signal::default());
-        let mut wait = signal.wait();
-        assert!(Pin::new(&mut wait).poll(&mut cx).is_pending());
-        signal.notify();
-        assert_eq!(count.0.load(Ordering::SeqCst), 1);
-        assert!(Pin::new(&mut wait).poll(&mut cx).is_ready());
-        assert!(Pin::new(&mut signal.wait()).poll(&mut cx).is_pending());
-        // A notification before the wait is kept.
-        signal.notify();
-        assert!(Pin::new(&mut signal.wait()).poll(&mut cx).is_ready());
     }
 }

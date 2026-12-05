@@ -510,18 +510,18 @@ impl Terminal {
         cx.notify();
     }
 
-    /// User input for a running shell: at most [`model::INPUT_LIMIT`] units at once and
+    /// User input for a running shell: at most [`model::INPUT_LIMIT`] characters at once and
     /// [`model::INPUT_BUDGET`] per second; excess is refused with feedback, never queued.
     pub fn input(&mut self, data: &str, cx: &mut Context<Self>) {
         if self.state.phase != Phase::Running || data.is_empty() {
             return;
         }
-        let units = model::utf16_len(data);
-        if units > model::INPUT_LIMIT {
+        let chars = model::char_len(data);
+        if chars > model::INPUT_LIMIT {
             self.feedback = Some(model::INPUT_TOO_LONG);
         } else if !self
             .budget
-            .admit(self.clock.elapsed().as_secs_f64() * 1000.0, units)
+            .admit(self.clock.elapsed().as_secs_f64() * 1000.0, chars)
         {
             self.feedback = Some(model::INPUT_TOO_FAST);
         } else if let Some(process) = &self.process {
@@ -537,17 +537,17 @@ impl Terminal {
     }
 
     /// What the terminal itself sends (device, colour and focus reports): within the same
-    /// per-second budget as typing and at most [`model::INPUT_LIMIT`] units each, as these
-    /// replies travel through `input`; excess is dropped without feedback.
+    /// per-second budget as typing and at most [`model::INPUT_LIMIT`] characters each, as
+    /// these replies travel through `input`; excess is dropped without feedback.
     fn reply(&mut self, data: &str) {
         if self.state.phase != Phase::Running || data.is_empty() {
             return;
         }
-        let units = model::utf16_len(data);
-        if units > model::INPUT_LIMIT
+        let chars = model::char_len(data);
+        if chars > model::INPUT_LIMIT
             || !self
                 .budget
-                .admit(self.clock.elapsed().as_secs_f64() * 1000.0, units)
+                .admit(self.clock.elapsed().as_secs_f64() * 1000.0, chars)
         {
             return;
         }
@@ -1085,9 +1085,9 @@ fn wheel_rows(accum: &mut f32, delta: f32, screen: u16) -> i32 {
 }
 
 /// The cursor key `key` repeated for `rows` wheel rows on the alternate screen, never past
-/// [`model::INPUT_LIMIT`] units.
+/// [`model::INPUT_LIMIT`] characters.
 fn wheel_keys(key: &str, rows: i32) -> String {
-    let fits = model::INPUT_LIMIT / model::utf16_len(key).max(1);
+    let fits = model::INPUT_LIMIT / model::char_len(key).max(1);
     key.repeat((rows.unsigned_abs() as usize).min(fits))
 }
 
@@ -1838,7 +1838,8 @@ pub struct Launch {
 type Witness = Option<(NodeId, u64, DirectoryStore)>;
 
 /// Resolves the launch off the UI thread (`startupDirectory().resolve()` and the shell
-/// lookup): the first shell that exists, the filtered environment, and the project folder
+/// lookup): the first shell that exists, the environment without the test hooks (a variable
+/// whose name or value is not Unicode cannot be passed on), and the project folder
 /// revalidated through the grant, else the user's folder (with a note when the
 /// project folder could not be revalidated, or when Win32 would open another folder for its
 /// path: a trailing dot or space, a DOS device name, `MAX_PATH`).
@@ -1851,7 +1852,7 @@ fn resolve_launch(witness: Option<DirectoryStore>, root: Option<NodeId>) -> Opti
             .find(|(_, path)| std::path::Path::new(path).is_file())?;
     let vars = std::env::vars_os()
         .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
-    let environment = model::environment(vars, &shell_path, program_files.as_deref());
+    let environment = model::environment(vars);
     let home = || {
         std::env::home_dir()
             .and_then(|p| p.to_str().map(str::to_owned))
@@ -2380,8 +2381,8 @@ mod tests {
         // The alternate screen's keys never pass the input limit.
         assert_eq!(wheel_keys("\u{1b}[A", -3), "\u{1b}[A".repeat(3));
         let many = wheel_keys("\u{1b}OA", i32::MIN);
-        assert!(model::utf16_len(&many) <= model::INPUT_LIMIT);
-        assert_eq!(model::utf16_len(&many), model::INPUT_LIMIT / 3 * 3);
+        assert!(model::char_len(&many) <= model::INPUT_LIMIT);
+        assert_eq!(model::char_len(&many), model::INPUT_LIMIT / 3 * 3);
     }
 
     #[test]

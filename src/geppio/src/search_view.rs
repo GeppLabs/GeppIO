@@ -7,8 +7,9 @@
 //! - **Jobs** ([`search_fs::run_search`]): Enter or "Buscar" starts one scan off the UI
 //!   thread with a copy of the Explorer's grant; a new search revokes the previous job,
 //!   Cancel keeps the matches found, and a changed or lost root (or an Explorer write)
-//!   revokes the results. The window reads pages of at most 100 matches from the job (every
-//!   80 ms while it runs), never the disk.
+//!   revokes the results. The scan pushes its matches in batches of 100 ([`Signal`]); the
+//!   window applies at most one batch per turn of its thread, never polls and never reads the
+//!   disk.
 //! - **Opening a match** goes through the document transaction ([`search_fs::open_match`],
 //!   then [`Workbench::document_adopt_found`]): the root, the file's chain, content and
 //!   witness are checked again; an open tab keeps its model, draft and undo; the match is
@@ -39,7 +40,7 @@ use geppio_core::search::replace::{
     self, Binding, Exclusion, Outcome, Preview, PreviewFile, Review, SearchState, Span,
 };
 use geppio_core::search::scan::{Job, Page, SearchData, SearchMatch, Slot, SystemClock};
-use geppio_core::search::text::utf16_to_byte;
+use geppio_core::search::text::char_to_byte;
 use geppio_core::search::{
     self, Filters, SEARCH_LIMITS, Status, excluded_directories, inside_git, texts, valid_query,
 };
@@ -54,6 +55,7 @@ use crate::floating::Kind;
 use crate::i18n::{Msg, Text};
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
 use crate::search_fs::{self, OpenFailure, Target, Witness};
+use crate::signal::Signal;
 use crate::workbench::Workbench;
 
 /// Where the search panel is shown; each keeps its own fields, disclosures and scroll.
@@ -204,13 +206,14 @@ pub struct SearchUi {
     /// The root the current job scans (opens refuse another grant's root).
     job_root: Option<NodeId>,
     next_job: u64,
-    /// Bumped by every new search, cancel, revocation and reset: older polls and opens
-    /// apply nothing.
+    /// Bumped by every new search, revocation and reset: older batches and opens apply
+    /// nothing.
     generation: u64,
     /// A start waits for the Explorer's operation to return the grant, or for the previous
     /// scan task to return (one scanner per window).
     waiting: bool,
-    poll: Option<Task<()>>,
+    /// The task that applies the current job's pushed batches.
+    follow: Option<Task<()>>,
     opening: bool,
 }
 
@@ -266,7 +269,7 @@ impl SearchUi {
             next_job: 0,
             generation: 0,
             waiting: false,
-            poll: None,
+            follow: None,
             opening: false,
         }
     }
@@ -286,11 +289,11 @@ impl SearchUi {
         &self.surfaces[surface.index()]
     }
 
-    /// `invalidate()`: older polls and opens apply nothing, and the running job is
+    /// `invalidate()`: older batches and opens apply nothing, and the running job is
     /// revoked (`release`).
     fn invalidate(&mut self) -> u64 {
         self.generation += 1;
-        self.poll = None;
+        self.follow = None;
         self.waiting = false;
         self.scanner.revoke();
         self.job_root = None;
@@ -515,7 +518,9 @@ impl Workbench {
             refused(self);
             return;
         };
-        let job = Arc::new(job);
+        let signal = Arc::new(Signal::default());
+        let pushed = signal.clone();
+        let job = Arc::new(job.pushing(Arc::new(move || pushed.notify())));
         // A Cancel pressed while the start waited cancels the new job before it reads.
         if self.search.status == Status::Canceling {
             job.cancel();
@@ -537,53 +542,49 @@ impl Workbench {
             });
         })
         .detach();
-        let page = job.page(0);
-        self.search_accept(page, generation, cx);
+        // Each push of the scan wakes this task, which applies one batch per turn of the UI
+        // thread until it caught up, then waits for the next push.
+        self.search.follow = Some(cx.spawn(async move |this, cx| {
+            loop {
+                signal.wait().await;
+                while let Ok(Some(true)) =
+                    this.update(cx, |this, cx| this.search_take(generation, cx))
+                {
+                    // The window draws between two batches.
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1))
+                        .await;
+                }
+            }
+        }));
+        self.search_take(generation, cx);
     }
 
-    /// `accept(result)`: a page of the current search; more pages are read at once, a
-    /// running job again after 80 ms.
-    fn search_accept(&mut self, mut page: Page, generation: u64, cx: &mut Context<Self>) {
+    /// `accept(result)`: the next pushed batch of the current search (at most
+    /// [`SEARCH_LIMITS`]`.batch` matches). `None` once the job is no longer this search's,
+    /// else whether pushed matches still wait; until none waits the search runs for the
+    /// window, whatever the job's status.
+    fn search_take(&mut self, generation: u64, cx: &mut Context<Self>) -> Option<bool> {
         if generation != self.search.generation {
-            return;
+            return None;
         }
-        let items = std::mem::take(&mut page.items);
+        let job = self.search.scanner.current()?;
         let s = &mut self.search;
-        s.status = page.status;
-        s.matches.extend(items);
-        let delay = if page.more {
-            Some(0)
-        } else if page.status == Status::Running {
-            Some(80)
-        } else {
-            None
+        let mut page = job.batch(s.matches.len());
+        s.matches.extend(std::mem::take(&mut page.items));
+        s.status = match page.status {
+            _ if !page.more => page.status,
+            Status::Canceled => Status::Canceling,
+            _ => Status::Running,
         };
+        let more = page.more;
         s.page = Some(page);
-        s.poll = delay.map(|ms| {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(ms))
-                    .await;
-                let _ = this.update(cx, |this, cx| this.search_poll(generation, cx));
-            })
-        });
         cx.notify();
+        Some(more)
     }
 
-    /// Reads the next page of the current job.
-    fn search_poll(&mut self, generation: u64, cx: &mut Context<Self>) {
-        if generation != self.search.generation {
-            return;
-        }
-        let Some(job) = self.search.scanner.current() else {
-            return;
-        };
-        let page = job.page(self.search.matches.len());
-        self.search_accept(page, generation, cx);
-    }
-
-    /// `cancel()`: the job stops and the matches found so far stay (the remaining pages
-    /// are still read).
+    /// `cancel()`: the job stops and the matches found so far stay (the batches still
+    /// waiting are applied).
     pub(crate) fn search_cancel(&mut self, cx: &mut Context<Self>) {
         if !self.search.can_cancel() {
             return;
@@ -597,11 +598,8 @@ impl Workbench {
             return;
         };
         job.cancel();
-        s.generation += 1;
-        s.poll = None;
         let generation = s.generation;
-        let page = job.page(s.matches.len());
-        self.search_accept(page, generation, cx);
+        self.search_take(generation, cx);
     }
 
     /// The Explorer's root or tree changed (`connect`'s sync): a different root resets the
@@ -959,13 +957,6 @@ impl Workbench {
                 .collect(),
             partial,
         };
-        if replace::preview_bytes(&preview) > replace::limits::METADATA {
-            if self.search.review.finish_prepare(version, None) {
-                self.search.feedback = Some(replace::texts::LIMIT.into());
-            }
-            cx.notify();
-            return;
-        }
         let id = preview.id;
         if !self.search.review.finish_prepare(version, Some(preview)) {
             return;
@@ -1890,8 +1881,8 @@ fn result_button(
     let focus: FocusHandle = geppui::button::registered_focus(&key, cx);
     let label = crate::i18n::text(&search::result_label(&found.file, found.line, found.column));
     let snippet = &found.snippet;
-    let start = utf16_to_byte(snippet, found.highlight_start);
-    let end = utf16_to_byte(snippet, found.highlight_end).max(start);
+    let start = char_to_byte(snippet, found.highlight_start);
+    let end = char_to_byte(snippet, found.highlight_end).max(start);
     let run = |len: usize, bold: bool| gpui::TextRun {
         len,
         font: gpui::Font {

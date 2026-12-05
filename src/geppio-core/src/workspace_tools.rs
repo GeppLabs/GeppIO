@@ -5,8 +5,8 @@
 //!
 //! - **Reader**: at most 64 KiB of strict UTF-8 (one leading byte-order mark is skipped), one
 //!   JSON object with unique keys in every object, exactly the fields of version 1, eight
-//!   reports of eight blocks, safe unique ids of up to 64 characters, titles of 80 UTF-16
-//!   units, text blocks of 4,096, list items, headers and cells of 256, lists of 50 items,
+//!   reports of eight blocks, safe unique ids of up to 64 characters, titles of 80
+//!   characters, text blocks of 4,096, list items, headers and cells of 256, lists of 50 items,
 //!   tables of six columns and 50 rows as wide as the header, and 1,000 list items, headers
 //!   and cells in the file. Any breach invalidates the whole read; values stay literal text.
 //! - **Session**: one read when a root is selected or restored, then only on "Atualizar";
@@ -16,7 +16,6 @@
 use geppio_i18n::{Msg, Text};
 use serde::{Deserialize, Serialize};
 
-use crate::search::utf16_len;
 use crate::stored::{self, Format};
 
 /// `WORKSPACE_TOOLS_LIMITS`.
@@ -25,11 +24,11 @@ pub mod limits {
     pub const BYTES: usize = geppio_fs::limits::PROJECT_REPORTS;
     pub const REPORTS: usize = 8;
     pub const BLOCKS: usize = 8;
-    /// UTF-16 units of a title.
+    /// Characters of a title.
     pub const TITLE: usize = 80;
-    /// UTF-16 units of a text block.
+    /// Characters of a text block.
     pub const TEXT: usize = 4096;
-    /// UTF-16 units of a list item, a header or a cell.
+    /// Characters of a list item, a header or a cell.
     pub const ITEM: usize = 256;
     /// Items of a list.
     pub const ITEMS: usize = 50;
@@ -135,9 +134,9 @@ pub fn safe_id(value: &str) -> bool {
     shape && value.len() <= 64 && geppio_fs::name::recorded(value).is_ok()
 }
 
-/// At most `max` UTF-16 units.
+/// At most `max` characters (Unicode scalar values).
 fn bounded(text: String, max: usize) -> Result<String, Invalid> {
-    if utf16_len(&text) > max {
+    if text.chars().count() > max {
         return Err(Invalid);
     }
     Ok(text)
@@ -147,7 +146,7 @@ fn bounded(text: String, max: usize) -> Result<String, Invalid> {
 struct Cells(usize);
 
 impl Cells {
-    /// At most `max` strings of [`limits::ITEM`] units, charged to the budget.
+    /// At most `max` strings of [`limits::ITEM`] characters, charged to the budget.
     fn strings(&mut self, items: Vec<String>, max: usize) -> Result<Vec<String>, Invalid> {
         if items.len() > max {
             return Err(Invalid);
@@ -591,13 +590,13 @@ mod tests {
         let text = r#"{"type":"text","text":"x"}"#;
         assert!(ok(&doc(&report("a", &[text; 8].join(",")))));
         assert!(!ok(&doc(&report("a", &[text; 9].join(",")))));
-        // Titles: 80 UTF-16 units (an astral character takes two).
+        // Titles: 80 characters (an astral character is one).
         let titled = |t: &str| doc(&format!(r#"{{"id":"a","title":"{t}","blocks":[]}}"#));
         assert!(ok(&titled(&"é".repeat(80))));
         assert!(!ok(&titled(&"é".repeat(81))));
-        assert!(ok(&titled(&"😀".repeat(40))));
-        assert!(!ok(&titled(&"😀".repeat(41))));
-        // Text blocks: 4,096 units.
+        assert!(ok(&titled(&"😀".repeat(80))));
+        assert!(!ok(&titled(&"😀".repeat(81))));
+        // Text blocks: 4,096 characters.
         let text_of = |n: usize| {
             doc(&report(
                 "a",
@@ -606,7 +605,7 @@ mod tests {
         };
         assert!(ok(&text_of(4096)));
         assert!(!ok(&text_of(4097)));
-        // Lists: 50 items of 256 units.
+        // Lists: 50 items of 256 characters.
         let list_of = |n: usize, len: usize| {
             doc(&report(
                 "a",
@@ -616,7 +615,7 @@ mod tests {
         assert!(ok(&list_of(50, 256)));
         assert!(!ok(&list_of(51, 1)));
         assert!(!ok(&list_of(1, 257)));
-        // Tables: six columns, 50 rows, each as wide as the header, cells of 256 units.
+        // Tables: six columns, 50 rows, each as wide as the header, cells of 256 characters.
         let table = |columns: usize, rows: usize, width: usize, len: usize| {
             let row = format!("[{}]", strings(width, len));
             doc(&report(

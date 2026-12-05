@@ -8,7 +8,7 @@ use super::model::{
     BAR_ICONS, Composition, CompositionMode, FormatSlot, HOME, Organization, Positions, Registry,
     UserBar, View, WidgetGroups, WorkbenchSnapshot, active_parts, constraints_for_views, limits,
 };
-use super::names::{blank_char, name_units};
+use super::names::{blank_char, name_len};
 use super::portable::{stored_portable_composition, validate as validate_portable};
 use super::presentations::{
     Presentation, Presentations, presentations_of, validate_presentation_edges,
@@ -34,7 +34,7 @@ fn bounded<T>(items: &[T], cap: usize) -> Result<(), CodecError> {
 }
 
 fn name(value: &str) -> Result<String, CodecError> {
-    if value.chars().all(blank_char) || name_units(value) > 100 {
+    if value.chars().all(blank_char) || name_len(value) > 100 {
         return reject("Invalid name");
     }
     Ok(value.to_owned())

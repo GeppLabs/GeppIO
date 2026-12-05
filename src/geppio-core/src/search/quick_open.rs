@@ -8,8 +8,6 @@ use crate::order::name_key;
 
 /// `QUICK_OPEN_LIMITS.results`: names per reply.
 pub const RESULTS: usize = 200;
-/// The inventory's serialized budget, witnesses included.
-pub const METADATA_BYTES: usize = 1024 * 1024;
 /// The first term waits this long before the inventory starts.
 pub const DEBOUNCE_MS: u64 = 150;
 /// A running inventory is read again after this long.

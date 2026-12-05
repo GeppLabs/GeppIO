@@ -51,7 +51,8 @@ pub fn open_with_profile(cx: &mut TestAppContext, profile: &Profile) -> ViewTest
     )
 }
 
-fn open_with(cx: &mut TestAppContext, options: Options) -> ViewTest<Workbench> {
+/// Opens the Workbench with `options` and settles it.
+pub fn open_with(cx: &mut TestAppContext, options: Options) -> ViewTest<Workbench> {
     ViewTest::open(cx, SIZE, move |window, cx| {
         Workbench::new(&options, window, cx)
     })

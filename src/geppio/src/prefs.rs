@@ -42,9 +42,9 @@ pub struct Prefs {
     pub horizontal_expansion: bool,
     /// Display name of the layout; empty shows "Laboratório".
     pub project_name: String,
-    /// Page zoom level of the default menu's Zoom In / Zoom Out / Actual Size (kept
-    /// across launches): factor 1.2^level, 0 is 100%.
-    pub zoom_level: f64,
+    /// The interface scale chosen with Zoom In, Zoom Out and Actual Size (kept across
+    /// launches), as a percentage: 50 to 300 in steps of 10; 100 is the default.
+    pub zoom: u32,
     /// The apps pinned beside the Workbench in the title bar's switcher, at most
     /// two ids of the official registry. Missing means the default (`["geppio-code"]`);
     /// unknown and repeated ids are dropped on read. Written only once the person chose.
@@ -65,7 +65,7 @@ impl Default for Prefs {
             snap_center: true,
             horizontal_expansion: false,
             project_name: String::new(),
-            zoom_level: 0.0,
+            zoom: ZOOM_DEFAULT,
             pinned_apps: None,
             unrecognized: false,
         }
@@ -86,33 +86,35 @@ pub fn hidden_char(c: char) -> bool {
         )
 }
 
-/// A layout name trimmed, non-empty, at most 60 UTF-16 units,
+/// A layout name trimmed, non-empty, at most 60 characters,
 /// without hidden characters.
 pub fn valid_name(value: &str) -> Option<String> {
     let name = value.trim();
-    (!name.is_empty() && name.encode_utf16().count() <= 60 && !name.chars().any(hidden_char))
+    (!name.is_empty() && name.chars().count() <= 60 && !name.chars().any(hidden_char))
         .then(|| name.to_owned())
 }
 
-/// The zoom limits (factor 0.25 to 5) as levels of 1.2.
-pub const ZOOM_LEVELS: (f64, f64) = (-7.6035, 8.8274);
+/// The interface scale's percentages: 50% to 300% in steps of 10%; 100% by default.
+pub const ZOOM_MIN: u32 = 50;
+pub const ZOOM_MAX: u32 = 300;
+pub const ZOOM_STEP: u32 = 10;
+pub const ZOOM_DEFAULT: u32 = 100;
 
-/// Zoom factor of a level (`1.2^level`).
-pub fn zoom_factor(level: f64) -> f32 {
-    1.2f64.powf(level) as f32
+/// Whether `percent` is one of the scale's steps.
+pub fn valid_zoom(percent: u32) -> bool {
+    (ZOOM_MIN..=ZOOM_MAX).contains(&percent) && percent.is_multiple_of(ZOOM_STEP)
 }
 
-/// The next level of the menu's Zoom In (+0.5) / Zoom Out (−0.5), within the limits.
-pub fn zoom_step(level: f64, by: f64) -> f64 {
-    (level + by).clamp(ZOOM_LEVELS.0, ZOOM_LEVELS.1)
+/// The scale factor of a percentage (`1.1` for 110%).
+pub fn zoom_factor(percent: u32) -> f32 {
+    percent as f32 / 100.0
 }
 
-fn within(value: f64, min: f64, max: f64, initial: f64) -> f64 {
-    if value.is_finite() && (min..=max).contains(&value) {
-        value
-    } else {
-        initial
-    }
+/// The percentage `steps` steps away (1 for Zoom In, -1 for Zoom Out), within the limits.
+pub fn zoom_step(percent: u32, steps: i32) -> u32 {
+    let next = i64::from(percent) + i64::from(steps) * i64::from(ZOOM_STEP);
+    let next = next.clamp(i64::from(ZOOM_MIN), i64::from(ZOOM_MAX));
+    u32::try_from(next).unwrap_or(ZOOM_DEFAULT)
 }
 
 /// Replaces `preferences.json` with `bytes` (on the writer's thread), while it is still the
@@ -181,7 +183,9 @@ impl Prefs {
             self.locale = "auto".into();
         }
         self.project_name = valid_name(&self.project_name).unwrap_or_default();
-        self.zoom_level = within(self.zoom_level, ZOOM_LEVELS.0, ZOOM_LEVELS.1, 0.0);
+        if !valid_zoom(self.zoom) {
+            self.zoom = ZOOM_DEFAULT;
+        }
         self.pinned_apps = self
             .pinned_apps
             .map(|stored| pins::read(Some(stored.as_slice()), &apps::official_ids()));
@@ -191,9 +195,9 @@ impl Prefs {
     pub fn pinned(&self) -> Vec<String> {
         pins::read(self.pinned_apps.as_deref(), &apps::official_ids())
     }
-    /// The page zoom factor of the stored level.
+    /// The interface scale factor of the stored percentage.
     pub fn zoom_factor(&self) -> f32 {
-        zoom_factor(self.zoom_level)
+        zoom_factor(self.zoom)
     }
     pub fn locale(&self) -> crate::i18n::Preference {
         crate::i18n::Preference::parse(&self.locale).unwrap_or_default()
@@ -255,26 +259,41 @@ mod tests {
     const FILE: &str = r"C:\Temp\geppio-test-prefs\preferences.json";
 
     #[test]
-    fn zoom_level_stays_within_zoom_limits() {
-        assert_eq!(Prefs::default().zoom_level, 0.0);
+    fn the_zoom_is_a_percentage_in_steps_of_ten_within_its_limits() {
+        let zoom = |raw: &str| Prefs::parse(raw.as_bytes());
+        assert_eq!(Prefs::default().zoom, 100);
         assert_eq!(
-            Prefs::parse(br#"{"kind":"geppio-preferences","version":1,"zoomLevel":1.5}"#)
-                .zoom_level,
-            1.5
+            zoom(r#"{"kind":"geppio-preferences","version":1,"zoom":130}"#).zoom,
+            130
         );
-        // Out of range or not a number falls back to 100%.
+        // A percentage that is not a step, or out of range, is 100%; so is the earlier
+        // exponential level, which this version no longer reads.
         for raw in [
-            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":40}"#.as_slice(),
-            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":-9}"#,
-            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":"big"}"#,
+            r#"{"kind":"geppio-preferences","version":1,"zoom":125}"#,
+            r#"{"kind":"geppio-preferences","version":1,"zoom":40}"#,
+            r#"{"kind":"geppio-preferences","version":1,"zoom":310}"#,
+            r#"{"kind":"geppio-preferences","version":1,"zoom":0}"#,
+            r#"{"kind":"geppio-preferences","version":1,"zoomLevel":1.5}"#,
         ] {
-            let p = Prefs::parse(raw);
-            assert!(p.zoom_level == 0.0 || p.unrecognized, "{p:?}");
+            let p = zoom(raw);
+            assert_eq!((p.zoom, p.unrecognized), (100, false), "{raw}");
         }
-        assert_eq!(zoom_step(8.5, 0.5), ZOOM_LEVELS.1);
-        assert_eq!(zoom_step(-7.5, -0.5), ZOOM_LEVELS.0);
-        assert!((zoom_factor(1.0) - 1.2).abs() < 1e-6);
-        assert!(zoom_factor(ZOOM_LEVELS.0) >= 0.249 && zoom_factor(ZOOM_LEVELS.1) <= 5.001);
+        // A value of another type is a corrupt file, as for every field.
+        let p = zoom(r#"{"kind":"geppio-preferences","version":1,"zoom":"big"}"#);
+        assert_eq!((p.zoom, p.unrecognized), (100, true));
+        assert_eq!(zoom_step(100, 1), 110);
+        assert_eq!(zoom_step(100, -1), 90);
+        assert_eq!(zoom_step(300, 1), 300);
+        assert_eq!(zoom_step(50, -1), 50);
+        assert_eq!(zoom_step(60, -3), 50);
+        assert!((zoom_factor(110) - 1.1).abs() < 1e-6);
+        assert_eq!((zoom_factor(50), zoom_factor(300)), (0.5, 3.0));
+        let steps: Vec<u32> = (0..=300).filter(|p| valid_zoom(*p)).collect();
+        assert_eq!(steps.len(), 26);
+        assert_eq!((steps[0], steps[25]), (50, 300));
+        // Written as an integer.
+        let text = serde_json::to_string(&Prefs::default()).unwrap();
+        assert!(text.contains(r#""zoom":100"#), "{text}");
     }
 
     #[test]
@@ -389,16 +408,16 @@ mod tests {
     }
 
     #[test]
-    fn non_finite_values_are_never_written_and_foreign_files_are_kept() {
+    fn invalid_values_are_never_written_and_foreign_files_are_kept() {
         let (disk, profile) = crate::testkit::memory_profile("prefs");
         disk.add_file(FILE, br#"{"version":7,"future":true}"#)
             .unwrap();
         let mut prefs = Prefs::load(Some(&profile));
         assert!(prefs.unrecognized);
-        prefs.zoom_level = f64::NAN;
+        prefs.zoom = 1000;
         prefs.save(Some(&profile), None).unwrap();
         let saved = Prefs::load(Some(&profile));
-        assert_eq!((saved.zoom_level, saved.unrecognized), (0.0, false));
+        assert_eq!((saved.zoom, saved.unrecognized), (100, false));
         let kept: Vec<String> = disk
             .names(profile.path().as_str())
             .into_iter()

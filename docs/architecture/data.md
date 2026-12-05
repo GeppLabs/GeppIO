@@ -70,7 +70,7 @@ Stored files hold ids, never text in an interface language ([text](../developmen
 | `layout.reference` | the inner size of each region the placements were recorded at: positive, at most 100,000 |
 | `layout.placements[]` | `id` (a view), `region` (`main`, `sidebar` or `bottom`), `x`, `y`, `width`, `height`, `preferred` `{width, height}`; at most 16; within the type's limits in that region (each size at most 4,096) and the reference size; a Sidebar placement at `x` 0 as wide as the Sidebar, a Bottom one at `y` 0 as tall as the Bottom; clear of its neighbours (Sidebar placements per bar). The placement of a view shown as a docked or overlay panel keeps its Normal geometry, checked alone. |
 | `organization.views[]` | `id` and `type`, the id of a widget type the application registers; the id is the type's own or starts with `<type>:view:`; at most 16 |
-| `organization.bars[]` | `id`, `name` (not blank, at most 100 UTF-16 units), `userNamed`, `icon` (one of the bar icons), `archived`, `members` (widget types that may go in the Sidebar, each in the Sidebar) and `positions` (`[{type, y}]`, one per member at most, `y` within 0 to 100,000). The first bar is Home and is active; at most 101 bars, 14 of them active besides Home. |
+| `organization.bars[]` | `id`, `name` (not blank, at most 100 characters), `userNamed`, `icon` (one of the bar icons), `archived`, `members` (widget types that may go in the Sidebar, each in the Sidebar) and `positions` (`[{type, y}]`, one per member at most, `y` within 0 to 100,000). The first bar is Home and is active; at most 101 bars, 14 of them active besides Home. |
 | `organization.activeBar` | an active bar's id |
 | `organization.compositions[]` | at most 100: `id` (`composition:…`), `name` and either `saved` or `portable` (below) |
 | `organization.favorites` | at most 9 ids, each a built-in composition (`system:default`, `system:focus`, `system:balanced`) or a saved one |
@@ -87,7 +87,7 @@ A saved composition (`saved`) holds `mode` (`format` or `format-widgets`), `scop
 `preferences.json` holds the interface preferences (`src/geppio/src/prefs.rs`).
 
 ```json
-{"kind":"geppio-preferences","version":1,"theme":"dark","locale":"auto","snapCenter":true,"horizontalExpansion":false,"projectName":"","zoomLevel":0.0}
+{"kind":"geppio-preferences","version":1,"theme":"dark","locale":"auto","snapCenter":true,"horizontalExpansion":false,"projectName":"","zoom":100}
 ```
 
 | Field | Holds |
@@ -95,8 +95,8 @@ A saved composition (`saved`) holds `mode` (`format` or `format-widgets`), `scop
 | `theme` | `light` or `dark` |
 | `locale` | `auto`, `pt-BR` or `en` |
 | `snapCenter`, `horizontalExpansion` | booleans |
-| `projectName` | the layout's display name (at most 60 UTF-16 units, no hidden characters), or empty |
-| `zoomLevel` | the page zoom as a power of 1.2, 0 is 100%, from −7.6035 to 8.8274 |
+| `projectName` | the layout's display name (at most 60 characters, no hidden characters), or empty |
+| `zoom` | the interface scale in percent, an integer from 50 to 300 in steps of 10; any other number is 100 |
 | `pinnedApps` | the app ids pinned in the switcher; absent until the person chose |
 
 Preferences are read leniently within their version: a field this version does not know is ignored and not written back, a value out of range falls back to its default. A file of another kind or version, that is not JSON or that exists but cannot be opened, is moved aside as `preferences.unrecognized-<ms>.json` before the next write; a link or a hard-linked file there is neither read nor moved, and the preferences are then not saved. Region sizes and visibility are not preferences: they live in the workbench document's `chrome`.
@@ -159,7 +159,7 @@ A composition is exchanged as a `.geppio-layout.json` file (`src/geppio-core/src
 
 | Field | Holds |
 | --- | --- |
-| `name` | not blank, at most 100 UTF-16 units, no control characters |
+| `name` | not blank, at most 100 characters, no control characters |
 | `mode` | `format` (slots only, no views) or `format-widgets` |
 | `scopes` | up to two of `main` and `bottom`, distinct; with none, `chrome.sidebar` is required |
 | `reference` | the size of each scope, and of the scopes only |
@@ -195,10 +195,10 @@ A project may describe reports for the Reports window in `.geppio/tools.json` (`
 
 | Field | Holds |
 | --- | --- |
-| `reports[]` | at most 8: `id` (lowercase letters and digits in parts joined by `.` or `-`, at most 64, unique, not a device name by the rule of recorded names, `geppio_fs::name::recorded`), `title` (at most 80 UTF-16 units) and `blocks` |
-| `blocks[]` | at most 8, each with its `type`: `text` (`text`, at most 4,096 UTF-16 units), `list` (`items`, at most 50) or `table` (`columns`, at most 6, and `rows`, at most 50, each as wide as the columns) |
+| `reports[]` | at most 8: `id` (lowercase letters and digits in parts joined by `.` or `-`, at most 64, unique, not a device name by the rule of recorded names, `geppio_fs::name::recorded`), `title` (at most 80 characters) and `blocks` |
+| `blocks[]` | at most 8, each with its `type`: `text` (`text`, at most 4,096 characters), `list` (`items`, at most 50) or `table` (`columns`, at most 6, and `rows`, at most 50, each as wide as the columns) |
 
-List items, column headers and cells are at most 256 UTF-16 units each and 1,000 in the whole file. One leading byte-order mark is skipped.
+List items, column headers and cells are at most 256 characters each and 1,000 in the whole file. One leading byte-order mark is skipped.
 
 ## Changing a format
 

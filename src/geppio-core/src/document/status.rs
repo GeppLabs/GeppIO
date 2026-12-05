@@ -4,30 +4,31 @@ use geppio_i18n::{Msg, Text};
 use super::codec::DocumentError;
 use super::eol::editor_text;
 
-/// A cursor position as displayed: 1-based line and 1-based column in UTF-16 units.
+/// A cursor position as displayed: 1-based line and 1-based column in characters (Unicode
+/// scalar values), the steps the editor's caret takes with the arrow keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CursorPosition {
     pub line: usize,
     pub column: usize,
 }
 
-/// The position of LF-model UTF-16 offset `offset` in `text` (exact or LF): CRLF is one
-/// line break and the offset is clamped to the model.
+/// The position of LF-model UTF-16 offset `offset` (the unit of text input) in `text` (exact
+/// or LF): CRLF is one line break, the offset is clamped to the model and an offset inside a
+/// surrogate pair counts the characters before the pair.
 pub fn document_cursor(text: &str, offset: usize) -> CursorPosition {
     let model = editor_text(text);
     let (mut line, mut column, mut units) = (1, 1, 0);
     for c in model.chars() {
-        if units >= offset {
+        units += c.len_utf16();
+        if units > offset {
             break;
         }
         if c == '\n' {
             line += 1;
             column = 1;
         } else {
-            // An offset inside a surrogate pair counts its first unit only.
-            column += c.len_utf16().min(offset - units);
+            column += 1;
         }
-        units += c.len_utf16();
     }
     CursorPosition { line, column }
 }
@@ -43,7 +44,7 @@ pub fn cursor_at(model: &str, offset: usize) -> CursorPosition {
     let line_start = before.rfind('\n').map_or(0, |at| at + 1);
     CursorPosition {
         line: before.bytes().filter(|&b| b == b'\n').count() + 1,
-        column: before[line_start..].encode_utf16().count() + 1,
+        column: before[line_start..].chars().count() + 1,
     }
 }
 
@@ -158,18 +159,26 @@ mod tests {
     use geppio_i18n::{Locale, text};
 
     #[test]
-    fn positions_count_utf16_columns_on_the_lf_model() {
+    fn positions_count_character_columns_on_the_lf_model() {
         let at = |text, offset| {
             let p = document_cursor(text, offset);
             (p.line, p.column)
         };
-        assert_eq!(at("a\r\nb\rc\n😀x", 9), (4, 4));
+        // "😀" is one character (two UTF-16 units of the offset).
+        assert_eq!(at("a\r\nb\rc\n😀x", 9), (4, 3));
+        assert_eq!(at("a\r\nb\rc\n😀x", 8), (4, 2));
         assert_eq!(at("a\r\nb", 2), (2, 1));
-        assert_eq!(at("😀", 1), (1, 2));
+        assert_eq!(at("😀", 1), (1, 1), "inside the pair: before it");
+        assert_eq!(at("😀", 2), (1, 2));
+        assert_eq!(
+            at("e\u{301}x", 2),
+            (1, 3),
+            "a combining mark is a character"
+        );
         assert_eq!(at("ab", 99), (1, 3));
         let p = cursor_at("a\nb😀x", 7);
-        assert_eq!((p.line, p.column), (2, 4));
-        assert_eq!(cursor_label(p).render(Locale::PtBr), "Ln 2, Col 4");
+        assert_eq!((p.line, p.column), (2, 3));
+        assert_eq!(cursor_label(p).render(Locale::PtBr), "Ln 2, Col 3");
         assert_eq!(encoding_label(true), "UTF-8 BOM");
         let state = DocumentState::of(false, Some(DocumentError::Conflict), true, true);
         assert_eq!(

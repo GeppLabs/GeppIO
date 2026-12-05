@@ -222,7 +222,8 @@ impl Clip {
     }
 }
 
-/// A displayed position: 1-based line and 1-based column in UTF-16 units.
+/// A displayed position: 1-based line and 1-based column in characters (Unicode scalar
+/// values), the steps the caret takes with the arrow keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Position {
     pub line: usize,
@@ -414,7 +415,7 @@ impl Document {
         let start = self.buffer.line_start(p.line);
         Position {
             line: p.line + 1,
-            column: utf16_len(&self.buffer.text()[start..start + p.column]) + 1,
+            column: self.buffer.text()[start..start + p.column].chars().count() + 1,
         }
     }
     /// The word (or run of separators or spaces) at `offset`.

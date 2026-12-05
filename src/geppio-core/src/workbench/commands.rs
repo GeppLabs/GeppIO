@@ -7,7 +7,7 @@ use super::model::{
     active_placements, evaluate_placement, frame_types, group_for, limits, model_id,
     remove_grouped_presence, sidebar_insertion, snapshot_constraints,
 };
-use super::names::{blank_char, name_units};
+use super::names::{blank_char, name_len};
 use super::presentations::{panel_ids, validate_presentation_edges};
 use crate::freeform::{constraint_in_region, constraints_for, project_region, transfer};
 use crate::layout::policy::{GAP, MAX_COORDINATE, MAX_WIDGETS};
@@ -859,10 +859,10 @@ pub fn fit_targets(
     Some(next)
 }
 
-/// Creates or replaces a bar: a non-blank name of at most 100 UTF-16 units,
+/// Creates or replaces a bar: a non-blank name of at most 100 characters,
 /// unique members, a protected Home and the saved/active bar caps.
 pub fn update_bar(source: &WorkbenchSnapshot, bar: &UserBar) -> Option<WorkbenchSnapshot> {
-    if bar.name.chars().all(blank_char) || name_units(&bar.name) > 100 {
+    if bar.name.chars().all(blank_char) || name_len(&bar.name) > 100 {
         return None;
     }
     for (i, m) in bar.members.iter().enumerate() {

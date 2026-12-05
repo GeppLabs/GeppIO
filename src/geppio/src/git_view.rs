@@ -773,7 +773,7 @@ impl Workbench {
                     }
                 }
                 Ok(Reply::Comparison(comparison)) => {
-                    let too_long = |s: &str| s.len() > TEXT || s.encode_utf16().count() > TEXT;
+                    let too_long = |s: &str| s.len() > TEXT;
                     let retained = comparison.original.len()
                         + comparison.modified.len()
                         + git.commit.as_ref().map_or(0, Detail::bytes)

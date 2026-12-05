@@ -129,8 +129,8 @@ pub struct Workbench {
     pub(crate) pending_focus: Option<bool>,
     /// View awaiting the remove confirmation.
     pub(crate) removing: Option<String>,
-    /// The comparison zoom of the test hooks (1 in normal use); the page zoom multiplies it.
-    base_zoom: f32,
+    /// The comparison zoom of the test hooks (1 in normal use); the user's zoom multiplies it.
+    pub(crate) base_zoom: f32,
 }
 
 /// Focus handles of the title bar and rail triggers.
@@ -252,7 +252,8 @@ impl Workbench {
             }
         })
         .detach();
-        // Closing the window (caption button, Alt+F4) passes the same seam as Ctrl+W.
+        // Closing the window (caption button, Alt+F4) passes the same seam as its close
+        // button in the title bar.
         let closing = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             closing
@@ -764,69 +765,8 @@ impl Workbench {
         cx.notify();
     }
 
-    /// The default menu's accelerators kept (View: Actual Size, Zoom In,
-    /// Zoom Out, Toggle Full Screen; Window: Minimize, Close), with their exact
-    /// modifiers (Zoom In is Ctrl+Plus: Ctrl+Shift+=; Ctrl+= alone does nothing). Reload and
-    /// the developer tools are left out on purpose. Inside the terminal only the zoom keys
-    /// arrive here (the terminal takes F11, Ctrl+M and Ctrl+W). Returns whether the key was one.
-    fn menu_accelerator(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let k = &event.keystroke;
-        let ctrl = (k.modifiers.control || k.modifiers.platform) && !k.modifiers.alt;
-        let level = self.prefs.zoom_level;
-        let mods = geppio_core::terminal::keys::Mods {
-            shift: k.modifiers.shift,
-            ctrl: k.modifiers.control,
-            alt: k.modifiers.alt,
-            meta: k.modifiers.platform,
-        };
-        let step = geppio_core::terminal::keys::zoom_accelerator(&k.key, mods);
-        let zoom = match (k.key.as_str(), ctrl) {
-            _ if step == Some(0) => Some(0.0),
-            _ if step == Some(1) => Some(crate::prefs::zoom_step(level, 0.5)),
-            _ if step == Some(-1) => Some(crate::prefs::zoom_step(level, -0.5)),
-            ("f11", false) if !k.modifiers.shift => {
-                window.toggle_fullscreen();
-                return true;
-            }
-            ("m", true) if !k.modifiers.shift => {
-                window.minimize_window();
-                return true;
-            }
-            ("w", true) if !k.modifiers.shift => {
-                if self.close_requested(window, cx) {
-                    window.remove_window();
-                }
-                return true;
-            }
-            _ => return false,
-        };
-        if let Some(next) = zoom {
-            self.set_zoom(next, cx);
-        }
-        true
-    }
-
-    /// Applies and keeps a page zoom level (it is kept across launches).
-    fn set_zoom(&mut self, level: f64, cx: &mut Context<Self>) {
-        if level == self.prefs.zoom_level {
-            return;
-        }
-        self.prefs.zoom_level = level;
-        cx.global_mut::<Appearance>().zoom = self.base_zoom * self.prefs.zoom_factor();
-        if self.store_prefs().is_err() {
-            let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
-        }
-        cx.notify();
-    }
-
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.menu_accelerator(event, window, cx) {
+        if self.window_key(event, window, cx) {
             return;
         }
         // Keys inside the read-only comparison stay there: Escape closes it and Ctrl+S never

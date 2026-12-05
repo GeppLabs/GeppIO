@@ -18,10 +18,10 @@ pub(crate) fn blank_char(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
-/// The length of a name as its limits count it: UTF-16 code units, the unit of names on
-/// Windows.
-pub(crate) fn name_units(name: &str) -> usize {
-    name.encode_utf16().count()
+/// The length of a name as its limits count it: characters (Unicode scalar values), what a
+/// person counts.
+pub(crate) fn name_len(name: &str) -> usize {
+    name.chars().count()
 }
 
 /// The languages the interface is offered in.

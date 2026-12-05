@@ -22,8 +22,13 @@ use crate::workbench::Workbench;
 pub(crate) type DialogOwner = Option<geppio_platform::Window>;
 
 /// A native message box on a thread of its own, its texts rendered in the current language
-/// first; Escape and failures answer its cancel.
+/// first; Escape and failures answer its cancel. View tests never open one
+/// ([`test_dialogs`]).
 pub(crate) async fn ask(cx: &mut AsyncApp, owner: DialogOwner, dialog: MessageBox) -> usize {
+    #[cfg(test)]
+    if let Some(answer) = test_dialogs::answer(&dialog) {
+        return answer;
+    }
     let cancel = dialog.cancel;
     let tr = crate::i18n::current();
     let title = tr.t(dialog.title);
@@ -231,8 +236,8 @@ impl Workbench {
             // Whether the active view can undo (a replacement or reload resets the history).
             "undo": editor.as_ref().map(|e| e.can_undo()),
             "redo": editor.as_ref().map(|e| e.can_redo()),
-            // The active draft's length in UTF-16 units (never its text).
-            "textLength": active.map(|d| d.draft.encode_utf16().count()),
+            // The active draft's length in characters (never its text).
+            "textLength": active.map(|d| d.draft.chars().count()),
             "errors": registry.documents().iter().filter_map(error).collect::<Vec<_>>(),
             // The primary selection as UTF-16 offsets in the model (anchor, head).
             "selection": editor.as_ref().map(|e| {
@@ -258,6 +263,39 @@ impl Workbench {
                 "eol": active.map(|d| tr.t(document_eol(&d.draft).label())),
                 "language": active.map(|d| tr.t(d.language().label())),
             },
+        })
+    }
+}
+
+/// The message boxes of view tests: each one is recorded and answered on the spot with the
+/// answer the test chose (its cancel unless one was chosen), never shown. One test runs on
+/// one thread, so the record is per thread.
+#[cfg(test)]
+pub(crate) mod test_dialogs {
+    use std::cell::RefCell;
+
+    use geppio_core::document::dialogs::MessageBox;
+    use geppio_i18n::Msg;
+
+    thread_local! {
+        static STATE: RefCell<(Vec<Msg>, Option<usize>)> = const { RefCell::new((Vec::new(), None)) };
+    }
+
+    /// Answers the next dialogs with `answer` (a button index), or with their cancel.
+    pub(crate) fn answer_with(answer: Option<usize>) {
+        STATE.with(|state| state.borrow_mut().1 = answer);
+    }
+
+    /// The titles of the dialogs asked since the last call.
+    pub(crate) fn asked() -> Vec<Msg> {
+        STATE.with(|state| std::mem::take(&mut state.borrow_mut().0))
+    }
+
+    pub(super) fn answer(dialog: &MessageBox) -> Option<usize> {
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            state.0.push(dialog.title);
+            Some(state.1.unwrap_or(dialog.cancel))
         })
     }
 }

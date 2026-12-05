@@ -32,11 +32,11 @@ fn offsets_and_positions_on_normalized_text() {
         let p = s.position_of(offset);
         (p.line, p.column)
     };
-    assert_eq!(at(&s, 5), (1, 4), "after the emoji: 1 + 3 units");
-    assert_eq!(at(&s, 6), (1, 5));
+    assert_eq!(at(&s, 5), (1, 3), "after the emoji: 1 + 2 characters");
+    assert_eq!(at(&s, 6), (1, 4));
     assert_eq!(at(&s, 7), (2, 1));
     assert_eq!(at(&s, 8), (3, 1));
-    assert_eq!(at(&s, s.text().len()), (4, 7));
+    assert_eq!(at(&s, s.text().len()), (4, 6));
     // Offsets inside a character round down; UTF-16 round trips on boundaries.
     assert_eq!(at(&s, 3), (1, 2));
     for offset in [0, 1, 5, 6, 7, 8, 9, 10, 14, 18] {
@@ -49,6 +49,34 @@ fn offsets_and_positions_on_normalized_text() {
     assert_eq!(s.text(), "a😀b\n😀\n\nx\nlast😀");
     assert_eq!(s.position(), Position { line: 3, column: 1 });
     assert_eq!(s.buffer(), &TextBuffer::new(s.text()));
+}
+
+/// The column counts the caret's steps with the right arrow from the line start: one per
+/// character (Unicode scalar value), whatever its UTF-8 or UTF-16 length; a combining mark
+/// and each part of a joined emoji are steps of their own.
+#[test]
+fn the_column_counts_the_right_arrow_steps_from_the_line_start() {
+    let line = "ae\u{301}中😀👨\u{200d}👩x";
+    let mut s = EditorState::new(&format!("first\n{line}"));
+    s.set_selection(6, 6);
+    assert_eq!(s.position(), Position { line: 2, column: 1 });
+    for steps in 1..=line.chars().count() {
+        s.move_caret(Motion::Right, false);
+        assert_eq!(
+            s.position(),
+            Position {
+                line: 2,
+                column: steps + 1
+            },
+            "{steps}"
+        );
+    }
+    assert_eq!(s.selection().head, s.text().len());
+    // Back to the line start, one step at a time.
+    for steps in (0..line.chars().count()).rev() {
+        s.move_caret(Motion::Left, false);
+        assert_eq!(s.position().column, steps + 1);
+    }
 }
 
 /// A 1 MiB document: edits, a long typing run and its undo stay exact (and quick).
@@ -251,8 +279,9 @@ fn composition_is_one_step() {
 
 #[test]
 fn positions_and_detection() {
+    // After "b😀": two characters, column 3.
     let s = state("a\nb😀c", 7, 7);
-    assert_eq!(s.position(), Position { line: 2, column: 4 });
+    assert_eq!(s.position(), Position { line: 2, column: 3 });
     let spaces = "a\n  b\n    c\n  d\n";
     assert_eq!(
         detect_indent(spaces, Indent::default()),

@@ -1,7 +1,7 @@
 //! The filtered replacement, the pure parts:
 //! the limits, the replacement text's rule, the span arithmetic over the saved text, the
-//! grouping of the selected matches into files, the preview and its metadata budget, the
-//! receipts, the review state and the visible texts.
+//! grouping of the selected matches into files (at most 100 files and 1,000 matches), the
+//! preview, the receipts, the review state and the visible texts.
 //!
 //! The host binds every reviewed file to its scanned witness and to the open tab's revision,
 //! re-reads and writes each file through the document writer; nothing here touches the disk.
@@ -10,9 +10,8 @@ use std::sync::Arc;
 
 use geppio_i18n::{Msg, Text};
 
-use super::scan::{FileTarget, Hit, ID_CHARS};
-use super::{Filters, Status, charged, utf16_len};
-use crate::host::quoted;
+use super::scan::{FileTarget, Hit};
+use super::{Filters, Status};
 
 /// `REPLACE_LIMITS`, plus the output cap of a reviewed file.
 pub mod limits {
@@ -20,25 +19,23 @@ pub mod limits {
     pub const FILES: usize = 100;
     /// Selected matches in one preview.
     pub const MATCHES: usize = 1000;
-    /// UTF-16 units of the replacement text.
+    /// Characters of the replacement text.
     pub const REPLACEMENT: usize = 1024;
     /// Bytes of one file's new content, its byte-order mark included.
     pub const OUTPUT: usize = geppio_fs::limits::DOCUMENT;
-    /// Serialized preview metadata (one response chunk).
-    pub const METADATA: usize = 128 * 1024;
 }
 
-/// At most 1,024 UTF-16 units on one line, without control characters
+/// At most 1,024 characters on one line, without control characters
 /// or line and paragraph separators (an empty text deletes the matches).
 pub fn valid_replacement(text: &str) -> bool {
-    utf16_len(text) <= limits::REPLACEMENT
+    text.chars().count() <= limits::REPLACEMENT
         && !text
             .chars()
             .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
 }
 
 /// One selected match in its file's saved text: line and column from 1, the column and the
-/// length in UTF-16 units.
+/// length in characters (Unicode scalar values, as the search counts them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub line: usize,
@@ -46,25 +43,21 @@ pub struct Span {
     pub length: usize,
 }
 
-/// The byte offset `units` UTF-16 units after byte `from`, or `None` past the end or inside a
-/// surrogate pair.
-fn advance(text: &str, from: usize, units: usize) -> Option<usize> {
+/// The byte offset `chars` characters after byte `from`, or `None` past the end.
+fn advance(text: &str, from: usize, chars: usize) -> Option<usize> {
     let mut at = from;
-    let mut count = 0;
-    let mut chars = text.get(from..)?.chars();
-    while count < units {
-        let c = chars.next()?;
-        count += c.len_utf16();
-        at += c.len_utf8();
+    let mut rest = text.get(from..)?.chars();
+    for _ in 0..chars {
+        at += rest.next()?.len_utf8();
     }
-    (count == units).then_some(at)
+    Some(at)
 }
 
 /// The saved text with each span replaced,
 /// the spans in source order. CR, LF and CRLF each end a line. A span that does not lie in
-/// its line, comes before or overlaps the previous one or splits a character is refused
-/// (`RangeError`). Linear in the text: each line's end is found once and a cursor (byte,
-/// UTF-16 column) moves forward through the spans of a line.
+/// its line or comes before or overlaps the previous one is refused (`RangeError`). Linear
+/// in the text: each line's end is found once and a cursor (byte, character column) moves
+/// forward through the spans of a line.
 pub fn replace_positions(text: &str, spans: &[Span], replacement: &str) -> Option<String> {
     let bytes = text.as_bytes();
     // The first break at or after `from` (`/\r\n|\r|\n/g`), or the text's end.
@@ -77,7 +70,7 @@ pub fn replace_positions(text: &str, spans: &[Span], replacement: &str) -> Optio
     let mut out = String::with_capacity(text.len());
     let mut line = 1usize;
     let mut end = line_end(0);
-    // The cursor: a byte offset and its UTF-16 column (from 0) on the current line.
+    // The cursor: a byte offset and its character column (from 0) on the current line.
     let mut cursor = (0usize, 0usize);
     let mut consumed = 0usize;
     for span in spans {
@@ -218,37 +211,6 @@ impl Preview {
     pub fn writable(&self) -> bool {
         self.files.iter().any(|f| f.excluded.is_none())
     }
-}
-
-/// `Buffer.byteLength(JSON.stringify({ ok: true, preview }))`, every opaque id charged as a
-/// UUID and every exclusion as its pt-BR reason ([`charged`]).
-pub fn preview_bytes(preview: &Preview) -> usize {
-    let uuid = format!("\"{}\"", "0".repeat(ID_CHARS));
-    let files: Vec<String> = preview
-        .files
-        .iter()
-        .map(|f| {
-            let open = match f.open {
-                Some(_) => format!(r#"{{"id":{uuid},"revision":{uuid}}}"#),
-                None => "null".to_owned(),
-            };
-            let excluded = f
-                .excluded
-                .map(|e| format!(r#","excluded":{}"#, quoted(charged(e.reason()))))
-                .unwrap_or_default();
-            format!(
-                r#"{{"id":{uuid},"file":{},"matches":{},"open":{open}{excluded}}}"#,
-                quoted(&f.file),
-                f.matches
-            )
-        })
-        .collect();
-    format!(
-        r#"{{"ok":true,"preview":{{"id":{uuid},"files":[{}],"partial":{}}}}}"#,
-        files.join(","),
-        preview.partial
-    )
-    .len()
 }
 
 /// The selected matches of one file, in source order, with the file the scan froze.
@@ -603,8 +565,9 @@ mod tests {
         assert!(valid_replacement("quantia"));
         assert!(valid_replacement(&"é".repeat(1024)));
         assert!(!valid_replacement(&"a".repeat(1025)));
-        assert!(valid_replacement(&"😀".repeat(512)));
-        assert!(!valid_replacement(&"😀".repeat(513)));
+        // Characters are counted, whatever their UTF-16 length.
+        assert!(valid_replacement(&"😀".repeat(1024)));
+        assert!(!valid_replacement(&"😀".repeat(1025)));
         for bad in [
             "a\nb",
             "a\rb",
@@ -619,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn spans_replace_with_utf16_columns_crlf_and_mixed_breaks() {
+    fn spans_replace_with_character_columns_crlf_and_mixed_breaks() {
         // A sample source file.
         let main =
             "import { valor } from './config'\n\nexport function main() {\n  return valor * 2\n}\n";
@@ -638,10 +601,10 @@ mod tests {
             .unwrap(),
             "x\r\nx\rx\nx"
         );
-        // Columns count UTF-16 units: an astral character takes two, an accent one.
+        // Columns count characters: an astral character and an accented one take one each.
         let wide = "😀é valor 😀valor";
         assert_eq!(
-            replace_positions(wide, &[span(1, 5, 5), span(1, 13, 5)], "Ω").unwrap(),
+            replace_positions(wide, &[span(1, 4, 5), span(1, 11, 5)], "Ω").unwrap(),
             "😀é Ω 😀Ω"
         );
         // Empty replacement deletes; several spans on one line.
@@ -665,13 +628,17 @@ mod tests {
 
     #[test]
     fn invalid_spans_are_refused() {
-        // Past the lines, past the text, overlapping, out of order and inside a pair.
+        // Past the lines, past the text, overlapping and out of order.
         assert!(replace_positions("a\nb", &[span(3, 1, 1)], "x").is_none());
         assert!(replace_positions("abc", &[span(1, 3, 2)], "x").is_none());
         assert!(replace_positions("abcdef", &[span(1, 2, 3), span(1, 3, 1)], "x").is_none());
         assert!(replace_positions("abcdef", &[span(1, 4, 1), span(1, 2, 1)], "x").is_none());
-        assert!(replace_positions("😀a", &[span(1, 2, 1)], "x").is_none());
-        assert!(replace_positions("😀a", &[span(1, 1, 1)], "x").is_none());
+        assert!(replace_positions("😀a", &[span(1, 2, 2)], "x").is_none());
+        // A whole astral character is one column.
+        assert_eq!(
+            replace_positions("😀a", &[span(1, 1, 1)], "x").unwrap(),
+            "xa"
+        );
         assert!(replace_positions("a", &[span(0, 1, 1)], "x").is_none());
         assert!(replace_positions("a", &[span(1, 0, 1)], "x").is_none());
         // Out of line order, past its line's end, or across a break.
@@ -729,7 +696,6 @@ mod tests {
                 highlight_start: 0,
                 highlight_end: 0,
             },
-            bytes: 0,
             target: target.clone(),
         }
     }
@@ -886,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_metadata_matches_the_recorded_serialization() {
+    fn a_preview_with_a_file_to_write_is_writable() {
         let preview = Preview {
             id: 7,
             files: vec![
@@ -895,23 +861,12 @@ mod tests {
             ],
             partial: false,
         };
-        let u = "0".repeat(36);
-        let expected = format!(
-            r#"{{"ok":true,"preview":{{"id":"{u}","files":[{{"id":"{u}","file":"a.ts","matches":2,"open":null}},{{"id":"{u}","file":"b.ts","matches":2,"open":{{"id":"{u}","revision":"{u}"}},"excluded":"{}"}}],"partial":false}}}}"#,
-            "Arquivo alterado, indisponível, protegido ou com rascunho pendente. Confira-o e gere outra prévia."
-        );
-        assert_eq!(preview_bytes(&preview), expected.len());
-        // 100 files of long names stay under 128 KiB; a pathological set crosses it.
-        let long = |n: usize| Preview {
-            id: 1,
-            files: (0..100)
-                .map(|i| file(i, &"a".repeat(n), true, Some(Exclusion::Other)))
-                .collect(),
-            partial: true,
-        };
-        assert!(preview_bytes(&long(512)) < limits::METADATA);
-        assert!(preview_bytes(&long(1200)) > limits::METADATA);
         assert!(preview.writable());
+        let excluded = Preview {
+            files: vec![file(2, "b.ts", true, Some(Exclusion::Other))],
+            ..preview
+        };
+        assert!(!excluded.writable());
     }
 
     fn state<'a>(filters: &'a Filters) -> SearchState<'a> {

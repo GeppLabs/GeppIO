@@ -3,7 +3,10 @@
 //! - selection by pointer (drag, shift-click, double-click word) and by keyboard (arrows,
 //!   Ctrl for words, Home/End, Ctrl+A);
 //! - clipboard (Ctrl+C/X/V) and IME composition through GPUI's platform input handler;
-//! - a UTF-16 length cap like the HTML `maxlength` attribute.
+//! - a length cap in characters (Unicode scalar values).
+//!
+//! UTF-16 offsets appear only at the platform input boundary (IME composition and the text
+//! ranges the platform asks for).
 //!
 //! The host draws the box (border, radius, icon, focus ring) around [`TextField`]'s line and
 //! subscribes to [`TextFieldEvent`]. Text never leaves the process except through the
@@ -49,7 +52,8 @@ pub struct TextField {
     placeholder: SharedString,
     /// Accessible name (`aria-label`).
     label: Option<SharedString>,
-    max_utf16: Option<usize>,
+    /// The length cap in characters.
+    max_chars: Option<usize>,
     size: f32,
     line_height: f32,
     weight: FontWeight,
@@ -103,7 +107,7 @@ fn one_line(text: &str) -> String {
     text.replace(['\r', '\n', '\u{2028}', '\u{2029}'], " ")
 }
 
-/// Uncapped fields still stop at this many UTF-16 units (a pasted megabyte would be
+/// Uncapped fields still stop at this many characters (a pasted megabyte would be
 /// reshaped on every caret blink).
 const DEFAULT_MAX: usize = 1024;
 
@@ -126,21 +130,13 @@ fn offset_from_utf16(text: &str, utf16: usize) -> usize {
     text.len()
 }
 
-/// Keeps as much of `insert` as fits in `max` UTF-16 units next to `rest` (like `maxlength`).
+/// Keeps as much of `insert` as fits in `max` characters next to `rest`.
 pub fn clamp_insert(rest: &str, insert: &str, max: Option<usize>) -> String {
     let Some(max) = max else {
         return insert.to_owned();
     };
-    let mut room = max.saturating_sub(utf16_len(rest));
-    let mut out = String::new();
-    for c in insert.chars() {
-        if c.len_utf16() > room {
-            break;
-        }
-        room -= c.len_utf16();
-        out.push(c);
-    }
-    out
+    let room = max.saturating_sub(rest.chars().count());
+    insert.chars().take(room).collect()
 }
 
 impl TextField {
@@ -172,7 +168,7 @@ impl TextField {
             marked: None,
             placeholder: SharedString::default(),
             label: None,
-            max_utf16: Some(DEFAULT_MAX),
+            max_chars: Some(DEFAULT_MAX),
             size: 13.0,
             line_height: 20.0,
             weight: FontWeight::NORMAL,
@@ -206,9 +202,10 @@ impl TextField {
         self.label = Some(label.into());
         self
     }
-    /// The HTML `maxlength` (UTF-16 units).
+    /// The most characters (Unicode scalar values) the field holds: typing, pasting and
+    /// setting the text stop there.
     pub fn max_length(mut self, max: usize) -> Self {
-        self.max_utf16 = Some(max);
+        self.max_chars = Some(max);
         self
     }
     /// Font size and line height in CSS pixels.
@@ -236,7 +233,7 @@ impl TextField {
     }
     /// Replaces the text programmatically (no [`TextFieldEvent::Changed`]); caret at the end.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.text = clamp_insert("", &one_line(text), self.max_utf16);
+        self.text = clamp_insert("", &one_line(text), self.max_chars);
         self.selection = self.text.len()..self.text.len();
         self.reversed = false;
         self.marked = None;
@@ -301,7 +298,7 @@ impl TextField {
         let range = span(&self.text, range.start, range.end);
         let insert = one_line(insert);
         let rest = format!("{}{}", &self.text[..range.start], &self.text[range.end..]);
-        let insert = clamp_insert(&rest, &insert, self.max_utf16);
+        let insert = clamp_insert(&rest, &insert, self.max_chars);
         let typed = range.is_empty() && !insert.is_empty();
         if (!insert.is_empty() || !range.is_empty())
             && !(typed && self.typing && range.start == self.head())
@@ -907,7 +904,9 @@ mod tests {
         assert_eq!(word_start(text, text.len()), 16);
         assert_eq!(word_start(text, 5), 0);
         assert_eq!(clamp_insert("abc", "defg", Some(5)), "de");
-        assert_eq!(clamp_insert("", "😀😀", Some(3)), "😀");
+        // The cap counts characters, whatever their UTF-16 length.
+        assert_eq!(clamp_insert("", "😀😀😀", Some(2)), "😀😀");
+        assert_eq!(clamp_insert("é", "e\u{301}x", Some(3)), "e\u{301}");
         assert_eq!(clamp_insert("x", "yz", None), "yz");
         assert_eq!(offset_from_utf16("a😀b", 3), 5);
         assert_eq!(offset_to_utf16("a😀b", 5), 3);

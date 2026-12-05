@@ -449,7 +449,7 @@
       "case": "import-astral-cut",
       "result": {
         "ok": true,
-        "value": "{\"id\":\"composition:imported\",\"name\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA (2)\",\"portable\":{\"chrome\":{\"sidebar\":{\"size\":283.0}},\"format\":[{\"height\":774.0,\"key\":\"s1\",\"region\":\"main\",\"width\":778.5,\"x\":0.0,\"y\":0.0},{\"height\":774.0,\"key\":\"s2\",\"region\":\"main\",\"width\":778.5,\"x\":788.5,\"y\":0.0}],\"groups\":[],\"kind\":\"geppio-layout\",\"mode\":\"format\",\"name\":\"Só formato\",\"placements\":[],\"reference\":{\"main\":{\"height\":774.0,\"width\":1567.0}},\"scopes\":[\"main\"],\"version\":1,\"views\":[]}}"
+        "value": "{\"id\":\"composition:imported\",\"name\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA😀 (2)\",\"portable\":{\"chrome\":{\"sidebar\":{\"size\":283.0}},\"format\":[{\"height\":774.0,\"key\":\"s1\",\"region\":\"main\",\"width\":778.5,\"x\":0.0,\"y\":0.0},{\"height\":774.0,\"key\":\"s2\",\"region\":\"main\",\"width\":778.5,\"x\":788.5,\"y\":0.0}],\"groups\":[],\"kind\":\"geppio-layout\",\"mode\":\"format\",\"name\":\"Só formato\",\"placements\":[],\"reference\":{\"main\":{\"height\":774.0,\"width\":1567.0}},\"scopes\":[\"main\"],\"version\":1,\"views\":[]}}"
       }
     },
     {

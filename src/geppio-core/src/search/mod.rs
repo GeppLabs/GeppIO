@@ -3,7 +3,7 @@
 //! - this module: the budgets, the excluded folders, query and filter validation, the
 //!   statuses and the visible texts;
 //! - [`text`]: literal single-line matching with optional Unicode simple case folding, line
-//!   ends, UTF-16 columns and the snippet with its highlight;
+//!   ends, character columns and the snippet with its highlight;
 //! - [`scan`]: the read-only project traversal over an injected file system ([`scan::ScanFs`]),
 //!   its budgets and reasons, the content search job, the Quick Open inventory and the
 //!   result pages;
@@ -19,12 +19,12 @@ pub mod replace;
 pub mod scan;
 pub mod text;
 
-use geppio_i18n::{Locale, Msg, Text, TextArg};
+use geppio_i18n::{Msg, Text, TextArg};
 
 /// `SEARCH_LIMITS`: the search budgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchLimits {
-    /// Query length in UTF-16 units.
+    /// Query length in characters.
     pub query: usize,
     /// Folder levels below the root.
     pub depth: usize,
@@ -38,14 +38,11 @@ pub struct SearchLimits {
     pub source_bytes: u64,
     /// Matches per scan.
     pub matches: usize,
-    /// Serialized match data per scan.
-    pub result_bytes: usize,
-    /// Snippet length in UTF-16 units.
+    /// Snippet length in characters.
     pub snippet: usize,
-    /// Matches per page.
-    pub chunk_matches: usize,
-    /// Serialized bytes per page.
-    pub chunk_bytes: usize,
+    /// Matches the scan pushes to the window at once, and the most the window applies in
+    /// one turn of its thread.
+    pub batch: usize,
     /// Work per scan.
     pub deadline_ms: u64,
 }
@@ -58,10 +55,8 @@ pub const SEARCH_LIMITS: SearchLimits = SearchLimits {
     file_bytes: 1024 * 1024,
     source_bytes: 32 * 1024 * 1024,
     matches: 1000,
-    result_bytes: 1024 * 1024,
     snippet: 240,
-    chunk_matches: 100,
-    chunk_bytes: 128 * 1024,
+    batch: 100,
     deadline_ms: 30_000,
 };
 
@@ -78,16 +73,14 @@ impl SearchLimits {
             && ok64(self.file_bytes, d.file_bytes)
             && ok64(self.source_bytes, d.source_bytes)
             && ok(self.matches, d.matches)
-            && ok(self.result_bytes, d.result_bytes)
             && ok(self.snippet, d.snippet)
-            && ok(self.chunk_matches, d.chunk_matches)
-            && ok(self.chunk_bytes, d.chunk_bytes)
+            && ok(self.batch, d.batch)
             && ok64(self.deadline_ms, d.deadline_ms))
         .then_some(self)
     }
 }
 
-/// The search filter limits in UTF-16 units.
+/// The search filter limits in characters.
 pub const PATH_LIMIT: usize = 512;
 pub const EXTENSIONS_LIMIT: usize = 128;
 
@@ -116,15 +109,10 @@ pub fn excluded_folder(lowercase: &str) -> bool {
     EXCLUDED_DIRECTORIES.contains(&lowercase)
 }
 
-/// UTF-16 length (`String.prototype.length`).
-pub fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-/// A valid search or Quick Open query: 1..=256 UTF-16 units on one line,
+/// A valid search or Quick Open query: 1..=256 characters on one line,
 /// without control characters or line and paragraph separators.
 pub fn valid_query(query: &str) -> bool {
-    let len = utf16_len(query);
+    let len = query.chars().count();
     len > 0
         && len <= SEARCH_LIMITS.query
         && !query
@@ -186,7 +174,7 @@ impl Filters {
 /// segments, no `.`/`..` or Windows-reserved characters) and up to 12 comma-separated
 /// extensions without dots.
 pub fn valid_filters(path: &str, extensions: &str) -> bool {
-    if utf16_len(path) > PATH_LIMIT || utf16_len(extensions) > EXTENSIONS_LIMIT {
+    if path.chars().count() > PATH_LIMIT || extensions.chars().count() > EXTENSIONS_LIMIT {
         return false;
     }
     let path_ok = path.is_empty() || {
@@ -271,14 +259,6 @@ pub mod reason {
     pub const READ_BUDGET: Msg = Msg::SearchReasonReadBudget;
     pub const RESULTS: Msg = Msg::SearchReasonResults;
     pub const CANCELED: Msg = Msg::SearchReasonCanceled;
-    pub const METADATA: Msg = Msg::SearchReasonMetadata;
-}
-
-/// The text a message is charged as in the serialized byte budgets (a page's reason, a
-/// reviewed file's exclusion): its pt-BR text, so that the budgets do not depend on the
-/// interface language.
-pub fn charged(msg: Msg) -> &'static str {
-    geppio_i18n::text(Locale::PtBr, msg)
 }
 
 /// The panel's fixed texts.
@@ -355,15 +335,16 @@ pub fn inside_git(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geppio_i18n::Locale;
 
     #[test]
     fn query_validation_matches_the_recorded_rules() {
         assert!(!valid_query(""));
         assert!(valid_query("fn main"));
         assert!(valid_query(&"é".repeat(256)));
-        // An astral character takes two UTF-16 units.
-        assert!(valid_query(&"😀".repeat(128)));
-        assert!(!valid_query(&"😀".repeat(129)));
+        // Characters are counted, whatever their UTF-16 length.
+        assert!(valid_query(&"😀".repeat(256)));
+        assert!(!valid_query(&"😀".repeat(257)));
         assert!(!valid_query(&"a".repeat(257)));
         for bad in [
             "a\u{7}",
@@ -391,6 +372,7 @@ mod tests {
         assert!(valid_filters(&"a/".repeat(32), ""));
         assert!(!valid_filters(&"a/".repeat(33), ""));
         assert!(!valid_filters(&"a".repeat(513), ""));
+        assert!(valid_filters(&"😀".repeat(512), ""));
         for extensions in [".ts", "ts,", "t s", &"a".repeat(17), "ç"] {
             assert!(!valid_filters("", extensions), "{extensions}");
         }
@@ -456,7 +438,6 @@ mod tests {
             pt(result_label("src/main.ts", 4, 10)),
             "Abrir src/main.ts, linha 4, coluna 10"
         );
-        assert_eq!(charged(reason::TIME), "A busca atingiu o limite de tempo.");
         assert!(inside_git(r"C:\p\.GIT\objects"));
         assert!(!inside_git(r"C:\p\.github"));
         assert!(SEARCH_LIMITS.bounded().is_some());
