@@ -21,6 +21,6 @@ Check:
 6. **Decisions** - a change to stored formats, visible behaviour, appearance, interface text or dependencies has the owner's decision recorded in the Issue.
 7. **Checks** - the reported results cover what the change needs; passed, failed, blocked and not executed are separate; nothing unexecuted is called passed.
 8. **Guidance** - if the structure, checks, text system, data or plugin model changed, the docs and the agent guidance changed with it.
-9. **Authority** - no remote added, no push, no history rewrite.
+9. **Authority** - the only remote is the verified `origin`; the only push is `git push origin main`; no force, no history rewrite, nothing deleted on GitHub, no Issue closed.
 
 Answer with **Ready** or **Not ready**, then the blocking findings with path and reason, then non-blocking notes.

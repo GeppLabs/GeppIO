@@ -34,12 +34,12 @@ fn only_the_pinned_licence_text_passes() {
 
 #[test]
 fn the_git_authority_paragraph_is_required() {
-    assert!(check_git_authority(&format!("x\n{GIT_AUTHORITY}: add none.\n")).is_empty());
+    assert!(check_git_authority(&format!("x\npush to {GIT_AUTHORITY}.\n")).is_empty());
     assert_eq!(
         messages(&check_git_authority("Commit to main and push to origin.")),
-        vec![
-            "AGENTS.md: the Git authority paragraph must say \"This repository has no remote yet\""
-        ]
+        vec![format!(
+            "AGENTS.md: the Git authority paragraph must say \"{GIT_AUTHORITY}\""
+        )]
     );
 }
 

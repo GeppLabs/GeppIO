@@ -23,8 +23,8 @@ pub const REQUIRED_FILES: &[&str] = &[
 /// SHA-256 of the Apache License 2.0 text in `LICENSE`, with LF line endings.
 pub const LICENSE_SHA256: &str = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
 
-/// The Git authority paragraph of `AGENTS.md` while no remote exists.
-pub const GIT_AUTHORITY: &str = "This repository has no remote yet";
+/// The Git authority paragraph of `AGENTS.md` names the one repository changes are pushed to.
+pub const GIT_AUTHORITY: &str = "verified `origin/main` of `GeppLabs/GeppIO` (ID `1485104860`)";
 
 /// Folders where a symbolic link would let a build or a check read outside the tree.
 const NO_LINK_FOLDERS: [&str; 5] = ["src/", "xtask/", "examples/", "docs/", "scripts/"];

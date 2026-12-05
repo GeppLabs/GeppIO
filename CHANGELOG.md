@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.27
+
+- The repository now lives on GitHub (`GeppLabs/GeppIO`): verified changes are pushed to its `main`, and the repository checks require that name and its ID in the working rules.
+- Issues gain `area:` labels that say what an Issue is about (accessibility, plugins, security, performance, the component libraries, the Workbench, GeppIO Code, data, text, tooling), beside its `type:`.
+
 ## 0.2.0-beta.26
 
 - What the application shows does not change.

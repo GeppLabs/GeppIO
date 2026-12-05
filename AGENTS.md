@@ -37,6 +37,6 @@ Locate the owner module and its callers before editing. Read domain guidance as 
 
 Machine limits: source `scripts/env.sh` (or `scripts/env.ps1`) before cargo; one cargo command at a time; one running application instance and no build while it runs; keep one `target/` and clean up what you create. Someone may be working on the machine: run the application cases with `scripts/uitest.sh`, which keeps their windows on a separate desktop that is never shown, and open a visible window only when the owner asks to watch.
 
-Commit completed, validated in-scope changes to `main`, subject to explicit Git opt-outs. Review the intended staged diff and secrets first. This repository has no remote yet: add none and push nothing until the owner says the GitHub repository exists and its name and numeric ID are recorded here. Force pushes, history replacement, publication, deployment, repository settings and Issue closure are outside this authority. See [Git and versioning](docs/development/github.md).
+Commit completed, validated in-scope changes to `main` and push them to verified `origin/main` of `GeppLabs/GeppIO` (ID `1485104860`), subject to explicit Git opt-outs. Review the intended staged diff, secrets, both remote URLs and ancestry first, and stop on divergence or an unknown remote outcome. Force pushes, history replacement, publication, deployment, repository settings, deleting anything on GitHub and Issue closure are outside this authority. See [Git and versioning](docs/development/github.md).
 
 Record delivery evidence in the Issue.

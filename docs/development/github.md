@@ -11,6 +11,21 @@ Check the workspace version in the root `Cargo.toml`, the history and concurrent
 1. Review the actual changed files, including deletions and new entry points. Run the relevant unit, build, desktop, dependency and secret checks. Record the platform, exact commands, failures and limitations.
 2. Stage intended paths only. Inspect the staged diff and run `bash scripts/precommit.sh` (whitespace check and secret scan of the staged change); commit only when it exits 0.
 3. Commit completed, validated in-scope changes to `main`. Preserve any explicit do-not-commit instruction across continuations. Use the exact bracketed target in the commit subject and delivery report.
-4. Record the exact commit in the active Issue. Keep manual acceptance open until observed.
+4. Check the remote before pushing: `origin` fetches from and pushes to `https://github.com/GeppLabs/GeppIO.git` (repository ID `1485104860`), and `origin/main` is an ancestor of `main`. Push with `git push origin main`, nothing else. Stop on divergence, on a rejected push or when the outcome is unknown; never force, never rewrite history.
+5. Record the exact commit in the active Issue. Keep manual acceptance open until observed.
+6. Look at the run of the checks for the pushed commit and treat a failure as part of the work.
 
-This repository has no remote yet. Adding a remote, pushing, a release, Issue closure, deployment or a repository settings change each needs the owner's authority.
+A release, Issue closure, deployment, deleting anything on GitHub or a repository settings change each needs the owner's authority.
+
+## Labels
+
+The labels are defined in `.github/labels.json`; a label that is not there is not used. Each prefix answers one question:
+
+| Prefix | Question | Rule |
+| --- | --- | --- |
+| `type:` | What kind of work is it? | Exactly one per Issue, matching the title prefix (`[Epic]`, `[Feature]`, `[Task]`, `[Refactor]`, `[Bug]`, `[Investigation]`). |
+| `area:` | What is it about? | Zero or more per Issue, across types. An area exists only when it helps filter the work: a subject people look for (accessibility, plugins, security), not a folder of the code. Add a new area in `.github/labels.json` first, with its description. |
+| `status:` | What is it waiting for? | At most one, while it is true: a verified blocker, an owner decision, or evidence still to gather. |
+| `attention:` | Does it need special care? | `attention:critical` for meticulous work (security or performance): tell the owner before starting and when it is delivered. |
+
+`area:accessibility` goes on every Issue about the keyboard, focus, screen readers or contrast, together with its `type:`. `good first issue` and `help wanted` are kept for when the repository is public.

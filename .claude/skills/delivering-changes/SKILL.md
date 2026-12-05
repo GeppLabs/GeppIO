@@ -21,7 +21,7 @@ Read first: `docs/development/github.md` and the "Work and delivery" section of 
 
 ## Not authorized
 
-No remote exists yet: add none and push nothing until the owner says so. Never amend, rebase, force or rewrite history. Releases, publication, repository settings and closing Issues need the owner's authority each time.
+Push only `git push origin main` to the verified repository (`GeppLabs/GeppIO`, ID `1485104860`), after the commit is verified; then look at the run of the checks for that commit. Never add or change a remote, amend, rebase, force or rewrite history, and never delete anything on GitHub. Releases, publication, repository settings and closing Issues need the owner's authority each time.
 
 ## After delivering
 

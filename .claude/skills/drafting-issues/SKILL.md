@@ -26,7 +26,7 @@ Use the fields of `.github/ISSUE_TEMPLATE/*.yml`, in this order:
 8. **Authorized actions and sensitive boundaries** - what may be done, any Git opt-out, any security boundary touched.
 9. **Related** - epic and dependencies.
 
-Title prefixes and labels: `[Epic]` `type:epic`, `[Feature]` `type:feature`, `[Task]` `type:task`, `[Refactor]` `type:refactor`, `[Bug]` `type:bug`, `[Investigation]` `type:investigation`.
+Title prefixes and labels: `[Epic]` `type:epic`, `[Feature]` `type:feature`, `[Task]` `type:task`, `[Refactor]` `type:refactor`, `[Bug]` `type:bug`, `[Investigation]` `type:investigation`. Add the `area:` labels that say what the Issue is about (zero or more; `area:accessibility` on anything about the keyboard, focus, screen readers or contrast), a `status:` label while it waits for something, and `attention:critical` as below. The prefixes and their rules are in `docs/development/github.md` (Labels); the labels themselves in `.github/labels.json`.
 
 ## Rules
 

@@ -30,6 +30,56 @@
     "description": "Structural change preserving behavior."
   },
   {
+    "name": "area:accessibility",
+    "color": "f143ab",
+    "description": "Keyboard, focus, screen readers and contrast."
+  },
+  {
+    "name": "area:plugins",
+    "color": "8a63d2",
+    "description": "Plugin API, capability broker, engine and plugin platform."
+  },
+  {
+    "name": "area:security",
+    "color": "b08800",
+    "description": "Trust boundaries: files, processes, native code, permissions."
+  },
+  {
+    "name": "area:performance",
+    "color": "d4590b",
+    "description": "Speed, memory, per-frame work and idle activity."
+  },
+  {
+    "name": "area:geppui",
+    "color": "0e7c86",
+    "description": "The reusable component libraries."
+  },
+  {
+    "name": "area:workbench",
+    "color": "2b6cb0",
+    "description": "Regions, bars, widgets, compositions, Edit and windows."
+  },
+  {
+    "name": "area:geppio-code",
+    "color": "3d7a3d",
+    "description": "GeppIO Code: editor, terminal, Explorer, search and Git."
+  },
+  {
+    "name": "area:data",
+    "color": "7a5c3e",
+    "description": "Stored data, files, formats and recovery."
+  },
+  {
+    "name": "area:text",
+    "color": "a04a7a",
+    "description": "Interface text, languages and the glossary."
+  },
+  {
+    "name": "area:tooling",
+    "color": "6b7280",
+    "description": "Checks, tests, CI, documentation and agent guidance."
+  },
+  {
     "name": "status:blocked",
     "color": "b60205",
     "description": "A verified dependency blocks progress."
@@ -48,5 +98,15 @@
     "name": "attention:critical",
     "color": "e11d21",
     "description": "Needs meticulous work (security or performance). Tell the owner before starting and when delivered."
+  },
+  {
+    "name": "good first issue",
+    "color": "7057ff",
+    "description": "Good for newcomers."
+  },
+  {
+    "name": "help wanted",
+    "color": "008672",
+    "description": "Extra attention is needed."
   }
 ]
