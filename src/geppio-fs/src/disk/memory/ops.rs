@@ -113,6 +113,7 @@ impl Disk for MemoryDisk {
     fn create_folder(&self, parent: &MemoryHeld, name: &FileName) -> Result<(), FsError> {
         let mut state = self.state();
         state.pass(Step::CreateFolder)?;
+        state.changing();
         touch(&mut state, parent, name)?;
         if state.child(parent.node, &name.folded()).is_some() {
             return Err(FsError::Exists);
@@ -137,6 +138,7 @@ impl Disk for MemoryDisk {
     ) -> Result<Option<Contents>, FsError> {
         let mut state = self.state();
         state.pass(Step::Read)?;
+        let nth = state.seen.get(&Step::Read).copied().unwrap_or(0);
         touch(&mut state, parent, name)?;
         let Some((node, entry)) = child_entry(&state, parent.node, name) else {
             return Ok(None);
@@ -145,13 +147,15 @@ impl Disk for MemoryDisk {
         if entry.witness.size > limit as u64 {
             return Err(FsError::TooLarge);
         }
-        match state.node(node).map(|node| &node.body) {
-            Some(Body::File(bytes)) => Ok(Some(Contents {
+        let contents = match state.node(node).map(|node| &node.body) {
+            Some(Body::File(bytes)) => Contents {
                 bytes: bytes.clone(),
                 witness: entry.witness,
-            })),
-            _ => Err(FsError::Kind),
-        }
+            },
+            _ => return Err(FsError::Kind),
+        };
+        state.rewrite_after_read(nth, node);
+        Ok(Some(contents))
     }
 
     fn create(
@@ -162,6 +166,7 @@ impl Disk for MemoryDisk {
     ) -> Result<MemoryStaged, FsError> {
         let mut state = self.state();
         state.pass(Step::Create)?;
+        state.changing();
         touch(&mut state, parent, name)?;
         if state.child(parent.node, &name.folded()).is_some() {
             return Err(FsError::Exists);
@@ -216,6 +221,7 @@ impl Disk for MemoryDisk {
         target: &FileName,
     ) -> Result<(), FsError> {
         let mut state = self.state();
+        state.changing();
         match state.gate(Step::Replace)? {
             None => {}
             Some(Mode::Fail) => return Err(FsError::Refused),
@@ -272,6 +278,7 @@ impl Disk for MemoryDisk {
     ) -> Result<(), FsError> {
         let mut state = self.state();
         state.pass(Step::Rename)?;
+        state.changing();
         touch(&mut state, parent, from)?;
         touch(&mut state, parent, to)?;
         let (node, entry) = child_entry(&state, parent.node, from).ok_or(FsError::Missing)?;
@@ -306,6 +313,7 @@ impl Disk for MemoryDisk {
     ) -> Result<(), FsError> {
         let mut state = self.state();
         state.pass(Step::Remove)?;
+        state.changing();
         touch(&mut state, parent, name)?;
         let (_, entry) = child_entry(&state, parent.node, name).ok_or(FsError::Missing)?;
         entry.plain_file()?;

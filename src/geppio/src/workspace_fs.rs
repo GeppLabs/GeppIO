@@ -18,7 +18,7 @@
 //!
 //! Every method runs on a background thread while the Explorer holds no other operation.
 use geppio_core::workspace::{self, Invalid, Missing, OpenTabs, WorkspaceRecord, WorkspaceState};
-use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Witness, limits};
+use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Witness, Writer, limits};
 
 /// What a read observed of the session file: its witness and its bytes (`None` for an
 /// oversized file observed for "Esquecer", which is never read).
@@ -32,10 +32,82 @@ struct Observed {
 #[derive(Debug)]
 pub(crate) struct Failed;
 
+/// One confirmed read of the session file: `None` when it is absent. `forget` accepts an
+/// oversized file with a witness-only observation instead of refusing it.
+fn raw<D: Disk>(profile: &Profile<D>, forget: bool) -> Result<Option<Observed>, Failed> {
+    match profile.read(ProfileFile::WorkspaceSession, limits::WORKSPACE_SESSION) {
+        Ok(read) => Ok(read.map(|contents| Observed {
+            witness: contents.witness,
+            bytes: Some(contents.bytes),
+        })),
+        Err(FsError::TooLarge) if forget => {
+            let entry = profile
+                .entry(ProfileFile::WorkspaceSession)
+                .map_err(|_| Failed)?
+                .ok_or(Failed)?;
+            entry.plain_file().map_err(|_| Failed)?;
+            Ok(Some(Observed {
+                witness: entry.witness,
+                bytes: None,
+            }))
+        }
+        Err(_) => Err(Failed),
+    }
+}
+
+/// The write of [`Memory::write`], on the writer's thread: the file must still hold what the
+/// last read or write saw, then it is replaced atomically.
+fn write_session<D: Disk>(
+    profile: &Profile<D>,
+    bytes: Vec<u8>,
+    observed: Option<&Observed>,
+    forget: bool,
+) -> Result<Observed, Failed> {
+    let current = raw(profile, forget)?;
+    // A change of its witness alone (an attribute another program set) is not a change of
+    // its content.
+    let same_content = match (&current, observed) {
+        (None, None) => true,
+        (Some(now), Some(seen)) => now.bytes.is_some() && now.bytes == seen.bytes,
+        _ => false,
+    };
+    if !forget && !same_content {
+        return Err(Failed);
+    }
+    if forget {
+        // An abandoned staging file from an earlier failure: only a plain single-link file is
+        // removed, while it is the file observed.
+        let staging = ProfileFile::WorkspaceSessionStaging;
+        if let Some(entry) = profile.entry(staging).map_err(|_| Failed)? {
+            profile
+                .remove(staging, &entry.witness)
+                .map_err(|_| Failed)?;
+        }
+    }
+    let expect = match &current {
+        None => Expect::Absent,
+        Some(observed) => Expect::Unchanged(observed.witness),
+    };
+    let witness = profile
+        .write(
+            ProfileFile::WorkspaceSession,
+            &bytes,
+            &expect,
+            limits::WORKSPACE_SESSION,
+        )
+        .map_err(|_| Failed)?;
+    Ok(Observed {
+        witness,
+        bytes: Some(bytes),
+    })
+}
+
 /// The remembered project: the core state plus what the last read or write observed.
 #[derive(Clone, Debug)]
 pub struct Memory<D: Disk = RealDisk> {
     profile: Option<Profile<D>>,
+    /// The writer its writes run on (a test's profile without one is written at once).
+    writer: Option<Writer<D>>,
     loaded: bool,
     /// The session file as last observed; `None` when it was absent.
     observed: Option<Observed>,
@@ -50,9 +122,10 @@ pub struct Memory<D: Disk = RealDisk> {
 impl<D: Disk> Memory<D> {
     /// The memory of the data folder `profile`; without one, every read fails and the
     /// popover reports the metadata error (persistence is off).
-    pub fn new(profile: Option<Profile<D>>) -> Self {
+    pub fn new(profile: Option<Profile<D>>, writer: Option<Writer<D>>) -> Self {
         Self {
             profile,
+            writer,
             loaded: false,
             observed: None,
             state: WorkspaceState::default(),
@@ -65,28 +138,9 @@ impl<D: Disk> Memory<D> {
         self.profile.as_ref().ok_or(Failed)
     }
 
-    /// One confirmed read of the session file: `None` when it is absent. `forget` accepts an
-    /// oversized file with a witness-only observation instead of refusing it.
+    /// One confirmed read of the session file ([`raw`]).
     fn raw(&self, forget: bool) -> Result<Option<Observed>, Failed> {
-        let profile = self.profile()?;
-        match profile.read(ProfileFile::WorkspaceSession, limits::WORKSPACE_SESSION) {
-            Ok(read) => Ok(read.map(|contents| Observed {
-                witness: contents.witness,
-                bytes: Some(contents.bytes),
-            })),
-            Err(FsError::TooLarge) if forget => {
-                let entry = profile
-                    .entry(ProfileFile::WorkspaceSession)
-                    .map_err(|_| Failed)?
-                    .ok_or(Failed)?;
-                entry.plain_file().map_err(|_| Failed)?;
-                Ok(Some(Observed {
-                    witness: entry.witness,
-                    bytes: None,
-                }))
-            }
-            Err(_) => Err(Failed),
-        }
+        raw(self.profile()?, forget)
     }
 
     /// `load`, once: a missing file is the default record, a valid one is adopted; a failed
@@ -128,54 +182,27 @@ impl<D: Disk> Memory<D> {
         }
     }
 
+    /// Writes `candidate` on the writer's thread and waits for the outcome (this runs off
+    /// the interface's thread already).
     fn write(&self, candidate: &WorkspaceRecord, forget: bool) -> Result<Observed, Failed> {
         if self.state.error && !forget {
             return Err(Failed);
         }
         let profile = self.profile()?;
-        let current = self.raw(forget)?;
-        // The file must still hold what the last read or write saw; a change of its witness
-        // alone (an attribute another program set) is not a change of its content.
-        let same_content = match (&current, &self.observed) {
-            (None, None) => true,
-            (Some(now), Some(seen)) => now.bytes.is_some() && now.bytes == seen.bytes,
-            _ => false,
-        };
-        if !forget && !same_content {
-            return Err(Failed);
-        }
         let bytes = candidate.serialize().into_bytes();
         if bytes.len() > limits::WORKSPACE_SESSION
             || workspace::parse(&bytes).as_ref() != Ok(candidate)
         {
             return Err(Failed);
         }
-        if forget {
-            // An abandoned staging file from an earlier failure: only a plain single-link
-            // file is removed, while it is the file observed.
-            let staging = ProfileFile::WorkspaceSessionStaging;
-            if let Some(entry) = profile.entry(staging).map_err(|_| Failed)? {
-                profile
-                    .remove(staging, &entry.witness)
-                    .map_err(|_| Failed)?;
-            }
-        }
-        let expect = match &current {
-            None => Expect::Absent,
-            Some(observed) => Expect::Unchanged(observed.witness),
-        };
-        let witness = profile
-            .write(
-                ProfileFile::WorkspaceSession,
-                &bytes,
-                &expect,
-                limits::WORKSPACE_SESSION,
-            )
-            .map_err(|_| Failed)?;
-        Ok(Observed {
-            witness,
-            bytes: Some(bytes),
-        })
+        let observed = self.observed.clone();
+        crate::writes::run(
+            profile,
+            self.writer.as_ref(),
+            ProfileFile::WorkspaceSession,
+            move |profile| write_session(profile, bytes, observed.as_ref(), forget),
+        )
+        .map_err(|_| Failed)?
     }
 
     /// `record` plus `retainMissing`: the open documents' record, with the files the last
@@ -276,7 +303,7 @@ mod tests {
     fn a_project_is_remembered_and_read_back() {
         let (disk, profile) = memory_profile("workspace");
         let (file, staging) = files(&profile);
-        let mut memory = Memory::new(Some(profile.clone()));
+        let mut memory = Memory::new(Some(profile.clone()), None);
         memory.load();
         assert_eq!(memory.state.status().error, None);
         assert!(memory.state.status().remember);
@@ -289,13 +316,13 @@ mod tests {
         );
         assert!(!disk.exists(&staging));
         // A new launch offers it without opening anything.
-        let mut next = Memory::new(Some(profile.clone()));
+        let mut next = Memory::new(Some(profile.clone()), None);
         next.load();
         let recovery = next.state.status().recovery.expect("recovery");
         assert_eq!(recovery.name, geppio_i18n::TextArg::Plain("app".into()));
         // Turning the preference off removes the remembered identity.
         assert!(next.configure(false, None, &OpenTabs::default()));
-        let mut third = Memory::new(Some(profile));
+        let mut third = Memory::new(Some(profile), None);
         third.load();
         assert!(!third.state.status().remember && third.state.status().recovery.is_none());
         // Without a project nothing is written.
@@ -307,7 +334,7 @@ mod tests {
         let (disk, profile) = memory_profile("workspace");
         let (file, _) = files(&profile);
         disk.add_file(&file, b"{\"schemaVersion\":9}").unwrap();
-        let mut memory = Memory::new(Some(profile.clone()));
+        let mut memory = Memory::new(Some(profile.clone()), None);
         memory.load();
         assert_eq!(memory.state.status().error, Some(METADATA_ERROR));
         assert!(
@@ -324,7 +351,7 @@ mod tests {
             WorkspaceRecord::empty(false).serialize().into_bytes()
         );
         // Another program rewrites the same content (only its witness moves): writes go on.
-        let mut fresh = Memory::new(Some(profile));
+        let mut fresh = Memory::new(Some(profile), None);
         fresh.load();
         assert!(fresh.configure(true, None, &OpenTabs::default()));
         let same = disk.file(&file).unwrap();
@@ -350,14 +377,14 @@ mod tests {
         let (file, staging) = files(&profile);
         disk.add_file(&file, &vec![b' '; limits::WORKSPACE_SESSION + 1])
             .unwrap();
-        let mut memory = Memory::new(Some(profile.clone()));
+        let mut memory = Memory::new(Some(profile.clone()), None);
         memory.load();
         assert_eq!(memory.state.status().error, Some(METADATA_ERROR));
         // An abandoned staging file blocks writes until "Esquecer" removes it.
         disk.add_file(&staging, b"old").unwrap();
         assert!(memory.forget());
         assert!(!disk.exists(&staging));
-        let mut next = Memory::new(Some(profile.clone()));
+        let mut next = Memory::new(Some(profile.clone()), None);
         next.load();
         assert_eq!(next.state.status().error, None);
         // A staging file left by an interrupted write blocks the next write.
@@ -368,7 +395,7 @@ mod tests {
         // A hard-linked session file is refused.
         disk.add_hard_link(&file, r"C:\Temp\geppio-test-workspace\alias.json")
             .unwrap();
-        let mut linked = Memory::new(Some(profile.clone()));
+        let mut linked = Memory::new(Some(profile.clone()), None);
         linked.load();
         assert_eq!(linked.state.status().error, Some(METADATA_ERROR));
         disk.remove_entry(r"C:\Temp\geppio-test-workspace\alias.json")
@@ -377,13 +404,13 @@ mod tests {
         disk.remove_entry(&file).unwrap();
         disk.add_file(r"C:\Temp\outside.json", b"{}").unwrap();
         disk.add_link(&file, r"C:\Temp\outside.json").unwrap();
-        let mut through = Memory::new(Some(profile));
+        let mut through = Memory::new(Some(profile), None);
         through.load();
         assert_eq!(through.state.status().error, Some(METADATA_ERROR));
         assert!(!through.forget(), "a link is never replaced");
         assert_eq!(disk.file(r"C:\Temp\outside.json").unwrap(), b"{}");
         // Without a profile, persistence is off and reported.
-        let mut none = Memory::<MemoryDisk>::new(None);
+        let mut none = Memory::<MemoryDisk>::new(None, None);
         none.load();
         assert_eq!(none.state.status().error, Some(METADATA_ERROR));
     }

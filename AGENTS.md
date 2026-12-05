@@ -35,7 +35,7 @@ Issues own scope, decisions, checks and manual acceptance. An Issue marked criti
 
 Locate the owner module and its callers before editing. Read domain guidance as needed. Use independent review where a sensitive boundary changes. Exercise focused tests during implementation, then the integrated checks and the affected desktop paths on the final candidate. Record passed, failed, blocked and unexecuted checks separately. Keep physical acceptance with the owner.
 
-Machine limits: source `scripts/env.sh` (or `scripts/env.ps1`) before cargo; one cargo command at a time; one running application instance and no build while it runs; keep one `target/` and clean up what you create.
+Machine limits: source `scripts/env.sh` (or `scripts/env.ps1`) before cargo; one cargo command at a time; one running application instance and no build while it runs; keep one `target/` and clean up what you create. Someone may be working on the machine: run the application cases with `scripts/uitest.sh`, which keeps their windows on a separate desktop that is never shown, and open a visible window only when the owner asks to watch.
 
 Commit completed, validated in-scope changes to `main`, subject to explicit Git opt-outs. Review the intended staged diff and secrets first. This repository has no remote yet: add none and push nothing until the owner says the GitHub repository exists and its name and numeric ID are recorded here. Force pushes, history replacement, publication, deployment, repository settings and Issue closure are outside this authority. See [Git and versioning](docs/development/github.md).
 

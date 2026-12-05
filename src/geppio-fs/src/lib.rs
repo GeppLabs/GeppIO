@@ -14,6 +14,7 @@
 //! - [`root`]: a folder the user granted ([`Root`]), every operation relative to it.
 //! - [`profile`]: the data folder ([`Profile`]) and its layout.
 //! - [`deny`]: folders no grant may reach, by identity ([`DenySet`]).
+//! - [`writer`]: the one background thread that writes to the data folder ([`Writer`]).
 //!
 //! Errors are one typed enum, [`FsError`]; the application turns them into its messages.
 pub mod atomic;
@@ -26,6 +27,7 @@ pub mod path;
 pub mod profile;
 pub mod root;
 pub mod witness;
+pub mod writer;
 
 pub use atomic::{Expect, Staging};
 pub use deny::DenySet;
@@ -33,9 +35,10 @@ pub use disk::{Contents, Disk, Entry, Kind, Listed, ListedName, RealDisk};
 pub use error::FsError;
 pub use name::{FileName, NameError};
 pub use path::{AbsPath, RelPath};
-pub use profile::{Profile, ProfileFile, ProfileFolder, ProfileKind};
+pub use profile::{Diagnostics, Profile, ProfileFile, ProfileFolder, ProfileKind};
 pub use root::Root;
 pub use witness::{Identity, Witness};
+pub use writer::{Failure, Failures, Writer};
 
 #[cfg(test)]
 mod testing;

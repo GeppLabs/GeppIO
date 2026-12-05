@@ -85,9 +85,9 @@
       "states": []
     },
     {
-      "bounds": [435.0, 103.0, 164.0, 16.0],
+      "bounds": [435.0, 103.0, 173.0, 16.0],
       "id": "code-editor-recovery",
-      "name": "Cópia pendente · texto simples",
+      "name": "Cópia confirmada · texto simples",
       "role": "button",
       "states": ["collapsed"]
     },
@@ -120,7 +120,7 @@
       "states": []
     },
     {
-      "bounds": [605.0, 103.0, 69.0, 16.0],
+      "bounds": [614.0, 103.0, 69.0, 16.0],
       "id": "code-editor-split",
       "name": "Dividir editor",
       "role": "button",

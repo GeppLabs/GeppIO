@@ -213,24 +213,22 @@ impl Workbench {
             < limits::ACTIVE_BARS
     }
 
-    /// `change`: commits an organization change, or reports the bar limit.
+    /// `change`: commits an organization change, or reports the bar limit. Choosing the active
+    /// bar is saved in the background; a change to the bars themselves (archive, restore, move,
+    /// delete) waits for its write (`FileStore::saving`).
     fn change_bars(&mut self, next: Option<WorkbenchSnapshot>, cx: &mut Context<Self>) -> bool {
-        let now = geppui::now(cx);
-        let ok = match next {
+        let (ok, message) = match next {
             Some(next) => {
+                let wait = next.organization.bars != self.bars_now().organization.bars;
                 let ok = self
                     .session
-                    .commit_organization(next, &mut self.store)
+                    .commit_organization(next, &mut self.store.saving(wait))
                     .is_ok();
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
-                ok
+                (ok, self.session.message().clone())
             }
-            None => {
-                self.edit.toast(&Msg::BarsLimitReached.into(), now);
-                false
-            }
+            None => (false, Msg::BarsLimitReached.into()),
         };
+        self.edit.toast(&message, geppui::now(cx));
         cx.notify();
         ok
     }
@@ -420,7 +418,7 @@ impl Workbench {
         let editing = self.session.editing();
         let ok = self
             .session
-            .save_bar(&bar, &self.ports.surfaces, &mut self.store)
+            .save_bar(&bar, &self.ports.surfaces, &mut self.store.waited())
             .is_ok();
         let now = geppui::now(cx);
         if ok {

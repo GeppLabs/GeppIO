@@ -14,6 +14,9 @@ use geppui::ThemeName;
 pub struct Options {
     /// The data folder. `None` disables persistence.
     pub profile: Option<Profile>,
+    /// The writer of the data folder, started by `main` once the profile is known; `None`
+    /// without a data folder and in view tests.
+    pub writes: Option<crate::writes::Writes>,
     pub theme: Option<ThemeName>,
     /// Emulated zoom for 125% comparisons on a 100% display.
     pub zoom: f32,
@@ -204,7 +207,18 @@ impl Options {
             automation: get("GEPPIO_TEST_AUTOMATION").as_deref() == Some("1"),
             samples: get("GEPPIO_TEST_SAMPLES").as_deref() == Some("1"),
             profile: Some(test_profile),
+            writes: None,
         }
+    }
+
+    /// The writer of the data folder, once `main` started it.
+    pub fn writer(&self) -> Option<geppio_fs::Writer> {
+        crate::writes::writer(&self.writes).cloned()
+    }
+
+    /// The data folder and its writer.
+    pub fn folder(&self) -> crate::writes::Folder {
+        (self.profile.clone(), self.writer())
     }
 }
 
@@ -277,17 +291,19 @@ mod tests {
         let location = locate::owner(&disk, Some(APP_DATA)).unwrap();
         let profile = Profile::new(disk.clone(), location).unwrap();
         let mut prefs = crate::prefs::Prefs::load(Some(&profile));
+        let (writer, _failures) = geppio_fs::Writer::start(profile.clone()).unwrap();
         assert_eq!(
-            crate::edit::FileStore::new(Some(profile.clone())).get(),
+            crate::layout_store::FileStore::new(Some(profile.clone()), Some(writer.clone())).get(),
             Ok(None)
         );
-        crate::workspace_fs::Memory::new(Some(profile.clone())).load();
+        crate::workspace_fs::Memory::new(Some(profile.clone()), None).load();
         assert!(
             crate::draft_fs::Io::new(Some(profile.clone()))
                 .load()
                 .is_ok()
         );
-        prefs.save(Some(&profile)).unwrap();
+        prefs.save(Some(&profile), Some(&writer)).unwrap();
+        assert!(writer.flush(std::time::Duration::from_secs(10)).complete);
         assert!(disk.exists(&format!(r"{APP_DATA}\GeppLabs\GeppIO\preferences.json")));
         let reached: Vec<String> = disk
             .touched()

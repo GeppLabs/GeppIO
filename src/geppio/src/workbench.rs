@@ -26,8 +26,9 @@ use crate::i18n::{self, Msg, Text};
 use crate::{
     automation::Automation,
     bars::BarsUi,
-    edit::{EditUi, FileStore},
+    edit::EditUi,
     edit_view::Ports,
+    layout_store::FileStore,
     options::{Options, Start},
     panels::{Menu, Panels},
     prefs::Prefs,
@@ -47,6 +48,8 @@ struct SplitterDrag {
 pub struct Workbench {
     pub(crate) focus: FocusHandle,
     pub(crate) profile: Option<geppio_fs::Profile>,
+    /// The writer every write to the data folder runs on, with its failures.
+    pub(crate) writes: Option<crate::writes::Writes>,
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
@@ -211,7 +214,7 @@ impl Workbench {
         );
         // The workbench document lives in the profile; region chrome is part of it
         // (`organization.chrome`).
-        let store = FileStore::new(options.profile.clone());
+        let store = FileStore::new(options.profile.clone(), options.writer());
         let widgets = offered_widgets(options);
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let session = match store.get() {
@@ -293,6 +296,7 @@ impl Workbench {
         let mut this = Self {
             focus,
             profile: options.profile.clone(),
+            writes: options.writes.clone(),
             prefs,
             regions,
             menu: None,
@@ -304,12 +308,12 @@ impl Workbench {
             apps: crate::app_host::AppHost::new(&chrome, cx),
             explorer: crate::explorer_view::ExplorerUi::new(
                 crate::options::protected_folders(options.profile.as_ref()),
-                options.profile.clone(),
+                options.folder(),
                 cx,
             ),
             documents: crate::document_view::DocumentUi::new(
                 crate::options::protected_folders(options.profile.as_ref()),
-                options.profile.clone(),
+                options.folder(),
                 cx,
             ),
             terminal,
@@ -374,6 +378,7 @@ impl Workbench {
         this.explorer_load(window, cx);
         // The draft recovery copies of earlier sessions (read off the UI thread).
         this.recovery_start(cx);
+        this.serve_writes(closed.0, cx);
         this
     }
 
@@ -649,13 +654,6 @@ impl Workbench {
         }
     }
 
-    /// Writes preferences.json; false when the write failed (the session keeps the value).
-    pub(crate) fn save_prefs(&mut self, cx: &App) -> bool {
-        self.prefs.theme = geppui::theme(cx).name.as_str().into();
-        // A failed write keeps the session usable; the next change retries.
-        self.prefs.save(self.profile.as_ref()).is_ok()
-    }
-
     /// Theme from the rail, the profile menu or Settings (`changeLocal({ theme })`).
     pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
         let next = geppui::theme(cx).name.toggled();
@@ -820,7 +818,7 @@ impl Workbench {
         }
         self.prefs.zoom_level = level;
         cx.global_mut::<Appearance>().zoom = self.base_zoom * self.prefs.zoom_factor();
-        if self.prefs.save(self.profile.as_ref()).is_err() {
+        if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));
         }
@@ -1778,7 +1776,7 @@ impl Render for Workbench {
         if animating && !geppui::appearance(cx).clock.frozen() {
             window.request_animation_frame();
         }
-        self.automation.animating = animating;
+        self.automation.rendered(animating);
         self.trace_frame(now, &frame, animating, cx);
         let (w, h) = self.viewport;
         let tracks = Tracks {

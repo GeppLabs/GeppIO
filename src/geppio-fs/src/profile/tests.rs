@@ -23,7 +23,7 @@ fn disk() -> MemoryDisk {
 
 fn owner(disk: &MemoryDisk) -> Result<Profile<MemoryDisk>, FsError> {
     let location = locate::owner(disk, Some(APP_DATA))?;
-    Profile::new(disk.clone(), location)
+    Profile::unbound(disk.clone(), location)
 }
 
 fn foreign_touched(disk: &MemoryDisk) -> Vec<String> {
@@ -300,7 +300,7 @@ fn test_folders_are_confined_to_temp() {
     let long = format!(r"C:\Temp\geppio-test-{}", "a".repeat(65));
     disk.add_folders(&long).unwrap();
     assert!(!ok(&long));
-    let profile = Profile::new(
+    let profile = Profile::unbound(
         disk.clone(),
         locate::test(&disk, r"C:\Temp\geppio-test-a", temp, Some(APP_DATA)).unwrap(),
     )
@@ -343,7 +343,7 @@ fn a_test_folder_that_resolves_elsewhere_is_refused() {
     let tmpd = Path::new(r"C:\tmpd");
     assert!(locate::test(&disk, r"C:\tmpd\geppio-test-d", tmpd, Some(APP_DATA)).is_ok());
     // A test folder is never created: removed, it is gone for good.
-    let profile = Profile::new(
+    let profile = Profile::unbound(
         disk.clone(),
         locate::test(&disk, r"C:\Temp\geppio-test-p", temp, Some(APP_DATA)).unwrap(),
     )
@@ -358,10 +358,10 @@ fn a_test_folder_that_resolves_elsewhere_is_refused() {
     assert!(!disk.exists(r"C:\Temp\geppio-test-p"));
 }
 
-/// A write killed before its rename leaves its staging file; the next process's first
-/// operation removes it, once, and nothing else.
+/// A write killed before its rename leaves its staging file; clearing the staging leftovers
+/// (what the next process's writer does first) removes it and nothing else.
 #[test]
-fn staging_files_an_interrupted_write_left_are_removed_once() {
+fn staging_files_an_interrupted_write_left_are_cleared() {
     use crate::disk::memory::Step;
     let disk = disk();
     let first = owner(&disk).unwrap();
@@ -399,8 +399,9 @@ fn staging_files_an_interrupted_write_left_are_removed_once() {
         &format!(r"{OWN}\alias"),
     )
     .unwrap();
-    // The next process.
+    // The next process's writer clears them first.
     let next = owner(&disk).unwrap();
+    next.clear_staging();
     assert_eq!(
         next.read(ProfileFile::Workbench, 64)
             .unwrap()
@@ -414,11 +415,6 @@ fn staging_files_an_interrupted_write_left_are_removed_once() {
         assert!(names.contains(&name.to_owned()), "{name}: {names:?}");
     }
     assert!(names.contains(&".geppio-staged-00000000000000bb.tmp".to_owned()));
-    // Once per process: a later leftover waits for the next one.
-    disk.add_file(&format!(r"{OWN}\.geppio-staged-00000000000000cc.tmp"), b"x")
-        .unwrap();
-    next.read(ProfileFile::Workbench, 64).unwrap();
-    assert!(disk.exists(&format!(r"{OWN}\.geppio-staged-00000000000000cc.tmp")));
 }
 
 /// Without a roaming folder that resolves, a test folder cannot be checked against it and
@@ -452,7 +448,7 @@ fn the_real_owner_folder_refuses_a_junction_and_writes_atomically() {
     std::fs::create_dir(scratch.text("elsewhere")).unwrap();
     let app_data = scratch.text("roaming");
     let location = locate::owner(&RealDisk, Some(&app_data)).unwrap();
-    let profile = Profile::new(RealDisk, location).unwrap();
+    let profile = Profile::unbound(RealDisk, location).unwrap();
     assert_eq!(profile.read(ProfileFile::Preferences, 64), Ok(None));
     profile
         .write(ProfileFile::Preferences, b"{}", &Expect::Absent, 64)
@@ -485,4 +481,76 @@ fn the_real_owner_folder_refuses_a_junction_and_writes_atomically() {
             .next()
             .is_none()
     );
+}
+
+/// A data folder no writer serves yet: its writes are bound to a writer that has not started.
+fn bound_owner(disk: &MemoryDisk) -> Profile<MemoryDisk> {
+    Profile::new(disk.clone(), locate::owner(disk, Some(APP_DATA)).unwrap()).unwrap()
+}
+
+#[test]
+fn writes_outside_the_writer_thread_are_refused_in_every_build() {
+    let disk = disk();
+    let profile = bound_owner(&disk);
+    assert!(!profile.may_write());
+    let name = FileName::new("crash-1.txt").unwrap();
+    let attempts: [&dyn Fn() -> Result<Witness, FsError>; 3] = [
+        &|| profile.write(ProfileFile::Preferences, b"p", &Expect::Any, 64),
+        &|| profile.create(ProfileFile::Workbench, b"w"),
+        &|| profile.create_in(ProfileFolder::Diagnostics, &name, b"r"),
+    ];
+    for attempt in attempts {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(attempt));
+        if cfg!(debug_assertions) {
+            // A debug build stops at the assertion, before the check refuses the write.
+            assert!(outcome.is_err(), "the assertion fails first");
+        } else {
+            assert_eq!(outcome.unwrap().err(), Some(FsError::Refused));
+        }
+    }
+    // Neither build wrote anything: the data folder was not even created.
+    assert!(!disk.exists(OWN));
+}
+
+#[test]
+fn the_diagnostics_handle_writes_from_any_thread_and_only_there() {
+    let disk = disk();
+    let profile = bound_owner(&disk);
+    let diagnostics = profile.diagnostics();
+    assert_eq!(
+        diagnostics.path().unwrap().as_str(),
+        format!(r"{OWN}\diagnostics")
+    );
+    let report = FileName::new("crash-1.txt").unwrap();
+    let written = std::thread::scope(|scope| {
+        scope
+            .spawn(|| diagnostics.create(&report, b"r"))
+            .join()
+            .unwrap()
+    })
+    .unwrap();
+    assert_eq!(
+        disk.file(&format!(r"{OWN}\diagnostics\crash-1.txt"))
+            .unwrap(),
+        b"r"
+    );
+    let mut listed = Vec::new();
+    diagnostics
+        .list(&mut |entry| {
+            listed.push(entry.unwrap().name);
+            true
+        })
+        .unwrap();
+    assert_eq!(
+        listed,
+        [crate::disk::ListedName::Text("crash-1.txt".into())]
+    );
+    assert_eq!(
+        diagnostics.entry(&report).unwrap().unwrap().witness,
+        written
+    );
+    diagnostics.remove(&report, &written).unwrap();
+    assert_eq!(diagnostics.entry(&report), Ok(None));
+    // The data folder's own files stay out of its reach: they are written by the writer.
+    assert!(!profile.may_write());
 }

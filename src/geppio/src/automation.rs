@@ -70,6 +70,9 @@ pub struct Automation {
     pub reduced_override: Option<bool>,
     /// The Workbench's last frame asked for another one: something it draws still moves.
     pub animating: bool,
+    /// Frames the Workbench rendered, for the automation channel's report of a frame that
+    /// did not come.
+    pub renders: u64,
     /// The folder "Abrir pasta" opens without asking (`GEPPIO_TEST_PROJECT`).
     pub project: Option<PathBuf>,
     /// How long each replaced file holds its transaction before its checks (test profiles
@@ -85,6 +88,7 @@ impl Automation {
         Self {
             reduced_override: options.reduced_motion,
             animating: false,
+            renders: 0,
             project: options.project.clone(),
             replace_hold: options.replace_hold.map(std::time::Duration::from_millis),
             trace: options
@@ -98,6 +102,12 @@ impl Automation {
             freeze: options.freeze,
             script: options.script,
         }
+    }
+
+    /// Records a frame the Workbench rendered, and whether it asked for another one.
+    pub fn rendered(&mut self, animating: bool) {
+        self.animating = animating;
+        self.renders = self.renders.wrapping_add(1);
     }
 
     pub fn start(&mut self, regions: &mut crate::regions::Regions, cx: &mut Context<Workbench>) {

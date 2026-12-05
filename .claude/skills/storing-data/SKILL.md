@@ -9,7 +9,7 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 
 ## Rules
 
-- **One folder:** `%APPDATA%\GeppLabs\GeppIO`. Never read or write another program's folder. Reach it only through `geppio_fs::Profile` (located by `geppio_fs::profile::locate`), which names every file and folder with `ProfileFile` and `ProfileFolder`; never build the path by hand. Replace a file with `Profile::write` (the atomic versioned file of `geppio_fs::atomic`), and take size limits from `geppio_fs::limits`, the only definition.
+- **One folder:** `%APPDATA%\GeppLabs\GeppIO`. Never read or write another program's folder. Reach it only through `geppio_fs::Profile` (located by `geppio_fs::profile::locate`), which names every file and folder with `ProfileFile` and `ProfileFolder`; never build the path by hand. Every write of the data folder runs on the background writer (`geppio_fs::Writer`, reached in the application through `crate::writes`): queue a coalesced job for a frequent or implicit change, or run a waited, bounded job for a save the user asked for; a write from any other thread is refused. The job replaces the file with `Profile::write` (the atomic versioned file of `geppio_fs::atomic`), expecting the file it last read, and never writes over another program's content. Only the crash report writes elsewhere, through `Profile::diagnostics()`. and take size limits from `geppio_fs::limits`, the only definition.
 - **Formats are a public contract from the first published beta** (until then they may still change without migration). Every file starts with `kind` and `version` and is read by `geppio_core::stored::read` into a typed record (`serde` derives, `deny_unknown_fields`), then checked by its format's own rules. `docs/architecture/data.md` documents each format field by field.
 - **Strict formats change only by version:** an unknown field is refused, so adding or changing a field is a new version (the lenient preferences may add an optional field with a default).
 - **Store ids, never display text**; store logical values, not presentation.
@@ -29,4 +29,4 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 
 ## Tests
 
-Use a disposable profile (`geppio-test-*` under the system temp folder) or the in-memory disk (`geppio_fs::disk::memory::MemoryDisk`, feature `test-support`: fake clock, a failure or a kill at a chosen step, a log of every path reached). Never a real profile.
+Use a disposable profile (`geppio-test-*` under the system temp folder) or the in-memory disk (`geppio_fs::disk::memory::MemoryDisk`, feature `test-support`: fake clock, a failure or a kill at a chosen step, a log of every path reached and of the thread of each change). A test without a writer uses `Profile::unbound`. Never a real profile.

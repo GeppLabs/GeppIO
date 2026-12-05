@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.21
+
+- Every file the application keeps is written on one background thread. Changing a preference, choosing a bar, or showing, hiding or resizing a region no longer waits for the disk: if that write fails, its message comes a moment later ("Preferência alterada somente nesta sessão." for a preference, the layout's save or conflict message for the layout), after the change was shown as saved.
+- Saving the layout when you ask for it (Salvar, Salvar e concluir, the compositions, the bar form, archiving, restoring, moving or deleting a bar) still waits for the write, up to 1 second: a conflict or a failure shows its message and Edit stays open with your changes. A save not finished within that second is reported as not saved.
+- A layout changed by another program is never written over; after a save in the background fails, the application keeps the layout you saved until it is opened again.
+- A preferences file that cannot be read (in use by another program, for example) is left as it is instead of being set aside; only a file the application does not recognize, or one too large, is set aside before the new one is written.
+- Closing the window or quitting waits up to 2 seconds for the files still being written. A crash report says whether the writes waiting at that moment were finished first.
+- A file the application writes moments after a file of the same name was deleted (by another program, for example) is no longer reported as not saved: Windows gives the new file the deleted one's creation time, and the check after the write now recognises the file without it.
+- The window counts a copy of unsaved drafts waiting to be made as work in progress, so the automated tests wait for it; when a test's frame does not come, the report says what the window did meanwhile.
+
 ## 0.2.0-beta.20
 
 - Nothing changes on screen.

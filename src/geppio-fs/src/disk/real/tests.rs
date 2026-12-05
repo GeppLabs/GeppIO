@@ -118,6 +118,30 @@ fn symbolic_links_are_never_read_or_replaced() {
 }
 
 #[test]
+fn a_write_to_a_name_deleted_moments_before_is_confirmed() {
+    use crate::atomic::{Expect, Staging};
+    let scratch = Scratch::new("tunnel");
+    let folder = hold(&scratch.root);
+    // The system gives the file renamed to this name the creation time of the one deleted
+    // (name tunnelling): the write still knows its file by its index.
+    std::fs::write(scratch.text("alvo.txt"), b"antigo").unwrap();
+    std::fs::remove_file(scratch.text("alvo.txt")).unwrap();
+    for bytes in [&b"novo"[..], b"outro"] {
+        let written = crate::atomic::write(
+            &RealDisk,
+            &folder,
+            &name("alvo.txt"),
+            bytes,
+            &Expect::Any,
+            &Staging::Unique,
+            16,
+        );
+        assert!(written.is_ok(), "{written:?}");
+        assert_eq!(std::fs::read(scratch.text("alvo.txt")).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn writes_go_through_held_handles() {
     let scratch = Scratch::new("write");
     let folder = hold(&scratch.root);

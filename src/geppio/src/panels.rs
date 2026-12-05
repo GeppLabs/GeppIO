@@ -266,7 +266,7 @@ impl Workbench {
             .map(|i| i.system)
             .unwrap_or_default();
         crate::i18n::install(cx, I18n { preference, system });
-        let _ = self.prefs.save(self.profile.as_ref());
+        let _ = self.store_prefs();
         cx.notify();
     }
 
@@ -282,7 +282,7 @@ impl Workbench {
         match crate::prefs::valid_name(&text) {
             Some(name) => {
                 self.prefs.project_name = name;
-                if self.prefs.save(self.profile.as_ref()).is_ok() {
+                if self.store_prefs().is_ok() {
                     // Inside Edit the name is part of the draft (`changeLocal`).
                     self.record_local(cx);
                     self.menu = None;
@@ -1358,7 +1358,7 @@ impl Workbench {
 
     pub(crate) fn set_snap(&mut self, on: bool, cx: &mut Context<Self>) {
         self.prefs.snap_center = on;
-        if self.prefs.save(self.profile.as_ref()).is_err() {
+        if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));
         }
@@ -1370,7 +1370,7 @@ impl Workbench {
         // The expansion changes the measured Main: a running gesture ends (`interaction.end`).
         self.edit_cancel_gesture(cx);
         self.prefs.horizontal_expansion = on;
-        if self.prefs.save(self.profile.as_ref()).is_err() {
+        if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));
         }

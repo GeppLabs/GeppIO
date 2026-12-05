@@ -180,19 +180,47 @@ async fn drawn(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<Val
     Ok(json!({}))
 }
 
-/// Draws a frame and waits until it is drawn, for at most [`FRAME_LIMIT`].
+/// Draws a frame and waits until it is drawn, for at most [`FRAME_LIMIT`]. A frame that does
+/// not come is reported with what the window did meanwhile, which tells its causes apart: a
+/// window not shown (minimised or hidden), a thread that answered late (blocked), or frames
+/// drawn without this request's (a lost request).
 async fn next_frame(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<(), Failure> {
     let drawn = FrameDrawn::default();
     let signal = drawn.clone();
+    let asked = Instant::now();
+    let renders = window
+        .update(cx, |workbench, _, _| workbench.automation.renders)
+        .map_err(|_| fail("the window is closed"))?;
     on_window(window, cx, |window, _| {
         window.on_next_frame(move |_, _| signal.set());
         window.refresh();
     })?;
     let executor = cx.background_executor().clone();
-    drawn
-        .with_timeout(FRAME_LIMIT, &executor)
-        .await
-        .map_err(|_| fail("the window drew no frame within 5 s"))
+    if drawn.with_timeout(FRAME_LIMIT, &executor).await.is_ok() {
+        return Ok(());
+    }
+    let seen = window
+        .update(cx, |workbench, window, _| {
+            format!(
+                "answered after {} ms; {} frames rendered meanwhile; window {}, {}",
+                asked.elapsed().as_millis(),
+                workbench.automation.renders.wrapping_sub(renders),
+                if window.is_visible() {
+                    "shown"
+                } else {
+                    "not shown"
+                },
+                if window.is_window_active() {
+                    "active"
+                } else {
+                    "inactive"
+                },
+            )
+        })
+        .unwrap_or_else(|_| "the window is closed".to_owned());
+    Err(fail(format!(
+        "the window drew no frame within 5 s ({seen})"
+    )))
 }
 
 /// Runs `f` on the window without holding its root view: the input `f` dispatches reaches

@@ -3,7 +3,8 @@
 //!
 //! The report holds the version, the time, the thread, the panic message, its source location
 //! and a backtrace. It holds no file contents. It is written to the data folder's
-//! diagnostics folder ([`ProfileFolder::Diagnostics`]), which keeps at most [`KEEP`] reports.
+//! diagnostics folder ([`geppio_fs::ProfileFolder::Diagnostics`]), which keeps at most [`KEEP`]
+//! reports.
 use std::{
     backtrace::Backtrace,
     fmt::Write as _,
@@ -11,7 +12,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use geppio_fs::{AbsPath, Disk, FileName, Kind, ListedName, Profile, ProfileFolder};
+use geppio_fs::{AbsPath, Diagnostics, Disk, FileName, Kind, ListedName, Profile};
 
 use crate::i18n::{self, Msg};
 
@@ -23,22 +24,43 @@ const TITLE: &str = "GeppIO";
 /// Only the first panic of a run shows a message; every panic writes its report.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// Installs the panic hook. `profile` is the data folder in use, when there is one.
-pub fn install(profile: Option<Profile>) {
+/// Installs the panic hook. `profile` is the data folder in use, when there is one, and
+/// `writer` the writer of its files.
+///
+/// Before the report is written, what the writer has queued is flushed, waiting at most
+/// [`crate::writes::CRASH_BOUND`]; when the failure is on the writer's own thread, the writer's
+/// queue is locked at the moment (the failing thread may hold it) or the wait runs out, the
+/// flush is skipped and the report says so. The report itself is written from the failing
+/// thread, through the diagnostics folder's handle ([`Profile::diagnostics`]), the one write
+/// allowed off the writer's thread: the writer may be the thread that failed.
+pub fn install(profile: Option<Profile>, writer: Option<geppio_fs::Writer>) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let location = info
             .location()
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
+        let writes = writer.as_ref().map(|writer| {
+            if writer.on_writer_thread() {
+                return Writes::OnWriter;
+            }
+            match writer.try_flush(crate::writes::CRASH_BOUND) {
+                None => Writes::Busy,
+                Some(flushed) if flushed.complete => Writes::Flushed,
+                Some(_) => Writes::TimedOut,
+            }
+        });
         let report = Report {
             version: env!("CARGO_PKG_VERSION"),
             seconds: now_seconds(),
             thread: std::thread::current().name().map(str::to_owned),
             message: payload_text(info.payload()),
             location,
+            writes,
             backtrace: Backtrace::force_capture().to_string(),
         };
-        let saved = profile.as_ref().and_then(|profile| write(profile, &report));
+        let saved = profile
+            .as_ref()
+            .and_then(|profile| write(&profile.diagnostics(), &report));
         if !SHOWN.swap(true, Ordering::SeqCst) {
             let tr = i18n::current();
             let content = match &saved {
@@ -95,7 +117,35 @@ struct Report {
     thread: Option<String>,
     message: String,
     location: Option<String>,
+    /// What became of the writes queued when it failed (`None`: no data folder).
+    writes: Option<Writes>,
     backtrace: String,
+}
+
+/// What became of the queued writes before the report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Writes {
+    Flushed,
+    /// The failure is on the writer's thread, which cannot wait for itself.
+    OnWriter,
+    /// The writer's queue was locked at the moment, maybe by the failing thread.
+    Busy,
+    /// They were not all done within the bound.
+    TimedOut,
+}
+
+impl Writes {
+    fn text(self) -> String {
+        match self {
+            Writes::Flushed => "flushed".to_owned(),
+            Writes::OnWriter => "not flushed (the failure is on the writer's thread)".to_owned(),
+            Writes::Busy => "not flushed (the writer was busy)".to_owned(),
+            Writes::TimedOut => format!(
+                "not flushed (not done within {} s)",
+                crate::writes::CRASH_BOUND.as_secs()
+            ),
+        }
+    }
 }
 
 impl Report {
@@ -114,6 +164,9 @@ impl Report {
             "Location: {}",
             self.location.as_deref().unwrap_or("unknown")
         );
+        if let Some(writes) = self.writes {
+            let _ = writeln!(out, "Queued writes: {}", writes.text());
+        }
         let _ = writeln!(out, "\nBacktrace:\n{}", self.backtrace);
         out
     }
@@ -137,23 +190,21 @@ fn now_seconds() -> u64 {
 
 /// Writes the report into the diagnostics folder (created when missing) and trims it; where
 /// it went. `None` when the folder or the file cannot be written.
-fn write<D: Disk>(profile: &Profile<D>, report: &Report) -> Option<AbsPath> {
+fn write<D: Disk>(diagnostics: &Diagnostics<D>, report: &Report) -> Option<AbsPath> {
     let name = FileName::new(&format!("crash-{}.txt", timestamp(report.seconds, false))).ok()?;
-    profile
-        .create_in(ProfileFolder::Diagnostics, &name, report.text().as_bytes())
-        .ok()?;
-    trim(profile);
-    profile
-        .folder_path(ProfileFolder::Diagnostics)
+    diagnostics.create(&name, report.text().as_bytes()).ok()?;
+    trim(diagnostics);
+    diagnostics
+        .path()
         .and_then(|folder| folder.join(&name))
         .ok()
 }
 
 /// Removes the oldest reports beyond [`KEEP`], each only while it is the file listed. The
 /// names sort by time.
-fn trim<D: Disk>(profile: &Profile<D>) {
+fn trim<D: Disk>(diagnostics: &Diagnostics<D>) {
     let mut reports: Vec<FileName> = Vec::new();
-    let _ = profile.list_in(ProfileFolder::Diagnostics, &mut |entry| {
+    let _ = diagnostics.list(&mut |entry| {
         if let Ok(entry) = entry
             && entry.kind == Kind::File
             && let ListedName::Text(name) = entry.name
@@ -167,8 +218,8 @@ fn trim<D: Disk>(profile: &Profile<D>) {
     reports.sort();
     let excess = reports.len().saturating_sub(KEEP);
     for name in reports.into_iter().take(excess) {
-        if let Ok(Some(entry)) = profile.entry_in(ProfileFolder::Diagnostics, &name) {
-            let _ = profile.remove_in(ProfileFolder::Diagnostics, &name, &entry.witness);
+        if let Ok(Some(entry)) = diagnostics.entry(&name) {
+            let _ = diagnostics.remove(&name, &entry.witness);
         }
     }
 }
@@ -220,6 +271,7 @@ mod tests {
             thread: Some("main".to_owned()),
             message: "index out of bounds".to_owned(),
             location: Some("src/x.rs:1:2".to_owned()),
+            writes: None,
             backtrace: "0: frame".to_owned(),
         }
     }
@@ -244,6 +296,28 @@ mod tests {
             "GeppIO 0.0.0\nTime (UTC): 2026-12-04 18:30:05\nThread: main\n\
              Message: index out of bounds\nLocation: src/x.rs:1:2\n\nBacktrace:\n0: frame\n"
         );
+        // With a data folder, what became of the queued writes.
+        for (writes, line) in [
+            (Writes::Flushed, "flushed"),
+            (
+                Writes::OnWriter,
+                "not flushed (the failure is on the writer's thread)",
+            ),
+            (Writes::Busy, "not flushed (the writer was busy)"),
+            (Writes::TimedOut, "not flushed (not done within 2 s)"),
+        ] {
+            let text = Report {
+                writes: Some(writes),
+                ..report(1_796_409_005)
+            }
+            .text();
+            assert!(
+                text.contains(&format!(
+                    "Location: src/x.rs:1:2\nQueued writes: {line}\n\n"
+                )),
+                "{text}"
+            );
+        }
     }
 
     #[test]
@@ -256,10 +330,11 @@ mod tests {
     #[test]
     fn reports_land_in_the_diagnostics_folder_and_old_ones_are_trimmed() {
         let (disk, profile) = crate::testkit::memory_profile("crash");
-        let folder = profile.folder_path(ProfileFolder::Diagnostics).unwrap();
+        let diagnostics = profile.diagnostics();
+        let folder = diagnostics.path().unwrap();
         let unrelated = format!(r"{folder}\notes.txt");
         for index in 0..(KEEP as u64 + 3) {
-            let path = write(&profile, &report(1_796_409_005 + index)).unwrap();
+            let path = write(&diagnostics, &report(1_796_409_005 + index)).unwrap();
             assert_eq!(path.parent().as_ref(), Some(&folder));
             if index == 0 {
                 disk.add_file(&unrelated, b"kept").unwrap();
@@ -278,8 +353,9 @@ mod tests {
     fn an_unwritable_profile_gives_no_path() {
         let (disk, profile) = crate::testkit::memory_profile("crash");
         // A file where the folder should be: the folder cannot be created.
-        let folder = profile.folder_path(ProfileFolder::Diagnostics).unwrap();
+        let diagnostics = profile.diagnostics();
+        let folder = diagnostics.path().unwrap();
         disk.add_file(folder.as_str(), b"x").unwrap();
-        assert_eq!(write(&profile, &report(1)), None);
+        assert_eq!(write(&diagnostics, &report(1)), None);
     }
 }

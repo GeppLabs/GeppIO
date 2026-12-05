@@ -67,6 +67,12 @@ impl<D: Disk> Io<D> {
         }
     }
 
+    /// Whether this thread may write the drafts' copies: anywhere without a data folder
+    /// (nothing is written), else where the data folder allows it ([`Profile::may_write`]).
+    pub fn may_write(&self) -> bool {
+        self.profile.as_ref().is_none_or(Profile::may_write)
+    }
+
     fn profile(&self) -> Result<&Profile<D>, Failed> {
         self.profile.as_ref().ok_or(Failed)
     }

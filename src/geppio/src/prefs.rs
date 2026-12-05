@@ -8,12 +8,13 @@
 //!   first write replaces it.
 //! - The file is read and written through the data folder ([`geppio_fs::Profile`]): a read
 //!   opens the file as itself (a link is refused, never followed) and a write replaces it
-//!   atomically, so a crash leaves either the old or the new file.
+//!   atomically, so a crash leaves either the old or the new file. Writes run on the writer's
+//!   thread, in the background ([`Prefs::save`]).
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_core::apps::{self, pins};
 use geppio_core::stored::{self, Format};
-use geppio_fs::{Disk, Expect, FileName, FsError, Profile, ProfileFile, limits};
+use geppio_fs::{Disk, Expect, FileName, FsError, Profile, ProfileFile, Writer, limits};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +115,60 @@ fn within(value: f64, min: f64, max: f64, initial: f64) -> f64 {
     }
 }
 
+/// Replaces `preferences.json` with `bytes` (on the writer's thread), while it is still the
+/// file the job read: a file these preferences read is replaced while unchanged; one they do
+/// not read (another kind or version, not JSON, too large) is first moved aside as
+/// `preferences.unrecognized-<ms>.json`, never written over, and the new file is then written
+/// where none is. Only a plain file is moved. A file that cannot be read (a link, a sharing
+/// violation) fails the job and is left as it is. When the file changes meanwhile, the job
+/// reads it again once and decides again. The job decides all this itself, so a newer save
+/// that replaces a queued one never skips it.
+fn write_file<D: Disk>(profile: &Profile<D>, bytes: &[u8]) -> Result<(), FsError> {
+    match write_once(profile, bytes) {
+        Err(FsError::Changed) => write_once(profile, bytes),
+        other => other,
+    }
+}
+
+/// One read, one decision and one write of [`write_file`].
+fn write_once<D: Disk>(profile: &Profile<D>, bytes: &[u8]) -> Result<(), FsError> {
+    let expect = match profile.read(ProfileFile::Preferences, limits::PREFERENCES) {
+        Ok(None) | Err(FsError::Missing) => Expect::Absent,
+        Ok(Some(contents)) if !Prefs::parse(&contents.bytes).unrecognized => {
+            Expect::Unchanged(contents.witness)
+        }
+        Ok(Some(contents)) => set_aside(profile, &contents.witness)?,
+        Err(FsError::TooLarge) => match profile.entry(ProfileFile::Preferences)? {
+            Some(entry) => set_aside(profile, &entry.witness)?,
+            None => Expect::Absent,
+        },
+        Err(error) => return Err(error),
+    };
+    profile
+        .write(
+            ProfileFile::Preferences,
+            bytes,
+            &expect,
+            limits::PREFERENCES,
+        )
+        .map(|_| ())
+}
+
+/// Moves the unrecognized file `witness` aside (renamed, not copied: the whole file is kept,
+/// whatever its size); the new file is then written where none is.
+fn set_aside<D: Disk>(
+    profile: &Profile<D>,
+    witness: &geppio_fs::Witness,
+) -> Result<Expect, FsError> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let aside = FileName::new(&format!("preferences.unrecognized-{stamp}.json"))?;
+    profile.rename_to(ProfileFile::Preferences, witness, &aside, false)?;
+    Ok(Expect::Absent)
+}
+
 impl Prefs {
     pub fn theme(&self) -> ThemeName {
         ThemeName::parse(&self.theme).unwrap_or_default()
@@ -171,39 +226,29 @@ impl Prefs {
             },
         }
     }
-    pub fn save<D: Disk>(&mut self, profile: Option<&Profile<D>>) -> Result<(), FsError> {
+    /// Writes the preferences through the writer, in the background (`crate::writes`): the
+    /// interface goes on at once, and a failure comes back as the writer's failure. Without a
+    /// data folder nothing is written.
+    pub fn save<D: Disk>(
+        &mut self,
+        profile: Option<&Profile<D>>,
+        writer: Option<&Writer<D>>,
+    ) -> Result<(), FsError> {
         let Some(profile) = profile else {
             return Ok(());
         };
-        if self.unrecognized
-            && let Some(entry) = profile.entry(ProfileFile::Preferences)?
-        {
-            // Moved aside, not copied: the whole file is kept without being read, whatever
-            // its size. Only a plain file is moved; anything else refuses the save.
-            let stamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or(0);
-            let aside = FileName::new(&format!("preferences.unrecognized-{stamp}.json"))?;
-            profile.rename_to(ProfileFile::Preferences, &entry.witness, &aside, false)?;
-        }
         self.unrecognized = false;
         let clean = self.clone().sanitized();
-        let bytes = stored::write(&clean).map_err(|_| FsError::Io)?;
-        profile
-            .write(
-                ProfileFile::Preferences,
-                bytes.as_bytes(),
-                &Expect::Any,
-                limits::PREFERENCES,
-            )
-            .map(|_| ())
+        let bytes = stored::write(&clean).map_err(|_| FsError::Io)?.into_bytes();
+        crate::writes::submit(profile, writer, ProfileFile::Preferences, move |profile| {
+            write_file(profile, &bytes)
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use geppio_fs::disk::memory::MemoryDisk;
+    use geppio_fs::disk::memory::{MemoryDisk, Step};
 
     use super::*;
 
@@ -323,7 +368,7 @@ mod tests {
             pinned_apps: Some(vec![]),
             ..Prefs::default()
         };
-        prefs.save(Some(&profile)).unwrap();
+        prefs.save(Some(&profile), None).unwrap();
         assert_eq!(Prefs::load(Some(&profile)).pinned_apps, Some(vec![]));
     }
 
@@ -335,10 +380,10 @@ mod tests {
             snap_center: false,
             ..Prefs::default()
         };
-        prefs.save(Some(&profile)).unwrap();
+        prefs.save(Some(&profile), None).unwrap();
         let mut loaded = Prefs::load(Some(&profile));
         assert_eq!(loaded, prefs);
-        loaded.save(Some(&profile)).unwrap();
+        loaded.save(Some(&profile), None).unwrap();
         assert_eq!(disk.names(profile.path().as_str()), ["preferences.json"]);
         assert_eq!(Prefs::load::<MemoryDisk>(None), Prefs::default());
     }
@@ -351,7 +396,7 @@ mod tests {
         let mut prefs = Prefs::load(Some(&profile));
         assert!(prefs.unrecognized);
         prefs.zoom_level = f64::NAN;
-        prefs.save(Some(&profile)).unwrap();
+        prefs.save(Some(&profile), None).unwrap();
         let saved = Prefs::load(Some(&profile));
         assert_eq!((saved.zoom_level, saved.unrecognized), (0.0, false));
         let kept: Vec<String> = disk
@@ -374,7 +419,64 @@ mod tests {
         disk.add_link(FILE, r"C:\Temp\elsewhere.json").unwrap();
         let mut linked = Prefs::load(Some(&profile));
         assert!(linked.unrecognized);
-        assert_eq!(linked.save(Some(&profile)), Err(FsError::Link));
+        assert_eq!(linked.save(Some(&profile), None), Err(FsError::Link));
         assert_eq!(disk.file(r"C:\Temp\elsewhere.json").unwrap(), b"{}");
+    }
+
+    fn set_aside(disk: &MemoryDisk, profile: &Profile<MemoryDisk>) -> Vec<Vec<u8>> {
+        disk.names(profile.path().as_str())
+            .into_iter()
+            .filter(|name| name.starts_with("preferences.unrecognized-"))
+            .filter_map(|name| disk.file(&format!(r"{}\{name}", profile.path())))
+            .collect()
+    }
+
+    const OTHER: &[u8] = br#"{"kind":"geppio-preferences","version":1,"theme":"light"}"#;
+
+    #[test]
+    fn a_file_that_cannot_be_read_fails_the_save_and_is_kept() {
+        let (disk, profile) = crate::testkit::memory_profile("prefs");
+        disk.add_file(FILE, OTHER).unwrap();
+        // A read that fails (a sharing violation, say) is not a file to set aside.
+        disk.fail(Step::Read, disk.count(Step::Read) + 1);
+        let mut prefs = Prefs::default();
+        assert_eq!(prefs.save(Some(&profile), None), Err(FsError::Io));
+        assert_eq!(disk.file(FILE).unwrap(), OTHER);
+        assert!(set_aside(&disk, &profile).is_empty());
+        // An oversized file is set aside whole, and the new file written where none is.
+        let big = vec![b' '; limits::PREFERENCES + 10];
+        disk.write_file(FILE, &big).unwrap();
+        prefs.save(Some(&profile), None).unwrap();
+        assert_eq!(set_aside(&disk, &profile), [big]);
+        assert_eq!(Prefs::load(Some(&profile)), prefs);
+    }
+
+    #[test]
+    fn a_file_changed_during_the_save_is_read_again_once() {
+        let (disk, profile) = crate::testkit::memory_profile("prefs");
+        disk.add_file(FILE, br#"{"kind":"geppio-preferences","version":1}"#)
+            .unwrap();
+        let mut prefs = Prefs {
+            snap_center: false,
+            ..Prefs::default()
+        };
+        // Another writer replaces the file right after the save read it: the write is
+        // refused, the file read again, and the save decided again on what is there now.
+        disk.rewrite_after_read(disk.count(Step::Read) + 1, OTHER);
+        prefs.save(Some(&profile), None).unwrap();
+        assert_eq!(Prefs::load(Some(&profile)), prefs);
+        assert!(set_aside(&disk, &profile).is_empty());
+        // What is there now may be a file to set aside.
+        disk.rewrite_after_read(disk.count(Step::Read) + 1, b"not json");
+        prefs.save(Some(&profile), None).unwrap();
+        assert_eq!(set_aside(&disk, &profile), [b"not json".to_vec()]);
+        assert_eq!(Prefs::load(Some(&profile)), prefs);
+        // Changed again after the second read: the save fails and the file is kept.
+        let next = disk.count(Step::Read) + 1;
+        disk.rewrite_after_read(next, OTHER);
+        disk.rewrite_after_read(next + 1, OTHER);
+        assert_eq!(prefs.save(Some(&profile), None), Err(FsError::Changed));
+        assert_eq!(disk.file(FILE).unwrap(), OTHER);
+        assert_eq!(set_aside(&disk, &profile).len(), 1);
     }
 }

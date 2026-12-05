@@ -78,7 +78,7 @@
       "states": []
     },
     {
-      "bounds": [791.0, 103.0, 139.0, 16.0],
+      "bounds": [800.0, 103.0, 139.0, 16.0],
       "id": "code-editor-move-other",
       "name": "Mover para o outro grupo",
       "role": "button",
@@ -99,16 +99,16 @@
       "states": []
     },
     {
-      "bounds": [674.0, 103.0, 111.0, 16.0],
+      "bounds": [683.0, 103.0, 111.0, 16.0],
       "id": "code-editor-open-other",
       "name": "Abrir no outro grupo",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [435.0, 103.0, 164.0, 16.0],
+      "bounds": [435.0, 103.0, 173.0, 16.0],
       "id": "code-editor-recovery",
-      "name": "Cópia pendente · texto simples",
+      "name": "Cópia confirmada · texto simples",
       "role": "button",
       "states": ["collapsed"]
     },
@@ -141,7 +141,7 @@
       "states": []
     },
     {
-      "bounds": [605.0, 103.0, 63.0, 16.0],
+      "bounds": [614.0, 103.0, 63.0, 16.0],
       "id": "code-editor-split",
       "name": "Unir grupos",
       "role": "button",

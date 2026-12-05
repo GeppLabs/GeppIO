@@ -118,7 +118,7 @@ pub struct DocumentUi {
 }
 
 impl DocumentUi {
-    pub fn new(protected: Vec<PathBuf>, profile: Option<geppio_fs::Profile>, cx: &mut App) -> Self {
+    pub fn new(protected: Vec<PathBuf>, folder: crate::writes::Folder, cx: &mut App) -> Self {
         Self {
             registry: Registry::new(),
             evidence: HashMap::new(),
@@ -142,7 +142,7 @@ impl DocumentUi {
             area_width: 0.0,
             organize_anchor: AnchorHandle::default(),
             organize_trigger: cx.focus_handle(),
-            recovery: RecoveryUi::new(profile),
+            recovery: RecoveryUi::new(folder.0, folder.1),
             recovery_trigger: cx.focus_handle(),
         }
     }

@@ -14,7 +14,12 @@
 //!    cannot see (a rewrite of the same size within one tick of the change time; readers share
 //!    write access), is replaced without notice.
 //! 5. The target is read back: it must be the staged file with exactly the new bytes, or the
-//!    outcome is [`FsError::Unconfirmed`] (the new content may be in place).
+//!    outcome is [`FsError::Unconfirmed`] (the new content may be in place). The staged file
+//!    is recognised by its volume and file index, not by its creation time: when a file is
+//!    renamed to a name whose file was deleted or renamed away moments before (about 15
+//!    seconds), the system hands it that file's creation time (name tunnelling), so the file
+//!    this write created comes back with another creation time. A file index is not given to
+//!    another file while this one exists, and the bytes must match exactly.
 //!
 //! A crash before the rename can leave a staging file behind, never a changed target: a unique
 //! one is recognised ([`is_unique_staging`]) and removed by its folder's owner later; a fixed
@@ -145,8 +150,10 @@ pub fn write<D: Disk>(
         Err(_) => return Err(FsError::Unconfirmed),
     }
     drop(staged);
+    // The renamed file is known by its index: the system may give it, as it takes the name,
+    // the creation time of a file of that name deleted moments before (name tunnelling).
     match read(disk, folder, target, limit) {
-        Ok(Some(back)) if back.bytes == bytes && back.witness.same_object(&staged_witness) => {
+        Ok(Some(back)) if back.bytes == bytes && back.witness.same_index(&staged_witness) => {
             Ok(back.witness)
         }
         _ => Err(FsError::Unconfirmed),

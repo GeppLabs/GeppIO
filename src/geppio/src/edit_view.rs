@@ -552,13 +552,13 @@ impl Workbench {
         match command {
             "save" => {
                 let surfaces = self.ports.surfaces;
-                let _ = self.session.save(&surfaces, &mut self.store);
+                let _ = self.session.save(&surfaces, &mut self.store.waited());
                 let message = self.session.message().clone();
                 self.edit.toast(&message, now);
             }
             "conclude" => {
-                let surfaces = self.ports.surfaces;
-                if self.session.conclude(&surfaces, &mut self.store).is_ok() {
+                let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
+                if self.session.conclude(&surfaces, store).is_ok() {
                     self.leave_edit(now, reduced);
                 }
                 let message = self.session.message().clone();

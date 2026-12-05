@@ -7,17 +7,26 @@
 //! directly inside the one before (a link, junction or other reparse point is refused; an
 //! owner's missing folder is created first when the operation writes), and acts on one name
 //! inside the last one. The data folder's identity is fixed by the first operation that finds
-//! it; a later operation that finds another folder there fails ([`FsError::Changed`]). That
-//! first operation also removes the unique staging files an interrupted write left there
-//! (a bounded number, plain files only). Writes replace a file atomically
-//! ([`crate::atomic`]).
+//! it; a later operation that finds another folder there fails ([`FsError::Changed`]). Writes
+//! replace a file atomically ([`crate::atomic`]).
+//!
+//! Once a [`crate::writer::Writer`] serves a profile, every write through it and its clones
+//! runs on the writer's thread: a write from any other thread is refused
+//! ([`FsError::Refused`]), and a debug build fails an assertion first. So is a write through a
+//! profile no writer serves. The writer's first job removes the unique staging files an
+//! interrupted write left ([`Profile::clear_staging`]). The one exception is the diagnostics
+//! folder's handle ([`Diagnostics`]), which writes crash reports from any thread.
+mod diagnostics;
 mod layout;
 pub mod locate;
+mod writes;
 
 use std::sync::{Arc, OnceLock};
 
+pub use diagnostics::Diagnostics;
 pub use layout::{ProfileFile, ProfileFolder};
 pub use locate::{Location, ProfileKind};
+use writes::Writes;
 
 use crate::atomic::{self, Expect};
 use crate::disk::{Contents, Disk, Entry, Kind, Listed, ListedName, RealDisk};
@@ -26,7 +35,7 @@ use crate::name::FileName;
 use crate::path::AbsPath;
 use crate::witness::{Identity, Witness, same_object};
 
-/// The most staging files a process removes from the data folder when it first finds it.
+/// The most staging files [`Profile::clear_staging`] removes at once.
 const SWEEP: usize = 16;
 
 /// The data folder (see the module documentation). Clones share the identity the first
@@ -37,6 +46,7 @@ pub struct Profile<D: Disk = RealDisk> {
     location: Location,
     path: AbsPath,
     established: Arc<OnceLock<Identity>>,
+    writes: Writes,
 }
 
 impl<D: Disk> std::fmt::Debug for Profile<D> {
@@ -56,15 +66,59 @@ impl<D: Disk> PartialEq for Profile<D> {
 }
 
 impl<D: Disk> Profile<D> {
-    /// The data folder at a validated location.
+    /// The data folder at a validated location. It may be read from any thread; it is
+    /// written only by the writer that serves it ([`crate::writer::Writer::start`]).
     pub fn new(disk: D, location: Location) -> Result<Self, FsError> {
+        Self::with_writes(disk, location, Writes::bound())
+    }
+
+    /// The data folder at a validated location, written from any thread: for tests that drive
+    /// a disk directly, without a writer.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn unbound(disk: D, location: Location) -> Result<Self, FsError> {
+        Self::with_writes(disk, location, Writes::Anywhere)
+    }
+
+    fn with_writes(disk: D, location: Location, writes: Writes) -> Result<Self, FsError> {
         let path = location.path()?;
         Ok(Self {
             disk,
             location,
             path,
             established: Arc::new(OnceLock::new()),
+            writes,
         })
+    }
+
+    /// The diagnostics folder of this data folder, written from any thread (see
+    /// [`Diagnostics`]). It shares the identity fixed so far.
+    pub fn diagnostics(&self) -> Diagnostics<D> {
+        Diagnostics::new(Self {
+            writes: Writes::Anywhere,
+            ..self.clone()
+        })
+    }
+
+    /// Binds writes through this profile and its clones to `thread`, the writer's.
+    pub(crate) fn bind_writer(&self, thread: std::thread::ThreadId) -> Result<(), FsError> {
+        self.writes.bind(thread)
+    }
+
+    /// Whether the current thread may write through this profile.
+    pub fn may_write(&self) -> bool {
+        self.writes.allowed()
+    }
+
+    /// The check every write path makes first: profile writes run on the writer's thread.
+    /// Elsewhere the write is refused, in every build; a debug build fails an assertion first.
+    fn writing(&self) -> Result<(), FsError> {
+        let allowed = self.may_write();
+        debug_assert!(allowed, "a profile write ran outside the writer's thread");
+        if allowed {
+            Ok(())
+        } else {
+            Err(FsError::Refused)
+        }
     }
 
     /// The data folder's path as written.
@@ -112,25 +166,26 @@ impl<D: Disk> Profile<D> {
         }
         let folder = chain.last().ok_or(FsError::Io)?;
         let identity = self.disk.held_identity(folder);
-        // The first operation fixes the identity; only it clears what an interrupted
-        // process left behind.
-        let first = self.established.set(identity).is_ok();
-        if !self
-            .established
-            .get()
-            .is_some_and(|fixed| same_object(fixed, &identity))
-        {
+        if !same_object(self.established.get_or_init(|| identity), &identity) {
             return Err(FsError::Changed);
-        }
-        if first {
-            self.sweep(folder);
         }
         act(folder).map(Some)
     }
 
     /// Removes up to [`SWEEP`] unique staging files ([`atomic::is_unique_staging`]) an
     /// interrupted write left in the data folder: plain single-link files only, each while it
-    /// is the file found. Anything else is left alone, and a failure is ignored.
+    /// is the file found. Anything else is left alone, and a failure is ignored. The writer
+    /// runs it first, once per process.
+    pub fn clear_staging(&self) {
+        if self.writing().is_err() {
+            return;
+        }
+        let _ = self.with_folder(false, |folder| {
+            self.sweep(folder);
+            Ok(())
+        });
+    }
+
     fn sweep(&self, folder: &D::Held) {
         let Ok(listing) = self.disk.list(folder) else {
             return;
@@ -204,6 +259,7 @@ impl<D: Disk> Profile<D> {
         expect: &Expect,
         limit: usize,
     ) -> Result<Witness, FsError> {
+        self.writing()?;
         let (name, staging) = (file.file_name()?, file.staging()?);
         self.with_folder(true, |folder| {
             atomic::write(&self.disk, folder, &name, bytes, expect, &staging, limit)
@@ -214,6 +270,7 @@ impl<D: Disk> Profile<D> {
     /// Creates `file` new with `bytes` (never over an existing name), flushed, read back and
     /// kept.
     pub fn create(&self, file: ProfileFile, bytes: &[u8]) -> Result<Witness, FsError> {
+        self.writing()?;
         let name = file.file_name()?;
         self.with_folder(true, |folder| {
             let staged = self.disk.create(folder, &name, bytes)?;
@@ -242,6 +299,7 @@ impl<D: Disk> Profile<D> {
         to: &FileName,
         replace: bool,
     ) -> Result<(), FsError> {
+        self.writing()?;
         let name = from.file_name()?;
         self.with_folder(false, |folder| {
             self.disk.rename(folder, &name, expected, to, replace)
@@ -251,6 +309,7 @@ impl<D: Disk> Profile<D> {
 
     /// Deletes `file` while it is still `expected`.
     pub fn remove(&self, file: ProfileFile, expected: &Witness) -> Result<(), FsError> {
+        self.writing()?;
         let name = file.file_name()?;
         self.with_folder(false, |folder| self.disk.remove(folder, &name, expected))?
             .ok_or(FsError::Missing)
@@ -264,6 +323,7 @@ impl<D: Disk> Profile<D> {
         name: &FileName,
         bytes: &[u8],
     ) -> Result<Witness, FsError> {
+        self.writing()?;
         self.with_subfolder(folder, true, |held| {
             let staged = self.disk.create(held, name, bytes)?;
             self.disk.keep(held, staged)
@@ -289,6 +349,7 @@ impl<D: Disk> Profile<D> {
         name: &FileName,
         expected: &Witness,
     ) -> Result<(), FsError> {
+        self.writing()?;
         self.with_subfolder(folder, false, |held| self.disk.remove(held, name, expected))?
             .ok_or(FsError::Missing)
     }

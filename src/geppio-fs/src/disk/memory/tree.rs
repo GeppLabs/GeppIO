@@ -61,6 +61,11 @@ pub(super) struct State {
     pub(super) touched: Vec<String>,
     /// Holds per folder node.
     pub(super) holds: HashMap<usize, usize>,
+    /// The name of the thread of each step that changed the disk, in order.
+    pub(super) writers: Vec<String>,
+    /// Scheduled changes by another writer: right after the read of this number (from 1),
+    /// the file it read gets these bytes.
+    pub(super) rewrites: Vec<(u32, Vec<u8>)>,
 }
 
 impl State {
@@ -110,6 +115,27 @@ impl State {
             self.killed = true;
         }
         Ok(due)
+    }
+
+    /// Another writer replaces the bytes of `node` (its witness moves) right after the read
+    /// numbered `nth`, when [`super::MemoryDisk::rewrite_after_read`] scheduled it.
+    pub(super) fn rewrite_after_read(&mut self, nth: u32, node: usize) {
+        let Some(index) = self.rewrites.iter().position(|(n, _)| *n == nth) else {
+            return;
+        };
+        let (_, bytes) = self.rewrites.remove(index);
+        let now = self.tick();
+        if let Some(file) = self.node_mut(node) {
+            file.body = Body::File(bytes);
+            file.changed = now;
+        }
+    }
+
+    /// Records the current thread as the one changing the disk.
+    pub(super) fn changing(&mut self) {
+        let thread = std::thread::current();
+        self.writers
+            .push(thread.name().unwrap_or("unnamed").to_owned());
     }
 
     /// [`State::gate`] for a step whose fault has no partial effect: a due fault is an error.

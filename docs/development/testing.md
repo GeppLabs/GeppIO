@@ -6,7 +6,7 @@
 | Recorded results | The model's cases (layout, alignment, projection, registry, codec, commands, history, session, compositions, presentations, Explorer, remembered project, documents, editor groups, recovery) replayed and compared with what the model produced for them | part of the workspace tests ([Recorded results](#recorded-results)) |
 | Invariants | What must hold for any input, over the recorded cases and generated ones | part of the workspace tests ([Invariants](#invariants)) |
 | View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id | part of the workspace tests ([View tests](#view-tests)) |
-| Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `cargo run --locked -p geppio-uitest -- run` ([Application cases](#application-cases)) |
+| Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `scripts/uitest.sh run` ([Application cases](#application-cases)) |
 | Visual review | Frame captures of the application cases, compared by eye between two local runs | the captures in `.local/ui/` ([Visual comparison](#visual-comparison)) |
 
 Rules:
@@ -88,7 +88,7 @@ Rules:
 - Never minimize or maximize the window: the test platform implements neither.
 - Assert on ids and state, not on positions or text widths: the test text system has fixed glyph metrics, and icons and images are not drawn because the test application takes no asset source.
 - A lookup of a missing id fails with the ids on screen.
-- A test of a change the application saves at once (a region shown or hidden) opens with a disposable profile, `testkit::Profile`, which is removed afterwards.
+- A test of a change the application saves at once (a region shown or hidden) opens with a disposable profile, `testkit::Profile`, which is removed afterwards. It has no writer: the test platform refuses wake-ups from another thread, so its writes run in place (the profile is made for tests, `geppio_fs::Profile::unbound`); the writer's own behaviour is tested in `geppio-fs` and in `src/geppio/src/layout_store/`.
 
 ## Repository checks
 
@@ -153,7 +153,7 @@ and starts only with a validated `GEPPIO_TEST_PROFILE` and `GEPPIO_TEST_AUTOMATI
 | `{"id":8,"cmd":"capture","path":"captures/1.png"}` | `{"path":…,"width":…,"height":…}` after the last frame was written as PNG inside the test profile |
 | `{"id":9,"cmd":"quit"}` | `{}`, then the application closes |
 
-Idle means: the Workbench's last frame asked for no further frame (no region motion, catalog or chevron transition, splitter hover, edit gesture, drop flight, composition motion, autoscroll or pending panel), and no operation is in flight (the Explorer, the documents and Git are not busy, no Git query waits for the disk to be free, and no project search is starting, running or cancelling). Timers are not tracked: a case waits for what a timer does with `wait_for`. `wait_idle` draws a frame, waits until it is drawn and checks again; it never sleeps. An error reply names what was still busy.
+Idle means: the Workbench's last frame asked for no further frame (no region motion, catalog or chevron transition, splitter hover, edit gesture, drop flight, composition motion, autoscroll or pending panel), and no operation is in flight (the Explorer, the documents and Git are not busy, no Git query waits for the disk to be free, no project search is starting, running or cancelling, and no write to the data folder is queued or in progress: the writer's or a copy of drafts', a copy waiting for its timer included). Other timers are not tracked: a case waits for what a timer does with `wait_for`. `wait_idle` draws a frame, waits until it is drawn and checks again; it never sleeps. An error reply names what was still busy. Every command that waits for a frame asks for it itself (it marks the window for redrawing), so a frame never depends on the application having something new to draw; one that does not come within 5 seconds is reported with what the window did meanwhile: how late the application answered, how many frames it rendered, and whether the window was shown and active.
 
 `click` and `hover` find the element in the last frame; an id that is missing, outside the window or on screen twice is an error reply whose `ids` lists the ids on screen. Input goes through the window's own event dispatch, never to the operating system; a real pointer over the window can still move the hover.
 
@@ -165,12 +165,15 @@ Safety rules: a line longer than 64 KiB, malformed JSON, an unknown command, a m
 
 ```sh
 cargo build --locked --profile uitest -p geppio --features automation
-cargo run --locked -p geppio-uitest -- run                  # every case
-cargo run --locked -p geppio-uitest -- run settings edit-mode
-cargo run --locked -p geppio-uitest -- bless code-search    # rewrite its baselines
-cargo run --locked -p geppio-uitest -- run edit-mode@en     # its English launches only
-cargo run --locked -p geppio-uitest -- list                 # the cases, one line each
+cargo build --locked -p geppio-uitest
+scripts/uitest.sh run                  # every case
+scripts/uitest.sh run settings edit-mode
+scripts/uitest.sh bless code-search    # rewrite its baselines
+scripts/uitest.sh run edit-mode@en     # its English launches only
+scripts/uitest.sh list                 # the cases, one line each
 ```
+
+On Windows, `scripts/uitest.sh` (or `scripts/uitest.ps1` from PowerShell) starts the runner on a separate desktop of the same session that is never shown: the windows the cases open do not appear on the desktop in use and never take its focus. This is the way to run the cases on a machine someone is working on; a person at the machine must not be interrupted by test windows. The runner's output is printed when it ends and kept in `.local/ui/last-run.txt`. Starting the runner directly (`cargo run --locked -p geppio-uitest -- run`) opens the windows on the desktop in use: do that only when the owner asks to watch a case, and in CI.
 
 Each launch of a case starts the application with a new `geppio-test-*` profile (and, when the case has one, the project folder `geppio-test-ui-project`, whose name snapshots show as `<project>`), the content size 1280×800, reduced motion, the launch's theme, scale (`GEPPIO_TEST_ZOOM` 1.0 or 1.25) and interface language (pt-BR, or English for a case's English launches), and any further hooks the launch names (`GEPPIO_TEST_REPLACE_HOLD`, `GEPPIO_TEST_SAMPLES`); it always quits the application and removes both folders. A project can be prepared after its files are written: the Git repository of `code-git` is made with the system `git`, with a fixed author, committer, date and configuration, and the case is reported as `SKIP … (skipped: git not found)` when `git` does not run from `PATH`. One application runs at a time; run no cargo command meanwhile.
 

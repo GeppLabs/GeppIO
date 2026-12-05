@@ -509,8 +509,8 @@ impl Workbench {
             ConfirmAction::Unfavorite(id) => self.favorite(&id, false, None, cx),
             ConfirmAction::Delete(id) => self.delete_composition(&id, cx),
             ConfirmAction::SaveFirst => {
-                let surfaces = self.ports.surfaces;
-                let ok = self.session.save(&surfaces, &mut self.store).is_ok();
+                let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
+                let ok = self.session.save(&surfaces, store).is_ok();
                 let message = self.session.message().clone();
                 self.library_message(message, cx);
                 if ok {
@@ -591,7 +591,7 @@ impl Workbench {
         );
         let ok = self
             .session
-            .save_composition(record, &mut self.store)
+            .save_composition(record, &mut self.store.waited())
             .is_ok();
         if ok {
             self.compositions.form = None;
@@ -823,8 +823,8 @@ impl Workbench {
                 cx.notify();
                 return;
             }
-            let surfaces = self.ports.surfaces;
-            if self.session.save(&surfaces, &mut self.store).is_err() {
+            let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
+            if self.session.save(&surfaces, store).is_err() {
                 let message = self.session.message().clone();
                 self.library_message(message, cx);
                 return;
@@ -848,7 +848,7 @@ impl Workbench {
         let label = record.name.clone();
         match self
             .session
-            .save_imported_composition(record, &mut self.store)
+            .save_imported_composition(record, &mut self.store.waited())
         {
             Ok(()) => {
                 self.compositions.import = None;

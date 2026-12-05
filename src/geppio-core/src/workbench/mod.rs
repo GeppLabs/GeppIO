@@ -20,6 +20,7 @@ pub mod records;
 #[cfg(any(test, feature = "samples"))]
 pub mod samples;
 pub mod session;
+mod store;
 
 pub use chrome::{ChromePatch, ChromeRegion, RegionChrome, WorkbenchChrome, default_chrome};
 pub use codec::{parse_workbench, serialize_workbench};
@@ -38,5 +39,5 @@ pub use presentations::{Edge, Presentation, Presentations, WidgetPresentation};
 pub use records::{FORMAT, snapshot_json};
 pub use session::{
     DropZones, EditSession, GestureKind, MemoryStore, PointerFrame, Preview, SessionError,
-    SessionSurfaces, WorkbenchStore, project_view, settle_snapshot,
+    SessionSurfaces, StoreError, WorkbenchStore, project_view, settle_snapshot,
 };

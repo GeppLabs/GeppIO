@@ -32,6 +32,16 @@ impl Witness {
     pub fn same_object(&self, other: &Witness) -> bool {
         same_object(&self.identity, &other.identity)
     }
+
+    /// Whether both observations are of the file with the same index on the same volume,
+    /// whatever its creation time. Only for a file this process holds or has just renamed:
+    /// renaming a file to a name deleted moments before may give it that file's creation
+    /// time (the system's name tunnelling), so [`Witness::same_object`] would see another
+    /// object.
+    pub fn same_index(&self, other: &Witness) -> bool {
+        self.identity.volume_serial == other.identity.volume_serial
+            && self.identity.file_index == other.identity.file_index
+    }
 }
 
 /// Whether two identities name the same object: the same volume, file index and creation
@@ -87,5 +97,12 @@ mod tests {
             ..first.identity
         };
         assert!(!same_object(&first.identity, &other_volume));
+        // Its index alone: a creation time given again by the system is the same file.
+        assert!(first.same_index(&reused));
+        let other = Witness {
+            identity: identity(2, 10, 1),
+            ..first
+        };
+        assert!(!first.same_index(&other));
     }
 }

@@ -22,11 +22,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use geppio_core::document::recovery::coordinator::{
-    Captured, DraftRecovery, LiveDocument, Reconcile, RestoreTarget, Route, Step, Write, expired,
+    Captured, DraftRecovery, LiveDocument, Reconcile, RestoreTarget, Route, Step, expired,
 };
 use geppio_core::document::recovery::editor::{
     Call, ConfigureAction, EditorFacts, EditorRecovery, ObservedTab,
 };
+use geppio_core::document::recovery::storage::StorageError;
 use geppio_core::document::recovery::{Draft, RecoveryStatus, controls};
 use geppio_core::document::registry::{DocumentId, Registry};
 use geppui::{Accessible, AnchorHandle, Metrics, anchor_probe, button, popover};
@@ -75,9 +76,11 @@ const SNAPSHOT_LIMIT: usize = 2;
 
 /// The window's recovery state.
 pub struct RecoveryUi {
-    io: Arc<Mutex<Io>>,
+    pub(crate) io: Arc<Mutex<Io>>,
+    /// The writer the copies' writes run on.
+    pub(crate) writer: Option<geppio_fs::Writer>,
     /// The coordinator once the startup read finished.
-    coordinator: Option<DraftRecovery>,
+    pub(crate) coordinator: Option<DraftRecovery>,
     pub editor: EditorRecovery,
     /// The editor side is connected (after the startup read).
     connected: bool,
@@ -97,9 +100,10 @@ pub struct RecoveryUi {
 }
 
 impl RecoveryUi {
-    pub fn new(profile: Option<geppio_fs::Profile>) -> Self {
+    pub fn new(profile: Option<geppio_fs::Profile>, writer: Option<geppio_fs::Writer>) -> Self {
         Self {
             io: Arc::new(Mutex::new(Io::new(profile))),
+            writer,
             coordinator: None,
             editor: EditorRecovery::new(),
             connected: false,
@@ -113,6 +117,12 @@ impl RecoveryUi {
             close_captured: None,
             close_resolved: None,
         }
+    }
+
+    /// Whether a copy of the drafts is on its way: waiting for its timer, or a job of the
+    /// copies' queue queued or running (its writes among them).
+    pub fn working(&self) -> bool {
+        self.armed.is_some() || self.running || !self.queue.is_empty()
     }
 
     /// Host milliseconds for the debounce.
@@ -231,12 +241,12 @@ impl RecoveryUi {
     }
 }
 
-fn lock(io: &Mutex<Io>) -> MutexGuard<'_, Io> {
+pub(crate) fn lock<D: geppio_fs::Disk>(io: &Mutex<Io<D>>) -> MutexGuard<'_, Io<D>> {
     io.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Fresh lowercase UUID v4 strings for keys, versions and epochs.
-fn token() -> String {
+pub(crate) fn token() -> String {
     crate::bars::uuid()
 }
 
@@ -286,7 +296,7 @@ pub(crate) fn resolved_drafts(registry: &Registry, ids: &[DocumentId]) -> Vec<Dr
 
 impl Workbench {
     /// Runs `f` with the recovery state, the editor facts, the live documents and the clock.
-    fn with_recovery<R>(
+    pub(crate) fn with_recovery<R>(
         &mut self,
         f: impl FnOnce(&mut RecoveryUi, &EditorFacts, &[LiveDocument], u64) -> R,
     ) -> R {
@@ -756,7 +766,7 @@ async fn run_job(this: WeakEntity<Workbench>, job: Job, cx: &mut AsyncApp) {
                 .ok()
                 .flatten();
             if let Some(Step::Write(write)) = step {
-                finish_write(this.clone(), write, cx).await;
+                crate::recovery_io::finish_write(this.clone(), write, cx).await;
             }
             let _ = this.update(cx, |this, cx| {
                 if close {
@@ -803,7 +813,11 @@ async fn run_call(this: WeakEntity<Workbench>, call: Call, cx: &mut AsyncApp) {
                 .flatten();
             let reply = match step {
                 Some(Step::Done(status)) => Ok(status),
-                Some(Step::Write(write)) => finish_write(this.clone(), write, cx).await.ok_or(()),
+                Some(Step::Write(write)) => {
+                    crate::recovery_io::finish_write(this.clone(), write, cx)
+                        .await
+                        .ok_or(())
+                }
                 None => Err(()),
             };
             let _ = this.update(cx, |this, cx| {
@@ -882,14 +896,22 @@ async fn configure(
             match reconcile {
                 Reconcile::Done(status) => Some(status),
                 Reconcile::Storage(inspect) => {
-                    let io = this
-                        .update(cx, |this, _| this.documents.recovery.io.clone())
+                    let (io, writer) = this
+                        .update(cx, |this, _| {
+                            let r = &this.documents.recovery;
+                            (r.io.clone(), r.writer.clone())
+                        })
                         .ok()?;
                     let (expected, attempted) =
                         (inspect.expected.clone(), inspect.attempted.clone());
                     let result = cx
                         .background_executor()
-                        .spawn(async move { lock(&io).reconcile(&expected, attempted.as_ref()) })
+                        .spawn(async move {
+                            crate::recovery_io::on_writer(writer.as_ref(), &io, move |io| {
+                                io.reconcile(&expected, attempted.as_ref())
+                            })
+                            .unwrap_or(Err(StorageError::Invalid))
+                        })
                         .await;
                     let step = this
                         .update(cx, |this, _| {
@@ -966,62 +988,8 @@ async fn finish_step(
 ) -> Option<RecoveryStatus> {
     match step {
         Step::Done(status) => Some(status),
-        Step::Write(write) => finish_write(this, write, cx).await,
+        Step::Write(write) => crate::recovery_io::finish_write(this, write, cx).await,
     }
-}
-
-/// Executes a coordinator write and reports its outcome: the staging phase off the UI
-/// thread, the authority check, then the promotion (or the abandonment) off the UI thread.
-/// Every path that does not promote leaves no staging file or backup of its own
-/// ([`Io::prepare`], [`Io::promote`] and [`Io::abandon`] remove them).
-async fn finish_write(
-    this: WeakEntity<Workbench>,
-    write: Write,
-    cx: &mut AsyncApp,
-) -> Option<RecoveryStatus> {
-    let io = this
-        .update(cx, |this, _| this.documents.recovery.io.clone())
-        .ok()?;
-    let (generation, reset) = (write.generation().clone(), write.reset());
-    let staged = io.clone();
-    let prepared = cx
-        .background_executor()
-        .spawn(async move { lock(&staged).prepare(&generation, reset) })
-        .await;
-    let outcome = match prepared {
-        Err(error) => Err(error),
-        Ok(prepared) => {
-            // A window that went meanwhile has no authority: the staged files are removed.
-            let current = this
-                .update(cx, |this, _| {
-                    this.with_recovery(|r, _, live, _| {
-                        r.coordinator
-                            .as_ref()
-                            .is_some_and(|c| c.is_current(&write, live))
-                    })
-                })
-                .unwrap_or(false);
-            cx.background_executor()
-                .spawn(async move {
-                    let mut io = lock(&io);
-                    if current {
-                        io.promote(&prepared)
-                    } else {
-                        Err(io.abandon(&prepared))
-                    }
-                })
-                .await
-        }
-    };
-    this.update(cx, |this, _| {
-        this.with_recovery(|r, _, live, _| {
-            r.coordinator
-                .as_mut()
-                .map(|c| c.written(write, outcome, live, &mut token))
-        })
-    })
-    .ok()
-    .flatten()
 }
 
 #[cfg(test)]
@@ -1033,7 +1001,7 @@ mod tests {
 
     /// A connected recovery state with an empty, enabled generation, and its epoch.
     fn connected() -> (RecoveryUi, String) {
-        let mut r = RecoveryUi::new(None);
+        let mut r = RecoveryUi::new(None, None);
         let epoch = token();
         r.coordinator = Some(DraftRecovery::new(
             epoch.clone(),
@@ -1131,6 +1099,18 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_waiting_for_its_timer_is_a_write_on_its_way() {
+        let mut r = RecoveryUi::new(None, None);
+        assert!(!r.working());
+        // The debounce armed: idle waits for the copy ("Cópia pendente").
+        r.armed = Some(600);
+        assert!(r.working());
+        r.armed = None;
+        r.running = true;
+        assert!(r.working());
+    }
+
+    #[test]
     fn cancelar_resets_the_capture() {
         let (mut r, epoch) = connected();
         assert!(matches!(snapshot(&mut r, &epoch, 1, "a"), Step::Write(_)));
@@ -1171,7 +1151,7 @@ mod tests {
         assert!(r.close_retire_job().is_some());
         assert_eq!(r.close_retired(true), Some(true));
         // Without a coordinator (the startup read never ended) the close goes on at once.
-        let mut none = RecoveryUi::new(None);
+        let mut none = RecoveryUi::new(None, None);
         assert!(none.close_retire_job().is_none());
         assert_eq!(none.close, CloseRetire::Done);
     }

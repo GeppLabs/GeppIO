@@ -102,6 +102,9 @@ impl Workbench {
         // Draft recovery: the control's phase (`data-draft-state`), whether it is enabled
         // and the copies waiting (names only).
         state["recovery"] = self.documents.recovery.trace();
+        // Writes to the data folder queued or in progress (the writer's and the copies of
+        // drafts): the automation channel waits for them before it calls the window idle.
+        state["writes"] = serde_json::json!({ "busy": self.writing() });
         // The remembered project (names only), the name form and the maximized surface.
         state["workspace"] = self.trace_workspace();
         state["explorerForm"] = self.trace_form(cx);

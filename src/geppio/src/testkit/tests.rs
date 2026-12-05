@@ -221,3 +221,31 @@ fn the_ids_on_screen_are_unique_and_well_formed_in_the_main_states(cx: &mut Test
     app.click("code-activity-git");
     assert_ids_are_sound(&mut app, "GeppIO Code with Git");
 }
+
+/// Save and finish waits for its write: a conflict or a failure keeps Edit open with the
+/// session's message and its draft; a write that succeeds closes it.
+#[gpui::test]
+fn save_and_finish_closes_edit_only_once_its_write_succeeded(cx: &mut TestAppContext) {
+    use crate::i18n::{Msg, Text};
+    let profile = Profile::create();
+    let mut app = super::open_with_profile(cx, &profile);
+    let file = profile.0.join("workbench.json");
+    let state =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| (wb.editing(), wb.session.message().clone()));
+    app.click("edit-layout");
+    // Another program writes the document meanwhile: a conflict.
+    std::fs::write(&file, b"{}").unwrap();
+    app.click("edit-conclude");
+    assert_eq!(state(&app), (true, Text::new(Msg::EditSaveConflict)));
+    assert_eq!(std::fs::read(&file).unwrap(), b"{}");
+    // A folder where the document goes: the write fails.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    app.click("edit-conclude");
+    assert_eq!(state(&app), (true, Text::new(Msg::EditSaveFailed)));
+    // Writable again: the save succeeds and Edit closes.
+    std::fs::remove_dir(&file).unwrap();
+    app.click("edit-conclude");
+    assert_eq!(state(&app), (false, Text::new(Msg::EditSavedAndFinished)));
+    assert!(std::fs::read(&file).unwrap().starts_with(b"{"));
+}

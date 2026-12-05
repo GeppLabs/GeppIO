@@ -86,30 +86,7 @@ pub enum SessionError {
     Storage(String),
 }
 
-/// Storage of the workbench document's bytes.
-pub trait WorkbenchStore {
-    /// The stored bytes, if any.
-    fn get(&self) -> Result<Option<String>, String>;
-    /// Replaces the stored bytes.
-    fn set(&mut self, raw: &str) -> Result<(), String>;
-}
-
-/// An in-memory store (tests and previews).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MemoryStore {
-    /// Stored bytes.
-    pub raw: Option<String>,
-}
-
-impl WorkbenchStore for MemoryStore {
-    fn get(&self) -> Result<Option<String>, String> {
-        Ok(self.raw.clone())
-    }
-    fn set(&mut self, raw: &str) -> Result<(), String> {
-        self.raw = Some(raw.to_owned());
-        Ok(())
-    }
-}
+pub use super::store::{MemoryStore, StoreError, WorkbenchStore};
 
 /// One pointer frame of the active gesture.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1376,18 +1353,16 @@ impl EditSession {
                 SessionError::Invalid(e)
             })?;
         let raw = serialize_workbench(&validated, &self.registry).map_err(SessionError::Invalid)?;
-        let current = store.get().map_err(|e| {
-            self.message = Msg::EditSaveFailed.into();
-            SessionError::Storage(e)
-        })?;
-        if current != self.observed {
-            self.message = Msg::EditSaveConflict.into();
-            return Err(SessionError::Conflict);
+        let stored = match store.holds(self.observed.as_deref()) {
+            Ok(true) => store.set(&raw),
+            Ok(false) => Err(StoreError::Conflict),
+            Err(e) => Err(StoreError::Failed(e)),
+        };
+        if let Err(e) = stored {
+            let (message, error) = e.outcome();
+            self.message = message.into();
+            return Err(error);
         }
-        store.set(&raw).map_err(|e| {
-            self.message = Msg::EditSaveFailed.into();
-            SessionError::Storage(e)
-        })?;
         self.observed = Some(raw);
         self.committed = validated.clone();
         Ok(validated)

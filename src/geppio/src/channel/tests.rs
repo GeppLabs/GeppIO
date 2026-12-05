@@ -432,10 +432,11 @@ fn busy_reasons_name_motion_and_operations_in_flight() {
         "explorer": {"busy": true},
         "documents": {"busy": false},
         "git": {"busy": true},
+        "writes": {"busy": true},
         "projectSearch": {"status": "running"},
     });
     assert_eq!(
         super::busy_reasons(true, &busy),
-        ["motion", "explorer", "git", "search"]
+        ["motion", "explorer", "git", "writes", "search"]
     );
 }

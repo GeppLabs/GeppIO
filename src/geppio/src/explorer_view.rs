@@ -154,7 +154,7 @@ pub struct ExplorerUi {
 impl ExplorerUi {
     pub fn new(
         protected: Vec<PathBuf>,
-        profile: Option<geppio_fs::Profile>,
+        (profile, writer): crate::writes::Folder,
         cx: &mut Context<Workbench>,
     ) -> Self {
         let form_field = cx.new(|cx| TextField::new("explorer-form-name", cx).font(13.0, 18.0));
@@ -167,7 +167,7 @@ impl ExplorerUi {
             session: ExplorerSession::new(),
             held: Some(Held {
                 store: DirectoryStore::new(),
-                memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(profile))),
+                memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(profile, writer))),
             }),
             busy: false,
             ticket: 0,

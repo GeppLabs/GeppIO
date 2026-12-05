@@ -38,7 +38,9 @@ pub fn open(cx: &mut TestAppContext) -> ViewTest<Workbench> {
     open_with(cx, options())
 }
 
-/// Opens the Workbench with [`options`] and the disposable `profile`.
+/// Opens the Workbench with [`options`] and the disposable `profile`. It has no writer: the
+/// test scheduler of the UI framework refuses wake-ups from another thread, so the profile is
+/// one made for tests ([`real_profile`]) and its writes run in place.
 pub fn open_with_profile(cx: &mut TestAppContext, profile: &Profile) -> ViewTest<Workbench> {
     open_with(
         cx,
@@ -92,7 +94,8 @@ pub fn temp_folder() -> PathBuf {
 }
 
 /// The data folder at `path`, an existing `geppio-test-*` folder directly under
-/// [`temp_folder`], on the real disk.
+/// [`temp_folder`], on the real disk, written from any thread (tests that drive it without a
+/// writer).
 pub fn real_profile(path: &std::path::Path) -> geppio_fs::Profile {
     let text = path.to_str().expect("a Unicode test folder");
     let app_data = std::env::var("APPDATA").ok();
@@ -103,7 +106,7 @@ pub fn real_profile(path: &std::path::Path) -> geppio_fs::Profile {
         app_data.as_deref(),
     )
     .expect("a disposable test folder");
-    geppio_fs::Profile::new(geppio_fs::RealDisk, location).expect("a data folder")
+    geppio_fs::Profile::unbound(geppio_fs::RealDisk, location).expect("a data folder")
 }
 
 /// A disk in memory for the tests.
@@ -113,7 +116,8 @@ pub type MemoryDisk = geppio_fs::disk::memory::MemoryDisk;
 pub const MEMORY_APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 
 /// A data folder on a new in-memory disk: `C:\Temp\geppio-test-<tag>`, beside a roaming
-/// folder ([`MEMORY_APP_DATA`]).
+/// folder ([`MEMORY_APP_DATA`]), written from any thread (tests that drive it without a
+/// writer).
 pub fn memory_profile(tag: &str) -> (MemoryDisk, geppio_fs::Profile<MemoryDisk>) {
     let disk = MemoryDisk::new();
     let path = format!(r"C:\Temp\geppio-test-{tag}");
@@ -124,6 +128,6 @@ pub fn memory_profile(tag: &str) -> (MemoryDisk, geppio_fs::Profile<MemoryDisk>)
     let temp = std::path::Path::new(r"C:\Temp");
     let location = geppio_fs::profile::locate::test(&disk, &path, temp, Some(MEMORY_APP_DATA))
         .expect("a disposable test folder");
-    let profile = geppio_fs::Profile::new(disk.clone(), location).expect("a data folder");
+    let profile = geppio_fs::Profile::unbound(disk.clone(), location).expect("a data folder");
     (disk, profile)
 }

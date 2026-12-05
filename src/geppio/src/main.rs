@@ -36,6 +36,7 @@ mod git_view;
 mod i18n;
 mod identity;
 mod labels;
+mod layout_store;
 mod maximize_view;
 mod options;
 mod pairs_view;
@@ -45,6 +46,7 @@ mod prefs;
 mod presentations_view;
 mod quick_open_view;
 mod rail_frame;
+mod recovery_io;
 mod recovery_view;
 mod regions;
 mod replace_fs;
@@ -63,6 +65,7 @@ mod widgets;
 mod workbench;
 mod workspace_fs;
 mod workspace_view;
+mod writes;
 
 use std::borrow::Cow;
 
@@ -118,7 +121,13 @@ fn main() {
         }
         .locale(),
     );
-    crash::install(options.profile.clone());
+    // Every write to the data folder runs on one background thread from here on.
+    let mut options = options;
+    options.writes = options.profile.as_ref().and_then(writes::Writes::start);
+    crash::install(
+        options.profile.clone(),
+        writes::writer(&options.writes).cloned(),
+    );
     let mut appearance = Appearance::new(options.theme.unwrap_or(prefs.theme()));
     // The emulated comparison zoom times the user's page zoom (View → Zoom).
     appearance.zoom = options.zoom * prefs.zoom_factor();

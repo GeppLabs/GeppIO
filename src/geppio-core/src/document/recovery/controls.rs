@@ -236,6 +236,10 @@ mod tests {
             "2 para recuperar · texto simples"
         );
         assert_eq!(
+            label(&view(Phase::Pending, true, 0)),
+            "Cópia pendente · texto simples"
+        );
+        assert_eq!(
             label(&view(Phase::Pending, false, 2)),
             "Recuperação desativada"
         );
