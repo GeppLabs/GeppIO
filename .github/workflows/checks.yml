@@ -95,7 +95,7 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
       - name: Tests
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --no-fail-fast
       - name: Keep only dependency artefacts
         if: github.ref == 'refs/heads/main'
         shell: bash

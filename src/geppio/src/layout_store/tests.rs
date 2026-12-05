@@ -178,7 +178,10 @@ fn saves_are_written_on_the_writer_thread() {
         key: ProfileFile::Workbench,
         error: FsError::Changed,
     };
-    assert_eq!(flushed.failures, [conflict]);
+    // The job may end before the flush is asked for: the flush then has nothing to report,
+    // and the failure is the one already delivered.
+    assert!(flushed.complete);
+    assert!(flushed.failures.iter().all(|failure| *failure == conflict));
     assert_eq!(failures.try_next(), Some(conflict));
     assert_eq!(disk.file(file.as_str()).unwrap(), b"\"outro\"");
 }

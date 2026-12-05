@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.28
+
+- The first run of the checks on GitHub found a test that depended on timing (a background save could finish before the test asked for it); the test now accepts both orders, and the test job reports every failing test instead of stopping at the first.
+
 ## 0.2.0-beta.27
 
 - The repository now lives on GitHub (`GeppLabs/GeppIO`): verified changes are pushed to its `main`, and the repository checks require that name and its ID in the working rules.
