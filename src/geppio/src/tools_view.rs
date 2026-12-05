@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use geppio_core::workspace_tools::{Block, ReadResult, Session, format_pt_br, texts};
-use geppui::{Accessible, Metrics, Theme, button, select};
+use geppui::{Accessible, AutomationId, Metrics, Theme, button, select};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -214,7 +214,7 @@ impl Workbench {
                 .map(|(i, block)| self.tools_block(i, block, m, t, cx))
                 .collect();
             div()
-                .id("tools-article")
+                .automation_id("tools-article")
                 .accessible_role(gpui::Role::Article)
                 .accessible_name(SharedString::from(report.title.clone()))
                 .flex()

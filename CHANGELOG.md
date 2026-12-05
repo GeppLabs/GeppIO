@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.8
+
+- More screens are covered by recorded baselines: the title bar's menus, every page of Settings, custom bars, the composition library, docked and floating widgets, pairs and swaps, a maximized widget, editor tabs and groups, Quick Open, the project search and replacement, Git with a repository, the terminal, draft recovery after a restart, the project reports and the floating windows. The main screens are also recorded in English.
+- The test-only build's click can hold Ctrl, Shift or Alt, and the replacement hold hook (`GEPPIO_TEST_REPLACE_HOLD`) is documented.
+
 ## 0.2.0-beta.7
 
 - The Plugins panel now shows that plugins arrive in a future version. The placeholder plugin manager is gone, with its developer mode, local folder loading and signed package picker, and so are the plugin filters of the widget catalog and the bar editor and the plugin templates of the composition library.

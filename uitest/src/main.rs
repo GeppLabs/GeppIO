@@ -9,24 +9,30 @@ Usage: cargo run --locked -p geppio-uitest -- <command>
 
 Commands:
   run [case...]    run the cases (all when none is named) and compare their snapshots with
-                   tests/ui/baselines; captures go to .local/ui/<run>/
+                   tests/ui/baselines
   bless [case...]  run the cases and rewrite their baselines
-  list             the cases and their launches
+  list             the cases, one line each
+
+Options:
+  --captures       also write an image of every snapshot to .local/ui/<run>/ (about 4 MB
+                   each; the two newest runs are kept)
 
 The runner builds nothing; build the application first with:
   cargo build --locked --profile uitest -p geppio --features automation
 
-Exit status: 0 every case passed, 1 a case failed or differs, 2 the command could not run.";
+Exit status: 0 every case passed or was skipped, 1 a case failed or differs, 2 the command
+could not run.";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let captures = args.iter().any(|arg| arg == "--captures");
+    args.retain(|arg| arg != "--captures");
     let (bless, names) = match args.split_first() {
         Some((command, names)) if command == "run" => (false, names),
         Some((command, names)) if command == "bless" => (true, names),
         Some((command, [])) if command == "list" => {
-            for case in cases::all() {
-                let tags: Vec<&str> = case.launches.iter().filter_map(|l| l.tag).collect();
-                println!("{}  {}", case.name, tags.join(" "));
+            for line in cases::list() {
+                println!("{line}");
             }
             return ExitCode::SUCCESS;
         }
@@ -44,9 +50,11 @@ fn main() -> ExitCode {
     };
     let root = paths::Paths::repository();
     let run_name = paths::run_name();
-    let paths = paths::Paths::new(&root, &run_name);
-    paths::prune_runs(&paths.captures);
-    println!("captures: {}", paths.captures.display());
+    let paths = paths::Paths::new(&root, captures.then_some(run_name.as_str()));
+    if let Some(folder) = &paths.captures {
+        paths::prune_runs(folder);
+        println!("captures: {}", folder.display());
+    }
     let outcomes = run::run(&chosen, &paths, bless, |outcome| {
         for line in run::describe(outcome, bless) {
             println!("{line}");
@@ -54,9 +62,8 @@ fn main() -> ExitCode {
     });
     match outcomes {
         Ok(outcomes) => {
-            let failed = outcomes.iter().filter(|o| !o.passed()).count();
-            println!("{} launches, {failed} failed or differ", outcomes.len());
-            if failed == 0 {
+            println!("{}", run::summary(&outcomes));
+            if !outcomes.iter().any(run::Outcome::failed) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)

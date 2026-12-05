@@ -82,6 +82,7 @@ Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `ge
 | `GEPPIO_TEST_CRASH` | `1`: a background thread panics shortly after the window opens, to exercise the crash report |
 | `GEPPIO_TEST_LANGUAGE` | `pt-BR` or `en`: the interface language, whatever the stored preference and the system say |
 | `GEPPIO_TEST_PROJECT` | A `geppio-test-*` folder directly under the system temp folder, other than the profile: "Abrir pasta" opens it instead of the system's folder dialog |
+| `GEPPIO_TEST_REPLACE_HOLD` | Milliseconds, 1 to 5,000, that each file of a project replacement holds its document transaction before its checks and write: the window in which a case interrupts a replacement |
 | `GEPPIO_TEST_AUTOMATION` | `1`: serve the [automation channel](#automation-channel) (automation builds only) |
 
 Remove the `geppio-test-*` folders you create.
@@ -99,7 +100,7 @@ and starts only with a validated `GEPPIO_TEST_PROFILE` and `GEPPIO_TEST_AUTOMATI
 | Request | Reply `ok` |
 | --- | --- |
 | `{"id":1,"cmd":"tree"}` | `{"elements":[{"id":"edit-layout","bounds":[x,y,w,h],"role":"button","name":"…","states":["expanded"]}…]}` in paint order; bounds in logical pixels (the element's padding box); states among `selected`, `expanded`, `collapsed`, `on`, `off`, `mixed`, `disabled` |
-| `{"id":2,"cmd":"click","target":"edit-layout"}` | `{}` after a primary click at the element's centre and the next frame |
+| `{"id":2,"cmd":"click","target":"edit-layout"}` | `{}` after a primary click at the element's centre and the next frame; an optional `"modifiers"` of `ctrl`, `shift` and `alt`, in any order, each at most once, joined by `-` (`"ctrl"`, `"ctrl-shift"`), holds those keys during the click |
 | `{"id":3,"cmd":"hover","target":"rail-settings"}` | `{}` after the pointer moved to the element's centre and the next frame (hover takes effect when a frame is drawn) |
 | `{"id":4,"cmd":"press","keys":"ctrl-z shift-tab"}` | `{}` after each keystroke was pressed and released (the framework's keystroke syntax, at most 32) and the next frame |
 | `{"id":5,"cmd":"type","text":"abc"}` | `{}` after one keystroke per character went to the focused element (no control characters) and the next frame |
@@ -112,7 +113,7 @@ Idle means: the Workbench's last frame asked for no further frame (no region mot
 
 `click` and `hover` find the element in the last frame; an id that is missing, outside the window or on screen twice is an error reply whose `ids` lists the ids on screen. Input goes through the window's own event dispatch, never to the operating system; a real pointer over the window can still move the hover.
 
-Safety rules: a line longer than 64 KiB, malformed JSON, an unknown command, a missing, unexpected or out-of-range argument and a capture path that is not a relative `name/name.png` path of letters, digits, `-` and `_` (at most four levels, no device name such as `nul.png`, a new file, no link or junction on the way) are error replies with no effect. A wait for a frame gives up after 5 s with an error, and the application quits when its input ends. An optimised build with the `automation` feature fails to compile, and the release job runs `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which fails when any version of the protocol name (`geppio-automation-v…`) is in the executable; `check policy` keeps the protocol name and that marker in step. The driven interface keeps the user's own authority: cases never start the terminal or use the clipboard. The boundary's review is in [security](../architecture/security.md).
+Safety rules: a line longer than 64 KiB, malformed JSON, an unknown command, a missing, unexpected or out-of-range argument and a capture path that is not a relative `name/name.png` path of letters, digits, `-` and `_` (at most four levels, no device name such as `nul.png`, a new file, no link or junction on the way) are error replies with no effect. A wait for a frame gives up after 5 s with an error, and the application quits when its input ends. An optimised build with the `automation` feature fails to compile, and the release job runs `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which fails when any version of the protocol name (`geppio-automation-v…`) is in the executable; `check policy` keeps the protocol name and that marker in step. The driven interface keeps the user's own authority: cases never use the clipboard, start the terminal only once the fixture project is open (the folder is the shell's working directory, not a sandbox: the shell runs with the user's account), type nothing into it and end it with "Encerrar", and never open a system dialog (file pickers, message boxes), which the channel cannot answer. The boundary's review is in [security](../architecture/security.md).
 
 ## Application cases
 
@@ -123,21 +124,49 @@ cargo build --locked --profile uitest -p geppio --features automation
 cargo run --locked -p geppio-uitest -- run                  # every case
 cargo run --locked -p geppio-uitest -- run settings edit-mode
 cargo run --locked -p geppio-uitest -- bless code-search    # rewrite its baselines
-cargo run --locked -p geppio-uitest -- list
+cargo run --locked -p geppio-uitest -- run edit-mode@en     # its English launches only
+cargo run --locked -p geppio-uitest -- list                 # the cases, one line each
 ```
 
-Each launch of a case starts the application with a new `geppio-test-*` profile (and, when the case has one, the project folder `geppio-test-ui-project`, whose name snapshots show as `<project>`), the content size 1280×800, reduced motion, the case's theme and scale (`GEPPIO_TEST_ZOOM` 1.0 or 1.25) and the interface language pt-BR; it always quits the application and removes both folders. One application runs at a time; run no cargo command meanwhile.
+Each launch of a case starts the application with a new `geppio-test-*` profile (and, when the case has one, the project folder `geppio-test-ui-project`, whose name snapshots show as `<project>`), the content size 1280×800, reduced motion, the launch's theme, scale (`GEPPIO_TEST_ZOOM` 1.0 or 1.25) and interface language (pt-BR, or English for a case's English launches), any further hooks the launch names (`GEPPIO_TEST_REPLACE_HOLD`) and its command-line arguments (`--geppio-demo-fixtures`); it always quits the application and removes both folders. A project can be prepared after its files are written: the Git repository of `code-git` is made with the system `git`, with a fixed author, committer, date and configuration, and the case is reported as `SKIP … (skipped: git not found)` when `git` does not run from `PATH`. One application runs at a time; run no cargo command meanwhile.
 
-A case is a function over a `Session`: `click(id)`, `hover(id)`, `press(keys)`, `type_text(text)`, `wait_for(description, |state| …)` (re-reads the state after each idle frame, for at most 15 s), `wait_idle()`, `tree()`, `state()` and `snapshot(name)`. A failure names the step, the last state and the ids on screen.
+A case is a function over a `Session`: `click(id)`, `click_with(id, "ctrl")`, `hover(id)`, `press(keys)`, `type_text(text)`, `wait_for(description, |state| …)` (re-reads the state after each idle frame, for at most 15 s), `wait_idle()`, `tree()`, `state()`, `snapshot(name)` and `restart()` (quits the application and starts it again on the same profile and project, as a user reopening it). A failure names the step, the last state and the ids on screen.
 
-`snapshot(name)` waits for idle and records a semantic snapshot: the elements on screen (id, bounds, role, name, states), sorted by id, and the state fields the case keeps (`keep_state`), as pretty JSON with sorted keys. Baselines are tracked in `tests/ui/baselines/<case>/<name>.json` (a case with several launches adds the launch to the name, such as `rest-dark-125`). `run` compares: ids, roles, names, states and the kept state must match exactly, bounds within 1 logical pixel, and differences print one line each. A changed baseline is an intended visible change: `bless`, review the diff like code and say why in the Issue.
+`snapshot(name)` waits for idle and records a semantic snapshot: the elements on screen (id, bounds, role, name, states), sorted by id, and the state fields the case keeps (`keep_state`: a top-level field such as `documents`, or a path into one such as `tools/reports`), as pretty JSON with sorted keys. Random record ids (a new bar, a saved composition) become `<uuid-1>`, `<uuid-2>`… in paint order. Baselines are tracked in `tests/ui/baselines/<case>/<name>.json` (a case with several launches adds the launch to the name, such as `rest-dark-125`); English launches write to `tests/ui/baselines/<case>@en/`. `run` compares: ids, roles, names, states and the kept state must match exactly, bounds within 1 logical pixel, and differences print one line each. A changed baseline is an intended visible change: `bless`, review the diff like code and say why in the Issue.
+
+A case declares its snapshot names, and each launch records all of them (or the ones its `only` lists) exactly once; a runner test fails when two cases would write the same baseline file or a file under `tests/ui/baselines/` belongs to no case. `run edit-mode@en` (or `bless`) runs only a case's English launches. Each launch prints its time; the last line gives the launches, failures, skips and the total time.
+
+| Case | Covers |
+| --- | --- |
+| `workbench-rest` | a fresh profile at rest, both themes at 100% and 125%, and light 100% in English |
+| `edit-mode` | edit mode with the catalog: a widget added by click, undo, redo, cancel (the catalog also in English) |
+| `sidebar-and-bottom` | the Sidebar collapses, peeks and docks; the Bottom hides and shows |
+| `settings` | Settings opens from the rail and closes with Escape |
+| `app-switcher` | the app switcher goes to GeppIO Code and back |
+| `plugins-panel` | the Plugins panel with its empty state, closed with Escape |
+| `code-explorer` | the Explorer lists the project; a file opens, is edited and saved (the opened file also in English) |
+| `code-search` | a project search lists its results and a result opens its file |
+| `title-bar-menus` | the project menu, the applications list, the profile menu and the notification center (also in English) |
+| `settings-sections` | every page of Settings, the language list and the about dialog (also in English) |
+| `bars` | a bar created through its form, shown in the rail and the library, archived and restored |
+| `compositions` | the composition library: presets, a composition saved and its options, a preset's format, its confirmation, the default restored |
+| `presentations-and-pairs` | with the demonstration widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating |
+| `maximize` | a file editor in Main maximized and restored |
+| `code-documents` | two tabs, two editor groups, the "Organizar abas" menu, a pinned and a moved tab, the find and replace rows, a changed tab |
+| `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it |
+| `code-search-replace` | search options and an empty result, a replacement previewed and applied (checked on disk), one interrupted (the preview also in English) |
+| `code-git` | a Git repository: Explorer decorations, the Git activity, a comparison, staging and unstaging, the history, the Git window (the activity also in English) |
+| `code-terminal` | the terminal in the fixture project: no session, running, ended; toolbar, status and phase only |
+| `code-recovery` | an unsaved draft written, offered again after the application reopens on the same profile, and restored |
+| `project-reports` | the project reports in their floating window: a report, the list of reports, another report |
+| `floating-windows` | the Git, Search and Reports windows together: one raised, moved by keyboard and closed with Escape |
 
 ## Visual comparison
 
-Each `snapshot` also writes a capture to `.local/ui/<run>/<case>/<name>.png` (ignored by Git). Captures are not tracked: pixels depend on the graphics adapter and its driver, so compare two local runs on the same machine. To review a change:
+With `--captures`, each `snapshot` also writes an image to `.local/ui/<run>/<case>/<name>.png` (ignored by Git; about 4 MB each, the two newest runs are kept). Captures are not tracked: pixels depend on the graphics adapter and its driver, so compare two local runs on the same machine. To review a change:
 
-1. On the baseline commit, in a separate worktree, build the automation build and `run` the cases; note the run folder it prints.
-2. On the current tree, build and `run` again.
+1. On the baseline commit, in a separate worktree, build the automation build and `run --captures` the cases; note the run folder it prints.
+2. On the current tree, build and `run --captures` again.
 3. Compare the two run folders case by case (both themes, 100% and 125%), and ask the `visual-reviewer` agent for a second look.
 
 ## Continuous integration

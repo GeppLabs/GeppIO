@@ -42,8 +42,8 @@ pub struct Request {
 pub enum Command {
     /// The elements on screen.
     Tree,
-    /// A primary click at the centre of an element.
-    Click(String),
+    /// A primary click at the centre of an element, with modifier keys held.
+    Click { target: String, held: Held },
     /// The pointer over the centre of an element.
     Hover(String),
     /// Space-separated keystrokes, each pressed and released (`ctrl-z`, `shift-tab enter`).
@@ -58,6 +58,14 @@ pub enum Command {
     Capture(String),
     /// Closes the application.
     Quit,
+}
+
+/// The modifier keys held during a click (`"modifiers": "ctrl"`, `"ctrl-shift"`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub control: bool,
+    pub shift: bool,
+    pub alt: bool,
 }
 
 /// A request that could not be read; `id` when the line had a usable one.
@@ -97,8 +105,11 @@ pub fn parse(line: &str) -> Result<Request, Refusal> {
         "state" => (Command::State, &[]),
         "quit" => (Command::Quit, &[]),
         "click" => (
-            Command::Click(target(&fields).map_err(refuse)?),
-            &["target"],
+            Command::Click {
+                target: target(&fields).map_err(refuse)?,
+                held: held(&fields).map_err(refuse)?,
+            },
+            &["target", "modifiers"],
         ),
         "hover" => (
             Command::Hover(target(&fields).map_err(refuse)?),
@@ -145,6 +156,30 @@ fn target(fields: &Map<String, Value>) -> Result<String, String> {
         return Err("`target` must be an automation id such as `edit-undo`".into());
     }
     Ok(target.to_owned())
+}
+
+/// The optional `modifiers` of a click: `ctrl`, `shift` and `alt`, each at most once,
+/// joined by `-`.
+fn held(fields: &Map<String, Value>) -> Result<Held, String> {
+    let Some(value) = fields.get("modifiers") else {
+        return Ok(Held::default());
+    };
+    let refuse = || "`modifiers` must be `ctrl`, `shift` or `alt`, joined by `-`".to_owned();
+    let text = value.as_str().ok_or_else(refuse)?;
+    let mut held = Held::default();
+    for name in text.split('-') {
+        let key = match name {
+            "ctrl" => &mut held.control,
+            "shift" => &mut held.shift,
+            "alt" => &mut held.alt,
+            _ => return Err(refuse()),
+        };
+        if *key {
+            return Err(refuse());
+        }
+        *key = true;
+    }
+    Ok(held)
 }
 
 fn keys(fields: &Map<String, Value>) -> Result<String, String> {

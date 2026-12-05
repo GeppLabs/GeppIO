@@ -11,7 +11,8 @@ use serde_json::{Map, Value, json};
 /// The largest difference, in logical pixels, between matching bounds values.
 pub const TOLERANCE: f64 = 1.0;
 
-/// The snapshot of a `tree` reply and the `fields` of a `state` reply.
+/// The snapshot of a `tree` reply and the `fields` of a `state` reply. A field is a
+/// top-level key (`documents`) or a `/`-separated path into one (`tools/reports`).
 pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
     let mut elements: Vec<Value> = tree["elements"]
         .as_array()
@@ -28,17 +29,90 @@ pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
             })
         })
         .collect();
+    let mut selected = Map::new();
+    for path in fields {
+        selected.insert((*path).to_owned(), field(state, path).clone());
+    }
+    let mut state = Value::Object(selected);
+    // Random record ids (new bars, saved compositions) become `<uuid-n>` in paint order, before
+    // the elements are sorted by id.
+    let mut seen = Vec::new();
+    elements
+        .iter_mut()
+        .chain(std::iter::once(&mut state))
+        .for_each(|v| number_uuids(v, &mut seen));
     elements.sort_by(|a, b| {
         let key = |v: &Value| v["id"].as_str().unwrap_or_default().to_owned();
         key(a)
             .cmp(&key(b))
             .then_with(|| a.to_string().cmp(&b.to_string()))
     });
-    let mut selected = Map::new();
-    for field in fields {
-        selected.insert((*field).to_owned(), state[*field].clone());
+    json!({ "elements": elements, "state": state })
+}
+
+/// The value at `path` in `state`: a top-level key (`documents`) or a `/`-separated path
+/// into one (`tools/reports`, `documents/tabs/0`); null when missing.
+pub fn field<'a>(state: &'a Value, path: &str) -> &'a Value {
+    path.split('/')
+        .fold(state, |v, key| match key.parse::<usize>() {
+            Ok(index) if v.is_array() => &v[index],
+            _ => &v[key],
+        })
+}
+
+/// The length of a UUID's text form: `8-4-4-4-12` lowercase hexadecimal digits.
+const UUID_LEN: usize = 36;
+
+/// Whether `text` at `at` holds a UUID's text form not inside a longer run of hexadecimal
+/// digits.
+fn uuid_at(text: &[u8], at: usize) -> bool {
+    let Some(candidate) = text.get(at..at + UUID_LEN) else {
+        return false;
+    };
+    let shaped = candidate.iter().enumerate().all(|(i, b)| match i {
+        8 | 13 | 18 | 23 => *b == b'-',
+        _ => b.is_ascii_digit() || (b'a'..=b'f').contains(b),
+    });
+    let hex = |b: Option<&u8>| b.is_some_and(u8::is_ascii_hexdigit);
+    shaped && !hex(at.checked_sub(1).and_then(|i| text.get(i))) && !hex(text.get(at + UUID_LEN))
+}
+
+/// Replaces every UUID in the strings of `value` with `<uuid-n>`, numbered by first
+/// appearance across calls sharing `seen`.
+fn number_uuids(value: &mut Value, seen: &mut Vec<String>) {
+    match value {
+        Value::String(text) => {
+            let bytes = text.as_bytes();
+            let mut out = String::with_capacity(text.len());
+            let mut at = 0;
+            let mut copied = 0;
+            while at < bytes.len() {
+                if uuid_at(bytes, at) {
+                    let uuid = &text[at..at + UUID_LEN];
+                    let n = match seen.iter().position(|s| s == uuid) {
+                        Some(i) => i + 1,
+                        None => {
+                            seen.push(uuid.to_owned());
+                            seen.len()
+                        }
+                    };
+                    out.push_str(&text[copied..at]);
+                    out.push_str(&format!("<uuid-{n}>"));
+                    at += UUID_LEN;
+                    copied = at;
+                } else {
+                    at += 1;
+                }
+            }
+            if copied > 0 {
+                out.push_str(&text[copied..]);
+                *text = out;
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| number_uuids(v, seen)),
+        Value::Object(map) => map.values_mut().for_each(|v| number_uuids(v, seen)),
+        _ => {}
     }
-    json!({ "elements": elements, "state": selected })
 }
 
 /// Replaces `from` with `to` in every string of `value`, keys excepted.
@@ -231,6 +305,38 @@ mod tests {
                 "~ a: states [] -> [\"on\"]",
                 "~ state.experience: \"workbench\" -> \"geppio-code\"",
             ]
+        );
+    }
+
+    #[test]
+    fn uuids_are_numbered_in_paint_order_and_nested_fields_are_kept() {
+        let a = "17cb585d-2002-4f51-9902-4eb5ed299f03";
+        let b = "00000000-1111-4222-8333-444444444444";
+        let t = tree(json!([
+            {"id": format!("bar-bar-{b}"), "bounds": [0, 0, 1, 1], "role": "button", "name": "B", "states": []},
+            {"id": format!("bar-bar-{a}"), "bounds": [0, 0, 1, 1], "role": "button", "name": "A", "states": []},
+            {"id": "plain-0123456789abcdef0123456789abcdef0123", "bounds": [0, 0, 1, 1], "role": null, "name": null, "states": []},
+        ]));
+        let state = json!({"activeBar": format!("bar:{a}"), "tools": {"reports": ["x"], "lastRead": "now"}});
+        let snapshot = build(&t, &state, &["activeBar", "tools/reports"]);
+        let ids: Vec<&str> = snapshot["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "bar-bar-<uuid-1>",
+                "bar-bar-<uuid-2>",
+                "plain-0123456789abcdef0123456789abcdef0123"
+            ]
+        );
+        assert_eq!(snapshot["elements"][0]["name"], "B");
+        assert_eq!(
+            snapshot["state"],
+            json!({"activeBar": "bar:<uuid-2>", "tools/reports": ["x"]})
         );
     }
 

@@ -2,16 +2,20 @@
 //! case makes. Every call addresses elements by automation id; waits follow the
 //! application's frames and state, never a sleep.
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::Write,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    process::{Child, ChildStdin},
+    sync::mpsc::{Receiver, RecvTimeoutError},
     time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
 
-use crate::{Failure, profile::Disposable, snapshot};
+use crate::{
+    Failure,
+    launch::{self, Fixture, Launch},
+    snapshot,
+};
 
 /// The channel's protocol name, which the application announces first.
 pub const PROTOCOL: &str = "geppio-automation-v1";
@@ -21,45 +25,21 @@ const STARTUP: Duration = Duration::from_secs(60);
 const REPLY: Duration = Duration::from_secs(30);
 /// How long `wait_for` waits for its condition.
 const CONDITION: Duration = Duration::from_secs(15);
-/// The window's content size in logical pixels.
-pub const SIZE: &str = "1280x800";
-/// The fixture project's folder, directly under the system temp folder.
-const PROJECT_FOLDER: &str = "geppio-test-ui-project";
-/// The interface language every case pins, so names are stable.
-pub const LANGUAGE: &str = "pt-BR";
-
-/// What a case's application starts with.
-#[derive(Clone, Copy, Debug)]
-pub struct Launch {
-    /// Added to snapshot names when a case runs under several launches (`light-100`).
-    pub tag: Option<&'static str>,
-    /// `light` or `dark`.
-    pub theme: &'static str,
-    /// The interface scale: 1.0 or 1.25.
-    pub zoom: f32,
-    /// Files of a project folder created for the case (`GEPPIO_TEST_PROJECT`), if any.
-    pub project: &'static [(&'static str, &'static str)],
-}
-
-impl Launch {
-    /// The light theme at 100%, no project.
-    pub const PLAIN: Launch = Launch {
-        tag: None,
-        theme: "light",
-        zoom: 1.0,
-        project: &[],
-    };
-}
+/// How long the application may take to quit.
+const QUIT: Duration = Duration::from_secs(10);
 
 /// Where a session's snapshots go and whether they are compared or recorded.
 #[derive(Clone, Debug)]
 pub struct Recording {
     /// `bless`: write the baselines instead of comparing.
     pub bless: bool,
-    /// The case's baseline folder, `tests/ui/baselines/<case>`.
+    /// The case's baseline folder, `tests/ui/baselines/<case>[@en]`.
     pub baselines: PathBuf,
-    /// The case's capture folder, `.local/ui/<run>/<case>`.
-    pub captures: PathBuf,
+    /// The case's capture folder, `.local/ui/<run>/<case>[@en]`; `None` when the run takes no
+    /// captures.
+    pub captures: Option<PathBuf>,
+    /// The snapshot names the case declares; a snapshot outside them is a failure.
+    pub declared: &'static [&'static str],
 }
 
 /// A running application driven by a case.
@@ -68,6 +48,7 @@ pub struct Session {
     input: ChildStdin,
     replies: Receiver<String>,
     next_id: u64,
+    executable: PathBuf,
     launch: Launch,
     recording: Recording,
     /// The state fields a snapshot keeps.
@@ -76,81 +57,50 @@ pub struct Session {
     steps: Vec<String>,
     /// Snapshots that differ from their baseline, with their differences.
     pub mismatches: Vec<(String, Vec<String>)>,
+    /// The declared snapshots this launch took, in order.
+    pub taken: Vec<&'static str>,
     captured: usize,
-    project: Option<Disposable>,
     // Declared last: removed after the application is gone.
-    profile: Disposable,
+    fixture: Fixture,
 }
 
 impl Session {
     /// Starts `executable` with a new profile (and project, when `launch` has one) and waits
     /// for its channel.
     pub fn open(executable: &Path, launch: Launch, recording: Recording) -> Result<Self, Failure> {
-        let fail = |what: &str, e: std::io::Error| Failure::new(format!("{what}: {e}"));
-        let profile = Disposable::create("").map_err(|e| fail("profile folder", e))?;
-        let project = if launch.project.is_empty() {
-            None
-        } else {
-            let folder =
-                Disposable::fixed(PROJECT_FOLDER).map_err(|e| fail("project folder", e))?;
-            crate::profile::write_files(folder.path(), launch.project)
-                .map_err(|e| fail("project files", e))?;
-            Some(folder)
-        };
-        let mut command = Command::new(executable);
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("GEPPIO_") {
-                command.env_remove(key);
-            }
-        }
-        command
-            .env("GEPPIO_TEST_PROFILE", profile.path())
-            .env("GEPPIO_TEST_AUTOMATION", "1")
-            .env("GEPPIO_TEST_SIZE", SIZE)
-            .env("GEPPIO_TEST_REDUCED_MOTION", "1")
-            .env("GEPPIO_TEST_THEME", launch.theme)
-            .env("GEPPIO_TEST_ZOOM", launch.zoom.to_string())
-            .env("GEPPIO_TEST_LANGUAGE", LANGUAGE)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        if let Some(project) = &project {
-            command.env("GEPPIO_TEST_PROJECT", project.path());
-        }
-        let mut child = command
-            .spawn()
-            .map_err(|e| fail("start the application", e))?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            let _ = child.kill();
-            return Err(Failure::new(
-                "the application's standard streams are missing",
-            ));
-        };
-        let (sender, replies) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
+        let fixture = Fixture::create(&launch)?;
+        let running = launch::start(executable, &launch, &fixture)?;
         let mut session = Self {
-            child,
-            input,
-            replies,
+            child: running.child,
+            input: running.input,
+            replies: running.replies,
             next_id: 1,
+            executable: executable.to_path_buf(),
             launch,
             recording,
             fields: vec!["experience", "codeActivity", "editing", "open"],
             steps: Vec::new(),
             mismatches: Vec::new(),
+            taken: Vec::new(),
             captured: 0,
-            project,
-            profile,
+            fixture,
         };
         session.ready()?;
         Ok(session)
+    }
+
+    /// Quits the application and starts it again on the same profile and project, as a
+    /// user closing and reopening it would.
+    pub fn restart(&mut self) -> Result<(), Failure> {
+        self.step("restart".into(), |s| {
+            s.quit()?;
+            let running = launch::start(&s.executable, &s.launch, &s.fixture)?;
+            s.child = running.child;
+            s.input = running.input;
+            s.replies = running.replies;
+            s.next_id = 1;
+            s.ready()
+        })
     }
 
     fn ready(&mut self) -> Result<(), Failure> {
@@ -237,7 +187,7 @@ impl Session {
                 let fields: serde_json::Map<String, Value> = self
                     .fields
                     .iter()
-                    .map(|f| ((*f).to_owned(), s[*f].clone()))
+                    .map(|f| ((*f).to_owned(), snapshot::field(&s, f).clone()))
                     .collect();
                 Value::Object(fields).to_string()
             })
@@ -265,6 +215,18 @@ impl Session {
         self.step(format!("click {id}"), |s| {
             s.request(json!({"cmd": "click", "target": id}), Duration::ZERO)
                 .map(drop)
+        })
+    }
+
+    /// Clicks the centre of element `id` with modifier keys held (`ctrl`, `shift`, `alt`,
+    /// joined by `-`).
+    pub fn click_with(&mut self, id: &str, modifiers: &str) -> Result<(), Failure> {
+        self.step(format!("click {id} with {modifiers}"), |s| {
+            s.request(
+                json!({"cmd": "click", "target": id, "modifiers": modifiers}),
+                Duration::ZERO,
+            )
+            .map(drop)
         })
     }
 
@@ -351,20 +313,39 @@ impl Session {
 
     /// A project file's path on disk, for checks of what the application wrote.
     pub fn project_file(&self, relative: &str) -> Option<PathBuf> {
-        self.project.as_ref().map(|p| {
+        self.project_folder().map(|p| {
             relative
                 .split('/')
-                .fold(p.path().to_path_buf(), |path, part| path.join(part))
+                .fold(p.to_path_buf(), |path, part| path.join(part))
         })
     }
 
+    /// The project folder on disk, when the launch has one.
+    pub fn project_folder(&self) -> Option<&Path> {
+        self.fixture.project.as_ref().map(|p| p.path())
+    }
+
     /// Records the semantic snapshot `name` (compared with, or written as, its baseline) and
-    /// a capture of the frame for visual review.
+    /// a capture of the frame for visual review. `name` must be one of the case's declared
+    /// snapshots; a launch that does not record it only waits for idle.
     pub fn snapshot(&mut self, name: &str) -> Result<(), Failure> {
-        let name = match self.launch.tag {
-            Some(tag) => format!("{name}-{tag}"),
-            None => name.to_owned(),
+        let Some(declared) = self
+            .recording
+            .declared
+            .iter()
+            .find(|d| **d == name)
+            .copied()
+        else {
+            return Err(self.explain(
+                &format!("snapshot {name}"),
+                Failure::new("the case does not declare this snapshot"),
+            ));
         };
+        if !self.launch.records(name) {
+            return self.wait_idle();
+        }
+        self.taken.push(declared);
+        let name = self.launch.snapshot_name(name);
         self.step(format!("snapshot {name}"), |s| {
             s.idle()?;
             let tree = s.request(json!({"cmd": "tree"}), Duration::ZERO)?;
@@ -372,11 +353,15 @@ impl Session {
             let fields = s.fields.clone();
             let mut actual = snapshot::build(&tree, &state, &fields);
             // The project folder's name changes every run; snapshots name it `<project>`.
-            if let Some(name) = s.project.as_ref().and_then(|p| p.path().file_name()) {
-                snapshot::replace_text(&mut actual, &name.to_string_lossy(), "<project>");
+            if let Some(name) = s.project_folder().and_then(Path::file_name) {
+                let name = name.to_string_lossy().into_owned();
+                snapshot::replace_text(&mut actual, &name, "<project>");
             }
             s.record(&name, &actual)?;
-            s.capture(&name)
+            match s.recording.captures.clone() {
+                Some(folder) => s.capture(&name, &folder),
+                None => Ok(()),
+            }
         })
     }
 
@@ -402,41 +387,51 @@ impl Session {
         Ok(())
     }
 
-    /// Captures the frame inside the profile, then moves it to the run's capture folder.
-    fn capture(&mut self, name: &str) -> Result<(), Failure> {
+    /// Captures the frame inside the profile, then moves it to the run's capture `folder`.
+    fn capture(&mut self, name: &str, folder: &Path) -> Result<(), Failure> {
         self.captured += 1;
         let relative = format!("captures/{}.png", self.captured);
         self.request(json!({"cmd": "capture", "path": relative}), Duration::ZERO)?;
         let from = self
+            .fixture
             .profile
             .path()
             .join("captures")
             .join(format!("{}.png", self.captured));
-        let to = self.recording.captures.join(format!("{name}.png"));
+        let to = folder.join(format!("{name}.png"));
         let io = |e: std::io::Error| Failure::new(format!("{}: {e}", to.display()));
-        std::fs::create_dir_all(&self.recording.captures).map_err(io)?;
+        std::fs::create_dir_all(folder).map_err(io)?;
         std::fs::copy(&from, &to).map_err(io)?;
         let _ = std::fs::remove_file(&from);
         Ok(())
     }
 
-    /// Asks the application to quit and waits until its output closes, for at most 10 s; a
-    /// session dropped without closing kills the application.
-    pub fn close(mut self) -> Result<(), Failure> {
+    /// Asks the application to quit and waits until its output closes and it exits, for at
+    /// most 10 s.
+    fn quit(&mut self) -> Result<(), Failure> {
         let asked = self.request(json!({"cmd": "quit"}), Duration::ZERO);
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + QUIT;
         loop {
             let wait = deadline.saturating_duration_since(Instant::now());
             match self.replies.recv_timeout(wait) {
                 Ok(_) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
-                    return Err(Failure::new("the application did not quit within 10 s"));
+                    return Err(Failure::new(format!(
+                        "the application did not quit within {} s",
+                        QUIT.as_secs()
+                    )));
                 }
             }
         }
         let _ = self.child.wait();
         asked.map(drop)
+    }
+
+    /// Asks the application to quit and waits until it is gone, for at most 10 s; a session
+    /// dropped without closing kills the application.
+    pub fn close(mut self) -> Result<(), Failure> {
+        self.quit()
     }
 }
 

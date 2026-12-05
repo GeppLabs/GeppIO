@@ -1,0 +1,193 @@
+//! GeppIO Code cases over the documents: tabs and editor groups, Quick Open and the
+//! recovery of an unsaved draft after the application is reopened.
+use serde_json::Value;
+
+use super::Case;
+use super::code::{element_named, experience_code, open_project};
+use crate::{Failure, launch::Launch, session::Session};
+
+/// The cases of this module, in run order.
+pub const CASES: &[Case] = &[
+    Case {
+        name: "code-documents",
+        description: "tabs, two editor groups, a pinned and a moved tab, find and replace, a changed tab",
+        launches: &[super::code::PROJECT_LAUNCH],
+        snapshots: &[
+            "two-tabs",
+            "split",
+            "organize-menu",
+            "pinned",
+            "moved",
+            "find",
+            "find-replace",
+            "changed",
+        ],
+        skip: None,
+        run: documents,
+    },
+    Case {
+        name: "code-quick-open",
+        description: "Quick Open lists a query's files, Enter opens one, Escape closes it",
+        launches: &[super::code::PROJECT_LAUNCH],
+        snapshots: &["open", "results", "opened", "closed"],
+        skip: None,
+        run: quick_open,
+    },
+    Case {
+        name: "code-recovery",
+        description: "an unsaved draft offered again after the application reopens, and restored",
+        launches: &[Launch::PLAIN],
+        snapshots: &["draft-written", "notice", "copies", "restored"],
+        skip: None,
+        run: recovery,
+    },
+];
+
+fn groups(state: &Value) -> &Value {
+    &state["documents"]["groups"]
+}
+
+fn dirty(state: &Value, name: &str) -> bool {
+    state["documents"]["tabs"]
+        .as_array()
+        .is_some_and(|tabs| tabs.iter().any(|t| t[0] == name && t[1] == true))
+}
+
+/// Opens the Explorer's file `name` and waits until it is the active document.
+fn open_file(s: &mut Session, name: &str) -> Result<(), Failure> {
+    let tree = s.tree()?;
+    let node = element_named(&tree, "explorer-node-", name)
+        .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
+    s.click(&node)?;
+    s.wait_for(&format!("{name} in the editor"), |st| {
+        st["documents"]["active"] == name
+    })?;
+    Ok(())
+}
+
+/// Two files in tabs, split into two groups, the "Organizar abas" menu, a pinned tab, a tab
+/// moved to the other group (the copy of a document open in both groups is read-only in the
+/// group that is not active: `documents.groups.readOnly`), the editor's find and replace
+/// rows, and a changed tab.
+pub fn documents(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["documents"]);
+    experience_code(s)?;
+    open_project(s)?;
+    open_file(s, "notes.txt")?;
+    open_file(s, "README.md")?;
+    s.snapshot("two-tabs")?;
+    s.click("code-editor-split")?;
+    s.wait_for("two groups", |st| groups(st)["split"] == true)?;
+    s.snapshot("split")?;
+    s.click("document-tab-1")?;
+    s.wait_for("notes.txt selected on the left", |st| {
+        groups(st)["selected"][0] == "notes.txt"
+    })?;
+    s.click("code-editor-tabs")?;
+    s.wait_idle()?;
+    s.snapshot("organize-menu")?;
+    s.click("organize-pin")?;
+    s.wait_for("notes.txt pinned", |st| {
+        groups(st)["pinned"]
+            .as_array()
+            .is_some_and(|p| p.iter().any(|n| n == "notes.txt"))
+    })?;
+    s.snapshot("pinned")?;
+    s.click("code-editor-move-other")?;
+    s.wait_for("notes.txt in the right group", |st| {
+        groups(st)["sides"][1]
+            .as_array()
+            .is_some_and(|side| side.iter().any(|n| n == "notes.txt"))
+    })?;
+    s.snapshot("moved")?;
+    s.click("editor-right-1")?;
+    s.press("ctrl-f")?;
+    s.wait_for("the find widget", |st| st["documents"]["find"] == "open")?;
+    s.snapshot("find")?;
+    s.press("escape")?;
+    s.press("ctrl-h")?;
+    s.wait_idle()?;
+    s.snapshot("find-replace")?;
+    s.press("escape")?;
+    s.wait_for("the find widget closed", |st| {
+        st["documents"]["find"] == "closed"
+    })?;
+    s.press("ctrl-end")?;
+    s.type_text("zeta")?;
+    s.wait_for("notes.txt changed", |st| dirty(st, "notes.txt"))?;
+    s.snapshot("changed")?;
+    // Closing a changed tab asks in a system message box, which a case never opens; the
+    // change is saved instead, so the application quits with nothing to ask.
+    s.press("ctrl-s")?;
+    s.wait_for("notes.txt saved", |st| {
+        !dirty(st, "notes.txt") && st["documents"]["busy"] == false
+    })?;
+    Ok(())
+}
+
+/// Quick Open lists the files matching a query, Enter opens the first, Escape closes it.
+pub fn quick_open(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["quickOpen", "documents/active"]);
+    experience_code(s)?;
+    open_project(s)?;
+    s.click("code-quick-open")?;
+    s.wait_for("Quick Open", |st| st["quickOpen"]["visible"] == true)?;
+    s.snapshot("open")?;
+    s.type_text("main")?;
+    s.wait_for("one file found", |st| {
+        st["quickOpen"]["inventory"] == true && st["quickOpen"]["count"] == 1
+    })?;
+    s.snapshot("results")?;
+    s.press("enter")?;
+    s.wait_for("main.txt in the editor", |st| {
+        st["documents"]["active"] == "main.txt" && st["quickOpen"]["visible"] == false
+    })?;
+    s.snapshot("opened")?;
+    s.click("code-quick-open")?;
+    s.wait_for("Quick Open again", |st| st["quickOpen"]["visible"] == true)?;
+    s.press("escape")?;
+    s.wait_for("Quick Open closed", |st| {
+        st["quickOpen"]["visible"] == false
+    })?;
+    s.snapshot("closed")
+}
+
+/// A new document's draft copy is written; after the application closes and opens again on
+/// the same profile, the Workbench's notice offers it, the recovery control of GeppIO Code
+/// lists it and it is restored.
+pub fn recovery(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["experience", "recovery", "documents/tabs"]);
+    experience_code(s)?;
+    s.click("code-editor-new")?;
+    s.wait_for("an untitled document", |st| {
+        st["documents"]["tabs"]
+            .as_array()
+            .is_some_and(|t| t.len() == 1)
+    })?;
+    s.click("editor-left-1")?;
+    s.type_text("draft text")?;
+    s.wait_for("the draft copy written", |st| {
+        st["recovery"]["phase"] == "confirmed"
+    })?;
+    s.snapshot("draft-written")?;
+    s.restart()?;
+    // The Workbench shows the notice beside the app switcher; it opens GeppIO Code.
+    s.wait_for("the copy offered", |st| {
+        st["recovery"]["choices"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty())
+    })?;
+    s.snapshot("notice")?;
+    s.click("draft-recovery-notice")?;
+    s.wait_for("GeppIO Code", |st| st["experience"] == "geppio-code")?;
+    s.click("code-editor-recovery")?;
+    s.wait_idle()?;
+    s.snapshot("copies")?;
+    s.click("draft-recovery-restore-0")?;
+    s.wait_for("the draft restored", |st| {
+        st["documents"]["tabs"]
+            .as_array()
+            .is_some_and(|t| !t.is_empty())
+    })?;
+    s.snapshot("restored")
+}

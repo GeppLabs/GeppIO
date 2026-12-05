@@ -1622,7 +1622,7 @@ impl Workbench {
                     let badge_id = SharedString::from(format!("explorer-badge-{}", id.0));
                     titled(
                         div()
-                            .id(badge_id.clone())
+                            .automation_id(badge_id.clone())
                             .accessible_name(SharedString::from(d.description.clone()))
                             .flex_none()
                             .flex()

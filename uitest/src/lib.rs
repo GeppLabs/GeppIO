@@ -2,9 +2,11 @@
 //! application (`target/uitest/geppio.exe`) through its automation channel, by element id,
 //! and records semantic snapshots that are compared with the tracked baselines.
 //!
+//! - [`launch`]: what a case's application starts with (theme, scale, language, project,
+//!   arguments) and starting it on disposable folders.
 //! - [`session`]: one application instance with a disposable profile, and the calls a case
 //!   makes (`click`, `press`, `type_text`, `wait_for`, `wait_idle`, `tree`, `state`,
-//!   `snapshot`).
+//!   `snapshot`, `restart`).
 //! - [`snapshot`]: the semantic snapshot (elements and selected state), its stable text and
 //!   the comparison with a baseline.
 //! - [`cases`]: the cases and the launches each runs under.
@@ -12,6 +14,7 @@
 //!
 //! `docs/development/testing.md`, section "Application cases", describes how to use it.
 pub mod cases;
+pub mod launch;
 pub mod paths;
 pub mod profile;
 pub mod run;

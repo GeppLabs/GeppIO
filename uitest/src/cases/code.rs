@@ -2,28 +2,36 @@
 //! editor, and the project search.
 use serde_json::Value;
 
-use crate::{
-    Failure,
-    session::{Launch, Session},
-};
+use super::Case;
+use crate::{Failure, launch::Launch, session::Session};
 
-/// The fixture project: a few small text files, one in a subfolder.
-const PROJECT: &[(&str, &str)] = &[
-    (
-        "README.md",
-        "# Fixture\n\nA small project for the application cases.\n",
-    ),
-    ("notes.txt", "alpha\nbeta\ngamma\n"),
-    ("src/main.txt", "first line\nsecond line with gamma\n"),
+/// The cases of this module, in run order.
+pub const CASES: &[Case] = &[
+    Case {
+        name: "code-explorer",
+        description: "the Explorer lists the project; a file opens, is edited and saved",
+        launches: &[PROJECT_LAUNCH, super::english(PROJECT_LAUNCH, &["opened"])],
+        snapshots: &["empty", "tree", "opened", "dirty", "saved"],
+        skip: None,
+        run: explorer,
+    },
+    Case {
+        name: "code-search",
+        description: "a project search lists its results and a result opens its file",
+        launches: &[PROJECT_LAUNCH],
+        snapshots: &["results", "opened"],
+        skip: None,
+        run: search,
+    },
 ];
 
-/// The light theme at 100% with the fixture project.
+/// The light theme at 100% with the plain fixture project.
 pub const PROJECT_LAUNCH: Launch = Launch {
-    project: PROJECT,
+    project: super::fixtures::PROJECT,
     ..Launch::PLAIN
 };
 
-fn experience_code(s: &mut Session) -> Result<(), Failure> {
+pub(super) fn experience_code(s: &mut Session) -> Result<(), Failure> {
     s.click("app-geppio-code")?;
     s.wait_for("GeppIO Code", |st| st["experience"] == "geppio-code")?;
     Ok(())
@@ -32,7 +40,7 @@ fn experience_code(s: &mut Session) -> Result<(), Failure> {
 /// Opens the fixture project through "Abrir pasta" (the test hook answers the folder
 /// picker) and waits for its tree and for the first Git check of the folder to end: the
 /// Explorer's Git line changes when it does, and what follows that line moves with it.
-fn open_project(s: &mut Session) -> Result<(), Failure> {
+pub(super) fn open_project(s: &mut Session) -> Result<(), Failure> {
     s.click("explorer-pick")?;
     s.wait_for("the project tree", |st| {
         !st["project"].is_null()
@@ -50,7 +58,7 @@ fn open_project(s: &mut Session) -> Result<(), Failure> {
 
 /// The automation id of the element on screen whose id starts with `prefix` and whose name is
 /// `name`.
-fn element_named(tree: &Value, prefix: &str, name: &str) -> Option<String> {
+pub(super) fn element_named(tree: &Value, prefix: &str, name: &str) -> Option<String> {
     tree["elements"]
         .as_array()?
         .iter()

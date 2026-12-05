@@ -1,0 +1,524 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura da Bottom",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "code-activity-explorer",
+      "name": "Explorador",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [8.0, 167.0, 32.0, 32.0],
+      "id": "code-activity-git",
+      "name": "Alterações Git",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [8.0, 126.0, 32.0, 32.0],
+      "id": "code-activity-search",
+      "name": "Busca no projeto",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [1150.0, 55.0, 107.0, 34.0],
+      "id": "code-editor-close",
+      "name": "Fechar arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [802.0, 121.0, 8.0, 417.0],
+      "id": "code-editor-divider",
+      "name": "Largura do grupo esquerdo",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [791.0, 103.0, 139.0, 16.0],
+      "id": "code-editor-move-other",
+      "name": "Mover para o outro grupo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [456.0, 55.0, 123.0, 34.0],
+      "id": "code-editor-new",
+      "name": "Novo documento",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [587.0, 55.0, 97.0, 34.0],
+      "id": "code-editor-open",
+      "name": "Abrir arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [674.0, 103.0, 111.0, 16.0],
+      "id": "code-editor-open-other",
+      "name": "Abrir no outro grupo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [435.0, 103.0, 164.0, 16.0],
+      "id": "code-editor-recovery",
+      "name": "Cópia pendente · texto simples",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1005.0, 55.0, 137.0, 34.0],
+      "id": "code-editor-reload",
+      "name": "Recarregar do disco",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [692.0, 55.0, 103.0, 34.0],
+      "id": "code-editor-save",
+      "name": "Salvar arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [904.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-all",
+      "name": "Salvar todos",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [803.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-as",
+      "name": "Salvar como",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [605.0, 103.0, 63.0, 16.0],
+      "id": "code-editor-split",
+      "name": "Unir grupos",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "id": "code-editor-tabs",
+      "name": "Organizar abas",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 85.0, 32.0, 32.0],
+      "id": "code-quick-open",
+      "name": "Abrir arquivo do projeto...",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 208.0, 32.0, 32.0],
+      "id": "code-tools-window",
+      "name": "Abrir relatórios do projeto",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [343.0, 121.0, 83.0, 26.0],
+      "id": "document-tab-2",
+      "name": "README.md",
+      "role": "tab",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [343.0, 121.0, 106.0, 29.0],
+      "id": "document-tab-2-box",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [426.0, 123.0, 22.0, 22.0],
+      "id": "document-tab-close-2",
+      "name": "Fechar aba README.md",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1007.0, 123.0, 22.0, 22.0],
+      "id": "document-tab-close-right-1",
+      "name": "Fechar aba notes.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [893.0, 123.0, 22.0, 22.0],
+      "id": "document-tab-close-right-2",
+      "name": "Fechar aba README.md",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [916.0, 121.0, 91.0, 26.0],
+      "id": "document-tab-right-1",
+      "name": "notes.txt",
+      "role": "tab",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [916.0, 121.0, 114.0, 29.0],
+      "id": "document-tab-right-1-box",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [810.0, 121.0, 83.0, 26.0],
+      "id": "document-tab-right-2",
+      "name": "README.md",
+      "role": "tab",
+      "states": []
+    },
+    {
+      "bounds": [810.0, 121.0, 106.0, 29.0],
+      "id": "document-tab-right-2-box",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [343.0, 151.0, 459.0, 387.0],
+      "id": "editor-left-2",
+      "name": "Conteúdo do arquivo",
+      "role": "multiline-text-input",
+      "states": []
+    },
+    {
+      "bounds": [810.0, 151.0, 458.0, 387.0],
+      "id": "editor-right-1",
+      "name": "Conteúdo do arquivo",
+      "role": "multiline-text-input",
+      "states": []
+    },
+    {
+      "bounds": [165.0, 189.0, 43.0, 15.0],
+      "id": "explorer-git-refresh",
+      "name": "Atualizar Git no Explorador",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 141.0, 251.0, 63.0],
+      "id": "explorer-git-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [200.0, 116.0, 24.0, 24.0],
+      "id": "explorer-new-file",
+      "name": "Novo arquivo",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [227.0, 116.0, 24.0, 24.0],
+      "id": "explorer-new-folder",
+      "name": "Nova pasta",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [65.0, 206.0, 249.0, 22.0],
+      "id": "explorer-node-1",
+      "name": "<project>",
+      "role": "tree-item",
+      "states": ["expanded"]
+    },
+    {
+      "bounds": [65.0, 254.0, 249.0, 22.0],
+      "id": "explorer-node-2",
+      "name": "notes.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [65.0, 278.0, 249.0, 22.0],
+      "id": "explorer-node-3",
+      "name": "README.md",
+      "role": "tree-item",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [65.0, 230.0, 249.0, 22.0],
+      "id": "explorer-node-4",
+      "name": "src",
+      "role": "tree-item",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [227.0, 86.0, 26.0, 26.0],
+      "id": "explorer-pick",
+      "name": "Abrir pasta",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [255.0, 86.0, 26.0, 26.0],
+      "id": "explorer-refresh",
+      "name": "Atualizar árvore",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [283.0, 86.0, 26.0, 26.0],
+      "id": "explorer-release",
+      "name": "Fechar pasta",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [254.0, 120.0, 55.0, 16.0],
+      "id": "explorer-rename",
+      "name": "Renomear arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [309.0, 257.0, 0.0, 16.0],
+      "id": "explorer-rename-2",
+      "name": "Renomear notes.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [309.0, 281.0, 0.0, 16.0],
+      "id": "explorer-rename-3",
+      "name": "Renomear README.md",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 205.0, 251.0, 560.0],
+      "id": "explorer-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1046.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 200.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: <project>",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da Sidebar",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1109.0, 778.0, 92.0, 21.0],
+      "id": "status-language",
+      "name": "Linguagem do documento",
+      "role": "combo-box",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [189.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "id": "terminal-close",
+      "name": "Encerrar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "id": "terminal-copy",
+      "name": "Copiar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 655.0, 901.0, 109.0],
+      "id": "terminal-host",
+      "name": null,
+      "role": "terminal",
+      "states": []
+    },
+    {
+      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "id": "terminal-interrupt",
+      "name": "Interromper",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "id": "terminal-start",
+      "name": "Iniciar terminal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "documents": {
+      "active": "notes.txt",
+      "busy": false,
+      "editor": {
+        "findInputs": ["", "", false],
+        "folded": [],
+        "readOnly": false,
+        "readOnlyMessage": false,
+        "selections": 1
+      },
+      "errors": [],
+      "feedback": "Alterações não salvas",
+      "find": "closed",
+      "groups": {
+        "active": 1,
+        "pinned": ["notes.txt"],
+        "ratio": 0.5,
+        "readOnly": [true, false],
+        "selected": ["README.md", "notes.txt"],
+        "sides": [
+          ["README.md"],
+          ["README.md", "notes.txt"]
+        ],
+        "split": true
+      },
+      "redo": false,
+      "scroll": [0.0, 0.0],
+      "selection": [21, 21],
+      "status": {
+        "cursor": "Ln 4, Col 5",
+        "encoding": "UTF-8",
+        "eol": "LF",
+        "language": "Texto simples",
+        "state": "Não salvo"
+      },
+      "tabs": [
+        ["notes.txt", true, "project"],
+        ["README.md", false, "project"]
+      ],
+      "textLength": 21,
+      "undo": true
+    }
+  }
+}

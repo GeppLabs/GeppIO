@@ -113,12 +113,12 @@ async fn run(
                 workbench.app_state(now, window, cx)
             })
             .map_err(|_| gone()),
-        Command::Click(target) => {
-            pointer(&target, true, window, cx)?;
+        Command::Click { target, held } => {
+            pointer(&target, Some(held), window, cx)?;
             drawn(window, cx).await
         }
         Command::Hover(target) => {
-            pointer(&target, false, window, cx)?;
+            pointer(&target, None, window, cx)?;
             drawn(window, cx).await
         }
         Command::Press(keys) => {
@@ -144,19 +144,19 @@ async fn run(
     }
 }
 
-/// A click on, or the pointer over, the centre of the element `target`.
+/// A click with `held` modifiers on, or (`None`) the pointer over, the centre of the element
+/// `target`.
 fn pointer(
     target: &str,
-    click: bool,
+    click: Option<protocol::Held>,
     window: WindowHandle<Workbench>,
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
     on_window(window, cx, |window, cx| {
         let bounds = locate(target, window)?;
-        if click {
-            input::click(bounds, window, cx);
-        } else {
-            input::hover(bounds, window, cx);
+        match click {
+            Some(held) => input::click(bounds, held, window, cx),
+            None => input::hover(bounds, window, cx),
         }
         Ok(json!({}))
     })?

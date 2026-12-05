@@ -1,0 +1,489 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura da Bottom",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "code-activity-explorer",
+      "name": "Explorador",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [8.0, 167.0, 32.0, 32.0],
+      "id": "code-activity-git",
+      "name": "Alterações Git",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [8.0, 126.0, 32.0, 32.0],
+      "id": "code-activity-search",
+      "name": "Busca no projeto",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [716.0, 55.0, 123.0, 34.0],
+      "id": "code-editor-new",
+      "name": "Novo documento",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [847.0, 55.0, 97.0, 34.0],
+      "id": "code-editor-open",
+      "name": "Abrir arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [435.0, 103.0, 176.0, 16.0],
+      "id": "code-editor-recovery",
+      "name": "Recuperação ativa · texto simples",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [952.0, 55.0, 103.0, 34.0],
+      "id": "code-editor-save",
+      "name": "Salvar arquivo",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1164.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-all",
+      "name": "Salvar todos",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1063.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-as",
+      "name": "Salvar como",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [617.0, 103.0, 69.0, 16.0],
+      "id": "code-editor-split",
+      "name": "Dividir editor",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "id": "code-editor-tabs",
+      "name": "Organizar abas",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 85.0, 32.0, 32.0],
+      "id": "code-quick-open",
+      "name": "Abrir arquivo do projeto...",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [140.0, 195.0, 102.0, 34.0],
+      "id": "code-search-cancel",
+      "name": "Cancelar busca",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [74.0, 320.0, 231.0, 16.0],
+      "id": "code-search-excluded",
+      "name": "Pastas excluídas",
+      "role": "disclosure-triangle",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [74.0, 172.0, 231.0, 16.0],
+      "id": "code-search-filters",
+      "name": "Filtrar arquivos",
+      "role": "disclosure-triangle",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [75.0, 152.0, 11.0, 11.0],
+      "id": "code-search-match-case",
+      "name": "Diferenciar maiúsculas e minúsculas",
+      "role": "check-box",
+      "states": ["off"]
+    },
+    {
+      "bounds": [74.0, 150.0, 231.0, 16.0],
+      "id": "code-search-option",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [82.0, 122.0, 215.0, 16.0],
+      "id": "code-search-query",
+      "name": "Texto a buscar",
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [74.0, 94.0, 231.0, 16.0],
+      "id": "code-search-query-label",
+      "name": "Texto a buscar",
+      "role": "label",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 84.0, 251.0, 681.0],
+      "id": "code-search-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [75.0, 195.0, 57.0, 34.0],
+      "id": "code-search-start",
+      "name": "Buscar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [75.0, 237.0, 137.0, 34.0],
+      "id": "code-search-window",
+      "name": "Abrir busca em janela",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 208.0, 32.0, 32.0],
+      "id": "code-tools-window",
+      "name": "Abrir relatórios do projeto",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1046.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 200.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: <project>",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [769.0, 113.0, 408.0, 348.0],
+      "id": "search-window",
+      "name": "Busca no projeto",
+      "role": "dialog",
+      "states": []
+    },
+    {
+      "bounds": [1141.0, 114.0, 32.0, 32.0],
+      "id": "search-window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [769.0, 113.0, 340.0, 35.0],
+      "id": "search-window-grip",
+      "name": "Busca no projeto",
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1109.0, 114.0, 32.0, 32.0],
+      "id": "search-window-move",
+      "name": "Mover janela",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da Sidebar",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [242.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "id": "terminal-close",
+      "name": "Encerrar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "id": "terminal-copy",
+      "name": "Copiar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 655.0, 901.0, 109.0],
+      "id": "terminal-host",
+      "name": null,
+      "role": "terminal",
+      "states": []
+    },
+    {
+      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "id": "terminal-interrupt",
+      "name": "Interromper",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "id": "terminal-start",
+      "name": "Iniciar terminal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [641.0, 288.0, 454.0, 101.0],
+      "id": "tools-article",
+      "name": "Summary",
+      "role": "article",
+      "states": []
+    },
+    {
+      "bounds": [1021.0, 221.0, 73.0, 33.0],
+      "id": "tools-refresh",
+      "name": "Atualizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [641.0, 236.0, 371.0, 19.0],
+      "id": "tools-report",
+      "name": "Relatório",
+      "role": "combo-box",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [629.0, 203.0, 478.0, 362.0],
+      "id": "tools-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [629.0, 167.0, 478.0, 398.0],
+      "id": "tools-window",
+      "name": "Relatórios do projeto",
+      "role": "dialog",
+      "states": []
+    },
+    {
+      "bounds": [1071.0, 168.0, 32.0, 32.0],
+      "id": "tools-window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [629.0, 167.0, 410.0, 35.0],
+      "id": "tools-window-grip",
+      "name": "Relatórios do projeto",
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1039.0, 168.0, 32.0, 32.0],
+      "id": "tools-window-move",
+      "name": "Mover janela",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [845.0, 260.0, 102.0, 34.0],
+      "id": "window-search-cancel",
+      "name": "Cancelar busca",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [779.0, 343.0, 388.0, 16.0],
+      "id": "window-search-excluded",
+      "name": "Pastas excluídas",
+      "role": "disclosure-triangle",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [779.0, 237.0, 388.0, 16.0],
+      "id": "window-search-filters",
+      "name": "Filtrar arquivos",
+      "role": "disclosure-triangle",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [780.0, 217.0, 11.0, 11.0],
+      "id": "window-search-match-case",
+      "name": "Diferenciar maiúsculas e minúsculas",
+      "role": "check-box",
+      "states": ["off"]
+    },
+    {
+      "bounds": [779.0, 215.0, 388.0, 16.0],
+      "id": "window-search-option",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [787.0, 187.0, 372.0, 16.0],
+      "id": "window-search-query",
+      "name": "Texto a buscar",
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [779.0, 159.0, 388.0, 16.0],
+      "id": "window-search-query-label",
+      "name": "Texto a buscar",
+      "role": "label",
+      "states": []
+    },
+    {
+      "bounds": [769.0, 149.0, 408.0, 312.0],
+      "id": "window-search-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [780.0, 260.0, 57.0, 34.0],
+      "id": "window-search-start",
+      "name": "Buscar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "windows": [
+      {
+        "bounds": [720.0, 78.0, 410.0, 350.0],
+        "dragging": false,
+        "kind": "search",
+        "moving": false
+      },
+      {
+        "bounds": [580.0, 132.0, 480.0, 400.0],
+        "dragging": false,
+        "kind": "tools",
+        "moving": false
+      }
+    ]
+  }
+}

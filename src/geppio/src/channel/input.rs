@@ -6,16 +6,24 @@ use gpui::{
     MouseUpEvent, Pixels, PlatformInput, Point, Window,
 };
 
+use super::protocol::Held;
+
 /// The pointer moves over `bounds`' centre.
 pub fn hover(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     move_to(bounds.center(), window, cx);
 }
 
-/// The pointer moves to `bounds`' centre and clicks there with the primary button.
-pub fn click(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+/// The pointer moves to `bounds`' centre and clicks there with the primary button, the
+/// `held` modifier keys down.
+pub fn click(bounds: Bounds<Pixels>, held: Held, window: &mut Window, cx: &mut App) {
     let position = bounds.center();
     move_to(position, window, cx);
-    let modifiers = Modifiers::none();
+    let modifiers = Modifiers {
+        control: held.control,
+        shift: held.shift,
+        alt: held.alt,
+        ..Modifiers::none()
+    };
     window.dispatch_event(
         PlatformInput::MouseDown(MouseDownEvent {
             button: MouseButton::Left,

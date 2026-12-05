@@ -1,0 +1,95 @@
+//! GeppIO Code over a Git repository the runner builds with the system `git`
+//! ([`super::fixtures::prepare_repository`]): the Explorer's decorations, the Git activity,
+//! a comparison, staging and unstaging, the history and the Git window.
+use serde_json::Value;
+
+use super::Case;
+use super::code::{element_named, experience_code, open_project};
+use crate::{Failure, launch::Launch, session::Session};
+
+/// The cases of this module, in run order.
+pub const CASES: &[Case] = &[Case {
+    name: "code-git",
+    description: "a Git repository: decorations, changes, a comparison, staging, history, the Git window",
+    launches: &[LAUNCH, super::english(LAUNCH, &["activity"])],
+    snapshots: &[
+        "explorer",
+        "activity",
+        "comparison",
+        "staged",
+        "unstaged",
+        "history",
+        "window",
+    ],
+    skip: Some(super::fixtures::git_missing),
+    run: git_flow,
+}];
+
+/// The repository fixture, light theme at 100%.
+pub const LAUNCH: Launch = Launch {
+    project: super::fixtures::REPOSITORY,
+    prepare: Some(super::fixtures::prepare_repository),
+    ..Launch::PLAIN
+};
+
+fn git(state: &Value) -> &Value {
+    &state["git"]
+}
+
+fn idle_git(state: &Value) -> bool {
+    git(state)["busy"] == false
+}
+
+/// The number of the change row `prefix` shows for `name` (`git-code-file-working-3`).
+fn change(s: &mut Session, prefix: &str, name: &str) -> Result<String, Failure> {
+    let tree = s.tree()?;
+    let id = element_named(&tree, prefix, name)
+        .ok_or_else(|| Failure::new(format!("no change row of {name} under `{prefix}`")))?;
+    Ok(id[prefix.len()..].to_owned())
+}
+
+pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["codeActivity", "git", "explorer/git"]);
+    experience_code(s)?;
+    open_project(s)?;
+    s.wait_for("the repository's status", |st| {
+        idle_git(st) && git(st)["branch"] == "main"
+    })?;
+    s.snapshot("explorer")?;
+    s.click("code-activity-git")?;
+    s.wait_for("the Git activity", |st| {
+        st["codeActivity"] == "git" && idle_git(st)
+    })?;
+    s.snapshot("activity")?;
+    let notes = change(s, "git-code-file-working-", "notes.txt")?;
+    s.click(&format!("git-code-file-working-{notes}"))?;
+    s.wait_for("the comparison of notes.txt", |st| {
+        git(st)["comparison"] == "notes.txt" && idle_git(st)
+    })?;
+    s.snapshot("comparison")?;
+    s.press("escape")?;
+    s.wait_for("the comparison closed", |st| {
+        git(st)["comparison"].is_null()
+    })?;
+    s.click(&format!("git-code-action-working-{notes}"))?;
+    s.wait_for("notes.txt staged", |st| {
+        idle_git(st) && git(st)["staged"] == 2 && git(st)["unstaged"] == 0
+    })?;
+    s.snapshot("staged")?;
+    let notes = change(s, "git-code-file-index-", "notes.txt")?;
+    s.click(&format!("git-code-action-index-{notes}"))?;
+    s.wait_for("notes.txt unstaged", |st| {
+        idle_git(st) && git(st)["staged"] == 1 && git(st)["unstaged"] == 1
+    })?;
+    s.snapshot("unstaged")?;
+    s.click("git-code-history")?;
+    s.wait_for("the history", |st| {
+        idle_git(st) && git(st)["history"].as_array().is_some_and(|h| !h.is_empty())
+    })?;
+    s.snapshot("history")?;
+    s.click("code-git-window")?;
+    s.wait_for("the Git window", |st| {
+        idle_git(st) && git(st)["window"].is_object()
+    })?;
+    s.snapshot("window")
+}

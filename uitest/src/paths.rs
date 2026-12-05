@@ -12,17 +12,19 @@ pub struct Paths {
     pub executable: PathBuf,
     /// The tracked semantic baselines: `<case>/<name>.json`.
     pub baselines: PathBuf,
-    /// The ignored folder of this run's captures: `<case>/<name>.png`.
-    pub captures: PathBuf,
+    /// The ignored folder of this run's captures, `<case>/<name>.png`, when the run takes
+    /// them (`--captures`).
+    pub captures: Option<PathBuf>,
 }
 
 impl Paths {
-    /// The paths of the repository at `root`; `run` names this run's capture folder.
-    pub fn new(root: &Path, run: &str) -> Self {
+    /// The paths of the repository at `root`; `run` names this run's capture folder when it
+    /// takes captures.
+    pub fn new(root: &Path, run: Option<&str>) -> Self {
         Self {
             executable: root.join("target").join("uitest").join("geppio.exe"),
             baselines: root.join("tests").join("ui").join("baselines"),
-            captures: root.join(".local").join("ui").join(run),
+            captures: run.map(|run| root.join(".local").join("ui").join(run)),
         }
     }
 
@@ -41,8 +43,9 @@ pub fn run_name() -> String {
     format!("run-{seconds}")
 }
 
-/// Capture folders kept under `.local/ui`; a capture is about 4 MB, so older runs are removed.
-pub const RUNS_KEPT: usize = 3;
+/// Capture folders kept under `.local/ui`. A capture is about 4 MB and a full run takes more
+/// than a hundred, so only the newest two runs stay: enough to compare one tree with another.
+pub const RUNS_KEPT: usize = 2;
 
 /// Removes the oldest `run-*` folders beside this run's, keeping the newest [`RUNS_KEPT`]
 /// (this run included). The names sort by time. Failures are ignored: it is housekeeping.

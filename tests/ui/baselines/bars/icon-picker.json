@@ -1,0 +1,385 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [351.0, 116.0, 578.0, 568.0],
+      "id": "bar-form",
+      "name": "Nova barra",
+      "role": "dialog",
+      "states": []
+    },
+    {
+      "bounds": [747.0, 631.0, 72.0, 34.0],
+      "id": "bar-form-cancel",
+      "name": "Cancelar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [875.0, 134.0, 32.0, 32.0],
+      "id": "bar-form-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [832.0, 633.0, 74.0, 30.0],
+      "id": "bar-form-save",
+      "name": "Criar barra",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [351.0, 116.0, 578.0, 568.0],
+      "id": "bar-form-scroller",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Ferramentas",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [781.0, 301.0, 32.0, 30.0],
+      "id": "bar-icon-calendar",
+      "name": "Calendário",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [822.0, 301.0, 31.0, 30.0],
+      "id": "bar-icon-chat",
+      "name": "Conversas",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [700.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-clock",
+      "name": "Tempo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [862.0, 301.0, 32.0, 30.0],
+      "id": "bar-icon-code",
+      "name": "Código",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [699.0, 301.0, 32.0, 30.0],
+      "id": "bar-icon-folder",
+      "name": "Pasta",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [823.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-git",
+      "name": "Git",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [618.0, 301.0, 32.0, 30.0],
+      "id": "bar-icon-home",
+      "name": "Principal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [782.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-link",
+      "name": "Referências",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [740.0, 301.0, 32.0, 30.0],
+      "id": "bar-icon-notes",
+      "name": "Anotações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [836.0, 244.0, 70.0, 34.0],
+      "id": "bar-icon-picker",
+      "name": "Ícone",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [659.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-queue",
+      "name": "Planejamento",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [741.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-swatch",
+      "name": "Design",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [618.0, 340.0, 32.0, 30.0],
+      "id": "bar-icon-terminal",
+      "name": "Terminal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [659.0, 301.0, 31.0, 30.0],
+      "id": "bar-icon-widgets",
+      "name": "Widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [385.0, 252.0, 427.0, 18.0],
+      "id": "bar-name",
+      "name": null,
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [373.0, 358.0, 76.0, 28.0],
+      "id": "bar-selected-only",
+      "name": "Selecionados",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [387.0, 415.0, 11.0, 11.0],
+      "id": "bar-widget-check-host-file-explorer",
+      "name": null,
+      "role": "check-box",
+      "states": ["off"]
+    },
+    {
+      "bounds": [648.0, 415.0, 11.0, 11.0],
+      "id": "bar-widget-check-host-git-changes",
+      "name": null,
+      "role": "check-box",
+      "states": ["off"]
+    },
+    {
+      "bounds": [377.0, 395.0, 248.0, 52.0],
+      "id": "bar-widget-host-file-explorer",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [638.0, 395.0, 249.0, 52.0],
+      "id": "bar-widget-host-git-changes",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [410.0, 327.0, 485.0, 16.0],
+      "id": "bar-widget-search",
+      "name": null,
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [883.0, 329.0, 12.0, 12.0],
+      "id": "bar-widget-search-clear",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [373.0, 391.0, 534.0, 193.0],
+      "id": "bar-widget-viewport",
+      "name": "Widgets disponíveis para esta barra",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [759.0, 708.0, 93.0, 28.0],
+      "id": "bottom-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura da Bottom",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Editar layout",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [759.0, 338.0, 93.0, 28.0],
+      "id": "main-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "Nova barra",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 135.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: Laboratório",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Barras salvas",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [143.0, 441.0, 93.0, 28.0],
+      "id": "sidebar-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da Sidebar",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [123.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "activeBar": "home"
+  }
+}

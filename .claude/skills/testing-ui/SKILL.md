@@ -28,14 +28,16 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 | --- | --- | --- |
 | View tests | behaviour of a view: keys, pointer, focus, time, state | `geppui::testing::ViewTest`: GeppUI components in `src/geppui/src/testing/tests.rs`, the Workbench through `src/geppio/src/testkit/`; no OS window, no GPU |
 | Application cases | flows across features on the automation build | `uitest/src/cases/`, run by `cargo run --locked -p geppio-uitest -- run` after `cargo build --locked --profile uitest -p geppio --features automation` |
-| Semantic baselines | ids, bounds, roles, names, states and kept state fields of known states | tracked in `tests/ui/baselines/<case>/<name>.json`; `bless` rewrites them |
+| Semantic baselines | ids, bounds, roles, names, states and kept state fields of known states | tracked in `tests/ui/baselines/<case>/<name>.json` (English launches in `<case>@en/`); `bless` rewrites them |
 | Captures | a PNG of each snapshot, for visual review | `.local/ui/<run>/<case>/<name>.png`, never tracked |
 
 ## Baselines
 
 - A semantic baseline changes only with an intended visible change that the owner decided: `bless`, review the diff like code and say why in the Issue.
 - `run` twice in a row must pass before a baseline counts.
-- Captures depend on the graphics adapter, so they are compared between two local runs, never against tracked images: run the cases on the baseline commit (a separate worktree) and on the current tree, then compare the two `.local/ui/<run>/` folders and ask the `visual-reviewer` agent for a second look.
+- A case declares every snapshot it records; a baseline file no case writes is stale and fails the runner's tests.
+- A case never opens a system dialog (file pickers, message boxes): the channel cannot answer it. Stop at the button that opens one.
+- Captures depend on the graphics adapter, so they are compared between two local runs, never against tracked images: run the cases with `--captures` on the baseline commit (a separate worktree) and on the current tree, then compare the two `.local/ui/<run>/` folders and ask the `visual-reviewer` agent for a second look.
 - Compare at 100% and 125% scale, both themes, and reduced motion when motion is involved.
 
 ## Before finishing

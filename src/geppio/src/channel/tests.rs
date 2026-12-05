@@ -10,7 +10,7 @@ use serde_json::json;
 use super::lines::{self, Line, read_lines};
 use super::png::{adler32, crc32, encode_rgba};
 use super::protocol::{
-    self, Command, DEFAULT_WAIT_MS, MAX_LINE, PROTOCOL, Request, capture_path, parse,
+    self, Command, DEFAULT_WAIT_MS, Held, MAX_LINE, PROTOCOL, Request, capture_path, parse,
 };
 use crate::options::Options;
 
@@ -31,7 +31,33 @@ fn every_command_parses_with_its_arguments() {
     assert_eq!(command(r#"{"id":1,"cmd":"quit"}"#), Command::Quit);
     assert_eq!(
         command(r#"{"id":1,"cmd":"click","target":"edit-layout"}"#),
-        Command::Click("edit-layout".into())
+        Command::Click {
+            target: "edit-layout".into(),
+            held: Held::default()
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"click","target":"frame-a","modifiers":"ctrl-shift"}"#),
+        Command::Click {
+            target: "frame-a".into(),
+            held: Held {
+                control: true,
+                shift: true,
+                alt: false
+            }
+        }
+    );
+    // Any order, each key once.
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"click","target":"frame-a","modifiers":"alt-shift-ctrl"}"#),
+        Command::Click {
+            target: "frame-a".into(),
+            held: Held {
+                control: true,
+                shift: true,
+                alt: true
+            }
+        }
     );
     assert_eq!(
         command(r#"{"id":1,"cmd":"hover","target":"rail-settings"}"#),
@@ -85,6 +111,17 @@ fn malformed_requests_are_refused_with_their_id_when_it_is_readable() {
         r#"{"id":3,"cmd":"click","target":"Edit_Layout"}"#,
         r#"{"id":3,"cmd":"click","target":"a::close"}"#,
         r#"{"id":3,"cmd":"click","target":"edit-layout","x":10,"y":20}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":""}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"ctrl-ctrl"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"win"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"Ctrl"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":["ctrl"]}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":null}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"ctrl-"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"-ctrl"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"ctrl--shift"}"#,
+        r#"{"id":3,"cmd":"click","target":"edit-layout","modifiers":"ctrl shift"}"#,
+        r#"{"id":3,"cmd":"hover","target":"edit-layout","modifiers":"ctrl"}"#,
         r#"{"id":3,"cmd":"press","keys":""}"#,
         r#"{"id":3,"cmd":"press","keys":"ctrl-z\n"}"#,
         r#"{"id":3,"cmd":"type","text":""}"#,

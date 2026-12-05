@@ -1,11 +1,74 @@
-//! Workbench cases: the window at rest, edit mode, the regions, Settings, the app switcher
-//! and the Plugins panel.
+//! Workbench cases: the window at rest (also in English), edit mode, the regions, Settings,
+//! the app switcher and the Plugins panel.
 use serde_json::Value;
 
-use crate::{
-    Failure,
-    session::{Launch, Session},
-};
+use super::Case;
+use crate::{Failure, launch::Launch, session::Session};
+
+/// The cases of this module, in run order.
+pub const CASES: &[Case] = &[
+    Case {
+        name: "workbench-rest",
+        description: "a fresh profile at rest, in both themes at 100% and 125%",
+        launches: REST_LAUNCHES,
+        snapshots: &["rest"],
+        skip: None,
+        run: rest,
+    },
+    Case {
+        name: "edit-mode",
+        description: "edit mode with the catalog: add a widget by click, undo, redo, cancel",
+        launches: &[Launch::PLAIN, super::english(Launch::PLAIN, &["catalog"])],
+        snapshots: &[
+            "catalog",
+            "choose-area",
+            "added",
+            "undone",
+            "redone",
+            "cancelled",
+        ],
+        skip: None,
+        run: edit_mode,
+    },
+    Case {
+        name: "sidebar-and-bottom",
+        description: "the Sidebar collapses, peeks and docks; the Bottom hides and shows",
+        launches: &[Launch::PLAIN],
+        snapshots: &[
+            "sidebar-collapsed",
+            "sidebar-peek",
+            "sidebar-docked",
+            "bottom-hidden",
+            "bottom-shown",
+        ],
+        skip: None,
+        run: sidebar_and_bottom,
+    },
+    Case {
+        name: "settings",
+        description: "Settings opens from the rail and closes with Escape",
+        launches: &[Launch::PLAIN],
+        snapshots: &["open", "closed"],
+        skip: None,
+        run: settings,
+    },
+    Case {
+        name: "app-switcher",
+        description: "the app switcher goes to GeppIO Code and back",
+        launches: &[Launch::PLAIN],
+        snapshots: &["code", "workbench"],
+        skip: None,
+        run: app_switcher,
+    },
+    Case {
+        name: "plugins-panel",
+        description: "the Plugins panel with its empty state, closed with Escape",
+        launches: &[Launch::PLAIN],
+        snapshots: &["open", "closed"],
+        skip: None,
+        run: plugins_panel,
+    },
+];
 
 /// The window at rest in both themes, at 100% and 125%.
 pub const REST_LAUNCHES: &[Launch] = &[
@@ -27,6 +90,11 @@ pub const REST_LAUNCHES: &[Launch] = &[
         tag: Some("dark-125"),
         theme: "dark",
         zoom: 1.25,
+        ..Launch::PLAIN
+    },
+    Launch {
+        tag: Some("light-100"),
+        language: crate::launch::Language::En,
         ..Launch::PLAIN
     },
 ];

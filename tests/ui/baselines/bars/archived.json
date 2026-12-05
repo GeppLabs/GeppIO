@@ -1,0 +1,273 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [494.0, 515.0, 75.0, 26.0],
+      "id": "bar-card-action-bar-<uuid-1>",
+      "name": "Restaurar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [575.0, 514.0, 28.0, 28.0],
+      "id": "bar-card-more-bar-<uuid-1>",
+      "name": "Opções de Foco",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [260.0, 452.0, 182.0, 32.0],
+      "id": "bar-filter-active",
+      "name": "Na barrinha 1",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [70.0, 452.0, 183.0, 32.0],
+      "id": "bar-filter-all",
+      "name": "Todas 2",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [449.0, 452.0, 183.0, 32.0],
+      "id": "bar-filter-archived",
+      "name": "Arquivadas 1",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Ferramentas",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [107.0, 417.0, 365.0, 16.0],
+      "id": "bar-library-search",
+      "name": null,
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [460.0, 419.0, 12.0, 12.0],
+      "id": "bar-library-search-clear",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [52.0, 326.0, 598.0, 314.0],
+      "id": "bars-library",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [604.0, 340.0, 32.0, 32.0],
+      "id": "bars-library-heading-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [70.0, 493.0, 562.0, 70.0],
+      "id": "bars-library-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [533.0, 591.0, 98.0, 30.0],
+      "id": "bars-new",
+      "name": "Nova barra",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [496.0, 408.0, 135.0, 34.0],
+      "id": "bars-sort",
+      "name": "Ordenar barras",
+      "role": "combo-box",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [759.0, 708.0, 93.0, 28.0],
+      "id": "bottom-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura da Bottom",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Editar layout",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [759.0, 338.0, 93.0, 28.0],
+      "id": "main-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "Nova barra",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 135.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: Laboratório",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Barras salvas",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [143.0, 441.0, 93.0, 28.0],
+      "id": "sidebar-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da Sidebar",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [123.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "activeBar": "home"
+  }
+}
