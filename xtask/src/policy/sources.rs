@@ -1,6 +1,7 @@
 //! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform crate, the
-//! terminal emulator crate's process and event-loop modules never named, and no cargo
-//! configuration directory.
+//! terminal emulator crate's process and event-loop modules never named, the model naming
+//! only the size limits and file names of the path authority, and no cargo configuration
+//! directory.
 
 use crate::report::Violation;
 use crate::rust_source::{self, find_word, is_identifier_char, line_of};
@@ -22,6 +23,13 @@ const LOWERING_LEVELS: [&str; 3] = ["allow", "warn", "expect"];
 /// application uses only its grid and parser.
 const TERMINAL_CRATE: &str = "alacritty_terminal";
 const TERMINAL_FORBIDDEN_MODULES: [&str; 2] = ["tty", "event_loop"];
+
+/// The model's sources, which perform no I/O.
+const MODEL_SOURCES: &str = "src/geppio-core/";
+/// The path authority, and the only parts of it the model may name: the size limit of each
+/// file kind and the data folder's file names, never a disk.
+const PATH_AUTHORITY: &str = "geppio_fs";
+const MODEL_MAY_NAME: [&str; 2] = ["limits", "ProfileFile"];
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
 /// that allows, warns or expects `unsafe_code`, outside the platform crate.
@@ -130,7 +138,10 @@ pub fn check_terminal_modules(path: &str, source: &str) -> Vec<Violation> {
         if *token != TERMINAL_CRATE || tokens.get(index + 1).map(|(_, t)| *t) != Some("::") {
             continue;
         }
-        for module in named_after(&tokens[index + 2..]) {
+        let forbidden = first_segments(&tokens[index + 2..])
+            .into_iter()
+            .filter(|module| TERMINAL_FORBIDDEN_MODULES.contains(module));
+        for module in forbidden {
             violations.push(Violation::at(
                 path,
                 line_of(&code, *offset),
@@ -141,12 +152,45 @@ pub fn check_terminal_modules(path: &str, source: &str) -> Vec<Violation> {
     violations
 }
 
-/// The forbidden modules named right after `crate::`: directly, or as the first segment of
-/// an item in a `{ ... }` group.
-fn named_after<'a>(tokens: &[(usize, &'a str)]) -> Vec<&'a str> {
-    let forbidden = |token: &str| TERMINAL_FORBIDDEN_MODULES.contains(&token);
+/// In the model's sources, every path into the path authority names its size limits or its
+/// layout's file names only: the model never reaches a disk.
+pub fn check_model_disk(path: &str, source: &str) -> Vec<Violation> {
+    if !path.starts_with(MODEL_SOURCES) {
+        return Vec::new();
+    }
+    let code = rust_source::strip(source);
+    let tokens = tokens(&code);
+    let mut violations = Vec::new();
+    for (index, (offset, token)) in tokens.iter().enumerate() {
+        if *token != PATH_AUTHORITY {
+            continue;
+        }
+        let named = match tokens.get(index + 1).map(|(_, t)| *t) {
+            Some("::") => first_segments(&tokens[index + 2..]),
+            // The crate itself (`use geppio_fs;`, `geppio_fs as fs`) reaches everything in it.
+            _ => vec!["*"],
+        };
+        for name in named
+            .into_iter()
+            .filter(|name| !MODEL_MAY_NAME.contains(name))
+        {
+            violations.push(Violation::at(
+                path,
+                line_of(&code, *offset),
+                format!(
+                    "the model names `{PATH_AUTHORITY}::{name}`; it may name only `limits` and \
+                     `ProfileFile` (docs/architecture/crates.md)"
+                ),
+            ));
+        }
+    }
+    violations
+}
+
+/// The names right after a `crate::`: the next segment, or the first segment of each item in
+/// a `{ ... }` group.
+fn first_segments<'a>(tokens: &[(usize, &'a str)]) -> Vec<&'a str> {
     match tokens.first().map(|(_, token)| *token) {
-        Some(token) if forbidden(token) => vec![token],
         Some("{") => {
             let mut found = Vec::new();
             let mut depth = 0usize;
@@ -155,10 +199,7 @@ fn named_after<'a>(tokens: &[(usize, &'a str)]) -> Vec<&'a str> {
                 match *token {
                     "{" => depth += 1,
                     "}" => depth = depth.saturating_sub(1),
-                    name if depth == 1
-                        && (previous == "{" || previous == ",")
-                        && forbidden(name) =>
-                    {
+                    name if depth == 1 && (previous == "{" || previous == ",") => {
                         found.push(name);
                     }
                     _ => {}
@@ -170,7 +211,8 @@ fn named_after<'a>(tokens: &[(usize, &'a str)]) -> Vec<&'a str> {
             }
             found
         }
-        _ => Vec::new(),
+        Some(token) => vec![token],
+        None => Vec::new(),
     }
 }
 

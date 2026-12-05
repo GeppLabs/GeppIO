@@ -4,6 +4,41 @@ use super::*;
 fn paths_with_a_nul_are_refused_before_any_call() {
     assert_eq!(file_identity("C:\\a\0b"), None);
     assert_eq!(file_stamp("C:\\a\0"), None);
+    assert_eq!(file_status("C:\\a\0"), Err(QueryFailed));
+}
+
+/// A status is one object's identity, stamp, size and reparse tag; a missing object (or a
+/// missing folder on its way) is `None`, and a junction answers for itself.
+#[cfg(windows)]
+#[test]
+fn a_status_describes_the_object_itself() {
+    let mut scratch = crate::tests::Scratch::new("status");
+    let file = scratch.path("a.txt");
+    std::fs::write(&file, b"cinco").unwrap();
+    let status = file_status(&file).unwrap().expect("a file");
+    assert_eq!(status.size, 5);
+    assert_eq!(status.reparse_tag, 0);
+    assert_eq!(status.stamp, file_stamp(&file).unwrap());
+    assert_eq!(status.stamp.attributes & (DIRECTORY | REPARSE_POINT), 0);
+    let opened = std::fs::File::open(&file).unwrap();
+    assert_eq!(handle_status(&opened), Some(status));
+    drop(opened);
+    // Content changes move the size and the change time; the identity stays.
+    std::fs::write(&file, b"seis!!").unwrap();
+    let changed = file_status(&file).unwrap().unwrap();
+    assert_eq!(changed.size, 6);
+    assert_eq!(changed.stamp.identity, status.stamp.identity);
+    assert_eq!(file_status(&scratch.path("missing.txt")), Ok(None));
+    assert_eq!(file_status(&scratch.path(r"missing\a.txt")), Ok(None));
+    let folder = file_status(&scratch.folder()).unwrap().unwrap();
+    assert_ne!(folder.stamp.attributes & DIRECTORY, 0);
+    std::fs::create_dir(scratch.path("target")).unwrap();
+    assert!(scratch.junction("link", "target"), "mklink /J must succeed");
+    let link = file_status(&scratch.path("link")).unwrap().unwrap();
+    assert_ne!(link.stamp.attributes & REPARSE_POINT, 0);
+    assert!(name_surrogate(link.reparse_tag), "{:#x}", link.reparse_tag);
+    let target = file_status(&scratch.path("target")).unwrap().unwrap();
+    assert_ne!(link.stamp.identity, target.stamp.identity);
 }
 
 #[test]
@@ -49,4 +84,38 @@ fn a_handle_answers_for_the_file_it_opened() {
     std::fs::rename(&b, &a).unwrap();
     assert_eq!(handle_identity(&file), Some(id));
     assert_ne!(file_identity(&a), Some(id));
+}
+
+/// Documents what a witness can see of a write made through another handle that is still
+/// open. Asserted: the new size is visible at once, before the writer closes, and the change
+/// time never goes back. Observed on NTFS (not asserted, it depends on the system timer): the
+/// change time moves with a write while the writer's handle is still open, not at its close,
+/// but at the system timer's resolution, so writes within one tick (well under a millisecond
+/// to about 16 ms, depending on the timer) show the same change time; a rewrite of the same
+/// size within one tick leaves a witness (identity, attributes, change time, size) unchanged.
+#[cfg(windows)]
+#[test]
+fn another_handle_sees_a_write_before_the_writer_closes() {
+    use std::io::Write as _;
+    let scratch = crate::tests::Scratch::new("change-time");
+    let path = scratch.path("a.txt");
+    std::fs::write(&path, b"0").unwrap();
+    let before = file_status(&path).unwrap().unwrap();
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    let mut last = before;
+    for size in 2..=4 {
+        file.write_all(b"x").unwrap();
+        let seen = file_status(&path).unwrap().unwrap();
+        assert_eq!(seen.size, size, "the size moves before the writer closes");
+        assert!(seen.stamp.change_time >= last.stamp.change_time);
+        assert_eq!(seen.stamp.identity, before.stamp.identity);
+        last = seen;
+    }
+    drop(file);
+    let closed = file_status(&path).unwrap().unwrap();
+    assert_eq!(closed.size, 4);
+    assert!(closed.stamp.change_time >= last.stamp.change_time);
 }

@@ -2,20 +2,19 @@
 //! user once, instead of vanishing.
 //!
 //! The report holds the version, the time, the thread, the panic message, its source location
-//! and a backtrace. It holds no file contents. It is written to `diagnostics/` inside the
-//! profile, which keeps at most [`KEEP`] reports.
+//! and a backtrace. It holds no file contents. It is written to the data folder's
+//! diagnostics folder ([`ProfileFolder::Diagnostics`]), which keeps at most [`KEEP`] reports.
 use std::{
     backtrace::Backtrace,
     fmt::Write as _,
-    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use geppio_fs::{AbsPath, Disk, FileName, Kind, ListedName, Profile, ProfileFolder};
+
 use crate::i18n::{self, Msg};
 
-/// The folder of the reports, inside the profile.
-const FOLDER: &str = "diagnostics";
 /// Reports kept; older ones are removed when a new one is written.
 const KEEP: usize = 10;
 
@@ -25,7 +24,7 @@ const TITLE: &str = "GeppIO";
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// Installs the panic hook. `profile` is the data folder in use, when there is one.
-pub fn install(profile: Option<PathBuf>) {
+pub fn install(profile: Option<Profile>) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let location = info
@@ -39,11 +38,11 @@ pub fn install(profile: Option<PathBuf>) {
             location,
             backtrace: Backtrace::force_capture().to_string(),
         };
-        let saved = profile.as_deref().and_then(|dir| write(dir, &report));
+        let saved = profile.as_ref().and_then(|profile| write(profile, &report));
         if !SHOWN.swap(true, Ordering::SeqCst) {
             let tr = i18n::current();
             let content = match &saved {
-                Some(path) => tr.f(Msg::CrashReportSaved, &[&path.display().to_string()]),
+                Some(path) => tr.f(Msg::CrashReportSaved, &[path.as_str()]),
                 None => tr.t(Msg::CrashReportNotSaved),
             };
             notify(&tr.t(Msg::CrashUnexpectedError), &content);
@@ -136,38 +135,46 @@ fn now_seconds() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Writes the report into `<profile>/diagnostics/` and trims the folder. `None` when the
-/// folder or the file cannot be written.
-fn write(profile: &Path, report: &Report) -> Option<PathBuf> {
-    let folder = profile.join(FOLDER);
-    std::fs::create_dir_all(&folder).ok()?;
-    let path = folder.join(format!("crash-{}.txt", timestamp(report.seconds, false)));
-    std::fs::write(&path, report.text()).ok()?;
-    trim(&folder);
-    Some(path)
+/// Writes the report into the diagnostics folder (created when missing) and trims it; where
+/// it went. `None` when the folder or the file cannot be written.
+fn write<D: Disk>(profile: &Profile<D>, report: &Report) -> Option<AbsPath> {
+    let name = FileName::new(&format!("crash-{}.txt", timestamp(report.seconds, false))).ok()?;
+    profile
+        .create_in(ProfileFolder::Diagnostics, &name, report.text().as_bytes())
+        .ok()?;
+    trim(profile);
+    profile
+        .folder_path(ProfileFolder::Diagnostics)
+        .and_then(|folder| folder.join(&name))
+        .ok()
 }
 
-/// Removes the oldest reports beyond [`KEEP`]. The names sort by time.
-fn trim(folder: &Path) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
-    };
-    let mut reports: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| is_report(path))
-        .collect();
+/// Removes the oldest reports beyond [`KEEP`], each only while it is the file listed. The
+/// names sort by time.
+fn trim<D: Disk>(profile: &Profile<D>) {
+    let mut reports: Vec<FileName> = Vec::new();
+    let _ = profile.list_in(ProfileFolder::Diagnostics, &mut |entry| {
+        if let Ok(entry) = entry
+            && entry.kind == Kind::File
+            && let ListedName::Text(name) = entry.name
+            && is_report(&name)
+            && let Ok(name) = FileName::new(&name)
+        {
+            reports.push(name);
+        }
+        true
+    });
     reports.sort();
     let excess = reports.len().saturating_sub(KEEP);
-    for path in reports.into_iter().take(excess) {
-        let _ = std::fs::remove_file(path);
+    for name in reports.into_iter().take(excess) {
+        if let Ok(Some(entry)) = profile.entry_in(ProfileFolder::Diagnostics, &name) {
+            let _ = profile.remove_in(ProfileFolder::Diagnostics, &name, &entry.witness);
+        }
     }
 }
 
-fn is_report(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("crash-") && name.ends_with(".txt"))
+fn is_report(name: &str) -> bool {
+    name.starts_with("crash-") && name.ends_with(".txt")
 }
 
 /// `seconds` since the Unix epoch as UTC: `2026-12-04 18:30:05` when `readable`, else the
@@ -205,14 +212,6 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("geppio-test-crash-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn report(seconds: u64) -> Report {
         Report {
@@ -256,35 +255,31 @@ mod tests {
 
     #[test]
     fn reports_land_in_the_diagnostics_folder_and_old_ones_are_trimmed() {
-        let profile = scratch("trim");
-        let unrelated = profile.join(FOLDER).join("notes.txt");
+        let (disk, profile) = crate::testkit::memory_profile("crash");
+        let folder = profile.folder_path(ProfileFolder::Diagnostics).unwrap();
+        let unrelated = format!(r"{folder}\notes.txt");
         for index in 0..(KEEP as u64 + 3) {
             let path = write(&profile, &report(1_796_409_005 + index)).unwrap();
-            assert_eq!(path.parent(), Some(profile.join(FOLDER).as_path()));
+            assert_eq!(path.parent().as_ref(), Some(&folder));
             if index == 0 {
-                std::fs::write(&unrelated, "kept").unwrap();
+                disk.add_file(&unrelated, b"kept").unwrap();
             }
         }
-        let mut names: Vec<String> = std::fs::read_dir(profile.join(FOLDER))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
+        let names = disk.names(folder.as_str());
         assert_eq!(names.len(), KEEP + 1, "ten reports and the unrelated file");
         assert_eq!(
             names[0], "crash-20261204-183008.txt",
             "the three oldest left"
         );
-        assert!(unrelated.exists(), "only reports are trimmed");
-        std::fs::remove_dir_all(&profile).unwrap();
+        assert!(disk.exists(&unrelated), "only reports are trimmed");
     }
 
     #[test]
     fn an_unwritable_profile_gives_no_path() {
-        let profile = scratch("blocked");
+        let (disk, profile) = crate::testkit::memory_profile("crash");
         // A file where the folder should be: the folder cannot be created.
-        std::fs::write(profile.join(FOLDER), "x").unwrap();
+        let folder = profile.folder_path(ProfileFolder::Diagnostics).unwrap();
+        disk.add_file(folder.as_str(), b"x").unwrap();
         assert_eq!(write(&profile, &report(1)), None);
-        std::fs::remove_dir_all(&profile).unwrap();
     }
 }

@@ -118,7 +118,7 @@ pub fn write_export(path: &std::path::Path, content: &str) -> ExportOutcome {
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
         file.seek(std::io::SeekFrom::Start(0))?;
-        let max = geppio_core::layout::policy::MAX_BYTES as u64;
+        let max = geppio_fs::limits::COMPOSITION as u64;
         let mut back = Vec::new();
         (&file).take(max + 1).read_to_end(&mut back)?;
         let written = identity(&file.metadata()?);
@@ -143,7 +143,7 @@ pub fn read_recipe(path: &std::path::Path) -> Result<PortableLayout, Msg> {
         return Err(Msg::CompositionsPickLayoutFile);
     }
     const UNREADABLE: Msg = Msg::CompositionsFileUnreadable;
-    let max = geppio_core::layout::policy::MAX_BYTES as u64;
+    let max = geppio_fs::limits::COMPOSITION as u64;
     let checked = std::fs::symlink_metadata(path).map_err(|_| UNREADABLE)?;
     if !checked.is_file()
         || checked.file_type().is_symlink()
@@ -183,7 +183,7 @@ pub enum LayoutFileError {
 /// Reads a user-picked layout file: a regular file of at most 64 KiB, UTF-8, BOM removed
 pub fn read_layout_file(path: &std::path::Path) -> Result<String, LayoutFileError> {
     use std::io::Read as _;
-    let max = geppio_core::layout::policy::MAX_BYTES as u64;
+    let max = geppio_fs::limits::WORKBENCH as u64;
     let meta = std::fs::metadata(path).map_err(|_| LayoutFileError::Unreadable)?;
     if !meta.is_file() {
         return Err(LayoutFileError::Unreadable);
@@ -283,7 +283,7 @@ mod tests {
         let bom = [&[0xef, 0xbb, 0xbf][..], RECIPE.as_bytes()].concat();
         assert!(read_recipe(&file("bom.geppio-layout.json", &bom)).is_ok());
         let mut big = RECIPE.as_bytes().to_vec();
-        big.resize(geppio_core::layout::policy::MAX_BYTES + 1, b' ');
+        big.resize(geppio_fs::limits::COMPOSITION + 1, b' ');
         assert!(read_recipe(&file("big.geppio-layout.json", &big)).is_err());
         assert!(read_recipe(&file("bad.geppio-layout.json", &[0xff, 0xfe, 0x7b])).is_err());
         std::fs::create_dir(dir.join("dir.geppio-layout.json")).unwrap();

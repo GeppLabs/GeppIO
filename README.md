@@ -34,6 +34,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppui-board` | GeppUI Board: a pure layout engine for boards of widgets (areas, arrangements, reflow, guides, transfers, edit transactions). No dependencies. |
 | `src/geppui` | GeppUI: a component library (theme, controls, text field, popover, dialog, scroll, the Board component and a code editor). |
 | `src/geppio-platform` | The operating-system services behind safe, typed functions: the only crate with `unsafe` code. No dependencies. |
+| `src/geppio-fs` | The path authority: file names, paths, size limits, the data folder and the atomic file every stored file is written with. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
 | `src/geppio` | The desktop application. |

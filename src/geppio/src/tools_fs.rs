@@ -18,7 +18,8 @@ use std::io::Read as _;
 
 use geppio_core::explorer::store::{self, Expect};
 use geppio_core::explorer::{DirectoryStore, NodeId, paths};
-use geppio_core::workspace_tools::{self, ReadResult, limits};
+use geppio_core::workspace_tools::{self, ReadResult};
+use geppio_fs::limits;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Binding};
@@ -132,7 +133,7 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
     let file = paths::join(&dir, workspace_tools::FILE_NAME);
     let size = match entry(&file)? {
         None => return missing(&file, &verify_dir),
-        Some((Kind::File, size)) if size <= limits::BYTES as u64 => size,
+        Some((Kind::File, size)) if size <= limits::PROJECT_REPORTS as u64 => size,
         Some(_) => return Err(Fail::Changed),
     };
     let chain = inspect(&file, Expect::File)?;
@@ -278,7 +279,7 @@ mod tests {
         );
         assert_eq!(read(&store, root), ReadResult::Failed);
         let mut big = VALID.as_bytes().to_vec();
-        big.extend(std::iter::repeat_n(b' ', limits::BYTES));
+        big.extend(std::iter::repeat_n(b' ', limits::PROJECT_REPORTS));
         scratch.write(r".geppio\tools.json", &big);
         assert_eq!(read(&store, root), ReadResult::Failed);
         // A folder where the file should be, and a file where the folder should be.

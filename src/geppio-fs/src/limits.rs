@@ -1,0 +1,42 @@
+//! One size limit per file kind, in bytes, defined here only. The reader refuses a file above
+//! its kind's limit before reading it, and the format's codec (`geppio-core`) takes the same
+//! constant, so the two never disagree.
+
+const KIB: usize = 1024;
+const MIB: usize = 1024 * KIB;
+
+/// `preferences.json`.
+pub const PREFERENCES: usize = 64 * KIB;
+/// `workbench.json`, and a workbench document imported from a file.
+pub const WORKBENCH: usize = 64 * KIB;
+/// `workspace-session.json`.
+pub const WORKSPACE_SESSION: usize = 512 * KIB;
+/// A `.geppio-layout.json` composition file.
+pub const COMPOSITION: usize = 64 * KIB;
+/// A project's `.geppio/tools.json`.
+pub const PROJECT_REPORTS: usize = 64 * KIB;
+/// A text document opened from a project, a byte-order mark included.
+pub const DOCUMENT: usize = MIB;
+/// The JSON header of `draft-recovery`.
+pub const DRAFT_RECOVERY_HEADER: usize = 16 * KIB;
+/// The copies of unsaved drafts in `draft-recovery`, together: eight documents.
+pub const DRAFT_COPIES: usize = 8 * DOCUMENT;
+/// `draft-recovery`: its 4-byte header length, the header and the copies.
+pub const DRAFT_RECOVERY: usize = 4 + DRAFT_RECOVERY_HEADER + DRAFT_COPIES;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_are_the_documented_sizes() {
+        assert_eq!(PREFERENCES, 65_536);
+        assert_eq!(WORKBENCH, 65_536);
+        assert_eq!(WORKSPACE_SESSION, 524_288);
+        assert_eq!(COMPOSITION, 65_536);
+        assert_eq!(PROJECT_REPORTS, 65_536);
+        assert_eq!(DOCUMENT, 1_048_576);
+        assert_eq!(DRAFT_RECOVERY_HEADER, 16_384);
+        assert_eq!(DRAFT_RECOVERY, 8 * 1_048_576 + 16_384 + 4);
+    }
+}

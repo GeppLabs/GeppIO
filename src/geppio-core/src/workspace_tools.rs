@@ -22,7 +22,7 @@ use crate::stored::{self, Format};
 /// `WORKSPACE_TOOLS_LIMITS`.
 pub mod limits {
     /// Bytes of the whole file.
-    pub const BYTES: usize = 64 * 1024;
+    pub const BYTES: usize = geppio_fs::limits::PROJECT_REPORTS;
     pub const REPORTS: usize = 8;
     pub const BLOCKS: usize = 8;
     /// UTF-16 units of a title.

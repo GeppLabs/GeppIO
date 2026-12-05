@@ -1238,7 +1238,7 @@ impl EditSession {
             self.message = Msg::CompositionsImportWhileEditing.into();
             return false;
         }
-        if text.len() > crate::layout::policy::MAX_BYTES {
+        if text.len() > geppio_fs::limits::WORKBENCH {
             self.message = Msg::CompositionsImportTooLarge.into();
             return false;
         }

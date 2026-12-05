@@ -71,6 +71,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     for (path, text) in inputs.rust_sources {
         violations.extend(sources::check_unsafe(path, text));
         violations.extend(sources::check_terminal_modules(path, text));
+        violations.extend(sources::check_model_disk(path, text));
     }
     let protocol = inputs
         .rust_sources

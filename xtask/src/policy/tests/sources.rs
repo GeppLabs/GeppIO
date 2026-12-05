@@ -115,6 +115,34 @@ fn other_terminal_modules_and_text_mentions_pass() {
 }
 
 #[test]
+fn the_model_names_only_the_limits_and_file_names_of_the_path_authority() {
+    let allowed = "pub const LIMIT: usize = geppio_fs::limits::WORKSPACE_SESSION;\n\
+                   use geppio_fs::{limits, ProfileFile};\n\
+                   const F: &str = geppio_fs :: ProfileFile::DraftRecovery.name();\n\
+                   // geppio_fs::RealDisk\nlet s = \"geppio_fs::Profile\";\n";
+    assert!(check_model_disk("src/geppio-core/src/a.rs", allowed).is_empty());
+    let source = "use geppio_fs::RealDisk;\nuse geppio_fs::{limits, disk::memory::MemoryDisk};\n\
+                  use geppio_fs;\nlet p = geppio_fs::Profile::new(d, l);\n";
+    assert_eq!(
+        messages(&check_model_disk("src/geppio-core/src/a.rs", source)),
+        [1, 2, 3, 4]
+            .iter()
+            .zip(["RealDisk", "disk", "*", "Profile"])
+            .map(|(line, name)| format!(
+                "src/geppio-core/src/a.rs: line {line}: the model names `geppio_fs::{name}`; it \
+                 may name only `limits` and `ProfileFile` (docs/architecture/crates.md)"
+            ))
+            .collect::<Vec<_>>()
+    );
+    // The model's tests too; elsewhere the rule does not apply.
+    assert_eq!(
+        check_model_disk("src/geppio-core/tests/recorded/a.rs", source).len(),
+        4
+    );
+    assert!(check_model_disk("src/geppio/src/a.rs", source).is_empty());
+}
+
+#[test]
 fn a_cargo_configuration_directory_anywhere_fails() {
     let entries = vec![
         Entry::new(".cargo", Kind::Directory),

@@ -16,6 +16,12 @@
 //! current name plus the new name, or the outcome is unconfirmed. The rename buffer is built on
 //! the heap with its exact length.
 //!
+//! A removal opens the file as itself with `DELETE` the same way, runs the same checks on that
+//! handle and marks it for deletion through it (`FileDispositionInfo`).
+//!
+//! A child's status or read opens `held path + name` as itself and checks, on the opened
+//! handle, that its name is the held folder's current name plus the child's name.
+//!
 //! A creation calls `CreateFileW(path, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ,
 //! null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, null)`: an existing
 //! name (a link included) fails, nothing is opened or truncated, and while the handle is held
@@ -31,12 +37,13 @@ use core::ffi::c_void;
 use std::fs::File;
 use std::os::windows::io::{AsHandle as _, AsRawHandle as _, BorrowedHandle, OwnedHandle};
 
-use super::{CreateOutcome, RenameOutcome};
-use crate::identity::Identity;
+use super::{ChildError, CreateOutcome, RemoveOutcome, RenameOutcome};
 use crate::identity::windows::{
-    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, SHARE_ALL, create_file, handle_name, open_as_itself, query,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SHARE_ALL,
+    create_file, handle_name, open_as_itself, query, status,
 };
+use crate::identity::{Identity, Status};
 use crate::wide::WideString;
 
 #[link(name = "kernel32")]
@@ -58,6 +65,10 @@ unsafe extern "system" {
 
 /// Creates only when the name is free (a link of that name counts as taken).
 const CREATE_NEW: u32 = 1;
+/// `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`: a server behind the path can never
+/// impersonate the application.
+const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
+const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
 const GENERIC_READ: u32 = 0x8000_0000;
 const GENERIC_WRITE: u32 = 0x4000_0000;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
@@ -134,6 +145,94 @@ pub(crate) fn pin_child(parent: &Folder, name: &[u16]) -> Option<Folder> {
     })
 }
 
+impl Folder {
+    /// The held folder's identity, from its own handle.
+    pub(crate) fn identity(&self) -> Option<Identity> {
+        query(self.handle.as_handle()).map(|(identity, _)| identity)
+    }
+
+    /// The held folder's current volume-relative name, from its own handle.
+    pub(crate) fn volume_name(&self) -> Option<String> {
+        String::from_utf16(&handle_name(self.handle.as_handle())?).ok()
+    }
+
+    /// Whether the held folder's current volume-relative name is `name`.
+    pub(crate) fn named(&self, name: &[u16]) -> bool {
+        handle_name(self.handle.as_handle()).is_some_and(|own| same_name(&own, name))
+    }
+
+    /// Whether the path it was held at, opened as itself now, is this folder.
+    pub(crate) fn path_leads_here(&self) -> bool {
+        let Some(path) = WideString::from_units(&self.path) else {
+            return false;
+        };
+        let Ok(handle) = open_as_itself(&path, 0, SHARE_ALL) else {
+            return false;
+        };
+        match (query(handle.as_handle()), self.identity()) {
+            (Some((found, _)), Some(held)) => same_object(found, held),
+            _ => false,
+        }
+    }
+
+    /// Whether the open `handle` is named this folder's current name plus `name`, while this
+    /// folder still has the name it was held with.
+    fn holds(&self, handle: BorrowedHandle<'_>, name: &[u16]) -> bool {
+        match (handle_name(handle), handle_name(self.handle.as_handle())) {
+            (Some(child), Some(folder)) => {
+                same_name(&folder, &self.name) && same_name(&child, &joined(&folder, name))
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Opens the child `name` of the held folder as itself with `access` and `flags`, checked to
+/// be directly inside it.
+fn open_child(
+    pin: &Folder,
+    name: &[u16],
+    access: u32,
+    flags: u32,
+) -> Result<OwnedHandle, ChildError> {
+    if !bare(name) {
+        return Err(ChildError::Failed);
+    }
+    let path = WideString::from_units(&joined(&pin.path, name)).ok_or(ChildError::Failed)?;
+    let handle =
+        create_file(&path, access, SHARE_ALL, OPEN_EXISTING, flags).map_err(|code| match code {
+            2 | 3 => ChildError::Missing,
+            _ => ChildError::Failed,
+        })?;
+    if pin.holds(handle.as_handle(), name) {
+        Ok(handle)
+    } else {
+        Err(ChildError::Elsewhere)
+    }
+}
+
+/// The status of the child `name` of the held folder, opened as itself without access.
+pub(crate) fn status_in(pin: &Folder, name: &[u16]) -> Result<Status, ChildError> {
+    let handle = open_child(
+        pin,
+        name,
+        0,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    )?;
+    status(handle.as_handle()).ok_or(ChildError::Failed)
+}
+
+/// The child `name` of the held folder opened for reading as itself, with an
+/// identification-only security quality of service.
+pub(crate) fn open_read_in(pin: &Folder, name: &[u16]) -> Result<OwnedHandle, ChildError> {
+    open_child(
+        pin,
+        name,
+        GENERIC_READ,
+        FILE_FLAG_OPEN_REPARSE_POINT | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+    )
+}
+
 /// Same volume, index and creation time.
 fn same_object(actual: Identity, expected: Identity) -> bool {
     actual.volume_serial == expected.volume_serial
@@ -175,12 +274,14 @@ fn bare(name: &[u16]) -> bool {
         && name != [dot, dot]
 }
 
-/// Renames the file at `source` (directly inside the held folder) to the bare `name` there.
+/// Renames the file at `source` (directly inside the held folder) to the bare `name` there,
+/// replacing an existing file of that name only when `replace`.
 pub(crate) fn rename_in(
     pin: &Folder,
     source: &WideString,
     name: &[u16],
     expected: Identity,
+    replace: bool,
 ) -> RenameOutcome {
     // The new name is one bare component, and the source is a direct child of the held
     // folder, both by its path and by its handle's name.
@@ -199,7 +300,47 @@ pub(crate) fn rename_in(
     let Ok(handle) = open_as_itself(source, DELETE, SHARE_ALL) else {
         return RenameOutcome::Denied;
     };
-    rename_checked(pin, handle.as_handle(), base, name, expected, false)
+    rename_checked(pin, handle.as_handle(), base, name, expected, replace)
+}
+
+/// Whether the open `handle` is the single-link regular file `expected` named `base`
+/// directly inside the held folder.
+fn expected_child(
+    pin: &Folder,
+    handle: BorrowedHandle<'_>,
+    base: &[u16],
+    expected: Identity,
+) -> bool {
+    let Some((actual, attributes)) = query(handle) else {
+        return false;
+    };
+    same_object(actual, expected)
+        && actual.links == 1
+        && attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) == 0
+        && handle_name(handle).is_some_and(|n| same_name(&n, &joined(&pin.name, base)))
+}
+
+/// Deletes the file `name` (one bare component) directly inside the held folder through its
+/// own handle, opened as itself with `DELETE` and checked first.
+pub(crate) fn remove_in(pin: &Folder, name: &[u16], expected: Identity) -> RemoveOutcome {
+    if !bare(name) {
+        return RemoveOutcome::Denied;
+    }
+    let Some(path) = WideString::from_units(&joined(&pin.path, name)) else {
+        return RemoveOutcome::Denied;
+    };
+    let Ok(handle) = open_as_itself(&path, DELETE, SHARE_ALL) else {
+        return RemoveOutcome::Denied;
+    };
+    if !expected_child(pin, handle.as_handle(), name, expected) {
+        return RemoveOutcome::Denied;
+    }
+    // The delete is marked on this handle; nothing else was changed when marking fails.
+    if dispose(handle.as_handle()) {
+        RemoveOutcome::Removed
+    } else {
+        RemoveOutcome::Denied
+    }
 }
 
 /// Renames the open `handle` (DELETE access), which must be the single-link regular file
@@ -213,19 +354,7 @@ pub(crate) fn rename_checked(
     expected: Identity,
     replace: bool,
 ) -> RenameOutcome {
-    if !bare(name) || !bare(base) {
-        return RenameOutcome::Denied;
-    }
-    let Some((actual, attributes)) = query(handle) else {
-        return RenameOutcome::Denied;
-    };
-    if !same_object(actual, expected)
-        || actual.links != 1
-        || attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) != 0
-    {
-        return RenameOutcome::Denied;
-    }
-    if !handle_name(handle).is_some_and(|n| same_name(&n, &joined(&pin.name, base))) {
+    if !bare(name) || !bare(base) || !expected_child(pin, handle, base, expected) {
         return RenameOutcome::Denied;
     }
     // The destination is the held folder's own path plus the bare name, built here; the

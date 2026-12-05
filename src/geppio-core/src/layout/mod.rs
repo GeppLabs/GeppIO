@@ -42,9 +42,6 @@ pub mod policy {
     pub const INSET: f64 = 15.0;
     /// Individual dimension cap.
     pub const MAX_SIZE: f64 = 4096.0;
-    /// Input byte cap (64 KiB).
-    pub const MAX_BYTES: usize = 64 * 1024;
-
     /// The usable limit of a surface: expanded Main is horizontally unbounded and the
     /// Sidebar is vertically unbounded.
     pub fn surface_limit(s: &Surface) -> Size {

@@ -17,15 +17,17 @@ alacritty_terminal.workspace = true
 geppui.workspace = true
 geppio-core.workspace = true
 geppio-i18n.workspace = true
+geppio-fs.workspace = true
 geppio-platform.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# The view-test kit, the record of the elements on screen and the UI framework's test
-# platform, for tests only.
+# The view-test kit, the record of the elements on screen, the UI framework's test platform
+# and the in-memory disk, for tests only.
 [dev-dependencies]
+geppio-fs = { workspace = true, features = ["test-support"] }
 geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
 

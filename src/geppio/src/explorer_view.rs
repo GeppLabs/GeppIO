@@ -154,7 +154,7 @@ pub struct ExplorerUi {
 impl ExplorerUi {
     pub fn new(
         protected: Vec<PathBuf>,
-        profile: Option<PathBuf>,
+        profile: Option<geppio_fs::Profile>,
         cx: &mut Context<Workbench>,
     ) -> Self {
         let form_field = cx.new(|cx| TextField::new("explorer-form-name", cx).font(13.0, 18.0));
@@ -233,29 +233,6 @@ impl ExplorerUi {
                 .map(|root| (root.id, held.store.generation(), held.store.clone())),
         )
     }
-}
-
-/// The folders a chosen project must not contain: the profile in use, the application's
-/// default data folder and the folders of other programs it never writes
-/// ([`crate::options::FOREIGN_FOLDERS`]). An empty list (no profile and no `APPDATA`) makes
-/// the Explorer refuse every project.
-pub fn protected_folders(profile: Option<&PathBuf>) -> Vec<PathBuf> {
-    let app_data = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .filter(|base| base.is_absolute());
-    let mut out: Vec<PathBuf> = profile.cloned().into_iter().collect();
-    let owner = crate::options::default_profile(app_data.as_deref());
-    let foreign = app_data.iter().flat_map(|base| {
-        crate::options::FOREIGN_FOLDERS
-            .iter()
-            .map(move |name| base.join(name))
-    });
-    for dir in owner.into_iter().chain(foreign) {
-        if !out.contains(&dir) {
-            out.push(dir);
-        }
-    }
-    out
 }
 
 impl Workbench {

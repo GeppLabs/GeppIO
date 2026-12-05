@@ -69,7 +69,7 @@ fn the_envelope_and_the_shape_are_strict() {
         "1",
         "]".repeat(65)
     )));
-    let padded = format!("{}{}", RECIPE, " ".repeat(MAX_BYTES));
+    let padded = format!("{}{}", RECIPE, " ".repeat(geppio_fs::limits::COMPOSITION));
     assert!(refused(&padded));
 }
 

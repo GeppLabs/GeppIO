@@ -1,16 +1,19 @@
-//! Launch options. Normal use reads none of the `GEPPIO_TEST_*` hooks: they take
-//! effect only together with a valid `GEPPIO_TEST_PROFILE`, an existing directory
-//! named `geppio-test-*` directly under the system temp folder, confirmed on disk
-//! after resolving links, junctions and short names. A present but rejected test profile
-//! disables persistence instead of falling back to the owner's profile.
-use std::path::{Component, Path, PathBuf};
+//! Launch options. The data folder is the owner's (`geppio_fs::profile::locate::owner`).
+//! Normal use reads none of the `GEPPIO_TEST_*` hooks: they take effect only together with a
+//! valid `GEPPIO_TEST_PROFILE`, an existing folder named `geppio-test-*` directly under the
+//! system temp folder, confirmed on disk after resolving links, junctions and short names
+//! (`geppio_fs::profile::locate::test`). A present but rejected test profile disables
+//! persistence instead of falling back to the owner's profile.
+use std::path::{Path, PathBuf};
 
+use geppio_fs::profile::locate::{self, Location};
+use geppio_fs::{AbsPath, Disk, FileName, Profile, RealDisk};
 use geppui::ThemeName;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Options {
-    /// Data directory (preferences). `None` disables persistence.
-    pub profile: Option<PathBuf>,
+    /// The data folder. `None` disables persistence.
+    pub profile: Option<Profile>,
     pub theme: Option<ThemeName>,
     /// Emulated zoom for 125% comparisons on a 100% display.
     pub zoom: f32,
@@ -107,167 +110,43 @@ fn parse_freeze(value: &str) -> Option<(Freeze, f64)> {
     Some((state, fraction))
 }
 
-/// The vendor folder and the application's folder inside it, under `%APPDATA%`.
-const PROFILE_PARTS: [&str; 2] = ["GeppLabs", "GeppIO"];
-
-/// Folders of other programs under `%APPDATA%` that this application never reads or writes.
-pub const FOREIGN_FOLDERS: [&str; 2] = ["geppio", "geppio-native"];
-
-/// The application's own data folder: `%APPDATA%\GeppLabs\GeppIO`.
-pub fn default_profile(app_data: Option<&Path>) -> Option<PathBuf> {
-    app_data
-        .filter(|p| p.is_absolute())
-        .map(|base| base.join(PROFILE_PARTS[0]).join(PROFILE_PARTS[1]))
-}
-
-/// The owner profile. The deepest existing folder of the pair (the profile, else the vendor
-/// folder) must be a plain directory (`canonical` rejects links and junctions) that resolves
-/// outside every foreign folder, so the application can never write another program's data.
-/// Missing folders are created later as plain directories.
-pub fn owner_profile(
-    app_data: Option<&Path>,
-    exists: impl Fn(&Path) -> bool,
-    canonical: impl Fn(&Path) -> Option<PathBuf>,
-) -> Option<PathBuf> {
-    let base = app_data.filter(|p| p.is_absolute())?;
-    let profile = default_profile(app_data)?;
-    let vendor = base.join(PROFILE_PARTS[0]);
-    let existing = if exists(&profile) {
-        &profile
-    } else if exists(&vendor) {
-        &vendor
-    } else {
-        return Some(profile);
-    };
-    let resolved = canonical(existing)?;
-    let foreign = FOREIGN_FOLDERS
-        .iter()
-        .filter_map(|name| canonical(&base.join(name)))
-        .any(|folder| within(&resolved, &folder));
-    (!foreign).then_some(profile)
-}
-
-fn same_component(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
-    match (a.to_str(), b.to_str()) {
-        (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
-        _ => a == b,
-    }
-}
-
-/// `path` equals `base` or lies under it, per component and without regard to ASCII case.
-fn within(path: &Path, base: &Path) -> bool {
-    let (path, base): (Vec<_>, Vec<_>) = (path.components().collect(), base.components().collect());
-    path.len() >= base.len()
-        && path
-            .iter()
-            .zip(&base)
-            .all(|(a, b)| same_component(a.as_os_str(), b.as_os_str()))
-}
-
-/// The name every disposable test profile folder starts with.
-const TEST_PROFILE_PREFIX: &str = "geppio-test-";
-
-/// `value` is exactly `<temp>\geppio-test-<[A-Za-z0-9_-]+>`, compared per component
-/// without regard to ASCII case, with no `.`/`..` components.
-pub fn lexically_valid(value: &Path, temp: &Path) -> bool {
-    if !value.is_absolute()
-        || value
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-    {
-        return false;
-    }
-    let (value, temp): (Vec<_>, Vec<_>) =
-        (value.components().collect(), temp.components().collect());
-    if value.len() != temp.len() + 1
-        || !value
-            .iter()
-            .zip(&temp)
-            .all(|(a, b)| same_component(a.as_os_str(), b.as_os_str()))
-    {
-        return false;
-    }
-    value
-        .last()
-        .and_then(|c| c.as_os_str().to_str())
-        .and_then(|name| {
-            name.get(..TEST_PROFILE_PREFIX.len())
-                .filter(|p| p.eq_ignore_ascii_case(TEST_PROFILE_PREFIX))
-                .map(|_| &name[TEST_PROFILE_PREFIX.len()..])
-        })
-        .is_some_and(|tail| {
-            !tail.is_empty()
-                && tail.len() <= 64
-                && tail
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        })
-}
-
-/// Lexical rule plus the same rule on the resolved paths: a junction, symbolic link or
-/// redirected temp component makes the canonical paths disagree and the profile is rejected.
-pub fn validated_test_profile(
-    value: &Path,
-    temp: &Path,
-    canonical: &impl Fn(&Path) -> Option<PathBuf>,
-) -> Option<PathBuf> {
-    if !lexically_valid(value, temp) {
-        return None;
-    }
-    let (resolved, resolved_temp) = (canonical(value)?, canonical(temp)?);
-    lexically_valid(&resolved, &resolved_temp).then(|| value.to_path_buf())
-}
-
-/// Resolves an existing, non-link directory.
-pub fn canonical_dir(path: &Path) -> Option<PathBuf> {
-    let meta = std::fs::symlink_metadata(path).ok()?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return None;
-    }
-    std::fs::canonicalize(path).ok()
-}
-
+/// A trace file name: `<1 to 64 of A-Z, a-z, 0-9, - and _>.jsonl`, a valid file name (never a
+/// device name).
 fn trace_name(value: &str) -> Option<&str> {
     let stem = value.strip_suffix(".jsonl")?;
-    let upper = stem.to_ascii_uppercase();
-    let device = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((upper.starts_with("COM") || upper.starts_with("LPT")) && upper.len() == 4);
-    if device {
-        return None;
-    }
     (!stem.is_empty()
         && stem.len() <= 64
         && stem
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && FileName::new(value).is_ok())
     .then_some(value)
 }
 
+/// The data folder at a validated location, on the real disk.
+fn profile_at(location: Result<Location, geppio_fs::FsError>) -> Option<Profile> {
+    location
+        .ok()
+        .and_then(|location| Profile::new(RealDisk, location).ok())
+}
+
 impl Options {
-    pub fn from_env(
-        get: impl Fn(&str) -> Option<String>,
-        temp: &Path,
-        canonical: impl Fn(&Path) -> Option<PathBuf>,
-    ) -> Self {
-        let owner = owner_profile(
-            get("APPDATA").as_deref().map(Path::new),
-            |p| std::fs::symlink_metadata(p).is_ok(),
-            &canonical,
-        );
+    /// The options of a launch: `get` reads the environment, `temp` is the system temp
+    /// folder and `disk` validates the data folder and the test folders.
+    pub fn from_env(get: impl Fn(&str) -> Option<String>, temp: &Path, disk: &impl Disk) -> Self {
+        let app_data = get("APPDATA");
         let Some(requested) = get("GEPPIO_TEST_PROFILE") else {
             return Self {
-                profile: owner,
+                profile: profile_at(locate::owner(disk, app_data.as_deref())),
                 zoom: 1.0,
                 ..Self::default()
             };
         };
         // A redirected TMP/TEMP must not place a test profile inside the roaming profiles
         // (the application's own data folder or another program's).
-        let app_data = get("APPDATA").and_then(|a| canonical(Path::new(&a)));
-        let inside_app_data = |p: &Path| app_data.as_ref().is_some_and(|app| within(p, app));
-        let checked = validated_test_profile(Path::new(&requested), temp, &canonical)
-            .filter(|p| canonical(p).is_some_and(|resolved| !inside_app_data(&resolved)));
-        let Some(test_profile) = checked else {
+        let Some(test_profile) =
+            profile_at(locate::test(disk, &requested, temp, app_data.as_deref()))
+        else {
             // Never fall back to the owner's data when a test asked for isolation.
             return Self {
                 profile: None,
@@ -281,6 +160,14 @@ impl Options {
             let ok = |v: f32| v.is_finite() && (320.0..=8192.0).contains(&v);
             (ok(w) && ok(h)).then_some((w, h))
         });
+        // The project is another disposable folder, never the test profile or inside it.
+        let outside_profile = |project: &AbsPath| match (
+            disk.canonical(project),
+            disk.canonical(test_profile.path()),
+        ) {
+            (Ok(project), Ok(profile)) => !project.within(&profile),
+            _ => false,
+        };
         Self {
             theme: get("GEPPIO_TEST_THEME")
                 .as_deref()
@@ -301,7 +188,7 @@ impl Options {
             trace: get("GEPPIO_TEST_TRACE")
                 .as_deref()
                 .and_then(trace_name)
-                .map(|name| test_profile.join(name)),
+                .map(|name| test_profile.path().to_path_buf().join(name)),
             replace_hold: get("GEPPIO_TEST_REPLACE_HOLD")
                 .and_then(|v| v.parse().ok())
                 .filter(|ms: &u64| (1..=5000).contains(ms)),
@@ -311,12 +198,9 @@ impl Options {
                 .and_then(crate::i18n::Preference::parse)
                 .filter(|p| *p != crate::i18n::Preference::Auto),
             project: get("GEPPIO_TEST_PROJECT")
-                .and_then(|p| validated_test_profile(Path::new(&p), temp, &canonical))
-                .filter(|p| canonical(p).is_some_and(|resolved| !inside_app_data(&resolved)))
-                .filter(|p| match (canonical(p), canonical(&test_profile)) {
-                    (Some(project), Some(profile)) => !within(&project, &profile),
-                    _ => false,
-                }),
+                .and_then(|p| locate::disposable(disk, &p, temp, app_data.as_deref()).ok())
+                .filter(outside_profile)
+                .map(|p| p.to_path_buf()),
             automation: get("GEPPIO_TEST_AUTOMATION").as_deref() == Some("1"),
             samples: get("GEPPIO_TEST_SAMPLES").as_deref() == Some("1"),
             profile: Some(test_profile),
@@ -324,78 +208,132 @@ impl Options {
     }
 }
 
+/// The folders a chosen project must not contain: the profile in use, the application's
+/// default data folder and the folders of other programs it never writes
+/// ([`geppio_fs::profile::locate::FOREIGN`]). An empty list (no profile and no `APPDATA`)
+/// makes the Explorer refuse every project.
+pub fn protected_folders(profile: Option<&geppio_fs::Profile>) -> Vec<PathBuf> {
+    use geppio_fs::profile::locate::{APPLICATION, FOREIGN, VENDOR};
+    let app_data = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .filter(|base| base.is_absolute());
+    let mut out: Vec<PathBuf> = profile
+        .map(|profile| profile.path().to_path_buf())
+        .into_iter()
+        .collect();
+    let owner = app_data
+        .as_ref()
+        .map(|base| base.join(VENDOR).join(APPLICATION));
+    let foreign = app_data
+        .iter()
+        .flat_map(|base| FOREIGN.iter().map(move |name| base.join(name)));
+    for dir in owner.into_iter().chain(foreign) {
+        if !out.contains(&dir) {
+            out.push(dir);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    use geppio_fs::disk::memory::MemoryDisk;
+
     use super::*;
 
-    fn identity(p: &Path) -> Option<PathBuf> {
-        Some(p.to_path_buf())
+    const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
+
+    /// A disk with the roaming folder, the temp folder, a test profile and a test project.
+    fn disk() -> MemoryDisk {
+        let disk = MemoryDisk::new();
+        for folder in [
+            APP_DATA,
+            r"C:\Temp\geppio-test-a",
+            r"C:\Temp\geppio-test-a-project",
+            r"C:\Temp\geppio-test-a\project",
+            r"C:\Temp\geppio-test-p",
+            r"C:\Temp\project",
+            r"C:\Users\x\geppio-test-p",
+            r"C:\Users\x\AppData\Roaming\geppio\geppio-test-a",
+        ] {
+            disk.add_folders(folder).unwrap();
+        }
+        disk
     }
 
+    /// Starting reads the data folder (the owner's location, the preferences, the layout, the
+    /// remembered project and the copies of drafts) and writes the preferences, with both
+    /// foreign folders present and in use: none of them is ever reached.
     #[test]
-    fn test_profiles_are_confined_to_temp() {
-        let temp = Path::new(r"C:\Temp");
-        let ok = |v: &str| validated_test_profile(Path::new(v), temp, &identity).is_some();
-        assert!(ok(r"C:\Temp\geppio-test-abc"));
-        assert!(
-            ok(r"c:\temp\GEPPIO-TEST-abc"),
-            "case-insensitive like the file system"
+    fn starting_never_reaches_a_foreign_folder() {
+        use geppio_core::workbench::WorkbenchStore as _;
+        let disk = disk();
+        for foreign in locate::FOREIGN {
+            disk.add_folders(&format!(r"{APP_DATA}\{foreign}")).unwrap();
+            disk.add_file(&format!(r"{APP_DATA}\{foreign}\workbench.json"), b"{}")
+                .unwrap();
+        }
+        disk.forget_touched();
+        let location = locate::owner(&disk, Some(APP_DATA)).unwrap();
+        let profile = Profile::new(disk.clone(), location).unwrap();
+        let mut prefs = crate::prefs::Prefs::load(Some(&profile));
+        assert_eq!(
+            crate::edit::FileStore::new(Some(profile.clone())).get(),
+            Ok(None)
         );
+        crate::workspace_fs::Memory::new(Some(profile.clone())).load();
         assert!(
-            !ok(r"C:\Temp\geppio-test-abc\data"),
-            "only the directory itself"
+            crate::draft_fs::Io::new(Some(profile.clone()))
+                .load()
+                .is_ok()
         );
-        assert!(!ok(r"C:\Temp\geppio-test-"));
-        assert!(!ok(r"C:\Temp\geppio-test-a.b"));
-        assert!(!ok(r"C:\Temp2\geppio-test-abc"), "prefix of another path");
-        assert!(!ok(r"C:\Temp\geppio-smoke-abc"));
-        assert!(!ok(r"C:\Temp\geppio-test-a\..\..\x"));
-        assert!(!ok(r"C:\Users\x\AppData\Roaming\geppio"));
-        assert!(!ok("relative"));
-    }
-
-    #[test]
-    fn a_resolved_path_outside_temp_is_rejected() {
-        let temp = Path::new(r"C:\Temp");
-        // A junction at the test directory resolves into the legacy profile folder.
-        let junction = |p: &Path| {
-            Some(if p.ends_with("geppio-test-j") {
-                PathBuf::from(r"C:\Users\x\AppData\Roaming\geppio")
-            } else {
-                p.to_path_buf()
+        prefs.save(Some(&profile)).unwrap();
+        assert!(disk.exists(&format!(r"{APP_DATA}\GeppLabs\GeppIO\preferences.json")));
+        let reached: Vec<String> = disk
+            .touched()
+            .into_iter()
+            .filter(|path| {
+                let path = path.to_lowercase();
+                locate::FOREIGN.iter().any(|foreign| {
+                    let folder = format!(r"{APP_DATA}\{foreign}").to_lowercase();
+                    path == folder || path.starts_with(&format!(r"{folder}\"))
+                })
             })
-        };
+            .collect();
+        assert!(reached.is_empty(), "{reached:?}");
         assert!(
-            validated_test_profile(Path::new(r"C:\Temp\geppio-test-j"), temp, &junction).is_none()
+            !disk.touched().is_empty(),
+            "the access log records the reads"
         );
-        // A missing directory is rejected.
-        assert!(
-            validated_test_profile(Path::new(r"C:\Temp\geppio-test-m"), temp, &|_: &Path| None)
-                .is_none()
-        );
+    }
+
+    fn env(pairs: Vec<(&'static str, &'static str)>) -> impl Fn(&str) -> Option<String> {
+        move |k: &str| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == k)
+                .map(|(_, v)| v.to_string())
+        }
+    }
+
+    fn path(profile: &Option<Profile>) -> Option<&str> {
+        profile.as_ref().map(|profile| profile.path().as_str())
     }
 
     #[test]
     fn hooks_need_a_valid_test_profile_and_never_reach_the_owner_profile() {
+        let disk = disk();
         let temp = Path::new(r"C:\Temp");
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |k: &str| {
-                pairs
-                    .iter()
-                    .find(|(key, _)| *key == k)
-                    .map(|(_, v)| v.to_string())
-            }
-        };
         let owner = Options::from_env(
-            env(&[
-                ("APPDATA", r"C:\Users\x\AppData\Roaming"),
+            env(vec![
+                ("APPDATA", APP_DATA),
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
                 ("GEPPIO_TEST_CRASH", "1"),
                 ("GEPPIO_TEST_SAMPLES", "1"),
             ]),
             temp,
-            identity,
+            &disk,
         );
         assert!(!owner.crash, "the crash hook needs a test profile");
         assert!(!owner.samples, "the sample widgets need a test profile");
@@ -409,22 +347,22 @@ mod tests {
             "the replacement hold needs a test profile"
         );
         assert_eq!(
-            owner.profile.unwrap(),
-            Path::new(r"C:\Users\x\AppData\Roaming\GeppLabs\GeppIO")
+            path(&owner.profile),
+            Some(r"C:\Users\x\AppData\Roaming\GeppLabs\GeppIO")
         );
         assert_eq!(owner.script, None, "hooks are ignored outside test mode");
         let rejected = Options::from_env(
-            env(&[
-                ("APPDATA", r"C:\Users\x\AppData\Roaming"),
+            env(vec![
+                ("APPDATA", APP_DATA),
                 ("GEPPIO_TEST_PROFILE", r"C:\Users\x\AppData\Roaming\geppio"),
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_AUTOMATION", "1"),
                 ("GEPPIO_TEST_SAMPLES", "1"),
             ]),
             temp,
-            identity,
+            &disk,
         );
-        assert_eq!((rejected.profile, rejected.script), (None, None));
+        assert_eq!((path(&rejected.profile), rejected.script), (None, None));
         assert!(
             !rejected.automation,
             "a rejected test profile starts no channel"
@@ -434,7 +372,8 @@ mod tests {
             "a rejected test profile offers no sample widgets"
         );
         let test = Options::from_env(
-            env(&[
+            env(vec![
+                ("APPDATA", APP_DATA),
                 ("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a"),
                 ("GEPPIO_TEST_ZOOM", "1.25"),
                 ("GEPPIO_TEST_SIZE", "1280x800"),
@@ -449,8 +388,9 @@ mod tests {
                 ("GEPPIO_TEST_PROJECT", r"C:\Temp\geppio-test-a-project"),
             ]),
             temp,
-            identity,
+            &disk,
         );
+        assert_eq!(path(&test.profile), Some(r"C:\Temp\geppio-test-a"));
         assert!(test.crash);
         assert!(test.automation);
         assert!(test.samples);
@@ -468,61 +408,33 @@ mod tests {
             test.trace.unwrap(),
             Path::new(r"C:\Temp\geppio-test-a\trace.jsonl")
         );
-        assert_eq!(default_profile(Some(Path::new("relative"))), None);
+        // A relative APPDATA: no data folder.
+        let relative = Options::from_env(env(vec![("APPDATA", "relative")]), temp, &disk);
+        assert_eq!(path(&relative.profile), None);
         // TMP/TEMP redirected into the roaming profile: the test profile is refused.
         let redirected = Options::from_env(
-            env(&[
-                ("APPDATA", r"C:\Users\x\AppData\Roaming"),
+            env(vec![
+                ("APPDATA", APP_DATA),
                 (
                     "GEPPIO_TEST_PROFILE",
                     r"C:\Users\x\AppData\Roaming\geppio\geppio-test-a",
                 ),
             ]),
             Path::new(r"C:\Users\x\AppData\Roaming\geppio"),
-            identity,
+            &disk,
         );
-        assert_eq!(redirected.profile, None);
-    }
-
-    #[test]
-    fn owner_profile_never_resolves_into_foreign_data() {
-        let app = Path::new(r"C:\Users\x\AppData\Roaming");
-        let vendor = app.join("GeppLabs");
-        let own = vendor.join("GeppIO");
-        let missing = owner_profile(Some(app), |_| false, |_| None);
-        assert_eq!(missing.as_deref(), Some(own.as_path()));
-        let plain = owner_profile(Some(app), |_| true, identity);
-        assert_eq!(plain.as_deref(), Some(own.as_path()));
-        // A junction at the profile into each foreign folder (resolved by the canonicaliser).
-        for folder in ["GEPPIO", "geppio-native"] {
-            let into_foreign = |p: &Path| {
-                Some(if p == own.as_path() {
-                    app.join(folder).join("sub")
-                } else {
-                    p.to_path_buf()
-                })
-            };
-            assert_eq!(owner_profile(Some(app), |_| true, into_foreign), None);
-        }
-        // Only the vendor folder exists, as a junction into a foreign folder.
-        let vendor_only = |p: &Path| p == vendor.as_path();
-        let vendor_into_foreign = |p: &Path| {
-            Some(if p == vendor.as_path() {
-                app.join("geppio")
-            } else {
-                p.to_path_buf()
-            })
-        };
-        assert_eq!(
-            owner_profile(Some(app), vendor_only, vendor_into_foreign),
-            None
+        assert_eq!(path(&redirected.profile), None);
+        // Without APPDATA a test profile cannot be checked against it: refused, no hooks.
+        let unchecked = Options::from_env(
+            env(vec![
+                ("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a"),
+                ("GEPPIO_TEST_AUTOMATION", "1"),
+            ]),
+            temp,
+            &disk,
         );
-        assert_eq!(
-            owner_profile(Some(app), vendor_only, identity).as_deref(),
-            Some(own.as_path())
-        );
-        // A link the canonicaliser refuses to follow.
-        assert_eq!(owner_profile(Some(app), |_| true, |_| None), None);
+        assert_eq!(path(&unchecked.profile), None);
+        assert!(!unchecked.automation);
     }
 
     #[test]
@@ -540,6 +452,7 @@ mod tests {
         ] {
             assert_eq!(trace_name(bad), None, "{bad}");
         }
+        assert_eq!(trace_name("trace-1_a.jsonl"), Some("trace-1_a.jsonl"));
         for bad in [
             "collapse@NaN",
             "collapse@2",
@@ -555,19 +468,15 @@ mod tests {
 
     #[test]
     fn language_project_automation_and_sample_hooks_are_validated() {
+        let disk = disk();
         let temp = Path::new(r"C:\Temp");
         let with = |pairs: Vec<(&'static str, &'static str)>| {
-            let mut all = vec![("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a")];
+            let mut all = vec![
+                ("APPDATA", APP_DATA),
+                ("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a"),
+            ];
             all.extend(pairs);
-            Options::from_env(
-                move |k: &str| {
-                    all.iter()
-                        .find(|(key, _)| *key == k)
-                        .map(|(_, v)| v.to_string())
-                },
-                temp,
-                identity,
-            )
+            Options::from_env(env(all), temp, &disk)
         };
         // Only the two interface languages, never the system default or another value.
         for (value, expected) in [
@@ -592,10 +501,16 @@ mod tests {
             r"C:\Users\x\geppio-test-p",
             "geppio-test-p",
             r"C:\Temp\geppio-test-p\..\..\x",
+            r"C:\Temp\geppio-test-missing",
         ] {
             let project = with(vec![("GEPPIO_TEST_PROJECT", bad)]).project;
             assert_eq!(project, None, "{bad}");
         }
+        assert!(
+            with(vec![("GEPPIO_TEST_PROJECT", r"C:\Temp\geppio-test-p")])
+                .project
+                .is_some()
+        );
         // Only the exact value `1` starts the channel or offers the sample widgets.
         for value in ["0", "true", "yes", "", " 1"] {
             assert!(

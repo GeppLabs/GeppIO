@@ -31,7 +31,10 @@ use crate::options::Options;
 /// (`GEPPIO_TEST_AUTOMATION=1`) and a validated test profile is in use. `None` otherwise.
 pub fn profile_for(options: &Options) -> Option<PathBuf> {
     if options.automation {
-        options.profile.clone()
+        options
+            .profile
+            .as_ref()
+            .map(|profile| profile.path().to_path_buf())
     } else {
         None
     }

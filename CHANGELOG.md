@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.20
+
+- Nothing changes on screen.
+- Every file the application keeps in its data folder is checked in one place: the folder, the file's name, its size limit and its identity. A link, junction or hard link where a stored file or the data folder belongs is refused, never followed.
+- The layout, the preferences, the remembered project and the crash reports are written the same safe way as the copies of unsaved drafts: staged beside the file, flushed, renamed over it and read back, so a crash leaves the old or the new file, never part of one. A layout file changed by another program since it was read is no longer written over.
+- Starting the application and keeping its own files never opens or inspects `%APPDATA%\geppio` or `%APPDATA%\geppio-native`. If the `GeppLabs` or `GeppIO` folder of the data folder is a link or junction, the application runs without saving, as it already did for the data folder itself.
+
 ## 0.2.0-beta.19
 
 - The Portuguese interface reads more naturally: real plurals instead of "(s)", region names with their article ("Colocar na barra lateral"), and the glossary's terms ("Não versionado", "Excluído", "Cópias locais", "Catálogo de widgets", "aplicativo").

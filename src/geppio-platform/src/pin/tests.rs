@@ -265,3 +265,187 @@ fn names_compare_as_the_file_system_does() {
     // Sharp s and capital sharp s are different names for the file system.
     assert!(!same_name(&units("\u{df}"), &units("\u{1e9e}")));
 }
+
+/// A removal deletes only the expected single-link regular file directly inside the pinned
+/// folder, through its own handle.
+#[test]
+fn removals_check_the_file_on_its_own_handle() {
+    let mut scratch = Scratch::new("remove");
+    let folder = scratch.folder();
+    let pin = pin_folder(&folder, file_identity(&folder).unwrap()).expect("pin");
+    let (a, b) = (scratch.path("a.txt"), scratch.path("b.txt"));
+    std::fs::write(&a, b"a").unwrap();
+    std::fs::write(&b, b"b").unwrap();
+    let (a_id, b_id) = (file_identity(&a).unwrap(), file_identity(&b).unwrap());
+    // Another file's identity, a name that is not one bare component or a missing file:
+    // nothing is deleted.
+    assert_eq!(remove_in(&pin, "a.txt", b_id), RemoveOutcome::Denied);
+    for name in [
+        "",
+        ".",
+        "..",
+        r"sub\a.txt",
+        "sub/a.txt",
+        "a.txt:x",
+        "a\0.txt",
+    ] {
+        assert_eq!(remove_in(&pin, name, a_id), RemoveOutcome::Denied, "{name}");
+    }
+    assert_eq!(remove_in(&pin, "missing.txt", a_id), RemoveOutcome::Denied);
+    assert_eq!(std::fs::read(&a).unwrap(), b"a");
+    // A file held open without delete sharing is busy: refused.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode_read_only()
+        .open(&a)
+        .unwrap();
+    assert_eq!(remove_in(&pin, "a.txt", a_id), RemoveOutcome::Denied);
+    drop(held);
+    assert_eq!(remove_in(&pin, "a.txt", a_id), RemoveOutcome::Removed);
+    assert!(std::fs::symlink_metadata(&a).is_err());
+    // A hard-linked file is not removed.
+    let alias = scratch.path("alias.txt");
+    if std::fs::hard_link(&b, &alias).is_ok() {
+        let linked = file_identity(&b).unwrap();
+        assert_eq!(remove_in(&pin, "b.txt", linked), RemoveOutcome::Denied);
+        std::fs::remove_file(&alias).unwrap();
+    }
+    // A folder and a junction are never removed.
+    std::fs::create_dir(scratch.path("sub")).unwrap();
+    let sub = file_identity(&scratch.path("sub")).unwrap();
+    assert_eq!(remove_in(&pin, "sub", sub), RemoveOutcome::Denied);
+    std::fs::create_dir(scratch.path("target")).unwrap();
+    assert!(scratch.junction("link", "target"), "mklink /J must succeed");
+    let link = file_identity(&scratch.path("link")).unwrap();
+    assert_eq!(remove_in(&pin, "link", link), RemoveOutcome::Denied);
+    assert!(std::fs::symlink_metadata(scratch.path("link")).is_ok());
+}
+
+/// A file outside the pinned folder, reached through a junction under it, is never removed.
+#[test]
+fn removals_stay_inside_the_pinned_folder() {
+    let mut scratch = Scratch::new("remove-inside");
+    for folder in ["real", "other"] {
+        std::fs::create_dir(scratch.path(folder)).unwrap();
+    }
+    let outside = scratch.path(r"other\o.txt");
+    std::fs::write(&outside, b"o").unwrap();
+    let real = scratch.path("real");
+    let pin = pin_folder(&real, file_identity(&real).unwrap()).expect("pin");
+    assert!(
+        scratch.junction(r"real\via", "other"),
+        "mklink /J must succeed"
+    );
+    let outside_id = file_identity(&outside).unwrap();
+    assert_eq!(remove_in(&pin, "o.txt", outside_id), RemoveOutcome::Denied);
+    assert_eq!(std::fs::read(&outside).unwrap(), b"o");
+}
+
+/// A replacing rename by name replaces the target with the expected file; a read-only target
+/// refuses and keeps both.
+#[test]
+fn replacing_renames_check_the_source_on_its_handle() {
+    let scratch = Scratch::new("replace");
+    let folder = scratch.folder();
+    let pin = pin_folder(&folder, file_identity(&folder).unwrap()).expect("pin");
+    let (staged, target) = (scratch.path("staged.tmp"), scratch.path("alvo.txt"));
+    std::fs::write(&staged, b"novo").unwrap();
+    std::fs::write(&target, b"antigo").unwrap();
+    let (staged_id, target_id) = (
+        file_identity(&staged).unwrap(),
+        file_identity(&target).unwrap(),
+    );
+    assert_eq!(
+        rename_replace(&pin, &staged, "alvo.txt", target_id),
+        RenameOutcome::Denied
+    );
+    let mut permissions = std::fs::metadata(&target).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&target, permissions.clone()).unwrap();
+    assert_eq!(
+        rename_replace(&pin, &staged, "alvo.txt", staged_id),
+        RenameOutcome::Denied
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"antigo");
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&target, permissions).unwrap();
+    assert_eq!(
+        rename_replace(&pin, &staged, "alvo.txt", staged_id),
+        RenameOutcome::Moved
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"novo");
+    assert_eq!(file_identity(&target), Some(staged_id));
+    assert!(std::fs::symlink_metadata(&staged).is_err());
+}
+
+/// `OpenOptions` with read sharing only (no write or delete sharing).
+trait ReadOnlySharing {
+    fn share_mode_read_only(&mut self) -> &mut Self;
+}
+
+impl ReadOnlySharing for std::fs::OpenOptions {
+    fn share_mode_read_only(&mut self) -> &mut Self {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_SHARE_READ.
+        self.share_mode(0x1)
+    }
+}
+
+/// A child's status and read answer only for an object directly inside the held folder: a
+/// path re-pointed through a junction above it is refused, never answered.
+#[test]
+fn children_answer_only_from_inside_the_held_folder() {
+    let mut scratch = Scratch::new("child-query");
+    for folder in ["real", r"real\inner", "other", r"other\inner"] {
+        std::fs::create_dir(scratch.path(folder)).unwrap();
+    }
+    std::fs::write(scratch.path(r"real\inner\a.txt"), b"real").unwrap();
+    std::fs::write(scratch.path(r"other\inner\a.txt"), b"other").unwrap();
+    assert!(scratch.junction("via", "real"), "mklink /J must succeed");
+    let through = scratch.path(r"via\inner");
+    let inner_id = file_identity(&through).unwrap();
+    let held = pin_folder(&through, inner_id).expect("pin through the junction");
+    assert_eq!(held.identity(), Some(inner_id));
+    let name = held.volume_name().expect("a name");
+    assert!(name.ends_with(r"\real\inner"), "{name}");
+    assert!(held.named(&name.to_uppercase()));
+    assert!(held.path_leads_here());
+    let status = status_in(&held, "a.txt").unwrap().expect("a file");
+    assert_eq!(status.size, 4);
+    assert_eq!(status_in(&held, "missing.txt"), Ok(None));
+    assert_eq!(status_in(&held, r"x\a.txt"), Err(ChildError::Failed));
+    let mut read = String::new();
+    std::io::Read::read_to_string(&mut open_read_in(&held, "a.txt").unwrap(), &mut read).unwrap();
+    assert_eq!(read, "real");
+    assert_eq!(
+        open_read_in(&held, "missing.txt").err(),
+        Some(ChildError::Missing)
+    );
+    // The junction above the held folder re-pointed: its path now leads elsewhere.
+    assert!(scratch.unlink("via") && scratch.junction("via", "other"));
+    assert!(!held.path_leads_here());
+    assert_eq!(status_in(&held, "a.txt"), Err(ChildError::Elsewhere));
+    assert_eq!(
+        open_read_in(&held, "a.txt").err(),
+        Some(ChildError::Elsewhere)
+    );
+}
+
+/// Documents a fact the path authority relies on: on NTFS, a folder above a held folder (its
+/// parent, and its parent's parent) cannot be renamed while the hold lasts, so a plain path
+/// down to a held folder keeps leading to it. A junction above it is another matter (see
+/// `children_answer_only_from_inside_the_held_folder`): the junction itself can be replaced.
+#[test]
+fn folders_above_a_held_folder_cannot_be_renamed() {
+    let scratch = Scratch::new("above");
+    std::fs::create_dir_all(scratch.path(r"a\b\c")).unwrap();
+    let c = scratch.path(r"a\b\c");
+    let held = pin_folder(&c, file_identity(&c).unwrap()).expect("pin");
+    assert!(std::fs::rename(scratch.path(r"a\b"), scratch.path(r"a\x")).is_err());
+    assert!(std::fs::rename(scratch.path("a"), scratch.path("y")).is_err());
+    assert!(std::fs::rename(&c, scratch.path(r"a\b\z")).is_err());
+    assert!(held.path_leads_here());
+    drop(held);
+    std::fs::rename(scratch.path("a"), scratch.path("y")).expect("free once released");
+}

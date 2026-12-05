@@ -4,10 +4,11 @@
 //! fixture, a catalog tile, a single-view move and the format slot under the pointer), the
 //! catalog column and transaction toasts. The core owns geometry, transactions and history.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use geppio_core::layout::Region;
 use geppio_core::workbench::WorkbenchStore;
+use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk};
 use geppui::board_view::{self, BoardMotion, Entering, ZoneHover};
 use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
 use gpui::{Entity, ScrollHandle, SharedString};
@@ -15,70 +16,125 @@ use gpui::{Entity, ScrollHandle, SharedString};
 use crate::catalog::{Area, CatalogState};
 use crate::i18n::{Msg, Text};
 
-/// The profile file holding the workbench document.
-const FILE: &str = "workbench.json";
-const MAX_BYTES: u64 = 512 * 1024;
+/// How much of `workbench.json` is read. A document above the format's limit
+/// (`geppio_fs::limits::WORKBENCH`) but within this cap is read and then refused by the codec:
+/// it opens in recovery, where a preview can replace it.
+const READ_CAP: usize = 512 * 1024;
 
-/// File-backed store in the native profile. Writes use a
-/// fresh, uniquely named temporary file, `sync_all` and a rename.
+/// The workbench document in the data folder ([`geppio_fs::Profile`]): read as itself (a
+/// link is refused) and replaced atomically, only while it is still the file the last read
+/// or write saw.
+///
+/// When a write finds the file changed, the file is read again: if its content is one this
+/// store read or wrote (only its witness moved, such as an attribute another program set),
+/// the store takes the new witness and writes once more; a content of anyone else's is
+/// refused and nothing is taken from it, so the session's conflict path decides. A write
+/// whose outcome could not be confirmed counts its own content as this store's, so the next
+/// write is not refused for it.
 #[derive(Clone, Debug)]
-pub struct FileStore {
-    pub dir: Option<PathBuf>,
+pub struct FileStore<D: Disk = RealDisk> {
+    profile: Option<Profile<D>>,
+    seen: Arc<Mutex<Seen>>,
 }
 
-impl WorkbenchStore for FileStore {
+/// What a [`FileStore`] last saw of its file.
+#[derive(Clone, Debug, Default)]
+struct Seen {
+    /// What a write expects to replace; `None` before the first read.
+    expect: Option<Expect>,
+    /// SHA-256 of the contents that are this store's own: the last read or written, and the
+    /// ones of writes whose outcome was not confirmed since.
+    own: Vec<String>,
+}
+
+/// The most contents a store counts as its own at once.
+const OWN_CONTENTS: usize = 3;
+
+impl<D: Disk> FileStore<D> {
+    pub fn new(profile: Option<Profile<D>>) -> Self {
+        Self {
+            profile,
+            seen: Arc::default(),
+        }
+    }
+
+    fn seen(&self) -> std::sync::MutexGuard<'_, Seen> {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Writes `raw` while the file is still `expect`; what it saw afterwards on success.
+    fn write(&self, profile: &Profile<D>, raw: &str, expect: &Expect) -> Result<(), FsError> {
+        let written = profile.write(ProfileFile::Workbench, raw.as_bytes(), expect, READ_CAP);
+        let mut seen = self.seen();
+        match written {
+            Ok(witness) => {
+                *seen = Seen {
+                    expect: Some(Expect::Unchanged(witness)),
+                    own: vec![digest(raw.as_bytes())],
+                };
+                Ok(())
+            }
+            Err(FsError::Unconfirmed) => {
+                // The new content may be in place: it is this store's own too.
+                seen.own.push(digest(raw.as_bytes()));
+                let excess = seen.own.len().saturating_sub(OWN_CONTENTS);
+                seen.own.drain(..excess);
+                Err(FsError::Unconfirmed)
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn digest(bytes: &[u8]) -> String {
+    geppio_core::digest::sha256_hex(bytes)
+}
+
+impl<D: Disk> WorkbenchStore for FileStore<D> {
     /// Only a missing file is "no document"; any other failure, an oversized file or invalid
     /// UTF-8 is an error, so the caller keeps the file instead of starting over it.
     fn get(&self) -> Result<Option<String>, String> {
-        use std::io::Read as _;
-        let Some(dir) = &self.dir else {
+        let Some(profile) = &self.profile else {
             return Ok(None);
         };
-        let file = match std::fs::File::open(dir.join(FILE)) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.to_string()),
-        };
-        // One handle, bounded read: a file that grows after the open cannot exceed the cap.
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
         // Internal reasons: the session keeps them as data and shows its own message.
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err("layout document too large".into());
-        }
-        String::from_utf8(bytes)
-            .map(Some)
+        let read = match profile.read(ProfileFile::Workbench, READ_CAP) {
+            Err(FsError::Missing) => None,
+            other => other.map_err(|e| format!("layout document: {e}"))?,
+        };
+        *self.seen() = match &read {
+            None => Seen {
+                expect: Some(Expect::Absent),
+                own: Vec::new(),
+            },
+            Some(contents) => Seen {
+                expect: Some(Expect::Unchanged(contents.witness)),
+                own: vec![digest(&contents.bytes)],
+            },
+        };
+        read.map(|contents| String::from_utf8(contents.bytes))
+            .transpose()
             .map_err(|_| "layout document is not valid UTF-8".into())
     }
     fn set(&mut self, raw: &str) -> Result<(), String> {
-        use std::io::Write as _;
-        let Some(dir) = &self.dir else {
+        let Some(profile) = &self.profile else {
             return Err("native profile unavailable".into());
         };
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let temp = dir.join(format!("{}.{}-{stamp}.tmp", FILE, std::process::id()));
-        // `create_new` never opens an existing file; only a file this call created is removed.
-        let mut file = std::fs::File::options()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-            .map_err(|e| e.to_string())?;
-        let result = (|| -> std::io::Result<()> {
-            file.write_all(raw.as_bytes())?;
-            file.sync_all()
-        })();
-        drop(file);
-        let result = result.and_then(|()| std::fs::rename(&temp, dir.join(FILE)));
-        if result.is_err() {
-            let _ = std::fs::remove_file(&temp);
+        let seen = self.seen().clone();
+        let expect = seen.expect.unwrap_or(Expect::Any);
+        let refused = |e: FsError| format!("layout document: {e}");
+        match self.write(profile, raw, &expect) {
+            Err(FsError::Changed) => {
+                // Read again: only a content of this store's own lets the write go on.
+                match profile.read(ProfileFile::Workbench, READ_CAP) {
+                    Ok(Some(current)) if seen.own.contains(&digest(&current.bytes)) => self
+                        .write(profile, raw, &Expect::Unchanged(current.witness))
+                        .map_err(refused),
+                    _ => Err(refused(FsError::Changed)),
+                }
+            }
+            other => other.map_err(refused),
         }
-        result.map_err(|e| e.to_string())
     }
 }
 
@@ -340,29 +396,103 @@ mod tests {
 
     #[test]
     fn store_round_trips_in_the_native_profile() {
-        let dir = std::env::temp_dir().join(format!("geppio-test-store-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let mut store = FileStore {
-            dir: Some(dir.clone()),
-        };
+        let (disk, profile) = crate::testkit::memory_profile("store");
+        let file = profile
+            .file_path(ProfileFile::Workbench)
+            .unwrap()
+            .as_str()
+            .to_owned();
+        let mut store = FileStore::new(Some(profile.clone()));
         assert_eq!(store.get().unwrap(), None);
         store.set("{\"a\":1}").unwrap();
         assert_eq!(store.get().unwrap().as_deref(), Some("{\"a\":1}"));
         // Replacing an existing document leaves no temporary file behind.
         store.set("{\"a\":2}").unwrap();
         assert_eq!(store.get().unwrap().as_deref(), Some("{\"a\":2}"));
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(disk.names(profile.path().as_str()), ["workbench.json"]);
+        // Another writer since the last read: the write is refused and changes nothing.
+        disk.write_file(&file, b"{\"b\":1}").unwrap();
+        assert!(store.set("{\"a\":3}").is_err());
+        assert_eq!(disk.file(&file).unwrap(), b"{\"b\":1}");
         // Unreadable documents are errors (kept by recovery), never "no document".
-        std::fs::write(dir.join(FILE), [0x7b, 0xff, 0x7d]).unwrap();
+        disk.write_file(&file, &[0x7b, 0xff, 0x7d]).unwrap();
         assert!(store.get().is_err(), "invalid UTF-8");
-        std::fs::write(dir.join(FILE), vec![b' '; MAX_BYTES as usize + 1]).unwrap();
+        disk.write_file(&file, &vec![b' '; READ_CAP + 1]).unwrap();
         assert!(store.get().is_err(), "over the cap");
-        std::fs::write(dir.join(FILE), vec![b' '; MAX_BYTES as usize]).unwrap();
+        disk.write_file(&file, &vec![b' '; READ_CAP]).unwrap();
         assert!(store.get().unwrap().is_some(), "exactly at the cap");
-        std::fs::remove_dir_all(&dir).unwrap();
         // Without a profile nothing is read and a save is refused, not reported as done.
-        let mut none = FileStore { dir: None };
+        let mut none = FileStore::<RealDisk>::new(None);
         assert_eq!(none.get().unwrap(), None);
         assert!(none.set("{}").is_err());
+    }
+
+    /// A store over a new in-memory data folder holding `workbench.json` with `"um"`, read
+    /// once; and the file's path.
+    fn read_store() -> (
+        crate::testkit::MemoryDisk,
+        FileStore<crate::testkit::MemoryDisk>,
+        String,
+    ) {
+        let (disk, profile) = crate::testkit::memory_profile("store");
+        let file = profile
+            .file_path(ProfileFile::Workbench)
+            .unwrap()
+            .as_str()
+            .to_owned();
+        disk.add_file(&file, b"\"um\"").unwrap();
+        let store = FileStore::new(Some(profile));
+        assert_eq!(store.get().unwrap().as_deref(), Some("\"um\""));
+        (disk, store, file)
+    }
+
+    #[test]
+    fn a_change_of_the_witness_alone_does_not_refuse_a_save() {
+        let (disk, mut store, file) = read_store();
+        // Another program rewrites the same content (its change time moves).
+        disk.write_file(&file, b"\"um\"").unwrap();
+        store.set("\"dois\"").unwrap();
+        assert_eq!(disk.file(&file).unwrap(), b"\"dois\"");
+        // And again after a write of its own.
+        disk.write_file(&file, b"\"dois\"").unwrap();
+        store.set("\"tres\"").unwrap();
+        assert_eq!(disk.file(&file).unwrap(), b"\"tres\"");
+    }
+
+    #[test]
+    fn a_content_of_anyone_else_refuses_every_save_until_it_is_read() {
+        let (disk, mut store, file) = read_store();
+        disk.write_file(&file, b"\"outro\"").unwrap();
+        assert!(store.set("\"dois\"").is_err());
+        assert!(store.set("\"dois\"").is_err(), "nothing was taken from it");
+        assert_eq!(disk.file(&file).unwrap(), b"\"outro\"");
+        // A file that appeared where none was read is refused too.
+        let (disk, profile) = crate::testkit::memory_profile("store");
+        let mut empty = FileStore::new(Some(profile.clone()));
+        assert_eq!(empty.get().unwrap(), None);
+        let path = profile.file_path(ProfileFile::Workbench).unwrap();
+        disk.add_file(path.as_str(), b"\"novo\"").unwrap();
+        assert!(empty.set("\"dois\"").is_err());
+        // The session reads it (its conflict path), then a save goes on.
+        assert_eq!(store.get().unwrap().as_deref(), Some("\"outro\""));
+        store.set("\"dois\"").unwrap();
+    }
+
+    #[test]
+    fn a_save_whose_outcome_was_not_confirmed_does_not_block_the_next() {
+        use geppio_fs::disk::memory::Step;
+        let (disk, mut store, file) = read_store();
+        // The read-back after the rename fails: the new content is in place, unconfirmed.
+        disk.fail(Step::Read, disk.count(Step::Read) + 1);
+        assert!(store.set("\"dois\"").is_err());
+        assert_eq!(disk.file(&file).unwrap(), b"\"dois\"");
+        store.set("\"tres\"").unwrap();
+        assert_eq!(disk.file(&file).unwrap(), b"\"tres\"");
+        // Not in place (the rename refused): the next save goes on too.
+        disk.fail(Step::Replace, disk.count(Step::Replace) + 1);
+        assert!(store.set("\"quatro\"").is_err());
+        assert_eq!(disk.file(&file).unwrap(), b"\"tres\"");
+        store.set("\"cinco\"").unwrap();
+        assert_eq!(disk.file(&file).unwrap(), b"\"cinco\"");
     }
 }

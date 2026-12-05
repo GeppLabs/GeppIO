@@ -6,6 +6,7 @@ members = [
     "src/geppui",
     "src/geppio-i18n",
     "src/geppio-platform",
+    "src/geppio-fs",
     "src/geppio-core",
     "src/geppio",
     "xtask",
@@ -14,7 +15,7 @@ members = [
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.19"
+version = "0.2.0-beta.20"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -41,6 +42,7 @@ geppui = { path = "src/geppui" }
 geppio-core = { path = "src/geppio-core" }
 geppio-i18n = { path = "src/geppio-i18n" }
 geppio-platform = { path = "src/geppio-platform" }
+geppio-fs = { path = "src/geppio-fs" }
 # The terminal's grid and parser only (Term, vte Processor, selection); its tty module is never used.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 

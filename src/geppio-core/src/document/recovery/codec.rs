@@ -15,9 +15,9 @@ use super::RecoveryChoice;
 use crate::document::{DOCUMENT_LIMIT, SESSION_BYTES, SESSION_COUNT};
 
 /// The primary slot's file name in the profile.
-pub const RECOVERY_FILE: &str = "draft-recovery";
+pub const RECOVERY_FILE: &str = geppio_fs::ProfileFile::DraftRecovery.name();
 /// Largest JSON header.
-pub const HEADER_LIMIT: usize = 16 * 1024;
+pub const HEADER_LIMIT: usize = geppio_fs::limits::DRAFT_RECOVERY_HEADER;
 /// The header's format.
 pub const FORMAT: Format = Format {
     kind: "geppio-draft-recovery",
@@ -48,7 +48,8 @@ struct RecordV1 {
     hash: String,
 }
 /// Largest file: every draft byte of a session, the header and its length.
-pub const FILE_LIMIT: usize = SESSION_BYTES + HEADER_LIMIT + 4;
+pub const FILE_LIMIT: usize = geppio_fs::limits::DRAFT_RECOVERY;
+const _: () = assert!(FILE_LIMIT == SESSION_BYTES + HEADER_LIMIT + 4);
 /// Bytes a byte-order mark costs a record.
 const BOM_COST: usize = 3;
 

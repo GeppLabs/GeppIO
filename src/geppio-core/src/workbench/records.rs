@@ -12,7 +12,6 @@ use super::model::{
 use super::portable::{self, PortableV1};
 use super::presentations::{PresentationV1, presentation_records};
 use crate::freeform::{PlacementV1, ReferencesV1};
-use crate::layout::policy::MAX_BYTES;
 use crate::layout::{Placement, References, Region};
 use crate::stored::{self, Format};
 
@@ -20,7 +19,7 @@ use crate::stored::{self, Format};
 pub const FORMAT: Format = Format {
     kind: "geppio-workbench",
     version: 1,
-    max_bytes: MAX_BYTES,
+    max_bytes: geppio_fs::limits::WORKBENCH,
 };
 
 /// `^[a-zA-Z0-9][a-zA-Z0-9:._-]{0,159}$`: the ids of views, types, bars, compositions and

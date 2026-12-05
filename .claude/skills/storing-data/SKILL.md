@@ -9,7 +9,7 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 
 ## Rules
 
-- **One folder:** `%APPDATA%\GeppLabs\GeppIO`. Never read or write another program's folder. Resolve the profile only through the profile functions in `options.rs`; never build the path by hand.
+- **One folder:** `%APPDATA%\GeppLabs\GeppIO`. Never read or write another program's folder. Reach it only through `geppio_fs::Profile` (located by `geppio_fs::profile::locate`), which names every file and folder with `ProfileFile` and `ProfileFolder`; never build the path by hand. Replace a file with `Profile::write` (the atomic versioned file of `geppio_fs::atomic`), and take size limits from `geppio_fs::limits`, the only definition.
 - **Formats are a public contract from the first published beta** (until then they may still change without migration). Every file starts with `kind` and `version` and is read by `geppio_core::stored::read` into a typed record (`serde` derives, `deny_unknown_fields`), then checked by its format's own rules. `docs/architecture/data.md` documents each format field by field.
 - **Strict formats change only by version:** an unknown field is refused, so adding or changing a field is a new version (the lenient preferences may add an optional field with a default).
 - **Store ids, never display text**; store logical values, not presentation.
@@ -29,4 +29,4 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 
 ## Tests
 
-Use a disposable profile (`geppio-test-*` under the system temp folder) or an in-memory store. Never a real profile.
+Use a disposable profile (`geppio-test-*` under the system temp folder) or the in-memory disk (`geppio_fs::disk::memory::MemoryDisk`, feature `test-support`: fake clock, a failure or a kill at a chosen step, a log of every path reached). Never a real profile.

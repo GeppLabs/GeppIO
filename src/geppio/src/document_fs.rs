@@ -28,11 +28,12 @@
 use std::io::{Read as _, Write as _};
 
 use geppio_core::document::codec::{self, Decoded, DocumentError};
-use geppio_core::document::{DOCUMENT_LIMIT, session};
+use geppio_core::document::session;
 use geppio_core::explorer::ExplorerError;
 use geppio_core::explorer::names::{is_git, valid_basename};
 use geppio_core::explorer::paths;
 use geppio_core::explorer::store::{self, Expect};
+use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
 use geppio_platform::{CreateOutcome, RenameOutcome, Stamp};
 
 use crate::explorer_fs::{HostFs, frozen_identity, verbatim};

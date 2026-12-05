@@ -6,27 +6,22 @@
 //!   version is not read.
 //! - An unrecognized file is preserved as `preferences.unrecognized-<ms>.json` before the
 //!   first write replaces it.
-//! - Writes go to a freshly created, uniquely named temporary file that is flushed to disk and
-//!   then renamed over the target, so links are never followed and a crash leaves either the
-//!   old or the new file.
-use std::{
-    io::{Read as _, Write as _},
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
-};
+//! - The file is read and written through the data folder ([`geppio_fs::Profile`]): a read
+//!   opens the file as itself (a link is refused, never followed) and a write replaces it
+//!   atomically, so a crash leaves either the old or the new file.
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_core::apps::{self, pins};
 use geppio_core::stored::{self, Format};
+use geppio_fs::{Disk, Expect, FileName, FsError, Profile, ProfileFile, limits};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
-const FILE: &str = "preferences.json";
-const MAX_BYTES: u64 = 64 * 1024;
 /// The preferences file's format.
 pub const FORMAT: Format = Format {
     kind: "geppio-preferences",
     version: 1,
-    max_bytes: MAX_BYTES as usize,
+    max_bytes: limits::PREFERENCES,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -160,80 +155,59 @@ impl Prefs {
             },
         }
     }
-    pub fn load(profile: Option<&Path>) -> Self {
-        let Some(path) = profile.map(|p| p.join(FILE)) else {
+    pub fn load<D: Disk>(profile: Option<&Profile<D>>) -> Self {
+        let Some(profile) = profile else {
             return Self::default();
         };
-        // Only a missing file means defaults; a file that exists but cannot be opened is
-        // kept aside before the next write, never written over.
-        let file = match std::fs::File::open(&path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
-            Err(_) => {
-                return Self {
-                    unrecognized: true,
-                    ..Self::default()
-                };
-            }
-        };
-        let mut bytes = Vec::new();
-        if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err()
-            || bytes.len() as u64 > MAX_BYTES
-        {
-            return Self {
+        // Only a missing file (or data folder) means defaults; a file that exists but cannot
+        // be read (a link, too large, changing under the read) is kept aside before the next
+        // write, never written over.
+        match profile.read(ProfileFile::Preferences, limits::PREFERENCES) {
+            Ok(Some(contents)) => Self::parse(&contents.bytes),
+            Ok(None) | Err(FsError::Missing) => Self::default(),
+            Err(_) => Self {
                 unrecognized: true,
                 ..Self::default()
-            };
+            },
         }
-        Self::parse(&bytes)
     }
-    pub fn save(&mut self, profile: Option<&PathBuf>) -> std::io::Result<()> {
-        let Some(dir) = profile else { return Ok(()) };
-        std::fs::create_dir_all(dir)?;
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let target = dir.join(FILE);
-        if self.unrecognized && target.exists() {
-            // Moved aside, not copied: the whole file is kept without being read, whatever its
-            // size, and a link is moved rather than followed.
-            std::fs::rename(
-                &target,
-                dir.join(format!("preferences.unrecognized-{stamp}.json")),
-            )?;
+    pub fn save<D: Disk>(&mut self, profile: Option<&Profile<D>>) -> Result<(), FsError> {
+        let Some(profile) = profile else {
+            return Ok(());
+        };
+        if self.unrecognized
+            && let Some(entry) = profile.entry(ProfileFile::Preferences)?
+        {
+            // Moved aside, not copied: the whole file is kept without being read, whatever
+            // its size. Only a plain file is moved; anything else refuses the save.
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let aside = FileName::new(&format!("preferences.unrecognized-{stamp}.json"))?;
+            profile.rename_to(ProfileFile::Preferences, &entry.witness, &aside, false)?;
         }
         self.unrecognized = false;
         let clean = self.clone().sanitized();
-        let bytes = stored::write(&clean).map_err(std::io::Error::other)?;
-        let temp = dir.join(format!("{FILE}.{}-{stamp}.tmp", std::process::id()));
-        let written = (|| {
-            let mut file = std::fs::File::options()
-                .write(true)
-                .create_new(true)
-                .open(&temp)?;
-            file.write_all(bytes.as_bytes())?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temp, &target)
-        })();
-        if written.is_err() {
-            let _ = std::fs::remove_file(&temp);
-        }
-        written
+        let bytes = stored::write(&clean).map_err(|_| FsError::Io)?;
+        profile
+            .write(
+                ProfileFile::Preferences,
+                bytes.as_bytes(),
+                &Expect::Any,
+                limits::PREFERENCES,
+            )
+            .map(|_| ())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use geppio_fs::disk::memory::MemoryDisk;
+
     use super::*;
 
-    fn temp_profile(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("geppio-test-prefs-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    const FILE: &str = r"C:\Temp\geppio-test-prefs\preferences.json";
 
     #[test]
     fn zoom_level_stays_within_zoom_limits() {
@@ -344,65 +318,63 @@ mod tests {
         assert!(wrong.unrecognized);
         assert_eq!((wrong.theme(), wrong.pinned_apps), (ThemeName::Dark, None));
         // Written and read back through a profile.
-        let dir = temp_profile("pins");
+        let (_disk, profile) = crate::testkit::memory_profile("prefs");
         let mut prefs = Prefs {
             pinned_apps: Some(vec![]),
             ..Prefs::default()
         };
-        prefs.save(Some(&dir)).unwrap();
-        assert_eq!(Prefs::load(Some(&dir)).pinned_apps, Some(vec![]));
-        std::fs::remove_dir_all(&dir).unwrap();
+        prefs.save(Some(&profile)).unwrap();
+        assert_eq!(Prefs::load(Some(&profile)).pinned_apps, Some(vec![]));
     }
 
     #[test]
     fn round_trip_through_a_profile() {
-        let dir = temp_profile("round");
+        let (disk, profile) = crate::testkit::memory_profile("prefs");
         let mut prefs = Prefs {
             theme: "light".into(),
             snap_center: false,
             ..Prefs::default()
         };
-        prefs.save(Some(&dir)).unwrap();
-        let mut loaded = Prefs::load(Some(&dir));
+        prefs.save(Some(&profile)).unwrap();
+        let mut loaded = Prefs::load(Some(&profile));
         assert_eq!(loaded, prefs);
-        loaded.save(Some(&dir)).unwrap();
-        let leftovers: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
-            .collect();
-        assert!(leftovers.is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(Prefs::load(None), Prefs::default());
+        loaded.save(Some(&profile)).unwrap();
+        assert_eq!(disk.names(profile.path().as_str()), ["preferences.json"]);
+        assert_eq!(Prefs::load::<MemoryDisk>(None), Prefs::default());
     }
 
     #[test]
     fn non_finite_values_are_never_written_and_foreign_files_are_kept() {
-        let dir = temp_profile("foreign");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(FILE), br#"{"version":7,"future":true}"#).unwrap();
-        let mut prefs = Prefs::load(Some(&dir));
+        let (disk, profile) = crate::testkit::memory_profile("prefs");
+        disk.add_file(FILE, br#"{"version":7,"future":true}"#)
+            .unwrap();
+        let mut prefs = Prefs::load(Some(&profile));
         assert!(prefs.unrecognized);
         prefs.zoom_level = f64::NAN;
-        prefs.save(Some(&dir)).unwrap();
-        let saved = Prefs::load(Some(&dir));
+        prefs.save(Some(&profile)).unwrap();
+        let saved = Prefs::load(Some(&profile));
         assert_eq!((saved.zoom_level, saved.unrecognized), (0.0, false));
-        let kept: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("preferences.unrecognized-")
-            })
+        let kept: Vec<String> = disk
+            .names(profile.path().as_str())
+            .into_iter()
+            .filter(|name| name.starts_with("preferences.unrecognized-"))
             .collect();
         assert_eq!(kept.len(), 1);
         assert_eq!(
-            std::fs::read(kept[0].path()).unwrap(),
+            disk.file(&format!(r"{}\{}", profile.path(), kept[0]))
+                .unwrap(),
             br#"{"version":7,"future":true}"#
         );
-        std::fs::write(dir.join(FILE), vec![b' '; (MAX_BYTES + 10) as usize]).unwrap();
-        assert!(Prefs::load(Some(&dir)).unrecognized);
-        std::fs::remove_dir_all(&dir).unwrap();
+        disk.write_file(FILE, &vec![b' '; limits::PREFERENCES + 10])
+            .unwrap();
+        assert!(Prefs::load(Some(&profile)).unrecognized);
+        // A link where the file goes is never read, and a save never follows or moves it.
+        disk.remove_entry(FILE).unwrap();
+        disk.add_file(r"C:\Temp\elsewhere.json", b"{}").unwrap();
+        disk.add_link(FILE, r"C:\Temp\elsewhere.json").unwrap();
+        let mut linked = Prefs::load(Some(&profile));
+        assert!(linked.unrecognized);
+        assert_eq!(linked.save(Some(&profile)), Err(FsError::Link));
+        assert_eq!(disk.file(r"C:\Temp\elsewhere.json").unwrap(), b"{}");
     }
 }

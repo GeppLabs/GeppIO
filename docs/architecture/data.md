@@ -1,6 +1,6 @@
 # Stored data
 
-The application keeps its data in `%APPDATA%\GeppLabs\GeppIO` and uses no other folder. If that folder is a link or a junction, the application runs without persistence.
+The application keeps its data in `%APPDATA%\GeppLabs\GeppIO` and uses no other folder. If that folder or its `GeppLabs` folder is a link, a junction or another reparse point, the application runs without persistence. The folder's layout (the file names below) and each file's size limit are defined once, in `src/geppio-fs/src/profile/layout.rs` and `src/geppio-fs/src/limits.rs`.
 
 This page is the reference of every file the application stores or exchanges. Each format is a contract from its first published beta: a reader of a later build reads it, or migrates it ([Changing a format](#changing-a-format)).
 
@@ -24,7 +24,7 @@ Every file, or the header of a binary file, is one JSON object in UTF-8 with the
 
 Then the format checks its own ranges and cross-references, listed below. Integral values are integers; geometry is in CSS pixels, written as JSON numbers that read back to the same value. A file is written as compact JSON, fields in a fixed order, so writing what was read gives the same bytes.
 
-A file the application cannot read is kept untouched and reported; it is never replaced by an empty one. Writes go to a temporary file in the same folder, are flushed, renamed over the target and read back; a file that changed since it was read blocks the write.
+A file the application cannot read is kept untouched and reported; it is never replaced by an empty one. A link, junction or hard link in place of a stored file is never read or written through. Writes go to a staging file created new in the same folder, are flushed and read back, renamed over the target through the staging file's own handle and read back again (`src/geppio-fs/src/atomic/`), so a crash leaves the old or the new file. A file whose witness (identity, attributes, change time, size) differs from the one read blocks the write; the check comes just before the rename, not with it, and it relies on the change time and the size, so a change in that gap or a same-size rewrite within one tick of the change time goes unnoticed. The layout and the remembered project are not blocked by a change of the witness alone when the content is still the one read.
 
 Stored files hold ids, never text in an interface language ([text](../development/text.md)): the name of a bar the person did not name is the id of its default name (`bars.default_tools`), a document's language is a language id. Names a person typed (bars, compositions, files) are stored as written.
 
@@ -97,7 +97,7 @@ A saved composition (`saved`) holds `mode` (`format` or `format-widgets`), `scop
 | `zoomLevel` | the page zoom as a power of 1.2, 0 is 100%, from −7.6035 to 8.8274 |
 | `pinnedApps` | the app ids pinned in the switcher; absent until the person chose |
 
-Preferences are read leniently within their version: a field this version does not know is ignored and not written back, a value out of range falls back to its default. A file of another kind or version, that is not JSON or that exists but cannot be opened, is moved aside as `preferences.unrecognized-<ms>.json` before the next write. Region sizes and visibility are not preferences: they live in the workbench document's `chrome`.
+Preferences are read leniently within their version: a field this version does not know is ignored and not written back, a value out of range falls back to its default. A file of another kind or version, that is not JSON or that exists but cannot be opened, is moved aside as `preferences.unrecognized-<ms>.json` before the next write; a link or a hard-linked file there is neither read nor moved, and the preferences are then not saved. Region sizes and visibility are not preferences: they live in the workbench document's `chrome`.
 
 ## The remembered project
 

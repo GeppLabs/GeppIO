@@ -11,11 +11,13 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui", &["gpui", "geppui-board", "regex"]),
     ("geppio-i18n", &["serde_json"]),
     ("geppio-platform", &[]),
+    ("geppio-fs", &["geppio-platform"]),
     (
         "geppio-core",
         &[
             "geppui-board",
             "geppio-i18n",
+            "geppio-fs",
             "regex",
             "serde",
             "serde_json",
@@ -28,6 +30,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "geppui",
             "geppio-i18n",
             "geppio-platform",
+            "geppio-fs",
             "geppio-core",
             "gpui",
             "gpui_platform",

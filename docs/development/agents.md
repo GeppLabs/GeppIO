@@ -39,7 +39,7 @@ All are read-only: they report, the executor fixes.
 
 ## Path rules (`.claude/rules/`)
 
-Short reminders that load when a matching file is touched: `libraries`, `platform`, `model`, `interface`, `text`, `plugins`, `writing`, `manifests`.
+Short reminders that load when a matching file is touched: `libraries`, `platform`, `files`, `model`, `interface`, `text`, `plugins`, `writing`, `manifests`.
 
 ## Hooks (`.claude/settings.json`, `.claude/hooks/`)
 

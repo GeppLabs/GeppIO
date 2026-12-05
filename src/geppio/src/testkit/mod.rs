@@ -43,7 +43,7 @@ pub fn open_with_profile(cx: &mut TestAppContext, profile: &Profile) -> ViewTest
     open_with(
         cx,
         Options {
-            profile: Some(profile.0.clone()),
+            profile: Some(real_profile(&profile.0)),
             ..options()
         },
     )
@@ -62,9 +62,7 @@ pub struct Profile(PathBuf);
 impl Profile {
     pub fn create() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let temp = std::fs::canonicalize(std::env::temp_dir()).expect("the temp folder exists");
-        let text = temp.to_str().expect("the temp folder's path is Unicode");
-        let temp = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text));
+        let temp = temp_folder();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -83,4 +81,49 @@ impl Drop for Profile {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// The resolved temp folder in its plain drive spelling, under which the tests make their
+/// disposable folders.
+pub fn temp_folder() -> PathBuf {
+    let temp = std::fs::canonicalize(std::env::temp_dir()).expect("the temp folder exists");
+    let text = temp.to_str().expect("the temp folder's path is Unicode");
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text))
+}
+
+/// The data folder at `path`, an existing `geppio-test-*` folder directly under
+/// [`temp_folder`], on the real disk.
+pub fn real_profile(path: &std::path::Path) -> geppio_fs::Profile {
+    let text = path.to_str().expect("a Unicode test folder");
+    let app_data = std::env::var("APPDATA").ok();
+    let location = geppio_fs::profile::locate::test(
+        &geppio_fs::RealDisk,
+        text,
+        &temp_folder(),
+        app_data.as_deref(),
+    )
+    .expect("a disposable test folder");
+    geppio_fs::Profile::new(geppio_fs::RealDisk, location).expect("a data folder")
+}
+
+/// A disk in memory for the tests.
+pub type MemoryDisk = geppio_fs::disk::memory::MemoryDisk;
+
+/// The roaming folder of the in-memory disks of [`memory_profile`].
+pub const MEMORY_APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
+
+/// A data folder on a new in-memory disk: `C:\Temp\geppio-test-<tag>`, beside a roaming
+/// folder ([`MEMORY_APP_DATA`]).
+pub fn memory_profile(tag: &str) -> (MemoryDisk, geppio_fs::Profile<MemoryDisk>) {
+    let disk = MemoryDisk::new();
+    let path = format!(r"C:\Temp\geppio-test-{tag}");
+    for folder in [path.as_str(), MEMORY_APP_DATA] {
+        disk.add_folders(folder)
+            .expect("a folder on the in-memory disk");
+    }
+    let temp = std::path::Path::new(r"C:\Temp");
+    let location = geppio_fs::profile::locate::test(&disk, &path, temp, Some(MEMORY_APP_DATA))
+        .expect("a disposable test folder");
+    let profile = geppio_fs::Profile::new(disk.clone(), location).expect("a data folder");
+    (disk, profile)
 }

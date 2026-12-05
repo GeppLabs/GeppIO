@@ -97,7 +97,7 @@ pub struct RecoveryUi {
 }
 
 impl RecoveryUi {
-    pub fn new(profile: Option<std::path::PathBuf>) -> Self {
+    pub fn new(profile: Option<geppio_fs::Profile>) -> Self {
         Self {
             io: Arc::new(Mutex::new(Io::new(profile))),
             coordinator: None,

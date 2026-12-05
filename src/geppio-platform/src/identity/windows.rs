@@ -1,5 +1,7 @@
 //! The Windows backend of [`super`]: opening an object as itself and querying an open handle.
 //! The pinned folders ([`crate::pin`]) and the guarded reads ([`crate::files`]) use these too.
+//! A status ([`status`]) is read from one handle: its identity, attributes and size, its
+//! change time and, for a reparse point, its tag, so the values describe one object.
 //!
 //! An object is opened with `CreateFileW(path, access, share, null, OPEN_EXISTING,
 //! FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, null)`: nothing is created or
@@ -9,7 +11,7 @@
 use core::ffi::c_void;
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle};
 
-use super::{Identity, Stamp};
+use super::{Identity, Stamp, Status};
 use crate::os::last_error;
 use crate::wide::WideString;
 
@@ -79,8 +81,8 @@ pub(crate) const FILE_SHARE_WRITE: u32 = 0x2;
 pub(crate) const FILE_SHARE_DELETE: u32 = 0x4;
 /// Every sharing right left to other processes.
 pub(crate) const SHARE_ALL: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-const OPEN_EXISTING: u32 = 3;
-const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+pub(crate) const OPEN_EXISTING: u32 = 3;
+pub(crate) const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 pub(crate) const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 pub(crate) const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 pub(crate) const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -139,29 +141,52 @@ pub(crate) fn open_as_itself(
     )
 }
 
-/// The identity and `FILE_ATTRIBUTE_*` of an open handle.
-pub(crate) fn query(handle: BorrowedHandle<'_>) -> Option<(Identity, u32)> {
+/// `BY_HANDLE_FILE_INFORMATION` of an open handle.
+fn by_handle(handle: BorrowedHandle<'_>) -> Option<ByHandleFileInformation> {
     let mut info = ByHandleFileInformation::default();
     // SAFETY: the borrowed handle is open for the call; `info` is a live, aligned local of the
     // documented `BY_HANDLE_FILE_INFORMATION` layout, which the call fills.
     let ok = unsafe { GetFileInformationByHandle(handle.as_raw_handle(), &mut info) } != 0;
-    ok.then(|| {
-        (
-            Identity {
-                volume_serial: info.volume_serial_number,
-                file_index: (u64::from(info.file_index_high) << 32)
-                    | u64::from(info.file_index_low),
-                creation_time: info.creation_time.ticks(),
-                links: info.number_of_links,
-            },
-            info.file_attributes,
-        )
+    ok.then_some(info)
+}
+
+/// The identity and `FILE_ATTRIBUTE_*` of an open handle.
+pub(crate) fn query(handle: BorrowedHandle<'_>) -> Option<(Identity, u32)> {
+    by_handle(handle).map(|info| (identity_of(&info), info.file_attributes))
+}
+
+fn identity_of(info: &ByHandleFileInformation) -> Identity {
+    Identity {
+        volume_serial: info.volume_serial_number,
+        file_index: (u64::from(info.file_index_high) << 32) | u64::from(info.file_index_low),
+        creation_time: info.creation_time.ticks(),
+        links: info.number_of_links,
+    }
+}
+
+/// The [`Status`] of an open handle: one `BY_HANDLE_FILE_INFORMATION` (identity, attributes,
+/// size), its change time, and its reparse tag when it is a reparse point.
+pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
+    let info = by_handle(handle)?;
+    let change_time = change_time(handle)?;
+    let reparse_tag = if info.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        attribute_tag(handle)?.1
+    } else {
+        0
+    };
+    Some(Status {
+        stamp: Stamp {
+            identity: identity_of(&info),
+            attributes: info.file_attributes,
+            change_time,
+        },
+        size: (u64::from(info.file_size_high) << 32) | u64::from(info.file_size_low),
+        reparse_tag,
     })
 }
 
-/// The identity, attributes and change time (`FILE_BASIC_INFO.ChangeTime`) of an open handle.
-pub(crate) fn stamp(handle: BorrowedHandle<'_>) -> Option<Stamp> {
-    let (identity, attributes) = query(handle)?;
+/// `FILE_BASIC_INFO.ChangeTime` of an open handle.
+fn change_time(handle: BorrowedHandle<'_>) -> Option<u64> {
     let mut basic = FileBasicInfo::default();
     // SAFETY: the borrowed handle is open; `basic` is a live, aligned local of the documented
     // `FILE_BASIC_INFO` layout and the size passed is its exact size; the call fills it.
@@ -173,10 +198,16 @@ pub(crate) fn stamp(handle: BorrowedHandle<'_>) -> Option<Stamp> {
             core::mem::size_of::<FileBasicInfo>() as u32,
         )
     } != 0;
-    ok.then_some(Stamp {
+    ok.then_some(basic.change_time)
+}
+
+/// The identity, attributes and change time (`FILE_BASIC_INFO.ChangeTime`) of an open handle.
+pub(crate) fn stamp(handle: BorrowedHandle<'_>) -> Option<Stamp> {
+    let (identity, attributes) = query(handle)?;
+    Some(Stamp {
         identity,
         attributes,
-        change_time: basic.change_time,
+        change_time: change_time(handle)?,
     })
 }
 

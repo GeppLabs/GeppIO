@@ -2,7 +2,7 @@
 //! controls), concave workspace corner, rail, Sidebar (docked, collapse, floating
 //! peek), Bottom, splitters, status bar and the Main area.
 //! Geometry comes from `geppio_core::shell`; the animated tracks from [`Regions`].
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
@@ -46,7 +46,7 @@ struct SplitterDrag {
 
 pub struct Workbench {
     pub(crate) focus: FocusHandle,
-    pub(crate) profile: Option<PathBuf>,
+    pub(crate) profile: Option<geppio_fs::Profile>,
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
@@ -201,7 +201,7 @@ fn offered_widgets(options: &Options) -> WidgetSet {
 
 impl Workbench {
     pub fn new(options: &Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let prefs = Prefs::load(options.profile.as_deref());
+        let prefs = Prefs::load(options.profile.as_ref());
         i18n::install(
             cx,
             i18n::I18n {
@@ -211,9 +211,7 @@ impl Workbench {
         );
         // The workbench document lives in the profile; region chrome is part of it
         // (`organization.chrome`).
-        let store = FileStore {
-            dir: options.profile.clone(),
-        };
+        let store = FileStore::new(options.profile.clone());
         let widgets = offered_widgets(options);
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let session = match store.get() {
@@ -305,12 +303,12 @@ impl Workbench {
             compositions: crate::compositions_view::CompositionsUi::new(cx),
             apps: crate::app_host::AppHost::new(&chrome, cx),
             explorer: crate::explorer_view::ExplorerUi::new(
-                crate::explorer_view::protected_folders(options.profile.as_ref()),
+                crate::options::protected_folders(options.profile.as_ref()),
                 options.profile.clone(),
                 cx,
             ),
             documents: crate::document_view::DocumentUi::new(
-                crate::explorer_view::protected_folders(options.profile.as_ref()),
+                crate::options::protected_folders(options.profile.as_ref()),
                 options.profile.clone(),
                 cx,
             ),

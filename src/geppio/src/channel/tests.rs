@@ -384,9 +384,17 @@ fn images_of_the_wrong_size_are_refused() {
 
 #[test]
 fn the_channel_starts_only_when_asked_with_a_test_profile() {
+    let (disk, test_profile) = crate::testkit::memory_profile("a");
+    let location = geppio_fs::profile::locate::test(
+        &disk,
+        test_profile.path().as_str(),
+        Path::new(r"C:\Temp"),
+        Some(crate::testkit::MEMORY_APP_DATA),
+    )
+    .unwrap();
     let profile = PathBuf::from(r"C:\Temp\geppio-test-a");
     let asked = Options {
-        profile: Some(profile.clone()),
+        profile: Some(geppio_fs::Profile::new(geppio_fs::RealDisk, location).unwrap()),
         automation: true,
         ..Options::default()
     };
@@ -406,7 +414,7 @@ fn the_channel_starts_only_when_asked_with_a_test_profile() {
     let owner = Options::from_env(
         |k: &str| (k == "GEPPIO_TEST_AUTOMATION").then(|| "1".to_owned()),
         Path::new(r"C:\Temp"),
-        |p: &Path| Some(p.to_path_buf()),
+        &disk,
     );
     assert_eq!(super::profile_for(&owner), None);
 }

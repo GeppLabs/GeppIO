@@ -1,9 +1,10 @@
-//! The identity of a file system object ([`Identity`]) and its stamp ([`Stamp`]), read by path
-//! ([`file_identity`], [`file_stamp`]: the object is opened as itself, without any access
-//! right, so a link or junction answers for itself and is never followed) or from a file the
-//! caller already opened ([`handle_identity`], [`handle_stamp`]: a path replaced after the open
-//! cannot answer for it). The Explorer's navigation grant, the documents and the
-//! remembered-project file freeze identities and compare them later to detect a swap.
+//! The identity of a file system object ([`Identity`]), its stamp ([`Stamp`]) and its status
+//! ([`Status`]: the stamp, the size and the reparse tag), read by path ([`file_identity`],
+//! [`file_stamp`], [`file_status`]: the object is opened as itself, without any access right,
+//! so a link or junction answers for itself and is never followed) or from a file the caller
+//! already opened ([`handle_identity`], [`handle_stamp`], [`handle_status`]: a path replaced
+//! after the open cannot answer for it). The Explorer's navigation grant, the documents and
+//! the profile files freeze identities and compare them later to detect a swap.
 use std::fs::File;
 
 #[cfg(windows)]
@@ -51,6 +52,24 @@ pub struct Stamp {
     pub change_time: u64,
 }
 
+/// What one open of an object reports ([`file_status`], [`handle_status`]): its [`Stamp`],
+/// its size in bytes and, for a reparse point, its reparse tag (0 otherwise). Every value is
+/// read from the same handle, so they describe one object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Status {
+    pub stamp: Stamp,
+    /// `nFileSizeHigh:nFileSizeLow`.
+    pub size: u64,
+    /// `FILE_ATTRIBUTE_TAG_INFO.ReparseTag` of a reparse point; 0 for any other object.
+    pub reparse_tag: u32,
+}
+
+/// A status query that failed for another reason than a missing object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueryFailed;
+
+/// `FILE_ATTRIBUTE_DIRECTORY`.
+pub const DIRECTORY: u32 = 0x10;
 /// `FILE_ATTRIBUTE_REPARSE_POINT`.
 pub const REPARSE_POINT: u32 = 0x400;
 /// A file whose content is not plainly on the volume: a reparse point, or offline
@@ -117,6 +136,44 @@ pub fn handle_stamp(file: &File) -> Option<Stamp> {
     {
         use std::os::windows::io::AsHandle as _;
         windows::stamp(file.as_handle())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = file;
+        None
+    }
+}
+
+/// The [`Status`] of the object at `path`, opened as itself (a link or junction answers for
+/// itself and is never followed) without any access right, sharing every right. `Ok(None)`
+/// when nothing is at the path (`ERROR_FILE_NOT_FOUND` or `ERROR_PATH_NOT_FOUND`); any other
+/// failure, and a path with a NUL, is [`QueryFailed`].
+pub fn file_status(path: &str) -> Result<Option<Status>, QueryFailed> {
+    let wide = WideString::path(path).ok_or(QueryFailed)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsHandle as _;
+        match windows::open_as_itself(&wide, 0, windows::SHARE_ALL) {
+            Ok(handle) => windows::status(handle.as_handle())
+                .map(Some)
+                .ok_or(QueryFailed),
+            Err(2 | 3) => Ok(None),
+            Err(_) => Err(QueryFailed),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = wide;
+        Err(QueryFailed)
+    }
+}
+
+/// The [`Status`] of a file the caller opened, read from the handle itself.
+pub fn handle_status(file: &File) -> Option<Status> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsHandle as _;
+        windows::status(file.as_handle())
     }
     #[cfg(not(windows))]
     {

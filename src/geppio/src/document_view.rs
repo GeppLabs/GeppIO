@@ -118,7 +118,7 @@ pub struct DocumentUi {
 }
 
 impl DocumentUi {
-    pub fn new(protected: Vec<PathBuf>, profile: Option<PathBuf>, cx: &mut App) -> Self {
+    pub fn new(protected: Vec<PathBuf>, profile: Option<geppio_fs::Profile>, cx: &mut App) -> Self {
         Self {
             registry: Registry::new(),
             evidence: HashMap::new(),

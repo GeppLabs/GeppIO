@@ -1,0 +1,22 @@
+[package]
+name = "geppio-fs"
+description = "GeppIO's path authority: file names, paths, limits, identity witnesses, granted folders, the profile and the atomic versioned file."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# No `unsafe` and no FFI of its own: it uses the standard library (resolving a path,
+# creating a folder by name, listing) and `geppio-platform` for everything checked on a handle.
+[dependencies]
+geppio-platform.workspace = true
+
+[features]
+# The in-memory disk with a fake clock and fault injection (`disk::memory`) for the tests of
+# the crates that use this one (its own tests always have it); never for a shipped build.
+test-support = []
+
+[lints]
+workspace = true

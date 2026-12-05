@@ -108,9 +108,9 @@ fn main() {
     let options = Options::from_env(
         |key| std::env::var(key).ok(),
         &std::env::temp_dir(),
-        options::canonical_dir,
+        &geppio_fs::RealDisk,
     );
-    let prefs = Prefs::load(options.profile.as_deref());
+    let prefs = Prefs::load(options.profile.as_ref());
     i18n::preset(
         i18n::I18n {
             preference: options.language.unwrap_or(prefs.locale()),

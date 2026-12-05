@@ -253,7 +253,7 @@ pub fn capture_path(profile: &Path, relative: &str) -> Result<PathBuf, String> {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !plain
-            || device_name(stem)
+            || geppio_fs::FileName::new(part).is_err()
             || !matches!(
                 Path::new(part).components().next(),
                 Some(Component::Normal(_))
@@ -264,16 +264,6 @@ pub fn capture_path(profile: &Path, relative: &str) -> Result<PathBuf, String> {
         path.push(part);
     }
     Ok(path)
-}
-
-/// Whether `name` is one of the system's device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`,
-/// `LPT0`-`LPT9`, any case), which name a device rather than a file even with an extension.
-fn device_name(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && upper.as_bytes()[3].is_ascii_digit())
 }
 
 /// The first line the application writes once the channel serves requests.

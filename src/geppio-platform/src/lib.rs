@@ -4,10 +4,11 @@
 //! declared by hand, from their documented signatures, in the module that calls them, and
 //! nothing beyond the operating system's own libraries is linked.
 //!
-//! - [`identity`]: the identity and stamp of a file system object, by path or by open file.
+//! - [`identity`]: the identity, stamp and status of a file system object, by path or by open
+//!   file.
 //! - [`files`]: reads opened as the object itself, for a grant-bound read.
-//! - [`pin`]: a folder held open for a write, and the renames and exclusive creations checked
-//!   against it.
+//! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
+//!   creations checked against it.
 //! - [`dialogs`]: modal task dialogs and the window that owns them.
 //! - [`system`]: the display language, the reduced-motion setting and local time.
 //! - [`process`]: child processes with explicit handles and environment; whether they end
@@ -46,12 +47,12 @@ mod wide;
 pub use dialogs::{Window, active_window, choose, confirm};
 pub use files::{GrantedOpen, open_read, open_read_granted};
 pub use identity::{
-    Identity, NOT_LOCAL, REPARSE_POINT, Stamp, file_identity, file_stamp, handle_identity,
-    handle_stamp, name_surrogate,
+    DIRECTORY, Identity, NOT_LOCAL, QueryFailed, REPARSE_POINT, Stamp, Status, file_identity,
+    file_stamp, file_status, handle_identity, handle_stamp, handle_status, name_surrogate,
 };
 pub use pin::{
-    CreateOutcome, FolderPin, PinnedFile, RenameOutcome, create_in, pin_child, pin_folder,
-    rename_no_replace,
+    ChildError, CreateOutcome, FolderPin, PinnedFile, RemoveOutcome, RenameOutcome, create_in,
+    open_read_in, pin_child, pin_folder, remove_in, rename_no_replace, rename_replace, status_in,
 };
 pub use process::{Child, ChildSpec, PipeReader, PipeWriter, ProcessError, TERMINATED_EXIT_CODE};
 pub use pty::{Pty, PtySpec};

@@ -13,15 +13,18 @@ use super::records::identifier;
 use crate::freeform::CodecError;
 use crate::freeform::SizeV1;
 use crate::freeform::schema::refuse;
-use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
+use crate::layout::policy::{MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Bounds, EPSILON, PerRegion, References, Region, Size, collides};
 use crate::stored::{self, Format};
+
+/// The largest composition file, in bytes.
+const COMPOSITION_BYTES: usize = geppio_fs::limits::COMPOSITION;
 
 /// The format of a portable composition file.
 pub const FORMAT: Format = Format {
     kind: "geppio-layout",
     version: 1,
-    max_bytes: MAX_BYTES,
+    max_bytes: COMPOSITION_BYTES,
 };
 
 /// The reference sizes of a stored recipe's regions that the recipe does not name.
@@ -461,7 +464,7 @@ pub(crate) fn validate(record: &PortableV1) -> Result<PortableLayout, CodecError
         placements,
         groups,
     };
-    if serialize_portable_layout(&recipe).len() > MAX_BYTES {
+    if serialize_portable_layout(&recipe).len() > COMPOSITION_BYTES {
         return invalid();
     }
     Ok(recipe)

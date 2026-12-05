@@ -1218,7 +1218,7 @@ mod tests {
         fn new(tag: &str) -> Option<Self> {
             let temp = std::fs::canonicalize(std::env::temp_dir()).ok()?;
             let unique = format!(
-                "geppio-explorer-{tag}-{}-{}",
+                "geppio-test-explorer-{tag}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -1742,7 +1742,9 @@ mod tests {
                 pinned: vec![4],
             }),
         };
-        let memory: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(profile.root.clone()))));
+        let memory: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(
+            crate::testkit::real_profile(&profile.root),
+        ))));
         let opened = run(
             Op::Select(Ok(project.text(""))),
             ExplorerSession::new(),
@@ -1829,8 +1831,11 @@ mod tests {
             assert!(commit.session.root().is_some());
             commit
         };
-        let fresh =
-            || -> SharedMemory { Arc::new(Mutex::new(Memory::new(Some(profile.root.clone())))) };
+        let fresh = || -> SharedMemory {
+            Arc::new(Mutex::new(Memory::new(Some(crate::testkit::real_profile(
+                &profile.root,
+            )))))
+        };
         // "Cancelar restauração": nothing was remembered or written by the reads.
         let canceled = fresh();
         let commit = reads(&canceled, 1);
@@ -1989,7 +1994,9 @@ mod tests {
             active: Some(0),
             arrangement: None,
         };
-        let memory: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(profile.root.clone()))));
+        let memory: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(
+            crate::testkit::real_profile(&profile.root),
+        ))));
         let opened = run(
             Op::Select(Ok(project.text(""))),
             ExplorerSession::new(),
@@ -2021,7 +2028,9 @@ mod tests {
                 &OpenTabs::default(),
             )
         };
-        let fresh: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(profile.root.clone()))));
+        let fresh: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(
+            crate::testkit::real_profile(&profile.root),
+        ))));
         let commit = reads(&fresh);
         let restoring = commit.restoring.clone().expect("the reads");
         let seen: Vec<(usize, Vec<String>)> = restoring
@@ -2071,7 +2080,9 @@ mod tests {
             );
         }
         // "Cancelar restauração": the grant the reads created opens nothing again.
-        let again: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(profile.root.clone()))));
+        let again: SharedMemory = Arc::new(Mutex::new(Memory::new(Some(
+            crate::testkit::real_profile(&profile.root),
+        ))));
         let commit = reads(&again);
         let root = commit.session.root().map(|r| r.id).expect("root");
         let mut held = commit.held;

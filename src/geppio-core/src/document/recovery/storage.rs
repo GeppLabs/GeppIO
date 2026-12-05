@@ -26,8 +26,8 @@ impl Slot {
     pub fn file_name(self) -> &'static str {
         match self {
             Slot::Primary => RECOVERY_FILE,
-            Slot::Previous => "draft-recovery.previous",
-            Slot::Staging => "draft-recovery.tmp",
+            Slot::Previous => geppio_fs::ProfileFile::DraftRecoveryPrevious.name(),
+            Slot::Staging => geppio_fs::ProfileFile::DraftRecoveryStaging.name(),
         }
     }
 }

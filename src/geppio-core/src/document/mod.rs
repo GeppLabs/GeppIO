@@ -42,7 +42,7 @@ pub use language::{DOCUMENT_LANGUAGES, DocumentLanguage, document_language};
 pub use status::{CursorPosition, document_cursor};
 
 /// Largest document, in bytes on disk including a byte-order mark (`DOCUMENT_LIMIT`).
-pub const DOCUMENT_LIMIT: usize = 1024 * 1024;
+pub const DOCUMENT_LIMIT: usize = geppio_fs::limits::DOCUMENT;
 /// Open documents per window (`DOCUMENT_SESSION_LIMITS.count`).
 pub const SESSION_COUNT: usize = 8;
 /// Bytes of all open documents together (`DOCUMENT_SESSION_LIMITS.bytes`).

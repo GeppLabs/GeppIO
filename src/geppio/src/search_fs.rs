@@ -21,12 +21,13 @@
 use std::io::Read as _;
 
 use geppio_core::digest;
-use geppio_core::document::{DOCUMENT_LIMIT, DocumentError, codec};
+use geppio_core::document::{DocumentError, codec};
 use geppio_core::explorer::names::RawName;
 use geppio_core::explorer::store::{self, Expect};
 use geppio_core::explorer::{DirectoryStore, NodeId, paths};
 use geppio_core::search::inside_git;
 use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
+use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Opened};

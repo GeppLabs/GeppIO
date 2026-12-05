@@ -24,12 +24,8 @@ use crate::explorer::names::{is_git, safe_name, utf16_len};
 use crate::explorer::paths;
 use crate::stored::{self, Format};
 
-/// The session file in the native profile.
-pub const FILE: &str = "workspace-session.json";
-/// The one exclusive staging slot beside it: an abandoned write never multiplies.
-pub const STAGING: &str = ".workspace-session.tmp";
 /// Bytes of the session file.
-pub const LIMIT: usize = 512 * 1024;
+pub const LIMIT: usize = geppio_fs::limits::WORKSPACE_SESSION;
 /// The session file's format.
 pub const FORMAT: Format = Format {
     kind: "geppio-workspace-session",
