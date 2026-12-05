@@ -3,12 +3,14 @@
 //! whose select-all key the host rebound, buttons, a popover, a dialog, a scroll area, an
 //! interruptible transition, a segmented control with a sliding indicator, and a widget
 //! board with a free area and a vertical stack (drag, resize, transfer with refusals,
-//! undo/redo and keyboard move).
+//! undo/redo and keyboard move). A second window shows a virtual list of 100,000 rows and a
+//! tree of 1,000 folders ([`lists`]).
 #![forbid(unsafe_code)]
 
 use std::rc::Rc;
 
 mod board;
+mod lists;
 mod setup;
 
 use board::{Kind, Model, Zone, refusal_text};
@@ -730,6 +732,7 @@ fn main() {
                 },
             )
             .expect("open the demo window");
+            lists::open(cx);
             cx.activate(true);
         });
 }

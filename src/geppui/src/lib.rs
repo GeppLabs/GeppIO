@@ -28,6 +28,7 @@ pub mod icon;
 pub mod input_frame;
 pub mod keymap;
 mod labels;
+pub mod list;
 pub mod metrics;
 pub mod motion;
 pub mod outline;
@@ -42,6 +43,7 @@ pub mod text;
 pub mod text_field;
 pub mod theme;
 pub mod toast;
+pub mod tree;
 pub mod validation;
 
 pub use actions::{DialogButton, DialogButtonKind, TextAction, dialog_button, text_action};
@@ -62,6 +64,10 @@ pub use icon::{Icon, icon};
 pub use input_frame::{InputFrame, input_frame};
 pub use keymap::{Binding, Keymap, KeymapError};
 pub use labels::{Labels, labels};
+pub use list::{
+    List, ListRows, ListState, RowAccessibility, RowHeights, RowKey, RowState, ScrollTo,
+    SelectionMode, list,
+};
 pub use metrics::{Metrics, Placed, Rect, css_weight};
 pub use motion::{CubicBezier, Transition, Tween};
 pub use outline::{css_dashed_border, dashed_outline, outline_geometry};
@@ -74,6 +80,7 @@ pub use text::{SpacedText, spaced_text};
 pub use text_field::{TextField, TextFieldEvent};
 pub use theme::{Brightness, Shadow, Theme, ThemeName};
 pub use toast::{Toast, toast};
+pub use tree::{Tree, TreeNodes, TreeRow, TreeState, tree};
 pub use validation::{ValidationBubble, validation_bubble, validation_duration_ms};
 
 pub use board_view::{BoardEvent, BoardModel, BoardView};

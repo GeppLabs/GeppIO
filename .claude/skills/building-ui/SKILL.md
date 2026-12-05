@@ -9,7 +9,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 
 ## Use the library
 
-- Compose from GeppUI components. Anything a person presses is a `Pressable` (hover, pressed, disabled, focus ring, keyboard activation, automation id, role, name and states in one place); a scrolling surface uses the shared `scrollbar`; a text input with a border is an `input_frame`; an empty surface is an `empty_state`. If you need a control that does not exist, add it to GeppUI and use it; do not hand-roll it in a screen.
+- Compose from GeppUI components. Anything a person presses is a `Pressable` (hover, pressed, disabled, focus ring, keyboard activation, automation id, role, name and states in one place); a scrolling surface uses the shared `scrollbar`; a text input with a border is an `input_frame`; an empty surface is an `empty_state`; rows of data are a `list` (or a `tree` for nested rows) over a provider, which builds only the rows on screen, owns the focus and the keys, and reports the cursor row to assistive technology: never one focusable element per row, and never a loop over every row while rendering. If you need a control that does not exist, add it to GeppUI and use it; do not hand-roll it in a screen.
 - Colours, spacing and motion come from theme tokens and `Metrics`. No literal colours or pixel constants in screens.
 - Sizes are logical pixels through `Metrics`, so the interface scale and device-pixel snapping keep working.
 - Motion is interruptible and honours reduced motion.

@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.29
+
+- What the application shows does not change.
+- GeppUI, the component library, has a virtual list: it builds only the rows on screen and a few more, so a list of 100,000 rows scrolls with the work of a short one. Rows of one height, of heights the program gives, or measured as they appear; the arrows, Page keys, Home and End move the cursor, Shift extends the selection and Ctrl+Space toggles a row when several can be selected, Enter opens the cursor's row (Enter and Space act once per press, also when held), typing the start of a name moves to it, and the selection and the top row stay with their rows when rows arrive or leave.
+- GeppUI has a tree over that list: Right unfolds a node or goes to its first child, Left folds it or goes to its parent, and unfolding one node costs only that node's rows, also among 100,000. Folding a node whose rows held the cursor moves the cursor to that node. Assistive technology hears each row's level, its folded or unfolded state and its position among its siblings, and the cursor's row as the focused one.
+- The example program that uses GeppUI opens a second window with a list of 100,000 rows and a tree of 1,000 folders.
+
 ## 0.2.0-beta.28
 
 - The first run of the checks on GitHub found a test that depended on timing (a background save could finish before the test asked for it); the test now accepts both orders, and the test job reports every failing test instead of stopping at the first.

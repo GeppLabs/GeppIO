@@ -75,7 +75,7 @@ fn edit_layout_enters_edit_mode(cx: &mut gpui::TestAppContext) {
 | `exists(id)`, `bounds(id)`, `ids()` | find elements by automation id in the last frame |
 | `elements()` | every element with an automation id the last frame drew, with bounds, role, name and states; a duplicate appears twice (needs GeppUI's `automation` feature, on in the application's tests) |
 | `click(id)`, `hover(id)` | pointer input at the element's centre |
-| `press("ctrl-z")`, `type_text("abc")` | keystrokes, pressed and released, and typed text |
+| `press("ctrl-z")`, `press_held("enter", 5)`, `type_text("abc")` | keystrokes, pressed and released; a key held with its auto-repeats; typed text |
 | `advance(duration)` | moves GeppUI's motion clock and the executor's clock, which fires the timers due by then |
 | `settle()` | runs pending tasks and the animation frames views asked for; `open`, the input calls, `advance` and `update` end with it |
 | `read`, `update`, `update_appearance`, `focused_control` | the root view's state, GeppUI's appearance and the registered control that holds the focus (`geppui::focus`) |

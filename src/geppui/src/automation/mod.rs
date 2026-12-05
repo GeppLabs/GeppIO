@@ -174,6 +174,26 @@ pub trait Accessible: StatefulInteractiveElement {
     fn accessible_disabled(self) -> Self {
         describe(self, |d| d.disabled = true)
     }
+
+    /// The element's depth in a hierarchy (a tree's row), the top level being 1.
+    fn accessible_level(self, level: usize) -> Self {
+        describe(self, |d| d.level = Some(level)).aria_level(level)
+    }
+
+    /// The element is the active one inside a container that keeps the focus (the cursor's
+    /// row of a list): assistive technology announces it as the focused element while the
+    /// container holds the focus.
+    fn accessible_active_descendant(self) -> Self {
+        describe(self, |d| d.active_descendant = true).aria_active_descendant()
+    }
+
+    /// The element's position in its set (from 1) and the set's size, so assistive
+    /// technology knows both while the set's other elements are not built (a virtual list).
+    fn accessible_position(self, position: usize, size: usize) -> Self {
+        describe(self, |d| d.position = Some((position, size)))
+            .aria_position_in_set(position)
+            .aria_size_of_set(size)
+    }
 }
 
 impl<T: StatefulInteractiveElement> Accessible for T {}
@@ -189,6 +209,9 @@ pub(crate) struct Description {
     pub expanded: Option<bool>,
     pub toggled: Option<Toggled>,
     pub disabled: bool,
+    pub level: Option<usize>,
+    pub position: Option<(usize, usize)>,
+    pub active_descendant: bool,
 }
 
 #[cfg(any(test, feature = "automation"))]

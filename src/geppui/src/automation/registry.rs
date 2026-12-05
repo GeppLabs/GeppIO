@@ -35,6 +35,12 @@ pub struct Shown {
     /// The states the element set: `selected`, `expanded` or `collapsed`, `on`, `off` or
     /// `mixed` (a toggle), and `disabled`.
     pub states: Vec<&'static str>,
+    /// The depth the element set (a tree's row), the top level being 1.
+    pub level: Option<usize>,
+    /// The position in its set (from 1) and the set's size, when the element set them.
+    pub position: Option<(usize, usize)>,
+    /// The element is the active one inside a container that keeps the focus.
+    pub active_descendant: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -174,6 +180,9 @@ fn shown(record: &Record) -> Shown {
         role: d.role,
         name: d.name.clone(),
         states,
+        level: d.level,
+        position: d.position,
+        active_descendant: d.active_descendant,
     }
 }
 
