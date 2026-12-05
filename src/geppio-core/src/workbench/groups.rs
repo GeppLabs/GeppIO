@@ -1,6 +1,7 @@
 //! Regional tab groups: codec, validation and the bounded
 //! group transfer used by cross-region moves.
 use geppio_i18n::Msg;
+use serde::{Deserialize, Serialize};
 
 use super::commands::move_frame;
 use super::model::{
@@ -10,7 +11,6 @@ use super::model::{
 use super::presentations::{Presentation, presentation_of};
 use crate::freeform::schema::reject;
 use crate::freeform::{CodecError, constraints_for};
-use crate::json::Json;
 use crate::layout::policy::MAX_WIDGETS;
 use crate::layout::{Region, Surface, valid_layout};
 
@@ -22,90 +22,91 @@ fn group_id(value: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9' | b'-'))
 }
 
-fn exact(value: &crate::json::JsonObject, keys: &[&str]) -> bool {
-    value.len() == keys.len() && value.keys().all(|k| keys.contains(&k))
+/// A tab group in a stored document: its id, the view whose placement is the frame, the
+/// members in tab order and the active member.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GroupV1 {
+    id: String,
+    frame: String,
+    members: Vec<String>,
+    active: String,
 }
 
-/// Validates tab groups.
-pub fn parse_groups(
-    value: Option<&Json>,
+/// The stored form of tab groups.
+pub(crate) fn group_records(groups: &WidgetGroups) -> Vec<GroupV1> {
+    groups
+        .entries
+        .iter()
+        .map(|g| GroupV1 {
+            id: g.id.clone(),
+            frame: g.frame_id.clone(),
+            members: g.members.clone(),
+            active: g.active.clone(),
+        })
+        .collect()
+}
+
+/// Tab groups from their stored form (checked by [`check_groups`]).
+pub(crate) fn groups_of(records: Vec<GroupV1>) -> WidgetGroups {
+    WidgetGroups {
+        entries: records
+            .into_iter()
+            .map(|g| WidgetGroup {
+                id: g.id,
+                frame_id: g.frame,
+                members: g.members,
+                active: g.active,
+            })
+            .collect(),
+    }
+}
+
+/// Checks tab groups: at most [`MAX_WIDGETS`]; each with a `group:<uuid>` id of its own, 2 to
+/// [`MAX_WIDGETS`] members among `views` that no other group holds and whose types join tab
+/// groups, a frame and an active tab among them, and a frame type that hosts groups.
+pub fn check_groups(
+    groups: &WidgetGroups,
     views: &[View],
     registry: &Registry,
-) -> Result<Option<WidgetGroups>, CodecError> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    let object = value.as_object();
-    let entries = value.get("entries").and_then(Json::as_array);
-    let (Some(object), Some(entries)) = (object, entries) else {
-        return reject("Unsupported tab groups");
-    };
-    if !exact(object, &["version", "entries"])
-        || object.get("version").and_then(Json::as_f64) != Some(1.0)
-        || entries.len() > MAX_WIDGETS
-    {
+) -> Result<(), CodecError> {
+    if groups.entries.len() > MAX_WIDGETS {
         return reject("Unsupported tab groups");
     }
-    let mut ids: Vec<String> = Vec::new();
-    let mut used: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for item in entries {
-        let invalid = || reject("Invalid tab group");
-        let Some(o) = item.as_object() else {
-            return invalid();
-        };
-        if !exact(o, &["id", "frameId", "members", "active"]) {
-            return invalid();
-        }
-        let id = o.get("id").and_then(Json::as_str);
-        let members = o.get("members").and_then(Json::as_array);
-        let frame = o.get("frameId").and_then(Json::as_str);
-        let active = o.get("active").and_then(Json::as_str);
-        let (Some(id), Some(members), Some(frame), Some(active)) = (id, members, frame, active)
-        else {
-            return invalid();
-        };
-        let includes = |s: &str| members.iter().any(|m| m.as_str() == Some(s));
-        if !group_id(id)
-            || ids.iter().any(|i| i == id)
+    let mut ids: Vec<&str> = Vec::new();
+    let mut used: Vec<&str> = Vec::new();
+    for group in &groups.entries {
+        let members = &group.members;
+        if !group_id(&group.id)
+            || ids.contains(&group.id.as_str())
             || members.len() < 2
             || members.len() > MAX_WIDGETS
-            || !includes(frame)
-            || !includes(active)
+            || !members.contains(&group.frame_id)
+            || !members.contains(&group.active)
         {
-            return invalid();
+            return reject("Invalid tab group");
         }
-        ids.push(id.to_owned());
-        let mut member_ids = Vec::with_capacity(members.len());
+        ids.push(&group.id);
         for member in members {
-            let view = member
-                .as_str()
-                .and_then(|m| views.iter().find(|v| v.id == m));
-            let Some(view) = view else {
+            let Some(view) = views.iter().find(|v| v.id == *member) else {
                 return reject("Invalid tab membership");
             };
-            if used.contains(&view.id) || !registry.get(&view.type_id).is_some_and(|t| t.tab_member)
+            if used.contains(&view.id.as_str())
+                || !registry.get(&view.type_id).is_some_and(|t| t.tab_member)
             {
                 return reject("Invalid tab membership");
             }
-            used.push(view.id.clone());
-            member_ids.push(view.id.clone());
+            used.push(&view.id);
         }
         let host = views
             .iter()
-            .find(|v| v.id == frame)
-            .expect("frame is a member view");
+            .find(|v| v.id == group.frame_id)
+            .expect("the frame is a member view");
         if !registry.get(&host.type_id).is_some_and(|t| t.tab_host) {
             return reject("Ineligible tab host");
         }
-        out.push(WidgetGroup {
-            id: id.to_owned(),
-            frame_id: frame.to_owned(),
-            members: member_ids,
-            active: active.to_owned(),
-        });
     }
-    Ok(Some(WidgetGroups { entries: out }))
+    Ok(())
 }
 
 /// Frames exist, Sidebar frames belong to exactly one bar and grouped presences do not
@@ -340,20 +341,10 @@ pub fn transfer_group(
     target: &Surface,
     at: Option<(f64, f64)>,
     source_bar: &str,
-    disabled: &[String],
 ) -> Option<WorkbenchSnapshot> {
     let plan = group_transfer_plan(source, registry, id, target.region)?;
     let destination_frame = plan.destination_frame.clone()?;
-    if !plan.allowed()
-        || plan.going.iter().any(|m| {
-            disabled.contains(
-                &registry
-                    .get(source.type_of(m).expect("member view"))
-                    .expect("member type")
-                    .owner,
-            )
-        })
-    {
+    if !plan.allowed() {
         return None;
     }
     let original = source.placement(&plan.group.frame_id)?.clone();
@@ -435,7 +426,6 @@ pub fn transfer_group(
         at,
         Some(source_bar),
         None,
-        disabled,
     )?;
     if !valid_group_scene(&result, registry) || validate_groups(&result, registry).is_err() {
         return None;

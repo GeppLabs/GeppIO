@@ -3,7 +3,6 @@
 //! insertion through the same solver makes room. A failed transfer is atomic and says why.
 use crate::area::Refusal;
 use crate::geometry::{clamp, valid_layout};
-use crate::js;
 use crate::policy::surface_limit;
 use crate::reflow::{BlockReason, Budget, Status, reflow};
 use crate::types::{Arrangement, Constraint, Constraints, Gesture, Placement, Surface};
@@ -41,7 +40,7 @@ pub fn transfer(
         clamp(
             arriving.preferred.width,
             c.min.width,
-            js::min(c.max.width, limit.width),
+            c.max.width.min(limit.width),
         )
     };
     let height = if horizontal {
@@ -50,7 +49,7 @@ pub fn transfer(
         clamp(
             arriving.preferred.height,
             c.min.height,
-            js::min(c.max.height, limit.height),
+            c.max.height.min(limit.height),
         )
     };
     let (ax, ay) = at.unwrap_or((0.0, 0.0));

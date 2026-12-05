@@ -1,16 +1,17 @@
-//! Freeform geometry codec. Imported data cannot change executable
-//! widget minima, permissions or registry membership; future versions fail closed.
+//! The geometry of stored layouts: the records of reference sizes and placements, and their
+//! checks against host-owned constraints. Stored data cannot change executable widget
+//! minima, permissions or registry membership.
 use geppio_i18n::Msg;
+use serde::{Deserialize, Serialize};
 
 use super::policy::constraint_in_region;
-use crate::json::{self, Json, JsonSyntaxError};
-use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
+use crate::layout::policy::{MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{
     Constraints, EPSILON, PerRegion, Placement, References, Region, Size, collides,
 };
+use crate::stored::FormatError;
 
-/// A validated freeform layout (`Snapshot` with `schemaVersion: 1`, `engine: 'freeform'`,
-/// `constraintVersion: 1`).
+/// A validated layout: reference sizes and placements.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     /// Recorded inner reference size per region.
@@ -22,8 +23,8 @@ pub struct Layout {
 /// Why a document was rejected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CodecError {
-    /// The text is not JSON.
-    Syntax(JsonSyntaxError),
+    /// The file is not a readable file of its format and version ([`crate::stored`]).
+    Format(FormatError),
     /// The internal diagnostic of a rejected document.
     Rejected(&'static str),
     /// A rejection the user reads (a composition file imported or exported).
@@ -31,10 +32,10 @@ pub enum CodecError {
 }
 
 impl CodecError {
-    /// The diagnostic (`"Invalid JSON"` for syntax errors, the message id of a refusal).
+    /// The diagnostic (the reading rule a file broke, or the message id of a refusal).
     pub fn message(&self) -> &str {
         match self {
-            CodecError::Syntax(_) => "Invalid JSON",
+            CodecError::Format(error) => error.message(),
             CodecError::Rejected(message) => message,
             CodecError::Refused(msg) => msg.id(),
         }
@@ -52,7 +53,7 @@ impl CodecError {
 impl std::fmt::Display for CodecError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CodecError::Syntax(e) => e.fmt(f),
+            CodecError::Format(error) => error.fmt(f),
             CodecError::Rejected(message) => f.write_str(message),
             CodecError::Refused(msg) => f.write_str(msg.id()),
         }
@@ -60,9 +61,9 @@ impl std::fmt::Display for CodecError {
 }
 impl std::error::Error for CodecError {}
 
-impl From<JsonSyntaxError> for CodecError {
-    fn from(e: JsonSyntaxError) -> Self {
-        CodecError::Syntax(e)
+impl From<FormatError> for CodecError {
+    fn from(error: FormatError) -> Self {
+        CodecError::Format(error)
     }
 }
 
@@ -76,98 +77,141 @@ pub(crate) fn refuse<T>(msg: Msg) -> Result<T, CodecError> {
     Err(CodecError::Refused(msg))
 }
 
-/// `text.length > max || new TextEncoder().encode(text).length > max`. UTF-8 is never
-/// shorter than UTF-16, so the byte length decides.
-pub(crate) fn oversized(text: &str) -> bool {
-    text.len() > MAX_BYTES
+/// A width and height in a stored file, in CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeV1 {
+    /// Width.
+    pub width: f64,
+    /// Height.
+    pub height: f64,
 }
 
-/// `typeof v === 'number' && Number.isFinite(v)`.
-pub(crate) fn number(v: Option<&Json>) -> Option<f64> {
-    v.and_then(Json::finite)
-}
-
-/// A non-array object.
-pub(crate) fn object(v: Option<&Json>) -> Option<&json::JsonObject> {
-    v.and_then(Json::as_object)
-}
-
-fn size(v: Option<&Json>, max: f64) -> Result<Size, CodecError> {
-    let Some(o) = object(v) else {
-        return reject("Invalid pixel size");
-    };
-    match (number(o.get("width")), number(o.get("height"))) {
-        (Some(w), Some(h)) if w > 0.0 && h > 0.0 && w <= max && h <= max => Ok(Size::new(w, h)),
-        _ => reject("Invalid pixel size"),
+impl From<Size> for SizeV1 {
+    fn from(size: Size) -> Self {
+        Self {
+            width: size.width,
+            height: size.height,
+        }
     }
 }
 
-/// Validates freeform geometry against host-owned constraints. `coexist` decides whether a
-/// same-region pair must satisfy clearance.
-pub fn parse_geometry(
-    text: &str,
+impl From<SizeV1> for Size {
+    fn from(size: SizeV1) -> Self {
+        Size::new(size.width, size.height)
+    }
+}
+
+/// The reference size of every region in a stored file.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReferencesV1 {
+    /// Main.
+    pub main: SizeV1,
+    /// The Sidebar.
+    pub sidebar: SizeV1,
+    /// The Bottom panel.
+    pub bottom: SizeV1,
+}
+
+impl From<&References> for ReferencesV1 {
+    fn from(reference: &References) -> Self {
+        Self {
+            main: reference.main.into(),
+            sidebar: reference.sidebar.into(),
+            bottom: reference.bottom.into(),
+        }
+    }
+}
+
+/// A placement in a stored file: the view it places, its region, its rectangle and its
+/// preferred size.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlacementV1 {
+    /// The view it places.
+    pub id: String,
+    /// Its region.
+    pub region: Region,
+    /// Left edge.
+    pub x: f64,
+    /// Top edge.
+    pub y: f64,
+    /// Width.
+    pub width: f64,
+    /// Height.
+    pub height: f64,
+    /// Preferred size.
+    pub preferred: SizeV1,
+}
+
+impl From<&Placement> for PlacementV1 {
+    fn from(p: &Placement) -> Self {
+        Self {
+            id: p.id.clone(),
+            region: p.region,
+            x: p.x,
+            y: p.y,
+            width: p.width,
+            height: p.height,
+            preferred: p.preferred.into(),
+        }
+    }
+}
+
+/// A positive size of at most `max` on each axis.
+fn size(value: SizeV1, max: f64) -> Result<Size, CodecError> {
+    let (w, h) = (value.width, value.height);
+    if w > 0.0 && h > 0.0 && w <= max && h <= max {
+        Ok(Size::new(w, h))
+    } else {
+        reject("Invalid pixel size")
+    }
+}
+
+/// The reference sizes: positive and within the coordinate limit.
+pub fn check_references(reference: &ReferencesV1) -> Result<References, CodecError> {
+    Ok(PerRegion {
+        main: size(reference.main, MAX_COORDINATE)?,
+        sidebar: size(reference.sidebar, MAX_COORDINATE)?,
+        bottom: size(reference.bottom, MAX_COORDINATE)?,
+    })
+}
+
+/// Checks stored placements against host-owned constraints at `reference`: at most
+/// [`MAX_WIDGETS`], each view at most once and declared, within its region's limits and the
+/// reference size (the Sidebar's width and the Bottom's height exactly), and clear of its
+/// neighbours where `coexist` says they share the region.
+pub fn check_layout(
+    reference: &ReferencesV1,
+    placements: &[PlacementV1],
     constraints: &Constraints,
     coexist: impl Fn(&Placement, &Placement) -> bool,
 ) -> Result<Layout, CodecError> {
-    if oversized(text) {
-        return reject("Layout exceeds 64 KiB");
+    if placements.len() > MAX_WIDGETS {
+        return reject("Unsupported freeform layout");
     }
-    let data = json::parse(text)?;
-    let unsupported = || reject("Unsupported freeform layout");
-    let Some(root) = data.as_object() else {
-        return unsupported();
-    };
-    let raw_placements = root.get("placements").and_then(Json::as_array);
-    if root.get("schemaVersion").and_then(Json::as_f64) != Some(1.0)
-        || root.get("engine").and_then(Json::as_str) != Some("freeform")
-        || root.get("constraintVersion").and_then(Json::as_f64) != Some(1.0)
-        || object(root.get("reference")).is_none()
-    {
-        return unsupported();
-    }
-    let Some(raw_placements) = raw_placements else {
-        return unsupported();
-    };
-    if raw_placements.len() > MAX_WIDGETS {
-        return unsupported();
-    }
-    let raw_reference = root.get("reference");
-    let reference = PerRegion {
-        main: size(raw_reference.and_then(|r| r.get("main")), MAX_COORDINATE)?,
-        sidebar: size(raw_reference.and_then(|r| r.get("sidebar")), MAX_COORDINATE)?,
-        bottom: size(raw_reference.and_then(|r| r.get("bottom")), MAX_COORDINATE)?,
-    };
-    let mut seen: Vec<String> = Vec::new();
-    let mut placements = Vec::with_capacity(raw_placements.len());
-    for raw in raw_placements {
-        let identity = || reject("Invalid widget identity/region/position");
-        let Some(p) = raw.as_object() else {
-            return identity();
+    let reference = check_references(reference)?;
+    let mut seen: Vec<&str> = Vec::new();
+    let mut out = Vec::with_capacity(placements.len());
+    for p in placements {
+        let Some(declared) = constraints.get(&p.id) else {
+            return reject("Invalid widget identity/region/position");
         };
-        let Some(id) = p.get("id").and_then(Json::as_str) else {
-            return identity();
-        };
-        let region = p
-            .get("region")
-            .and_then(Json::as_str)
-            .and_then(Region::parse);
-        let (x, y) = (number(p.get("x")), number(p.get("y")));
-        let (Some(declared), false, Some(region), Some(x), Some(y)) = (
-            constraints.get(id),
-            seen.iter().any(|s| s == id),
-            region,
-            x,
-            y,
-        ) else {
-            return identity();
-        };
-        if x < 0.0 || y < 0.0 {
-            return identity();
+        if seen.contains(&p.id.as_str()) || p.x < 0.0 || p.y < 0.0 {
+            return reject("Invalid widget identity/region/position");
         }
-        seen.push(id.to_owned());
+        seen.push(&p.id);
+        let region = p.region;
         let c = constraint_in_region(declared, region);
-        let dimensions = size(Some(raw), MAX_SIZE)?;
-        let preferred = size(p.get("preferred"), MAX_SIZE)?;
+        let dimensions = size(
+            SizeV1 {
+                width: p.width,
+                height: p.height,
+            },
+            MAX_SIZE,
+        )?;
+        let preferred = size(p.preferred, MAX_SIZE)?;
         if !c.allows(region)
             || dimensions.width < c.min.width
             || dimensions.height < c.min.height
@@ -175,27 +219,27 @@ pub fn parse_geometry(
             || preferred.height < c.min.height
             || dimensions.width > c.max.width
             || dimensions.height > c.max.height
-            || x + dimensions.width > MAX_COORDINATE
-            || y + dimensions.height > reference.get(region).height + EPSILON
+            || p.x + dimensions.width > MAX_COORDINATE
+            || p.y + dimensions.height > reference.get(region).height + EPSILON
             || (region == Region::Sidebar
-                && (x != 0.0 || dimensions.width != reference.sidebar.width))
+                && (p.x != 0.0 || dimensions.width != reference.sidebar.width))
             || (region == Region::Bottom
-                && (y != 0.0 || dimensions.height != reference.bottom.height))
+                && (p.y != 0.0 || dimensions.height != reference.bottom.height))
         {
             return reject("Invalid widget constraints");
         }
-        placements.push(Placement {
-            id: id.to_owned(),
+        out.push(Placement {
+            id: p.id.clone(),
             region,
-            x,
-            y,
+            x: p.x,
+            y: p.y,
             width: dimensions.width,
             height: dimensions.height,
             preferred,
         });
     }
-    for (i, p) in placements.iter().enumerate() {
-        if placements[i + 1..]
+    for (i, p) in out.iter().enumerate() {
+        if out[i + 1..]
             .iter()
             .any(|q| p.region == q.region && coexist(p, q) && collides(&p.bounds(), &q.bounds()))
         {
@@ -204,6 +248,6 @@ pub fn parse_geometry(
     }
     Ok(Layout {
         reference,
-        placements,
+        placements: out,
     })
 }

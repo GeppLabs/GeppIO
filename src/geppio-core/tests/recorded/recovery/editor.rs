@@ -5,12 +5,12 @@
 
 use std::collections::VecDeque;
 
+use crate::common::json::Json;
 use geppio_core::document::recovery::Draft;
 use geppio_core::document::recovery::editor::{
     Call, ConfigureAction, EditorFacts, EditorRecovery, ObservedTab,
 };
 use geppio_core::document::registry::DocumentId;
-use geppio_core::json::Json;
 use geppio_i18n::Msg;
 
 use super::{reply_of, status_out, text_of};

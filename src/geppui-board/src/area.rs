@@ -182,12 +182,12 @@ pub fn fit(arrangement: Arrangement, size: Size, (min, max, resize): Sizing) -> 
     (
         Size::new(
             if vertical {
-                crate::js::max(min.width, size.width)
+                min.width.max(size.width)
             } else {
                 min.width
             },
             if horizontal {
-                crate::js::max(min.height, size.height)
+                min.height.max(size.height)
             } else {
                 min.height
             },

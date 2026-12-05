@@ -6,13 +6,13 @@
 mod coordinator;
 mod editor;
 
+use crate::common::json::{Json, JsonObject, ObjectExt};
 use geppio_core::digest::sha256_hex;
 use geppio_core::document::recovery::codec::{self, DraftGeneration, GenerationError, StoredDraft};
 use geppio_core::document::recovery::controls::{control_label, notice, popover};
 use geppio_core::document::recovery::editor::{Phase, RecoveryView};
 use geppio_core::document::recovery::{RecoveryChoice, RecoveryStatus};
 use geppio_core::document::registry::DocumentId;
-use geppio_core::json::{Json, JsonObject};
 use geppio_i18n::{Msg, Text, TextArg};
 
 use crate::common::{
@@ -150,7 +150,7 @@ pub fn status_out(s: &RecoveryStatus) -> Json {
         );
     if let Some(ids) = &s.stale_ids {
         object.insert(
-            "staleIds",
+            "staleIds".to_owned(),
             ids.iter()
                 .map(|id| (id.0 as f64).into())
                 .collect::<Vec<Json>>()

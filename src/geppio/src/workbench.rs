@@ -193,10 +193,10 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> shell_rect::R {
 fn offered_widgets(options: &Options) -> WidgetSet {
     #[cfg(feature = "automation")]
     if options.samples {
-        return geppio_core::workbench::samples::widgets(&[]);
+        return geppio_core::workbench::samples::widgets();
     }
     let _ = options;
-    geppio_core::workbench::product::widgets(&[])
+    geppio_core::workbench::product::widgets()
 }
 
 impl Workbench {

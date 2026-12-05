@@ -4,13 +4,13 @@
 //! model and convert to UTF-8 offsets here. A text of more than 160 UTF-16 units is recorded
 //! by its length, UTF-8 size and digest.
 
+use crate::common::json::{Json, JsonObject};
 use geppio_core::document::{
     self, DOCUMENT_LANGUAGES, DocumentError, EndingsLedger, TextChange, codec,
     draft::ModelStep,
     edits::{apply_document_changes, apply_editor_text},
     eol, history, session, status,
 };
-use geppio_core::json::{Json, JsonObject};
 
 use crate::common::{Cases, EXACT, array, count, flag, fnv1a, get, num, object, pt, pt_text, text};
 
@@ -68,11 +68,11 @@ fn with_text(value: Json, t: &str) -> Json {
     };
     let units = t.encode_utf16().count();
     if units <= SHORT_TEXT {
-        object.insert("text", t.into());
+        object.insert("text".to_owned(), t.into());
     } else {
-        object.insert("length", count(units));
-        object.insert("size", count(t.len()));
-        object.insert("digest", fnv1a(t).into());
+        object.insert("length".to_owned(), count(units));
+        object.insert("size".to_owned(), count(t.len()));
+        object.insert("digest".to_owned(), fnv1a(t).into());
     }
     Json::Object(object)
 }
@@ -280,9 +280,11 @@ fn history_budgets_match() {
         let (bytes, versions) = (num(&case, "bytes") as i64, num(&case, "versions") as i64);
         let mut result = JsonObject::new();
         match history::DocumentHistoryBudget::new(bytes, versions) {
-            Err(_) => result.insert("valid", false.into()),
+            Err(_) => {
+                result.insert("valid".to_owned(), false.into());
+            }
             Ok(mut budget) => {
-                result.insert("valid", true.into());
+                result.insert("valid".to_owned(), true.into());
                 if let Some(script) = case.get("script").and_then(Json::as_array) {
                     let mut results = Vec::new();
                     for op in script {
@@ -305,7 +307,7 @@ fn history_budgets_match() {
                         });
                         ops += 1;
                     }
-                    result.insert("results", Json::Array(results));
+                    result.insert("results".to_owned(), Json::Array(results));
                 }
             }
         }

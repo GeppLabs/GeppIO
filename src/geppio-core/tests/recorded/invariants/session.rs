@@ -132,7 +132,7 @@ fn edit_sessions_keep_the_invariants() {
         } else {
             test_surfaces()
         };
-        let mut session = EditSession::open(samples::widgets(&[]), None);
+        let mut session = EditSession::open(samples::widgets(), None);
         session.begin(&surfaces).expect("Edit opens");
         let mut found = Vec::new();
         for _ in 0..6 {

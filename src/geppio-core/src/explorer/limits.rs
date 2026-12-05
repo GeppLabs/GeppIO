@@ -4,7 +4,6 @@
 use geppio_i18n::Msg;
 
 use super::NodeKind;
-use crate::json;
 
 /// Visible immediate entries per folder; `.git` is skipped before counting and the next
 /// entry refuses the whole listing.
@@ -87,6 +86,12 @@ impl std::fmt::Display for ExplorerError {
 
 impl std::error::Error for ExplorerError {}
 
+/// `text` written as a JSON string, quotes and escapes included: what a reply's budget
+/// charges for it.
+pub fn quoted(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_default()
+}
+
 /// The UTF-8 byte length of the JSON serialization of the children, for `{ id, name, kind }` objects whose ids
 /// are [`ID_LENGTH`] ASCII characters.
 pub fn serialized_bytes<'a>(children: impl IntoIterator<Item = (&'a str, NodeKind)>) -> usize {
@@ -94,7 +99,7 @@ pub fn serialized_bytes<'a>(children: impl IntoIterator<Item = (&'a str, NodeKin
     const FIXED: usize = r#"{"id":""#.len() + r#"","name":"#.len() + r#","kind":""#.len() + 2;
     let (mut total, mut count) = (2, 0_usize);
     for (name, kind) in children {
-        total += FIXED + ID_LENGTH + json::quote(name).len() + kind.as_str().len();
+        total += FIXED + ID_LENGTH + quoted(name).len() + kind.as_str().len();
         count += 1;
     }
     total + count.saturating_sub(1)

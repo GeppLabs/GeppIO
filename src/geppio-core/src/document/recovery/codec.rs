@@ -1,20 +1,52 @@
-//! The `draft-recovery.v1` file (see [`encode_generation`] and
-//! [`decode_generation`]): a 4-byte big-endian header length, a JSON header
-//! (`{"schemaVersion":1,"enabled":…,"records":[{"key","version","name","bom","length","hash"}…]}`,
-//! byte for byte as `JSON.stringify` writes it) and then each record's raw UTF-8 text in
-//! order. The header describes slices of raw UTF-8 by length and SHA-256, so JSON escaping
-//! cannot amplify the source quota.
+//! The `draft-recovery` file (see [`encode_generation`] and [`decode_generation`]): a
+//! 4-byte big-endian header length, a JSON header (`kind` `geppio-draft-recovery`, `version`
+//! 1: `{"kind","version","enabled","records":[{"key","revision","name","bom","length","hash"}…]}`,
+//! `docs/architecture/data.md`) and then each record's raw UTF-8 text in order. The header
+//! describes slices of raw UTF-8 by length and SHA-256, so JSON escaping cannot amplify the
+//! source quota. A header of another kind or version makes the file unreadable: it is kept
+//! and reported like any invalid file.
+use serde::{Deserialize, Serialize};
+
 use crate::digest::sha256_hex;
 use crate::explorer::names::valid_basename;
-use crate::json::{self, Json, ObjectWriter};
+use crate::stored::{self, Format};
 
 use super::RecoveryChoice;
 use crate::document::{DOCUMENT_LIMIT, SESSION_BYTES, SESSION_COUNT};
 
 /// The primary slot's file name in the profile.
-pub const RECOVERY_FILE: &str = "draft-recovery.v1";
+pub const RECOVERY_FILE: &str = "draft-recovery";
 /// Largest JSON header.
 pub const HEADER_LIMIT: usize = 16 * 1024;
+/// The header's format.
+pub const FORMAT: Format = Format {
+    kind: "geppio-draft-recovery",
+    version: 1,
+    max_bytes: HEADER_LIMIT,
+};
+
+/// Version 1 of the header.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeaderV1 {
+    kind: String,
+    version: u32,
+    enabled: bool,
+    records: Vec<RecordV1>,
+}
+
+/// One copy in the header: its key, the revision of its content, its name, its mark, and the
+/// length in bytes and SHA-256 (lowercase hex) of its text.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordV1 {
+    key: String,
+    revision: String,
+    name: String,
+    bom: bool,
+    length: u64,
+    hash: String,
+}
 /// Largest file: every draft byte of a session, the header and its length.
 pub const FILE_LIMIT: usize = SESSION_BYTES + HEADER_LIMIT + 4;
 /// Bytes a byte-order mark costs a record.
@@ -105,11 +137,6 @@ pub fn encode_generation(generation: &DraftGeneration) -> Result<Vec<u8>, Genera
     if !generation.enabled && !generation.records.is_empty() || duplicate {
         return Err(GenerationError::Invalid);
     }
-    let mut header = String::new();
-    let mut object = ObjectWriter::new(&mut header);
-    object
-        .number("schemaVersion", 1.0)
-        .bool("enabled", generation.enabled);
     let mut records = Vec::with_capacity(generation.records.len());
     let mut total = 0usize;
     for record in &generation.records {
@@ -125,21 +152,22 @@ pub fn encode_generation(generation: &DraftGeneration) -> Result<Vec<u8>, Genera
         if cost > DOCUMENT_LIMIT || total > SESSION_BYTES {
             return Err(GenerationError::Quota);
         }
-        records.push(record);
+        records.push(RecordV1 {
+            key: record.key.clone(),
+            revision: record.version.clone(),
+            name: record.name.clone(),
+            bom: record.bom,
+            length: record.text.len() as u64,
+            hash: sha256_hex(record.text.as_bytes()),
+        });
     }
-    object.raw("records", |out| {
-        json::write_array(out, &records, |out, record| {
-            ObjectWriter::new(out)
-                .string("key", &record.key)
-                .string("version", &record.version)
-                .string("name", &record.name)
-                .bool("bom", record.bom)
-                .number("length", record.text.len() as f64)
-                .string("hash", &sha256_hex(record.text.as_bytes()))
-                .end();
-        })
-    });
-    object.end();
+    let header = stored::write(&HeaderV1 {
+        kind: FORMAT.kind.to_owned(),
+        version: FORMAT.version,
+        enabled: generation.enabled,
+        records,
+    })
+    .map_err(|_| GenerationError::Invalid)?;
     if header.len() > HEADER_LIMIT {
         return Err(GenerationError::Invalid);
     }
@@ -153,23 +181,8 @@ pub fn encode_generation(generation: &DraftGeneration) -> Result<Vec<u8>, Genera
     Ok(bytes)
 }
 
-/// No property outside `allowed` (missing ones fail their own checks).
-fn exact_keys(object: &json::JsonObject, allowed: &[&str]) -> bool {
-    object.keys().all(|key| allowed.contains(&key))
-}
-
-/// `Number.isSafeInteger(n) && n >= 0`.
-fn safe_length(value: &Json) -> Option<usize> {
-    let n = value.as_f64()?;
-    // A safe integer is exact as `u64`; a 32-bit `usize` may still not hold it.
-    (n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 && n >= 0.0)
-        .then_some(n as u64)
-        .and_then(|n| usize::try_from(n).ok())
-}
-
-/// Strict UTF-8 (a byte-order mark is kept, as `ignoreBOM: true` does),
-/// exactly the header fields, every slice's length and hash, the limits, and no
-/// trailing bytes.
+/// Strict UTF-8 (a byte-order mark in a text is kept), exactly the header fields of version
+/// 1, every slice's length and hash, the limits, and no trailing bytes.
 pub fn decode_generation(bytes: &[u8]) -> Result<DraftGeneration, Invalid> {
     let prefix: [u8; 4] = bytes
         .get(..4)
@@ -182,21 +195,9 @@ pub fn decode_generation(bytes: &[u8]) -> Result<DraftGeneration, Invalid> {
         return Err(Invalid);
     }
     let header = std::str::from_utf8(&bytes[4..end]).map_err(|_| Invalid)?;
-    let header = json::parse(header).map_err(|_| Invalid)?;
-    let header = header.as_object().ok_or(Invalid)?;
-    if !exact_keys(header, &["schemaVersion", "enabled", "records"])
-        || header.get("schemaVersion").and_then(Json::as_f64) != Some(1.0)
-    {
-        return Err(Invalid);
-    }
-    let enabled = header
-        .get("enabled")
-        .and_then(Json::as_bool)
-        .ok_or(Invalid)?;
-    let items = header
-        .get("records")
-        .and_then(Json::as_array)
-        .ok_or(Invalid)?;
+    let header: HeaderV1 = stored::read(header, &FORMAT).map_err(|_| Invalid)?;
+    let enabled = header.enabled;
+    let items = header.records;
     if items.len() > SESSION_COUNT {
         return Err(Invalid);
     }
@@ -204,24 +205,22 @@ pub fn decode_generation(bytes: &[u8]) -> Result<DraftGeneration, Invalid> {
     let mut total = 0usize;
     let mut records: Vec<StoredDraft> = Vec::with_capacity(items.len());
     for item in items {
-        let object = item.as_object().ok_or(Invalid)?;
-        let field = |key| object.get(key).and_then(Json::as_str);
-        let (key, version, name) = (field("key"), field("version"), field("name"));
-        let bom = object.get("bom").and_then(Json::as_bool);
-        let length = object.get("length").and_then(safe_length);
-        let (Some(key), Some(version), Some(name), Some(bom), Some(length)) =
-            (key, version, name, bom, length)
-        else {
-            return Err(Invalid);
-        };
+        let RecordV1 {
+            key,
+            revision: version,
+            name,
+            bom,
+            length,
+            hash,
+        } = item;
+        let length = usize::try_from(length).map_err(|_| Invalid)?;
         let cost = length
             .checked_add(if bom { BOM_COST } else { 0 })
             .ok_or(Invalid)?;
         let stop = offset.checked_add(length).ok_or(Invalid)?;
-        if !exact_keys(object, &["key", "version", "name", "bom", "length", "hash"])
-            || !document_token(key)
-            || !document_token(version)
-            || !valid_basename(name)
+        if !document_token(&key)
+            || !document_token(&version)
+            || !valid_basename(&name)
             || cost > DOCUMENT_LIMIT
             || stop > bytes.len()
         {
@@ -230,14 +229,14 @@ pub fn decode_generation(bytes: &[u8]) -> Result<DraftGeneration, Invalid> {
         let source = &bytes[offset..stop];
         offset = stop;
         total = total.checked_add(cost).ok_or(Invalid)?;
-        if object.get("hash").and_then(Json::as_str) != Some(sha256_hex(source).as_str()) {
+        if hash != sha256_hex(source) {
             return Err(Invalid);
         }
         let text = std::str::from_utf8(source).map_err(|_| Invalid)?;
         records.push(StoredDraft {
-            key: key.to_owned(),
-            version: version.to_owned(),
-            name: name.to_owned(),
+            key,
+            version,
+            name,
             bom,
             text: text.to_owned(),
         });
@@ -287,7 +286,7 @@ mod tests {
     fn huge_lengths_fail_without_wrapping() {
         // The largest safe integer as a record length: refused, never wrapped into range.
         let header = format!(
-            r#"{{"schemaVersion":1,"enabled":true,"records":[{{"key":"{}","version":"{}","name":"a.txt","bom":true,"length":9007199254740991,"hash":"x"}}]}}"#,
+            r#"{{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[{{"key":"{}","revision":"{}","name":"a.txt","bom":true,"length":9007199254740991,"hash":"x"}}]}}"#,
             token(1),
             token(2)
         );
@@ -299,7 +298,45 @@ mod tests {
             decode_generation(&[0xff, 0xff, 0xff, 0xff, b'{']),
             Err(Invalid)
         );
-        assert_eq!(safe_length(&Json::from(-1.0)), None);
+    }
+
+    /// A file with `header` and no texts.
+    fn with_header(header: &str) -> Vec<u8> {
+        let mut bytes = (header.len() as u32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(header.as_bytes());
+        bytes
+    }
+
+    #[test]
+    fn the_header_is_version_1_of_its_kind_exactly() {
+        let empty = r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[]}"#;
+        assert_eq!(
+            decode_generation(&with_header(empty)),
+            Ok(DraftGeneration::default())
+        );
+        assert_eq!(
+            encode_generation(&DraftGeneration::default()).unwrap(),
+            with_header(empty)
+        );
+        for header in [
+            // Another version, another kind, no envelope.
+            r#"{"kind":"geppio-draft-recovery","version":2,"enabled":true,"records":[]}"#,
+            r#"{"kind":"geppio-workbench","version":1,"enabled":true,"records":[]}"#,
+            r#"{"schemaVersion":1,"enabled":true,"records":[]}"#,
+            // An unknown field, a missing one, a repeated key, a mistyped length.
+            r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[],"x":0}"#,
+            r#"{"kind":"geppio-draft-recovery","version":1,"records":[]}"#,
+            r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"enabled":true,"records":[]}"#,
+            r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[{"key":"k","revision":"r","name":"a","bom":false,"length":-1,"hash":"x"}]}"#,
+            "{",
+            r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"#,
+        ] {
+            assert_eq!(
+                decode_generation(&with_header(header)),
+                Err(Invalid),
+                "{header}"
+            );
+        }
     }
 
     #[test]
@@ -311,7 +348,7 @@ mod tests {
         let bytes = encode_generation(&generation).unwrap();
         let size = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
         let header = std::str::from_utf8(&bytes[4..4 + size]).unwrap();
-        assert!(header.starts_with(r#"{"schemaVersion":1,"enabled":true,"records":[{"key":"00000000-0000-4000-8000-000000000001","version":"00000000-0000-4000-8000-000000000101","name":"a.txt","bom":false,"length":6,"hash":""#));
+        assert!(header.starts_with(r#"{"kind":"geppio-draft-recovery","version":1,"enabled":true,"records":[{"key":"00000000-0000-4000-8000-000000000001","revision":"00000000-0000-4000-8000-000000000101","name":"a.txt","bom":false,"length":6,"hash":""#));
         assert_eq!(&bytes[4 + size..], "olá\r\n".as_bytes());
         assert_eq!(decode_generation(&bytes), Ok(generation.clone()));
         let mut extra = bytes.clone();

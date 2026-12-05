@@ -10,7 +10,7 @@ use crate::common::{pt, pt_text};
 fn remove_view_is_one_undoable_intention() {
     use geppio_core::layout::{PerRegion, Size};
     use geppio_core::workbench::{EditSession, SessionSurfaces, samples};
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let surfaces = SessionSurfaces {
         sizes: PerRegion {
             main: Size::new(927.0, 494.0),
@@ -39,7 +39,7 @@ fn catalog_moves_and_drags_are_whole_intentions() {
     use geppio_core::layout::Region;
     use geppio_core::workbench::{EditSession, samples};
     let surfaces = test_surfaces();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     // The move mode needs Edit.
     let first = session.draft().placements[0].id.clone();
     assert!(
@@ -90,25 +90,20 @@ fn catalog_moves_and_drags_are_whole_intentions() {
         .types()
         .iter()
         .flat_map(|t| Region::ALL.map(|r| (t.id.clone(), r)))
-        .find(|(t, r)| {
-            session
-                .clone()
-                .add_widget(t, *r, None, &surfaces, &[])
-                .is_ok()
-        })
+        .find(|(t, r)| session.clone().add_widget(t, *r, None, &surfaces).is_ok())
         .expect("a widget that fits");
     let before = session.draft().clone();
     let undo_before = session.can_undo();
     session.begin_catalog_drag();
     session
-        .add_widget(&type_id, region, None, &surfaces, &[])
+        .add_widget(&type_id, region, None, &surfaces)
         .unwrap();
     session.finish_catalog_drag(false);
     assert_eq!(session.draft(), &before);
     assert_eq!(session.can_undo(), undo_before);
     session.begin_catalog_drag();
     session
-        .add_widget(&type_id, region, None, &surfaces, &[])
+        .add_widget(&type_id, region, None, &surfaces)
         .unwrap();
     session.finish_catalog_drag(true);
     assert_ne!(session.draft(), &before);
@@ -135,7 +130,7 @@ fn unreadable_store_opens_in_recovery_and_never_edits() {
         },
         expanded: false,
     };
-    let mut session = EditSession::open_unreadable(samples::widgets(&[]));
+    let mut session = EditSession::open_unreadable(samples::widgets());
     assert!(session.recovery());
     assert_eq!(session.stored(), None);
     assert!(matches!(
@@ -154,7 +149,7 @@ fn unreadable_store_opens_in_recovery_and_never_edits() {
 fn bars_commit_outside_edit_and_record_inside_it() {
     use geppio_core::workbench::{EditSession, HOME, UserBar, samples, update_bar};
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let surfaces = test_surfaces();
     // Create a bar from the form: saved at once, active, persisted.
     let bar = UserBar {
@@ -166,7 +161,7 @@ fn bars_commit_outside_edit_and_record_inside_it() {
         members: Vec::new(),
         positions: Default::default(),
     };
-    session.save_bar(&bar, &surfaces, &[], &mut store).unwrap();
+    session.save_bar(&bar, &surfaces, &mut store).unwrap();
     assert_eq!(pt_text(session.message()), "Barra salva.");
     assert!(session.stored().is_some_and(|raw| raw.contains("bar:test")));
     // Activate Home again outside Edit: a committed organization change.
@@ -184,9 +179,7 @@ fn bars_commit_outside_edit_and_record_inside_it() {
         name: "Em edição".into(),
         ..bar.clone()
     };
-    session
-        .save_bar(&fresh, &surfaces, &[], &mut store)
-        .unwrap();
+    session.save_bar(&fresh, &surfaces, &mut store).unwrap();
     let has = |s: &EditSession| {
         s.draft()
             .organization
@@ -228,7 +221,7 @@ fn bars_commit_outside_edit_and_record_inside_it() {
 fn recovery_blocks_bars_until_a_settings_preview_is_saved() {
     use geppio_core::workbench::{EditSession, SessionError, WorkbenchStore, samples};
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), Some("{not json"));
+    let mut session = EditSession::open(samples::widgets(), Some("{not json"));
     assert!(session.recovery());
     let mut next = session.draft().clone();
     next.organization.active_bar = "missing".into();
@@ -254,9 +247,9 @@ fn recovery_blocks_bars_until_a_settings_preview_is_saved() {
 #[test]
 fn layout_import_previews_envelopes_and_refuses_other_files() {
     use geppio_core::workbench::{EditSession, samples, serialize_workbench};
-    let registry = samples::registry(&[]);
+    let registry = samples::registry();
     let raw = serialize_workbench(&samples::start(), &registry).unwrap();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     assert!(!session.import_preview("plain text"));
     assert_eq!(
         pt_text(session.message()),
@@ -294,12 +287,8 @@ fn bar_and_organization_guards_hold() {
     let mut store = MemoryStore {
         raw: Some("{broken".into()),
     };
-    let mut recovering = EditSession::open(samples::widgets(&[]), Some("{broken"));
-    assert!(
-        recovering
-            .save_bar(&bar, &surfaces, &[], &mut store)
-            .is_err()
-    );
+    let mut recovering = EditSession::open(samples::widgets(), Some("{broken"));
+    assert!(recovering.save_bar(&bar, &surfaces, &mut store).is_err());
     assert_eq!(store.raw.as_deref(), Some("{broken"));
     // An import preview in recovery is cancelled without touching the stored bytes.
     let raw = geppio_core::workbench::serialize_workbench(&samples::start(), recovering.registry())
@@ -310,7 +299,7 @@ fn bar_and_organization_guards_hold() {
     assert_eq!(store.raw.as_deref(), Some("{broken"));
     // Outside Edit an organization change that moves placements is refused.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let mut moved = session.draft().clone();
     moved.placements[0].x += 10.0;
     assert!(matches!(
@@ -327,7 +316,7 @@ fn region_chrome_follows_the_document() {
     let surfaces = test_surfaces();
     // Outside Edit a chrome change is committed to the stored document.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let mut next = session.draft().clone();
     next.organization.chrome.sidebar.size = 238.0;
     next.organization.chrome.bottom.visible = false;
@@ -337,7 +326,7 @@ fn region_chrome_follows_the_document() {
     let stored = store.raw.clone().expect("written");
     assert!(stored.contains("238"), "{stored}");
     // Reopening the stored bytes keeps the regions.
-    let reopened = EditSession::open(samples::widgets(&[]), Some(&stored));
+    let reopened = EditSession::open(samples::widgets(), Some(&stored));
     assert_eq!(reopened.committed().organization.chrome.sidebar.size, 238.0);
     assert!(!reopened.committed().organization.chrome.bottom.visible);
     // Inside Edit it is one more undoable intention and Cancel restores the checkpoint.
@@ -360,7 +349,7 @@ fn region_chrome_follows_the_document() {
     let mut broken = MemoryStore {
         raw: Some("{broken".into()),
     };
-    let mut recovering = EditSession::open(samples::widgets(&[]), Some("{broken"));
+    let mut recovering = EditSession::open(samples::widgets(), Some("{broken"));
     let mut next = recovering.draft().clone();
     next.organization.chrome.sidebar.size = 238.0;
     assert!(matches!(
@@ -379,7 +368,7 @@ fn local_state_is_part_of_the_edit_draft() {
         dark_theme,
         ..LocalState::default()
     };
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     assert_eq!(session.local(), None);
     // Outside Edit it is applied as is, with no history.
     session.change_local(theme(true));

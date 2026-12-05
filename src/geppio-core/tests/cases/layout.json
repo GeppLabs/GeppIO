@@ -864,42 +864,6 @@
       }
     ]
   },
-  "collation": [
-    {
-      "name": "collation",
-      "strings": [
-        "zz",
-        "Z",
-        "Summary",
-        "summary",
-        "plugin:local.counter:counter",
-        "plugin:geppio.workspace-essentials:notes",
-        "plugin:geppio.workspace-essentials:checklist",
-        "host:notes.view",
-        "host:notes:view:main",
-        "host:notes-view",
-        "host:notes_view",
-        "host:notes",
-        "host:file-explorer",
-        "host:file-editor",
-        "group:a0000000-0000-4000-8000-000000000000",
-        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f1",
-        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
-        "Ab",
-        "aB",
-        "a9",
-        "a0",
-        "a.",
-        "a:",
-        "a-",
-        "a_",
-        "A",
-        "a",
-        "9",
-        "0"
-      ]
-    }
-  ],
   "reflow": [
     {
       "name": "push-budget-probes",

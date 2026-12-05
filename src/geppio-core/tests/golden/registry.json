@@ -2,11 +2,11 @@
   "initial": [
     {
       "case": "demo",
-      "result": "{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}],\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283},\"bottom\":{\"visible\":true,\"size\":167}},\"presentations\":{\"version\":2,\"entries\":[]}}}"
+      "result": "{\"kind\":\"geppio-workbench\",\"version\":1,\"layout\":{\"reference\":{\"main\":{\"width\":1567.0,\"height\":774.0},\"sidebar\":{\"width\":253.0,\"height\":950.0},\"bottom\":{\"width\":1543.0,\"height\":147.0}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0.0,\"y\":0.0,\"width\":778.5,\"height\":382.0,\"preferred\":{\"width\":778.5,\"height\":382.0}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0.0,\"width\":778.5,\"height\":382.0,\"preferred\":{\"width\":778.5,\"height\":382.0}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0.0,\"y\":392.0,\"width\":778.5,\"height\":382.0,\"preferred\":{\"width\":778.5,\"height\":382.0}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392.0,\"width\":778.5,\"height\":382.0,\"preferred\":{\"width\":778.5,\"height\":382.0}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0.0,\"y\":0.0,\"width\":253.0,\"height\":300.0,\"preferred\":{\"width\":253.0,\"height\":300.0}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0.0,\"y\":310.0,\"width\":253.0,\"height\":230.0,\"preferred\":{\"width\":253.0,\"height\":230.0}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0.0,\"y\":0.0,\"width\":1543.0,\"height\":147.0,\"preferred\":{\"width\":1543.0,\"height\":147.0}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"type\":\"host:summary\"},{\"id\":\"queue\",\"type\":\"host:queue\"},{\"id\":\"library\",\"type\":\"host:library\"},{\"id\":\"notes\",\"type\":\"host:notes\"},{\"id\":\"activity\",\"type\":\"host:activity\"},{\"id\":\"properties\",\"type\":\"host:properties\"},{\"id\":\"chart\",\"type\":\"host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":[{\"type\":\"host:notes\",\"y\":0.0},{\"type\":\"host:library\",\"y\":310.0}]}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283.0},\"bottom\":{\"visible\":true,\"size\":167.0}},\"presentations\":[]}}"
     },
     {
       "case": "production",
-      "result": "{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[],\"organization\":{\"views\":[],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[],\"positions\":{}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283},\"bottom\":{\"visible\":true,\"size\":167}},\"presentations\":{\"version\":2,\"entries\":[]}}}"
+      "result": "{\"kind\":\"geppio-workbench\",\"version\":1,\"layout\":{\"reference\":{\"main\":{\"width\":1567.0,\"height\":774.0},\"sidebar\":{\"width\":253.0,\"height\":950.0},\"bottom\":{\"width\":1543.0,\"height\":147.0}},\"placements\":[]},\"organization\":{\"views\":[],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[],\"positions\":[]}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283.0},\"bottom\":{\"visible\":true,\"size\":167.0}},\"presentations\":[]}}"
     }
   ],
   "registries": [
@@ -31,7 +31,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "summary",
           "id": "host:summary",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Overview"
@@ -51,7 +50,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "queue",
           "id": "host:queue",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Work queue"
@@ -71,7 +69,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "library",
           "id": "host:library",
-          "owner": "host",
           "presence": "multiple-areas",
           "title": "Library"
         },
@@ -90,7 +87,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "notes",
           "id": "host:notes",
-          "owner": "host",
           "presence": "multiple-areas",
           "title": "Open ideas"
         },
@@ -109,7 +105,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "activity",
           "id": "host:activity",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Activity"
@@ -129,7 +124,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "properties",
           "id": "host:properties",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Properties"
@@ -152,7 +146,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "chart",
           "id": "host:chart",
-          "owner": "host",
           "presence": "single-view",
           "title": "Rhythm"
         },
@@ -170,7 +163,6 @@
           "description": "Editor oficial essencial. Compartilha o documento aberto no modo Editor.",
           "id": "host:file-editor",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Editor de arquivo"
         },
@@ -188,7 +180,6 @@
           "description": "Árvore oficial da pasta selecionada. Compartilha a navegação com o modo Editor.",
           "id": "host:file-explorer",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Explorador de arquivos"
         },
@@ -206,7 +197,6 @@
           "description": "PowerShell interativo oficial. A mesma sessão no Editor e nos Widgets.",
           "id": "host:terminal",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Terminal"
         },
@@ -224,7 +214,6 @@
           "description": "Consulta Git real da pasta do Explorador. Status e comparação somente leitura.",
           "id": "host:git-changes",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Alterações Git"
         }
@@ -247,7 +236,6 @@
           "description": "Editor oficial essencial. Compartilha o documento aberto no modo Editor.",
           "id": "host:file-editor",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Editor de arquivo"
         },
@@ -265,7 +253,6 @@
           "description": "Árvore oficial da pasta selecionada. Compartilha a navegação com o modo Editor.",
           "id": "host:file-explorer",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Explorador de arquivos"
         },
@@ -283,7 +270,6 @@
           "description": "PowerShell interativo oficial. A mesma sessão no Editor e nos Widgets.",
           "id": "host:terminal",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Terminal"
         },
@@ -301,14 +287,13 @@
           "description": "Consulta Git real da pasta do Explorador. Status e comparação somente leitura.",
           "id": "host:git-changes",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Alterações Git"
         }
       ]
     },
     {
-      "case": "plugins",
+      "case": "tested",
       "result": [
         {
           "appearance": "card",
@@ -328,7 +313,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "summary",
           "id": "host:summary",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Overview"
@@ -348,7 +332,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "queue",
           "id": "host:queue",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Work queue"
@@ -368,7 +351,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "library",
           "id": "host:library",
-          "owner": "host",
           "presence": "multiple-areas",
           "title": "Library"
         },
@@ -387,7 +369,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "notes",
           "id": "host:notes",
-          "owner": "host",
           "presence": "multiple-areas",
           "title": "Open ideas"
         },
@@ -406,7 +387,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "activity",
           "id": "host:activity",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Activity"
@@ -426,7 +406,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "properties",
           "id": "host:properties",
-          "owner": "host",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "title": "Properties"
@@ -449,7 +428,6 @@
           "description": "Sample widget of the test build.",
           "fixture": "chart",
           "id": "host:chart",
-          "owner": "host",
           "presence": "single-view",
           "title": "Rhythm"
         },
@@ -467,7 +445,6 @@
           "description": "Editor oficial essencial. Compartilha o documento aberto no modo Editor.",
           "id": "host:file-editor",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Editor de arquivo"
         },
@@ -485,7 +462,6 @@
           "description": "Árvore oficial da pasta selecionada. Compartilha a navegação com o modo Editor.",
           "id": "host:file-explorer",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Explorador de arquivos"
         },
@@ -503,7 +479,6 @@
           "description": "PowerShell interativo oficial. A mesma sessão no Editor e nos Widgets.",
           "id": "host:terminal",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Terminal"
         },
@@ -521,7 +496,6 @@
           "description": "Consulta Git real da pasta do Explorador. Status e comparação somente leitura.",
           "id": "host:git-changes",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Alterações Git"
         },
@@ -537,12 +511,9 @@
             "resizeY": true
           },
           "description": "Counter",
-          "id": "plugin:local.counter:counter",
-          "owner": "plugin:local.counter",
-          "pluginId": "local.counter",
+          "id": "test:counter",
           "presence": "single-view",
-          "title": "counter",
-          "widgetId": "counter"
+          "title": "counter"
         },
         {
           "appearance": "card",
@@ -560,17 +531,14 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:notes",
+          "id": "test:notes",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "preserveNormalGeometry": true,
           "tabHost": true,
           "tabMember": true,
-          "title": "notes",
-          "widgetId": "notes"
+          "title": "notes"
         },
         {
           "appearance": "card",
@@ -588,15 +556,12 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:checklist",
+          "id": "test:checklist",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "tabHost": true,
           "tabMember": true,
-          "title": "checklist",
-          "widgetId": "checklist"
+          "title": "checklist"
         },
         {
           "appearance": "card",
@@ -614,15 +579,12 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:prompts",
+          "id": "test:prompts",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "tabHost": true,
           "tabMember": true,
-          "title": "prompts",
-          "widgetId": "prompts"
+          "title": "prompts"
         },
         {
           "appearance": "card",
@@ -636,13 +598,10 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:scratch",
+          "id": "test:scratch",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
-          "title": "scratch",
-          "widgetId": "scratch"
+          "title": "scratch"
         },
         {
           "appearance": "card",
@@ -660,12 +619,9 @@
             "resizeY": true
           },
           "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:timer",
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
+          "id": "test:timer",
           "presence": "single-view",
-          "title": "timer",
-          "widgetId": "timer"
+          "title": "timer"
         },
         {
           "appearance": "card",
@@ -683,37 +639,14 @@
             "resizeY": true
           },
           "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:reports",
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
+          "id": "test:reports",
           "presence": "single-view",
-          "title": "reports",
-          "widgetId": "reports"
-        },
-        {
-          "appearance": "card",
-          "category": "Plugins",
-          "constraint": {
-            "default": {"height": 360, "width": 360},
-            "max": {"height": 4096, "width": 4096},
-            "min": {"height": 112, "width": 180},
-            "regions": ["main"],
-            "resizeX": true,
-            "resizeY": true
-          },
-          "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:legacy",
-          "missing": true,
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
-          "presence": "single-view",
-          "title": "legacy",
-          "widgetId": "legacy"
+          "title": "reports"
         }
       ]
     },
     {
-      "case": "plugins-production",
+      "case": "tested-production",
       "result": [
         {
           "appearance": "card",
@@ -729,7 +662,6 @@
           "description": "Editor oficial essencial. Compartilha o documento aberto no modo Editor.",
           "id": "host:file-editor",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Editor de arquivo"
         },
@@ -747,7 +679,6 @@
           "description": "Árvore oficial da pasta selecionada. Compartilha a navegação com o modo Editor.",
           "id": "host:file-explorer",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Explorador de arquivos"
         },
@@ -765,7 +696,6 @@
           "description": "PowerShell interativo oficial. A mesma sessão no Editor e nos Widgets.",
           "id": "host:terminal",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Terminal"
         },
@@ -783,7 +713,6 @@
           "description": "Consulta Git real da pasta do Explorador. Status e comparação somente leitura.",
           "id": "host:git-changes",
           "maximize": true,
-          "owner": "host",
           "presence": "single-view",
           "title": "Alterações Git"
         },
@@ -799,12 +728,9 @@
             "resizeY": true
           },
           "description": "Counter",
-          "id": "plugin:local.counter:counter",
-          "owner": "plugin:local.counter",
-          "pluginId": "local.counter",
+          "id": "test:counter",
           "presence": "single-view",
-          "title": "counter",
-          "widgetId": "counter"
+          "title": "counter"
         },
         {
           "appearance": "card",
@@ -822,17 +748,14 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:notes",
+          "id": "test:notes",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "presentations": {"main": ["normal", "docked", "overlay"]},
           "preserveNormalGeometry": true,
           "tabHost": true,
           "tabMember": true,
-          "title": "notes",
-          "widgetId": "notes"
+          "title": "notes"
         },
         {
           "appearance": "card",
@@ -850,15 +773,12 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:checklist",
+          "id": "test:checklist",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "tabHost": true,
           "tabMember": true,
-          "title": "checklist",
-          "widgetId": "checklist"
+          "title": "checklist"
         },
         {
           "appearance": "card",
@@ -876,15 +796,12 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:prompts",
+          "id": "test:prompts",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
           "tabHost": true,
           "tabMember": true,
-          "title": "prompts",
-          "widgetId": "prompts"
+          "title": "prompts"
         },
         {
           "appearance": "card",
@@ -898,13 +815,10 @@
             "resizeY": true
           },
           "description": "Workspace Essentials",
-          "id": "plugin:geppio.workspace-essentials:scratch",
+          "id": "test:scratch",
           "maximize": true,
-          "owner": "plugin:geppio.workspace-essentials",
-          "pluginId": "geppio.workspace-essentials",
           "presence": "single-view",
-          "title": "scratch",
-          "widgetId": "scratch"
+          "title": "scratch"
         },
         {
           "appearance": "card",
@@ -922,12 +836,9 @@
             "resizeY": true
           },
           "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:timer",
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
+          "id": "test:timer",
           "presence": "single-view",
-          "title": "timer",
-          "widgetId": "timer"
+          "title": "timer"
         },
         {
           "appearance": "card",
@@ -945,32 +856,9 @@
             "resizeY": true
           },
           "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:reports",
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
+          "id": "test:reports",
           "presence": "single-view",
-          "title": "reports",
-          "widgetId": "reports"
-        },
-        {
-          "appearance": "card",
-          "category": "Plugins",
-          "constraint": {
-            "default": {"height": 360, "width": 360},
-            "max": {"height": 4096, "width": 4096},
-            "min": {"height": 112, "width": 180},
-            "regions": ["main"],
-            "resizeX": true,
-            "resizeY": true
-          },
-          "description": "Time Tracker",
-          "id": "plugin:geppio.time-tracker:legacy",
-          "missing": true,
-          "owner": "plugin:geppio.time-tracker",
-          "pluginId": "geppio.time-tracker",
-          "presence": "single-view",
-          "title": "legacy",
-          "widgetId": "legacy"
+          "title": "reports"
         }
       ]
     }

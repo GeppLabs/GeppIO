@@ -4,7 +4,6 @@
 use geppio_i18n::Msg;
 
 use super::policy::{constraint_in_region, constraints_for};
-use crate::js;
 use crate::layout::{Constraints, Placement, References, Region, Size, Surface, area, regions};
 
 /// The display name of a region in GeppIO's messages and accessible names: the glossary's
@@ -53,7 +52,9 @@ pub fn transfer(
     *next_reference.get_mut(target.region) = Size::new(
         target.width,
         if target.region == Region::Sidebar {
-            js::max_of(std::iter::once(target.height).chain(solved.iter().map(|q| q.y + q.height)))
+            solved
+                .iter()
+                .fold(target.height, |h, q| h.max(q.y + q.height))
         } else {
             target.height
         },

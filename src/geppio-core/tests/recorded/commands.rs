@@ -1,7 +1,7 @@
 //! Commands (`cases/commands.json`): one workbench command applied to a recorded document;
 //! the resulting snapshot, or `null` when the command is refused.
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::layout::{Axis, Region, Size};
 use geppio_core::workbench::{
     Registry, ResizePair, WorkbenchSnapshot, add_widget, configure_bar, delete_bar, fit_targets,
@@ -10,7 +10,7 @@ use geppio_core::workbench::{
 };
 
 use crate::common::model::{per_region, placements, region, registry, size, surface, user_bar};
-use crate::common::{Cases, EXACT, array, get, num, strings, text};
+use crate::common::{Cases, EXACT, array, get, num, text};
 
 fn at(v: &Json, key: &str) -> Option<(f64, f64)> {
     v.get(key)
@@ -33,7 +33,6 @@ fn run_command(
             text(command, "typeId"),
             &surface(get(command, "surface")),
             at(command, "at"),
-            &strings(get(command, "disabled")),
             slot(command),
         ),
         "move" => move_view(
@@ -44,7 +43,6 @@ fn run_command(
             at(command, "at"),
             command.get("sourceBar").and_then(Json::as_str),
             slot(command),
-            &[],
         ),
         "swap" => swap_views(source, registry, text(command, "a"), text(command, "b")),
         "remove" => Some(remove_presence(source, text(command, "id"), Some(registry))),
@@ -74,7 +72,6 @@ fn run_command(
             registry,
             &user_bar(get(command, "bar")),
             &surface(get(command, "surface")),
-            &strings(get(command, "disabled")),
         ),
         "deleteBar" => delete_bar(source, text(command, "id")),
         "reorderBar" => reorder_bar(source, text(command, "id"), num(command, "offset") as i64),

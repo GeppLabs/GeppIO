@@ -1,57 +1,43 @@
-//! The workbench document (`kind` `geppio-workbench`, `schemaVersion` [`SCHEMA_VERSION`]):
-//! validated layout plus typed organization. Registry declarations stay authoritative;
-//! imported metadata cannot grant capabilities or invent executable widget types. The writer
-//! is canonical: fixed key order and number formatting.
-use super::chrome::{complete, default_chrome, parse_chrome, write_chrome, write_patch};
-use super::groups::{parse_groups, validate_groups};
+//! The workbench document's checks (`workbench.json`, the records of [`super::stored`]):
+//! the layout against the registry's declarations, the organization's ids, limits and
+//! cross-references. Registry declarations stay authoritative: a document cannot grant
+//! capabilities or invent widget types.
+use super::chrome::{check_chrome, check_patch, default_chrome};
+use super::groups::{check_groups, groups_of, validate_groups};
 use super::model::{
     BAR_ICONS, Composition, CompositionMode, FormatSlot, HOME, Organization, Positions, Registry,
     UserBar, View, WidgetGroups, WorkbenchSnapshot, active_parts, constraints_for_views, limits,
-    model_id,
 };
-use super::portable::{js_length, js_space, stored_portable_composition, write_portable};
+use super::names::{blank_char, name_units};
+use super::portable::{stored_portable_composition, validate as validate_portable};
 use super::presentations::{
-    Presentation, Presentations, parse_presentations, validate_presentation_edges,
-    write_presentations,
+    Presentation, Presentations, presentations_of, validate_presentation_edges,
 };
-use crate::freeform::schema::{oversized, reject};
-use crate::freeform::{CodecError, Layout, constraint_in_region, parse_geometry};
-use crate::js;
-use crate::json::{self, Json, JsonObject, ObjectWriter, write_array, write_string_array};
+use super::records::{
+    BarV1, CompositionV1, FORMAT, FormatSlotV1, SavedV1, ViewV1, WorkbenchV1, document, identifier,
+};
+use crate::freeform::schema::reject;
+use crate::freeform::{
+    CodecError, Layout, PlacementV1, ReferencesV1, check_layout, constraint_in_region,
+};
 use crate::layout::policy::{MAX_COORDINATE, MAX_WIDGETS};
-use crate::layout::{Bounds, Placement, References, Region, collides};
+use crate::layout::{Bounds, Placement, Region, collides};
+use crate::stored;
 
 const SYSTEM_COMPOSITIONS: [&str; 3] = ["system:default", "system:focus", "system:balanced"];
-/// The `kind` of the workbench document.
-pub const KIND: &str = "geppio-workbench";
-/// The one version of the workbench document's shape.
-pub const SCHEMA_VERSION: f64 = 1.0;
 
-/// `/^[a-zA-Z0-9][a-zA-Z0-9:._-]{0,159}$/`.
-fn identifier(value: Option<&Json>) -> Option<&str> {
-    let s = value?.as_str()?;
-    let b = s.as_bytes();
-    (!b.is_empty()
-        && b.len() <= 160
-        && b[0].is_ascii_alphanumeric()
-        && b[1..]
-            .iter()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b':' | b'.' | b'_' | b'-')))
-    .then_some(s)
+fn bounded<T>(items: &[T], cap: usize) -> Result<(), CodecError> {
+    if items.len() > cap {
+        return reject("Invalid bounded list");
+    }
+    Ok(())
 }
 
-fn list(value: Option<&Json>, cap: usize) -> Result<&Vec<Json>, CodecError> {
-    match value.and_then(Json::as_array) {
-        Some(a) if a.len() <= cap => Ok(a),
-        _ => reject("Invalid bounded list"),
+fn name(value: &str) -> Result<String, CodecError> {
+    if value.chars().all(blank_char) || name_units(value) > 100 {
+        return reject("Invalid name");
     }
-}
-
-fn name(value: Option<&Json>) -> Result<String, CodecError> {
-    match value.and_then(Json::as_str) {
-        Some(s) if !s.chars().all(js_space) && js_length(s) <= 100 => Ok(s.to_owned()),
-        _ => reject("Invalid name"),
-    }
+    Ok(value.to_owned())
 }
 
 fn unique<T>(items: Vec<T>, key: impl Fn(&T) -> &str) -> Result<Vec<T>, CodecError> {
@@ -63,34 +49,27 @@ fn unique<T>(items: Vec<T>, key: impl Fn(&T) -> &str) -> Result<Vec<T>, CodecErr
     Ok(items)
 }
 
-fn strings(value: Option<&Json>, cap: usize) -> Result<Vec<String>, CodecError> {
-    let items = list(value, cap)?
-        .iter()
-        .map(|item| match identifier(Some(item)) {
-            Some(s) => Ok(s.to_owned()),
-            None => reject("Invalid identity"),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    unique(items, |s| s.as_str())
+/// Distinct ids, at most `cap`.
+fn strings(values: Vec<String>, cap: usize) -> Result<Vec<String>, CodecError> {
+    bounded(&values, cap)?;
+    if values.iter().any(|v| identifier(v).is_none()) {
+        return reject("Invalid identity");
+    }
+    unique(values, |s| s.as_str())
 }
 
-fn parse_views(value: Option<&Json>, registry: &Registry) -> Result<Vec<View>, CodecError> {
-    let mut views = Vec::new();
-    for item in list(value, MAX_WIDGETS)? {
-        let id = identifier(item.get("id"));
-        let type_id = item.get("typeId").and_then(Json::as_str);
-        let t = type_id.and_then(|t| registry.get(t));
-        let (Some(id), Some(type_id), Some(t)) = (id, type_id, t) else {
+/// Views of registered types, each with an id of its own: its type's fixture or
+/// `<type>:view:…`.
+fn check_views(records: Vec<ViewV1>, registry: &Registry) -> Result<Vec<View>, CodecError> {
+    bounded(&records, MAX_WIDGETS)?;
+    let mut views = Vec::with_capacity(records.len());
+    for record in records {
+        let t = registry.get(&record.type_id);
+        let (Some(id), Some(t)) = (identifier(&record.id), t) else {
             return reject("Unknown widget owner/model/view");
         };
-        if item.get("modelId").and_then(Json::as_str) != Some(model_id(type_id).as_str()) {
-            return reject("Unknown widget owner/model/view");
-        }
         let qualified = id.starts_with(&format!("{}:view:", t.id));
-        if t.owner != "host" && !qualified {
-            return reject("Unqualified plugin view");
-        }
-        if t.owner == "host" && t.fixture.as_deref() != Some(id) && !qualified {
+        if t.fixture.as_deref() != Some(id) && !qualified {
             return reject("Wrong host view identity");
         }
         views.push(View::new(id, &t.id));
@@ -98,59 +77,49 @@ fn parse_views(value: Option<&Json>, registry: &Registry) -> Result<Vec<View>, C
     unique(views, |v| v.id.as_str())
 }
 
-fn parse_bars(value: Option<&Json>, registry: &Registry) -> Result<Vec<UserBar>, CodecError> {
-    let mut bars = Vec::new();
-    for item in list(value, limits::SAVED_BARS + 1)? {
-        let id = identifier(item.get("id"));
-        let archived = item.get("archived").and_then(Json::as_bool);
-        let user_named = item.get("userNamed").and_then(Json::as_bool);
-        let icon = item.get("icon").and_then(Json::as_str);
-        let (Some(id), Some(archived), Some(user_named), Some(icon)) =
-            (id, archived, user_named, icon)
-        else {
-            return reject("Invalid bar");
-        };
-        if !BAR_ICONS.contains(&icon) {
-            return reject("Invalid bar");
-        }
-        let members = strings(item.get("members"), MAX_WIDGETS)?;
-        if members.iter().any(|m| {
-            !registry
-                .get(m)
-                .is_some_and(|t| t.constraint.allows(Region::Sidebar))
-        }) {
-            return reject("Invalid Sidebar membership");
-        }
-        let mut positions = Positions::new();
-        if let Some(raw) = item.get("positions") {
-            let Some(raw) = raw.as_object() else {
-                return reject("Invalid bar geometry");
-            };
-            if raw.len() > MAX_WIDGETS {
-                return reject("Invalid bar geometry");
-            }
-            for (type_id, y) in raw.iter() {
-                match y.finite() {
-                    Some(y)
-                        if members.iter().any(|m| m == type_id)
-                            && (0.0..=MAX_COORDINATE).contains(&y) =>
-                    {
-                        positions.set(type_id, y)
-                    }
-                    _ => return reject("Invalid bar geometry"),
-                }
-            }
-        }
-        bars.push(UserBar {
-            id: id.to_owned(),
-            name: name(item.get("name"))?,
-            user_named,
-            icon: icon.to_owned(),
-            archived,
-            members,
-            positions,
-        });
+fn check_bar(record: BarV1, registry: &Registry) -> Result<UserBar, CodecError> {
+    if !BAR_ICONS.contains(&record.icon.as_str()) || identifier(&record.id).is_none() {
+        return reject("Invalid bar");
     }
+    let members = strings(record.members, MAX_WIDGETS)?;
+    if members.iter().any(|m| {
+        !registry
+            .get(m)
+            .is_some_and(|t| t.constraint.allows(Region::Sidebar))
+    }) {
+        return reject("Invalid Sidebar membership");
+    }
+    if record.positions.len() > MAX_WIDGETS {
+        return reject("Invalid bar geometry");
+    }
+    let mut positions = Positions::new();
+    for p in record.positions {
+        if !members.contains(&p.type_id)
+            || positions.get(&p.type_id).is_some()
+            || !(0.0..=MAX_COORDINATE).contains(&p.y)
+        {
+            return reject("Invalid bar geometry");
+        }
+        positions.set(&p.type_id, p.y);
+    }
+    Ok(UserBar {
+        id: record.id,
+        name: name(&record.name)?,
+        user_named: record.user_named,
+        icon: record.icon,
+        archived: record.archived,
+        members,
+        positions,
+    })
+}
+
+/// Bars: Home first and active, at most [`limits::ACTIVE_BARS`] other active ones.
+fn check_bars(records: Vec<BarV1>, registry: &Registry) -> Result<Vec<UserBar>, CodecError> {
+    bounded(&records, limits::SAVED_BARS + 1)?;
+    let bars = records
+        .into_iter()
+        .map(|record| check_bar(record, registry))
+        .collect::<Result<Vec<_>, _>>()?;
     let bars = unique(bars, |b| b.id.as_str())?;
     if bars.first().is_none_or(|b| b.id != HOME || b.archived)
         || bars.iter().filter(|b| !b.archived && b.id != HOME).count() > limits::ACTIVE_BARS
@@ -160,54 +129,20 @@ fn parse_bars(value: Option<&Json>, registry: &Registry) -> Result<Vec<UserBar>,
     Ok(bars)
 }
 
-fn reference_json(reference: &References, main_height: Option<f64>) -> Json {
-    let size = |s: crate::layout::Size| {
-        Json::Object(
-            JsonObject::new()
-                .with("width", Json::Number(s.width))
-                .with("height", Json::Number(s.height)),
-        )
-    };
-    let mut main = reference.main;
-    if let Some(h) = main_height {
-        main.height = h;
-    }
-    Json::Object(
-        JsonObject::new()
-            .with("main", size(main))
-            .with("sidebar", size(reference.sidebar))
-            .with("bottom", size(reference.bottom)),
-    )
-}
-
-/// `{ ...layout, reference: …, placements: … }` for nested documents.
-fn nested_document(reference: Option<&Json>, placements: Option<&Json>) -> Json {
-    let mut o = JsonObject::new()
-        .with("schemaVersion", Json::Number(1.0))
-        .with("engine", Json::from("freeform"))
-        .with("constraintVersion", Json::Number(1.0));
-    if let Some(r) = reference {
-        o.insert("reference", r.clone());
-    }
-    if let Some(p) = placements {
-        o.insert("placements", p.clone());
-    }
-    Json::Object(o)
-}
-
-fn parse_document(
-    value: Option<&Json>,
+/// The placements of a document: the ordinary ones are checked together (clearance among
+/// them); the Normal seed of an active Main panel is checked alone, against an unbounded Main
+/// height, since it does not constrain the visible scene. Then every view is placed at most
+/// once, a presence rule holds per type, and each bar's Sidebar members are present and clear.
+fn check_document(
+    reference: &ReferencesV1,
+    raw: &[PlacementV1],
     views: &[View],
     registry: &Registry,
     bars: Option<&[UserBar]>,
     presentations: Option<&Presentations>,
     groups: Option<&WidgetGroups>,
 ) -> Result<Layout, CodecError> {
-    let Some(document) = value.and_then(Json::as_object) else {
-        return reject("Invalid geometry");
-    };
     let constraints = constraints_for_views(views, groups, registry);
-    // Active panels retain validated Normal seeds that do not constrain the visible scene.
     let panels: Vec<&str> = presentations
         .map(|p| {
             p.entries
@@ -217,52 +152,23 @@ fn parse_document(
                 .collect()
         })
         .unwrap_or_default();
-    let Some(raw_placements) = document.get("placements").and_then(Json::as_array) else {
-        return reject("Missing widget placements");
-    };
-    let dormant: Vec<bool> = raw_placements
-        .iter()
-        .map(|p| {
-            p.as_object().is_some()
-                && p.get("region").and_then(Json::as_str) == Some("main")
-                && p.get("id")
-                    .and_then(Json::as_str)
-                    .is_some_and(|id| panels.contains(&id))
-        })
-        .collect();
-    let ordinary: Vec<Json> = raw_placements
-        .iter()
-        .zip(&dormant)
-        .filter(|(_, d)| !**d)
-        .map(|(p, _)| p.clone())
-        .collect();
+    let dormant = |p: &PlacementV1| p.region == Region::Main && panels.contains(&p.id.as_str());
+    let ordinary: Vec<PlacementV1> = raw.iter().filter(|p| !dormant(p)).cloned().collect();
     let ordinary_count = ordinary.len();
-    let mut with_ordinary = document.clone();
-    with_ordinary.insert("placements", Json::Array(ordinary));
     let sidebar_pairs = bars.is_some();
-    let mut layout = parse_geometry(
-        &Json::Object(with_ordinary).stringify(),
-        &constraints,
-        |a, b| !sidebar_pairs || a.region != Region::Sidebar || b.region != Region::Sidebar,
-    )?;
-    // Acceptance below needs one distinct placement per raw entry and at most MAX_WIDGETS of
-    // them, so a longer list is rejected now instead of re-parsing the document once per seed.
-    if raw_placements.len() > MAX_WIDGETS {
+    let mut layout = check_layout(reference, &ordinary, &constraints, |a, b| {
+        !sidebar_pairs || a.region != Region::Sidebar || b.region != Region::Sidebar
+    })?;
+    if raw.len() > MAX_WIDGETS {
         return reject("Duplicate panel identity");
     }
+    let mut unbounded = *reference;
+    unbounded.main.height = MAX_COORDINATE;
     let mut seeds: Vec<Placement> = Vec::new();
-    for (p, _) in raw_placements.iter().zip(&dormant).filter(|(_, d)| **d) {
-        let mut seed_document = document.clone();
-        seed_document.insert(
-            "reference",
-            reference_json(&layout.reference, Some(MAX_COORDINATE)),
-        );
-        seed_document.insert("placements", Json::Array(vec![p.clone()]));
-        let parsed = parse_geometry(
-            &Json::Object(seed_document).stringify(),
-            &constraints,
-            |_, _| true,
-        )?;
+    for p in raw.iter().filter(|p| dormant(p)) {
+        let parsed = check_layout(&unbounded, std::slice::from_ref(p), &constraints, |_, _| {
+            true
+        })?;
         seeds.extend(parsed.placements);
     }
     let all: Vec<Placement> = layout.placements.iter().chain(&seeds).cloned().collect();
@@ -272,26 +178,40 @@ fn parse_document(
             distinct.push(&p.id);
         }
     }
-    if ordinary_count + seeds.len() > MAX_WIDGETS || distinct.len() != raw_placements.len() {
+    if ordinary_count + seeds.len() > MAX_WIDGETS || distinct.len() != raw.len() {
         return reject("Duplicate panel identity");
     }
-    layout.placements = raw_placements
+    layout.placements = raw
         .iter()
         .map(|p| {
-            let id = p.get("id").and_then(Json::as_str);
             all.iter()
-                .find(|q| Some(q.id.as_str()) == id)
+                .find(|q| q.id == p.id)
                 .cloned()
-                .expect("every raw placement was parsed")
+                .expect("every placement was checked")
         })
         .collect();
+    check_presence(&layout.placements, views, registry)?;
+    if let Some(bars) = bars {
+        check_bar_members(&layout.placements, views, bars, groups)?;
+    }
+    Ok(layout)
+}
+
+/// A single-view type is placed once; a multi-area type once per region.
+fn check_presence(
+    placements: &[Placement],
+    views: &[View],
+    registry: &Registry,
+) -> Result<(), CodecError> {
     let mut used: Vec<String> = Vec::new();
-    for placement in &layout.placements {
+    for placement in placements {
         let view = views
             .iter()
             .find(|v| v.id == placement.id)
-            .expect("placement view");
-        let t = registry.get(&view.type_id).expect("view type");
+            .expect("checked placements have views");
+        let t = registry
+            .get(&view.type_id)
+            .expect("checked views have types");
         let key = match t.presence {
             super::model::Presence::SingleView => t.id.clone(),
             super::model::Presence::MultipleAreas => {
@@ -303,163 +223,81 @@ fn parse_document(
         }
         used.push(key);
     }
-    if let Some(bars) = bars {
-        for bar in bars {
-            let present = |type_id: &str| {
-                views.iter().any(|view| {
-                    view.type_id == type_id
-                        && layout.placements.iter().any(|p| {
-                            p.region == Region::Sidebar
-                                && (p.id == view.id
-                                    || groups.is_some_and(|g| {
-                                        g.entries.iter().any(|group| {
-                                            group.frame_id == p.id
-                                                && group.members.contains(&view.id)
-                                        })
-                                    }))
-                        })
-                })
-            };
-            if bar.members.iter().any(|t| !present(t)) {
-                return reject("Missing Sidebar membership view");
-            }
-            let sidebar: Vec<Placement> = active_parts(&layout.placements, views, Some(bar), false)
-                .into_iter()
-                .filter(|p| p.region == Region::Sidebar)
-                .collect();
-            for (i, p) in sidebar.iter().enumerate() {
-                if p.y + p.height > MAX_COORDINATE
-                    || sidebar[i + 1..]
-                        .iter()
-                        .any(|q| collides(&p.bounds(), &q.bounds()))
-                {
-                    return reject("Invalid bar clearance");
-                }
-            }
-        }
-    }
-    Ok(layout)
+    Ok(())
 }
 
-fn parse_composition(item: &Json, registry: &Registry) -> Result<Composition, CodecError> {
-    let invalid = || reject("Invalid saved composition");
-    let Some(o) = item.as_object() else {
-        return invalid();
-    };
-    let Some(id) = identifier(o.get("id")) else {
-        return invalid();
-    };
-    if !id.starts_with("composition:") || id.len() <= 12 {
-        return invalid();
-    }
-
-    if o.has("portable") {
-        if o.keys().any(|k| !["id", "name", "portable"].contains(&k)) {
-            return reject("Invalid inert composition");
+/// Every member of every bar is in the Sidebar (alone or in a tab group), and each bar's
+/// stack keeps its clearance within the coordinate limit.
+fn check_bar_members(
+    placements: &[Placement],
+    views: &[View],
+    bars: &[UserBar],
+    groups: Option<&WidgetGroups>,
+) -> Result<(), CodecError> {
+    for bar in bars {
+        let present = |type_id: &str| {
+            views.iter().any(|view| {
+                view.type_id == type_id
+                    && placements.iter().any(|p| {
+                        p.region == Region::Sidebar
+                            && (p.id == view.id
+                                || groups.is_some_and(|g| {
+                                    g.entries.iter().any(|group| {
+                                        group.frame_id == p.id && group.members.contains(&view.id)
+                                    })
+                                }))
+                    })
+            })
+        };
+        if bar.members.iter().any(|t| !present(t)) {
+            return reject("Missing Sidebar membership view");
         }
-        let n = name(o.get("name"))?;
-        return stored_portable_composition(id, &n, o.get("portable"));
-    }
-    // A non-string mode is coerced as a string; only strings are read here.
-    let mode = o
-        .get("mode")
-        .and_then(Json::as_str)
-        .and_then(CompositionMode::parse);
-    let (Some(false), Some(mode)) = (o.get("system").and_then(Json::as_bool), mode) else {
-        return invalid();
-    };
-    let saved_views = parse_views(o.get("views"), registry)?;
-    let scope_ids = strings(o.get("scopes"), 3)?;
-    let chrome = match o.get("chrome") {
-        None => None,
-        Some(c) => Some(parse_chrome(Some(c), true)?),
-    };
-    if (scope_ids.is_empty() && chrome.is_none_or(|c| c.sidebar.is_none() && c.bottom.is_none()))
-        || scope_ids.iter().any(|r| r != "main" && r != "bottom")
-    {
-        return reject("Invalid composition scopes");
-    }
-    let scopes: Vec<Region> = scope_ids
-        .iter()
-        .map(|r| Region::parse(r).expect("checked"))
-        .collect();
-    let saved_groups = parse_groups(o.get("groups"), &saved_views, registry)?;
-    let saved = parse_document(
-        Some(&nested_document(o.get("reference"), o.get("placements"))),
-        &saved_views,
-        registry,
-        None,
-        None,
-        saved_groups.as_ref(),
-    )?;
-    if let Some(groups) = &saved_groups
-        && !groups.entries.is_empty()
-        && (mode == CompositionMode::Format
-            || groups.entries.iter().any(|g| {
-                !saved
-                    .placements
+        let sidebar: Vec<Placement> = active_parts(placements, views, Some(bar), false)
+            .into_iter()
+            .filter(|p| p.region == Region::Sidebar)
+            .collect();
+        for (i, p) in sidebar.iter().enumerate() {
+            if p.y + p.height > MAX_COORDINATE
+                || sidebar[i + 1..]
                     .iter()
-                    .any(|p| p.id == g.frame_id && scopes.contains(&p.region))
-            }))
-    {
-        return reject("Invalid scoped tab group");
+                    .any(|q| collides(&p.bounds(), &q.bounds()))
+            {
+                return reject("Invalid bar clearance");
+            }
+        }
     }
-    let probe = WorkbenchSnapshot {
-        reference: saved.reference,
-        placements: saved.placements.clone(),
-        organization: Organization {
-            views: saved_views.clone(),
-            bars: Vec::new(),
-            active_bar: String::new(),
-            compositions: Vec::new(),
-            favorites: Vec::new(),
-            default_composition: None,
-            chrome: default_chrome(),
-            presentations: Presentations::default(),
-            groups: saved_groups.clone(),
-            composition_order: None,
-        },
-    };
-    validate_groups(&probe, registry)?;
-    if saved.placements.iter().any(|p| !scopes.contains(&p.region)) {
-        return reject("Invalid scoped placement");
-    }
-    let mut format = Vec::new();
-    for slot in list(o.get("format"), MAX_WIDGETS)? {
-        let invalid = || reject("Invalid format geometry");
-        let Some(slot_id) = identifier(slot.get("id")) else {
-            return invalid();
-        };
-        let region = slot
-            .get("region")
-            .and_then(Json::as_str)
-            .and_then(Region::parse);
-        let Some(region) = region.filter(|r| scopes.contains(r)) else {
-            return invalid();
-        };
-        let n = |k: &str| slot.get(k).and_then(Json::finite);
-        let (Some(x), Some(y), Some(width), Some(height)) =
-            (n("x"), n("y"), n("width"), n("height"))
-        else {
-            return invalid();
-        };
-        let r = saved.reference.get(region);
-        if x < 0.0
-            || y < 0.0
-            || width <= 0.0
-            || height <= 0.0
-            || x + width > r.width
-            || y + height > r.height
+    Ok(())
+}
+
+/// Format slots: distinct ids, in the composition's scopes, inside the reference sizes and
+/// not overlapping.
+fn check_format(
+    records: Vec<FormatSlotV1>,
+    scopes: &[Region],
+    reference: &crate::layout::References,
+) -> Result<Vec<FormatSlot>, CodecError> {
+    bounded(&records, MAX_WIDGETS)?;
+    let mut format = Vec::with_capacity(records.len());
+    for slot in records {
+        let r = reference.get(slot.region);
+        if identifier(&slot.id).is_none()
+            || !scopes.contains(&slot.region)
+            || slot.x < 0.0
+            || slot.y < 0.0
+            || slot.width <= 0.0
+            || slot.height <= 0.0
+            || slot.x + slot.width > r.width
+            || slot.y + slot.height > r.height
         {
-            return invalid();
+            return reject("Invalid format geometry");
         }
         format.push(FormatSlot {
-            id: slot_id.to_owned(),
-            region,
-            x,
-            y,
-            width,
-            height,
+            id: slot.id,
+            region: slot.region,
+            x: slot.x,
+            y: slot.y,
+            width: slot.width,
+            height: slot.height,
         });
     }
     let format = unique(format, |s| s.id.as_str())?;
@@ -475,19 +313,88 @@ fn parse_composition(item: &Json, registry: &Registry) -> Result<Composition, Co
             return reject("Overlapping format slots");
         }
     }
-    if mode == CompositionMode::Format && (!saved.placements.is_empty() || !saved_views.is_empty())
+    Ok(format)
+}
+
+fn check_saved(
+    id: &str,
+    composition_name: &str,
+    saved: SavedV1,
+    registry: &Registry,
+) -> Result<Composition, CodecError> {
+    let saved_views = check_views(saved.views, registry)?;
+    bounded(&saved.scopes, 3)?;
+    let scopes = unique(saved.scopes, |r| r.as_str())?;
+    let chrome = saved.chrome.as_ref().map(check_patch).transpose()?;
+    if (scopes.is_empty() && chrome.is_none_or(|c| c.sidebar.is_none() && c.bottom.is_none()))
+        || scopes.contains(&Region::Sidebar)
+    {
+        return reject("Invalid composition scopes");
+    }
+    let saved_groups = saved.groups.map(groups_of);
+    if let Some(groups) = &saved_groups {
+        check_groups(groups, &saved_views, registry)?;
+    }
+    let layout = check_document(
+        &saved.reference,
+        &saved.placements,
+        &saved_views,
+        registry,
+        None,
+        None,
+        saved_groups.as_ref(),
+    )?;
+    if let Some(groups) = &saved_groups
+        && !groups.entries.is_empty()
+        && (saved.mode == CompositionMode::Format
+            || groups.entries.iter().any(|g| {
+                !layout
+                    .placements
+                    .iter()
+                    .any(|p| p.id == g.frame_id && scopes.contains(&p.region))
+            }))
+    {
+        return reject("Invalid scoped tab group");
+    }
+    let probe = WorkbenchSnapshot {
+        reference: layout.reference,
+        placements: layout.placements.clone(),
+        organization: Organization {
+            views: saved_views.clone(),
+            bars: Vec::new(),
+            active_bar: String::new(),
+            compositions: Vec::new(),
+            favorites: Vec::new(),
+            default_composition: None,
+            chrome: default_chrome(),
+            presentations: Presentations::default(),
+            groups: saved_groups.clone(),
+            composition_order: None,
+        },
+    };
+    validate_groups(&probe, registry)?;
+    if layout
+        .placements
+        .iter()
+        .any(|p| !scopes.contains(&p.region))
+    {
+        return reject("Invalid scoped placement");
+    }
+    let format = check_format(saved.format, &scopes, &layout.reference)?;
+    if saved.mode == CompositionMode::Format
+        && (!layout.placements.is_empty() || !saved_views.is_empty())
     {
         return reject("Format cannot restore executable widget references");
     }
     Ok(Composition {
         id: id.to_owned(),
-        name: name(o.get("name"))?,
+        name: name(composition_name)?,
         system: false,
         scopes,
-        reference: saved.reference,
-        placements: saved.placements,
+        reference: layout.reference,
+        placements: layout.placements,
         views: saved_views,
-        mode,
+        mode: saved.mode,
         format,
         chrome,
         groups: saved_groups,
@@ -495,92 +402,104 @@ fn parse_composition(item: &Json, registry: &Registry) -> Result<Composition, Co
     })
 }
 
-/// Validates a stored workbench document. Rejections carry a fixed message.
-pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapshot, CodecError> {
-    if oversized(raw) {
-        return reject("Workbench exceeds 64 KiB");
+/// A library composition: a `composition:…` id and either a saved arrangement or a recipe.
+fn check_composition(
+    record: CompositionV1,
+    registry: &Registry,
+) -> Result<Composition, CodecError> {
+    let id = identifier(&record.id)
+        .filter(|id| id.starts_with("composition:") && id.len() > 12)
+        .map(str::to_owned);
+    match (id, record.saved, record.portable) {
+        (Some(id), None, Some(recipe)) => {
+            let n = name(&record.name)?;
+            stored_portable_composition(&id, &n, validate_portable(&recipe)?)
+        }
+        (Some(id), Some(saved), None) => check_saved(&id, &record.name, saved, registry),
+        _ => reject("Invalid saved composition"),
     }
-    let data = json::parse(raw)?;
-    let (Some(_), Some(SCHEMA_VERSION), Some(KIND), Some(source)) = (
-        data.as_object(),
-        data.get("schemaVersion").and_then(Json::as_f64),
-        data.get("kind").and_then(Json::as_str),
-        data.get("organization").and_then(Json::as_object),
-    ) else {
-        return reject("Unsupported workbench");
-    };
-    let views = parse_views(source.get("views"), registry)?;
-    let bars = parse_bars(source.get("bars"), registry)?;
-    let presentations = parse_presentations(source.get("presentations"), &views, registry)?;
-    let groups = parse_groups(source.get("groups"), &views, registry)?;
-    let layout = parse_document(
-        data.get("layout"),
+}
+
+/// Reads a stored workbench document ([`stored::read`]) and checks it. Rejections carry a
+/// fixed message.
+pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapshot, CodecError> {
+    let data: WorkbenchV1 = stored::read(raw, &FORMAT)?;
+    let source = data.organization;
+    let views = check_views(source.views, registry)?;
+    let bars = check_bars(source.bars, registry)?;
+    let presentations = presentations_of(source.presentations, &views, registry)?;
+    let groups = source.groups.map(groups_of);
+    if let Some(groups) = &groups {
+        check_groups(groups, &views, registry)?;
+    }
+    let layout = check_document(
+        &data.layout.reference,
+        &data.layout.placements,
         &views,
         registry,
         Some(&bars),
         Some(&presentations),
         groups.as_ref(),
     )?;
-    let active_bar = source.get("activeBar").and_then(Json::as_str);
-    let Some(active_bar) = active_bar.filter(|a| bars.iter().any(|b| b.id == *a && !b.archived))
-    else {
+    if !bars
+        .iter()
+        .any(|b| b.id == source.active_bar && !b.archived)
+    {
         return reject("Invalid active bar");
-    };
-    let mut compositions = Vec::new();
-    for item in list(source.get("compositions"), limits::COMPOSITIONS)? {
-        compositions.push(parse_composition(item, registry)?);
     }
+    bounded(&source.compositions, limits::COMPOSITIONS)?;
+    let compositions = source
+        .compositions
+        .into_iter()
+        .map(|item| check_composition(item, registry))
+        .collect::<Result<Vec<_>, _>>()?;
     let compositions = unique(compositions, |c| c.id.as_str())?;
-    let favorites = strings(source.get("favorites"), limits::FAVORITES)?;
+    let favorites = strings(source.favorites, limits::FAVORITES)?;
     let known =
         |id: &str| SYSTEM_COMPOSITIONS.contains(&id) || compositions.iter().any(|c| c.id == id);
-    let default_value = source.get("defaultComposition");
-    let default_composition = match default_value {
-        Some(Json::Null) => None,
-        Some(Json::String(d)) if favorites.contains(d) => Some(d.clone()),
-        _ => return reject("Invalid favorite/default"),
-    };
-    if favorites.iter().any(|f| !known(f)) {
+    if source
+        .default_composition
+        .as_ref()
+        .is_some_and(|d| !favorites.contains(d))
+        || favorites.iter().any(|f| !known(f))
+    {
         return reject("Invalid favorite/default");
     }
-    let chrome = match source.get("chrome") {
-        None => default_chrome(),
-        Some(c) => complete(&parse_chrome(Some(c), false)?),
-    };
-    let composition_order = match source.get("compositionOrder") {
+    let chrome = check_chrome(&source.chrome)?;
+    let composition_order = match source.composition_order {
         None => None,
-        Some(value) => {
-            let order = strings(Some(value), limits::COMPOSITIONS + 3)?;
+        Some(order) => {
+            let order = strings(order, limits::COMPOSITIONS + 3)?;
             if order.iter().any(|id| !known(id)) {
                 return reject("Invalid composition order");
             }
             Some(order)
         }
     };
-    let organization = Organization {
-        views,
-        bars,
-        active_bar: active_bar.to_owned(),
-        compositions,
-        favorites,
-        default_composition,
-        chrome,
-        presentations,
-        groups,
-        composition_order,
-    };
     let result = WorkbenchSnapshot {
         reference: layout.reference,
         placements: layout.placements,
-        organization,
+        organization: Organization {
+            views,
+            bars,
+            active_bar: source.active_bar,
+            compositions,
+            favorites,
+            default_composition: source.default_composition,
+            chrome,
+            presentations,
+            groups,
+            composition_order,
+        },
     };
     validate_presentation_edges(&result)?;
     validate_groups(&result, registry)?;
     Ok(result)
 }
 
-/// Persists only the typed document: Sidebar width follows the widest
-/// member minimum, the result is validated by [`parse_workbench`] before it is returned.
+/// The document's bytes: the Sidebar's reference width follows its widest member minimum
+/// and its height the stack; the result is checked by [`parse_workbench`] before it is
+/// returned.
 pub fn serialize_workbench(
     snapshot: &WorkbenchSnapshot,
     registry: &Registry,
@@ -603,11 +522,14 @@ pub fn serialize_workbench(
                 .width,
         );
     }
-    let sidebar_width = js::max_of(std::iter::once(snapshot.reference.sidebar.width).chain(minima));
-    let sidebar_height = js::max_of(
-        std::iter::once(snapshot.reference.sidebar.height)
-            .chain(sidebar.iter().map(|p| p.y + p.height)),
-    );
+    let sidebar_width = minima
+        .into_iter()
+        .fold(snapshot.reference.sidebar.width, f64::max);
+    let sidebar_height = sidebar
+        .iter()
+        .fold(snapshot.reference.sidebar.height, |h, p| {
+            h.max(p.y + p.height)
+        });
     let mut reference = snapshot.reference;
     reference.sidebar = crate::layout::Size::new(sidebar_width, sidebar_height);
     let placements: Vec<Placement> = snapshot
@@ -621,209 +543,7 @@ pub fn serialize_workbench(
             p
         })
         .collect();
-    let mut raw = String::new();
-    let mut w = ObjectWriter::new(&mut raw);
-    w.number("schemaVersion", SCHEMA_VERSION)
-        .string("kind", KIND)
-        .raw("layout", |o| write_layout(o, &reference, &placements))
-        .raw("organization", |o| {
-            write_organization(o, &snapshot.organization, true)
-        });
-    w.end();
+    let raw = stored::write(&document(snapshot, &reference, &placements))?;
     parse_workbench(&raw, registry)?;
     Ok(raw)
-}
-
-/// `JSON.stringify(snapshot)` of the in-memory document (history and dirty signatures).
-pub fn snapshot_json(snapshot: &WorkbenchSnapshot) -> String {
-    let mut out = String::new();
-    write_snapshot(&mut out, snapshot);
-    out
-}
-
-pub(crate) fn write_snapshot(out: &mut String, snapshot: &WorkbenchSnapshot) {
-    let mut w = ObjectWriter::new(out);
-    w.number("schemaVersion", 1.0)
-        .string("engine", "freeform")
-        .number("constraintVersion", 1.0)
-        .raw("reference", |o| write_reference(o, &snapshot.reference))
-        .raw("placements", |o| write_placements(o, &snapshot.placements))
-        .raw("organization", |o| {
-            write_organization(o, &snapshot.organization, false)
-        });
-    w.end();
-}
-
-fn write_layout(out: &mut String, reference: &References, placements: &[Placement]) {
-    let mut w = ObjectWriter::new(out);
-    w.number("schemaVersion", 1.0)
-        .string("engine", "freeform")
-        .number("constraintVersion", 1.0)
-        .raw("reference", |o| write_reference(o, reference))
-        .raw("placements", |o| write_placements(o, placements));
-    w.end();
-}
-
-pub(crate) fn write_size(out: &mut String, size: crate::layout::Size) {
-    let mut w = ObjectWriter::new(out);
-    w.number("width", size.width).number("height", size.height);
-    w.end();
-}
-
-pub(crate) fn write_reference(out: &mut String, reference: &References) {
-    let mut w = ObjectWriter::new(out);
-    w.raw("main", |o| write_size(o, reference.main))
-        .raw("sidebar", |o| write_size(o, reference.sidebar))
-        .raw("bottom", |o| write_size(o, reference.bottom));
-    w.end();
-}
-
-pub(crate) fn write_placement(out: &mut String, p: &Placement) {
-    let mut w = ObjectWriter::new(out);
-    w.string("id", &p.id)
-        .string("region", p.region.as_str())
-        .number("x", p.x)
-        .number("y", p.y)
-        .number("width", p.width)
-        .number("height", p.height)
-        .raw("preferred", |o| write_size(o, p.preferred));
-    w.end();
-}
-
-pub(crate) fn write_placements(out: &mut String, placements: &[Placement]) {
-    write_array(out, placements, write_placement);
-}
-
-pub(crate) fn write_views(out: &mut String, views: &[View]) {
-    write_array(out, views, |o, v| {
-        let mut w = ObjectWriter::new(o);
-        w.string("id", &v.id)
-            .string("typeId", &v.type_id)
-            .string("modelId", &v.model_id);
-        w.end();
-    });
-}
-
-pub(crate) fn write_positions(out: &mut String, positions: &Positions) {
-    let mut w = ObjectWriter::new(out);
-    for (k, y) in positions.iter() {
-        w.number(k, y);
-    }
-    w.end();
-}
-
-pub(crate) fn write_bars(out: &mut String, bars: &[UserBar]) {
-    write_array(out, bars, |o, b| {
-        let mut w = ObjectWriter::new(o);
-        w.string("id", &b.id)
-            .string("name", &b.name)
-            .bool("userNamed", b.user_named)
-            .string("icon", &b.icon)
-            .bool("archived", b.archived)
-            .strings("members", &b.members)
-            .raw("positions", |o| write_positions(o, &b.positions));
-        w.end();
-    });
-}
-
-pub(crate) fn write_groups(out: &mut String, groups: &WidgetGroups) {
-    let mut w = ObjectWriter::new(out);
-    w.number("version", 1.0).raw("entries", |o| {
-        write_array(o, &groups.entries, |o, g| {
-            let mut w = ObjectWriter::new(o);
-            w.string("id", &g.id)
-                .string("frameId", &g.frame_id)
-                .strings("members", &g.members)
-                .string("active", &g.active);
-            w.end();
-        })
-    });
-    w.end();
-}
-
-fn write_format(out: &mut String, format: &[FormatSlot], id_last: bool) {
-    write_array(out, format, |o, s| {
-        let mut w = ObjectWriter::new(o);
-        if !id_last {
-            w.string("id", &s.id);
-        }
-        w.string("region", s.region.as_str())
-            .number("x", s.x)
-            .number("y", s.y)
-            .number("width", s.width)
-            .number("height", s.height);
-        if id_last {
-            w.string("id", &s.id);
-        }
-        w.end();
-    });
-}
-
-fn write_scopes(out: &mut String, scopes: &[Region]) {
-    write_string_array(out, &scopes.iter().map(|r| r.as_str()).collect::<Vec<_>>());
-}
-
-fn write_composition(out: &mut String, c: &Composition, stored: bool) {
-    let mut w = ObjectWriter::new(out);
-    match &c.portable {
-        Some(recipe) if stored => {
-            w.string("id", &c.id)
-                .string("name", &c.name)
-                .raw("portable", |o| write_portable(o, recipe));
-        }
-        Some(recipe) => {
-            w.string("id", &c.id)
-                .string("name", &c.name)
-                .bool("system", c.system)
-                .string("mode", c.mode.as_str())
-                .raw("scopes", |o| write_scopes(o, &c.scopes))
-                .raw("reference", |o| write_reference(o, &c.reference))
-                .raw("format", |o| write_format(o, &c.format, true))
-                .raw("chrome", |o| write_patch(o, &c.chrome.unwrap_or_default()))
-                .raw("views", |o| write_views(o, &c.views))
-                .raw("placements", |o| write_placements(o, &c.placements))
-                .raw("portable", |o| write_portable(o, recipe));
-        }
-        None => {
-            w.string("id", &c.id)
-                .string("name", &c.name)
-                .bool("system", c.system)
-                .raw("scopes", |o| write_scopes(o, &c.scopes))
-                .raw("reference", |o| write_reference(o, &c.reference))
-                .raw("placements", |o| write_placements(o, &c.placements))
-                .raw("views", |o| write_views(o, &c.views))
-                .string("mode", c.mode.as_str())
-                .raw("format", |o| write_format(o, &c.format, false));
-            if let Some(chrome) = &c.chrome {
-                w.raw("chrome", |o| write_patch(o, chrome));
-            }
-            if let Some(groups) = &c.groups {
-                w.raw("groups", |o| write_groups(o, groups));
-            }
-        }
-    }
-    w.end();
-}
-
-pub(crate) fn write_organization(out: &mut String, org: &Organization, stored: bool) {
-    let mut w = ObjectWriter::new(out);
-    w.raw("views", |o| write_views(o, &org.views))
-        .raw("bars", |o| write_bars(o, &org.bars))
-        .string("activeBar", &org.active_bar)
-        .raw("compositions", |o| {
-            write_array(o, &org.compositions, |o, c| write_composition(o, c, stored))
-        })
-        .strings("favorites", &org.favorites)
-        .nullable_string("defaultComposition", org.default_composition.as_deref())
-        .raw("chrome", |o| write_chrome(o, &org.chrome))
-        .raw("presentations", |o| {
-            write_presentations(o, &org.presentations)
-        });
-    if let Some(groups) = &org.groups {
-        w.raw("groups", |o| write_groups(o, groups));
-    }
-    if let Some(order) = &org.composition_order {
-        w.strings("compositionOrder", order);
-    }
-    w.end();
 }

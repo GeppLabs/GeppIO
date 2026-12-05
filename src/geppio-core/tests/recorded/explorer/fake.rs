@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::common::json::{Json, JsonExt};
 use geppio_core::explorer::limits::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::names::RawName;
@@ -12,7 +13,6 @@ use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs};
 use geppio_core::explorer::tree::KeyEffect;
 use geppio_core::explorer::{ExplorerNode, NodeId, NodeKind};
-use geppio_core::json::Json;
 
 use crate::common::{get, num, text};
 

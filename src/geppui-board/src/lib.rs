@@ -12,6 +12,13 @@
 //!
 //! Every operation uses f64 arithmetic in a fixed order, so outputs are deterministic.
 //!
+//! Every number the board receives is finite: rectangles that are not are refused
+//! ([`valid_rect`]), so is a pointer delta ([`candidate`]), and a consumer validates the sizes
+//! and stored geometry it supplies where they enter (its document readers, its measurements).
+//! The calculation relies on it: it compares with [`f64::total_cmp`], takes extremes with
+//! [`f64::max`] and [`f64::min`], and keys visited states and alignment locks by bit patterns
+//! and identities. Ties between equal numbers fall to the identities in [`str`] order.
+//!
 //! - [`area`]: [`Board`], [`Area`], [`Widget`], [`Features`], [`Inset`], [`ScrollAxis`] and
 //!   [`Refusal`].
 //! - [`types`]: sizes, rectangles, axes, gestures, placements, surfaces, rules and
@@ -25,7 +32,6 @@
 //! - [`history`] and [`transaction`]: whole-intention undo/redo and the edit transaction
 //!   (committed, draft, checkpoint, gestures) over a consumer [`Document`].
 //! - [`policy`]: shared limits and the defaults of per-area parameters.
-//! - [`js`] and [`number`]: the ECMAScript number semantics the calculation relies on.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -33,8 +39,6 @@ pub mod alignment;
 pub mod area;
 pub mod geometry;
 pub mod history;
-pub mod js;
-pub mod number;
 pub mod pickup;
 pub mod policy;
 pub mod projection;
@@ -45,8 +49,9 @@ pub mod types;
 
 pub use alignment::{
     ALIGNMENT_ENTER, ALIGNMENT_EXIT, AlignedGesture, AlignmentCandidate, AlignmentGuide,
-    AlignmentLocks, GuideKind, aligned_gesture, aligned_move, alignment_candidates,
-    alignment_candidates_with_gap, resolve_alignment, resolve_alignment_with_gap,
+    AlignmentKey, AlignmentLocks, Anchor, GuideKind, aligned_gesture, aligned_move,
+    alignment_candidates, alignment_candidates_with_gap, resolve_alignment,
+    resolve_alignment_with_gap,
 };
 pub use area::{
     Acceptance, Area, Board, Features, Inset, Refusal, ScrollAxis, Sizing, Widget, fit,

@@ -17,7 +17,7 @@ Model code (`geppio-core`) never formats a sentence and does not know the langua
 - a `Text` for a text with values: `Text::new(Msg::GitDetachedHead).arg(object)`. An argument is a plain value shown as written (a name, a number, a path) or another `Text` or `Msg`, rendered in the same language;
 - or a typed value the view maps to a `Msg`.
 
-`TextArg` is "a plain value or a message"; a field that holds either (a widget title: a message for a built-in widget, the plugin's own text for a plugin widget) uses it too.
+`TextArg` is "a plain value or a message"; a field that holds either (a widget title: a message for a product widget, plain text for a test widget) uses it too.
 
 When the model compares or sorts, it compares data (enums, ids), never display text.
 

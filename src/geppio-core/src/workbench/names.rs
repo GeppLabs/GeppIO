@@ -12,6 +12,18 @@ pub const PRESETS: [(&str, Msg); 3] = [
     ("balanced", Msg::CompositionsPresetBalanced),
 ];
 
+/// A character that leaves no mark in a name: Unicode white space and the zero-width
+/// no-break space U+FEFF. A name made only of them is blank.
+pub(crate) fn blank_char(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}'
+}
+
+/// The length of a name as its limits count it: UTF-16 code units, the unit of names on
+/// Windows.
+pub(crate) fn name_units(name: &str) -> usize {
+    name.encode_utf16().count()
+}
+
 /// The languages the interface is offered in.
 const LOCALES: [Locale; 2] = [Locale::PtBr, Locale::En];
 

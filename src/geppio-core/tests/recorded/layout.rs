@@ -1,10 +1,10 @@
-//! Layout (`cases/layout.json`): the collation of ids and bounded reflow.
+//! Layout (`cases/layout.json`): bounded reflow.
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::layout::{Budget, Constraints, Placement, Surface, reflow};
 
 use crate::common::model::{bounds, constraints, gesture, placements, result_json, surface};
-use crate::common::{Cases, EXACT, GEOMETRY, get, num, text};
+use crate::common::{Cases, GEOMETRY, get, num, text};
 
 /// A recorded scene: its placements, surface and constraints.
 pub struct Scene {
@@ -21,26 +21,6 @@ pub fn scene(cases: &Cases, name: &str) -> Scene {
         surface: surface(get(s, "surface")),
         constraints: constraints(get(s, "constraints")),
     }
-}
-
-#[test]
-fn collation_matches_locale_compare() {
-    let cases = Cases::load("layout");
-    let mut golden = cases.golden("collation", EXACT);
-    for case in cases.section("collation") {
-        let mut sorted: Vec<&str> = get(&case, "strings")
-            .as_array()
-            .expect("strings")
-            .iter()
-            .map(|v| v.as_str().expect("string"))
-            .collect();
-        sorted.sort_by(|a, b| geppio_core::js::locale_compare(a, b));
-        golden.record(
-            &case,
-            Json::Array(sorted.into_iter().map(Json::from).collect()),
-        );
-    }
-    golden.finish();
 }
 
 #[test]

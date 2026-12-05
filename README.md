@@ -35,7 +35,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppui` | GeppUI: a component library (theme, controls, text field, popover, dialog, scroll, the Board component and a code editor). |
 | `src/geppio-platform` | The operating-system services behind safe, typed functions: the only crate with `unsafe` code. No dependencies. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
-| `src/geppio-core` | The product model, with no window and no I/O. |
+| `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
 | `src/geppio` | The desktop application. |
 | `examples/geppui-consumer` | A small program that uses GeppUI from outside the workspace. |
 | `xtask` | The repository checks, and `bless`, which rewrites the model's recorded results. |

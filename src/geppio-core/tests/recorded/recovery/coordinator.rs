@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use crate::common::json::Json;
 use geppio_core::document::recovery::codec::{self, GenerationError};
 use geppio_core::document::recovery::coordinator::{
     self, Captured, DraftRecovery, LiveDocument, Reconcile, RestoreTarget, Route, Step,
@@ -12,7 +13,6 @@ use geppio_core::document::recovery::coordinator::{
 use geppio_core::document::recovery::storage::StorageError;
 use geppio_core::document::recovery::{Draft, RecoveryStatus};
 use geppio_core::document::registry::DocumentId;
-use geppio_core::json::Json;
 
 use super::{generation, generation_out, spec_text, status_out, token};
 use crate::common::{Case, Cases, EXACT, array, count, flag, get, num, object, text};
@@ -329,7 +329,7 @@ fn run_scenario(case: &Case) -> Json {
             ("storage", Json::Array(calls)),
         ]);
         if let (Some(reply), Json::Object(state)) = (reply, &mut state) {
-            state.insert("reply", reply);
+            state.insert("reply".to_owned(), reply);
         }
         observed.push(state);
     }

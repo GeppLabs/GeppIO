@@ -13,7 +13,7 @@
 //!   the tree.
 //! - [`terminal`]: the first-party terminal's session contract, budgets, launch configuration
 //!   and keyboard encoding.
-//! - [`workspace`]: the remembered project file (`workspace-session.v1.json`): schema,
+//! - [`workspace`]: the remembered project file (`workspace-session.json`): format,
 //!   validation, serialization and the status the project popover shows.
 //!
 //! The differential tests in `tests/differential.rs` check the layout, freeform, workbench
@@ -32,12 +32,15 @@ pub mod freeform;
 pub mod geometry;
 /// The first-party Git pilot: status, index, history, labels and the comparison.
 pub mod git;
-pub mod json;
 pub mod layout;
+/// The order of names in user-visible lists.
+pub mod order;
 /// Project search and Quick Open: budgets, matching, the traversal over an injected file
 /// system, the jobs, the ranking and the texts.
 pub mod search;
 pub mod shell;
+/// The rules every stored or exchanged file follows: envelope, limits, reading and writing.
+pub mod stored;
 /// The first-party terminal: phases, labels, budgets, launch configuration and keys.
 pub mod terminal;
 pub mod workbench;
@@ -47,5 +50,3 @@ pub mod workspace;
 pub mod workspace_tools;
 
 pub use geometry::Rect;
-/// ECMAScript numeric and string semantics of the algorithms (from the GeppUI Board).
-pub use geppui_board::js;

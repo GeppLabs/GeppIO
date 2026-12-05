@@ -6,8 +6,8 @@ use geppio_i18n::{Msg, TextArg};
 
 use super::compositions::system_compositions;
 use super::model::{
-    Appearance, Composition, InstalledPlugin, Positions, Presence, Registry, WidgetSet, WidgetType,
-    WorkbenchSnapshot, initial_workbench, plugin_types,
+    Appearance, Composition, Positions, Presence, Registry, WidgetSet, WidgetType,
+    WorkbenchSnapshot, initial_workbench,
 };
 use super::presentations::Presentation;
 use super::product;
@@ -89,7 +89,6 @@ pub fn types() -> Vec<WidgetType> {
             };
             WidgetType {
                 id: format!("host:{fixture}"),
-                owner: "host".to_owned(),
                 title: TextArg::Plain(title.to_owned()),
                 category,
                 description: TextArg::Plain(DESCRIPTION.to_owned()),
@@ -101,9 +100,6 @@ pub fn types() -> Vec<WidgetType> {
                 },
                 constraint: Constraint { region_min, ..base },
                 fixture: Some(fixture.to_owned()),
-                widget_id: None,
-                plugin_id: None,
-                missing: false,
                 presentations: ["summary", "queue", "properties", "activity"]
                     .contains(&fixture)
                     .then(|| {
@@ -122,14 +118,9 @@ pub fn types() -> Vec<WidgetType> {
         .collect()
 }
 
-/// The samples, then the product's types, then every widget of the installed plugins.
-pub fn registry(plugins: &[InstalledPlugin]) -> Registry {
-    Registry::new(
-        types()
-            .into_iter()
-            .chain(product::types())
-            .chain(plugin_types(plugins)),
-    )
+/// The samples, then the product's types.
+pub fn registry() -> Registry {
+    Registry::new(types().into_iter().chain(product::types()))
 }
 
 /// The sample scene: four samples in Main, two in the Sidebar's Home bar and one in the
@@ -198,9 +189,9 @@ pub fn presets() -> Vec<Composition> {
 
 /// What a workbench of samples offers: the sample registry, the sample scene and the presets
 /// with their samples.
-pub fn widgets(plugins: &[InstalledPlugin]) -> WidgetSet {
+pub fn widgets() -> WidgetSet {
     WidgetSet {
-        registry: registry(plugins),
+        registry: registry(),
         start: start(),
         presets: presets(),
     }

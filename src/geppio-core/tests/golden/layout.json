@@ -1,40 +1,4 @@
 {
-  "collation": [
-    {
-      "case": "collation",
-      "result": [
-        "0",
-        "9",
-        "a",
-        "A",
-        "a_",
-        "a-",
-        "a:",
-        "a.",
-        "a0",
-        "a9",
-        "aB",
-        "Ab",
-        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
-        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f1",
-        "group:a0000000-0000-4000-8000-000000000000",
-        "host:file-editor",
-        "host:file-explorer",
-        "host:notes",
-        "host:notes_view",
-        "host:notes-view",
-        "host:notes:view:main",
-        "host:notes.view",
-        "plugin:geppio.workspace-essentials:checklist",
-        "plugin:geppio.workspace-essentials:notes",
-        "plugin:local.counter:counter",
-        "summary",
-        "Summary",
-        "Z",
-        "zz"
-      ]
-    }
-  ],
   "reflow": [
     {
       "case": "push-budget-probes",

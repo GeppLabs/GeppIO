@@ -370,7 +370,7 @@ impl Workbench {
     pub(crate) fn portable_stamp(&self, item: &Composition) -> String {
         format!(
             "{:?}",
-            portable_dependencies(self.session.draft(), self.session.registry(), item, &[],)
+            portable_dependencies(self.session.draft(), self.session.registry(), item)
         )
     }
 
@@ -629,7 +629,7 @@ impl Workbench {
         if recipe.mode == CompositionMode::FormatWidgets && recipe.views.is_empty() {
             return Some(Msg::CompositionsNoWidgetBindings.into());
         }
-        let deps = portable_dependencies(self.session.draft(), self.session.registry(), item, &[]);
+        let deps = portable_dependencies(self.session.draft(), self.session.registry(), item);
         deps.iter()
             .find(|d| d.reason.is_some() || d.candidates.is_empty())
             .map(|d| {
@@ -648,7 +648,7 @@ impl Workbench {
             return;
         }
         let stamp = self.portable_stamp(&item);
-        let deps = portable_dependencies(self.session.draft(), self.session.registry(), &item, &[]);
+        let deps = portable_dependencies(self.session.draft(), self.session.registry(), &item);
         if deps.iter().any(|d| d.candidates.len() > 1) {
             // `tx.setMessage('')` before the mapping opens.
             self.edit.clear_toast(geppui::now(cx));
@@ -697,7 +697,6 @@ impl Workbench {
             &scene,
             self.session.registry(),
             &current,
-            &[],
             &choices,
             &mut group_id,
         );

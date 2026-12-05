@@ -1,7 +1,9 @@
-//! Interface preferences of the application, in its own profile (`preferences.json`).
+//! Interface preferences of the application, in its own profile (`preferences.json`,
+//! `kind` `geppio-preferences`, `version` 1; `docs/architecture/data.md`).
 //!
 //! - Unknown, corrupt, oversized or out-of-range data falls back to defaults; a field this
-//!   version does not know is ignored and not written back.
+//!   version does not know is ignored and not written back. A file of another kind or
+//!   version is not read.
 //! - An unrecognized file is preserved as `preferences.unrecognized-<ms>.json` before the
 //!   first write replaces it.
 //! - Writes go to a freshly created, uniquely named temporary file that is flushed to disk and
@@ -14,15 +16,25 @@ use std::{
 };
 
 use geppio_core::apps::{self, pins};
+use geppio_core::stored::{self, Format};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "preferences.json";
 const MAX_BYTES: u64 = 64 * 1024;
+/// The preferences file's format.
+pub const FORMAT: Format = Format {
+    kind: "geppio-preferences",
+    version: 1,
+    max_bytes: MAX_BYTES as usize,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
+    /// `geppio-preferences`.
+    pub kind: String,
+    /// 1.
     pub version: u32,
     /// "light" or "dark".
     pub theme: String,
@@ -50,7 +62,8 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
-            version: 1,
+            kind: FORMAT.kind.into(),
+            version: FORMAT.version,
             theme: "dark".into(),
             locale: "auto".into(),
             snap_center: true,
@@ -111,6 +124,8 @@ impl Prefs {
         ThemeName::parse(&self.theme).unwrap_or_default()
     }
     fn sanitized(mut self) -> Self {
+        self.kind = FORMAT.kind.into();
+        self.version = FORMAT.version;
         self.theme = self.theme().as_str().into();
         if crate::i18n::Preference::parse(&self.locale).is_none() {
             self.locale = "auto".into();
@@ -134,9 +149,12 @@ impl Prefs {
         crate::i18n::Preference::parse(&self.locale).unwrap_or_default()
     }
     pub fn parse(bytes: &[u8]) -> Self {
-        match serde_json::from_slice::<Prefs>(bytes) {
-            Ok(p) if p.version == 1 => p.sanitized(),
-            _ => Self {
+        let read = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| stored::read_lenient::<Prefs>(text, &FORMAT).ok());
+        match read {
+            Some(p) => p.sanitized(),
+            None => Self {
                 unrecognized: true,
                 ..Self::default()
             },
@@ -146,8 +164,17 @@ impl Prefs {
         let Some(path) = profile.map(|p| p.join(FILE)) else {
             return Self::default();
         };
-        let Ok(file) = std::fs::File::open(&path) else {
-            return Self::default();
+        // Only a missing file means defaults; a file that exists but cannot be opened is
+        // kept aside before the next write, never written over.
+        let file = match std::fs::File::open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(_) => {
+                return Self {
+                    unrecognized: true,
+                    ..Self::default()
+                };
+            }
         };
         let mut bytes = Vec::new();
         if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err()
@@ -178,14 +205,14 @@ impl Prefs {
         }
         self.unrecognized = false;
         let clean = self.clone().sanitized();
-        let bytes = serde_json::to_vec_pretty(&clean).map_err(std::io::Error::other)?;
+        let bytes = stored::write(&clean).map_err(std::io::Error::other)?;
         let temp = dir.join(format!("{FILE}.{}-{stamp}.tmp", std::process::id()));
         let written = (|| {
             let mut file = std::fs::File::options()
                 .write(true)
                 .create_new(true)
                 .open(&temp)?;
-            file.write_all(&bytes)?;
+            file.write_all(bytes.as_bytes())?;
             file.sync_all()?;
             drop(file);
             std::fs::rename(&temp, &target)
@@ -212,14 +239,15 @@ mod tests {
     fn zoom_level_stays_within_zoom_limits() {
         assert_eq!(Prefs::default().zoom_level, 0.0);
         assert_eq!(
-            Prefs::parse(br#"{"version":1,"zoomLevel":1.5}"#).zoom_level,
+            Prefs::parse(br#"{"kind":"geppio-preferences","version":1,"zoomLevel":1.5}"#)
+                .zoom_level,
             1.5
         );
         // Out of range or not a number falls back to 100%.
         for raw in [
-            br#"{"version":1,"zoomLevel":40}"#.as_slice(),
-            br#"{"version":1,"zoomLevel":-9}"#,
-            br#"{"version":1,"zoomLevel":"big"}"#,
+            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":40}"#.as_slice(),
+            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":-9}"#,
+            br#"{"kind":"geppio-preferences","version":1,"zoomLevel":"big"}"#,
         ] {
             let p = Prefs::parse(raw);
             assert!(p.zoom_level == 0.0 || p.unrecognized, "{p:?}");
@@ -233,12 +261,28 @@ mod tests {
     #[test]
     fn invalid_values_fall_back() {
         assert!(Prefs::parse(b"not json").unrecognized);
+        // A repeated key or a body nested too deeply is not read either.
+        assert!(
+            Prefs::parse(
+                br#"{"kind":"geppio-preferences","version":1,"theme":"light","theme":"dark"}"#
+            )
+            .unrecognized
+        );
+        let deep = format!(
+            r#"{{"kind":"geppio-preferences","version":1,"x":{}{}}}"#,
+            "[".repeat(70),
+            "]".repeat(70)
+        );
+        assert!(Prefs::parse(deep.as_bytes()).unrecognized);
+        // A file without the envelope, or of another kind, is not read.
+        assert!(Prefs::parse(br#"{"version":1,"theme":"light"}"#).unrecognized);
+        assert!(Prefs::parse(br#"{"kind":"geppio-workbench","version":1}"#).unrecognized);
         assert_eq!(
-            Prefs::parse(br#"{"version":2,"theme":"light"}"#).theme(),
+            Prefs::parse(br#"{"kind":"geppio-preferences","version":2,"theme":"light"}"#).theme(),
             ThemeName::Dark
         );
         let named = Prefs::parse(
-            r#"{"version":1,"locale":"fr","projectName":"  Estúdio  ","snapCenter":false}"#
+            r#"{"kind":"geppio-preferences","version":1,"locale":"fr","projectName":"  Estúdio  ","snapCenter":false}"#
                 .as_bytes(),
         );
         assert_eq!(
@@ -251,10 +295,15 @@ mod tests {
         );
         assert_eq!(valid_name("a\u{202E}b"), None);
         assert_eq!(valid_name(" Estúdio "), Some("Estúdio".into()));
-        let long = format!(r#"{{"version":1,"projectName":"{}"}}"#, "x".repeat(61));
+        let long = format!(
+            r#"{{"kind":"geppio-preferences","version":1,"projectName":"{}"}}"#,
+            "x".repeat(61)
+        );
         assert_eq!(Prefs::parse(long.as_bytes()).project_name, "");
         // A field this version does not know is ignored and not written back.
-        let p = Prefs::parse(br#"{"version":1,"theme":"neon","sidebarWidth":200}"#);
+        let p = Prefs::parse(
+            br#"{"kind":"geppio-preferences","version":1,"theme":"neon","sidebarWidth":200}"#,
+        );
         assert_eq!((p.theme(), p.unrecognized), (ThemeName::Dark, false));
         let text = serde_json::to_string(&p).unwrap();
         assert!(!text.contains("sidebarWidth"), "{text}");
@@ -263,7 +312,7 @@ mod tests {
     #[test]
     fn pinned_apps_are_an_optional_additive_field() {
         // Without the field: the default, and nothing is written for it.
-        let plain = Prefs::parse(br#"{"version":1,"theme":"light"}"#);
+        let plain = Prefs::parse(br#"{"kind":"geppio-preferences","version":1,"theme":"light"}"#);
         assert_eq!(
             (
                 plain.pinned_apps.clone(),
@@ -276,12 +325,12 @@ mod tests {
         assert!(!text.contains("pinnedApps"), "{text}");
         // With it: unknown, repeated and Workbench ids are dropped on read.
         let chosen = Prefs::parse(
-            br#"{"version":1,"pinnedApps":["workbench","motion","geppio-code","geppio-code"]}"#,
+            br#"{"kind":"geppio-preferences","version":1,"pinnedApps":["workbench","motion","geppio-code","geppio-code"]}"#,
         );
         assert_eq!(chosen.pinned_apps, Some(vec!["geppio-code".to_owned()]));
         assert_eq!(chosen.pinned(), ["geppio-code"]);
         // An empty list is a choice and round-trips.
-        let none = Prefs::parse(br#"{"version":1,"pinnedApps":[]}"#);
+        let none = Prefs::parse(br#"{"kind":"geppio-preferences","version":1,"pinnedApps":[]}"#);
         assert_eq!(
             (none.pinned_apps.clone(), none.pinned()),
             (Some(vec![]), vec![])
@@ -289,7 +338,9 @@ mod tests {
         let text = serde_json::to_string(&none).unwrap();
         assert!(text.contains(r#""pinnedApps":[]"#), "{text}");
         // A field of another type is a corrupt file: defaults, kept aside on write.
-        let wrong = Prefs::parse(br#"{"version":1,"theme":"light","pinnedApps":"code"}"#);
+        let wrong = Prefs::parse(
+            br#"{"kind":"geppio-preferences","version":1,"theme":"light","pinnedApps":"code"}"#,
+        );
         assert!(wrong.unrecognized);
         assert_eq!((wrong.theme(), wrong.pinned_apps), (ThemeName::Dark, None));
         // Written and read back through a profile.

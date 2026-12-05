@@ -1,6 +1,6 @@
 //! The draft recovery file's operating-system side:
-//! the three slots `draft-recovery.v1`, `draft-recovery.v1.previous` and
-//! `draft-recovery.v1.tmp` in the native profile folder, next to `workspace-session.v1.json`.
+//! the three slots `draft-recovery`, `draft-recovery.previous` and
+//! `draft-recovery.tmp` in the native profile folder, next to `workspace-session.json`.
 //!
 //! The decisions (which slot a load trusts, how a write rotates, how an inspection
 //! reconciles) are `geppio_core::document::recovery::storage`; this module only moves

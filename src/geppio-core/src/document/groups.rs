@@ -3,8 +3,8 @@
 //!
 //! - [`EditorGroups`]: presentation membership only; the [`super::registry::Registry`] still owns drafts,
 //!   limits and the opening order.
-//! - [`TabArrangement`], [`valid_tab_arrangement`] and [`map_tab_arrangement`] cover the
-//!   persisted tab arrangement.
+//! - [`TabArrangement`], [`StatedArrangement`], [`valid_tab_arrangement`] and
+//!   [`map_tab_arrangement`] cover the remembered tab arrangement.
 //! - The `plan_*`/`apply_*` pairs hold the pure parts of the editor session's group and tab
 //!   steps (focus, close, pin, reorder, send to the other group, merge). A plan says what the host must do (activate a
 //!   document, release one after its unsaved-changes decision); the matching `apply_*` then
@@ -16,9 +16,7 @@
 //! Ids are generic: the host uses [`super::registry::DocumentId`]; the differential tests use
 //! strings. Ids are never empty, so `Some` is the only "present".
 use geppio_i18n::{Msg, Text, plural};
-
-use crate::js;
-use crate::json::Json;
+use serde::{Deserialize, Serialize};
 
 use super::SESSION_COUNT;
 
@@ -105,81 +103,62 @@ pub struct TabArrangement<T> {
     pub pinned: Vec<T>,
 }
 
-impl<T> TabArrangement<T> {
-    /// The arrangement as `EditorGroups.snapshot()` builds it: `active`, `split`, `sides`,
-    /// `selected`, `pinned`, each id written by `item`.
-    pub fn to_json(&self, item: impl Fn(&T) -> Json) -> Json {
-        let list = |items: &[T]| Json::Array(items.iter().map(&item).collect());
-        let chosen = |id: &Option<T>| id.as_ref().map_or(Json::Null, &item);
-        crate::json::JsonObject::new()
-            .with("active", (self.active.index() as f64).into())
-            .with("split", self.split.into())
-            .with(
-                "sides",
-                Json::Array(vec![list(&self.sides[0]), list(&self.sides[1])]),
-            )
-            .with(
-                "selected",
-                Json::Array(vec![chosen(&self.selected[0]), chosen(&self.selected[1])]),
-            )
-            .with("pinned", list(&self.pinned))
-            .into()
+impl<T: Clone> TabArrangement<T> {
+    /// The arrangement as a file states it.
+    pub fn stated(&self) -> StatedArrangement<T> {
+        StatedArrangement {
+            split: self.split,
+            active: self.active.index() as u8,
+            sides: self.sides.clone(),
+            selected: self.selected.clone(),
+            pinned: self.pinned.clone(),
+        }
     }
 }
 
-/// Exactly the five fields; a boolean split; group
-/// `0` or `1`; two id lists and pinned ids, each at most [`SESSION_COUNT`] distinct
-/// available ids; a second group only with a split; every available id in a group; each
-/// non-empty group's selection among its tabs and an empty group's selection `null`.
-///
-/// `item` reads one id from JSON; a value it cannot read is not available. It must be
-/// injective, as `SameValueZero` comparisons are.
+/// An arrangement as a file states it, before [`valid_tab_arrangement`]: the split, the
+/// focused group (`0` or `1`), the two groups' ids, each group's selection and the pinned ids.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatedArrangement<T> {
+    pub split: bool,
+    pub active: u8,
+    pub sides: [Vec<T>; 2],
+    pub selected: [Option<T>; 2],
+    pub pinned: Vec<T>,
+}
+
+/// The arrangement a [`StatedArrangement`] states, if it holds: group `0` or `1`; two id
+/// lists and pinned ids, each at most [`SESSION_COUNT`] distinct ids of `available`; a
+/// second group only with a split; every available id in a group; each non-empty group's
+/// selection among its tabs and an empty group's selection `None`.
 pub fn valid_tab_arrangement<T: Clone + PartialEq>(
-    value: &Json,
+    stated: StatedArrangement<T>,
     available: &[T],
-    item: impl Fn(&Json) -> Option<T>,
 ) -> Option<TabArrangement<T>> {
-    let object = value.as_object()?;
-    if !object
-        .keys()
-        .all(|key| ["split", "active", "sides", "selected", "pinned"].contains(&key))
-    {
-        return None;
-    }
-    let split = object.get("split")?.as_bool()?;
-    // `value.active !== 0 && value.active !== 1` (so `-0` is group 0).
-    let active = object.get("active")?.as_f64()?;
-    let active = if active == 0.0 {
-        Side::Left
-    } else if active == 1.0 {
-        Side::Right
-    } else {
-        return None;
+    let active = match stated.active {
+        0 => Side::Left,
+        1 => Side::Right,
+        _ => return None,
     };
-    let sides = object.get("sides")?.as_array()?;
-    let selected = object.get("selected")?.as_array()?;
-    if sides.len() != 2 || selected.len() != 2 {
-        return None;
-    }
-    let distinct = |value: &Json| -> Option<Vec<T>> {
-        let items = value.as_array()?;
+    let distinct = |items: Vec<T>| -> Option<Vec<T>> {
         if items.len() > SESSION_COUNT {
             return None;
         }
         let mut out: Vec<T> = Vec::with_capacity(items.len());
-        for value in items {
-            let id = item(value).filter(|id| available.contains(id))?;
-            if out.contains(&id) {
+        for id in items {
+            if !available.contains(&id) || out.contains(&id) {
                 return None;
             }
             out.push(id);
         }
         Some(out)
     };
-    let left = distinct(&sides[0])?;
-    let right = distinct(&sides[1])?;
-    let pinned = distinct(object.get("pinned")?)?;
-    if !(split || active == Side::Left && right.is_empty()) {
+    let [left, right] = stated.sides;
+    let left = distinct(left)?;
+    let right = distinct(right)?;
+    let pinned = distinct(stated.pinned)?;
+    if !(stated.split || active == Side::Left && right.is_empty()) {
         return None;
     }
     if !available
@@ -189,18 +168,15 @@ pub fn valid_tab_arrangement<T: Clone + PartialEq>(
         return None;
     }
     let mut chosen = [None, None];
-    for (index, side) in [&left, &right].into_iter().enumerate() {
-        if side.is_empty() {
-            if selected[index] != Json::Null {
-                return None;
-            }
-        } else {
-            let id = item(&selected[index]).filter(|id| side.contains(id))?;
-            chosen[index] = Some(id);
+    for (index, (side, selected)) in [&left, &right].into_iter().zip(stated.selected).enumerate() {
+        match selected {
+            None if side.is_empty() => {}
+            Some(id) if side.contains(&id) => chosen[index] = Some(id),
+            _ => return None,
         }
     }
     Some(TabArrangement {
-        split,
+        split: stated.split,
         active,
         sides: [left, right],
         selected: chosen,
@@ -829,15 +805,9 @@ pub const GROUP_MIN: f64 = 230.0;
 /// The divider's keyboard step.
 pub const DIVIDER_STEP: f64 = 16.0;
 
-/// `Math.min(0.85, Math.max(0.15, ratio))`.
+/// The ratio kept between 0.15 and 0.85 of the usable width.
 pub fn clamp_ratio(ratio: f64) -> f64 {
-    js::min(0.85, js::max(0.15, ratio))
-}
-
-/// `Math.round`: halves round up.
-fn round(x: f64) -> f64 {
-    let floor = x.floor();
-    if x - floor >= 0.5 { floor + 1.0 } else { floor }
+    ratio.clamp(0.15, 0.85)
 }
 
 /// The split's columns for a groups area `width` wide: `first` px, the 8 px divider, then
@@ -864,14 +834,14 @@ pub enum DividerKey {
 
 impl SplitGeometry {
     pub fn new(width: f64, ratio: f64) -> Self {
-        let usable = js::max(1.0, width - DIVIDER_WIDTH);
-        let first = js::max(GROUP_MIN, js::min(usable - GROUP_MIN, usable * ratio));
+        let usable = (width - DIVIDER_WIDTH).max(1.0);
+        let first = (usable * ratio).min(usable - GROUP_MIN).max(GROUP_MIN);
         Self {
             usable,
             first,
-            value_min: round(GROUP_MIN / usable * 100.0),
-            value_max: round((usable - GROUP_MIN) / usable * 100.0),
-            value_now: round(first / usable * 100.0),
+            value_min: (GROUP_MIN / usable * 100.0).round(),
+            value_max: ((usable - GROUP_MIN) / usable * 100.0).round(),
+            value_now: (first / usable * 100.0).round(),
         }
     }
     /// The second group's width.
@@ -950,11 +920,9 @@ mod tests {
     #[test]
     fn arrangements_validate_like_the_recorded_results() {
         let parse = |text: &str, available: &[usize]| {
-            valid_tab_arrangement(&crate::json::parse(text).unwrap(), available, |v| {
-                v.as_f64()
-                    .filter(|n| n.fract() == 0.0 && *n >= 0.0)
-                    .map(|n| n as usize)
-            })
+            serde_json::from_str::<StatedArrangement<usize>>(text)
+                .ok()
+                .and_then(|stated| valid_tab_arrangement(stated, available))
         };
         let ok = r#"{"split":true,"active":1,"sides":[[0],[1]],"selected":[0,1],"pinned":[1]}"#;
         let value = parse(ok, &[0, 1]).unwrap();

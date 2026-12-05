@@ -1,8 +1,6 @@
 //! Edge, center and spacing alignment with hysteresis. Geometry only:
 //! group membership, presentation and pointer state stay outside.
 use crate::geometry::{same, too_close, valid_rect};
-use crate::js;
-use crate::number::js_number;
 use crate::policy::DEFAULT_GAP;
 use crate::reflow::{Budget, ReflowResult, Status, reflow};
 use crate::types::{Arrangement, Axis, Bounds, Constraints, Gesture, Placement, Size, Surface};
@@ -12,11 +10,51 @@ pub const ALIGNMENT_ENTER: f64 = 7.0;
 /// A held lock releases when its delta exceeds this many pixels.
 pub const ALIGNMENT_EXIT: f64 = 14.0;
 
+/// The point of a rectangle an alignment uses on its axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Anchor {
+    /// The start edge.
+    Start,
+    /// The center.
+    Center,
+    /// The end edge.
+    End,
+}
+
+impl Anchor {
+    /// The anchor at a fraction of the extent (0 start, 0.5 center, 1 end).
+    fn at(fraction: f64) -> Self {
+        if fraction == 0.0 {
+            Anchor::Start
+        } else if fraction == 1.0 {
+            Anchor::End
+        } else {
+            Anchor::Center
+        }
+    }
+}
+
+/// The identity of an alignment candidate, which a held lock finds again in the next frame:
+/// the peer, the axis, the anchors of both rectangles and whether it keeps the gap.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct AlignmentKey {
+    /// Peer identity.
+    pub peer: String,
+    /// Axis of the alignment.
+    pub axis: Axis,
+    /// Anchor of the active rectangle.
+    pub own: Anchor,
+    /// Anchor of the peer.
+    pub target: Anchor,
+    /// The alignment keeps the gap from the peer (a spacing alignment).
+    pub spacing: bool,
+}
+
 /// One possible alignment of an edge/center of the active rectangle with a peer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlignmentCandidate {
-    /// Stable lock key (`peer:axis:own:target[:gap]`).
-    pub key: String,
+    /// Stable lock key.
+    pub key: AlignmentKey,
     /// Axis of the alignment.
     pub axis: Axis,
     /// Peer identity.
@@ -39,19 +77,19 @@ pub struct AlignmentCandidate {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AlignmentLocks {
     /// Horizontal lock.
-    pub x: Option<String>,
+    pub x: Option<AlignmentKey>,
     /// Vertical lock.
-    pub y: Option<String>,
+    pub y: Option<AlignmentKey>,
 }
 
 impl AlignmentLocks {
-    fn get(&self, axis: Axis) -> Option<&str> {
+    fn get(&self, axis: Axis) -> Option<&AlignmentKey> {
         match axis {
-            Axis::X => self.x.as_deref(),
-            Axis::Y => self.y.as_deref(),
+            Axis::X => self.x.as_ref(),
+            Axis::Y => self.y.as_ref(),
         }
     }
-    fn set(&mut self, axis: Axis, key: String) {
+    fn set(&mut self, axis: Axis, key: AlignmentKey) {
         match axis {
             Axis::X => self.x = Some(key),
             Axis::Y => self.y = Some(key),
@@ -168,14 +206,13 @@ pub fn alignment_candidates_with_gap(
                 }
                 let line = point(&pb, axis, target) + offset;
                 let delta = line - point(rect, axis, own);
-                let key = format!(
-                    "{}:{}:{}:{}{}",
-                    peer.id,
-                    axis.as_str(),
-                    js_number(own),
-                    js_number(target),
-                    if offset != 0.0 { ":gap" } else { "" }
-                );
+                let key = AlignmentKey {
+                    peer: peer.id.clone(),
+                    axis,
+                    own: Anchor::at(own),
+                    target: Anchor::at(target),
+                    spacing: offset != 0.0,
+                };
                 out.push(AlignmentCandidate {
                     key,
                     axis,
@@ -253,16 +290,18 @@ pub fn resolve_alignment_with_gap(
         let held = previous.get(axis).and_then(|key| {
             candidates
                 .iter()
-                .find(|c| c.key == key && c.delta.abs() <= ALIGNMENT_EXIT)
+                .find(|c| c.key == *key && c.delta.abs() <= ALIGNMENT_EXIT)
         });
         let mut entered: Vec<&AlignmentCandidate> = candidates
             .iter()
             .filter(|c| c.axis == axis && c.delta.abs() <= ALIGNMENT_ENTER)
             .collect();
         entered.sort_by(|a, b| {
-            js::order(a.delta.abs() - b.delta.abs())
+            a.delta
+                .abs()
+                .total_cmp(&b.delta.abs())
                 .then_with(|| a.priority.cmp(&b.priority))
-                .then_with(|| js::cmp_utf16(&a.peer, &b.peer))
+                .then_with(|| a.peer.cmp(&b.peer))
         });
         if let Some(candidate) = held.or(entered.first().copied()) {
             chosen.push(candidate.clone());
@@ -447,11 +486,9 @@ pub(crate) fn aligned_with(
                         GuideKind::Alignment
                     },
                     gap: candidate.offset.abs(),
-                    from: js::min(ab.start(cross), pb.start(cross)),
-                    to: js::max(
-                        ab.start(cross) + ab.extent(cross),
-                        pb.start(cross) + pb.extent(cross),
-                    ),
+                    from: ab.start(cross).min(pb.start(cross)),
+                    to: (ab.start(cross) + ab.extent(cross))
+                        .max(pb.start(cross) + pb.extent(cross)),
                     peer: peer.id.clone(),
                 }
             })

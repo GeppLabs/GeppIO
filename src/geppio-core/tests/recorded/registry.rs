@@ -1,7 +1,7 @@
 //! Registry (`cases/registry.json`): the widget types of the recorded registries and the
 //! scene each widget set starts with.
 
-use geppio_core::json::{Json, JsonObject};
+use crate::common::json::{Json, JsonObject};
 use geppio_core::layout::{Constraint, Region};
 use geppio_core::workbench::model::{Appearance, Presence, WidgetType};
 use geppio_core::workbench::{initial_workbench, samples, snapshot_json};
@@ -13,7 +13,7 @@ fn constraint_json(c: &Constraint) -> Json {
     let mut region_min = JsonObject::new();
     for region in Region::ALL {
         if let Some(min) = c.region_min.get(region) {
-            region_min.insert(region.as_str(), size_json(*min));
+            region_min.insert(region.as_str().to_owned(), size_json(*min));
         }
     }
     let value = object([
@@ -37,7 +37,6 @@ fn constraint_json(c: &Constraint) -> Json {
 fn type_json(t: &WidgetType) -> Json {
     let value = object([
         ("id", t.id.as_str().into()),
-        ("owner", t.owner.as_str().into()),
         ("title", pt_arg(&t.title).into()),
         ("category", pt(t.category).into()),
         ("description", pt_arg(&t.description).into()),
@@ -60,8 +59,6 @@ fn type_json(t: &WidgetType) -> Json {
         ("constraint", constraint_json(&t.constraint)),
     ]);
     let value = with_some(value, "fixture", t.fixture.as_deref().map(Json::from));
-    let value = with_some(value, "widgetId", t.widget_id.as_deref().map(Json::from));
-    let value = with_some(value, "pluginId", t.plugin_id.as_deref().map(Json::from));
     let presentations = t.presentations.as_ref().map(|p| {
         object([(
             "main",
@@ -72,7 +69,6 @@ fn type_json(t: &WidgetType) -> Json {
     true_flags(
         value,
         &[
-            ("missing", t.missing),
             ("preserveNormalGeometry", t.preserve_normal_geometry),
             ("maximize", t.maximize),
             ("tabHost", t.tab_host),

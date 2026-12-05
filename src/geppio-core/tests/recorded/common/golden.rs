@@ -16,7 +16,7 @@ use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use geppio_core::json::{self, Json, JsonObject};
+use super::json::{self, Json, JsonExt, JsonObject, ObjectExt, same_value};
 
 use super::layout;
 
@@ -133,7 +133,7 @@ fn label(id: &Json) -> String {
 pub fn case_id(case: &Json, index: usize) -> Json {
     match case.get("name") {
         Some(Json::String(name)) => Json::String(name.clone()),
-        _ => Json::Number(index as f64),
+        _ => Json::from(index as u64),
     }
 }
 
@@ -164,7 +164,7 @@ impl Cases {
             .and_then(|items| {
                 items
                     .iter()
-                    .find(|item| item.get("name") == Some(&name.into()))
+                    .find(|item| item.get("name").and_then(Json::as_str) == Some(name))
             })
             .unwrap_or_else(|| panic!("cases/{}.json: no `{name}` in `{table}`", self.file))
     }
@@ -224,10 +224,15 @@ impl Golden {
     pub fn finish(self) {
         let recorded: Vec<&Json> = self.recorded.iter().map(|(id, _, _)| id).collect();
         let expected: Vec<&Json> = self.ids.iter().collect();
-        assert_eq!(
-            recorded, expected,
+        assert!(
+            recorded.len() == expected.len()
+                && recorded
+                    .iter()
+                    .zip(&expected)
+                    .all(|(a, b)| same_value(a, b)),
             "cases/{}.json `{}`: every case is recorded once, in order",
-            self.file, self.section
+            self.file,
+            self.section
         );
         let golden = read("golden", self.file);
         let entries = golden
@@ -255,7 +260,7 @@ impl Golden {
         for (index, (id, actual, rules)) in self.recorded.iter().enumerate() {
             let mut found = Vec::new();
             match entries.get(index) {
-                Some(entry) if entry.get("case") == Some(id) => {
+                Some(entry) if entry.get("case").is_some_and(|c| same_value(c, id)) => {
                     let expected = entry.get("result").unwrap_or(&Json::Null);
                     compare(expected, actual, rules, "", &mut String::new(), &mut found);
                 }
@@ -302,14 +307,15 @@ impl Golden {
             .map(|(index, (id, actual, rules))| {
                 let old = entries
                     .get(index)
-                    .filter(|entry| entry.get("case") == Some(id))
+                    .filter(|entry| entry.get("case").is_some_and(|c| same_value(c, id)))
                     .and_then(|entry| entry.get("result"));
                 let result =
                     old.map_or_else(|| actual.clone(), |old| merge(old, actual, rules, ""));
-                JsonObject::new()
-                    .with("case", id.clone())
-                    .with("result", result)
-                    .into()
+                Json::Object(
+                    JsonObject::new()
+                        .with("case", id.clone())
+                        .with("result", result),
+                )
             })
             .collect();
         write_section(self.file, self.section, Json::Array(fresh));
@@ -338,7 +344,7 @@ fn write_section(file: &str, section: &str, entries: Json) {
         Some(Json::Object(object)) => object,
         _ => JsonObject::new(),
     };
-    golden.insert(section, entries);
+    golden.insert(section.to_owned(), entries);
     let text = layout::document(&Json::Object(golden), true);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
         std::fs::write(&path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -365,7 +371,12 @@ fn compare(
 ) {
     let at = |path: &str| if path.is_empty() { "/" } else { path }.to_owned();
     match (expected, actual) {
-        (Json::Number(e), Json::Number(a)) if rules.same_number(key, *e, *a) => {}
+        (Json::Number(e), Json::Number(a))
+            if rules.same_number(
+                key,
+                e.as_f64().unwrap_or(f64::NAN),
+                a.as_f64().unwrap_or(f64::NAN),
+            ) => {}
         (Json::String(e), Json::String(a)) if rules.inside(key).is_some() => {
             match (json::parse(e), json::parse(a)) {
                 (Ok(e), Ok(a)) => {
@@ -408,7 +419,7 @@ fn compare(
                 }
                 path.truncate(length);
             }
-            for (name, a) in a.iter().filter(|(name, _)| !e.has(name)) {
+            for (name, a) in a.iter().filter(|(name, _)| !e.has(name.as_str())) {
                 out.push(format!(
                     "{}/{name}: expected absent, actual {}",
                     path,
@@ -416,7 +427,7 @@ fn compare(
                 ));
             }
         }
-        (e, a) if e == a => {}
+        (e, a) if same_value(e, a) => {}
         (e, a) => out.push(format!(
             "{}: expected {}, actual {}",
             at(path),
@@ -448,7 +459,7 @@ fn merge(old: &Json, actual: &Json, rules: &Rules, key: &str) -> Json {
             let mut merged = JsonObject::new();
             for (name, a) in a.iter() {
                 let o = o.get(name).unwrap_or(&Json::Null);
-                merged.insert(name, merge(o, a, rules, name));
+                merged.insert(name.clone(), merge(o, a, rules, name));
             }
             Json::Object(merged)
         }
@@ -507,12 +518,15 @@ mod tests {
     fn a_merge_keeps_what_still_matches() {
         let old = parse(r#"{"x":1,"y":2,"keep":[1,2]}"#);
         let actual = parse(r#"{"x":1.0000000000001,"y":3,"keep":[1,2]}"#);
-        assert_eq!(
-            merge(&old, &actual, &GEOMETRY, "").stringify(),
-            r#"{"x":1,"y":3,"keep":[1,2]}"#
-        );
+        // The kept `x` is the recorded `1`, written without a fraction.
+        let merged = merge(&old, &actual, &GEOMETRY, "");
+        assert_eq!(merged["x"].to_string(), "1");
+        assert!(same_value(&merged, &parse(r#"{"x":1,"y":3,"keep":[1,2]}"#)));
         let replaced = parse(r#"{"x":1}"#);
-        assert_eq!(merge(&old, &replaced, &GEOMETRY, ""), replaced);
+        assert!(same_value(
+            &merge(&old, &replaced, &GEOMETRY, ""),
+            &replaced
+        ));
     }
 
     #[test]
@@ -534,11 +548,5 @@ mod tests {
             let expected = format!("{{\n  \"a\": {{\n    \"c\": {c}\n  }},\n  \"b\": [1, 2]\n}}\n");
             assert_eq!(layout::document(&value, true), expected, "{n}");
         }
-        // Case files keep their order.
-        let value = parse(r#"{"b":[1,2],"a":1}"#);
-        assert_eq!(
-            layout::document(&value, false),
-            "{\n  \"b\": [1, 2],\n  \"a\": 1\n}\n"
-        );
     }
 }

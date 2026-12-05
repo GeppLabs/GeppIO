@@ -4,6 +4,7 @@
 
 mod fake;
 
+use crate::common::json::{self, Json};
 use geppio_core::explorer::limits::{self, ExplorerError};
 use geppio_core::explorer::listing::{self, Stat};
 use geppio_core::explorer::names::{self, RawName};
@@ -11,7 +12,6 @@ use geppio_core::explorer::session::{self, ExplorerSession};
 use geppio_core::explorer::store::{self, DirectoryStore, Expect, ExplorerFs};
 use geppio_core::explorer::tree::{self, Key, KeyEffect};
 use geppio_core::explorer::{ExplorerNode, Mutation, NodeId, NodeKind, WriteRefusal, paths, sort};
-use geppio_core::json::{self, Json};
 
 use crate::common::{
     Case, Cases, EXACT, array, count, fnv1a, get, object, pt, pt_arg, pt_text, text, with_some,
@@ -144,7 +144,7 @@ fn explorer_limits_and_messages() {
     for case in cases.section("limits") {
         let mut messages = json::JsonObject::new();
         for error in ExplorerError::ALL {
-            messages.insert(error.code(), pt(error.message()).into());
+            messages.insert(error.code().to_owned(), pt(error.message()).into());
         }
         let result = object([
             ("entries", count(limits::ENTRIES)),

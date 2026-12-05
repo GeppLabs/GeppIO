@@ -1,11 +1,11 @@
 //! The stable layout of the recorded cases and goldens, as the model's recorded-result tests
-//! write it (`src/geppio-core/tests/recorded/common/layout.rs`). Scalars are written as the
-//! model's JSON writer writes them. A container goes on one line, with `", "` and `": "`
+//! write it (`src/geppio-core/tests/recorded/common/layout.rs`). Scalars as [`scalar`]
+//! writes them. A container goes on one line, with `", "` and `": "`
 //! separators, when that line fits in [`WIDTH`] characters (indent and key included);
 //! otherwise it holds one member per line, indented by two spaces. Golden files sort object
 //! keys; case files keep their order. LF line ends and a final newline.
 
-use geppio_core::json::{Json, JsonObject, quote};
+use super::value::{Json, quote, scalar};
 
 /// The widest line a container is written on before it is split.
 pub const WIDTH: usize = 100;
@@ -35,8 +35,8 @@ pub fn document(value: &Json, sort: bool) -> String {
     out
 }
 
-fn members(object: &JsonObject, sort: bool) -> Vec<(&str, &Json)> {
-    let mut members: Vec<(&str, &Json)> = object.iter().collect();
+fn members(object: &[(String, Json)], sort: bool) -> Vec<(&str, &Json)> {
+    let mut members: Vec<(&str, &Json)> = object.iter().map(|(k, v)| (k.as_str(), v)).collect();
     if sort {
         members.sort_by(|a, b| a.0.cmp(b.0));
     }
@@ -56,7 +56,7 @@ fn inline(value: &Json, sort: bool) -> String {
                 .collect();
             format!("{{{}}}", parts.join(", "))
         }
-        scalar => scalar.stringify(),
+        other => scalar(other),
     }
 }
 

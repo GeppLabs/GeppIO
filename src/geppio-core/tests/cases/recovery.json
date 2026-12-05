@@ -744,44 +744,62 @@
     {
       "input": {
         "parts": [
-          {"u32": 47},
-          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"},
+          {"u32": 72},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[]}"
+          },
           {"fill": 32, "count": 8404949}
         ]
       }
     },
     {
       "input": {
-        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"}]
-      }
-    },
-    {
-      "input": {
         "parts": [
-          {"u32": 56},
-          {"text": " {\"schemaVersion\" : 1.0, \"enabled\":true,\n\"records\":[ ]} "}
+          {"u32": 72},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[]}"
+          }
         ]
       }
     },
     {
       "input": {
         "parts": [
-          {"u32": 63},
-          {"text": "{\"schemaVersion\":1,\"enabled\":false,\"records\":[],\"enabled\":true}"}
+          {"u32": 81},
+          {
+            "text": " {\"kind\" : \"geppio-draft-recovery\",\"version\" : 1, \"enabled\":true,\n\"records\":[ ]} "
+          }
         ]
       }
     },
     {
       "input": {
-        "parts": [{"u32": 46}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]"}]
+        "parts": [
+          {"u32": 88},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":false,\"records\":[],\"enabled\":true}"
+          }
+        ]
       }
     },
     {
       "input": {
         "parts": [
-          {"u32": 50},
+          {"u32": 71},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[]"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 75},
           {"hex": "efbbbf"},
-          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"}
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[]}"
+          }
         ]
       }
     },
@@ -792,45 +810,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 57},
-          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[],\"extra\":1}"}
-        ]
-      }
-    },
-    {"input": {"parts": [{"u32": 34}, {"text": "{\"schemaVersion\":1,\"enabled\":true}"}]}},
-    {
-      "input": {
-        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":{}}"}]
-      }
-    },
-    {
-      "input": {
-        "parts": [
-          {"u32": 49},
-          {"text": "{\"schemaVersion\":1,\"enabled\":\"true\",\"records\":[]}"}
-        ]
-      }
-    },
-    {
-      "input": {
-        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":2,\"enabled\":true,\"records\":[]}"}]
-      }
-    },
-    {
-      "input": {
-        "parts": [
-          {"u32": 49},
-          {"text": "{\"schemaVersion\":\"1\",\"enabled\":true,\"records\":[]}"}
-        ]
-      }
-    },
-    {"input": {"parts": [{"u32": 29}, {"text": "{\"enabled\":true,\"records\":[]}"}]}},
-    {
-      "input": {
-        "parts": [
-          {"u32": 1918},
+          {"u32": 82},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000002\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000004\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000005\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000006\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000007\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000008\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000009\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[],\"extra\":1}"
           }
         ]
       }
@@ -838,9 +820,68 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 59},
+          {"text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true}"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 72},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":{}}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 74},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":\"true\",\"records\":[]}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 72},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":2,\"enabled\":true,\"records\":[]}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 74},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":\"1\",\"enabled\":true,\"records\":[]}"
+          }
+        ]
+      }
+    },
+    {"input": {"parts": [{"u32": 29}, {"text": "{\"enabled\":true,\"records\":[]}"}]}},
+    {
+      "input": {
+        "parts": [
+          {"u32": 1952},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000002\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000004\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000005\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000006\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000007\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000008\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000009\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 280},
+          {
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -849,9 +890,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 255},
+          {"u32": 281},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":11,\"hash\":\"f85de81e4f70da7a57c33b4d68c313d1545bd51addac76e31f4cd2207f9146f3\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":11,\"hash\":\"f85de81e4f70da7a57c33b4d68c313d1545bd51addac76e31f4cd2207f9146f3\"}]}"
           },
           {"text": "olá 😀\r\n"}
         ]
@@ -860,9 +901,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 264},
+          {"u32": 290},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"extra\":1}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"extra\":1}]}"
           },
           {"text": "abc"}
         ]
@@ -871,9 +912,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 180},
+          {"u32": 206},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3}]}"
           },
           {"text": "abc"}
         ]
@@ -882,9 +923,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -893,9 +934,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 219},
+          {"u32": 245},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"1\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"1\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -904,9 +945,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 253},
+          {"u32": 279},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\".git\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\".git\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -915,9 +956,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 252},
+          {"u32": 278},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"con\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"con\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -926,9 +967,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 249},
+          {"u32": 275},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -937,9 +978,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 250},
+          {"u32": 276},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":1,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":1,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -948,9 +989,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 255},
+          {"u32": 281},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":-1,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":-1,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -959,9 +1000,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 256},
+          {"u32": 282},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1.5,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1.5,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -970,9 +1011,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 256},
+          {"u32": 282},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":\"3\",\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":\"3\",\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -981,9 +1022,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -992,9 +1033,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -1003,9 +1044,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9\"}]}"
           },
           {"text": "abc"}
         ]
@@ -1014,9 +1055,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD\"}]}"
           },
           {"text": "abc"}
         ]
@@ -1025,9 +1066,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 189},
+          {"u32": 215},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":1}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":1}]}"
           },
           {"text": "abc"}
         ]
@@ -1036,9 +1077,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 255},
+          {"u32": 281},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":false,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":false,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abc"}
         ]
@@ -1047,9 +1088,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 462},
+          {"u32": 489},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
           },
           {"text": "ab"}
         ]
@@ -1058,9 +1099,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 462},
+          {"u32": 489},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
           },
           {"text": "ab"}
         ]
@@ -1069,9 +1110,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "abcd"}
         ]
@@ -1080,9 +1121,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
           },
           {"text": "ab"}
         ]
@@ -1091,9 +1132,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89\"}]}"
           },
           {"hex": "ff"}
         ]
@@ -1102,9 +1143,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"91a681b998555fb475479817b126c94e57e52011fa1842c5d188795a4a05226b\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"91a681b998555fb475479817b126c94e57e52011fa1842c5d188795a4a05226b\"}]}"
           },
           {"hex": "eda080"}
         ]
@@ -1113,9 +1154,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"caf573f0daa6960ecb26f8eddbc4e2059277ad5afc6f72ffd59a0ecead602a22\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"caf573f0daa6960ecb26f8eddbc4e2059277ad5afc6f72ffd59a0ecead602a22\"}]}"
           },
           {"hex": "c0af"}
         ]
@@ -1124,9 +1165,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6\"}]}"
           },
           {"hex": "efbbbf78"}
         ]
@@ -1135,9 +1176,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 254},
+          {"u32": 280},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":7,\"hash\":\"d86d0676b099fd5ccc6659b8f046419a58a33a26cbe47235bc2e63c9923f1750\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":7,\"hash\":\"d86d0676b099fd5ccc6659b8f046419a58a33a26cbe47235bc2e63c9923f1750\"}]}"
           },
           {"hex": "efbfbff48fbfbf"}
         ]
@@ -1146,9 +1187,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 259},
+          {"u32": 285},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048574,\"hash\":\"53aadcc3a02c7c01d987d627f395fd468e480cca07ce01486c00d79f94018e7f\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048574,\"hash\":\"53aadcc3a02c7c01d987d627f395fd468e480cca07ce01486c00d79f94018e7f\"}]}"
           },
           {"fill": 120, "count": 1048574}
         ]
@@ -1157,9 +1198,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 259},
+          {"u32": 285},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048573,\"hash\":\"25de0774b0347a46b2c39c5a92da2d23a734e589ab3f30b8e98b7709438243ca\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048573,\"hash\":\"25de0774b0347a46b2c39c5a92da2d23a734e589ab3f30b8e98b7709438243ca\"}]}"
           },
           {"fill": 120, "count": 1048573}
         ]
@@ -1168,9 +1209,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 269},
+          {"u32": 295},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"__proto__\":{}}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"__proto__\":{}}]}"
           }
         ]
       }
@@ -1178,9 +1219,9 @@
     {
       "input": {
         "parts": [
-          {"u32": 259},
+          {"u32": 285},
           {
-            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a\\u002etxt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
+            "text": "{\"kind\":\"geppio-draft-recovery\",\"version\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"revision\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a\\u002etxt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
           }
         ]
       }

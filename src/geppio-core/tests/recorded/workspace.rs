@@ -2,8 +2,8 @@
 //! parsed as JSON) and its verdict, with the record serialized in its field order and the
 //! name the popover shows; records made from open tabs; and restored tab arrangements.
 
-use geppio_core::document::groups::{TabArrangement, valid_tab_arrangement};
-use geppio_core::json::Json;
+use crate::common::json::{Json, JsonExt};
+use geppio_core::document::groups::{StatedArrangement, TabArrangement, valid_tab_arrangement};
 use geppio_core::workspace::{self, METADATA_ERROR, Missing, OpenTab, OpenTabs, WorkspaceRecord};
 
 use crate::common::{Cases, EXACT, array, count, flag, get, num, object, pt, pt_arg, text};
@@ -67,20 +67,34 @@ fn session_records_match_the_recorded_results() {
 
 fn selection(value: &Json) -> workspace::Selection {
     workspace::Selection {
-        start: num(value, "start"),
-        end: num(value, "end"),
-        top: num(value, "top"),
-        left: num(value, "left"),
+        start: num(value, "start") as u64,
+        end: num(value, "end") as u64,
+        top: num(value, "top") as u32,
+        left: num(value, "left") as u32,
     }
 }
 
 /// An arrangement over `ids` (strings or indices) as positions in `ids`.
 fn arrangement_over(value: &Json, ids: &[Json]) -> TabArrangement<usize> {
     let available: Vec<usize> = (0..ids.len()).collect();
-    valid_tab_arrangement(value, &available, |item| {
-        ids.iter().position(|id| id == item)
-    })
-    .expect("a valid arrangement")
+    let position = |item: &Json| ids.iter().position(|id| id == item);
+    let list = |v: &Json| -> Vec<usize> {
+        v.as_array()
+            .expect("ids")
+            .iter()
+            .map(|item| position(item).expect("a known id"))
+            .collect()
+    };
+    let sides = array(value, "sides");
+    let selected = array(value, "selected");
+    let stated = StatedArrangement {
+        split: flag(value, "split"),
+        active: num(value, "active") as u8,
+        sides: [list(&sides[0]), list(&sides[1])],
+        selected: [position(&selected[0]), position(&selected[1])],
+        pinned: list(get(value, "pinned")),
+    };
+    valid_tab_arrangement(stated, &available).expect("a valid arrangement")
 }
 
 /// The record with the missing files retained: the window's documents in opening order, the
@@ -100,15 +114,9 @@ fn record_json(case: &Json) -> Json {
                 hash: get(document, "hash").as_str().map(str::to_owned),
                 dirty: view.is_some_and(|v| flag(v, "dirty")),
                 language: view.and_then(|v| get(v, "language").as_str().map(str::to_owned)),
-                selection: view.map_or(
-                    workspace::Selection {
-                        start: 0.0,
-                        end: 0.0,
-                        top: 0.0,
-                        left: 0.0,
-                    },
-                    |v| selection(get(v, "selection")),
-                ),
+                selection: view.map_or(workspace::Selection::default(), |v| {
+                    selection(get(v, "selection"))
+                }),
             })
         })
         .collect();
@@ -123,7 +131,7 @@ fn record_json(case: &Json) -> Json {
         .map(|_| (text(project, "path"), text(project, "chain")));
     let clean = case.get("clean").is_some_and(|c| c.as_bool() == Some(true));
     let mut missing = case.get("missing").map(|m| Missing {
-        source: workspace::validate(get(m, "source")).expect("a valid source"),
+        source: workspace::parse(get(m, "source").stringify().as_bytes()).expect("a valid source"),
         indices: indices(get(m, "indices")).into_iter().collect(),
     });
     let mut record = WorkspaceRecord::of_tabs(true, descriptor, &open, clean);
@@ -174,12 +182,7 @@ fn restorations_map_the_arrangement_as_recorded() {
             hash: "0".repeat(64),
             dirty: false,
             language: None,
-            selection: workspace::Selection {
-                start: 0.0,
-                end: 0.0,
-                top: 0.0,
-                left: 0.0,
-            },
+            selection: workspace::Selection::default(),
         };
         let saved = get(&case, "arrangement");
         let arrangement = saved.as_object().map(|_| {

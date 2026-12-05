@@ -4,7 +4,6 @@ use super::chrome::{WorkbenchChrome, default_chrome};
 use super::portable::PortableLayout;
 use super::presentations::{Presentation, Presentations};
 use crate::freeform::constraint_in_region;
-use crate::js;
 use crate::layout::policy::{GAP, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Constraint, Constraints, PerRegion, Placement, References, Region, Size};
 use geppio_i18n::{Msg, TextArg};
@@ -51,21 +50,17 @@ pub enum Presence {
     MultipleAreas,
 }
 
-/// A registered widget type. Metadata comes only from the caller's declarations or the
-/// installed plugins; documents cannot add fields or authority.
+/// A registered widget type. Metadata comes only from the caller's declarations; documents
+/// cannot add fields or authority. Its identity is a stable id the declaring module owns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetType {
-    /// Qualified type identity (`host:…` or `plugin:<plugin>:<widget>`).
+    /// Type identity (`host:…`).
     pub id: String,
-    /// Owner (`host` or `plugin:<plugin>`).
-    pub owner: String,
-    /// Catalog title: a message for a built-in widget, the plugin's own title for a plugin
-    /// widget.
+    /// Catalog title.
     pub title: TextArg,
     /// Catalog category.
     pub category: Msg,
-    /// Catalog description: a message for a built-in widget, the plugin's name for a plugin
-    /// widget.
+    /// Catalog description.
     pub description: TextArg,
     /// Frame appearance.
     pub appearance: Appearance,
@@ -76,12 +71,6 @@ pub struct WidgetType {
     /// The short identity the type's view uses instead of a qualified one (`summary`), also
     /// the key the application draws it by. Only the test samples have one.
     pub fixture: Option<String>,
-    /// Plugin widget identity.
-    pub widget_id: Option<String>,
-    /// Plugin identity.
-    pub plugin_id: Option<String>,
-    /// Declared by recovery only; the plugin no longer provides it.
-    pub missing: bool,
     /// Presentations available in Main (`presentations.main`).
     pub presentations: Option<Vec<Presentation>>,
     /// Returning to Normal reuses the stored Normal seed.
@@ -124,91 +113,6 @@ impl Registry {
     pub fn types(&self) -> &[WidgetType] {
         &self.types
     }
-}
-
-/// A plugin widget declaration (`manifest.widgets[i]`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PluginWidget {
-    /// Widget identity inside the plugin.
-    pub id: String,
-    /// Title.
-    pub title: String,
-}
-
-/// The parts of an installed plugin the registry reads (`InstalledPlugin`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InstalledPlugin {
-    /// Plugin identity.
-    pub id: String,
-    /// Display name.
-    pub name: String,
-    /// Manifest API version (1 or 2).
-    pub api_version: u32,
-    /// Declared widgets.
-    pub widgets: Vec<PluginWidget>,
-    /// Widgets kept only for recovery of saved documents.
-    pub recovery_widgets: Vec<PluginWidget>,
-}
-
-/// The widget types of the installed plugins, including recovery-only declarations.
-pub fn plugin_types(plugins: &[InstalledPlugin]) -> Vec<WidgetType> {
-    let mut entries = Vec::new();
-    for plugin in plugins {
-        let essentials = plugin.id == "geppio.workspace-essentials";
-        for widget in plugin.widgets.iter().chain(&plugin.recovery_widgets) {
-            let w = widget.id.as_str();
-            let tabbed = essentials && ["notes", "checklist", "prompts"].contains(&w);
-            let everywhere =
-                tabbed || (plugin.id == "geppio.time-tracker" && ["timer", "reports"].contains(&w));
-            let mut region_min = PerRegion::default();
-            if everywhere {
-                region_min.sidebar = Some(Size::new(150.0, 112.0));
-                region_min.bottom = Some(Size::new(180.0, 105.0));
-            }
-            entries.push(WidgetType {
-                id: format!("plugin:{}:{}", plugin.id, w),
-                owner: format!("plugin:{}", plugin.id),
-                title: TextArg::Plain(widget.title.clone()),
-                category: Msg::CatalogCategoryPlugins,
-                description: TextArg::Plain(plugin.name.clone()),
-                appearance: Appearance::Card,
-                presence: Presence::SingleView,
-                constraint: Constraint {
-                    min: Size::new(180.0, 112.0),
-                    default: if plugin.api_version == 2 {
-                        Size::new(360.0, 360.0)
-                    } else {
-                        Size::new(310.0, 160.0)
-                    },
-                    max: Size::new(MAX_SIZE, MAX_SIZE),
-                    resize_x: true,
-                    resize_y: true,
-                    region_min,
-                    regions: if everywhere {
-                        Region::ALL.to_vec()
-                    } else {
-                        vec![Region::Main]
-                    },
-                },
-                fixture: None,
-                widget_id: Some(w.to_owned()),
-                plugin_id: Some(plugin.id.clone()),
-                missing: !plugin.widgets.iter().any(|current| current.id == widget.id),
-                presentations: (essentials && w == "notes").then(|| {
-                    vec![
-                        Presentation::Normal,
-                        Presentation::Docked,
-                        Presentation::Overlay,
-                    ]
-                }),
-                preserve_normal_geometry: essentials && w == "notes",
-                maximize: essentials && ["notes", "scratch", "checklist", "prompts"].contains(&w),
-                tab_host: tabbed,
-                tab_member: tabbed,
-            });
-        }
-    }
-    entries
 }
 
 /// The model identity of a type (`model:<type>`).
@@ -330,8 +234,9 @@ pub struct UserBar {
     pub positions: Positions,
 }
 
-/// Saved composition mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Saved composition mode; stored files name it `format` or `format-widgets`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum CompositionMode {
     /// Format slots only.
     Format,
@@ -588,6 +493,11 @@ pub fn group_for<'a>(source: &'a WorkbenchSnapshot, id: &str) -> Option<&'a Widg
         .find(|g| g.members.iter().any(|m| m == id))
 }
 
+/// The largest of `values` (negative infinity when there are none).
+fn largest(values: impl IntoIterator<Item = f64>) -> f64 {
+    values.into_iter().fold(f64::NEG_INFINITY, f64::max)
+}
+
 /// The combined constraint of a tab group.
 pub fn group_constraint(member_types: &[&str], registry: &Registry) -> Constraint {
     let originals: Vec<&Constraint> = member_types
@@ -606,12 +516,12 @@ pub fn group_constraint(member_types: &[&str], registry: &Registry) -> Constrain
     let mut region_min = PerRegion::default();
     for &region in &regions {
         *region_min.get_mut(region) = Some(Size::new(
-            js::max_of(
+            largest(
                 originals
                     .iter()
                     .map(|c| constraint_in_region(c, region).min.width),
             ),
-            js::max_of(
+            largest(
                 originals
                     .iter()
                     .map(|c| constraint_in_region(c, region).min.height),
@@ -622,15 +532,16 @@ pub fn group_constraint(member_types: &[&str], registry: &Registry) -> Constrain
         regions,
         region_min,
         min: Size::new(
-            js::max_of(declarations.iter().map(|c| c.min.width)),
-            js::max_of(declarations.iter().map(|c| c.min.height)) + TAB_STRIP_HEIGHT,
+            largest(declarations.iter().map(|c| c.min.width)),
+            largest(declarations.iter().map(|c| c.min.height)) + TAB_STRIP_HEIGHT,
         ),
         max: Size::new(
-            js::min_of(declarations.iter().map(|c| c.max.width)),
-            js::min_of(
-                std::iter::once(MAX_SIZE)
-                    .chain(declarations.iter().map(|c| c.max.height + TAB_STRIP_HEIGHT)),
-            ),
+            declarations
+                .iter()
+                .fold(f64::INFINITY, |w, c| w.min(c.max.width)),
+            declarations
+                .iter()
+                .fold(MAX_SIZE, |h, c| h.min(c.max.height + TAB_STRIP_HEIGHT)),
         ),
         resize_x: declarations.iter().all(|c| c.resize_x),
         resize_y: declarations.iter().all(|c| c.resize_y),
@@ -896,7 +807,7 @@ pub(crate) fn active_parts(
         sidebar.push(copy);
     }
     // Saved free positions determine a stable per-bar order, never empty bands.
-    sidebar.sort_by(|a, b| js::order(a.y - b.y));
+    sidebar.sort_by(|a, b| a.y.total_cmp(&b.y));
     if packed {
         let mut bottom = 0.0;
         for p in &mut sidebar {
@@ -957,8 +868,6 @@ pub enum Operation {
 pub enum PlacementRefusal {
     /// Missing or ineligible for the region.
     Incompatible,
-    /// The owner is disabled.
-    Paused,
     /// The type already occupies the destination.
     Occupied,
     /// The 16-view cap.
@@ -966,11 +875,10 @@ pub enum PlacementRefusal {
 }
 
 impl PlacementRefusal {
-    /// `'incompatible' | 'paused' | 'occupied' | 'limit'`.
+    /// `'incompatible' | 'occupied' | 'limit'`.
     pub fn as_str(self) -> &'static str {
         match self {
             PlacementRefusal::Incompatible => "incompatible",
-            PlacementRefusal::Paused => "paused",
             PlacementRefusal::Occupied => "occupied",
             PlacementRefusal::Limit => "limit",
         }
@@ -985,17 +893,13 @@ pub fn evaluate_placement(
     region: Region,
     operation: Operation,
     ignored: &[&str],
-    disabled: &[String],
 ) -> Result<(), PlacementRefusal> {
     let org = &snapshot.organization;
     let Some(t) = registry.get(type_id) else {
         return Err(PlacementRefusal::Incompatible);
     };
-    if t.missing || !t.constraint.allows(region) {
+    if !t.constraint.allows(region) {
         return Err(PlacementRefusal::Incompatible);
-    }
-    if disabled.contains(&t.owner) {
-        return Err(PlacementRefusal::Paused);
     }
     let grouped = org
         .views

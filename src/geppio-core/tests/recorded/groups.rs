@@ -3,11 +3,12 @@
 //! through the plan/apply API by a host that models the document store, the tab arrangement
 //! menu and the divider geometry.
 
+use crate::common::json::{Json, JsonExt};
 use geppio_core::document::groups::{
     Close, CloseScope, DividerKey, EditorGroups, Focus, MenuItem, Side, SplitGeometry,
-    TabArrangement, close_tabs_feedback, map_tab_arrangement, tab_actions, valid_tab_arrangement,
+    StatedArrangement, TabArrangement, close_tabs_feedback, map_tab_arrangement, tab_actions,
+    valid_tab_arrangement,
 };
-use geppio_core::json::Json;
 
 use crate::common::{Cases, EXACT, array, get, num, object, pt, pt_text, text, with_some};
 
@@ -34,8 +35,31 @@ fn arrangement(v: &Json) -> TabArrangement<String> {
         pinned: ids(get(v, "pinned")),
     }
 }
+/// An arrangement as the recorded results write it: its stated form.
+fn arrangement_json(arrangement: &TabArrangement<String>) -> Json {
+    let stated = arrangement.stated();
+    let list =
+        |items: &[String]| Json::Array(items.iter().map(|s| Json::from(s.as_str())).collect());
+    let chosen = |id: &Option<String>| id.as_deref().map_or(Json::Null, Json::from);
+    object([
+        ("active", f64::from(stated.active).into()),
+        ("split", stated.split.into()),
+        (
+            "sides",
+            Json::Array(vec![list(&stated.sides[0]), list(&stated.sides[1])]),
+        ),
+        (
+            "selected",
+            Json::Array(vec![
+                chosen(&stated.selected[0]),
+                chosen(&stated.selected[1]),
+            ]),
+        ),
+        ("pinned", list(&stated.pinned)),
+    ])
+}
 fn snapshot(groups: &EditorGroups<String>) -> Json {
-    groups.snapshot().to_json(|s| Json::from(s.as_str()))
+    arrangement_json(&groups.snapshot())
 }
 fn menu(items: &[MenuItem; 6]) -> Json {
     Json::Array(
@@ -96,15 +120,23 @@ fn arrangements_validate_and_map_as_recorded() {
     for case in cases.section("arrangements") {
         let value = get(&case, "value");
         let available = array(&case, "available");
+        // The value is read as a file states an arrangement, then validated.
+        let text = value.stringify();
         let valid = if available.iter().all(|a| a.as_str().is_some()) {
             let names: Vec<String> = available.iter().map(id).collect();
-            valid_tab_arrangement(value, &names, |j| j.as_str().map(str::to_owned)).is_some()
+            serde_json::from_str::<StatedArrangement<String>>(&text)
+                .ok()
+                .and_then(|stated| valid_tab_arrangement(stated, &names))
+                .is_some()
         } else {
             let numbers: Vec<f64> = available
                 .iter()
                 .map(|a| a.as_f64().expect("number"))
                 .collect();
-            valid_tab_arrangement(value, &numbers, Json::as_f64).is_some()
+            serde_json::from_str::<StatedArrangement<f64>>(&text)
+                .ok()
+                .and_then(|stated| valid_tab_arrangement(stated, &numbers))
+                .is_some()
         };
         golden.record(&case, valid.into());
     }
@@ -125,7 +157,7 @@ fn arrangements_validate_and_map_as_recorded() {
             |a| mapping.iter().find(|(k, _)| k == a).map(|(_, v)| v.clone()),
             &all,
         );
-        golden.record(&case, output.to_json(|s| Json::from(s.as_str())));
+        golden.record(&case, arrangement_json(&output));
     }
     golden.finish();
 }

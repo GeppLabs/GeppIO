@@ -1,5 +1,4 @@
 //! Clearance, validity and candidate rectangles.
-use crate::js;
 use crate::policy::{DEFAULT_GAP, surface_limit};
 use crate::types::{
     Arrangement, Bounds, Constraint, Constraints, Direction, Gesture, Placement, Size, Surface,
@@ -10,9 +9,10 @@ pub const EPSILON: f64 = 1e-7;
 /// Tolerance of the clearance predicate.
 const CLEARANCE_EPSILON: f64 = 1e-9;
 
-/// `Math.max(lo, Math.min(hi, n))`.
+/// `n` limited to at most `hi`, then to at least `lo`: `lo` wins when `hi < lo` (unlike
+/// `f64::clamp`, which refuses that range).
 pub fn clamp(n: f64, lo: f64, hi: f64) -> f64 {
-    js::max(lo, js::min(hi, n))
+    n.min(hi).max(lo)
 }
 
 /// Exact rectangle equality.
@@ -132,29 +132,25 @@ pub fn candidate(
         next.width = clamp(
             p.width + dx,
             c.min.width,
-            js::min(c.max.width, limit.width - p.x),
+            c.max.width.min(limit.width - p.x),
         );
     }
     if kind.has('w') {
-        next.width = clamp(
-            p.width - dx,
-            c.min.width,
-            js::min(c.max.width, p.x + p.width),
-        );
+        next.width = clamp(p.width - dx, c.min.width, c.max.width.min(p.x + p.width));
         next.x = p.x + p.width - next.width;
     }
     if kind.has('s') {
         next.height = clamp(
             p.height + dy,
             c.min.height,
-            js::min(c.max.height, limit.height - p.y),
+            c.max.height.min(limit.height - p.y),
         );
     }
     if kind.has('n') {
         next.height = clamp(
             p.height - dy,
             c.min.height,
-            js::min(c.max.height, p.y + p.height),
+            c.max.height.min(p.y + p.height),
         );
         next.y = p.y + p.height - next.height;
     }

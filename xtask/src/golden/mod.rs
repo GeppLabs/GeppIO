@@ -8,10 +8,11 @@
 //! [`BLESS_VARIABLE`] set, which rewrites the golden files from the model.
 
 mod layout;
+mod value;
 
 use std::collections::BTreeMap;
 
-use geppio_core::json::{self, Json};
+use value::Json;
 
 use crate::report::Violation;
 
@@ -77,7 +78,7 @@ pub fn check(files: &[(String, String)]) -> Vec<Violation> {
 /// The value of a file in the stable layout; a file that is not JSON or not in the layout is
 /// a violation.
 fn parsed(path: &str, text: &str, sort: bool, violations: &mut Vec<Violation>) -> Option<Json> {
-    let Ok(value) = json::parse(text) else {
+    let Ok(value) = value::parse(text) else {
         violations.push(Violation::new(path, "not JSON"));
         return None;
     };
@@ -109,14 +110,14 @@ fn parsed(path: &str, text: &str, sort: bool, violations: &mut Vec<Violation>) -
 fn case_id(case: &Json, index: usize) -> Json {
     match case.get("name") {
         Some(Json::String(name)) => Json::String(name.clone()),
-        _ => Json::Number(index as f64),
+        _ => Json::Number((index as u64).into()),
     }
 }
 
 fn label(id: &Json) -> String {
     match id {
         Json::String(name) => format!("{name:?}"),
-        other => other.stringify(),
+        other => value::scalar(other),
     }
 }
 
@@ -128,9 +129,10 @@ fn paired(name: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
         value
             .as_object()
             .map(|o| {
-                o.keys()
+                o.iter()
+                    .map(|(k, _)| k)
                     .filter(|k| *k != SHARED)
-                    .map(str::to_owned)
+                    .cloned()
                     .collect()
             })
             .unwrap_or_default()
@@ -171,9 +173,11 @@ fn paired(name: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
 fn entries_against(path: &str, section: &str, ids: &[Json], entries: &[Json]) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        let shape = entry
-            .as_object()
-            .is_some_and(|o| o.len() == 2 && o.has("case") && o.has("result"));
+        let shape = entry.as_object().is_some_and(|o| {
+            o.len() == 2
+                && o.iter().any(|(k, _)| k == "case")
+                && o.iter().any(|(k, _)| k == "result")
+        });
         if !shape {
             violations.push(Violation::new(
                 path,

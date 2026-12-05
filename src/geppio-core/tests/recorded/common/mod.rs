@@ -2,13 +2,14 @@
 //! the recorded results hold (the pt-BR interface's).
 
 pub mod golden;
+pub mod json;
 pub mod layout;
 pub mod model;
 
 pub use golden::{Case, Cases, EXACT, GEOMETRY, Golden, Rules};
 
-use geppio_core::json::{Json, JsonObject};
 use geppio_i18n::{Locale, Msg, Text, TextArg};
+use json::{Json, JsonExt, JsonObject};
 
 pub fn get<'a>(v: &'a Json, key: &str) -> &'a Json {
     v.get(key)
@@ -36,13 +37,6 @@ pub fn flag(v: &Json, key: &str) -> bool {
 pub fn optional<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Json::as_str)
 }
-pub fn strings(v: &Json) -> Vec<String> {
-    v.as_array()
-        .expect("strings")
-        .iter()
-        .map(|s| s.as_str().expect("string").to_owned())
-        .collect()
-}
 pub fn short(v: &Json) -> String {
     v.stringify().chars().take(200).collect()
 }
@@ -63,7 +57,7 @@ pub fn pt_arg(arg: &TextArg) -> String {
 /// A JSON number of a count, an index or an id.
 pub fn count(n: impl TryInto<i64> + Copy + std::fmt::Debug) -> Json {
     let n: i64 = n.try_into().unwrap_or_else(|_| panic!("count {n:?}"));
-    Json::Number(n as f64)
+    Json::from(n)
 }
 /// A string or `null`.
 pub fn nullable(value: Option<&str>) -> Json {
@@ -73,14 +67,14 @@ pub fn nullable(value: Option<&str>) -> Json {
 pub fn object<const N: usize>(members: [(&str, Json); N]) -> Json {
     let mut object = JsonObject::new();
     for (key, value) in members {
-        object.insert(key, value);
+        object.insert(key.to_owned(), value);
     }
     Json::Object(object)
 }
 /// `object` plus a member when `value` is `Some`.
 pub fn with_some(mut value: Json, key: &str, member: Option<Json>) -> Json {
     if let (Json::Object(object), Some(member)) = (&mut value, member) {
-        object.insert(key, member);
+        object.insert(key.to_owned(), member);
     }
     value
 }

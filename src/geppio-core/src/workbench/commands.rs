@@ -7,10 +7,9 @@ use super::model::{
     active_placements, evaluate_placement, frame_types, group_for, limits, model_id,
     remove_grouped_presence, sidebar_insertion, snapshot_constraints,
 };
-use super::portable::{js_length, js_space};
+use super::names::{blank_char, name_units};
 use super::presentations::{panel_ids, validate_presentation_edges};
 use crate::freeform::{constraint_in_region, constraints_for, project_region, transfer};
-use crate::js;
 use crate::layout::policy::{GAP, MAX_COORDINATE, MAX_WIDGETS};
 use crate::layout::{Axis, Placement, References, Region, Size, Surface, collides, valid_layout};
 
@@ -23,7 +22,7 @@ pub fn reconcile_bar_heights(source: &WorkbenchSnapshot) -> Option<WorkbenchSnap
             .into_iter()
             .filter(|p| p.region == Region::Sidebar)
             .collect();
-        placements.sort_by(|a, b| js::order(a.y - b.y));
+        placements.sort_by(|a, b| a.y.total_cmp(&b.y));
         let mut positions = bar.positions.clone();
         let mut end = -GAP;
         for p in &placements {
@@ -50,9 +49,9 @@ pub fn reconcile_bar_heights(source: &WorkbenchSnapshot) -> Option<WorkbenchSnap
             *p = q.clone();
         }
     }
-    next.reference.sidebar.height = js::max_of(
-        std::iter::once(next.reference.sidebar.height).chain(active.iter().map(|p| p.y + p.height)),
-    );
+    next.reference.sidebar.height = active
+        .iter()
+        .fold(next.reference.sidebar.height, |h, p| h.max(p.y + p.height));
     Some(next)
 }
 
@@ -84,7 +83,7 @@ fn insert_sidebar(
     placement.width = target.width;
     placement.height = match size {
         Some(s) => s.height,
-        None => js::max(c.min.height, js::min(c.max.height, placement.height)),
+        None => placement.height.min(c.max.height).max(c.min.height),
     };
     let mut ordered = peers;
     ordered.insert(at, placement.clone());
@@ -107,7 +106,7 @@ fn insert_sidebar(
         bar.positions = positions;
     }
     next.placements[index] = placement;
-    next.reference.sidebar = Size::new(target.width, js::max(target.height, end - GAP));
+    next.reference.sidebar = Size::new(target.width, target.height.max(end - GAP));
     let sidebar: Vec<Placement> = active_placements(&next, true)
         .into_iter()
         .filter(|p| p.region == Region::Sidebar)
@@ -133,7 +132,6 @@ pub fn add_widget(
     type_id: &str,
     surface: &Surface,
     at: Option<(f64, f64)>,
-    disabled: &[String],
     slot_size: Option<Size>,
 ) -> Option<WorkbenchSnapshot> {
     evaluate_placement(
@@ -143,7 +141,6 @@ pub fn add_widget(
         surface.region,
         Operation::Catalog,
         &[],
-        disabled,
     )
     .ok()?;
     let mut next = source.clone();
@@ -190,7 +187,7 @@ pub fn add_widget(
         && t.presence == Presence::SingleView
         && slot_size.is_none()
     {
-        return move_view(source, registry, &existing.id, surface, at, None, None, &[]);
+        return move_view(source, registry, &existing.id, surface, at, None, None);
     }
     if let Some(existing) = &existing
         && slot_size.is_some()
@@ -207,7 +204,9 @@ pub fn add_widget(
         let bar = &mut next.organization.bars[bar_index];
         let default_y = match at {
             Some((_, y)) => y,
-            None => js::max(0.0, js::max_of(peers.iter().map(|p| p.y + p.height + GAP))),
+            None => peers
+                .iter()
+                .fold(0.0_f64, |y, p| y.max(p.y + p.height + GAP)),
         };
         bar.positions.set_default(type_id, default_y);
         if !bar.members.iter().any(|m| m == type_id) {
@@ -309,15 +308,13 @@ fn transfer_active(
                 .positions
                 .set(&type_id, p.y);
         }
-        result.reference.sidebar.height = js::max_of(
-            std::iter::once(result.reference.sidebar.height).chain(
-                result
-                    .placements
-                    .iter()
-                    .filter(|p| p.region == Region::Sidebar)
-                    .map(|p| p.y + p.height),
-            ),
-        );
+        result.reference.sidebar.height = result
+            .placements
+            .iter()
+            .filter(|p| p.region == Region::Sidebar)
+            .fold(result.reference.sidebar.height, |h, p| {
+                h.max(p.y + p.height)
+            });
     }
     reconcile_bar_heights(&result)
 }
@@ -334,7 +331,6 @@ pub fn move_view(
     at: Option<(f64, f64)>,
     source_bar: Option<&str>,
     slot_size: Option<Size>,
-    disabled: &[String],
 ) -> Option<WorkbenchSnapshot> {
     let source_bar = source_bar.unwrap_or(&source.organization.active_bar);
     let group = group_for(source, id);
@@ -346,7 +342,7 @@ pub fn move_view(
         if slot_size.is_some() {
             return None;
         }
-        return transfer_group(source, registry, id, target, at, source_bar, disabled);
+        return transfer_group(source, registry, id, target, at, source_bar);
     }
     move_frame(
         source,
@@ -356,7 +352,6 @@ pub fn move_view(
         at,
         Some(source_bar),
         slot_size,
-        disabled,
     )
 }
 
@@ -370,7 +365,6 @@ pub fn move_frame(
     at: Option<(f64, f64)>,
     source_bar: Option<&str>,
     slot_size: Option<Size>,
-    disabled: &[String],
 ) -> Option<WorkbenchSnapshot> {
     let source_bar = source_bar
         .unwrap_or(&source.organization.active_bar)
@@ -411,7 +405,6 @@ pub fn move_frame(
         target.region,
         Operation::Move,
         &ignored,
-        disabled,
     )
     .ok()?;
     if placement.region == Region::Sidebar
@@ -434,7 +427,7 @@ pub fn move_frame(
                 .iter()
                 .any(|b| b.members.contains(&t.id))
         {
-            return add_widget(&next, registry, &t.id, target, at, disabled, slot_size);
+            return add_widget(&next, registry, &t.id, target, at, slot_size);
         }
     }
     if target.region == Region::Sidebar
@@ -446,15 +439,10 @@ pub fn move_frame(
                 .members
                 .push(t.id.clone());
         }
-        let peers_end = js::max(
-            0.0,
-            js::max_of(
-                active_placements(&next, true)
-                    .iter()
-                    .filter(|p| p.region == Region::Sidebar && p.id != other)
-                    .map(|p| p.y + p.height + GAP),
-            ),
-        );
+        let peers_end = active_placements(&next, true)
+            .iter()
+            .filter(|p| p.region == Region::Sidebar && p.id != other)
+            .fold(0.0_f64, |y, p| y.max(p.y + p.height + GAP));
         next.organization.bars[destination]
             .positions
             .set_default(&t.id, peers_end);
@@ -493,7 +481,7 @@ fn exact_placement(
     *next.reference.get_mut(target.region) = Size::new(
         target.width,
         if target.region == Region::Sidebar {
-            js::max(target.height, y + size.height)
+            target.height.max(y + size.height)
         } else {
             target.height
         },
@@ -598,7 +586,6 @@ pub fn swap_views(
         second.region,
         Operation::Swap,
         &[a, b],
-        &[],
     )
     .ok()?;
     evaluate_placement(
@@ -608,7 +595,6 @@ pub fn swap_views(
         first.region,
         Operation::Swap,
         &[a, b],
-        &[],
     )
     .ok()?;
     let mut next = source.clone();
@@ -665,7 +651,10 @@ pub fn swap_views(
             }
             let positions = bar.positions.clone();
             bar.members.sort_by(|x, y| {
-                js::order(positions.get(x).unwrap_or(0.0) - positions.get(y).unwrap_or(0.0))
+                positions
+                    .get(x)
+                    .unwrap_or(0.0)
+                    .total_cmp(&positions.get(y).unwrap_or(0.0))
             });
         }
         for (placement, destination, record) in [(&first, &second, &one), (&second, &first, &two)] {
@@ -873,7 +862,7 @@ pub fn fit_targets(
 /// Creates or replaces a bar: a non-blank name of at most 100 UTF-16 units,
 /// unique members, a protected Home and the saved/active bar caps.
 pub fn update_bar(source: &WorkbenchSnapshot, bar: &UserBar) -> Option<WorkbenchSnapshot> {
-    if bar.name.chars().all(js_space) || js_length(&bar.name) > 100 {
+    if bar.name.chars().all(blank_char) || name_units(&bar.name) > 100 {
         return None;
     }
     for (i, m) in bar.members.iter().enumerate() {
@@ -913,7 +902,6 @@ pub fn configure_bar(
     registry: &Registry,
     bar: &UserBar,
     surface: &Surface,
-    disabled: &[String],
 ) -> Option<WorkbenchSnapshot> {
     if bar.members.iter().any(|id| {
         registry.get(id).is_none_or(|t| {
@@ -1000,7 +988,7 @@ pub fn configure_bar(
         if retained_types.contains(type_id) {
             continue;
         }
-        next = add_widget(&next, registry, type_id, &canonical, None, disabled, None)?;
+        next = add_widget(&next, registry, type_id, &canonical, None, None)?;
     }
     if let Some(saved) = next.organization.bars.iter_mut().find(|b| b.id == bar.id) {
         let members = saved.members.clone();

@@ -1,91 +1,102 @@
-//! Whole-intention edit history. A gesture owns one
-//! before/after pair; intermediate solver frames never enter history. The history itself is
-//! the GeppUI Board's ([`geppui_board::History`]); GeppIO supplies the draft type, its
-//! equality (the serialized layout and the local settings) and the edit signature.
+//! Whole-intention edit history. A gesture owns one before/after pair; intermediate solver
+//! frames never enter history. The history itself is the GeppUI Board's
+//! ([`geppui_board::History`]); GeppIO supplies the draft type, its equality and the edit
+//! signature.
 use geppui_board::{Document, History};
+use serde::Serialize;
 
-use super::chrome::write_chrome;
-use super::codec::{write_bars, write_placements, write_reference, write_snapshot, write_views};
+use super::chrome::{ChromeV1, chrome_record};
 use super::model::{SessionDraft, SessionSlot, WorkbenchSnapshot};
-use super::presentations::write_presentations;
-use crate::js;
-use crate::json::{ObjectWriter, write_array};
+use super::presentations::{PresentationV1, presentation_records};
+use super::records::{BarV1, ViewV1, bar_records};
+use crate::freeform::{PlacementV1, ReferencesV1, SizeV1};
+use crate::layout::Region;
 
-fn write_slots(out: &mut String, slots: &[SessionSlot]) {
-    write_array(out, slots, |o, s| {
-        let mut w = ObjectWriter::new(o);
-        w.string("id", &s.id)
-            .string("region", s.region.as_str())
-            .number("x", s.x)
-            .number("y", s.y)
-            .number("width", s.width)
-            .number("height", s.height);
-        if let Some(bar) = &s.sidebar_bar {
-            w.string("sidebarBar", bar);
-        }
-        w.raw("reference", |o| super::codec::write_size(o, s.reference));
-        w.end();
-    });
+/// A tab group as a format sees it: its id, frame and members, not the active tab.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct GroupSignature {
+    id: String,
+    frame: String,
+    members: Vec<String>,
 }
 
-/// The canonical edit signature of a format: bar navigation and library
-/// metadata do not edit a format; persistent widget presentations do.
-pub fn format_signature(snapshot: &WorkbenchSnapshot, slots: &[SessionSlot]) -> String {
+/// A reserved slot as a format sees it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SlotSignature {
+    id: String,
+    region: Region,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sidebar_bar: Option<String>,
+    reference: SizeV1,
+}
+
+/// What makes a format, the edit session's measure of an edit: the reference sizes, the
+/// placements, views, bars, region chrome, persistent presentations, tab groups (by id) and
+/// reserved slots. Bar navigation and library metadata do not edit a format.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FormatSignature {
+    reference: ReferencesV1,
+    placements: Vec<PlacementV1>,
+    views: Vec<ViewV1>,
+    bars: Vec<BarV1>,
+    chrome: ChromeV1,
+    presentations: Vec<PresentationV1>,
+    groups: Vec<GroupSignature>,
+    slots: Vec<SlotSignature>,
+}
+
+/// The format signature of a snapshot with its reserved slots.
+pub fn format_signature(snapshot: &WorkbenchSnapshot, slots: &[SessionSlot]) -> FormatSignature {
     let org = &snapshot.organization;
-    let mut groups: Vec<_> = org
+    let mut groups: Vec<GroupSignature> = org
         .groups
         .as_ref()
-        .map(|g| g.entries.clone())
+        .map(|g| {
+            g.entries
+                .iter()
+                .map(|g| GroupSignature {
+                    id: g.id.clone(),
+                    frame: g.frame_id.clone(),
+                    members: g.members.clone(),
+                })
+                .collect()
+        })
         .unwrap_or_default();
-    groups.sort_by(|a, b| js::locale_compare(&a.id, &b.id));
-    let mut out = String::new();
-    let mut w = ObjectWriter::new(&mut out);
-    w.raw("reference", |o| write_reference(o, &snapshot.reference))
-        .raw("placements", |o| write_placements(o, &snapshot.placements))
-        .raw("views", |o| write_views(o, &org.views))
-        .raw("bars", |o| write_bars(o, &org.bars))
-        .raw("chrome", |o| write_chrome(o, &org.chrome))
-        .raw("presentations", |o| {
-            write_presentations(o, &org.presentations)
-        })
-        .raw("groups", |o| {
-            write_array(o, &groups, |o, g| {
-                let mut w = ObjectWriter::new(o);
-                w.string("id", &g.id)
-                    .string("frameId", &g.frame_id)
-                    .strings("members", &g.members);
-                w.end();
+    groups.sort_by(|a, b| a.id.cmp(&b.id));
+    FormatSignature {
+        reference: ReferencesV1::from(&snapshot.reference),
+        placements: snapshot.placements.iter().map(PlacementV1::from).collect(),
+        views: org
+            .views
+            .iter()
+            .map(|v| ViewV1 {
+                id: v.id.clone(),
+                type_id: v.type_id.clone(),
             })
-        })
-        .raw("slots", |o| write_slots(o, slots));
-    w.end();
-    out
-}
-
-/// The draft's layout, slots and applied format as canonical JSON: with the local settings,
-/// the equality the history uses to skip no-op intentions.
-pub fn draft_json(draft: &SessionDraft) -> String {
-    let mut out = String::new();
-    let mut w = ObjectWriter::new(&mut out);
-    w.raw("snapshot", |o| write_snapshot(o, &draft.snapshot))
-        .raw("slots", |o| write_slots(o, &draft.slots))
-        .nullable_string("formatId", draft.format_id.as_deref())
-        .nullable_string("formatMode", draft.format_mode.map(|m| m.as_str()));
-    match &draft.format_source {
-        Some(source) => {
-            w.raw("formatSource", |o| {
-                let mut w = ObjectWriter::new(o);
-                w.raw("placements", |o| write_placements(o, &source.placements))
-                    .raw("reference", |o| write_reference(o, &source.reference));
-                w.end();
-            });
-        }
-        None => {
-            w.null("formatSource");
-        }
+            .collect(),
+        bars: bar_records(&org.bars),
+        chrome: chrome_record(&org.chrome),
+        presentations: presentation_records(&org.presentations),
+        groups,
+        slots: slots
+            .iter()
+            .map(|s| SlotSignature {
+                id: s.id.clone(),
+                region: s.region,
+                x: s.x,
+                y: s.y,
+                width: s.width,
+                height: s.height,
+                sidebar_bar: s.sidebar_bar.clone(),
+                reference: s.reference.into(),
+            })
+            .collect(),
     }
-    w.end();
-    out
 }
 
 /// Undo/redo of whole intentions (`EditHistory`): the GeppUI Board's history over GeppIO's
@@ -93,10 +104,10 @@ pub fn draft_json(draft: &SessionDraft) -> String {
 /// [`limits::HISTORY`](super::model::limits::HISTORY) intentions.
 pub type EditHistory = History<SessionDraft>;
 
-/// Two drafts are the same intention when they serialize alike ([`draft_json`]) and hold the
-/// same local settings.
+/// Two drafts are the same intention when their snapshots, slots, applied format and local
+/// settings are equal.
 impl Document for SessionDraft {
     fn same(&self, other: &Self) -> bool {
-        self.local == other.local && draft_json(self) == draft_json(other)
+        self == other
     }
 }

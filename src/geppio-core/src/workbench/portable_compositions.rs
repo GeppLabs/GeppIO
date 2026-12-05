@@ -5,28 +5,21 @@ use std::collections::HashSet;
 
 use geppio_i18n::{Msg, Text, TextArg};
 
-use super::codec::{write_groups, write_size};
 use super::compositions::{ApplyMode, apply_composition};
-use super::groups::{parse_groups, validate_groups};
+use super::groups::{check_groups, validate_groups};
 use super::model::{
     Composition, Presence, Registry, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot,
     group_constraint, limits, model_id, surface_placements,
 };
-use super::names::reserved_names;
+use super::names::{blank_char, reserved_names};
 use super::portable::{
-    PortableLayout, js_space, parse_portable_layout, portable_name, serialize_portable_layout,
-    stored_portable_composition,
+    PortableLayout, composition_record, portable_name, record, stored_portable_composition,
+    validate,
 };
 use super::presentations::{Presentation, presentation_of};
 use crate::freeform::schema::refuse;
 use crate::freeform::{CodecError, constraint_in_region, region_label};
-use crate::json::{self, Json, ObjectWriter, write_array, write_string_array};
-use crate::layout::{Placement, Region, Size};
-
-/// A recipe as the JSON value.
-fn recipe_json(recipe: &PortableLayout) -> Json {
-    json::parse(&serialize_portable_layout(recipe)).expect("recipe bytes are JSON")
-}
+use crate::layout::{Placement, Size};
 
 /// The recipe of a saved composition.
 pub fn export_portable_composition(
@@ -41,132 +34,18 @@ pub fn export_portable_composition(
             name: saved.name.clone(),
             ..recipe.clone()
         };
-        return parse_portable_layout(Some(&recipe_json(&renamed)));
+        return validate(&record(&renamed));
     }
-    let key = |id: &str| {
-        saved
-            .views
-            .iter()
-            .position(|v| v.id == id)
-            .map(|i| format!("v{}", i + 1))
-    };
-    let mut refs = Vec::with_capacity(saved.views.len());
     for view in &saved.views {
         match registry.get(&view.type_id) {
-            Some(t) if t.fixture.is_none() && !t.missing => refs.push(t),
+            Some(t) if t.fixture.is_none() => {}
             _ => return refuse(Msg::CompositionsExportUnavailableWidget),
         }
     }
-    let mut raw = String::new();
-    let mut w = ObjectWriter::new(&mut raw);
-    w.string("kind", "geppio-layout")
-        .number("version", 1.0)
-        .string("name", &saved.name)
-        .string("mode", saved.mode.as_str())
-        .raw("scopes", |o| {
-            write_string_array(
-                o,
-                &saved.scopes.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
-            )
-        })
-        .raw("reference", |o| {
-            let mut w = ObjectWriter::new(o);
-            for &region in &saved.scopes {
-                w.raw(region.as_str(), |o| {
-                    write_size(o, *saved.reference.get(region))
-                });
-            }
-            w.end();
-        })
-        .raw("chrome", |o| {
-            let mut w = ObjectWriter::new(o);
-            let side = saved.chrome.and_then(|c| c.sidebar).and_then(|e| e.size);
-            let bottom = saved.chrome.and_then(|c| c.bottom).and_then(|e| e.size);
-            let bottom = bottom.filter(|_| saved.scopes.contains(&Region::Bottom));
-            for (name, size) in [("sidebar", side), ("bottom", bottom)] {
-                if let Some(size) = size {
-                    w.raw(name, |o| {
-                        let mut w = ObjectWriter::new(o);
-                        w.number("size", size);
-                        w.end();
-                    });
-                }
-            }
-            w.end();
-        })
-        .raw("format", |o| {
-            let indexed: Vec<_> = saved.format.iter().enumerate().collect();
-            write_array(o, &indexed, |o, (i, slot)| {
-                let mut w = ObjectWriter::new(o);
-                w.string("key", &format!("s{}", i + 1))
-                    .string("region", slot.region.as_str())
-                    .number("x", slot.x)
-                    .number("y", slot.y)
-                    .number("width", slot.width)
-                    .number("height", slot.height);
-                w.end();
-            })
-        })
-        .raw("views", |o| {
-            let indexed: Vec<_> = refs.iter().enumerate().collect();
-            write_array(o, &indexed, |o, (i, t)| {
-                let mut w = ObjectWriter::new(o);
-                w.string("key", &format!("v{}", i + 1)).raw("ref", |o| {
-                    let mut w = ObjectWriter::new(o);
-                    if t.owner == "host" {
-                        w.string("host", &t.id);
-                    } else {
-                        if let Some(plugin) = &t.plugin_id {
-                            w.string("pluginId", plugin);
-                        }
-                        if let Some(widget) = &t.widget_id {
-                            w.string("widgetId", widget);
-                        }
-                    }
-                    w.end();
-                });
-                w.end();
-            })
-        })
-        .raw("placements", |o| {
-            write_array(o, &saved.placements, |o, p| {
-                let mut w = ObjectWriter::new(o);
-                if let Some(key) = key(&p.id) {
-                    w.string("view", &key);
-                }
-                w.string("region", p.region.as_str())
-                    .number("x", p.x)
-                    .number("y", p.y)
-                    .number("width", p.width)
-                    .number("height", p.height)
-                    .raw("preferred", |o| write_size(o, p.preferred));
-                w.end();
-            })
-        })
-        .raw("groups", |o| {
-            let entries = saved.groups.as_ref().map_or(&[][..], |g| &g.entries[..]);
-            write_array(o, entries, |o, group| {
-                let mut w = ObjectWriter::new(o);
-                if let Some(frame) = key(&group.frame_id) {
-                    w.string("frame", &frame);
-                }
-                w.raw("members", |o| {
-                    let members: Vec<Json> = group
-                        .members
-                        .iter()
-                        .map(|m| key(m).map_or(Json::Null, Json::String))
-                        .collect();
-                    Json::Array(members).write(o);
-                });
-                if let Some(active) = key(&group.active) {
-                    w.string("active", &active);
-                }
-                w.end();
-            })
-        });
-    w.end();
-    let value = json::parse(&raw).expect("export bytes are JSON");
-    parse_portable_layout(Some(&value))
+    match composition_record(saved) {
+        Some(recipe) => validate(&recipe),
+        None => refuse(Msg::CompositionsFileInvalid),
+    }
 }
 
 /// The UTF-16 prefix of `value` with at most `units` code units, never ending inside a
@@ -203,9 +82,7 @@ pub fn import_portable_composition(
                 .map(|c| c.name.to_lowercase()),
         )
         .collect();
-    let base = portable_name(Some(&Json::String(
-        requested_name.trim_matches(js_space).to_owned(),
-    )))?;
+    let base = portable_name(requested_name.trim_matches(blank_char))?;
     let mut name = base.clone();
     let mut i = 2;
     while names.contains(&name.to_lowercase()) {
@@ -213,7 +90,7 @@ pub fn import_portable_composition(
         name = utf16_prefix(&base, 100usize.saturating_sub(suffix.len())) + &suffix;
         i += 1;
     }
-    stored_portable_composition(id, &name, Some(&recipe_json(input)))
+    stored_portable_composition(id, &name, validate(&record(input))?)
 }
 
 /// A local view a recipe view can bind to.
@@ -238,13 +115,11 @@ pub struct PortableDependency {
     pub reason: Option<Msg>,
 }
 
-/// The widget dependencies of a portable record. `disabled` lists
-/// owners whose widgets are paused.
+/// The widget dependencies of a portable record.
 pub fn portable_dependencies(
     source: &WorkbenchSnapshot,
     registry: &Registry,
     item: &Composition,
-    disabled: &[String],
 ) -> Vec<PortableDependency> {
     let Some(recipe) = &item.portable else {
         return Vec::new();
@@ -254,7 +129,7 @@ pub fn portable_dependencies(
         .views
         .iter()
         .map(|(key, entry)| {
-            let id = entry.type_id();
+            let id = entry.clone();
             let t = registry.get(&id);
             let label = t.map_or_else(|| TextArg::Plain(id.clone()), |t| t.title.clone());
             let mut dependency = PortableDependency {
@@ -270,7 +145,7 @@ pub fn portable_dependencies(
                 return dependency;
             };
             let region = frame.region;
-            let Some(t) = t.filter(|t| !t.missing && !disabled.contains(&t.owner)) else {
+            let Some(t) = t else {
                 dependency.reason = Some(Msg::CompositionsDependencyUnavailable);
                 return dependency;
             };
@@ -278,7 +153,7 @@ pub fn portable_dependencies(
                 && recipe
                     .views
                     .iter()
-                    .any(|(other, r)| other != key && r.type_id() == id)
+                    .any(|(other, r)| other != key && *r == id)
             {
                 dependency.reason = Some(Msg::CompositionsDependencySinglePresentation);
                 return dependency;
@@ -297,7 +172,7 @@ pub fn portable_dependencies(
                             .views
                             .iter()
                             .find(|(k, _)| k == m)
-                            .map_or_else(String::new, |(_, r)| r.type_id())
+                            .map_or_else(String::new, |(_, r)| r.clone())
                     })
                     .collect()
             });
@@ -388,7 +263,6 @@ pub fn resolve_portable_widgets(
     source: &WorkbenchSnapshot,
     registry: &Registry,
     item: &Composition,
-    disabled: &[String],
     choices: &[(String, String)],
     group_id: &mut dyn FnMut() -> String,
 ) -> Option<Composition> {
@@ -396,7 +270,7 @@ pub fn resolve_portable_widgets(
     if recipe.mode != super::model::CompositionMode::FormatWidgets || recipe.views.is_empty() {
         return None;
     }
-    let refs = portable_dependencies(source, registry, item, disabled);
+    let refs = portable_dependencies(source, registry, item);
     if choices
         .iter()
         .any(|(key, _)| !refs.iter().any(|r| r.key == *key))
@@ -476,12 +350,9 @@ pub fn resolve_portable_widgets(
         ..item.clone()
     };
     let applied = apply_composition(source, registry, &resolved, ApplyMode::Widgets)?;
-    let groups_json = applied.organization.groups.as_ref().map(|g| {
-        let mut raw = String::new();
-        write_groups(&mut raw, g);
-        json::parse(&raw).expect("group bytes are JSON")
-    });
-    parse_groups(groups_json.as_ref(), &applied.organization.views, registry).ok()?;
+    if let Some(groups) = &applied.organization.groups {
+        check_groups(groups, &applied.organization.views, registry).ok()?;
+    }
     validate_groups(&applied, registry).ok()?;
     Some(resolved)
 }

@@ -2,11 +2,10 @@
 //! impacted-axis compression, preferred contact slots and bounded rearrangement. Phase
 //! order, budgets, ranking tuples and the `states`/`probes`/`candidates` counters are
 //! fixed.
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use crate::geometry::{EPSILON, allows_resize, distance, same, valid_layout, valid_rect};
-use crate::js;
-use crate::number::write_js_number;
 use crate::policy::{MAX_LOCAL_TRAVEL, surface_limit};
 use crate::types::{
     Arrangement, Axis, Bounds, Constraint, Constraints, Gesture, Placement, Size, Surface,
@@ -101,38 +100,44 @@ impl ReflowResult {
     }
 }
 
-fn lex(a: &[f64], b: &[f64]) -> f64 {
-    for i in 0..a.len() {
-        if a[i] != b[i] {
-            return a[i] - b[i];
-        }
-    }
-    0.0
+/// Lexicographic order of two ranking tuples of the same length.
+fn lex(a: &[f64], b: &[f64]) -> Ordering {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| x.total_cmp(y))
+        .find(|order| order.is_ne())
+        .unwrap_or(Ordering::Equal)
 }
 
-fn point_key(out: &mut String, b: &Bounds) {
-    write_js_number(out, b.x);
-    out.push(',');
-    write_js_number(out, b.y);
-    out.push(',');
-    write_js_number(out, b.width);
-    out.push(',');
-    write_js_number(out, b.height);
-}
-
-/// Normalizes `-0` so that hashing matches SameValueZero/string-key equality.
+/// The bit pattern of a coordinate as a key: `-0` and `+0` are the same coordinate.
 fn bits(v: f64) -> u64 {
     (v + 0.0).to_bits()
 }
 
-/// Pushes `value` unless an equal (SameValueZero) value is present, like a `Set`.
+/// A rectangle as a key ([`bits`] of its four numbers).
+fn rect_key(b: &Bounds) -> [u64; 4] {
+    [bits(b.x), bits(b.y), bits(b.width), bits(b.height)]
+}
+
+/// A visited state of the search: every rectangle in snapshot order and the settled
+/// identities in sorted order.
+type StateKey = (Vec<[u64; 4]>, Vec<String>);
+
+/// Pushes `value` unless an equal value is present.
 fn push_unique(values: &mut Vec<f64>, value: f64) {
-    if !values
-        .iter()
-        .any(|v| *v == value || (v.is_nan() && value.is_nan()))
-    {
+    if !values.contains(&value) {
         values.push(value);
     }
+}
+
+/// The number itself, or `fallback` when it is zero.
+fn nonzero_or(value: f64, fallback: f64) -> f64 {
+    if value == 0.0 { fallback } else { value }
+}
+
+/// The direction of a change along an axis: `-1` when it decreases, else `1`.
+fn direction(change: f64) -> f64 {
+    if change < 0.0 { -1.0 } else { 1.0 }
 }
 
 /// The entry of a solve: validates the snapshot and the request, then returns the requested
@@ -263,8 +268,9 @@ pub fn reflow(
         Ok(entry) => entry,
         Err(done) => return done,
     };
-    let dx = js::or(rect.x - original.x, rect.width - original.width);
-    let dy = js::or(rect.y - original.y, rect.height - original.height);
+    // The change of the start, or of the extent when the start stayed.
+    let dx = nonzero_or(rect.x - original.x, rect.width - original.width);
+    let dy = nonzero_or(rect.y - original.y, rect.height - original.height);
     let axes: Vec<Axis> = match surface.arrangement {
         Arrangement::VerticalStack => vec![Axis::Y],
         Arrangement::HorizontalStack => vec![Axis::X],
@@ -367,7 +373,7 @@ struct Search<'a> {
     total_states: i64,
     phase: usize,
     phase_start: i64,
-    seen: HashSet<String>,
+    seen: HashSet<StateKey>,
     best: Option<Vec<Placement>>,
     best_score: Option<[f64; 4]>,
 }
@@ -446,12 +452,12 @@ impl<'a> Search<'a> {
             let constraint = self.constraint(&p.id);
             let target = Size::new(
                 if constraint.resize_x {
-                    js::max(p.width, p.preferred.width)
+                    p.width.max(p.preferred.width)
                 } else {
                     p.width
                 },
                 if constraint.resize_y {
-                    js::max(p.height, p.preferred.height)
+                    p.height.max(p.preferred.height)
                 } else {
                     p.height
                 },
@@ -482,7 +488,7 @@ impl<'a> Search<'a> {
                 for &y in &ys {
                     let q = Bounds::new(x, y, target.width, target.height);
                     let ok = valid_rect(&q, surface, constraint)
-                        && distance(&q, &pb) <= js::max(p.width, p.height) + self.gap
+                        && distance(&q, &pb) <= p.width.max(p.height) + self.gap
                         && next.iter().all(|other| {
                             other.id == p.id || !self.surface.collides(&q, &other.bounds())
                         })
@@ -498,9 +504,10 @@ impl<'a> Search<'a> {
                 }
             }
             options.sort_by(|a, b| {
-                js::order(distance(a, &pb) - distance(b, &pb))
-                    .then_with(|| js::order(a.y - b.y))
-                    .then_with(|| js::order(a.x - b.x))
+                distance(a, &pb)
+                    .total_cmp(&distance(b, &pb))
+                    .then_with(|| a.y.total_cmp(&b.y))
+                    .then_with(|| a.x.total_cmp(&b.x))
             });
             if let Some(first) = options.first() {
                 p.set_bounds(*first);
@@ -515,7 +522,7 @@ impl<'a> Search<'a> {
                         continue;
                     }
                     let mut lo = p.extent(axis);
-                    let mut hi = js::min(target.along(axis), limit.along(axis) - p.start(axis));
+                    let mut hi = target.along(axis).min(limit.along(axis) - p.start(axis));
                     if hi - lo <= EPSILON {
                         continue;
                     }
@@ -557,7 +564,7 @@ impl<'a> Search<'a> {
         self.probes += 1;
         if !probe
             .keys
-            .insert([bits(x), bits(y), bits(size.width), bits(size.height)])
+            .insert(rect_key(&Bounds::new(x, y, size.width, size.height)))
         {
             return;
         }
@@ -612,14 +619,14 @@ impl<'a> Search<'a> {
                         if self.gesture.has('w') {
                             -1.0
                         } else {
-                            js::or(js::sign(self.dx), 1.0)
+                            direction(self.dx)
                         }
                     }
                     Axis::Y => {
                         if self.gesture != Gesture::Insert && self.gesture.has('n') {
                             -1.0
                         } else {
-                            js::or(js::sign(self.dy), 1.0)
+                            direction(self.dy)
                         }
                     }
                 };
@@ -661,7 +668,7 @@ impl<'a> Search<'a> {
                             obstacle.start(axis) - self.gap - far
                         };
                         let minimum = constraint.min.along(axis);
-                        let length = js::max(minimum, size);
+                        let length = minimum.max(size);
                         let at = if sign > 0.0 {
                             position
                         } else {
@@ -681,12 +688,12 @@ impl<'a> Search<'a> {
         } else {
             let preferred = Size::new(
                 if constraint.resize_x {
-                    js::max(p.width, p.preferred.width)
+                    p.width.max(p.preferred.width)
                 } else {
                     p.width
                 },
                 if constraint.resize_y {
-                    js::max(p.height, p.preferred.height)
+                    p.height.max(p.preferred.height)
                 } else {
                     p.height
                 },
@@ -708,17 +715,14 @@ impl<'a> Search<'a> {
             }
             // A thin widget must be able to leave the directly blocking rectangle. Only
             // actual contacts enlarge the local radius; remote holes never do.
-            let contact = js::max_of(
-                probe
-                    .locked
-                    .iter()
-                    .filter(|q| self.surface.collides(&p.bounds(), &q.bounds()))
-                    .map(|q| js::max(q.width, q.height) + self.gap),
-            );
-            let radius = js::min(
-                MAX_LOCAL_TRAVEL,
-                js::max(js::max(p.width, p.height) * 2.0 + self.gap, contact),
-            );
+            let contact = probe
+                .locked
+                .iter()
+                .filter(|q| self.surface.collides(&p.bounds(), &q.bounds()))
+                .map(|q| q.width.max(q.height) + self.gap)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let radius =
+                MAX_LOCAL_TRAVEL.min((p.width.max(p.height) * 2.0 + self.gap).max(contact));
             for size in sizes {
                 let xs: Vec<f64> = if self.surface.arrangement == Arrangement::VerticalStack {
                     vec![0.0]
@@ -801,7 +805,7 @@ impl<'a> Search<'a> {
                 (rank, next)
             })
             .collect();
-        ranked.sort_by(|a, b| js::order(lex(&a.0, &b.0)));
+        ranked.sort_by(|a, b| lex(&a.0, &b.0));
         ranked.into_iter().map(|(_, next)| next).collect()
     }
 
@@ -814,22 +818,12 @@ impl<'a> Search<'a> {
             return;
         }
         self.states += 1;
-        let mut key = String::new();
-        for (i, p) in ps.iter().enumerate() {
-            if i > 0 {
-                key.push(';');
-            }
-            point_key(&mut key, &p.bounds());
-        }
-        key.push('|');
-        let mut sorted: Vec<&String> = fixed.iter().collect();
-        sorted.sort_by(|a, b| js::cmp_utf16(a, b));
-        for (i, f) in sorted.iter().enumerate() {
-            if i > 0 {
-                key.push(',');
-            }
-            key.push_str(f);
-        }
+        let mut settled_ids = fixed.clone();
+        settled_ids.sort();
+        let key: StateKey = (
+            ps.iter().map(|p| rect_key(&p.bounds())).collect(),
+            settled_ids,
+        );
         if !self.seen.insert(key) {
             return;
         }
@@ -844,9 +838,10 @@ impl<'a> Search<'a> {
             .collect();
         if self.phase == 3 {
             conflicts.sort_by(|a, b| {
-                js::order(b.height - a.height)
-                    .then_with(|| js::order(b.width - a.width))
-                    .then_with(|| js::locale_compare(&a.id, &b.id))
+                b.height
+                    .total_cmp(&a.height)
+                    .then_with(|| b.width.total_cmp(&a.width))
+                    .then_with(|| a.id.cmp(&b.id))
             });
         }
         let Some(conflict) = conflicts.first().map(|c| (*c).clone()) else {
@@ -854,7 +849,7 @@ impl<'a> Search<'a> {
                 return;
             }
             let rank = self.score(&ps);
-            if self.best_score.is_none_or(|best| lex(&rank, &best) < 0.0) {
+            if self.best_score.is_none_or(|best| lex(&rank, &best).is_lt()) {
                 self.best = Some(ps);
                 self.best_score = Some(rank);
             }

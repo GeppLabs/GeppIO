@@ -5,8 +5,11 @@
 
 pub use geppui_board::{Axis, Bounds, Direction, Gesture, Size};
 
-/// A workbench region.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A workbench region; stored files name it `main`, `sidebar` or `bottom`.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Region {
     /// The Main workspace.
     Main,

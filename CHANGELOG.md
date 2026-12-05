@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.17
+
+- Nothing changes on screen.
+- The application's files have their first stable formats, documented in `docs/architecture/data.md`: the layout (`workbench.json`), the preferences (`preferences.json`), the remembered project (`workspace-session.json`), the copies of unsaved drafts (`draft-recovery`), composition files (`.geppio-layout.json`) and project reports (`.geppio/tools.json`). Each file states its kind and version, is read strictly within its limits, and a file the application cannot read is kept untouched.
+- Files written by earlier local builds are not read and are kept: the layout and the preferences open with their defaults, and the remembered project and draft copies, which have new file names, start empty.
+- Project reports name each block's kind in `type`, and a file starts with `"kind": "geppio-project-reports", "version": 1`. A composition file names its widgets by their type ids (`"type": "host:file-editor"`).
+- The Explorer and Quick Open order names the same way on every machine: case-insensitive first, then by the names themselves, comparing characters by code point. A few names may move: those with a capital whose lowercase form is two characters (such as `İ`), a final `Σ`, or characters beyond U+FFFF (such as emoji), which now sort after the other characters.
+
 ## 0.2.0-beta.16
 
 - `scripts/precommit.sh` checks the staged change (whitespace and a secret scan) and stops on a finding.

@@ -1,6 +1,6 @@
-//! The remembered project: the app-owned `workspace-session.v1.json` (`WorkspaceRecord`), the status of
-//! the project owner and the fixed messages the popover and the
-//! restore consent show.
+//! The remembered project: the app-owned `workspace-session.json` (`WorkspaceRecord`;
+//! `kind` `geppio-workspace-session`, `version` 1, `docs/architecture/data.md`), the status of
+//! the project owner and the fixed messages the popover and the restore consent show.
 //!
 //! No file access happens here: the host reads the bounded bytes, writes the staging file
 //! and renames it, and hands the outcomes to [`WorkspaceState`]. The record the host writes
@@ -14,23 +14,34 @@
 use std::collections::BTreeSet;
 
 use geppio_i18n::{Msg, Text, TextArg};
+use serde::{Deserialize, Serialize};
 
 use crate::document::dialogs::MessageBox;
-use crate::document::groups::{Side, TabArrangement, map_tab_arrangement, valid_tab_arrangement};
+use crate::document::groups::{
+    Side, StatedArrangement, TabArrangement, map_tab_arrangement, valid_tab_arrangement,
+};
 use crate::explorer::names::{is_git, safe_name, utf16_len};
 use crate::explorer::paths;
-use crate::json::{self, Json, JsonObject};
+use crate::stored::{self, Format};
 
 /// The session file in the native profile.
-pub const FILE: &str = "workspace-session.v1.json";
+pub const FILE: &str = "workspace-session.json";
 /// The one exclusive staging slot beside it: an abandoned write never multiplies.
-pub const STAGING: &str = ".workspace-session.v1.tmp";
-/// `WORKSPACE_RECOVERY_LIMIT`: bytes of the session file.
+pub const STAGING: &str = ".workspace-session.tmp";
+/// Bytes of the session file.
 pub const LIMIT: usize = 512 * 1024;
-/// `DOCUMENT_SESSION_LIMITS.count`: remembered files.
+/// The session file's format.
+pub const FORMAT: Format = Format {
+    kind: "geppio-workspace-session",
+    version: 1,
+    max_bytes: LIMIT,
+};
+/// Remembered files.
 pub const FILES: usize = 8;
-/// `DOCUMENT_LIMIT`: the largest selection offset.
-pub const DOCUMENT_LIMIT: f64 = 1024.0 * 1024.0;
+/// The largest selection offset, in characters.
+pub const OFFSET_LIMIT: u64 = 1024 * 1024;
+/// The largest scroll offset, in pixels.
+pub const SCROLL_LIMIT: u32 = 10_000_000;
 /// Path components of a remembered file (the Explorer's depth).
 pub const NAMES: usize = 32;
 /// The stored language ids (`DocumentLanguage::id`): the record holds an id, never a
@@ -207,17 +218,20 @@ pub struct Project {
     pub chain: String,
 }
 
-/// `WorkspaceSelection`: offsets and scroll of a remembered tab.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The primary selection and the scroll of a remembered tab: the selection's anchor (`start`)
+/// and head (`end`) as offsets in characters (Unicode scalar values) from the start of the
+/// text, within [`OFFSET_LIMIT`], and the scroll in whole pixels within [`SCROLL_LIMIT`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Selection {
-    pub start: f64,
-    pub end: f64,
-    pub top: f64,
-    pub left: f64,
+    pub start: u64,
+    pub end: u64,
+    pub top: u32,
+    pub left: u32,
 }
 
 /// `RememberedFile`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RememberedFile {
     pub names: Vec<String>,
     pub hash: String,
@@ -237,8 +251,8 @@ pub struct Arrangement {
     pub pinned: Vec<usize>,
 }
 
-/// `WorkspaceRecord` (`schemaVersion: 1`).
-#[derive(Clone, Debug, PartialEq)]
+/// The remembered project as the model holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspaceRecord {
     pub remember: bool,
     pub project: Option<Project>,
@@ -279,92 +293,45 @@ impl WorkspaceRecord {
         self.files.iter().filter(|file| file.dirty).count()
     }
 
-    /// The record as it is serialized: `schemaVersion`, `remember`, `project`,
-    /// `files`, `active`, then `arrangement` when present.
-    pub fn to_json(&self) -> Json {
-        let project = self.project.as_ref().map_or(Json::Null, |project| {
-            JsonObject::new()
-                .with("path", project.path.as_str().into())
-                .with("chain", project.chain.as_str().into())
-                .into()
-        });
-        let files = self
-            .files
-            .iter()
-            .map(|file| {
-                JsonObject::new()
-                    .with(
-                        "names",
-                        file.names
-                            .iter()
-                            .map(|name| name.as_str().into())
-                            .collect::<Vec<Json>>()
-                            .into(),
-                    )
-                    .with("hash", file.hash.as_str().into())
-                    .with("dirty", file.dirty.into())
-                    .with(
-                        "language",
-                        file.language.as_deref().map_or(Json::Null, Json::from),
-                    )
-                    .with(
-                        "selection",
-                        JsonObject::new()
-                            .with("start", file.selection.start.into())
-                            .with("end", file.selection.end.into())
-                            .with("top", file.selection.top.into())
-                            .with("left", file.selection.left.into())
-                            .into(),
-                    )
-                    .into()
-            })
-            .collect::<Vec<Json>>();
-        let mut object = JsonObject::new()
-            .with("schemaVersion", 1.0.into())
-            .with("remember", self.remember.into())
-            .with("project", project)
-            .with("files", files.into())
-            .with("active", (self.active as f64).into());
-        if let Some(arrangement) = &self.arrangement {
-            let indices = |items: &[usize]| {
-                items
-                    .iter()
-                    .map(|&i| (i as f64).into())
-                    .collect::<Vec<Json>>()
-                    .into()
-            };
-            let selected = |item: Option<usize>| item.map_or(Json::Null, |i| (i as f64).into());
-            object.insert(
-                "arrangement",
-                JsonObject::new()
-                    .with("split", arrangement.split.into())
-                    .with("active", f64::from(arrangement.active).into())
-                    .with(
-                        "sides",
-                        vec![
-                            indices(&arrangement.sides[0]),
-                            indices(&arrangement.sides[1]),
-                        ]
-                        .into(),
-                    )
-                    .with(
-                        "selected",
-                        vec![
-                            selected(arrangement.selected[0]),
-                            selected(arrangement.selected[1]),
-                        ]
-                        .into(),
-                    )
-                    .with("pinned", indices(&arrangement.pinned))
-                    .into(),
-            );
+    /// The record as version 1 writes it.
+    fn stored(&self) -> RecordV1 {
+        RecordV1 {
+            kind: FORMAT.kind.to_owned(),
+            version: FORMAT.version,
+            remember: self.remember,
+            project: self.project.as_ref().map(|project| ProjectV1 {
+                path: project.path.clone(),
+                chain: project.chain.clone(),
+            }),
+            files: self
+                .files
+                .iter()
+                .map(|file| FileV1 {
+                    names: file.names.clone(),
+                    hash: file.hash.clone(),
+                    dirty: file.dirty,
+                    language: file.language.clone(),
+                    selection: file.selection,
+                })
+                .collect(),
+            active: u32::try_from(self.active).ok(),
+            arrangement: self.arrangement.as_ref().map(|a| StatedArrangement {
+                split: a.split,
+                active: a.active,
+                sides: a
+                    .sides
+                    .clone()
+                    .map(|side| side.iter().map(|&i| i as u32).collect()),
+                selected: a.selected.map(|i| i.map(|i| i as u32)),
+                pinned: a.pinned.iter().map(|&i| i as u32).collect(),
+            }),
         }
-        object.into()
     }
 
-    /// `JSON.stringify(record)`: the exact bytes the host writes.
+    /// The exact bytes the host writes: the record of version 1, fields in their order, no
+    /// whitespace.
     pub fn serialize(&self) -> String {
-        self.to_json().stringify()
+        stored::write(&self.stored()).unwrap_or_default()
     }
 
     /// The record for `(clean, remember)`: with the preference and a project
@@ -501,16 +468,15 @@ pub fn remembered_names(root: &str, path: &str) -> Option<Vec<String>> {
     .then_some(names)
 }
 
-/// A view's selection as the record may hold it: offsets within `[0, DOCUMENT_LIMIT]` and
-/// whole scroll pixels within `[0, 10,000,000]`.
+/// A view's selection as the record may hold it: character offsets within
+/// [`OFFSET_LIMIT`] and whole scroll pixels within [`SCROLL_LIMIT`].
 pub fn bounded_selection(start: usize, end: usize, top: f32, left: f32) -> Selection {
-    let offset = |n: usize| (n as f64).min(DOCUMENT_LIMIT);
+    let offset = |n: usize| (n as u64).min(OFFSET_LIMIT);
     let scroll = |n: f32| {
-        let n = f64::from(n);
         if n.is_finite() {
-            n.round().clamp(0.0, 10_000_000.0)
+            n.round().clamp(0.0, SCROLL_LIMIT as f32) as u32
         } else {
-            0.0
+            0
         }
     };
     Selection {
@@ -519,6 +485,28 @@ pub fn bounded_selection(start: usize, end: usize, top: f32, left: f32) -> Selec
         top: scroll(top),
         left: scroll(left),
     }
+}
+
+/// The character offset of `units` UTF-16 code units into `text` (the editor counts its
+/// positions in UTF-16; the record counts characters). An offset inside a surrogate pair or
+/// past the end counts the characters before it.
+pub fn chars_of_utf16(text: &str, units: usize) -> usize {
+    let mut counted = 0;
+    for (chars, c) in text.chars().enumerate() {
+        counted += c.len_utf16();
+        if counted > units {
+            return chars;
+        }
+    }
+    text.chars().count()
+}
+
+/// The UTF-16 offset of the first `chars` characters of `text`, at most its length.
+pub fn utf16_of_chars(text: &str, chars: u64) -> usize {
+    text.chars()
+        .take(usize::try_from(chars).unwrap_or(usize::MAX))
+        .map(char::len_utf16)
+        .sum()
 }
 
 fn lowercase_hex(hash: &str) -> bool {
@@ -650,108 +638,104 @@ pub fn restored_layout(
     (arrangement, active)
 }
 
-/// The record's bytes cannot be confirmed: damaged, from a newer schema, or invalid.
+/// The record's bytes cannot be confirmed: damaged, of another kind or version, or invalid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 
-/// Reads the session file's bytes: strict UTF-8 (a leading byte-order
-/// mark is dropped, as `TextDecoder` does), `JSON.parse`, then [`validate`].
+/// Version 1 of the file.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordV1 {
+    kind: String,
+    version: u32,
+    remember: bool,
+    #[serde(deserialize_with = "stored::nullable")]
+    project: Option<ProjectV1>,
+    files: Vec<FileV1>,
+    #[serde(deserialize_with = "stored::nullable")]
+    active: Option<u32>,
+    #[serde(
+        default,
+        deserialize_with = "stored::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    arrangement: Option<StatedArrangement<u32>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectV1 {
+    path: String,
+    chain: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileV1 {
+    names: Vec<String>,
+    hash: String,
+    dirty: bool,
+    #[serde(deserialize_with = "stored::nullable")]
+    language: Option<String>,
+    selection: Selection,
+}
+
+/// Reads the session file's bytes: strict UTF-8 (a leading byte-order mark is dropped),
+/// version 1 of the format ([`stored::read`]), then the checks of [`validate`].
 pub fn parse(bytes: &[u8]) -> Result<WorkspaceRecord, Invalid> {
     if bytes.len() > LIMIT {
         return Err(Invalid);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Invalid)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    validate(&json::parse(text).map_err(|_| Invalid)?)
+    validate(stored::read(text, &FORMAT).map_err(|_| Invalid)?)
 }
 
-/// No property outside `allowed` (missing ones fail their own checks).
-fn exact_keys(object: &JsonObject, allowed: &[&str]) -> bool {
-    object.keys().all(|key| allowed.contains(&key))
-}
-
-/// `Number.isSafeInteger`.
-fn safe_integer(value: &Json) -> Option<f64> {
-    value
-        .as_f64()
-        .filter(|n| n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
-}
-
-fn selection(value: &Json) -> Option<Selection> {
-    let object = value.as_object()?;
-    if !exact_keys(object, &["start", "end", "top", "left"]) {
-        return None;
-    }
-    let offset = |key: &str| {
-        object
-            .get(key)
-            .and_then(safe_integer)
-            .filter(|n| (0.0..=DOCUMENT_LIMIT).contains(n))
-    };
-    let scroll = |key: &str| {
-        object
-            .get(key)
-            .and_then(Json::finite)
-            .filter(|n| (0.0..=10_000_000.0).contains(n))
-    };
-    Some(Selection {
-        start: offset("start")?,
-        end: offset("end")?,
-        top: scroll("top")?,
-        left: scroll("left")?,
-    })
-}
-
-/// `null` or one of the ids of [`LANGUAGES`].
-fn language(value: &Json) -> Option<Option<String>> {
-    match value {
-        Json::Null => Some(None),
-        Json::String(text) if LANGUAGES.contains(&text.as_str()) => Some(Some(text.clone())),
-        _ => None,
-    }
-}
-
-/// One `RememberedFile`.
-fn remembered(value: &Json) -> Option<RememberedFile> {
-    let object = value.as_object()?;
-    if !exact_keys(object, &["names", "hash", "dirty", "language", "selection"]) {
-        return None;
-    }
-    let names = object.get("names")?.as_array()?;
-    if names.is_empty() || names.len() > NAMES {
-        return None;
-    }
-    let names = names
-        .iter()
-        .map(|name| {
-            name.as_str()
-                .filter(|name| safe_name(name) && !is_git(name))
-                .map(str::to_owned)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let hash = object.get("hash")?.as_str()?;
-    if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9')) {
+/// One remembered file: 1 to [`NAMES`] safe names, none `.git`; a lowercase SHA-256; a
+/// language id of [`LANGUAGES`] or none; offsets and scroll within their limits.
+fn remembered(file: FileV1) -> Option<RememberedFile> {
+    if file.names.is_empty()
+        || file.names.len() > NAMES
+        || !file
+            .names
+            .iter()
+            .all(|name| safe_name(name) && !is_git(name))
+        || !lowercase_hex(&file.hash)
+        || file
+            .language
+            .as_deref()
+            .is_some_and(|l| !LANGUAGES.contains(&l))
+        || file.selection.start > OFFSET_LIMIT
+        || file.selection.end > OFFSET_LIMIT
+        || file.selection.top > SCROLL_LIMIT
+        || file.selection.left > SCROLL_LIMIT
+    {
         return None;
     }
     Some(RememberedFile {
-        names,
-        hash: hash.to_owned(),
-        dirty: object.get("dirty")?.as_bool()?,
-        language: language(object.get("language")?)?,
-        selection: selection(object.get("selection")?)?,
+        names: file.names,
+        hash: file.hash,
+        dirty: file.dirty,
+        language: file.language,
+        selection: file.selection,
     })
 }
 
 /// A valid tab arrangement over file indices `[0, count)`
 /// ([`crate::document::groups::valid_tab_arrangement`]).
-fn arrangement(value: &Json, count: usize) -> Option<Arrangement> {
+fn arrangement(stated: StatedArrangement<u32>, count: usize) -> Option<Arrangement> {
     let available: Vec<usize> = (0..count).collect();
-    let index = |item: &Json| {
-        item.as_f64()
-            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n < count as f64)
-            .map(|n| n as usize)
+    let index = |i: u32| i as usize;
+    let stated = StatedArrangement {
+        split: stated.split,
+        active: stated.active,
+        sides: stated
+            .sides
+            .map(|side| side.into_iter().map(index).collect()),
+        selected: stated.selected.map(|i| i.map(index)),
+        pinned: stated.pinned.into_iter().map(index).collect(),
     };
-    let value = valid_tab_arrangement(value, &available, index)?;
+    let value = valid_tab_arrangement(stated, &available)?;
     Some(Arrangement {
         split: value.split,
         active: value.active.index() as u8,
@@ -761,56 +745,40 @@ fn arrangement(value: &Json, count: usize) -> Option<Arrangement> {
     })
 }
 
-/// Parses a record: exactly its fields; `schemaVersion` 1; at most
-/// [`FILES`] remembered files with a valid active index; an arrangement only with a project;
-/// a project path that is an absolute, normalized drive path of at most 8,192 UTF-16 units
-/// without control characters, with a chain of digits, `:`, `/` and `-`; nothing remembered
-/// without the preference and a project; every file valid; no two files with the same
-/// case-folded names.
-pub fn validate(value: &Json) -> Result<WorkspaceRecord, Invalid> {
-    let object = value.as_object().ok_or(Invalid)?;
-    let mut fields = vec!["schemaVersion", "remember", "project", "files", "active"];
-    if object.has("arrangement") {
-        fields.push("arrangement");
-    }
-    if !exact_keys(object, &fields)
-        || object.get("schemaVersion").and_then(Json::as_f64) != Some(1.0)
-    {
+/// Checks a record of version 1: at most [`FILES`] remembered files with a valid active
+/// index; an arrangement only with a project; a project path that is an absolute, normalized
+/// drive path of at most 8,192 UTF-16 units without control characters, with a chain of
+/// digits, `:`, `/` and `-`; nothing remembered without the preference and a project; every
+/// file valid; no two files with the same case-folded names.
+fn validate(record: RecordV1) -> Result<WorkspaceRecord, Invalid> {
+    if record.files.len() > FILES {
         return Err(Invalid);
     }
-    let remember = object
-        .get("remember")
-        .and_then(Json::as_bool)
-        .ok_or(Invalid)?;
-    let files = object
-        .get("files")
-        .and_then(Json::as_array)
-        .filter(|files| files.len() <= FILES)
-        .ok_or(Invalid)?;
-    let active = object
-        .get("active")
-        .and_then(safe_integer)
-        .filter(|&n| n >= -1.0 && n < files.len() as f64)
-        .ok_or(Invalid)? as i64;
-    let project = match object.get("project").ok_or(Invalid)? {
-        Json::Null => None,
-        project => Some(project_of(project).ok_or(Invalid)?),
+    let active = match record.active {
+        None => -1,
+        Some(index) if (index as usize) < record.files.len() => i64::from(index),
+        Some(_) => return Err(Invalid),
     };
-    let arrangement = match object.get("arrangement") {
+    let project = match record.project {
+        None => None,
+        Some(project) => Some(project_of(project).ok_or(Invalid)?),
+    };
+    let count = record.files.len();
+    let arrangement = match record.arrangement {
         None => None,
         Some(value) => {
             if project.is_none() {
                 return Err(Invalid);
             }
-            Some(arrangement(value, files.len()).ok_or(Invalid)?)
+            Some(arrangement(value, count).ok_or(Invalid)?)
         }
     };
-    if (!remember || project.is_none()) && (!files.is_empty() || active != -1 || project.is_some())
-    {
+    if (!record.remember || project.is_none()) && (count > 0 || active != -1 || project.is_some()) {
         return Err(Invalid);
     }
-    let files = files
-        .iter()
+    let files = record
+        .files
+        .into_iter()
         .map(remembered)
         .collect::<Option<Vec<_>>>()
         .ok_or(Invalid)?;
@@ -822,7 +790,7 @@ pub fn validate(value: &Json) -> Result<WorkspaceRecord, Invalid> {
         return Err(Invalid);
     }
     Ok(WorkspaceRecord {
-        remember,
+        remember: record.remember,
         project,
         files,
         active,
@@ -831,23 +799,21 @@ pub fn validate(value: &Json) -> Result<WorkspaceRecord, Invalid> {
 }
 
 /// The `project` object: `{ path, chain }` with its checks.
-fn project_of(value: &Json) -> Option<Project> {
-    let object = value.as_object()?;
-    if !exact_keys(object, &["path", "chain"]) {
-        return None;
-    }
-    let path = object.get("path")?.as_str()?;
-    let chain = object.get("chain")?.as_str()?;
-    let path_ok = utf16_len(path) <= crate::explorer::limits::PATH
-        && !path.chars().any(|c| (c as u32) < 32 || c as u32 == 127)
-        && paths::lexical(path);
-    let chain_ok = (1..=65_536).contains(&chain.len())
-        && chain
+fn project_of(project: ProjectV1) -> Option<Project> {
+    let path_ok = utf16_len(&project.path) <= crate::explorer::limits::PATH
+        && !project
+            .path
+            .chars()
+            .any(|c| (c as u32) < 32 || c as u32 == 127)
+        && paths::lexical(&project.path);
+    let chain_ok = (1..=65_536).contains(&project.chain.len())
+        && project
+            .chain
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b':' | b'/' | b'-'));
-    (path_ok && chain_ok).then(|| Project {
-        path: path.to_owned(),
-        chain: chain.to_owned(),
+    (path_ok && chain_ok).then_some(Project {
+        path: project.path,
+        chain: project.chain,
     })
 }
 
@@ -964,7 +930,7 @@ mod tests {
 
     fn file(names: &str, dirty: bool) -> String {
         format!(
-            r#"{{"names":{names},"hash":"{HASH}","dirty":{dirty},"language":null,"selection":{{"start":0,"end":3,"top":1.5,"left":0}}}}"#
+            r#"{{"names":{names},"hash":"{HASH}","dirty":{dirty},"language":null,"selection":{{"start":0,"end":3,"top":2,"left":0}}}}"#
         )
     }
 
@@ -974,12 +940,12 @@ mod tests {
         let text = root.serialize();
         assert_eq!(
             text,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\Projetos\\app","chain":"1:2:3/4:5:6"},"files":[],"active":-1}"#
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\Projetos\\app","chain":"1:2:3/4:5:6"},"files":[],"active":null}"#
         );
         assert_eq!(record(&text), Ok(root));
         assert_eq!(
             WorkspaceRecord::of_root(false, Some(("C:\\x", "1"))).serialize(),
-            r#"{"schemaVersion":1,"remember":false,"project":null,"files":[],"active":-1}"#
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":false,"project":null,"files":[],"active":null}"#
         );
         assert_eq!(
             WorkspaceRecord::of_root(true, None),
@@ -994,7 +960,7 @@ mod tests {
     #[test]
     fn the_record_schema_is_enforced() {
         let ok = format!(
-            r#"{{"schemaVersion":1,"remember":true,"project":{{"path":"C:\\p","chain":"1:2:3"}},"files":[{},{}],"active":1,"arrangement":{{"split":true,"active":1,"sides":[[0],[1]],"selected":[0,1],"pinned":[1]}}}}"#,
+            r#"{{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{{"path":"C:\\p","chain":"1:2:3"}},"files":[{},{}],"active":1,"arrangement":{{"split":true,"active":1,"sides":[[0],[1]],"selected":[0,1],"pinned":[1]}}}}"#,
             file(r#"["src","a.ts"]"#, true),
             file(r#"["b.md"]"#, false)
         );
@@ -1006,25 +972,25 @@ mod tests {
             "",
             "[]",
             "null",
-            r#"{"schemaVersion":2,"remember":true,"project":null,"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":null,"files":[],"active":-1,"extra":1}"#,
-            r#"{"schemaVersion":1,"remember":"yes","project":null,"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":null,"files":[],"active":0}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":null,"files":[]}"#,
-            r#"{"schemaVersion":1,"remember":false,"project":{"path":"C:\\p","chain":"1"},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\p\\","chain":"1"},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"\\\\server\\share","chain":"1"},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\p","chain":"a"},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\p","chain":""},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\p\u0001","chain":"1"},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":{"path":"C:\\p","chain":"1","x":1},"files":[],"active":-1}"#,
-            r#"{"schemaVersion":1,"remember":true,"project":null,"files":[],"active":-1,"arrangement":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":2,"remember":true,"project":null,"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":null,"files":[],"active":null,"extra":1}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":"yes","project":null,"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":null,"files":[],"active":0}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":null,"files":[]}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":false,"project":{"path":"C:\\p","chain":"1"},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\p\\","chain":"1"},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"\\\\server\\share","chain":"1"},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\p","chain":"a"},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\p","chain":""},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\p\u0001","chain":"1"},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{"path":"C:\\p","chain":"1","x":1},"files":[],"active":null}"#,
+            r#"{"kind":"geppio-workspace-session","version":1,"remember":true,"project":null,"files":[],"active":null,"arrangement":null}"#,
         ] {
             assert_eq!(record(bad), Err(Invalid), "{bad}");
         }
         let with_files = |files: &str, active: i64| {
             format!(
-                r#"{{"schemaVersion":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},"files":[{files}],"active":{active}}}"#
+                r#"{{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},"files":[{files}],"active":{active}}}"#
             )
         };
         assert!(record(&with_files(&file(r#"["a"]"#, false), 0)).is_ok());
@@ -1140,12 +1106,88 @@ mod tests {
     }
 
     #[test]
+    fn version_1_envelope_integers_and_limits() {
+        let base = |rest: &str| {
+            format!(
+                r#"{{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},{rest}}}"#
+            )
+        };
+        let one = |selection: &str| {
+            base(&format!(
+                r#""files":[{{"names":["a"],"hash":"{HASH}","dirty":false,"language":null,"selection":{selection}}}],"active":0"#
+            ))
+        };
+        let ok = one(r#"{"start":1048576,"end":0,"top":10000000,"left":0}"#);
+        let parsed = record(&ok).expect("the limits are inclusive");
+        assert_eq!(parsed.serialize(), ok, "the same bytes again");
+        for bad in [
+            one(r#"{"start":1048577,"end":0,"top":0,"left":0}"#),
+            one(r#"{"start":0,"end":0,"top":10000001,"left":0}"#),
+            one(r#"{"start":0.5,"end":0,"top":0,"left":0}"#),
+            one(r#"{"start":0,"end":0,"top":1.5,"left":0}"#),
+            one(r#"{"start":-1,"end":0,"top":0,"left":0}"#),
+            one(r#"{"start":0,"end":0,"top":0}"#),
+            one("[0,0,0,0]"),
+            base(r#""files":[],"active":-1"#),
+            base(r#""files":[]"#),
+            base(
+                r#""files":[],"active":null,"arrangement":{"split":false,"active":0,"sides":[[],[]],"selected":[null,null],"pinned":[]},"arrangement":null"#,
+            ),
+            ok.replace("geppio-workspace-session", "geppio-workbench"),
+            ok.replace(r#""version":1"#, r#""version":2"#),
+            ok.replace(
+                r#""kind":"geppio-workspace-session","version":1"#,
+                r#""schemaVersion":1"#,
+            ),
+        ] {
+            assert_eq!(record(&bad), Err(Invalid), "{bad}");
+        }
+        // Nested too deeply.
+        let deep = base(&format!(
+            r#""files":[],"active":null,"x":{}{}"#,
+            "[".repeat(70),
+            "]".repeat(70)
+        ));
+        assert_eq!(record(&deep), Err(Invalid));
+        // Without files the arrangement may be present, empty, but never null.
+        let empty = r#""files":[],"active":null,"arrangement":{"split":false,"active":0,"sides":[[],[]],"selected":[null,null],"pinned":[]}"#;
+        assert!(record(&base(empty)).is_ok());
+        assert_eq!(
+            record(&base(r#""files":[],"active":null,"arrangement":null"#)),
+            Err(Invalid)
+        );
+    }
+
+    #[test]
+    fn selections_count_characters_at_the_editor_boundary() {
+        let text = "a😀b";
+        // UTF-16: a=0, 😀=1..3, b=3.
+        assert_eq!(chars_of_utf16(text, 0), 0);
+        assert_eq!(chars_of_utf16(text, 1), 1);
+        assert_eq!(chars_of_utf16(text, 2), 1, "inside the pair");
+        assert_eq!(chars_of_utf16(text, 3), 2);
+        assert_eq!(chars_of_utf16(text, 4), 3);
+        assert_eq!(chars_of_utf16(text, 99), 3);
+        assert_eq!(utf16_of_chars(text, 2), 3);
+        assert_eq!(utf16_of_chars(text, 99), 4);
+        assert_eq!(
+            bounded_selection(2, 9_999_999, -4.0, 1.6),
+            Selection {
+                start: 2,
+                end: OFFSET_LIMIT,
+                top: 0,
+                left: 2
+            }
+        );
+    }
+
+    #[test]
     fn languages_are_stored_as_ids() {
         let with_language = |language: &str| {
             let file = file(r#"["a.ts"]"#, false)
                 .replace(r#""language":null"#, &format!(r#""language":{language}"#));
             record(&format!(
-                r#"{{"schemaVersion":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},"files":[{file}],"active":0}}"#
+                r#"{{"kind":"geppio-workspace-session","version":1,"remember":true,"project":{{"path":"C:\\p","chain":"1"}},"files":[{file}],"active":0}}"#
             ))
         };
         for id in LANGUAGES {

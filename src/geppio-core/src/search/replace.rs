@@ -12,7 +12,7 @@ use geppio_i18n::{Msg, Text};
 
 use super::scan::{FileTarget, Hit, ID_CHARS};
 use super::{Filters, Status, charged, utf16_len};
-use crate::json;
+use crate::explorer::limits::quoted;
 
 /// `REPLACE_LIMITS`, plus the output cap of a reviewed file.
 pub mod limits {
@@ -234,11 +234,11 @@ pub fn preview_bytes(preview: &Preview) -> usize {
             };
             let excluded = f
                 .excluded
-                .map(|e| format!(r#","excluded":{}"#, json::quote(charged(e.reason()))))
+                .map(|e| format!(r#","excluded":{}"#, quoted(charged(e.reason()))))
                 .unwrap_or_default();
             format!(
                 r#"{{"id":{uuid},"file":{},"matches":{},"open":{open}{excluded}}}"#,
-                json::quote(&f.file),
+                quoted(&f.file),
                 f.matches
             )
         })

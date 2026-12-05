@@ -17,7 +17,7 @@ use super::commands::{
 };
 use super::compositions::{SlotIntention, apply_to_draft, composition_scene, fill_reservation};
 use super::groups::group_transfer_plan;
-use super::history::{EditHistory, format_signature};
+use super::history::{EditHistory, FormatSignature, format_signature};
 use super::model::{
     ApplyMode, Composition, FormatSource, LocalState, Registry, SessionDraft, SessionSlot, UserBar,
     WidgetSet, WorkbenchSnapshot, active_placements, initial_workbench, limits, reset_workbench,
@@ -28,7 +28,6 @@ use super::presentations::{
     return_to_normal, validate_presentation_edges,
 };
 use crate::freeform::{CodecError, constraints_for, project_region, region_label};
-use crate::js;
 use crate::layout::{
     AlignmentGuide, AlignmentLocks, BlockReason, Constraints, Gesture, PerRegion, Placement,
     Pointer, Region, Size, Status, Surface, settle_placements, solve_frame,
@@ -214,7 +213,7 @@ pub fn project_view(
             *view.reference.get_mut(region) = Size::new(
                 m.width,
                 if region == Region::Sidebar {
-                    js::max(m.height, projected.sidebar.world.height)
+                    m.height.max(projected.sidebar.world.height)
                 } else {
                     m.height
                 },
@@ -241,7 +240,7 @@ pub struct EditSession {
     checkpoint: SessionDraft,
     history: EditHistory,
     editing: bool,
-    baseline: String,
+    baseline: FormatSignature,
     gesture: Option<ActiveGesture>,
     message: Text,
     /// A pair resize outside Edit shows here until it is saved or cancelled (`preview`).
@@ -474,7 +473,6 @@ impl EditSession {
                             None,
                             Some(&gesture.source_bar),
                             None,
-                            &[],
                         )
                         .is_some()
                         || self.draft.slots.iter().any(|slot| {
@@ -488,7 +486,6 @@ impl EditSession {
                                         },
                                         Some(&source),
                                         surfaces,
-                                        &[],
                                     )
                                     .is_some()
                         }))
@@ -615,7 +612,7 @@ impl EditSession {
             let cs = constraints_for(&surface, &gesture.constraints);
             let c = cs.get(&p.id).ok_or(SessionError::UnknownView)?;
             let delta = if gesture.kind.has('n') { -dy } else { dy };
-            let height = js::max(c.min.height, js::min(c.max.height, p.height + delta));
+            let height = (p.height + delta).min(c.max.height).max(c.min.height);
             let mut scene = gesture.snapshot.clone();
             for q in &mut scene.placements {
                 if q.id == p.id {
@@ -774,7 +771,7 @@ impl EditSession {
             return Err(SessionError::Rejected);
         }
         let refused = Msg::PresentationsChangeFailed;
-        let current = presentation_for(&self.draft.snapshot, id, &self.registry)
+        let current = presentation_for(&self.draft.snapshot, id)
             .map_or(Presentation::Normal, |p| p.presentation);
         let next = if patch.presentation == Some(Presentation::Normal)
             && current != Presentation::Normal
@@ -1040,7 +1037,6 @@ impl EditSession {
                 Some((0.0, at.1)),
                 Some(&gesture.source_bar),
                 None,
-                &[],
             )
         } else if *feasible.get(region) {
             move_view(
@@ -1051,7 +1047,6 @@ impl EditSession {
                 Some(at),
                 Some(&gesture.source_bar),
                 None,
-                &[],
             )
         } else {
             None
@@ -1121,7 +1116,6 @@ impl EditSession {
             at,
             None,
             None,
-            &[],
         ) {
             Some(next) => {
                 self.action(settle_snapshot(&next))?;
@@ -1191,7 +1185,6 @@ impl EditSession {
         region: Region,
         at: Option<(f64, f64)>,
         surfaces: &SessionSurfaces,
-        disabled: &[String],
     ) -> Result<(), SessionError> {
         if !self.editing {
             return Err(SessionError::NotEditing);
@@ -1206,7 +1199,6 @@ impl EditSession {
             type_id,
             &surfaces.surface(region),
             at,
-            disabled,
             None,
         ) {
             Some(next) => self.action(next),
@@ -1271,7 +1263,6 @@ impl EditSession {
         &mut self,
         bar: &UserBar,
         surfaces: &SessionSurfaces,
-        disabled: &[String],
         store: &mut dyn WorkbenchStore,
     ) -> Result<(), SessionError> {
         let surface = &surfaces.surface(Region::Sidebar);
@@ -1281,8 +1272,7 @@ impl EditSession {
             } else {
                 self.draft.snapshot.clone()
             };
-            let Some(next) =
-                super::commands::configure_bar(&base, &self.registry, bar, surface, disabled)
+            let Some(next) = super::commands::configure_bar(&base, &self.registry, bar, surface)
             else {
                 self.message = Msg::BarsWidgetNoSpace.into();
                 return Err(SessionError::Rejected);
@@ -1297,7 +1287,7 @@ impl EditSession {
             return Err(SessionError::Rejected);
         }
         let Some(next) =
-            super::commands::configure_bar(&self.committed, &self.registry, bar, surface, disabled)
+            super::commands::configure_bar(&self.committed, &self.registry, bar, surface)
         else {
             self.message = Msg::BarsSaveFailed.into();
             return Err(SessionError::Rejected);
@@ -1595,7 +1585,6 @@ impl EditSession {
         intention: &SlotIntention,
         baseline: Option<&WorkbenchSnapshot>,
         surfaces: &SessionSurfaces,
-        disabled: &[String],
     ) -> Option<(WorkbenchSnapshot, Vec<SessionSlot>)> {
         let stored = self.draft.slots.iter().find(|s| s.id == id)?;
         if !self.editing
@@ -1618,7 +1607,6 @@ impl EditSession {
             id,
             &surfaces.surface(stored.region),
             intention,
-            disabled,
         )
     }
 
@@ -1628,10 +1616,8 @@ impl EditSession {
         id: &str,
         intention: &SlotIntention,
         surfaces: &SessionSurfaces,
-        disabled: &[String],
     ) -> bool {
-        self.reservation(id, intention, None, surfaces, disabled)
-            .is_some()
+        self.reservation(id, intention, None, surfaces).is_some()
     }
 
     /// Fills a reserved slot by click or drop (`reserve`): one intention. `baseline` is the
@@ -1642,14 +1628,13 @@ impl EditSession {
         intention: &SlotIntention,
         baseline: Option<&WorkbenchSnapshot>,
         surfaces: &SessionSurfaces,
-        disabled: &[String],
     ) -> Result<(), SessionError> {
         // A catalog drag keeps the history gesture open: the fill joins its intention.
         if self.gesture.is_some() {
             return Err(SessionError::GestureActive);
         }
         let (snapshot, slots) = self
-            .reservation(id, intention, baseline, surfaces, disabled)
+            .reservation(id, intention, baseline, surfaces)
             .ok_or(SessionError::Rejected)?;
         self.action_draft(SessionDraft {
             snapshot,

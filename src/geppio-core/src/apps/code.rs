@@ -194,11 +194,7 @@ mod tests {
     use super::*;
 
     fn chrome(sidebar: (f64, bool), bottom: (f64, bool)) -> WorkbenchChrome {
-        let region = |(size, visible): (f64, bool)| RegionChrome {
-            visible,
-            size,
-            size_first: false,
-        };
+        let region = |(size, visible): (f64, bool)| RegionChrome { visible, size };
         WorkbenchChrome {
             sidebar: region(sidebar),
             bottom: region(bottom),

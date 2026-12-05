@@ -39,7 +39,6 @@ impl Workbench {
             self.session.draft(),
             self.session.registry(),
             &preview.record,
-            &[],
         );
         let record = &preview.record;
         let status: SharedString = if stale {
@@ -53,7 +52,6 @@ impl Workbench {
             }
         };
         let working = self.compositions.working;
-        let js = |v: f64| geppio_core::json::js_number(v);
         let thumb = div()
             .w(m.px(128.0))
             .p(m.px(6.0))
@@ -69,7 +67,7 @@ impl Workbench {
             } else {
                 Msg::CommonBottomPanel
             });
-            let (width, height) = (js(size.width), js(size.height));
+            let (width, height) = (size.width.to_string(), size.height.to_string());
             div().child(tr.f(Msg::CompositionsImportRegionSize, &[&name, &width, &height]))
         });
         let sidebar = record.chrome.and_then(|c| c.sidebar).and_then(|e| e.size);
@@ -142,7 +140,8 @@ impl Workbench {
                     .child(div().flex().flex_col().children(sizes).when_some(
                         sidebar,
                         |el, size| {
-                            let width = tr.f(Msg::CompositionsImportSidebarWidth, &[&js(size)]);
+                            let width =
+                                tr.f(Msg::CompositionsImportSidebarWidth, &[&size.to_string()]);
                             el.child(div().child(width))
                         },
                     ))
@@ -215,12 +214,8 @@ impl Workbench {
         tr: Tr,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let deps = portable_dependencies(
-            self.session.draft(),
-            self.session.registry(),
-            &mapping.item,
-            &[],
-        );
+        let deps =
+            portable_dependencies(self.session.draft(), self.session.registry(), &mapping.item);
         let ambiguous: Vec<_> = deps
             .into_iter()
             .filter(|d| d.candidates.len() > 1)

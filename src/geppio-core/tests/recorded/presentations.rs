@@ -2,7 +2,7 @@
 //! docked and overlay panels around the Normal area, and the return to Normal. Arrangement
 //! rectangles compare within 1e-6.
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::layout::Size;
 use geppio_core::workbench::presentations::{
     Edge, Presentation, PresentationPatch, arrange_presentations, change_presentation,
@@ -25,7 +25,6 @@ const ARRANGEMENT: Rules = Rules {
 };
 
 fn patch(v: &Json) -> PresentationPatch {
-    let object = |key: &str| v.get(key).and_then(Json::as_object).cloned();
     PresentationPatch {
         presentation: v
             .get("presentation")
@@ -33,14 +32,16 @@ fn patch(v: &Json) -> PresentationPatch {
             .and_then(Presentation::parse),
         open: v.get("open").and_then(Json::as_bool),
         anchor: v.get("anchor").map(|a| a.as_str().and_then(Edge::parse)),
-        preferred: object("preferred"),
-        position: object("position"),
+        preferred: v
+            .get("preferred")
+            .map(|p| geppio_core::layout::Size::new(num(p, "width"), num(p, "height"))),
+        position: v.get("position").map(|p| (num(p, "x"), num(p, "y"))),
     }
 }
 
 #[test]
 fn presentation_cases_match() {
-    let registry = samples::registry(&[]);
+    let registry = samples::registry();
     let cases = Cases::load("presentations");
     let mut golden = cases.golden("cases", EXACT);
     let mut counts = (0, 0, 0);
@@ -150,7 +151,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     };
     // A mode change needs Edit; inside it, it is one undoable intention.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     assert!(matches!(
         session.present("properties", &docked, main, &mut store),
         Err(SessionError::NotEditing)
@@ -159,14 +160,14 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     session
         .present("properties", &docked, main, &mut store)
         .unwrap();
-    let state = presentation_for(session.draft(), "properties", session.registry()).unwrap();
+    let state = presentation_for(session.draft(), "properties").unwrap();
     assert_eq!(
         (state.presentation, state.anchor),
         (Presentation::Docked, Some(Edge::Bottom))
     );
     assert!(session.can_undo());
     assert!(session.undo());
-    let state = presentation_for(session.draft(), "properties", session.registry()).unwrap();
+    let state = presentation_for(session.draft(), "properties").unwrap();
     assert_eq!(state.presentation, Presentation::Normal);
     // An occupied edge is refused with the recorded message.
     session
@@ -205,14 +206,14 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     assert_eq!(pt_text(session.message()), "Apresentação salva.");
     assert_ne!(store.raw, saved);
     assert!(
-        !presentation_for(session.draft(), "properties", session.registry())
+        !presentation_for(session.draft(), "properties")
             .unwrap()
             .open
     );
 
     // Pairs: two frames of one region 10px apart.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let view = session.view(&surfaces).0;
     let visible = active_placements(&view, true);
     let (first, second) = visible

@@ -3,13 +3,12 @@
 //! (100/280 ms), free panel drags, the docked panel divider and the presentation menu.
 use std::collections::{HashMap, HashSet};
 
-use geppio_core::json::Json;
-use geppio_core::layout::{Bounds, Size};
+use geppio_core::layout::{Axis, Bounds, Size};
 use geppio_core::workbench::model::snapshot_constraints;
 use geppio_core::workbench::presentations::{
     EDGES, Edge, PANEL_BAR_HEIGHT, PANEL_MIN, Presentation, PresentationLayout, PresentationPatch,
     WidgetPresentation, arrange_presentations, available_presentations, horizontal, panel_ids,
-    point_object, presentation_for,
+    presentation_for,
 };
 use geppui::motion::{self, Tween};
 use geppui::{Accessible, AutomationId};
@@ -369,7 +368,7 @@ impl Workbench {
                     area.y + area.height - d.rect.height,
                 );
                 d.next = PresentationPatch {
-                    position: Some(point_object(x, y)),
+                    position: Some((x, y)),
                     ..Default::default()
                 };
             } else {
@@ -402,11 +401,10 @@ impl Workbench {
                 };
                 let min = if h { PANEL_MIN.1 } else { PANEL_MIN.0 };
                 let open = maximum >= min && extent >= min - COLLAPSE_DISTANCE;
-                let key = if h { "height" } else { "width" };
-                let mut preferred = state.preferred.clone();
+                let mut preferred = state.preferred;
                 if open {
                     let value = min.max(4096f64.min(maximum).min(extent));
-                    preferred = preferred.with(key, Json::Number(value));
+                    *preferred.along_mut(if h { Axis::Y } else { Axis::X }) = value;
                 }
                 d.next = PresentationPatch {
                     open: Some(open),
@@ -557,7 +555,7 @@ impl Workbench {
         if available_presentations(ty, region).len() <= 1 {
             return None;
         }
-        let state = presentation_for(draft, id, self.session.registry())?;
+        let state = presentation_for(draft, id)?;
         let title = i18n::current().arg(&ty.title);
         let label: SharedString = i18n::t(Msg::PresentationsControlNamed)
             .replace("{0}", &title)
@@ -672,7 +670,7 @@ impl Workbench {
         let ty = self.session.registry().get(&type_id)?;
         let region = draft.placement(&id)?.region;
         let modes = available_presentations(ty, region);
-        let state = presentation_for(draft, &id, self.session.registry())?;
+        let state = presentation_for(draft, &id)?;
         let anchor = self
             .edit
             .panel

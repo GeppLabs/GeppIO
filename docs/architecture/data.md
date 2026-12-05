@@ -2,66 +2,212 @@
 
 The application keeps its data in `%APPDATA%\GeppLabs\GeppIO` and uses no other folder. If that folder is a link or a junction, the application runs without persistence.
 
-Stored formats are versioned from `0.2.0-beta.1`. Each file states its kind and version. A breaking change to a format needs a new version and a migration path, and the owner's decision in the Issue.
+This page is the reference of every file the application stores or exchanges. Each format is a contract from its first published beta: a reader of a later build reads it, or migrates it ([Changing a format](#changing-a-format)).
 
-Writes go to a temporary file in the same folder, are flushed, renamed over the target and read back. A file that cannot be read is kept untouched and reported; it is never replaced by an empty one.
+| File | Kind | Version | Where | Read up to |
+| --- | --- | --- | --- | --- |
+| `workbench.json` | `geppio-workbench` | 1 | the data folder | 64 KiB |
+| `preferences.json` | `geppio-preferences` | 1 | the data folder | 64 KiB |
+| `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
+| `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
+| `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
+| `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
 
-The workbench document and the preferences have one current shape and version each: nothing reads an earlier shape, and files written before `0.2.0-beta.14` are not migrated.
+## Common rules
+
+Every file, or the header of a binary file, is one JSON object in UTF-8 with the fields `kind`, the name of its format, and `version`, an integer; a writer puts them first. A reader (`src/geppio-core/src/stored.rs`) checks, in order:
+
+1. the size, against the format's limit;
+2. the syntax: one JSON value, no object repeating a key (`"a"` and `"\u0061"` are the same key), at most 64 levels of arrays and objects;
+3. the envelope: another `kind` is "another kind of file"; a `version` other than the one this build reads, or none, is "unsupported version";
+4. the record of that version: a missing field, a field it does not know, a value of another type, or a value in another form than the one the record writes (an array for an object) is "malformed".
+
+Then the format checks its own ranges and cross-references, listed below. Integral values are integers; geometry is in CSS pixels, written as JSON numbers that read back to the same value. A file is written as compact JSON, fields in a fixed order, so writing what was read gives the same bytes.
+
+A file the application cannot read is kept untouched and reported; it is never replaced by an empty one. Writes go to a temporary file in the same folder, are flushed, renamed over the target and read back; a file that changed since it was read blocks the write.
+
+Stored files hold ids, never text in an interface language ([text](../development/text.md)): the name of a bar the person did not name is the id of its default name (`bars.default_tools`), a document's language is a language id. Names a person typed (bars, compositions, files) are stored as written.
 
 ## The workbench document
 
-`workbench.json` holds the layout and its organization (`src/geppio-core/src/workbench/codec.rs`). It is read only up to 64 KiB.
+`workbench.json` holds the layout and its organization. Records in `src/geppio-core/src/workbench/records.rs`, checks in `codec.rs`.
 
 ```json
 {
-  "schemaVersion": 1,
   "kind": "geppio-workbench",
+  "version": 1,
   "layout": {
-    "schemaVersion": 1, "engine": "freeform", "constraintVersion": 1,
-    "reference": { "main": { "width": 1567, "height": 774 }, "sidebar": { … }, "bottom": { … } },
-    "placements": [ { "id": "…", "region": "main", "x": 0, "y": 0, "width": 640, "height": 480, "preferred": { … } } ]
+    "reference": {
+      "main": {"width": 1567.0, "height": 774.0},
+      "sidebar": {"width": 253.0, "height": 950.0},
+      "bottom": {"width": 1543.0, "height": 147.0}
+    },
+    "placements": [
+      {"id": "host:file-editor:view:main", "region": "main", "x": 0.0, "y": 0.0, "width": 640.0, "height": 480.0,
+       "preferred": {"width": 640.0, "height": 480.0}}
+    ]
   },
   "organization": {
-    "views": [ { "id": "…", "typeId": "host:file-editor", "modelId": "model:host:file-editor" } ],
-    "bars": [ … ], "activeBar": "home",
-    "compositions": [ … ], "favorites": [ … ], "defaultComposition": "system:default",
-    "chrome": { … }, "presentations": { "version": 2, "entries": [ … ] },
-    "groups": { "version": 1, "entries": [ … ] }, "compositionOrder": [ … ]
+    "views": [{"id": "host:file-editor:view:main", "type": "host:file-editor"}],
+    "bars": [
+      {"id": "home", "name": "bars.default_tools", "userNamed": false, "icon": "home", "archived": false,
+       "members": [], "positions": []}
+    ],
+    "activeBar": "home",
+    "compositions": [],
+    "favorites": ["system:default", "system:focus", "system:balanced"],
+    "defaultComposition": "system:default",
+    "chrome": {"sidebar": {"visible": true, "size": 283.0}, "bottom": {"visible": true, "size": 167.0}},
+    "presentations": []
   }
 }
 ```
 
-- `schemaVersion` 1 and `kind` `geppio-workbench` identify the document; any other version or kind is refused and the file opens in recovery, untouched.
-- The fixed markers inside it (`layout`'s `schemaVersion`, `engine` and `constraintVersion`, `presentations.version` 2, `groups.version` 1) are part of this one shape; other values are refused.
-- `groups` and `compositionOrder` are written only when present. A saved composition is either a stored record or an imported recipe (`{ id, name, portable }`).
-- Views refer to widget types the application registers; a document naming another type is refused. At most 14 custom bars besides Home are active.
+| Field | Holds |
+| --- | --- |
+| `layout.reference` | the inner size of each region the placements were recorded at: positive, at most 100,000 |
+| `layout.placements[]` | `id` (a view), `region` (`main`, `sidebar` or `bottom`), `x`, `y`, `width`, `height`, `preferred` `{width, height}`; at most 16; within the type's limits in that region (each size at most 4,096) and the reference size; a Sidebar placement at `x` 0 as wide as the Sidebar, a Bottom one at `y` 0 as tall as the Bottom; clear of its neighbours (Sidebar placements per bar). The placement of a view shown as a docked or overlay panel keeps its Normal geometry, checked alone. |
+| `organization.views[]` | `id` and `type`, the id of a widget type the application registers; the id is the type's own or starts with `<type>:view:`; at most 16 |
+| `organization.bars[]` | `id`, `name` (not blank, at most 100 UTF-16 units), `userNamed`, `icon` (one of the bar icons), `archived`, `members` (widget types that may go in the Sidebar, each in the Sidebar) and `positions` (`[{type, y}]`, one per member at most, `y` within 0 to 100,000). The first bar is Home and is active; at most 101 bars, 14 of them active besides Home. |
+| `organization.activeBar` | an active bar's id |
+| `organization.compositions[]` | at most 100: `id` (`composition:…`), `name` and either `saved` or `portable` (below) |
+| `organization.favorites` | at most 9 ids, each a built-in composition (`system:default`, `system:focus`, `system:balanced`) or a saved one |
+| `organization.defaultComposition` | a favorite, or `null` |
+| `organization.chrome` | `sidebar` and `bottom`, each `visible` and `size` (the Sidebar 180 to 430, the Bottom 125 to 250) |
+| `organization.presentations[]` | `view`, `presentation` (`normal`, `docked` or `overlay`, one the type offers), `open`, `anchor` (`top`, `bottom`, `left`, `right`, or `null`; required when docked, `null` when normal), `preferred` `{width, height}` (at least 240 × 220, at most 4,096) and `position` `{x, y}` (0 to 100,000); one per view; active panels in Main do not share an edge |
+| `organization.groups` | optional: tab groups `[{id, frame, members, active}]`; `id` is `group:<uuid>`; 2 to 16 members whose types join groups, none in two groups; the frame's type hosts groups |
+| `organization.compositionOrder` | optional: the library's order, at most 103 known composition ids |
+
+A saved composition (`saved`) holds `mode` (`format` or `format-widgets`), `scopes` (up to two of `main` and `bottom`, distinct), `reference`, `placements` and `views` (as above, in its scopes only; a `format` has none), `format` (slots `{id, region, x, y, width, height}` inside the reference, not overlapping), and optionally `chrome` (`sidebar` and `bottom`, each with `visible` or `size` or both) and `groups`. An imported recipe (`portable`) is a whole composition file, version 1, as below.
 
 ## Preferences
 
-`preferences.json` holds the interface preferences (`src/geppio/src/prefs.rs`), read up to 64 KiB:
+`preferences.json` holds the interface preferences (`src/geppio/src/prefs.rs`).
+
+```json
+{"kind":"geppio-preferences","version":1,"theme":"dark","locale":"auto","snapCenter":true,"horizontalExpansion":false,"projectName":"","zoomLevel":0.0}
+```
 
 | Field | Holds |
 | --- | --- |
-| `version` | 1 |
 | `theme` | `light` or `dark` |
 | `locale` | `auto`, `pt-BR` or `en` |
 | `snapCenter`, `horizontalExpansion` | booleans |
-| `projectName` | the layout's display name, or empty |
-| `zoomLevel` | the page zoom as a power of 1.2, 0 is 100% |
+| `projectName` | the layout's display name (at most 60 UTF-16 units, no hidden characters), or empty |
+| `zoomLevel` | the page zoom as a power of 1.2, 0 is 100%, from −7.6035 to 8.8274 |
 | `pinnedApps` | the app ids pinned in the switcher; absent until the person chose |
 
-A field it does not know is ignored and not written back; a value out of range falls back to its default. A file of another version or that is not JSON is moved aside as `preferences.unrecognized-<ms>.json` before the next write. Region sizes and visibility are not preferences: they live in the workbench document's `organization.chrome`.
+Preferences are read leniently within their version: a field this version does not know is ignored and not written back, a value out of range falls back to its default. A file of another kind or version, that is not JSON or that exists but cannot be opened, is moved aside as `preferences.unrecognized-<ms>.json` before the next write. Region sizes and visibility are not preferences: they live in the workbench document's `chrome`.
 
-## Ids, not display text
+## The remembered project
 
-Stored files hold ids, never text in an interface language ([text](../development/text.md)):
+`workspace-session.json` holds the project folder the application reopens and its open files (`src/geppio-core/src/workspace.rs`). The version is in the file, not in its name.
 
-| File | Field | Holds |
-| --- | --- | --- |
-| `workspace-session.v1.json` (the remembered project) | `files[].language` | the document language's id: `plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css` or `html`, or null |
-| the workbench document | `organization.bars[].name` of a bar whose `userNamed` is false | the id of its default name, `bars.default_tools`; the interface names it in the current language |
+```json
+{"kind":"geppio-workspace-session","version":1,"remember":true,
+ "project":{"path":"C:\\Projetos\\app","chain":"7:2:2000/7:1:1000"},
+ "files":[{"names":["src","a.ts"],"hash":"0123…cdef","dirty":false,"language":"typescript",
+           "selection":{"start":4,"end":12,"top":120,"left":0}}],
+ "active":0,
+ "arrangement":{"split":false,"active":0,"sides":[[0],[]],"selected":[0,null],"pinned":[]}}
+```
 
-Names the user typed (bars, compositions, files) are stored as written. The built-in compositions are not stored; their names are ids named at display time.
+| Field | Holds |
+| --- | --- |
+| `remember` | the preference to remember the project |
+| `project` | `null`, or `path` (an absolute, normalized drive path of at most 8,192 UTF-16 units, no control characters) and `chain` (the identities of the folders from the drive to the project: 1 to 65,536 characters among digits, `:`, `/` and `-`) |
+| `files[]` | at most 8: `names` (1 to 32 safe names below the project, none `.git`), `hash` (lowercase SHA-256 of the confirmed bytes), `dirty`, `language` (`plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css`, `html` or `null`), `selection` |
+| `files[].selection` | `start` and `end`: the primary selection's anchor and head as offsets in characters (Unicode scalar values) from the start of the text, at most 1,048,576; `top` and `left`: the scroll in whole pixels, at most 10,000,000 |
+| `active` | the index of the active file, or `null` |
+| `arrangement` | optional, only with a project: the editor groups over file indices: `split`, `active` (0 or 1), `sides` (two lists of distinct indices, every file in one), `selected` (each group's selected index among its tabs, `null` for an empty group) and `pinned` |
+
+Without the preference or a project nothing else is remembered; no two files have the same case-folded names. A folder's identity is the volume's 32-bit serial number and the object's 64-bit file index; the 128-bit identity the system also offers may come in a later version ([security](security.md)).
+
+## Draft recovery
+
+`draft-recovery` holds copies of unsaved drafts (`src/geppio-core/src/document/recovery/codec.rs`): a 4-byte big-endian header length, the JSON header, then each copy's UTF-8 text in order. Writes rotate through `draft-recovery.tmp` and keep the last good file as `draft-recovery.previous`.
+
+```json
+{"kind":"geppio-draft-recovery","version":1,"enabled":true,
+ "records":[{"key":"<document id>","revision":"<revision id>",
+             "name":"a.txt","bom":false,"length":6,"hash":"<SHA-256 of the 6 bytes>"}]}
+```
+
+| Field | Holds |
+| --- | --- |
+| `enabled` | whether recovery is on; a disabled file holds no copies |
+| `records[]` | at most 8: `key` (the copy's lowercase UUID v4, unique), `revision` (a UUID v4 per content), `name` (a safe file name), `bom` (the text had a byte-order mark), `length` (bytes of its text) and `hash` (its lowercase SHA-256) |
+
+A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header is at most 16 KiB; the texts follow exactly, with no trailing bytes. A header of another kind or version makes the file unreadable: it is kept and reported.
+
+## Composition files
+
+A composition is exchanged as a `.geppio-layout.json` file (`src/geppio-core/src/workbench/portable.rs`). It is read from files people pass around, so every rule is strict; any breach refuses the whole file with one message.
+
+```json
+{"kind":"geppio-layout","version":1,"name":"Estúdio","mode":"format-widgets","scopes":["main","bottom"],
+ "reference":{"main":{"width":960.0,"height":620.0},"bottom":{"width":960.0,"height":128.0}},
+ "chrome":{"sidebar":{"size":283.0}},
+ "format":[{"key":"s1","region":"main","x":0.0,"y":0.0,"width":400.0,"height":300.0}],
+ "views":[{"key":"v1","type":"host:file-editor"},{"key":"v2","type":"host:terminal"}],
+ "placements":[{"view":"v1","region":"main","x":0.0,"y":0.0,"width":400.0,"height":300.0,"preferred":{"width":400.0,"height":300.0}},
+               {"view":"v2","region":"bottom","x":0.0,"y":0.0,"width":300.0,"height":128.0,"preferred":{"width":300.0,"height":128.0}}],
+ "groups":[]}
+```
+
+| Field | Holds |
+| --- | --- |
+| `name` | not blank, at most 100 UTF-16 units, no control characters |
+| `mode` | `format` (slots only, no views) or `format-widgets` |
+| `scopes` | up to two of `main` and `bottom`, distinct; with none, `chrome.sidebar` is required |
+| `reference` | the size of each scope, and of the scopes only |
+| `chrome` | optional `sidebar` and `bottom` (only with that scope) `{size}` within the regions' limits |
+| `format[]` | slots `s1`, `s2`… in order, inside their scope's reference, not overlapping |
+| `views[]` | `v1`, `v2`… in order, each with the id of a widget type; a type this build does not offer is reported when the composition is applied |
+| `placements[]` | one per placed view, in a scope (a Main placement may extend right up to 100,000), a Bottom one at `y` 0 as tall as the Bottom; one per type and region; not overlapping |
+| `groups[]` | `frame` (a placed view), `members` (2 or more views, the others not placed and of distinct types) and `active` (a member) |
+
+Every list holds at most 16 items; the file as written is at most 64 KiB.
+
+## Project reports
+
+A project may describe reports for the Reports window in `.geppio/tools.json` (`src/geppio-core/src/workspace_tools.rs`). It is written by people, so it is read strictly; values stay literal text, and any breach shows the read error.
+
+```json
+{
+  "kind": "geppio-project-reports",
+  "version": 1,
+  "reports": [
+    {
+      "id": "quality",
+      "title": "Quality",
+      "blocks": [
+        { "type": "text", "text": "Build and tests of the last run." },
+        { "type": "list", "items": ["Build finished", "Tests passed"] },
+        { "type": "table", "columns": ["Check", "Result"], "rows": [["Tests", "12/12"], ["Lint", "clean"]] }
+      ]
+    }
+  ]
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `reports[]` | at most 8: `id` (lowercase letters and digits in parts joined by `.` or `-`, at most 64, unique, not a device name), `title` (at most 80 UTF-16 units) and `blocks` |
+| `blocks[]` | at most 8, each with its `type`: `text` (`text`, at most 4,096 UTF-16 units), `list` (`items`, at most 50) or `table` (`columns`, at most 6, and `rows`, at most 50, each as wide as the columns) |
+
+List items, column headers and cells are at most 256 UTF-16 units each and 1,000 in the whole file. One leading byte-order mark is skipped.
+
+## Changing a format
+
+Version 1 of each strict format refuses fields it does not know, so any change to its fields is a new version:
+
+1. Decide it with the owner in the Issue: what changes, why, and the new version.
+2. Keep a reader of the previous version that turns its record into the current model (the migration), with a fixture of a file of that version and its expected result.
+3. Write only the current version.
+4. Update this page and bless the recorded results.
+
+The preferences are lenient: a new optional field with a default may be added within version 1, since earlier builds ignore it. Changing the meaning of a field is a new version there too.
 
 ## Diagnostics
 

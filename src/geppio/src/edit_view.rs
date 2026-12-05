@@ -436,7 +436,7 @@ impl Workbench {
         self.flip_quietly(now, reduced, |w| {
             ok = w
                 .session
-                .fill_slot(slot, &intention, baseline, &surfaces, &[])
+                .fill_slot(slot, &intention, baseline, &surfaces)
                 .is_ok();
             ok
         });
@@ -727,7 +727,7 @@ impl Workbench {
             GestureKind::Resize(_) => return false,
         };
         self.session
-            .slot_accepts(slot, &intention, &self.ports.surfaces, &[])
+            .slot_accepts(slot, &intention, &self.ports.surfaces)
     }
 
     /// Pointer move during an edit gesture. `pressed`: the left button is still down (a
@@ -1053,7 +1053,7 @@ impl Workbench {
                         let at = self.content_at(r, g.pointer);
                         let surfaces = self.ports.surfaces;
                         self.session
-                            .add_widget(type_id, r, Some(at), &surfaces, &[])
+                            .add_widget(type_id, r, Some(at), &surfaces)
                             .is_ok()
                     }
                     None => false,
@@ -1225,7 +1225,7 @@ impl Workbench {
         registry
             .types()
             .iter()
-            .filter(|t| widgets::render_key(t).is_some() && !t.missing)
+            .filter(|t| widgets::render_key(t).is_some())
             .filter(|t| {
                 chosen
                     .as_ref()
@@ -1256,7 +1256,6 @@ impl Workbench {
                             &t.id,
                             &surfaces.surface(*r),
                             None,
-                            &[],
                             None,
                         )
                         .is_some()
@@ -1266,14 +1265,13 @@ impl Workbench {
                                         &s.id,
                                         &SlotIntention::Catalog(t.id.clone()),
                                         &surfaces,
-                                        &[],
                                     )
                             })
                     })
                     .map(area)
                     .collect();
                 let eval = |r: Region| {
-                    evaluate_placement(&view, registry, &t.id, r, Operation::Catalog, &[], &[])
+                    evaluate_placement(&view, registry, &t.id, r, Operation::Catalog, &[])
                 };
                 let limit = Region::ALL
                     .into_iter()
@@ -1294,7 +1292,6 @@ impl Workbench {
                     let min =
                         geppio_core::freeform::constraint_in_region(&t.constraint, s.region).min;
                     let text = match eval(s.region) {
-                        Err(PlacementRefusal::Paused) => Msg::EditPluginPaused,
                         Err(PlacementRefusal::Limit) => Msg::EditViewLimit,
                         Err(_) => Msg::EditAlreadyInArea,
                         Ok(()) if min.width > s.width || min.height > s.height => {
@@ -1305,7 +1302,6 @@ impl Workbench {
                                 &s.id,
                                 &SlotIntention::Catalog(t.id.clone()),
                                 &surfaces,
-                                &[],
                             ) {
                                 return None;
                             }
@@ -1319,7 +1315,7 @@ impl Workbench {
                     title: crate::i18n::current().arg(&t.title),
                     title_pt_br: t.title.render(crate::i18n::Locale::PtBr),
                     category: t.category,
-                    owner: t.owner.clone().into(),
+                    owner: "host".into(),
                     reason,
                     available,
                     allowed,
@@ -1347,8 +1343,7 @@ impl Workbench {
         };
         let reasons = Area::ALL.map(|a| {
             let r = region(a);
-            let text = match evaluate_placement(&view, registry, &id, r, operation, &ignored, &[]) {
-                Err(PlacementRefusal::Paused) => Some(Msg::EditPluginPaused),
+            let text = match evaluate_placement(&view, registry, &id, r, operation, &ignored) {
                 Err(PlacementRefusal::Incompatible) => Some(Msg::EditIncompatibleArea),
                 Err(PlacementRefusal::Limit) => Some(Msg::EditViewLimit),
                 Err(PlacementRefusal::Occupied) => Some(if r == Region::Sidebar {
@@ -1366,7 +1361,6 @@ impl Workbench {
                             None,
                             None,
                             None,
-                            &[],
                         )
                         .is_some(),
                         None => tile.available.contains(&a),
@@ -1413,7 +1407,7 @@ impl Workbench {
         let before = self.frame_rects();
         let result = match &moving {
             Some(view) => self.session.transfer_view(view, r, None, &surfaces),
-            None => self.session.add_widget(&id, r, None, &surfaces, &[]),
+            None => self.session.add_widget(&id, r, None, &surfaces),
         };
         let after = self.frame_rects();
         self.edit.flips = flips_between(&before, &after, now, reduced, None);

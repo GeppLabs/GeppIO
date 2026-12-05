@@ -435,7 +435,6 @@
  "edit.pair_center": "Center",
  "edit.pair_resize_confirm_first": "Confirm the composition in Edit layout before resizing pairs. Previous data preserved.",
  "edit.pair_resize_saved": "Resize saved.",
- "edit.plugin_paused": "Plugin paused",
  "edit.preview_no_space": "Not enough space for this widget's minimum sizes. The latest valid preview was retained.",
  "edit.preview_valid": "Valid preview. On release, positions and sizes will be retained for the next gesture. Save or cancel.",
  "edit.redo": "Redo (Ctrl+Y or Ctrl+Shift+Z)",

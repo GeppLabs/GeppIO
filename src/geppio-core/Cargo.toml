@@ -16,6 +16,9 @@ geppio-i18n.workspace = true
 # The project search's literal matcher (escaped query, `(?i)` simple case folding): the
 # version GeppUI's find already uses.
 regex.workspace = true
+# The stored and exchanged files: typed records read and written as JSON.
+serde.workspace = true
+serde_json.workspace = true
 similar.workspace = true
 
 # The crate's own integration tests use the sample widgets.

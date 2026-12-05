@@ -253,7 +253,7 @@ mod tests {
         (store, node.id)
     }
 
-    const VALID: &str = r#"{"schemaVersion":1,"reports":[{"id":"qualidade","title":"Qualidade","blocks":[{"kind":"text","text":"ok"}]}]}"#;
+    const VALID: &str = r#"{"kind":"geppio-project-reports","version":1,"reports":[{"id":"qualidade","title":"Qualidade","blocks":[{"type":"text","text":"ok"}]}]}"#;
 
     #[test]
     fn reads_missing_and_invalid_files() {
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(read(&store, root), ReadResult::Failed);
         scratch.write(
             r".geppio\tools.json",
-            br#"{"schemaVersion":1,"schemaVersion":1,"reports":[]}"#,
+            br#"{"kind":"geppio-project-reports","version":1,"version":1,"reports":[]}"#,
         );
         assert_eq!(read(&store, root), ReadResult::Failed);
         let mut big = VALID.as_bytes().to_vec();

@@ -1718,10 +1718,10 @@ mod tests {
                 dirty,
                 language: language.map(str::to_owned),
                 selection: Selection {
-                    start: 1.0,
-                    end: 3.0,
-                    top: 40.0,
-                    left: 0.0,
+                    start: 1,
+                    end: 3,
+                    top: 40,
+                    left: 0,
                 },
             })
         };
@@ -1981,12 +1981,7 @@ mod tests {
                 hash: evidence.fingerprint,
                 dirty: false,
                 language: None,
-                selection: Selection {
-                    start: 0.0,
-                    end: 0.0,
-                    top: 0.0,
-                    left: 0.0,
-                },
+                selection: Selection::default(),
             })
         };
         let open = OpenTabs {

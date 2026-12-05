@@ -1,5 +1,5 @@
 //! The remembered project's file system side:
-//! [`Memory`] reads and writes `workspace-session.v1.json` in the native profile (the folder
+//! [`Memory`] reads and writes `workspace-session.json` in the native profile (the folder
 //! of `workbench.json`, never `%APPDATA%\geppio`).
 //!
 //! The schema, validation and serialization are `geppio_core::workspace`; this module only
@@ -12,7 +12,7 @@
 //!   time are compared on the path and on the handle before and after a bounded read.
 //! - A write re-reads the file and compares it with the witness of the last read or write
 //!   (here the identity key plus the bytes themselves, so no digest is needed), creates the
-//!   one fixed staging file `.workspace-session.v1.tmp` exclusively, writes and flushes it,
+//!   one fixed staging file `.workspace-session.tmp` exclusively, writes and flushes it,
 //!   re-reads the file again, renames the staging file over it, reads the result back and
 //!   compares the bytes. A failure leaves the existing file as it was (the staging file it
 //!   created is removed) and keeps reporting the metadata error until "Esquecer recuperação

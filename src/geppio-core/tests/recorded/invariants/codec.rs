@@ -2,13 +2,14 @@
 //! same document, and writing that again gives the same bytes. Checked over every document
 //! the case files hold and, from [`super::session`], every committed draft.
 //!
-//! [`KNOWN_GAPS`] lists the round trips the model does not keep today. A difference one of
-//! them explains is counted, not failed; each gap's smallest input is asserted to fail
+//! [`KNOWN_GAPS`] lists the round trips the model does not keep today (none). A difference
+//! one of them explains is counted, not failed; each gap's smallest input is asserted to fail
 //! still, so the list ends with the gap.
 
-use geppio_core::json::{self, Json, JsonObject};
+use crate::common::json::Json;
 use geppio_core::workbench::{
-    Registry, WorkbenchSnapshot, parse_workbench, serialize_workbench, snapshot_json,
+    Registry, WorkbenchSnapshot, initial_workbench, parse_workbench, serialize_workbench,
+    snapshot_json,
 };
 
 use crate::common::model::registry;
@@ -25,54 +26,8 @@ pub struct KnownGap {
     pub explains: fn(&str, &str) -> bool,
 }
 
-/// The product's initial workbench as the model writes it.
-const INITIAL_WORKBENCH: &str = r#"{"schemaVersion":1,"kind":"geppio-workbench","layout":{"schemaVersion":1,"engine":"freeform","constraintVersion":1,"reference":{"main":{"width":1567,"height":774},"sidebar":{"width":253,"height":950},"bottom":{"width":1543,"height":147}},"placements":[]},"organization":{"views":[],"bars":[{"id":"home","name":"bars.default_tools","userNamed":false,"icon":"home","archived":false,"members":[],"positions":{}}],"activeBar":"home","compositions":[],"favorites":["system:default","system:focus","system:balanced"],"defaultComposition":"system:default","chrome":{"sidebar":{"visible":true,"size":283},"bottom":{"visible":true,"size":167}},"presentations":{"version":2,"entries":[]}}}"#;
-
-/// Chrome key order: a chrome record the model creates (the default chrome) writes
-/// `visible` before `size`, while a record read from a document writes `size` first
-/// (`RegionChrome::size_first`). A document holding the default chrome (any document
-/// written from a fresh start, or read without chrome) changes its bytes and its snapshot
-/// after one read; the values stay the same.
-pub const KNOWN_GAPS: [KnownGap; 1] = [KnownGap {
-    name: "chrome key order",
-    input: INITIAL_WORKBENCH,
-    registry: "production",
-    explains: chrome_order_only,
-}];
-
-/// The two texts differ, and only in the member order of the records under `chrome`.
-fn chrome_order_only(a: &str, b: &str) -> bool {
-    a != b && normalized(a).is_some_and(|n| Some(n) == normalized(b))
-}
-
-/// The text with the members of every chrome record sorted.
-fn normalized(text: &str) -> Option<String> {
-    json::parse(text).ok().map(|v| sorted(&v, 0).stringify())
-}
-
-/// `depth` counts the levels below a `chrome` key: its records are at depth 2.
-fn sorted(value: &Json, depth: u8) -> Json {
-    match value {
-        Json::Array(items) => Json::Array(items.iter().map(|i| sorted(i, 0)).collect()),
-        Json::Object(object) => {
-            let mut members: Vec<(&str, &Json)> = object.iter().collect();
-            if depth == 2 {
-                members.sort_by(|a, b| a.0.cmp(b.0));
-            }
-            let mut out = JsonObject::new();
-            for (key, member) in members {
-                let next = match (key, depth) {
-                    ("chrome", _) => 1,
-                    (_, 1) => 2,
-                    _ => 0,
-                };
-                out.insert(key, sorted(member, next));
-            }
-            Json::Object(out)
-        }
-        scalar => scalar.clone(),
-    }
-}
+/// No known gap: every stored document reads back as itself and writes the same bytes.
+pub const KNOWN_GAPS: [KnownGap; 0] = [];
 
 /// One broken round trip: what broke, and the two texts that should be equal.
 pub struct Broken {
@@ -212,6 +167,18 @@ fn every_document_of_the_cases_survives_the_codec() {
         read >= 60,
         "{read} of {} documents read ({explained} differences of known gaps)",
         documents.len()
+    );
+}
+
+#[test]
+fn the_initial_workbench_writes_the_same_bytes_after_a_read() {
+    let registry = registry("production");
+    let written = serialize_workbench(&initial_workbench(), &registry).expect("written");
+    let read = parse_workbench(&written, &registry).expect("read");
+    assert_eq!(snapshot_json(&read), snapshot_json(&initial_workbench()));
+    assert_eq!(
+        serialize_workbench(&read, &registry).as_deref(),
+        Ok(written.as_str())
     );
 }
 

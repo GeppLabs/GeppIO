@@ -27,14 +27,15 @@ pub const PROJECT_WITH_REPORTS: &[(&str, &str)] = &[
 
 /// Two reports: one of text and a list, one with a table.
 const REPORTS: &str = r#"{
-  "schemaVersion": 1,
+  "kind": "geppio-project-reports",
+  "version": 1,
   "reports": [
     {
       "id": "summary",
       "title": "Summary",
       "blocks": [
-        { "kind": "text", "text": "Three files in two folders." },
-        { "kind": "list", "items": ["README.md", "notes.txt", "src/main.txt"] }
+        { "type": "text", "text": "Three files in two folders." },
+        { "type": "list", "items": ["README.md", "notes.txt", "src/main.txt"] }
       ]
     },
     {
@@ -42,7 +43,7 @@ const REPORTS: &str = r#"{
       "title": "Sizes",
       "blocks": [
         {
-          "kind": "table",
+          "type": "table",
           "columns": ["File", "Lines"],
           "rows": [["README.md", "3"], ["notes.txt", "3"], ["src/main.txt", "2"]]
         }

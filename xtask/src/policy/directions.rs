@@ -13,7 +13,14 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppio-platform", &[]),
     (
         "geppio-core",
-        &["geppui-board", "geppio-i18n", "regex", "similar"],
+        &[
+            "geppui-board",
+            "geppio-i18n",
+            "regex",
+            "serde",
+            "serde_json",
+            "similar",
+        ],
     ),
     (
         "geppio",
@@ -29,7 +36,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "alacritty_terminal",
         ],
     ),
-    ("xtask", &["serde_json", "geppio-core"]),
+    ("xtask", &["serde", "serde_json", "geppio-core"]),
     ("geppio-uitest", &["serde_json"]),
 ];
 

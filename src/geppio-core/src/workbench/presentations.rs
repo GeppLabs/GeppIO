@@ -1,20 +1,22 @@
 //! Widget presentations: the codec, edge validation,
 //! presentation changes, the panel arrangement and the return to Normal.
+use serde::{Deserialize, Serialize};
+
 use super::model::{Registry, View, WidgetType, WorkbenchSnapshot};
 use crate::freeform::CodecError;
 use crate::freeform::project_region;
-use crate::freeform::schema::reject;
-use crate::js;
-use crate::json::{Json, JsonObject, ObjectWriter};
+use crate::freeform::schema::{SizeV1, reject};
 use crate::layout::geometry::{clamp, collides, valid_layout, valid_rect};
 use crate::layout::policy::{MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Bounds, Constraints, Placement, Region, Size, Surface};
+use crate::stored;
 
 /// Minimum panel size.
 pub const PANEL_MIN: (f64, f64) = (240.0, 220.0);
 
-/// How a widget is presented in Main.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a widget is presented in Main; stored files name it `normal`, `docked` or `overlay`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Presentation {
     /// An ordinary frame.
     Normal,
@@ -44,8 +46,9 @@ impl Presentation {
     }
 }
 
-/// A panel anchor edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A panel anchor edge; stored files name it `top`, `bottom`, `left` or `right`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Edge {
     /// Top.
     Top,
@@ -79,9 +82,7 @@ impl Edge {
     }
 }
 
-/// The presentation preference of one view. `preferred` and `position` keep the validated
-/// document objects verbatim, so any extra keys and
-/// their order survive a round trip.
+/// The presentation preference of one view.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetPresentation {
     /// View.
@@ -90,33 +91,92 @@ pub struct WidgetPresentation {
     pub type_id: String,
     /// Model of the view.
     pub model_id: String,
-    /// Owner of the type.
-    pub owner: String,
     /// Presentation.
     pub presentation: Presentation,
     /// Whether a docked/overlay panel is open.
     pub open: bool,
     /// Anchor edge (`None` for Normal and free overlays).
     pub anchor: Option<Edge>,
-    /// Preferred panel size (`width`, `height` validated).
-    pub preferred: JsonObject,
-    /// Free overlay position (`x`, `y` validated).
-    pub position: JsonObject,
+    /// Preferred panel size.
+    pub preferred: Size,
+    /// Free overlay position `(x, y)`.
+    pub position: (f64, f64),
 }
 
 impl WidgetPresentation {
     /// Preferred panel size.
     pub fn preferred_size(&self) -> (f64, f64) {
-        let n = |k: &str| self.preferred.get(k).and_then(Json::as_f64).unwrap_or(0.0);
-        (n("width"), n("height"))
+        (self.preferred.width, self.preferred.height)
     }
 }
 
-/// Presentation preferences (`{ version: 2, entries }`).
+/// Presentation preferences, one entry per view at most.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Presentations {
     /// Entries in order.
     pub entries: Vec<WidgetPresentation>,
+}
+
+/// A presentation in a stored document: the view, its presentation, whether its panel is
+/// open, its anchor edge (`null` for none), its preferred panel size and its free position.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PresentationV1 {
+    view: String,
+    presentation: Presentation,
+    open: bool,
+    #[serde(deserialize_with = "stored::nullable")]
+    anchor: Option<Edge>,
+    preferred: SizeV1,
+    position: PointV1,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PointV1 {
+    x: f64,
+    y: f64,
+}
+
+/// The stored form of presentations.
+pub(crate) fn presentation_records(presentations: &Presentations) -> Vec<PresentationV1> {
+    presentations
+        .entries
+        .iter()
+        .map(|e| PresentationV1 {
+            view: e.view_id.clone(),
+            presentation: e.presentation,
+            open: e.open,
+            anchor: e.anchor,
+            preferred: e.preferred.into(),
+            position: PointV1 {
+                x: e.position.0,
+                y: e.position.1,
+            },
+        })
+        .collect()
+}
+
+/// Presentations from their stored form, checked by [`check_presentations`].
+pub(crate) fn presentations_of(
+    records: Vec<PresentationV1>,
+    views: &[View],
+    registry: &Registry,
+) -> Result<Presentations, CodecError> {
+    let entries = records
+        .into_iter()
+        .map(|r| WidgetPresentation {
+            type_id: String::new(),
+            model_id: String::new(),
+            view_id: r.view,
+            presentation: r.presentation,
+            open: r.open,
+            anchor: r.anchor,
+            preferred: r.preferred.into(),
+            position: (r.position.x, r.position.y),
+        })
+        .collect();
+    check_presentations(entries, views, registry)
 }
 
 /// Presentations a type offers in a region.
@@ -159,84 +219,43 @@ pub fn panel_ids(source: &WorkbenchSnapshot) -> Vec<String> {
     out
 }
 
-/// Validates presentation preferences (`{ version: 2, entries }`, the one shape).
-pub fn parse_presentations(
-    value: Option<&Json>,
+/// Checks presentation preferences and fills each entry's type and model from its view: at
+/// most [`MAX_WIDGETS`]; each for a view of a type that offers presentations, once; a
+/// presentation the type offers in Main; an anchor for a docked panel and none for Normal;
+/// a preferred size of at least [`PANEL_MIN`] and at most [`MAX_SIZE`]; a position within
+/// the coordinate limit.
+pub fn check_presentations(
+    entries: Vec<WidgetPresentation>,
     views: &[View],
     registry: &Registry,
 ) -> Result<Presentations, CodecError> {
-    let Some(value) = value else {
-        return Ok(Presentations::default());
-    };
-    let version = value.get("version").and_then(Json::as_f64);
-    let entries = value.get("entries").and_then(Json::as_array);
-    let (Some(2.0), Some(entries)) = (version, entries) else {
-        return reject("Unsupported presentations");
-    };
     if entries.len() > MAX_WIDGETS {
         return reject("Unsupported presentations");
     }
+    let invalid = || reject("Invalid presentation association or geometry");
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::with_capacity(entries.len());
-    for item in entries {
-        let invalid = || reject("Invalid presentation association or geometry");
-        if !item.truthy() {
-            return invalid();
-        }
-        let view_id = item.get("viewId");
-        let view = views
-            .iter()
-            .find(|v| view_id.and_then(Json::as_str) == Some(v.id.as_str()));
-        let Some(view) = view else {
+    for entry in entries {
+        let Some(view) = views.iter().find(|v| v.id == entry.view_id) else {
             return invalid();
         };
         let Some(t) = registry.get(&view.type_id) else {
             return invalid();
         };
-        let presentation = item
-            .get("presentation")
-            .and_then(Json::as_str)
-            .and_then(Presentation::parse);
-        let anchor_value = item.get("anchor");
-        let anchor = anchor_value.and_then(Json::as_str).and_then(Edge::parse);
-        let anchor_null = anchor_value == Some(&Json::Null);
-        let preferred = item.get("preferred").and_then(Json::as_object);
-        let position = item.get("position").and_then(Json::as_object);
-        let panel = |o: Option<&JsonObject>| {
-            o.is_some_and(|o| {
-                [("width", PANEL_MIN.0), ("height", PANEL_MIN.1)]
-                    .iter()
-                    .all(|&(axis, min)| {
-                        o.get(axis)
-                            .and_then(Json::finite)
-                            .is_some_and(|n| n >= min && n <= MAX_SIZE)
-                    })
-            })
-        };
-        let point = |o: Option<&JsonObject>| {
-            o.is_some_and(|o| {
-                ["x", "y"].iter().all(|k| {
-                    o.get(k)
-                        .and_then(Json::finite)
-                        .is_some_and(|n| (0.0..=MAX_COORDINATE).contains(&n))
-                })
-            })
-        };
-        let Some(presentation) = presentation else {
-            return invalid();
-        };
-        if item.get("typeId").and_then(Json::as_str) != Some(view.type_id.as_str())
-            || item.get("modelId").and_then(Json::as_str) != Some(view.model_id.as_str())
-            || item.get("owner").and_then(Json::as_str) != Some(t.owner.as_str())
-            || !available_presentations(t, Region::Main).contains(&presentation)
+        let panel = entry.preferred.width >= PANEL_MIN.0
+            && entry.preferred.width <= MAX_SIZE
+            && entry.preferred.height >= PANEL_MIN.1
+            && entry.preferred.height <= MAX_SIZE;
+        let point = [entry.position.0, entry.position.1]
+            .iter()
+            .all(|n| (0.0..=MAX_COORDINATE).contains(n));
+        if !available_presentations(t, Region::Main).contains(&entry.presentation)
             || t.presentations.is_none()
             || seen.contains(&view.id)
-            || item.get("open").and_then(Json::as_bool).is_none()
-            || (!anchor_null && anchor.is_none())
-            || (presentation == Presentation::Docked && anchor_null)
-            || (presentation == Presentation::Normal && !anchor_null)
-            || !panel(preferred)
-            || !point(position)
+            || (entry.presentation == Presentation::Docked && entry.anchor.is_none())
+            || (entry.presentation == Presentation::Normal && entry.anchor.is_some())
+            || !panel
+            || !point
         {
             return invalid();
         }
@@ -245,16 +264,7 @@ pub fn parse_presentations(
             view_id: view.id.clone(),
             type_id: view.type_id.clone(),
             model_id: view.model_id.clone(),
-            owner: t.owner.clone(),
-            presentation,
-            open: item.get("open").and_then(Json::as_bool).expect("checked"),
-            anchor: if presentation == Presentation::Normal {
-                None
-            } else {
-                anchor
-            },
-            preferred: preferred.expect("checked").clone(),
-            position: position.expect("checked").clone(),
+            ..entry
         });
     }
     Ok(Presentations { entries: out })
@@ -280,27 +290,6 @@ pub fn validate_presentation_edges(source: &WorkbenchSnapshot) -> Result<(), Cod
     Ok(())
 }
 
-pub(crate) fn write_presentations(out: &mut String, presentations: &Presentations) {
-    let mut w = ObjectWriter::new(out);
-    w.number("version", 2.0);
-    w.raw("entries", |o| {
-        crate::json::write_array(o, &presentations.entries, |o, e| {
-            let mut w = ObjectWriter::new(o);
-            w.string("viewId", &e.view_id)
-                .string("typeId", &e.type_id)
-                .string("modelId", &e.model_id)
-                .string("owner", &e.owner)
-                .string("presentation", e.presentation.as_str())
-                .bool("open", e.open)
-                .nullable_string("anchor", e.anchor.map(Edge::as_str))
-                .raw("preferred", |o| Json::Object(e.preferred.clone()).write(o))
-                .raw("position", |o| Json::Object(e.position.clone()).write(o));
-            w.end();
-        });
-    });
-    w.end();
-}
-
 // ---- presentation changes and panel arrangement --------------------------------------------
 
 /// Height of a collapsed panel bar.
@@ -317,21 +306,8 @@ pub fn horizontal(anchor: Option<Edge>) -> bool {
     matches!(anchor, Some(Edge::Top | Edge::Bottom))
 }
 
-fn size_object(width: f64, height: f64) -> JsonObject {
-    JsonObject::new()
-        .with("width", Json::Number(width))
-        .with("height", Json::Number(height))
-}
-
-/// A point object (`{ x, y }`).
-pub fn point_object(x: f64, y: f64) -> JsonObject {
-    JsonObject::new()
-        .with("x", Json::Number(x))
-        .with("y", Json::Number(y))
-}
-
 /// The preference of a view that has none yet.
-pub fn default_presentation(view: &View, registry: &Registry) -> WidgetPresentation {
+pub fn default_presentation(view: &View) -> WidgetPresentation {
     let order = [
         "host:summary",
         "host:queue",
@@ -343,23 +319,16 @@ pub fn default_presentation(view: &View, registry: &Registry) -> WidgetPresentat
         view_id: view.id.clone(),
         type_id: view.type_id.clone(),
         model_id: view.model_id.clone(),
-        owner: registry
-            .get(&view.type_id)
-            .map_or_else(|| "host".to_owned(), |t| t.owner.clone()),
         presentation: Presentation::Normal,
         open: true,
         anchor: None,
-        preferred: size_object(320.0, 260.0),
-        position: point_object(24.0, 24.0 + index * 41.0),
+        preferred: Size::new(320.0, 260.0),
+        position: (24.0, 24.0 + index * 41.0),
     }
 }
 
 /// The stored preference of a view, or its default.
-pub fn presentation_for(
-    snapshot: &WorkbenchSnapshot,
-    id: &str,
-    registry: &Registry,
-) -> Option<WidgetPresentation> {
+pub fn presentation_for(snapshot: &WorkbenchSnapshot, id: &str) -> Option<WidgetPresentation> {
     if let Some(e) = snapshot
         .organization
         .presentations
@@ -370,11 +339,11 @@ pub fn presentation_for(
         return Some(e.clone());
     }
     let view = snapshot.organization.views.iter().find(|v| v.id == id)?;
-    Some(default_presentation(view, registry))
+    Some(default_presentation(view))
 }
 
 /// A partial preference. `anchor: Some(None)` asks for a free overlay;
-/// `preferred` and `position` replace the stored objects.
+/// `preferred` and `position` replace the stored ones.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PresentationPatch {
     /// New presentation.
@@ -383,23 +352,10 @@ pub struct PresentationPatch {
     pub open: Option<bool>,
     /// Anchor edge (`Some(None)` = no anchor).
     pub anchor: Option<Option<Edge>>,
-    /// Preferred panel size object.
-    pub preferred: Option<JsonObject>,
-    /// Free overlay position object.
-    pub position: Option<JsonObject>,
-}
-
-fn reparse(
-    entries: Vec<WidgetPresentation>,
-    views: &[View],
-    registry: &Registry,
-) -> Result<Presentations, CodecError> {
-    let mut text = String::new();
-    write_presentations(&mut text, &Presentations { entries });
-    let Ok(value) = crate::json::parse(&text) else {
-        return reject("Unsupported presentations");
-    };
-    parse_presentations(Some(&value), views, registry)
+    /// Preferred panel size.
+    pub preferred: Option<Size>,
+    /// Free overlay position `(x, y)`.
+    pub position: Option<(f64, f64)>,
 }
 
 /// Changes one view's presentation; errors name the refusal.
@@ -413,7 +369,7 @@ pub fn change_presentation(
     let placement = source.placements.iter().find(|p| p.id == id);
     let t = view.and_then(|v| registry.get(&v.type_id));
     let (Some(_), Some(t), Some(placement), Some(before)) =
-        (view, t, placement, presentation_for(source, id, registry))
+        (view, t, placement, presentation_for(source, id))
     else {
         return reject("Unavailable presentation");
     };
@@ -434,11 +390,11 @@ pub fn change_presentation(
     if let Some(anchor) = patch.anchor {
         entry.anchor = anchor;
     }
-    if let Some(preferred) = &patch.preferred {
-        entry.preferred = preferred.clone();
+    if let Some(preferred) = patch.preferred {
+        entry.preferred = preferred;
     }
-    if let Some(position) = &patch.position {
-        entry.position = position.clone();
+    if let Some(position) = patch.position {
+        entry.position = position;
     }
     if entry.presentation != Presentation::Normal && super::model::group_for(source, id).is_some() {
         return reject("Grouped widgets require Normal presentation");
@@ -474,7 +430,7 @@ pub fn change_presentation(
         all.push(entry);
         all
     };
-    let presentations = reparse(entries, &source.organization.views, registry)?;
+    let presentations = check_presentations(entries, &source.organization.views, registry)?;
     let mut next = source.clone();
     next.organization.presentations = presentations;
     validate_presentation_edges(&next)?;
@@ -548,8 +504,7 @@ fn pref(e: &WidgetPresentation, height: bool) -> f64 {
 }
 
 fn position(e: &WidgetPresentation) -> (f64, f64) {
-    let n = |k: &str| e.position.get(k).and_then(Json::as_f64).unwrap_or(0.0);
-    (n("x"), n("y"))
+    e.position
 }
 
 /// One pure arrangement: horizontal edges own the corners, absent
@@ -563,8 +518,8 @@ pub fn arrange_presentations(
     scrollbar_height: f64,
     hypothetical: bool,
 ) -> PresentationLayout {
-    let width = js::max(0.0, size.width);
-    let height = js::max(0.0, size.height);
+    let width = size.width.max(0.0);
+    let height = size.height.max(0.0);
     let ids = panel_ids(source);
     let entries: Vec<&WidgetPresentation> = source
         .organization
@@ -628,8 +583,8 @@ pub fn arrange_presentations(
         let normal = Bounds::new(
             r.left,
             r.top,
-            js::max(0.0, width - r.left - r.right),
-            js::max(0.0, height - r.top - r.bottom),
+            (width - r.left - r.right).max(0.0),
+            (height - r.top - r.bottom).max(0.0),
         );
         (r, normal)
     };
@@ -706,13 +661,13 @@ pub fn arrange_presentations(
         let is_docked = state.presentation == Presentation::Docked;
         let axis_horizontal = horizontal(state.anchor);
         let area = if state.anchor.is_some() {
-            Bounds::new(0.0, r.top, width, js::max(0.0, height - r.top - r.bottom))
+            Bounds::new(0.0, r.top, width, (height - r.top - r.bottom).max(0.0))
         } else {
             normal
         };
         let (pw, ph) = state.preferred_size();
-        let mut w = js::min(area.width, pw);
-        let mut h = js::min(area.height, ph);
+        let mut w = area.width.min(pw);
+        let mut h = area.height.min(ph);
         if state.anchor.is_some() && axis_horizontal {
             w = width;
             let other = if state.anchor == Some(Edge::Top) {
@@ -720,7 +675,7 @@ pub fn arrange_presentations(
             } else {
                 r.top
             };
-            h = js::min(height - other, ph);
+            h = (height - other).min(ph);
         }
         if state.anchor.is_some() && !axis_horizontal {
             let other = if state.anchor == Some(Edge::Left) {
@@ -728,7 +683,7 @@ pub fn arrange_presentations(
             } else {
                 r.left
             };
-            w = js::min(width - other, pw);
+            w = (width - other).min(pw);
             h = area.height;
         }
         if is_docked && open.contains(&state.view_id) {
@@ -757,15 +712,15 @@ pub fn arrange_presentations(
         let rect = Bounds::new(x, y, w, h);
         let mut collapsed = rect;
         if state.anchor.is_none() {
-            collapsed.width = js::min(FREE_TRIGGER_WIDTH, area.width);
-            collapsed.height = js::min(PANEL_BAR_HEIGHT, area.height);
+            collapsed.width = FREE_TRIGGER_WIDTH.min(area.width);
+            collapsed.height = PANEL_BAR_HEIGHT.min(area.height);
         } else if axis_horizontal {
-            collapsed.height = js::min(PANEL_BAR_HEIGHT, height);
+            collapsed.height = PANEL_BAR_HEIGHT.min(height);
             if state.anchor == Some(Edge::Bottom) {
                 collapsed.y = height - collapsed.height;
             }
         } else {
-            collapsed.width = js::min(PANEL_BAR_HEIGHT, width);
+            collapsed.width = PANEL_BAR_HEIGHT.min(width);
             if state.anchor == Some(Edge::Right) {
                 collapsed.x = area.x + area.width - collapsed.width;
             }
@@ -820,10 +775,10 @@ pub fn arrange_presentations(
     let mut parked: Vec<Bounds> = Vec::new();
     let area = normal;
     let mut sorted = free.clone();
-    sorted.sort_by(|a, b| js::locale_compare(&a.view_id, &b.view_id));
+    sorted.sort_by(|a, b| a.view_id.cmp(&b.view_id));
     for state in sorted {
-        let w = js::min(FREE_TRIGGER_WIDTH, area.width);
-        let h = js::min(PANEL_BAR_HEIGHT, area.height);
+        let w = FREE_TRIGGER_WIDTH.min(area.width);
+        let h = PANEL_BAR_HEIGHT.min(area.height);
         let (px, py) = position(state);
         let x = clamp(px, area.x, area.x + area.width - w);
         let y = clamp(py, area.y, area.y + area.height - h);

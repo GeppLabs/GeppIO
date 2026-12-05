@@ -420,7 +420,7 @@ impl Workbench {
         let editing = self.session.editing();
         let ok = self
             .session
-            .save_bar(&bar, &self.ports.surfaces, &[], &mut self.store)
+            .save_bar(&bar, &self.ports.surfaces, &mut self.store)
             .is_ok();
         let now = geppui::now(cx);
         if ok {
@@ -1804,7 +1804,7 @@ impl Workbench {
         let types: Vec<_> = registry
             .types()
             .iter()
-            .filter(|ty| !ty.missing && ty.constraint.regions.contains(&Region::Sidebar))
+            .filter(|ty| ty.constraint.regions.contains(&Region::Sidebar))
             .cloned()
             .collect();
         let shown: Vec<_> = types
@@ -1847,11 +1847,7 @@ impl Workbench {
                 };
                 let toggle2 = toggle.clone();
                 let title = tr.arg(&ty.title);
-                let owner: SharedString = if ty.owner == "host" {
-                    "GeppIO".into()
-                } else {
-                    tr.arg(&ty.description)
-                };
+                let owner: SharedString = "GeppIO".into();
                 div()
                     .automation_id(format!("bar-widget-{}", kebab(&toggle_id2)))
                     .flex_1()

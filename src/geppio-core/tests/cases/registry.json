@@ -1,39 +1,69 @@
 {
   "shared": {
-    "plugins": [
+    "types": [
       {
-        "id": "local.counter",
-        "name": "Counter",
-        "apiVersion": 1,
-        "widgets": [{"id": "counter", "title": "counter"}],
-        "recoveryWidgets": []
+        "id": "test:counter",
+        "title": "counter",
+        "description": "Counter",
+        "default": {"width": 310, "height": 160}
       },
       {
-        "id": "geppio.workspace-essentials",
-        "name": "Workspace Essentials",
-        "apiVersion": 2,
-        "widgets": [
-          {"id": "notes", "title": "notes"},
-          {"id": "checklist", "title": "checklist"},
-          {"id": "prompts", "title": "prompts"},
-          {"id": "scratch", "title": "scratch"}
-        ],
-        "recoveryWidgets": []
+        "id": "test:notes",
+        "title": "notes",
+        "description": "Workspace Essentials",
+        "default": {"width": 360, "height": 360},
+        "everywhere": true,
+        "tabbed": true,
+        "presentations": true,
+        "preserveNormalGeometry": true,
+        "maximize": true
       },
       {
-        "id": "geppio.time-tracker",
-        "name": "Time Tracker",
-        "apiVersion": 2,
-        "widgets": [{"id": "timer", "title": "timer"}, {"id": "reports", "title": "reports"}],
-        "recoveryWidgets": [{"id": "legacy", "title": "legacy"}]
+        "id": "test:checklist",
+        "title": "checklist",
+        "description": "Workspace Essentials",
+        "default": {"width": 360, "height": 360},
+        "everywhere": true,
+        "tabbed": true,
+        "maximize": true
+      },
+      {
+        "id": "test:prompts",
+        "title": "prompts",
+        "description": "Workspace Essentials",
+        "default": {"width": 360, "height": 360},
+        "everywhere": true,
+        "tabbed": true,
+        "maximize": true
+      },
+      {
+        "id": "test:scratch",
+        "title": "scratch",
+        "description": "Workspace Essentials",
+        "default": {"width": 360, "height": 360},
+        "maximize": true
+      },
+      {
+        "id": "test:timer",
+        "title": "timer",
+        "description": "Time Tracker",
+        "default": {"width": 360, "height": 360},
+        "everywhere": true
+      },
+      {
+        "id": "test:reports",
+        "title": "reports",
+        "description": "Time Tracker",
+        "default": {"width": 360, "height": 360},
+        "everywhere": true
       }
     ]
   },
   "registries": [
-    {"name": "demo", "demo": true, "plugins": false},
-    {"name": "production", "demo": false, "plugins": false},
-    {"name": "plugins", "demo": true, "plugins": true},
-    {"name": "plugins-production", "demo": false, "plugins": true}
+    {"name": "demo", "demo": true, "tested": false},
+    {"name": "production", "demo": false, "tested": false},
+    {"name": "tested", "demo": true, "tested": true},
+    {"name": "tested-production", "demo": false, "tested": true}
   ],
   "initial": [{"name": "demo"}, {"name": "production"}]
 }

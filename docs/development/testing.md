@@ -30,10 +30,11 @@ No other build holds them: `check release-binary` refuses an executable with the
 
 `src/geppio-core/tests/recorded/` is one test binary with a module per area of the model. Each area replays the cases of `src/geppio-core/tests/cases/<file>.json` and compares what the model produces with `src/geppio-core/tests/golden/<file>.json`.
 
-- **Cases** are inputs only. Every key of a case file except `shared` is a section, a list of cases; `shared` holds tables the cases refer to by name (scenes, documents, plugins).
+- **Cases** are inputs only. Every key of a case file except `shared` is a section, a list of cases; `shared` holds tables the cases refer to by name (scenes, documents, the test widget types of `cases/registry.json`, which host tab groups and offer presentations).
 - **Goldens** hold the results: the same sections, each a list of `{"case": <id>, "result": <value>}` in case order, where the id is the case's `name`, or else its index. A diff stays inside the case that changed.
-- **Comparison:** numbers exactly, except where an area's rules allow a tolerance (rectangles, guides and spacings within 1e-9; presentation rectangles within 1e-6); texts and serialized bytes exactly; snapshots and composition records that the model compares as values ignore property order. A failure names the file, section, case, the path inside the result and both values.
-- **Layout:** two-space indent, a container on one line when it fits in 100 characters, golden keys sorted, case files in their own order, LF and a final newline.
+- **Comparison:** numbers by value (`1` and `1.0` are the same), exactly, except where an area's rules allow a tolerance (rectangles, guides and spacings within 1e-9; presentation rectangles within 1e-6); texts and serialized bytes exactly; snapshots and composition records that the model compares as values ignore property order. A failure names the file, section, case, the path inside the result and both values. Values are read and written with `serde_json`; nothing relies on the order of an object's members.
+- **Layout:** two-space indent, a container on one line when it fits in 100 characters, golden keys sorted, case files in their own order, a number with no fraction below 2^53 written without one (any other as `serde_json` writes it), LF and a final newline.
+- **Stored documents** in the cases are in the current version of their format ([data](../architecture/data.md)); a snapshot in a result is the workbench document of that snapshot (`workbench::snapshot_json`).
 
 When a change to the model changes a result on purpose:
 
@@ -51,7 +52,7 @@ Tests with no recorded result check what must hold for any input:
 | Where | Checks |
 | --- | --- |
 | `src/geppui-board/tests/invariants.rs` | over generated areas, widgets and gestures: a solved layout keeps the area's gap, the area's bounds (or its documented expansion) and the widgets' sizes; a settled layout reflows to itself; undo then redo returns to the same state; a transfer between areas keeps every widget |
-| `src/geppio-core/tests/recorded/invariants/` | the same layout invariants over every layout case input and generated regions; over generated edit sessions, the view after each committed gesture, undo then redo and transfers between regions; the codec's round trips (write then read gives the same document, read then write the same bytes) over every stored document of the case files and every committed draft |
+| `src/geppio-core/tests/recorded/invariants/` | the same layout invariants over every layout case input and generated regions; over generated edit sessions, the view after each committed gesture, undo then redo and transfers between regions; the codec's round trips (write then read gives the same document, read then write the same bytes) over every stored document of the case files, every committed draft and the initial workbench |
 
 Generated inputs come from a seeded linear congruential generator in the test code, so every run checks the same inputs and a failure names its seed. An invariant the model does not keep today is listed as a known gap with its smallest reproducing input, which the test asserts still fails; closing the gap means removing it from the list.
 

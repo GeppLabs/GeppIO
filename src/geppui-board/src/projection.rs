@@ -8,7 +8,6 @@
 //! widget the surface width; a horizontal stack fits the horizontal axis and gives every
 //! widget the surface height.
 use crate::geometry::{EPSILON, clamp};
-use crate::js;
 use crate::policy::MAX_COORDINATE;
 use crate::types::{Arrangement, Axis, Constraints, Placement, Size, Surface};
 
@@ -34,7 +33,9 @@ fn axis_fit(
 ) -> Option<Fit> {
     let mut intervals: Vec<&Placement> = ps.to_vec();
     intervals.sort_by(|a, b| {
-        js::order(a.start(axis) - b.start(axis)).then_with(|| js::locale_compare(&a.id, &b.id))
+        a.start(axis)
+            .total_cmp(&b.start(axis))
+            .then_with(|| a.id.cmp(&b.id))
     });
     let mut cs = Vec::with_capacity(intervals.len());
     for p in &intervals {
@@ -88,12 +89,12 @@ fn axis_fit(
     let mut depth = vec![0.0_f64; n];
     for i in 0..n {
         for &predecessor in &predecessors[i] {
-            depth[i] = js::max(depth[i], depth[predecessor] + 1.0);
+            depth[i] = depth[i].max(depth[predecessor] + 1.0);
         }
     }
-    let fixed_gaps = js::max(0.0, js::max_of(depth.iter().copied())) * gap;
+    let fixed_gaps = depth.iter().fold(0.0_f64, |deepest, d| deepest.max(*d)) * gap;
     let ratio = if reference > fixed_gaps {
-        js::max(0.0, limit - fixed_gaps) / (reference - fixed_gaps)
+        (limit - fixed_gaps).max(0.0) / (reference - fixed_gaps)
     } else {
         limit / reference
     };
@@ -116,17 +117,17 @@ fn axis_fit(
         let mut starts = vec![0.0_f64; n];
         for j in 0..n {
             for &i in &predecessors[j] {
-                starts[j] = js::max(starts[j], starts[i] + sizes[i] + gap);
+                starts[j] = starts[j].max(starts[i] + sizes[i] + gap);
             }
         }
         starts
     };
     let required = |sizes: &[f64]| -> f64 {
         let starts = earliest(sizes);
-        js::max(
-            0.0,
-            js::max_of(starts.iter().enumerate().map(|(i, start)| start + sizes[i])),
-        )
+        starts
+            .iter()
+            .enumerate()
+            .fold(0.0_f64, |end, (i, start)| end.max(start + sizes[i]))
     };
     if required(&minima) > limit + EPSILON {
         return None;
@@ -158,7 +159,7 @@ fn axis_fit(
     for i in (0..n).rev() {
         for j in i + 1..n {
             if predecessors[j].contains(&i) {
-                upper[i] = js::min(upper[i], upper[j] - sizes[i] - gap);
+                upper[i] = upper[i].min(upper[j] - sizes[i] - gap);
             }
         }
     }
@@ -166,16 +167,19 @@ fn axis_fit(
     for i in 0..n {
         let p = intervals[i];
         for &predecessor in &predecessors[i] {
-            starts[i] = js::max(starts[i], starts[predecessor] + sizes[predecessor] + gap);
+            starts[i] = starts[i].max(starts[predecessor] + sizes[predecessor] + gap);
         }
-        let ideal = p.start(axis) / js::or(reference - p.extent(axis), 1.0) * (limit - sizes[i]);
-        starts[i] = clamp(ideal, starts[i], js::max(starts[i], upper[i]));
+        // A widget as long as the reference keeps its start's proportion of 1.
+        let travel = reference - p.extent(axis);
+        let travel = if travel == 0.0 { 1.0 } else { travel };
+        let ideal = p.start(axis) / travel * (limit - sizes[i]);
+        starts[i] = clamp(ideal, starts[i], starts[i].max(upper[i]));
     }
     Some(
         intervals
             .iter()
             .enumerate()
-            .map(|(i, p)| (p.id.clone(), js::max(0.0, starts[i]), sizes[i]))
+            .map(|(i, p)| (p.id.clone(), starts[i].max(0.0), sizes[i]))
             .collect(),
     )
 }
@@ -243,18 +247,15 @@ pub fn project(
     if !feasible {
         let world = if free {
             Size::new(
-                js::max_of(
-                    [width, reference.width]
-                        .into_iter()
-                        .chain(ps.iter().map(|p| p.x + p.width)),
-                ),
-                js::max(height, reference.height),
+                ps.iter()
+                    .fold(width.max(reference.width), |w, p| w.max(p.x + p.width)),
+                height.max(reference.height),
             )
         } else {
             Size::new(
                 width,
                 if vertical {
-                    js::max(0.0, js::max_of(ps.iter().map(|p| p.y + p.height)))
+                    ps.iter().fold(0.0_f64, |h, p| h.max(p.y + p.height))
                 } else {
                     height
                 },
@@ -305,12 +306,12 @@ pub fn project(
         .collect();
     let world = Size::new(
         if free {
-            js::max_of(std::iter::once(width).chain(projected.iter().map(|p| p.x + p.width)))
+            projected.iter().fold(width, |w, p| w.max(p.x + p.width))
         } else {
             width
         },
         if vertical {
-            js::max(0.0, js::max_of(projected.iter().map(|p| p.y + p.height)))
+            projected.iter().fold(0.0_f64, |h, p| h.max(p.y + p.height))
         } else {
             height
         },

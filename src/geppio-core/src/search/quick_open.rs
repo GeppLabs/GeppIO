@@ -4,6 +4,7 @@ use geppio_i18n::{Msg, Text};
 
 use super::text::Matcher;
 use super::{Status, valid_query};
+use crate::order::name_key;
 
 /// `QUICK_OPEN_LIMITS.results`: names per reply.
 pub const RESULTS: usize = 200;
@@ -20,13 +21,8 @@ pub const FIELD: Msg = Msg::QuickOpenField;
 pub const LIST: Msg = Msg::QuickOpenResults;
 pub const INVALID: Msg = Msg::QuickOpenInvalid;
 
-/// UTF-16 code unit order (the `<` order of UTF-16 strings).
-fn compare_utf16(a: &str, b: &str) -> std::cmp::Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
-}
-
-/// Basename prefix, then basename substring, then relative-path substring;
-/// ties by the lowercased then the original spelling (UTF-16 order, locale-independent). The
+/// Basename prefix, then basename substring, then relative-path substring; ties in the
+/// order of user-visible lists ([`crate::order`]: case-insensitive first, then exact). The
 /// query is literal and folds case like content search; accents are kept. At most
 /// [`RESULTS`] items, and whether more matched.
 pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (Vec<&'a T>, bool) {
@@ -36,7 +32,7 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
     let Some(matcher) = Matcher::new(query, false) else {
         return (Vec::new(), false);
     };
-    let mut hits: Vec<(u8, String, &T)> = Vec::new();
+    let mut hits: Vec<(u8, (String, String), &T)> = Vec::new();
     for item in items {
         let name = file(item);
         let basename = name.rsplit('/').next().unwrap_or(name);
@@ -46,13 +42,9 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
             None if matcher.is_match(name) => 2,
             None => continue,
         };
-        hits.push((rank, name.to_lowercase(), item));
+        hits.push((rank, name_key(name), item));
     }
-    hits.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| compare_utf16(&a.1, &b.1))
-            .then_with(|| compare_utf16(file(a.2), file(b.2)))
-    });
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let truncated = hits.len() > RESULTS;
     (
         hits.into_iter()
@@ -144,10 +136,10 @@ mod tests {
     }
 
     #[test]
-    fn utf16_order_breaks_ties() {
-        // An astral character sorts after U+FF5E in code points but before it in UTF-16.
-        let (items, _) = ranked(&["x\u{FF5E}", "x\u{1F600}"], "x");
-        assert_eq!(items, ["x\u{1F600}", "x\u{FF5E}"]);
+    fn code_point_order_breaks_ties() {
+        // Characters compare by code point: U+FF5E before the astral U+1F600.
+        let (items, _) = ranked(&["x\u{1F600}", "x\u{FF5E}"], "x");
+        assert_eq!(items, ["x\u{FF5E}", "x\u{1F600}"]);
     }
 
     #[test]

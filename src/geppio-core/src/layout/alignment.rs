@@ -7,7 +7,8 @@ use super::reflow::{Budget, ReflowResult};
 use super::types::{Axis, Bounds, Constraints, Gesture, Placement, Surface};
 
 pub use geppui_board::alignment::{
-    ALIGNMENT_ENTER, ALIGNMENT_EXIT, AlignmentCandidate, AlignmentGuide, AlignmentLocks, GuideKind,
+    ALIGNMENT_ENTER, ALIGNMENT_EXIT, AlignmentCandidate, AlignmentGuide, AlignmentKey,
+    AlignmentLocks, Anchor, GuideKind,
 };
 
 /// Result of [`aligned_gesture`].

@@ -4,10 +4,7 @@
 use geppio_i18n::Msg;
 
 use super::compositions::system_compositions;
-use super::model::{
-    Appearance, InstalledPlugin, Presence, Registry, WidgetSet, WidgetType, initial_workbench,
-    plugin_types,
-};
+use super::model::{Appearance, Presence, Registry, WidgetSet, WidgetType, initial_workbench};
 use crate::layout::{Constraint, PerRegion, Region, Size};
 
 /// The identities of the product's widget types, in catalog order.
@@ -29,7 +26,6 @@ fn host_type(
 ) -> WidgetType {
     WidgetType {
         id: id.to_owned(),
-        owner: "host".to_owned(),
         title: title.into(),
         category,
         description: description.into(),
@@ -45,9 +41,6 @@ fn host_type(
             regions: regions.to_vec(),
         },
         fixture: None,
-        widget_id: None,
-        plugin_id: None,
-        missing: false,
         presentations: None,
         preserve_normal_geometry: false,
         maximize: true,
@@ -100,16 +93,16 @@ pub fn types() -> Vec<WidgetType> {
     ]
 }
 
-/// The product's registry: its own types, then every widget of the installed plugins.
-pub fn registry(plugins: &[InstalledPlugin]) -> Registry {
-    Registry::new(types().into_iter().chain(plugin_types(plugins)))
+/// The product's registry: its own types.
+pub fn registry() -> Registry {
+    Registry::new(types())
 }
 
 /// What the product's workbench offers: its registry, empty regions to start with and the
 /// presets' formats.
-pub fn widgets(plugins: &[InstalledPlugin]) -> WidgetSet {
+pub fn widgets() -> WidgetSet {
     WidgetSet {
-        registry: registry(plugins),
+        registry: registry(),
         start: initial_workbench(),
         presets: system_compositions(),
     }

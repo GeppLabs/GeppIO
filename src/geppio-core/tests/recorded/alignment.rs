@@ -2,7 +2,7 @@
 //! scene, each with its requested rectangle, its aligned solve, the locks it holds and the
 //! guides it shows.
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::layout::{AlignmentLocks, Budget, Status, aligned_gesture, candidate};
 
 use crate::common::model::{bounds_json, gesture, guides_json, locks_json, result_json};

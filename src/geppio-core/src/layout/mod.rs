@@ -15,8 +15,8 @@ pub mod types;
 
 pub use alignment::{
     ALIGNMENT_ENTER, ALIGNMENT_EXIT, AlignedGesture, AlignmentCandidate, AlignmentGuide,
-    AlignmentLocks, GuideKind, aligned_gesture, aligned_move, alignment_candidates,
-    resolve_alignment,
+    AlignmentKey, AlignmentLocks, Anchor, GuideKind, aligned_gesture, aligned_move,
+    alignment_candidates, resolve_alignment,
 };
 pub use frame::{FrameSolution, Pointer, solve_frame};
 pub use geometry::{

@@ -1,13 +1,19 @@
 //! Edit history (`cases/history.json`): one long script of records, undos, redos and gestures
 //! over the samples' start, and the signatures of recorded documents.
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::workbench::{
-    EditHistory, SessionDraft, format_signature, parse_workbench, samples, snapshot_json,
+    EditHistory, FormatSignature, SessionDraft, format_signature, parse_workbench, samples,
+    snapshot_json,
 };
 
 use crate::common::model::{recorded_digest, registry};
 use crate::common::{Cases, EXACT, flag, get, num, object, text, with_some};
+
+/// A format signature as the recorded results write it: its JSON text.
+fn signature_text(signature: &FormatSignature) -> String {
+    serde_json::to_string(signature).expect("a signature serializes")
+}
 
 fn with_x(draft: &SessionDraft, id: &str, x: f64) -> SessionDraft {
     let mut next = draft.clone();
@@ -67,7 +73,7 @@ fn history_matches() {
                 .iter()
                 .map(|p| p.x.into())
                 .collect();
-            let signature = format_signature(&current.snapshot, &current.slots);
+            let signature = signature_text(&format_signature(&current.snapshot, &current.slots));
             let state = object([
                 ("returned", returned),
                 ("canUndo", history.can_undo().into()),
@@ -77,7 +83,7 @@ fn history_matches() {
                 ("digest", recorded_digest(&signature).into()),
             ]);
             // A step marked `signature` records the full signature; every step its digest.
-            let full = flag(step, "signature").then(|| signature.into());
+            let full = flag(step, "signature").then(|| Json::from(signature));
             observed.push(with_some(state, "signature", full));
             steps += 1;
         }
@@ -95,7 +101,10 @@ fn history_matches() {
             }
             None => samples::start(),
         };
-        golden.record(&case, format_signature(&snapshot, &[]).into());
+        golden.record(
+            &case,
+            signature_text(&format_signature(&snapshot, &[])).into(),
+        );
     }
     golden.finish();
 }

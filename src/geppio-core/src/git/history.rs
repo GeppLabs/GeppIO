@@ -185,9 +185,8 @@ pub struct Commit {
     pub message: String,
 }
 
-/// ECMAScript whitespace (`String.prototype.trim`): Unicode `White_Space`, the line
-/// terminators and the BOM.
-fn js_space(c: char) -> bool {
+/// White space a subject is trimmed of: Unicode white space and U+FEFF.
+fn blank(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
@@ -271,11 +270,11 @@ pub fn parse_commit(bytes: &[u8]) -> Result<Commit, GitFailure> {
         }
     }
     let subject = message
-        .trim_start_matches(js_space)
+        .trim_start_matches(blank)
         .split('\n')
         .next()
         .unwrap_or("")
-        .trim_end_matches(js_space)
+        .trim_end_matches(blank)
         .to_owned();
     Ok(Commit {
         parents,

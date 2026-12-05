@@ -1,23 +1,23 @@
-//! The project reports, the pure parts: the strict parser of
-//! `.geppio/tools.json`, its limits, the memory-only session of one authorized root and the
-//! window's texts. The host reads the file under the project grant and hands the bytes here.
+//! The project reports, the pure parts: the strict reader of `.geppio/tools.json`
+//! (`kind` `geppio-project-reports`, `version` 1, `docs/architecture/data.md`), its limits,
+//! the memory-only session of one authorized root and the window's texts. The host reads the
+//! file under the project grant and hands the bytes here.
 //!
-//! - **Parser**: at most 64 KiB of strict UTF-8 (one leading byte-order mark is skipped, as
-//!   `TextDecoder` does), JSON with unique keys in every object ([`json::parse_unique`]), the
-//!   exact shape `{ schemaVersion: 1, reports }`, eight reports of eight blocks, safe unique
-//!   ids of up to 64 characters, titles of 80 UTF-16 units, text blocks of
-//!   4,096, list items, headers and cells of 256, lists of 50 items, tables of six columns
-//!   and 50 rows as wide as the header, and 1,000 list items, headers and cells in the file.
-//!   Any breach invalidates the whole read; values stay literal text.
+//! - **Reader**: at most 64 KiB of strict UTF-8 (one leading byte-order mark is skipped), one
+//!   JSON object with unique keys in every object, exactly the fields of version 1, eight
+//!   reports of eight blocks, safe unique ids of up to 64 characters, titles of 80 UTF-16
+//!   units, text blocks of 4,096, list items, headers and cells of 256, lists of 50 items,
+//!   tables of six columns and 50 rows as wide as the header, and 1,000 list items, headers
+//!   and cells in the file. Any breach invalidates the whole read; values stay literal text.
 //! - **Session**: one read when a root is selected or restored, then only on "Atualizar";
 //!   a changed or closed root clears the snapshot and makes older replies stale; a confirmed
 //!   missing file clears the list; a read error on the same root keeps the last snapshot as
 //!   stale.
 use geppio_i18n::{Msg, Text};
+use serde::{Deserialize, Serialize};
 
-use crate::json::{self, Json, JsonObject};
 use crate::search::utf16_len;
-use crate::workbench::portable::plugin_id;
+use crate::stored::{self, Format};
 
 /// `WORKSPACE_TOOLS_LIMITS`.
 pub mod limits {
@@ -44,6 +44,12 @@ pub const FILE: &str = ".geppio/tools.json";
 /// The fixed folder and file names the host joins under the authorized root.
 pub const FOLDER_NAME: &str = ".geppio";
 pub const FILE_NAME: &str = "tools.json";
+/// The format of the file.
+pub const FORMAT: Format = Format {
+    kind: "geppio-project-reports",
+    version: 1,
+    max_bytes: limits::BYTES,
+};
 
 /// One block of a report.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,87 +70,126 @@ pub struct Report {
     pub blocks: Vec<Block>,
 }
 
-/// The parser's only refusal: the file is invalid or above the limits (the window shows
+/// The reader's only refusal: the file is invalid or above the limits (the window shows
 /// [`texts::READ_ERROR`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 
-/// An object with exactly `keys` (`object(value, keys)`).
-fn object<'a>(value: &'a Json, keys: &[&str]) -> Result<&'a JsonObject, Invalid> {
-    let object = value.as_object().ok_or(Invalid)?;
-    if object.len() != keys.len() || !keys.iter().all(|key| object.has(key)) {
-        return Err(Invalid);
-    }
-    Ok(object)
+/// Version 1 of the file, as written.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct FileV1 {
+    kind: String,
+    version: u32,
+    reports: Vec<ReportV1>,
 }
 
-/// An array of at most `max` elements (`list(value, max)`).
-fn list(value: Option<&Json>, max: usize) -> Result<&Vec<Json>, Invalid> {
-    let items = value.and_then(Json::as_array).ok_or(Invalid)?;
-    if items.len() > max {
-        return Err(Invalid);
-    }
-    Ok(items)
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ReportV1 {
+    id: String,
+    title: String,
+    blocks: Vec<BlockV1>,
 }
 
-/// A string of at most `max` UTF-16 units (`string(value, max)`).
-fn string(value: Option<&Json>, max: usize) -> Result<String, Invalid> {
-    let text = value.and_then(Json::as_str).ok_or(Invalid)?;
-    if utf16_len(text) > max {
+/// A block names its `type`.
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+enum BlockV1 {
+    Text {
+        text: String,
+    },
+    List {
+        items: Vec<String>,
+    },
+    Table {
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+}
+
+/// A safe id: `[a-z][a-z0-9]*` in parts joined by single `.` or `-`, at most 64 characters,
+/// and no device name (`con`, `prn`, `aux`, `nul`, `com1`…`lpt9`) before the first dot.
+pub fn safe_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let shape = !bytes.is_empty() && bytes[0].is_ascii_lowercase() && {
+        let mut previous_separator = false;
+        let mut ok = true;
+        for &b in &bytes[1..] {
+            if b == b'.' || b == b'-' {
+                if previous_separator {
+                    ok = false;
+                    break;
+                }
+                previous_separator = true;
+            } else if b.is_ascii_lowercase() || b.is_ascii_digit() {
+                previous_separator = false;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        ok && !previous_separator
+    };
+    let reserved = {
+        let head = value.split('.').next().unwrap_or("");
+        matches!(head, "con" | "prn" | "aux" | "nul")
+            || (head.len() == 4
+                && (head.starts_with("com") || head.starts_with("lpt"))
+                && matches!(head.as_bytes()[3], b'1'..=b'9'))
+    };
+    shape && value.len() <= 64 && !reserved
+}
+
+/// At most `max` UTF-16 units.
+fn bounded(text: String, max: usize) -> Result<String, Invalid> {
+    if utf16_len(&text) > max {
         return Err(Invalid);
     }
-    Ok(text.to_owned())
+    Ok(text)
 }
 
 /// The file-wide cell budget.
 struct Cells(usize);
 
 impl Cells {
-    /// `strings(value, max)`: an array of at most `max` strings of [`limits::ITEM`] units,
-    /// charged to the budget.
-    fn strings(&mut self, value: Option<&Json>, max: usize) -> Result<Vec<String>, Invalid> {
-        let items = list(value, max)?;
+    /// At most `max` strings of [`limits::ITEM`] units, charged to the budget.
+    fn strings(&mut self, items: Vec<String>, max: usize) -> Result<Vec<String>, Invalid> {
+        if items.len() > max {
+            return Err(Invalid);
+        }
         self.0 += items.len();
         if self.0 > limits::CELLS {
             return Err(Invalid);
         }
         items
-            .iter()
-            .map(|item| string(Some(item), limits::ITEM))
+            .into_iter()
+            .map(|item| bounded(item, limits::ITEM))
             .collect()
     }
 
-    fn block(&mut self, value: &Json) -> Result<Block, Invalid> {
-        let kind = value
-            .as_object()
-            .and_then(|o| o.get("kind"))
-            .ok_or(Invalid)?;
-        match kind.as_str() {
-            Some("text") => {
-                let o = object(value, &["kind", "text"])?;
-                Ok(Block::Text(string(o.get("text"), limits::TEXT)?))
-            }
-            Some("list") => {
-                let o = object(value, &["kind", "items"])?;
-                Ok(Block::List(self.strings(o.get("items"), limits::ITEMS)?))
-            }
-            Some("table") => {
-                let o = object(value, &["kind", "columns", "rows"])?;
-                let columns = self.strings(o.get("columns"), limits::COLUMNS)?;
-                let rows = list(o.get("rows"), limits::ROWS)?
-                    .iter()
+    fn block(&mut self, block: BlockV1) -> Result<Block, Invalid> {
+        Ok(match block {
+            BlockV1::Text { text } => Block::Text(bounded(text, limits::TEXT)?),
+            BlockV1::List { items } => Block::List(self.strings(items, limits::ITEMS)?),
+            BlockV1::Table { columns, rows } => {
+                let columns = self.strings(columns, limits::COLUMNS)?;
+                if rows.len() > limits::ROWS {
+                    return Err(Invalid);
+                }
+                let rows = rows
+                    .into_iter()
                     .map(|row| {
-                        let cells = self.strings(Some(row), columns.len())?;
+                        let cells = self.strings(row, columns.len())?;
                         if cells.len() != columns.len() {
                             return Err(Invalid);
                         }
                         Ok(cells)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                Ok(Block::Table { columns, rows })
+                Block::Table { columns, rows }
             }
-            _ => Err(Invalid),
-        }
+        })
     }
 }
 
@@ -153,31 +198,31 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Report>, Invalid> {
     if bytes.len() > limits::BYTES {
         return Err(Invalid);
     }
-    // `TextDecoder('utf-8', { fatal: true })` skips one leading mark.
     let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).map_err(|_| Invalid)?;
-    let input = json::parse_unique(text).map_err(|_| Invalid)?;
-    let data = object(&input, &["schemaVersion", "reports"])?;
-    if data.get("schemaVersion").and_then(Json::as_f64) != Some(1.0) {
+    let file: FileV1 = stored::read(text, &FORMAT).map_err(|_| Invalid)?;
+    if file.reports.len() > limits::REPORTS {
         return Err(Invalid);
     }
     let mut cells = Cells(0);
     let mut ids: Vec<String> = Vec::new();
     let mut reports = Vec::new();
-    for value in list(data.get("reports"), limits::REPORTS)? {
-        let report = object(value, &["id", "title", "blocks"])?;
-        let id = report.get("id").and_then(Json::as_str).ok_or(Invalid)?;
-        if !plugin_id(id) || ids.iter().any(|seen| seen == id) {
+    for report in file.reports {
+        if !safe_id(&report.id) || ids.contains(&report.id) {
             return Err(Invalid);
         }
-        ids.push(id.to_owned());
-        let title = string(report.get("title"), limits::TITLE)?;
-        let blocks = list(report.get("blocks"), limits::BLOCKS)?
-            .iter()
+        ids.push(report.id.clone());
+        let title = bounded(report.title, limits::TITLE)?;
+        if report.blocks.len() > limits::BLOCKS {
+            return Err(Invalid);
+        }
+        let blocks = report
+            .blocks
+            .into_iter()
             .map(|block| cells.block(block))
             .collect::<Result<Vec<_>, _>>()?;
         reports.push(Report {
-            id: id.to_owned(),
+            id: report.id,
             title,
             blocks,
         });
@@ -386,24 +431,25 @@ mod tests {
 
     /// The capture's document.
     const SAMPLE: &str = r#"{
-  "schemaVersion": 1,
+  "kind": "geppio-project-reports",
+  "version": 1,
   "reports": [
     {
       "id": "qualidade",
       "title": "Qualidade",
       "blocks": [
-        { "kind": "text", "text": "Resumo da validação do projeto." },
-        { "kind": "list", "items": ["Build concluído", "Testes executados"] },
-        { "kind": "table", "columns": ["Verificação", "Resultado"], "rows": [["Testes", "12/12"], ["Lint", "sem avisos"]] }
+        { "type": "text", "text": "Resumo da validação do projeto." },
+        { "type": "list", "items": ["Build concluído", "Testes executados"] },
+        { "type": "table", "columns": ["Verificação", "Resultado"], "rows": [["Testes", "12/12"], ["Lint", "sem avisos"]] }
       ]
     },
-    { "id": "entrega", "title": "Entrega", "blocks": [{ "kind": "text", "text": "Pacote pronto para revisão." }] }
+    { "id": "entrega", "title": "Entrega", "blocks": [{ "type": "text", "text": "Pacote pronto para revisão." }] }
   ]
 }
 "#;
 
     fn doc(reports: &str) -> String {
-        format!(r#"{{"schemaVersion":1,"reports":[{reports}]}}"#)
+        format!(r#"{{"kind":"geppio-project-reports","version":1,"reports":[{reports}]}}"#)
     }
 
     fn report(id: &str, blocks: &str) -> String {
@@ -444,7 +490,7 @@ mod tests {
         marked.extend_from_slice(SAMPLE.as_bytes());
         assert_eq!(parse(&marked).unwrap(), reports);
         // Values stay literal: markup is text.
-        let literal = doc(&report("a", r#"{"kind":"text","text":"<b>x</b>\n  y"}"#));
+        let literal = doc(&report("a", r#"{"type":"text","text":"<b>x</b>\n  y"}"#));
         assert_eq!(
             parse(literal.as_bytes()).unwrap()[0].blocks,
             vec![Block::Text("<b>x</b>\n  y".into())]
@@ -454,39 +500,48 @@ mod tests {
     #[test]
     fn shape_versions_keys_and_encoding() {
         assert!(ok(&doc("")));
-        // Unsupported versions.
-        for version in ["2", "0", "\"1\"", "1.5", "true", "null"] {
+        // Unsupported versions and kinds.
+        for version in ["2", "0", "\"1\"", "1.5", "1.0", "true", "null"] {
             assert!(!ok(&format!(
-                r#"{{"schemaVersion":{version},"reports":[]}}"#
+                r#"{{"kind":"geppio-project-reports","version":{version},"reports":[]}}"#
             )));
         }
-        assert!(ok(r#"{"schemaVersion":1.0,"reports":[]}"#));
+        assert!(!ok(r#"{"schemaVersion":1,"reports":[]}"#));
+        assert!(!ok(
+            r#"{"kind":"geppio-workbench","version":1,"reports":[]}"#
+        ));
         // Unknown and missing keys at every level.
-        assert!(!ok(r#"{"schemaVersion":1,"reports":[],"extra":0}"#));
-        assert!(!ok(r#"{"schemaVersion":1}"#));
+        assert!(!ok(
+            r#"{"kind":"geppio-project-reports","version":1,"reports":[],"extra":0}"#
+        ));
+        assert!(!ok(r#"{"kind":"geppio-project-reports","version":1}"#));
         assert!(!ok(&doc(r#"{"id":"a","title":"T","blocks":[],"x":1}"#)));
         assert!(!ok(&doc(r#"{"id":"a","title":"T"}"#)));
         assert!(!ok(&doc(&report(
             "a",
-            r#"{"kind":"text","text":"x","x":1}"#
+            r#"{"type":"text","text":"x","x":1}"#
         ))));
         assert!(!ok(&doc(&report(
             "a",
-            r#"{"kind":"list","items":[],"x":1}"#
+            r#"{"type":"list","items":[],"x":1}"#
         ))));
         assert!(!ok(&doc(&report(
             "a",
-            r#"{"kind":"table","columns":[],"rows":[],"x":1}"#
+            r#"{"type":"table","columns":[],"rows":[],"x":1}"#
         ))));
-        assert!(!ok(&doc(&report("a", r#"{"kind":"chart","text":"x"}"#))));
+        assert!(!ok(&doc(&report("a", r#"{"type":"chart","text":"x"}"#))));
         assert!(!ok(&doc(&report("a", r#"{"text":"x"}"#))));
         assert!(!ok(&doc(&report("a", r#"["text"]"#))));
+        assert!(!ok(&doc(&report("a", r#"["text","x"]"#))));
+        assert!(!ok(&doc(r#"["a","T",[]]"#)));
         // Duplicate keys, anywhere.
-        assert!(!ok(r#"{"schemaVersion":1,"schemaVersion":1,"reports":[]}"#));
+        assert!(!ok(
+            r#"{"kind":"geppio-project-reports","version":1,"version":1,"reports":[]}"#
+        ));
         assert!(!ok(&doc(r#"{"id":"a","id":"b","title":"T","blocks":[]}"#)));
         assert!(!ok(&doc(&report(
             "a",
-            r#"{"kind":"text","text":"x","text":"y"}"#
+            r#"{"type":"text","text":"x","text":"y"}"#
         ))));
         // Malformed UTF-8 and JSON.
         let mut bad = doc("").into_bytes();
@@ -495,10 +550,22 @@ mod tests {
         assert!(!ok("{"));
         assert!(!ok("[]"));
         assert!(!ok(""));
+        // Nested too deeply.
+        let deep = doc(&report(
+            "a",
+            &format!(
+                r#"{{"type":"list","items":{}{}}}"#,
+                "[".repeat(70),
+                "]".repeat(70)
+            ),
+        ));
+        assert!(!ok(&deep));
         // Wrong value types.
-        assert!(!ok(r#"{"schemaVersion":1,"reports":{}}"#));
+        assert!(!ok(
+            r#"{"kind":"geppio-project-reports","version":1,"reports":{}}"#
+        ));
         assert!(!ok(&doc(r#"{"id":"a","title":1,"blocks":[]}"#)));
-        assert!(!ok(&doc(&report("a", r#"{"kind":"list","items":[1]}"#))));
+        assert!(!ok(&doc(&report("a", r#"{"type":"list","items":[1]}"#))));
     }
 
     #[test]
@@ -527,7 +594,7 @@ mod tests {
         };
         assert!(ok(&doc(&many(8))));
         assert!(!ok(&doc(&many(9))));
-        let text = r#"{"kind":"text","text":"x"}"#;
+        let text = r#"{"type":"text","text":"x"}"#;
         assert!(ok(&doc(&report("a", &[text; 8].join(",")))));
         assert!(!ok(&doc(&report("a", &[text; 9].join(",")))));
         // Titles: 80 UTF-16 units (an astral character takes two).
@@ -540,7 +607,7 @@ mod tests {
         let text_of = |n: usize| {
             doc(&report(
                 "a",
-                &format!(r#"{{"kind":"text","text":"{}"}}"#, "a".repeat(n)),
+                &format!(r#"{{"type":"text","text":"{}"}}"#, "a".repeat(n)),
             ))
         };
         assert!(ok(&text_of(4096)));
@@ -549,7 +616,7 @@ mod tests {
         let list_of = |n: usize, len: usize| {
             doc(&report(
                 "a",
-                &format!(r#"{{"kind":"list","items":[{}]}}"#, strings(n, len)),
+                &format!(r#"{{"type":"list","items":[{}]}}"#, strings(n, len)),
             ))
         };
         assert!(ok(&list_of(50, 256)));
@@ -561,7 +628,7 @@ mod tests {
             doc(&report(
                 "a",
                 &format!(
-                    r#"{{"kind":"table","columns":[{}],"rows":[{}]}}"#,
+                    r#"{{"type":"table","columns":[{}],"rows":[{}]}}"#,
                     strings(columns, 1),
                     vec![row; rows].join(",")
                 ),
@@ -582,7 +649,7 @@ mod tests {
     fn the_combined_cell_budget_and_the_byte_limit() {
         // 1,000 strings across the file: 3 reports × 6 tables × (6 + 50·… ) would be too big
         // for 64 KiB, so lists carry the budget: 20 lists of 50 items is exactly 1,000.
-        let list = format!(r#"{{"kind":"list","items":[{}]}}"#, strings(50, 1));
+        let list = format!(r#"{{"type":"list","items":[{}]}}"#, strings(50, 1));
         let report_of = |id: &str, n: usize| report(id, &vec![list.clone(); n].join(","));
         let exact = doc(&[report_of("a", 8), report_of("b", 8), report_of("c", 4)].join(","));
         assert!(ok(&exact));
@@ -590,13 +657,13 @@ mod tests {
             report_of("a", 8),
             report_of("b", 8),
             report_of("c", 4),
-            report("d", r#"{"kind":"list","items":["x"]}"#),
+            report("d", r#"{"type":"list","items":["x"]}"#),
         ]
         .join(","));
         assert!(!ok(&over));
         // Headers and cells count too.
         let table = format!(
-            r#"{{"kind":"table","columns":[{}],"rows":[{}]}}"#,
+            r#"{{"type":"table","columns":[{}],"rows":[{}]}}"#,
             strings(6, 1),
             vec![format!("[{}]", strings(6, 1)); 50].join(",")
         );

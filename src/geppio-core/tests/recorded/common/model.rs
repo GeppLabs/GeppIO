@@ -1,15 +1,18 @@
 //! Readers of the model's inputs from case values, and the JSON form of its layout results.
 
+use crate::common::json::Json;
 use geppio_core::freeform::CodecError;
-use geppio_core::json::Json;
 use geppio_core::layout::{
-    AlignmentGuide, AlignmentLocks, Bounds, Constraint, Constraints, Gesture, PerRegion, Placement,
-    ReflowResult, Region, Size, Surface,
+    AlignmentGuide, AlignmentKey, AlignmentLocks, Anchor, Bounds, Constraint, Constraints, Gesture,
+    PerRegion, Placement, ReflowResult, Region, Size, Surface,
 };
+use geppio_core::workbench::model::Appearance;
+use geppio_core::workbench::presentations::Presentation;
 use geppio_core::workbench::{
-    InstalledPlugin, PluginWidget, Positions, Registry, SessionSurfaces, UserBar, WidgetSet,
-    product, samples,
+    Positions, Presence, Registry, SessionSurfaces, UserBar, WidgetSet, WidgetType, product,
+    samples,
 };
+use geppio_i18n::{Msg, TextArg};
 
 use super::{Cases, array, count, flag, get, num, object, pt, text, with_some};
 
@@ -93,8 +96,8 @@ pub fn session_surfaces(v: &Json) -> SessionSurfaces {
 }
 pub fn user_bar(v: &Json) -> UserBar {
     let mut positions = Positions::new();
-    for (k, y) in get(v, "positions").as_object().expect("positions").iter() {
-        positions.set(k, y.as_f64().expect("position"));
+    for p in array(v, "positions") {
+        positions.set(text(p, "type"), num(p, "y"));
     }
     UserBar {
         id: text(v, "id").to_owned(),
@@ -122,43 +125,74 @@ pub fn test_surfaces() -> SessionSurfaces {
     }
 }
 
-/// The plugins installed in the recorded registries (`cases/registry.json`).
-pub fn plugins() -> Vec<InstalledPlugin> {
+/// The widget types the recorded registries add to the samples' or the product's
+/// (`cases/registry.json`, `shared.types`): types that host and join tab groups, offer
+/// presentations or go in every region, which neither set has. Each declares its id, title,
+/// description, regions and capabilities.
+pub fn test_types() -> Vec<WidgetType> {
     let cases = Cases::load("registry");
     cases
-        .shared("plugins")
+        .shared("types")
         .as_array()
-        .expect("plugins")
+        .expect("types")
         .iter()
-        .map(|p| {
-            let widgets = |key: &str| {
-                array(p, key)
-                    .iter()
-                    .map(|w| PluginWidget {
-                        id: text(w, "id").to_owned(),
-                        title: text(w, "title").to_owned(),
-                    })
-                    .collect()
-            };
-            InstalledPlugin {
-                id: text(p, "id").to_owned(),
-                name: text(p, "name").to_owned(),
-                api_version: num(p, "apiVersion") as u32,
-                widgets: widgets("widgets"),
-                recovery_widgets: widgets("recoveryWidgets"),
+        .map(|t| {
+            let everywhere = flag(t, "everywhere");
+            let mut region_min = PerRegion::default();
+            if everywhere {
+                region_min.sidebar = Some(Size::new(150.0, 112.0));
+                region_min.bottom = Some(Size::new(180.0, 105.0));
+            }
+            WidgetType {
+                id: text(t, "id").to_owned(),
+                title: TextArg::Plain(text(t, "title").to_owned()),
+                category: Msg::CatalogCategoryPlugins,
+                description: TextArg::Plain(text(t, "description").to_owned()),
+                appearance: Appearance::Card,
+                presence: Presence::SingleView,
+                constraint: Constraint {
+                    min: Size::new(180.0, 112.0),
+                    default: size(get(t, "default")),
+                    max: Size::new(4096.0, 4096.0),
+                    resize_x: true,
+                    resize_y: true,
+                    region_min,
+                    regions: if everywhere {
+                        Region::ALL.to_vec()
+                    } else {
+                        vec![Region::Main]
+                    },
+                },
+                fixture: None,
+                presentations: flag(t, "presentations").then(|| {
+                    vec![
+                        Presentation::Normal,
+                        Presentation::Docked,
+                        Presentation::Overlay,
+                    ]
+                }),
+                preserve_normal_geometry: flag(t, "preserveNormalGeometry"),
+                maximize: flag(t, "maximize"),
+                tab_host: flag(t, "tabbed"),
+                tab_member: flag(t, "tabbed"),
             }
         })
         .collect()
 }
 
 /// A recorded registry by name: the samples' (`demo`) or the product's (`production`), each
-/// also with the recorded plugins.
+/// also with the recorded test types (`tested`, `tested-production`).
 pub fn registry(name: &str) -> Registry {
     match name {
-        "demo" => samples::registry(&[]),
-        "production" => product::registry(&[]),
-        "plugins" => samples::registry(&plugins()),
-        "plugins-production" => product::registry(&plugins()),
+        "demo" => samples::registry(),
+        "production" => product::registry(),
+        "tested" => Registry::new(
+            samples::types()
+                .into_iter()
+                .chain(product::types())
+                .chain(test_types()),
+        ),
+        "tested-production" => Registry::new(product::types().into_iter().chain(test_types())),
         other => panic!("unknown registry {other}"),
     }
 }
@@ -166,9 +200,9 @@ pub fn registry(name: &str) -> Registry {
 /// The recorded registry with the samples' scene and presets (`demo`) or the product's.
 pub fn widgets(name: &str, demo: bool) -> WidgetSet {
     let set = if demo {
-        samples::widgets(&[])
+        samples::widgets()
     } else {
-        product::widgets(&[])
+        product::widgets()
     };
     WidgetSet {
         registry: registry(name),
@@ -176,11 +210,9 @@ pub fn widgets(name: &str, demo: bool) -> WidgetSet {
     }
 }
 
-/// The digest of a workbench serialization as the recorded results hold it: they were
-/// recorded when the default bar stored its pt-BR name instead of the id of its name
-/// (`bars.default_tools`).
+/// The digest of a workbench serialization as the recorded results hold it.
 pub fn recorded_digest(serialized: &str) -> String {
-    super::fnv1a(&serialized.replace("bars.default_tools", "Ferramentas"))
+    super::fnv1a(serialized)
 }
 
 /// The diagnostic of a rejection, or the pt-BR text of a refusal the user reads.
@@ -233,9 +265,27 @@ pub fn result_json(r: &ReflowResult) -> Json {
     )
 }
 /// The held alignment locks: only the axes that hold one.
+/// A lock as the recorded results write it: `peer:axis:own:target`, the anchors as the
+/// fractions 0, 0.5 and 1, and `:gap` for a spacing alignment.
+fn lock_text(key: &AlignmentKey) -> Json {
+    let anchor = |a: Anchor| match a {
+        Anchor::Start => "0",
+        Anchor::Center => "0.5",
+        Anchor::End => "1",
+    };
+    Json::from(format!(
+        "{}:{}:{}:{}{}",
+        key.peer,
+        key.axis.as_str(),
+        anchor(key.own),
+        anchor(key.target),
+        if key.spacing { ":gap" } else { "" }
+    ))
+}
+
 pub fn locks_json(locks: &AlignmentLocks) -> Json {
-    let value = with_some(object([]), "x", locks.x.as_deref().map(Json::from));
-    with_some(value, "y", locks.y.as_deref().map(Json::from))
+    let value = with_some(object([]), "x", locks.x.as_ref().map(lock_text));
+    with_some(value, "y", locks.y.as_ref().map(lock_text))
 }
 pub fn guide_json(g: &AlignmentGuide) -> Json {
     object([

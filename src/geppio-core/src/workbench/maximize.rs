@@ -34,8 +34,7 @@ pub fn maximizable_surface(source: &WorkbenchSnapshot, registry: &Registry, id: 
             .iter()
             .find(|p| p.id == id)
             .is_some_and(|p| p.region == Region::Main)
-        && presentation_for(source, id, registry)
-            .is_some_and(|p| p.presentation == Presentation::Normal)
+        && presentation_for(source, id).is_some_and(|p| p.presentation == Presentation::Normal)
 }
 
 /// The motion phase of a maximized surface (`MaximizeState['phase']`).
@@ -176,20 +175,12 @@ mod tests {
 
     #[test]
     fn only_normal_main_surfaces_of_maximizable_types_qualify() {
-        let registry = product::registry(&[]);
+        let registry = product::registry();
         let empty = initial_workbench();
         assert!(!maximizable_surface(&empty, &registry, "missing"));
         let main = Surface::new(Region::Main, 1200.0, 700.0, false);
-        let mut snapshot = add_widget(
-            &empty,
-            &registry,
-            "host:file-explorer",
-            &main,
-            None,
-            &[],
-            None,
-        )
-        .expect("the Explorer fits Main");
+        let mut snapshot = add_widget(&empty, &registry, "host:file-explorer", &main, None, None)
+            .expect("the Explorer fits Main");
         let view = snapshot
             .organization
             .views

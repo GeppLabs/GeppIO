@@ -1,10 +1,11 @@
-//! The stable layout of the case and golden files. Scalars are written as the model's JSON
-//! writer writes them. A container goes on one line, with `", "` and `": "` separators, when
+//! The stable layout of the case and golden files. Strings are written with JSON escapes
+//! and the characters themselves; a number with no fraction below 2^53 is written without
+//! one, any other as `serde_json` writes it. A container goes on one line, with `", "` and `": "` separators, when
 //! that line fits in [`WIDTH`] characters (indent and key included); otherwise it holds one
 //! member per line, indented by two spaces. Golden files sort object keys; case files keep
 //! their order. LF line ends and a final newline. `xtask check golden` applies the same rules.
 
-use geppio_core::json::{Json, JsonObject, quote};
+use super::json::{Json, JsonObject, number_text, quote};
 
 /// The widest line a container is written on before it is split.
 pub const WIDTH: usize = 100;
@@ -35,7 +36,7 @@ pub fn document(value: &Json, sort: bool) -> String {
 }
 
 fn members(object: &JsonObject, sort: bool) -> Vec<(&str, &Json)> {
-    let mut members: Vec<(&str, &Json)> = object.iter().collect();
+    let mut members: Vec<(&str, &Json)> = object.iter().map(|(k, v)| (k.as_str(), v)).collect();
     if sort {
         members.sort_by(|a, b| a.0.cmp(b.0));
     }
@@ -55,7 +56,9 @@ fn inline(value: &Json, sort: bool) -> String {
                 .collect();
             format!("{{{}}}", parts.join(", "))
         }
-        scalar => scalar.stringify(),
+        Json::Number(n) => number_text(n),
+        Json::String(s) => quote(s),
+        scalar => scalar.to_string(),
     }
 }
 

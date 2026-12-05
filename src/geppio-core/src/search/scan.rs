@@ -23,10 +23,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::text::{Matcher, Occurrences};
 use super::{Filters, Msg, SearchLimits, Status, charged, excluded_folder, reason};
+use crate::explorer::limits::quoted;
 use crate::explorer::names::{RawName, safe_name};
 use crate::explorer::paths;
 use crate::explorer::store::Expect;
-use crate::json;
 
 /// The length of a UUID id string, which the application charges for its
 /// own opaque ids so that the byte budgets match.
@@ -468,11 +468,11 @@ pub fn match_bytes(m: &SearchMatch) -> usize {
         m.line,
         m.column,
         m.length,
-        json::quote(&m.snippet),
+        quoted(&m.snippet),
         m.highlight_start,
         m.highlight_end,
         "0".repeat(ID_CHARS),
-        json::quote(&m.file),
+        quoted(&m.file),
     )
     .len()
 }
@@ -623,7 +623,7 @@ impl Page {
     fn envelope_bytes(&self) -> usize {
         let reason = self
             .reason
-            .map(|r| format!(r#","reason":{}"#, json::quote(charged(r))))
+            .map(|r| format!(r#","reason":{}"#, quoted(charged(r))))
             .unwrap_or_default();
         format!(
             r#"{{"ok":true,"value":{{"job":"{}","status":"{}","visited":{},"files":{},"skipped":{},"bytes":{},"found":{},"items":[],"next":{},"more":false{reason}}}}}"#,
@@ -820,8 +820,8 @@ pub fn target_bytes(file: &str, chain: &str) -> usize {
     format!(
         r#"{{"id":"{}","file":{},"chain":{}}}"#,
         "0".repeat(ID_CHARS),
-        json::quote(file),
-        json::quote(chain)
+        quoted(file),
+        quoted(chain)
     )
     .len()
 }

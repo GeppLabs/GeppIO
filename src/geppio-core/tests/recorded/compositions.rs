@@ -2,8 +2,8 @@
 //! filling compositions, portable recipes and their dependencies, and library scripts over
 //! an edit draft. Snapshots and composition records are JSON texts compared as values.
 
+use crate::common::json::{self, Json, JsonExt};
 use geppio_core::freeform::CodecError;
-use geppio_core::json::{self, Json};
 use geppio_core::layout::Region;
 use geppio_core::workbench::chrome::ChromePatchEntry;
 use geppio_core::workbench::compositions::{
@@ -28,7 +28,7 @@ use crate::common::model::{
 };
 use crate::common::{
     Case, Cases, EXACT, GEOMETRY, Golden, Rules, array, flag, get, nullable, num, object, optional,
-    pt, pt_arg, pt_text, strings, text, with_some,
+    pt, pt_arg, pt_text, text, with_some,
 };
 
 /// The result is a snapshot or a composition record, as JSON text.
@@ -143,9 +143,12 @@ fn outcome(result: Result<String, CodecError>) -> Json {
 /// One state of a library script's draft.
 fn draft_json(draft: &SessionDraft) -> Json {
     let source = draft.format_source.as_ref().map_or(Json::Null, |source| {
-        let mut reference = geppio_core::json::JsonObject::new();
+        let mut reference = crate::common::json::JsonObject::new();
         for region in Region::ALL {
-            reference.insert(region.as_str(), size_json(*source.reference.get(region)));
+            reference.insert(
+                region.as_str().to_owned(),
+                size_json(*source.reference.get(region)),
+            );
         }
         object([
             ("placements", placements_json(&source.placements)),
@@ -183,8 +186,7 @@ fn dependencies_json(cases: &Cases, case: &Json) -> Json {
     let recipe = parse_portable_text(text(case, "text")).expect("recipe");
     let record = import_portable_composition(&source, &recipe, "Importada", "composition:imported")
         .expect("imported record");
-    let disabled = strings(get(case, "disabled"));
-    let list = portable_dependencies(&source, &registry, &record, &disabled);
+    let list = portable_dependencies(&source, &registry, &record);
     Json::Array(
         list.iter()
             .map(|d| {
@@ -225,16 +227,8 @@ fn resolve_json(cases: &Cases, case: &Json) -> Json {
         counter += 1;
         format!("group:00000000-0000-4000-8000-{counter:012}")
     };
-    let disabled = strings(get(case, "disabled"));
-    resolve_portable_widgets(
-        &source,
-        &registry,
-        &record,
-        &disabled,
-        &choices,
-        &mut group_id,
-    )
-    .map_or(Json::Null, |c| composition_json(c).into())
+    resolve_portable_widgets(&source, &registry, &record, &choices, &mut group_id)
+        .map_or(Json::Null, |c| composition_json(c).into())
 }
 
 fn capture_json(cases: &Cases, case: &Json) -> Json {
@@ -280,7 +274,6 @@ fn fill_json(cases: &Cases, case: &Json) -> Json {
         text(case, "id"),
         &surface(get(case, "surface")),
         &intention,
-        &strings(get(case, "disabled")),
     )
     .map_or(Json::Null, |(next, remaining)| {
         let ids = remaining.iter().map(|s| s.id.as_str().into()).collect();
@@ -315,7 +308,6 @@ fn library_json(cases: &Cases, case: &Json) -> Json {
                         &slot.id,
                         &surfaces.surface(slot.region),
                         &SlotIntention::Catalog(text(step, "typeId").to_owned()),
-                        &[],
                     )
                 })
                 .map(|(snapshot, slots)| SessionDraft {
@@ -487,7 +479,7 @@ fn composition_library_runs_inside_the_edit_session() {
         expanded: false,
     };
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(samples::widgets(&[]), None);
+    let mut session = EditSession::open(samples::widgets(), None);
     let focus = session.composition("system:focus").unwrap();
     assert!(
         session
@@ -517,10 +509,8 @@ fn composition_library_runs_inside_the_edit_session() {
     );
     let slot = session.slots()[0].id.clone();
     let editor = SlotIntention::Catalog("host:file-editor".into());
-    assert!(session.slot_accepts(&slot, &editor, &surfaces, &[]));
-    session
-        .fill_slot(&slot, &editor, None, &surfaces, &[])
-        .unwrap();
+    assert!(session.slot_accepts(&slot, &editor, &surfaces));
+    session.fill_slot(&slot, &editor, None, &surfaces).unwrap();
     assert_eq!(
         pt_text(session.message()),
         "Espaço preenchido. Salve ou cancele."

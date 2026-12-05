@@ -2,7 +2,7 @@
 //! untitled documents after an interruption. The pure parts, without any
 //! file access, clock or randomness (the host injects tokens and times and performs I/O):
 //!
-//! - [`codec`]: the `draft-recovery.v1` file (encoding and decoding
+//! - [`codec`]: the `draft-recovery` file (encoding and decoding
 //!   of a generation), its limits and the document token.
 //! - [`storage`]: the slot policy of `DraftStorage` (primary, `.previous` and `.tmp`): which
 //!   slot a load trusts after an interruption, how a save rotates and how an inspection

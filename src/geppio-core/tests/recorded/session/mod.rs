@@ -4,7 +4,7 @@
 
 mod edit;
 
-use geppio_core::json::Json;
+use crate::common::json::Json;
 use geppio_core::layout::PerRegion;
 use geppio_core::workbench::{
     EditSession, MemoryStore, PointerFrame, Preview, SessionSurfaces, snapshot_json,
@@ -79,7 +79,7 @@ fn step(
             let at = step.get("x").map(|_| (num(step, "x"), num(step, "y")));
             let region = region(get(step, "region"));
             session
-                .add_widget(text(step, "typeId"), region, at, surfaces, &[])
+                .add_widget(text(step, "typeId"), region, at, surfaces)
                 .is_ok()
                 .into()
         }

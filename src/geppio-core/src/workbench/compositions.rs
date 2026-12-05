@@ -697,7 +697,6 @@ pub fn fill_reservation(
     id: &str,
     surface: &Surface,
     intention: &SlotIntention,
-    disabled: &[String],
 ) -> Option<(WorkbenchSnapshot, Vec<SessionSlot>)> {
     let stored = slots
         .iter()
@@ -735,7 +734,7 @@ pub fn fill_reservation(
     let at = Some((slot.x, slot.y));
     let next = match intention {
         SlotIntention::Catalog(type_id) => {
-            add_widget(source, registry, type_id, surface, at, disabled, Some(size))
+            add_widget(source, registry, type_id, surface, at, Some(size))
         }
         SlotIntention::Move {
             view_id,
@@ -748,7 +747,6 @@ pub fn fill_reservation(
             at,
             Some(source_bar),
             Some(size),
-            disabled,
         ),
     }?;
     Some((next, slots.iter().filter(|s| s.id != id).cloned().collect()))

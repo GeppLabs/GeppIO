@@ -435,7 +435,6 @@
  "edit.pair_center": "Centro",
  "edit.pair_resize_confirm_first": "Confirme a composição em Editar antes de redimensionar pares. Os dados anteriores foram preservados.",
  "edit.pair_resize_saved": "Redimensionamento salvo.",
- "edit.plugin_paused": "Plugin pausado",
  "edit.preview_no_space": "Sem espaço para os mínimos deste widget. A última prévia válida foi mantida.",
  "edit.preview_valid": "Prévia válida. Ao soltar, posições e tamanhos serão mantidos para o próximo gesto. Salve ou cancele.",
  "edit.redo": "Refazer (Ctrl+Y ou Ctrl+Shift+Z)",

@@ -34,7 +34,7 @@ fn only_the_two_folders_hold_recorded_files() {
 
 #[test]
 fn a_file_out_of_layout_fails() {
-    let compact = json::parse(GOLDEN_TEXT).unwrap().stringify();
+    let compact = GOLDEN_TEXT.replace(['\n', ' '], "") + "\n";
     let found = pair(CASES_TEXT, &compact);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
@@ -147,7 +147,7 @@ fn the_layout_splits_only_what_does_not_fit() {
     let long = |n: usize| "x".repeat(n);
     let fits = layout::WIDTH - 4 - r#""c": "#.len() - r#"{"long": ""}"#.len();
     for (n, split) in [(fits, false), (fits + 1, true)] {
-        let value = json::parse(&format!(
+        let value = value::parse(&format!(
             r#"{{"b":[1,2],"a":{{"c":{{"long":"{}"}}}}}}"#,
             long(n)
         ))
@@ -160,11 +160,12 @@ fn the_layout_splits_only_what_does_not_fit() {
         let expected = format!("{{\n  \"a\": {{\n    \"c\": {c}\n  }},\n  \"b\": [1, 2]\n}}\n");
         assert_eq!(layout::document(&value, true), expected, "{n}");
     }
-    // Numbers and strings as the model writes them; case files keep their order.
-    let value = json::parse(r#"{"b":[1e-7,1e21,0.5,-0],"a":"é\n\u0001"}"#).unwrap();
+    // Whole numbers without a fraction, other numbers and strings as `serde_json` writes
+    // them; case files keep their order.
+    let value = value::parse(r#"{"b":[1e-7,1e21,0.5,-0.0,2.0],"a":"é\n\u0001"}"#).unwrap();
     assert_eq!(
         layout::document(&value, false),
-        "{\n  \"b\": [1e-7, 1e+21, 0.5, 0],\n  \"a\": \"é\\n\\u0001\"\n}\n"
+        "{\n  \"b\": [1e-7, 1e+21, 0.5, 0, 2],\n  \"a\": \"é\\n\\u0001\"\n}\n"
     );
 }
 

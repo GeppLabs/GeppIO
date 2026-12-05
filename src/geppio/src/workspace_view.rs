@@ -20,7 +20,9 @@ use geppio_core::document::eol::editor_text;
 use geppio_core::document::groups::{Side, map_tab_arrangement};
 use geppio_core::document::registry::{DocumentId, Location};
 use geppio_core::explorer::ExplorerSession;
-use geppio_core::workspace::{self, Changed, OpenTab, OpenTabs, bounded_selection};
+use geppio_core::workspace::{
+    self, Changed, OpenTab, OpenTabs, bounded_selection, chars_of_utf16, utf16_of_chars,
+};
 use gpui::{App, Context};
 
 use crate::explorer_fs::{self, Held, Restored, Restoring};
@@ -69,10 +71,17 @@ impl Workbench {
                 let selection = view.map_or_else(
                     || bounded_selection(0, 0, 0.0, 0.0),
                     |view| {
+                        // The editor counts UTF-16 units; the record counts characters.
                         let editor = view.read(cx);
                         let (anchor, head) = editor.selection_utf16();
                         let (left, top) = editor.scroll_offset();
-                        bounded_selection(anchor, head, top, left)
+                        let text = editor.text();
+                        bounded_selection(
+                            chars_of_utf16(&text, anchor),
+                            chars_of_utf16(&text, head),
+                            top,
+                            left,
+                        )
                     },
                 );
                 Some(OpenTab {
@@ -299,14 +308,17 @@ impl Workbench {
             {
                 self.documents.registry.set_language(id, language);
             }
-            let length = self
+            // The record counts characters; the editor takes UTF-16 units (past the end is
+            // the end).
+            let text = self
                 .documents
                 .registry
                 .get(id)
-                .map_or(0, |d| editor_text(&d.draft).encode_utf16().count());
+                .map(|d| editor_text(&d.draft).into_owned())
+                .unwrap_or_default();
             let selection = remembered.selection;
-            let start = (selection.start as usize).min(length);
-            let end = (selection.end as usize).min(length);
+            let start = utf16_of_chars(&text, selection.start);
+            let end = utf16_of_chars(&text, selection.end);
             let scroll = (selection.left as f32, selection.top as f32);
             for side in Side::BOTH {
                 if let Some(editor) = self.documents.view(id, side).cloned() {
