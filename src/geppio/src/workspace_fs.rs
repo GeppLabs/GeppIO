@@ -56,7 +56,7 @@ pub(crate) struct Folder {
     pub(crate) canonical: PathBuf,
     chain: String,
     /// The folder's own identity (the chain's first entry), to pin it during a write.
-    pub(crate) identity: crate::platform::Identity,
+    pub(crate) identity: geppio_platform::Identity,
 }
 
 /// One read of the session file.
@@ -84,7 +84,7 @@ pub struct Memory {
     pub generation: u64,
 }
 
-fn key_of(stamp: crate::platform::Stamp, meta: &std::fs::Metadata) -> Stat {
+fn key_of(stamp: geppio_platform::Stamp, meta: &std::fs::Metadata) -> Stat {
     let modified = meta
         .modified()
         .ok()
@@ -115,7 +115,7 @@ pub(crate) fn stat_path(path: &Path) -> Result<Option<(Stat, u64)>, Failed> {
     if !meta.file_type().is_file() || meta.file_type().is_symlink() {
         return Err(Failed);
     }
-    let stamp = crate::platform::file_stamp(path.to_str().ok_or(Failed)?).ok_or(Failed)?;
+    let stamp = geppio_platform::file_stamp(path.to_str().ok_or(Failed)?).ok_or(Failed)?;
     if stamp.identity.links != 1 {
         return Err(Failed);
     }
@@ -125,7 +125,7 @@ pub(crate) fn stat_path(path: &Path) -> Result<Option<(Stat, u64)>, Failed> {
 /// `fstat` of an open session file.
 pub(crate) fn stat_handle(file: &std::fs::File) -> Result<Stat, Failed> {
     let meta = file.metadata().map_err(|_| Failed)?;
-    let stamp = crate::platform::handle_stamp(file).ok_or(Failed)?;
+    let stamp = geppio_platform::handle_stamp(file).ok_or(Failed)?;
     Ok(key_of(stamp, &meta))
 }
 
@@ -153,7 +153,7 @@ pub(crate) fn profile_folder(profile: Option<&Path>) -> Result<Folder, Failed> {
         if !meta.is_dir() || meta.file_type().is_symlink() {
             return Err(Failed);
         }
-        let id = crate::platform::file_identity(ancestor.to_str().ok_or(Failed)?).ok_or(Failed)?;
+        let id = geppio_platform::file_identity(ancestor.to_str().ok_or(Failed)?).ok_or(Failed)?;
         identity.get_or_insert(id);
         chain.push(format!(
             "{}:{}:{}",

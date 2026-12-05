@@ -17,9 +17,13 @@ use gpui::{
 use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
+/// The window that owns a native dialog, captured on the UI thread when the action starts
+/// ([`geppio_platform::active_window`]); `None` shows the dialog unowned.
+pub(crate) type DialogOwner = Option<geppio_platform::Window>;
+
 /// A native message box on a thread of its own, its texts rendered in the current language
 /// first; Escape and failures answer its cancel.
-pub(crate) async fn ask(cx: &mut AsyncApp, owner: Option<isize>, dialog: MessageBox) -> usize {
+pub(crate) async fn ask(cx: &mut AsyncApp, owner: DialogOwner, dialog: MessageBox) -> usize {
     let cancel = dialog.cancel;
     let tr = crate::i18n::current();
     let title = tr.t(dialog.title);
@@ -32,7 +36,7 @@ pub(crate) async fn ask(cx: &mut AsyncApp, owner: Option<isize>, dialog: Message
         .name("geppio-document-dialog".into())
         .spawn(move || {
             let labels: Vec<&str> = buttons.iter().map(|b| b.as_ref()).collect();
-            let answer = crate::platform::choose(
+            let answer = geppio_platform::choose(
                 owner, &title, &message, &detail, &labels, default, warning,
             );
             let _ = sender.send(answer.unwrap_or(cancel));

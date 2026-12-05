@@ -27,10 +27,10 @@ use geppio_core::explorer::store::{self, Expect};
 use geppio_core::explorer::{DirectoryStore, NodeId, paths};
 use geppio_core::search::inside_git;
 use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
+use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Opened};
 use crate::explorer_fs::{HostFs, frozen_identity, verbatim};
-use crate::platform::{self, Stamp};
 
 /// What a search read froze about a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +78,7 @@ fn entry_kind(entry: &std::fs::DirEntry) -> EntryKind {
     {
         use std::os::windows::fs::MetadataExt as _;
         match entry.metadata() {
-            Ok(meta) if meta.file_attributes() & platform::REPARSE_POINT == 0 => {}
+            Ok(meta) if meta.file_attributes() & geppio_platform::REPARSE_POINT == 0 => {}
             _ => return EntryKind::Other,
         }
     }
@@ -139,19 +139,19 @@ fn read(path: &str, chain: &str, control: &mut dyn ReadControl) -> Result<(Strin
         return Err(Halt::Skip);
     }
     let target = verbatim(path).map_err(|_| Halt::Skip)?;
-    let before = platform::file_stamp(&target).ok_or(Halt::Skip)?;
+    let before = geppio_platform::file_stamp(&target).ok_or(Halt::Skip)?;
     let meta = std::fs::symlink_metadata(&target).map_err(|_| Halt::Skip)?;
     if !meta.is_file()
         || meta.len() > DOCUMENT_LIMIT as u64
-        || before.attributes & platform::NOT_LOCAL != 0
+        || before.attributes & geppio_platform::NOT_LOCAL != 0
     {
         return Err(Halt::Skip);
     }
     let size = meta.len();
     control.check(size)?;
-    let mut file = platform::open_read(&target, true).map_err(|_| Halt::Skip)?;
-    let initial = platform::handle_stamp(&file).ok_or(Halt::Skip)?;
-    if initial != before || initial.attributes & platform::NOT_LOCAL != 0 {
+    let mut file = geppio_platform::open_read(&target, true).map_err(|_| Halt::Skip)?;
+    let initial = geppio_platform::handle_stamp(&file).ok_or(Halt::Skip)?;
+    if initial != before || initial.attributes & geppio_platform::NOT_LOCAL != 0 {
         return Err(Halt::Skip);
     }
     // `authorize`: the open handle is the object the walk inspected, and the path still
@@ -178,13 +178,13 @@ fn read(path: &str, chain: &str, control: &mut dyn ReadControl) -> Result<(Strin
         return Err(Halt::Skip);
     }
     let decoded = codec::decode(&bytes).map_err(|_| Halt::Skip)?;
-    let after = platform::handle_stamp(&file).ok_or(Halt::Skip)?;
+    let after = geppio_platform::handle_stamp(&file).ok_or(Halt::Skip)?;
     let length = file.metadata().map_err(|_| Halt::Skip)?.len();
     drop(file);
     // The path's stamp brackets the last chain check.
-    let first = platform::file_stamp(&target);
+    let first = geppio_platform::file_stamp(&target);
     let again = file_chain(path)?;
-    let last = platform::file_stamp(&target);
+    let last = geppio_platform::file_stamp(&target);
     if after != initial
         || first != Some(after)
         || last != Some(after)
@@ -422,7 +422,7 @@ mod tests {
     fn witness_of(path: &str) -> Witness {
         let bytes = std::fs::read(path).unwrap();
         Witness {
-            stamp: platform::file_stamp(&verbatim(path).unwrap()).unwrap(),
+            stamp: geppio_platform::file_stamp(&verbatim(path).unwrap()).unwrap(),
             size: bytes.len() as u64,
             digest: digest::sha256(&bytes),
         }
@@ -741,7 +741,7 @@ mod tests {
         assert!(set, "attrib +O must succeed in the temp folder");
         let path = target.0.clone();
         assert_ne!(
-            platform::file_stamp(&verbatim(&path).unwrap())
+            geppio_platform::file_stamp(&verbatim(&path).unwrap())
                 .unwrap()
                 .attributes
                 & 0x1000,

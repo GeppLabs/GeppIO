@@ -127,3 +127,33 @@ fn forbidden_reachability_fails_even_through_other_packages() {
         ]
     );
 }
+
+/// The platform crate is a leaf: it declares nothing and reaches nothing, not even another
+/// workspace crate.
+#[test]
+fn the_platform_crate_is_a_leaf() {
+    let declared = metadata(
+        &[("geppio-platform", &["geppio-core"]), ("geppio-core", &[])],
+        &["geppio-platform"],
+        &[],
+    );
+    assert_eq!(
+        messages(&check_declared(&declared)),
+        vec![
+            "src/geppio-platform/Cargo.toml: `geppio-platform` may not depend on `geppio-core` \
+             (docs/architecture/crates.md)"
+        ]
+    );
+    let reached = metadata(
+        &[("geppio-platform", &[]), ("geppio-i18n", &[])],
+        &["geppio-platform"],
+        &[("geppio-platform", &["geppio-i18n"])],
+    );
+    assert_eq!(
+        messages(&check_reachability(&reached)),
+        vec![
+            "src/geppio-platform/Cargo.toml: `geppio-platform` reaches `geppio-i18n` in the \
+             resolved graph (docs/architecture/crates.md)"
+        ]
+    );
+}

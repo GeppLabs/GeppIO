@@ -9,7 +9,7 @@ GeppIO is a desktop workbench written in Rust, Windows first, then Linux and mac
 Keep the layers distinct and one-way, as listed in [crates](docs/architecture/crates.md):
 
 - `geppui-*` are reusable, open libraries. They know nothing about GeppIO, contain no fixed user-facing text and no `unsafe`.
-- FFI and `unsafe` live in one platform module only. Native authority stays behind its fixed, validated operations.
+- FFI and `unsafe` live in one platform crate only, `geppio-platform`. Native authority stays behind its fixed, validated operations.
 - Model code is pure: no UI framework, no I/O, no clock, no randomness; these are injected.
 - Feature UIs communicate through events and shared services, not through each other's internals.
 

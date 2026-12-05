@@ -155,7 +155,6 @@ pub fn apply(
 mod tests {
     use super::*;
     use crate::explorer_fs::{HostFs, verbatim};
-    use crate::platform;
     use geppio_core::search::SEARCH_LIMITS;
     use geppio_core::search::replace::{Group, group};
     use geppio_core::search::scan::{Job, SystemClock};
@@ -551,6 +550,6 @@ mod tests {
         );
         // The witness compares stamp, size and digest.
         let path = verbatim(&b.target.0).unwrap();
-        assert!(platform::file_stamp(&path).unwrap() != b.target.2.stamp);
+        assert!(geppio_platform::file_stamp(&path).unwrap() != b.target.2.stamp);
     }
 }

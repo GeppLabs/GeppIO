@@ -46,11 +46,11 @@ use geppio_core::git::limits::{
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS, relative_name};
 use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason, GitStatus};
+use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
 use crate::explorer_fs::{HostFs, plain_path, verbatim};
 use crate::git_process::{self, Io};
 use crate::i18n::Msg;
-use crate::platform::{self, Stamp};
 
 type R<T> = Result<T, GitFailure>;
 
@@ -228,7 +228,7 @@ fn lstat(path: &str) -> R<Meta> {
     } else {
         Kind::Other
     };
-    let stamp = platform::file_stamp(&target).ok_or(GitFailure::new(GitError::Unavailable))?;
+    let stamp = file_stamp(&target).ok_or(GitFailure::new(GitError::Unavailable))?;
     Ok(Meta {
         kind,
         size: meta.len(),
@@ -292,7 +292,7 @@ fn bounded_read(path: &str, cap: usize) -> R<Vec<u8>> {
     let target = host(path)?;
     let mut file =
         std::fs::File::open(&target).map_err(|_| GitFailure::new(GitError::Unavailable))?;
-    let initial = platform::handle_stamp(&file).ok_or(GitFailure::new(GitError::Unavailable))?;
+    let initial = handle_stamp(&file).ok_or(GitFailure::new(GitError::Unavailable))?;
     if initial.identity != before.stamp.identity {
         return Err(GitFailure::stale());
     }
@@ -304,7 +304,7 @@ fn bounded_read(path: &str, cap: usize) -> R<Vec<u8>> {
     if bytes.len() > cap {
         return Err(GitFailure::limit());
     }
-    let after = platform::handle_stamp(&file).ok_or(GitFailure::new(GitError::Unavailable))?;
+    let after = handle_stamp(&file).ok_or(GitFailure::new(GitError::Unavailable))?;
     let size = file
         .metadata()
         .map_err(|_| GitFailure::new(GitError::Unavailable))?;
@@ -601,7 +601,7 @@ impl Run<'_> {
                 return Err(GitFailure::unsupported());
             }
             let meta = lstat(&child)?;
-            let single = platform::file_identity(&host(&child)?).is_some_and(|i| i.links == 1);
+            let single = file_identity(&host(&child)?).is_some_and(|i| i.links == 1);
             if meta.kind == Kind::Link
                 || (meta.kind != Kind::Directory && (meta.kind != Kind::File || !single))
             {

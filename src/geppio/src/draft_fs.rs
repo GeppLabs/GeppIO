@@ -9,7 +9,7 @@
 //!   ([`crate::workspace_fs::profile_folder`]): it and every ancestor are plain directories,
 //!   and its canonical path and identity chain (the lineage) must stay those of the first
 //!   access for the life of the storage. Each write phase holds the folder open as itself
-//!   ([`crate::platform::pin_folder`], checked against its identity), so it cannot be
+//!   ([`geppio_platform::pin_folder`], checked against its identity), so it cannot be
 //!   renamed, moved or deleted while the phase runs.
 //! - A slot is inspected without following links; a link, a non-regular file or a hard-linked
 //!   file is refused. A slot is read only while its witness (identity, links, size, times and
@@ -34,8 +34,8 @@ use geppio_core::document::recovery::storage::{
     WriteStep,
 };
 use geppio_core::document::recovery::{DraftGeneration, FILE_LIMIT, Invalid};
+use geppio_platform::FolderPin;
 
-use crate::platform::FolderPin;
 use crate::workspace_fs::{
     Failed, Folder, Stat, open_read, profile_folder, stat_handle, stat_path,
 };
@@ -90,7 +90,7 @@ impl Io {
     fn pin(&mut self) -> Result<FolderPin, StorageError> {
         let folder = self.folder().map_err(|_| StorageError::Invalid)?;
         let path = folder.canonical.to_str().ok_or(StorageError::Invalid)?;
-        crate::platform::pin_folder(path, folder.identity).ok_or(StorageError::Invalid)
+        geppio_platform::pin_folder(path, folder.identity).ok_or(StorageError::Invalid)
     }
 
     fn slot(&mut self, slot: Slot) -> Result<PathBuf, Failed> {

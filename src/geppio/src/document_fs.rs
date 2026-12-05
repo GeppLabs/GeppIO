@@ -15,9 +15,9 @@
 //! - **Save** (`replaceBytes`): the target must still match its evidence byte for byte; equal
 //!   bytes write nothing; a read-only target refuses; the folder is pinned as the identity
 //!   the chain froze; the new bytes go to an exclusive temporary `.geppio-<random>.tmp`
-//!   created under the pin ([`crate::platform::create_in`]), are flushed and verified, the
+//!   created under the pin ([`geppio_platform::create_in`]), are flushed and verified, the
 //!   target is checked again, then the temporary replaces it by a rename of its own handle
-//!   ([`crate::platform::PinnedFile::rename_replace`]) and the result is read back. The
+//!   ([`geppio_platform::PinnedFile::rename_replace`]) and the result is read back. The
 //!   original is never truncated; a failure before the rename keeps it and deletes only this
 //!   operation's temporary, through its handle; a doubtful outcome after it is `unconfirmed`.
 //! - **Save As**: a destination outside the app profiles with a valid basename and no `.git`
@@ -33,16 +33,16 @@ use geppio_core::explorer::ExplorerError;
 use geppio_core::explorer::names::{is_git, valid_basename};
 use geppio_core::explorer::paths;
 use geppio_core::explorer::store::{self, Expect};
+use geppio_platform::{CreateOutcome, RenameOutcome, Stamp};
 
 use crate::explorer_fs::{HostFs, frozen_identity, verbatim};
-use crate::platform::{self, CreateOutcome, RenameOutcome, Stamp};
 
 /// `FILE_ATTRIBUTE_READONLY`.
 const READ_ONLY: u32 = 0x1;
 
 /// What the host froze when it read a document's file. Two
 /// evidences are equal when the path, chain, stamp, size and bytes are; the fingerprint is
-/// derived from the bytes and never decides (a CNG refusal is not a conflict).
+/// derived from the bytes and never decides (a missing fingerprint is not a conflict).
 #[derive(Clone, Debug, Eq)]
 pub struct Evidence {
     /// The drive path (`C:\x\a.txt`).
@@ -52,9 +52,18 @@ pub struct Evidence {
     pub stamp: Stamp,
     pub size: u64,
     pub bytes: Vec<u8>,
-    /// The SHA-256 of `bytes` (lowercase hex, Windows CNG: [`platform::sha256_hex`]), the
-    /// fingerprint a remembered project keeps; `None` when CNG refused.
+    /// The SHA-256 of `bytes` ([`fingerprint`]), the fingerprint a remembered project keeps;
+    /// `None` for 4 GiB or more.
     pub fingerprint: Option<String>,
+}
+
+/// The fingerprint a remembered project keeps for `bytes`: their SHA-256 as lowercase hex.
+/// An input of 4 GiB or more has none and is then not remembered (a document never comes
+/// near it).
+pub fn fingerprint(bytes: &[u8]) -> Option<String> {
+    u32::try_from(bytes.len())
+        .is_ok()
+        .then(|| geppio_core::digest::sha256_hex(bytes))
 }
 
 impl PartialEq for Evidence {
@@ -165,8 +174,8 @@ fn read_bound(
     // A scanned result that is no longer local is refused from its stamp (the object at the
     // path opened as itself) before the chain's inspection resolves its canonical spelling.
     if binding == Binding::Local
-        && platform::file_stamp(&plain(path)?)
-            .is_some_and(|stamp| stamp.attributes & platform::NOT_LOCAL != 0)
+        && geppio_platform::file_stamp(&plain(path)?)
+            .is_some_and(|stamp| stamp.attributes & geppio_platform::NOT_LOCAL != 0)
     {
         return Err(DocumentError::Unsupported);
     }
@@ -190,8 +199,8 @@ pub(crate) fn authorize(
 ) -> Result<(std::fs::File, Stamp, u64), DocumentError> {
     let local = binding == Binding::Local;
     let frozen = frozen_identity(chain).ok_or(DocumentError::Conflict)?;
-    let before = platform::file_stamp(target).ok_or(DocumentError::Unavailable)?;
-    if local && before.attributes & platform::NOT_LOCAL != 0 {
+    let before = geppio_platform::file_stamp(target).ok_or(DocumentError::Unavailable)?;
+    if local && before.attributes & geppio_platform::NOT_LOCAL != 0 {
         return Err(DocumentError::Unsupported);
     }
     let meta = std::fs::symlink_metadata(target).map_err(|_| DocumentError::Unavailable)?;
@@ -207,15 +216,15 @@ pub(crate) fn authorize(
         DocumentError::Stale
     };
     let file = if local {
-        platform::open_read(target, true).map_err(|_| DocumentError::Unavailable)?
+        geppio_platform::open_read(target, true).map_err(|_| DocumentError::Unavailable)?
     } else {
-        match platform::open_read_granted(target) {
+        match geppio_platform::open_read_granted(target) {
             Ok(file) => file,
-            Err(platform::GrantedOpen::Surrogate) => return Err(raced),
-            Err(platform::GrantedOpen::Io) => return Err(DocumentError::Unavailable),
+            Err(geppio_platform::GrantedOpen::Surrogate) => return Err(raced),
+            Err(geppio_platform::GrantedOpen::Io) => return Err(DocumentError::Unavailable),
         }
     };
-    let initial = platform::handle_stamp(&file).ok_or(DocumentError::Unavailable)?;
+    let initial = geppio_platform::handle_stamp(&file).ok_or(DocumentError::Unavailable)?;
     if initial != before {
         return Err(DocumentError::Conflict);
     }
@@ -223,7 +232,7 @@ pub(crate) fn authorize(
     if !same_identity(initial.identity, frozen) {
         return Err(raced);
     }
-    if local && initial.attributes & platform::NOT_LOCAL != 0 {
+    if local && initial.attributes & geppio_platform::NOT_LOCAL != 0 {
         return Err(DocumentError::Unsupported);
     }
     let size = file
@@ -254,7 +263,7 @@ fn checked_read(
         return Err(DocumentError::Oversized);
     }
     let decoded = codec::decode(&bytes)?;
-    let after = platform::handle_stamp(&file).ok_or(DocumentError::Unavailable)?;
+    let after = geppio_platform::handle_stamp(&file).ok_or(DocumentError::Unavailable)?;
     let length = file
         .metadata()
         .map_err(|_| DocumentError::Unavailable)?
@@ -262,9 +271,9 @@ fn checked_read(
     drop(file);
     // The path's stamp brackets the last chain check, so a swap and a swap back between the
     // two cannot pass.
-    let first = platform::file_stamp(&target);
+    let first = geppio_platform::file_stamp(&target);
     let again = store::inspect(path, Expect::File, &mut HostFs).map_err(explorer)?;
-    let last = platform::file_stamp(&target);
+    let last = geppio_platform::file_stamp(&target);
     if after != initial
         || first != Some(after)
         || last != Some(after)
@@ -273,7 +282,7 @@ fn checked_read(
     {
         return Err(DocumentError::Conflict);
     }
-    let fingerprint = platform::sha256_hex(&bytes);
+    let fingerprint = fingerprint(&bytes);
     Ok((
         Evidence {
             path: path.to_owned(),
@@ -343,11 +352,11 @@ fn fault_after_rename() -> bool {
 }
 
 /// The same file system object: volume, index and creation time (the link count may move).
-pub fn same_file(a: platform::Identity, b: platform::Identity) -> bool {
+pub fn same_file(a: geppio_platform::Identity, b: geppio_platform::Identity) -> bool {
     same_identity(a, b)
 }
 
-fn same_identity(a: platform::Identity, b: platform::Identity) -> bool {
+fn same_identity(a: geppio_platform::Identity, b: geppio_platform::Identity) -> bool {
     a.volume_serial == b.volume_serial
         && a.file_index == b.file_index
         && a.creation_time == b.creation_time
@@ -433,14 +442,14 @@ fn save_checked(
     // its own handle under it.
     let folder_identity =
         frozen_identity(original.parent_chain()).ok_or(DocumentError::Conflict)?;
-    let pin =
-        platform::pin_folder(&plain(folder)?, folder_identity).ok_or(DocumentError::Conflict)?;
+    let pin = geppio_platform::pin_folder(&plain(folder)?, folder_identity)
+        .ok_or(DocumentError::Conflict)?;
     let temporary_name = temporary_name();
     let temporary = paths::join(folder, &temporary_name);
     // A temporary that was created but could not be deleted again (`Unknown`) may hold
     // bytes in the folder: the outcome is unconfirmed, as for a new file.
     let mut staged =
-        platform::create_in(&pin, &temporary_name).map_err(|outcome| match outcome {
+        geppio_platform::create_in(&pin, &temporary_name).map_err(|outcome| match outcome {
             CreateOutcome::Unknown => DocumentError::Unconfirmed,
             CreateOutcome::Exists | CreateOutcome::Denied => DocumentError::Write,
         })?;
@@ -462,7 +471,7 @@ fn save_checked(
         }
     };
     let staged_ready = (|| -> Result<(), DocumentError> {
-        let file = staged.file().ok_or(DocumentError::Write)?;
+        let mut file = staged.file().ok_or(DocumentError::Write)?;
         file.write_all(bytes).map_err(|_| DocumentError::Write)?;
         file.sync_all().map_err(|_| DocumentError::Write)?;
         check()?;
@@ -579,13 +588,13 @@ pub fn create(destination: &Destination, bytes: &[u8]) -> Result<Evidence, Docum
     // The folder is held as the identity its chain froze through the creation and the write.
     let folder_identity =
         frozen_identity(&destination.parent_chain).ok_or(DocumentError::Conflict)?;
-    let pin =
-        platform::pin_folder(&plain(folder)?, folder_identity).ok_or(DocumentError::Conflict)?;
+    let pin = geppio_platform::pin_folder(&plain(folder)?, folder_identity)
+        .ok_or(DocumentError::Conflict)?;
     if !same_folder() {
         return Err(DocumentError::Conflict);
     }
     let target = plain(&destination.path)?;
-    let mut created = match platform::create_in(&pin, name) {
+    let mut created = match geppio_platform::create_in(&pin, name) {
         Ok(created) => created,
         Err(CreateOutcome::Exists) => return Err(DocumentError::Conflict),
         Err(CreateOutcome::Denied) => return Err(DocumentError::Write),
@@ -593,20 +602,20 @@ pub fn create(destination: &Destination, bytes: &[u8]) -> Result<Evidence, Docum
     };
     let identity = created.identity();
     // Until it is written and flushed, a refusal deletes the new file through its handle.
-    let refuse = |created: platform::PinnedFile, code: DocumentError| {
+    let refuse = |created: geppio_platform::PinnedFile, code: DocumentError| {
         if created.discard() {
             code
         } else {
             DocumentError::Unconfirmed
         }
     };
-    let leaf = platform::file_identity(&target);
+    let leaf = geppio_platform::file_identity(&target);
     if !leaf.is_some_and(|l| same_identity(l, identity)) || !same_folder() {
         return Err(refuse(created, DocumentError::Conflict));
     }
     let written = created
         .file()
-        .is_some_and(|file| file.write_all(bytes).and_then(|()| file.sync_all()).is_ok());
+        .is_some_and(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()).is_ok());
     if !written {
         return Err(refuse(created, DocumentError::Write));
     }
@@ -755,6 +764,19 @@ mod tests {
         let _ = reloaded;
     }
 
+    /// The fingerprint is the SHA-256 of the bytes as lowercase hex (the standard's examples).
+    #[test]
+    fn fingerprints_are_the_sha256_of_the_bytes() {
+        assert_eq!(
+            fingerprint(b"").as_deref(),
+            Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        );
+        assert_eq!(
+            fingerprint(b"abc").as_deref(),
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        );
+    }
+
     /// An explicit open of a listed file never follows a name surrogate swapped in at the leaf:
     /// a junction (and a symbolic link, when this account may create one) is refused before
     /// anything behind it is opened; a plain file opens as itself.
@@ -762,15 +784,15 @@ mod tests {
     #[test]
     fn granted_opens_refuse_name_surrogates_at_the_leaf() {
         assert!(
-            platform::name_surrogate(0xA000_000C),
+            geppio_platform::name_surrogate(0xA000_000C),
             "IO_REPARSE_TAG_SYMLINK"
         );
         assert!(
-            platform::name_surrogate(0xA000_0003),
+            geppio_platform::name_surrogate(0xA000_0003),
             "IO_REPARSE_TAG_MOUNT_POINT"
         );
         assert!(
-            !platform::name_surrogate(0x9000_001A),
+            !geppio_platform::name_surrogate(0x9000_001A),
             "IO_REPARSE_TAG_CLOUD_6"
         );
         let dir = Scratch::new("surrogate");
@@ -778,7 +800,7 @@ mod tests {
         std::fs::write(outside.0.join("segredo.txt"), b"segredo").expect("seed");
         let plain_file = dir.path("a.txt");
         std::fs::write(&plain_file, b"valor").expect("seed");
-        assert!(platform::open_read_granted(&plain(&plain_file).unwrap()).is_ok());
+        assert!(geppio_platform::open_read_granted(&plain(&plain_file).unwrap()).is_ok());
         let junction = dir.path("atalho");
         let made = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
@@ -789,9 +811,9 @@ mod tests {
             .status()
             .is_ok_and(|s| s.success());
         assert!(made, "mklink /J must succeed in the temp folder");
-        let refused = platform::open_read_granted(&plain(&junction).unwrap());
+        let refused = geppio_platform::open_read_granted(&plain(&junction).unwrap());
         assert!(
-            matches!(refused, Err(platform::GrantedOpen::Surrogate)),
+            matches!(refused, Err(geppio_platform::GrantedOpen::Surrogate)),
             "{refused:?}"
         );
         // A file symbolic link needs the privilege or Developer Mode; checked when available.
@@ -808,8 +830,8 @@ mod tests {
         if linked {
             let target = plain(&plain_file).unwrap();
             assert!(matches!(
-                platform::open_read_granted(&target),
-                Err(platform::GrantedOpen::Surrogate)
+                geppio_platform::open_read_granted(&target),
+                Err(geppio_platform::GrantedOpen::Surrogate)
             ));
             assert_eq!(
                 authorize(&target, &evidence.chain, Binding::Granted).err(),
@@ -833,8 +855,9 @@ mod tests {
         let inner = outer.join("b");
         std::fs::create_dir_all(&inner).expect("folders");
         let inner_path = dir.path(r"a\b");
-        let identity = platform::file_identity(&plain(&inner_path).unwrap()).expect("identity");
-        let pin = platform::pin_folder(&plain(&inner_path).unwrap(), identity).expect("pin");
+        let identity =
+            geppio_platform::file_identity(&plain(&inner_path).unwrap()).expect("identity");
+        let pin = geppio_platform::pin_folder(&plain(&inner_path).unwrap(), identity).expect("pin");
         assert!(std::fs::rename(&outer, dir.0.join("a2")).is_err());
         assert!(std::fs::rename(&inner, outer.join("b2")).is_err());
         drop(pin);

@@ -1,6 +1,5 @@
 ---
 paths:
-  - "src/geppio/src/platform.rs"
   - "src/geppio-platform/**"
 ---
 

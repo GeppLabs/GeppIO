@@ -1,5 +1,5 @@
 //! The Explorer's operating-system side: the four read-only calls of [`ExplorerFs`] over
-//! the standard library and [`crate::platform::file_identity`], the [`ExplorerBridge`] that serves an
+//! the standard library and [`geppio_platform::file_identity`], the [`ExplorerBridge`] that serves an
 //! [`ExplorerSession`] from the [`DirectoryStore`] grant, the three writes ([`write`]), the
 //! remembered-project flows (open, close, configure, forget, restore and the window close)
 //! and the one operation the host runs off the UI thread at a time ([`run`]).
@@ -8,7 +8,7 @@
 //! itself with no access right), `realpath` is `canonicalize`, and listing is `read_dir`.
 //! Writing: an empty file by exclusive creation
 //! (`create_new`), a folder by non-recursive `create_dir`, and a file rename by
-//! [`crate::platform::rename_no_replace`]; each one inside the selected folder, after the
+//! [`geppio_platform::rename_no_replace`]; each one inside the selected folder, after the
 //! grant revalidated the folder's (and the renamed file's) identity chain, and verified
 //! afterwards. Nothing is deleted, and an unverified outcome is reported, never rolled back.
 //! Paths stay in the store; the session and the UI only see names and ids.
@@ -32,10 +32,10 @@ use geppio_core::explorer::{
 use geppio_core::workspace::{
     self, Missing, OpenTabs, Project, WorkspaceRecord, WorkspaceStatus, restored_layout,
 };
+use geppio_platform::RenameOutcome;
 
 use crate::document_fs::Opened;
 use crate::i18n::Msg;
-use crate::platform::RenameOutcome;
 use crate::workspace_fs::Memory;
 
 /// The remembered project, shared by the Explorer's operations and the coalesced remember
@@ -83,7 +83,7 @@ impl ExplorerFs for HostFs {
         } else {
             StatKind::Other
         };
-        let id = crate::platform::file_identity(&path).ok_or(ExplorerError::Unavailable)?;
+        let id = geppio_platform::file_identity(&path).ok_or(ExplorerError::Unavailable)?;
         Ok(Stat {
             kind,
             links: u64::from(id.links),
@@ -865,9 +865,9 @@ fn open_file(session: &ExplorerSession, store: &DirectoryStore, node: NodeId) ->
 }
 
 /// The identity a frozen chain recorded for its first object (`volume:index:creation`).
-pub(crate) fn frozen_identity(chain: &str) -> Option<crate::platform::Identity> {
+pub(crate) fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
     let mut parts = chain.split('/').next()?.split(':');
-    let identity = crate::platform::Identity {
+    let identity = geppio_platform::Identity {
         volume_serial: parts.next()?.parse().ok()?,
         file_index: parts.next()?.parse().ok()?,
         creation_time: parts.next()?.parse().ok()?,
@@ -877,7 +877,7 @@ pub(crate) fn frozen_identity(chain: &str) -> Option<crate::platform::Identity> 
 }
 
 /// The text form of an identity in a chain.
-fn identity_text(id: crate::platform::Identity) -> String {
+fn identity_text(id: geppio_platform::Identity) -> String {
     format!(
         "{}:{}:{}",
         id.volume_serial, id.file_index, id.creation_time
@@ -998,7 +998,7 @@ fn attempt(
     // the destination by path (Win32 has no handle-relative create without the native API).
     let parent_identity =
         frozen_identity(&target.parent_chain).ok_or(Fail::Explorer(ExplorerError::Stale))?;
-    let pin = crate::platform::pin_folder(&verbatim(&target.parent)?, parent_identity);
+    let pin = geppio_platform::pin_folder(&verbatim(&target.parent)?, parent_identity);
     if pin.is_none() && operation != Mutation::RenameFile {
         return Err(Fail::Explorer(ExplorerError::Stale));
     }
@@ -1025,7 +1025,7 @@ fn attempt(
                 return Ok(Receipt::refused(write::RENAME_DENIED));
             };
             *possible = true;
-            match crate::platform::rename_no_replace(&pin, &from, &target.name, expected) {
+            match geppio_platform::rename_no_replace(&pin, &from, &target.name, expected) {
                 RenameOutcome::Moved => {}
                 RenameOutcome::Exists => return Ok(Receipt::collision()),
                 RenameOutcome::Denied => return Ok(Receipt::refused(write::RENAME_DENIED)),
@@ -1045,7 +1045,7 @@ fn attempt(
                 Err(_) => return Ok(Receipt::unconfirmed()),
             };
             *possible = true;
-            let id = crate::platform::handle_identity(&file);
+            let id = geppio_platform::handle_identity(&file);
             let meta = file.metadata().ok();
             drop(file);
             match (id, meta) {
@@ -1084,7 +1084,7 @@ fn attempt(
     }
     if operation == Mutation::CreateFile {
         let meta = std::fs::symlink_metadata(&destination).ok();
-        let id = crate::platform::file_identity(&destination);
+        let id = geppio_platform::file_identity(&destination);
         let same = match (meta, id) {
             (Some(meta), Some(id)) => {
                 meta.is_file()

@@ -17,6 +17,7 @@ alacritty_terminal.workspace = true
 geppui.workspace = true
 geppio-core.workspace = true
 geppio-i18n.workspace = true
+geppio-platform.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 serde.workspace = true

@@ -267,7 +267,7 @@ impl Workbench {
                 this.window_blur(cx);
             }
             if window.is_window_active() && this.automation.reduced_override.is_none() {
-                let reduced = crate::platform::reduced_motion();
+                let reduced = geppio_platform::reduced_motion();
                 cx.global_mut::<Appearance>().reduced_motion = reduced;
                 this.regions.reduced = reduced;
                 cx.notify();

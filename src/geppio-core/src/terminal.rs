@@ -5,10 +5,10 @@
 //!   their arguments, rendered by the view) the toolbar and the status bar show.
 //! - [`InputBudget`] and [`TerminalOutput`]: input admitted per second and the bounded output
 //!   that waits between the reader and the emulator.
-//! - [`shell_candidates`], [`SHELL_ARGUMENTS`], [`environment`] and [`command_line`]: the fixed
-//!   launch configuration (absolute PowerShell paths, the PSReadLine `SaveNothing` script, the
-//!   filtered environment and the quoted command line). Nothing here reads the process
-//!   environment or the disk; the host passes both in.
+//! - [`shell_candidates`], [`SHELL_ARGUMENTS`] and [`environment`]: the fixed launch
+//!   configuration (absolute PowerShell paths, the PSReadLine `SaveNothing` script and the
+//!   filtered environment). Nothing here reads the process environment or the disk; the host
+//!   passes both in, and `geppio-platform` quotes the command line when it starts the shell.
 //! - [`fit`] and [`keys`]: the emulator's size for a viewport, and keystrokes as the bytes
 //!   the terminal sends.
 //!
@@ -465,8 +465,9 @@ pub fn module_path(shell: &str, program_files: Option<&str>) -> String {
 }
 
 /// How environment names compare (Windows ignores their case): the Unicode uppercase, so a
-/// spelling such as `PſModulePath` counts as `PSMODULEPATH`. The environment filter and the
-/// platform's block both use it.
+/// spelling such as `PſModulePath` counts as `PSMODULEPATH`. The environment filter uses it;
+/// the platform's environment block compares the same way, which the application's tests
+/// check.
 pub fn environment_key(name: &str) -> String {
     name.to_uppercase()
 }
@@ -522,58 +523,6 @@ pub fn win32_directory(path: &str) -> bool {
             };
             !(DEVICES.contains(&stem.as_str()) || numbered("COM") || numbered("LPT"))
         })
-}
-
-/// One argument quoted for `CommandLineToArgvW` (the C runtime's rules): an empty argument or
-/// one with whitespace or a quote is enclosed in quotes; backslashes before a quote (and
-/// before the closing quote) are doubled and the quote is escaped.
-pub fn quote_argument(arg: &str) -> String {
-    let quote = arg.is_empty() || arg.contains([' ', '\t', '\n', '\u{b}', '"']);
-    let mut out = String::with_capacity(arg.len() + 2);
-    if quote {
-        out.push('"');
-    }
-    let mut backslashes = 0;
-    for c in arg.chars() {
-        match c {
-            '\\' => backslashes += 1,
-            '"' => {
-                out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
-                out.push('"');
-                backslashes = 0;
-            }
-            _ => {
-                out.extend(std::iter::repeat_n('\\', backslashes));
-                out.push(c);
-                backslashes = 0;
-            }
-        }
-    }
-    if quote {
-        out.extend(std::iter::repeat_n('\\', backslashes * 2));
-        out.push('"');
-    } else {
-        out.extend(std::iter::repeat_n('\\', backslashes));
-    }
-    out
-}
-
-/// The command line of `application` (an absolute path without quotes, quoted when it holds
-/// whitespace) and its arguments; `None` for a program name that cannot be quoted.
-pub fn command_line(application: &str, arguments: &[&str]) -> Option<String> {
-    if !absolute_drive_path(application) {
-        return None;
-    }
-    let mut out = if application.contains([' ', '\t']) {
-        format!("\"{application}\"")
-    } else {
-        application.to_owned()
-    };
-    for arg in arguments {
-        out.push(' ');
-        out.push_str(&quote_argument(arg));
-    }
-    Some(out)
 }
 
 /// Pasted text as the terminal receives it: line breaks become carriage returns; with bracketed
@@ -1546,32 +1495,6 @@ mod tests {
             assert!(!win32_directory(bad), "{bad}");
         }
         assert!(!win32_directory(&format!(r"C:\{}", "a".repeat(260))));
-    }
-
-    #[test]
-    fn arguments_are_quoted_for_command_line_to_argv() {
-        assert_eq!(quote_argument("-NoLogo"), "-NoLogo");
-        assert_eq!(quote_argument(""), "\"\"");
-        assert_eq!(quote_argument("a b"), "\"a b\"");
-        assert_eq!(quote_argument(r"a\b"), r"a\b");
-        assert_eq!(quote_argument(r#"a"b"#), r#""a\"b""#);
-        assert_eq!(quote_argument(r#"a\"b"#), r#""a\\\"b""#);
-        assert_eq!(quote_argument(r"a b\"), r#""a b\\""#);
-        assert_eq!(quote_argument(r"a\\b c"), r#""a\\b c""#);
-        assert_eq!(
-            command_line(r"C:\Program Files\PowerShell\7\pwsh.exe", &SHELL_ARGUMENTS).unwrap(),
-            format!(
-                "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo -NoProfile -NoExit -Command \"{PSREADLINE_SCRIPT}\""
-            )
-        );
-        assert_eq!(
-            command_line(r"C:\Windows\cmd.exe", &["/c", "echo geppio"]).unwrap(),
-            r#"C:\Windows\cmd.exe /c "echo geppio""#
-        );
-        // Only absolute drive paths without quotes are programs.
-        assert_eq!(command_line("pwsh.exe", &[]), None);
-        assert_eq!(command_line(r#"C:\a"b.exe"#, &[]), None);
-        assert_eq!(command_line(r"\\server\share\x.exe", &[]), None);
     }
 
     #[test]

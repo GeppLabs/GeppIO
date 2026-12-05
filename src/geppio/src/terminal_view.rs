@@ -48,6 +48,7 @@ use geppio_core::terminal::{
     mouse::{self, Action as MouseAction, Button as MouseReportButton, Protocol},
     scrollbar,
 };
+use geppio_platform::PtySpec;
 use geppui::{Accessible, AutomationId, Metrics, Theme, ThemeName, button, css_weight, titled};
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, Corners,
@@ -62,7 +63,6 @@ use gpui::{
 };
 
 use crate::i18n::Msg;
-use crate::platform::PtySpec;
 use crate::terminal_ed::TerminalHandler;
 use crate::terminal_session::{Process, Queued, Signal};
 use crate::workbench::Workbench;
@@ -457,14 +457,18 @@ impl Terminal {
             return;
         }
         let (cols, rows) = self.size;
-        let arguments = model::SHELL_ARGUMENTS;
         let spec = PtySpec {
             application: &launch.shell_path,
-            arguments: &arguments,
+            arguments: &model::SHELL_ARGUMENTS,
             environment: &launch.environment,
             directory: &launch.directory,
             cols,
             rows,
+            // Programs started from the terminal keep the lifetime the pseudoconsole gives
+            // them: closing the session ends the shell and what is attached to its console.
+            // Whether everything the shell starts should end with the session is an open
+            // decision (Issue B-07); `true` would tie them all to the session.
+            ends_with_owner: false,
         };
         match Process::start(&spec, self.signal.clone()) {
             Ok(process) => {

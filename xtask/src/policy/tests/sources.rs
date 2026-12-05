@@ -3,13 +3,52 @@ use super::messages;
 use crate::tree::{Entry, Kind};
 
 #[test]
-fn unsafe_outside_the_platform_module_fails_with_its_line() {
+fn unsafe_outside_the_platform_crate_fails_with_its_line() {
     let source = "fn f() {}\nfn g() {\n    unsafe { h() }\n}\n";
     assert_eq!(
         messages(&check_unsafe("src/geppui/src/a.rs", source)),
-        vec!["src/geppui/src/a.rs: line 3: `unsafe` is allowed only in src/geppio/src/platform.rs"]
+        vec!["src/geppui/src/a.rs: line 3: `unsafe` is allowed only in src/geppio-platform/src/"]
     );
-    assert!(check_unsafe(PLATFORM_MODULE, source).is_empty());
+    // Anywhere else in the application too, including where native code used to live.
+    for path in [
+        "src/geppio/src/platform.rs",
+        "src/geppio/src/channel/serve.rs",
+        "src/geppio-platform/build.rs",
+        "src/geppio-platform-extra/src/lib.rs",
+    ] {
+        assert_eq!(check_unsafe(path, source).len(), 1, "{path}");
+    }
+    for path in [
+        "src/geppio-platform/src/lib.rs",
+        "src/geppio-platform/src/pty/windows.rs",
+    ] {
+        assert!(check_unsafe(path, source).is_empty(), "{path}");
+    }
+    assert!(PLATFORM_SOURCES.ends_with('/'));
+}
+
+#[test]
+fn lowering_the_unsafe_lint_outside_the_platform_crate_fails() {
+    let source = "#![allow(unsafe_code)]\n#[allow(dead_code, unsafe_code)]\nfn a() {}\n\
+                  #[cfg_attr(test, warn(unsafe_code))]\nfn b() {}\n#[expect( unsafe_code )]\nfn c() {}\n";
+    assert_eq!(
+        messages(&check_unsafe("src/geppio/src/main.rs", source)),
+        vec![
+            "src/geppio/src/main.rs: line 1: `allow(unsafe_code)` is allowed only in \
+             src/geppio-platform/src/",
+            "src/geppio/src/main.rs: line 2: `allow(unsafe_code)` is allowed only in \
+             src/geppio-platform/src/",
+            "src/geppio/src/main.rs: line 4: `warn(unsafe_code)` is allowed only in \
+             src/geppio-platform/src/",
+            "src/geppio/src/main.rs: line 6: `expect(unsafe_code)` is allowed only in \
+             src/geppio-platform/src/",
+        ]
+    );
+    assert!(check_unsafe("src/geppio-platform/src/lib.rs", source).is_empty());
+    // Raising the lint, and naming it in text, passes.
+    let raised = "#![forbid(unsafe_code)]\n#[deny(unsafe_code)]\nfn a() {}\n\
+                  // allow(unsafe_code)\nlet s = \"#![allow(unsafe_code)]\";\nlet unsafe_code = 1;\n";
+    assert!(check_unsafe("src/geppui/src/lib.rs", raised).is_empty());
 }
 
 #[test]
@@ -72,7 +111,7 @@ fn other_terminal_modules_and_text_mentions_pass() {
     let source = "use alacritty_terminal::term::Term;\nuse alacritty_terminal::{grid::Dimensions, \
                   vte::{tty}};\n// alacritty_terminal::tty\nlet s = \"alacritty_terminal::event_loop\";\n\
                   let tty = my::alacritty_terminal_tty;\n";
-    assert!(check_terminal_modules(PLATFORM_MODULE, source).is_empty());
+    assert!(check_terminal_modules("src/geppio/src/t.rs", source).is_empty());
 }
 
 #[test]

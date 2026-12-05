@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Independent read-only review of a change at a security boundary - file-system authority, the platform module and unsafe code, process execution, the data folder guard, stored-data parsing, test hooks, dependencies or a plugin host capability. Use proactively before delivering any change that touches one of those.
+description: Independent read-only review of a change at a security boundary - file-system authority, the platform crate and unsafe code, process execution, the data folder guard, stored-data parsing, test hooks, dependencies or a plugin host capability. Use proactively before delivering any change that touches one of those.
 tools: Read, Grep, Glob
 skills:
   - reviewing-security
@@ -19,7 +19,7 @@ Start from `docs/architecture/security.md` and, for plugins, `docs/architecture/
 5. **Failure** - rejection before effect; retention or reconciliation when a write may already have happened; no panic across the boundary.
 6. **Tests** - a negative test for every "must never happen".
 
-Also check: `unsafe` or FFI outside the platform module; safe signatures that take raw handles or unchecked strings; paths composed from caller text; links, junctions and stale identities; any read or write outside the application's own data folder; command lines built from untrusted text; secrets in code, logs or traces; a test hook reachable without a validated disposable profile; a new dependency or feature without a recorded approval.
+Also check: `unsafe` or FFI outside the platform crate (`src/geppio-platform/`), or a lint attribute lowering `unsafe_code` elsewhere; a child process that inherits a handle it was not given; safe signatures that take raw handles or unchecked strings; paths composed from caller text; links, junctions and stale identities; any read or write outside the application's own data folder; command lines built from untrusted text; secrets in code, logs or traces; a test hook reachable without a validated disposable profile; a new dependency or feature without a recorded approval.
 
 Report:
 

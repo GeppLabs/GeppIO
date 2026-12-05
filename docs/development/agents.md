@@ -46,6 +46,6 @@ Short reminders that load when a matching file is touched: `libraries`, `platfor
 | Hook | When | Does |
 | --- | --- | --- |
 | `cargo-guard.ps1` | before a shell command | Refuses a cargo command while another cargo, compiler or application process runs (one cargo at a time; no build while the application runs). Runs nothing itself. |
-| `source-guard.ps1` | after a file edit | Adds a reminder when the edited file has `unsafe` or FFI outside the platform module, an absolute machine path, or grew past the size limit. Never blocks, never builds. |
+| `source-guard.ps1` | after a file edit | Adds a reminder when the edited file has `unsafe` or FFI outside `geppio-platform`, an absolute machine path, or grew past the size limit. Never blocks, never builds. |
 
 The settings also refuse pushing, adding a remote and rewriting history, and reading secrets or Git internals.

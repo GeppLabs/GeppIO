@@ -1,6 +1,7 @@
 # PostToolUse hook for file edits. It only reads the edited file and adds a reminder to the
 # conversation when the edit breaks a repository rule that is cheap to detect:
-#   1. `unsafe` or FFI outside the platform module;
+#   1. `unsafe`, FFI or a lowered `unsafe_code` lint outside the platform crate
+#      (`src/geppio-platform/`);
 #   2. an absolute machine path in a tracked text file (tests excluded);
 #   3. a file that grew past the hard size limit.
 # It never blocks and never runs a build. Any internal error is ignored.
@@ -26,13 +27,13 @@ try {
     $notes = New-Object System.Collections.Generic.List[string]
 
     if ($extension -eq '.rs') {
-        $isPlatform = ($relative -match '(^|/)platform\.rs$') -or ($relative -match '^src/geppio-platform/')
+        $isPlatform = $relative -match '^src/geppio-platform/'
         if (-not $isPlatform) {
             $hit = $lines | Where-Object {
-                $_ -notmatch '^\s*//' -and $_ -match '(\bunsafe\s*(\{|fn|impl|extern)|\bextern\s+"|#\[\s*(no_mangle|link|export_name))'
+                $_ -notmatch '^\s*//' -and $_ -match '(\bunsafe\s*(\{|fn|impl|extern)|\bextern\s+"|#\[\s*(no_mangle|link|export_name)|\b(allow|warn|expect)\s*\([^)]*\bunsafe_code\b)'
             } | Select-Object -First 1
             if ($hit) {
-                $notes.Add("$relative contains unsafe code or FFI. Only the platform module may; move it there behind a safe, typed function (docs/architecture/crates.md).")
+                $notes.Add("$relative contains unsafe code or FFI, or lowers the unsafe_code lint. Only the platform crate (src/geppio-platform) may; move it there behind a safe, typed function (docs/architecture/crates.md).")
             }
         }
         # Lines of code as `check size` counts them: not blank, not a `//` comment, up to the

@@ -156,7 +156,7 @@ pub fn text(text: &Text) -> SharedString {
 
 /// The system language: Portuguese display language → pt-BR, otherwise English.
 pub fn system_locale() -> Locale {
-    if crate::platform::portuguese_ui() {
+    if geppio_platform::portuguese_ui() {
         Locale::PtBr
     } else {
         Locale::En

@@ -10,20 +10,19 @@
 //!   no network protocol, literal pathspecs and the C locale; only `SystemRoot`, `WINDIR`,
 //!   `TEMP` and `TMP` are inherited. `GIT_INDEX_FILE` and `GIT_OBJECT_DIRECTORY` are added
 //!   only for destinations the caller validated ([`Io`]).
-//! - **Invocation**: [`run`] starts `git.exe --no-optional-locks --no-pager <args>` with a
-//!   cleared environment, no shell, a hidden window (`CREATE_NO_WINDOW`) and the temporary
-//!   home as its folder. Output is capped (stdout and stderr together), a deadline and a
-//!   cancellation stop it, stderr is discarded unread by any view, and any exit code but 0
-//!   (or 1 for the one `check-ignore` query) is a refusal.
-//! - **Process tree**: the launcher starts suspended and joins a job before it runs
-//!   ([`crate::platform::adopt_suspended`]), so a stop ends the real Git it starts too; when
-//!   no job can be made nothing runs. A result is returned once both pipes closed,
-//!   within the remaining time. A read's job is killed if the app
-//!   closes; the index write's is not, and the caller gives the write its own bound instead
-//!   of the operation's cancellation and deadline.
+//! - **Invocation**: [`run`] starts `git.exe --no-optional-locks --no-pager <args>` with
+//!   exactly that environment, no shell, no window and the temporary home as its folder
+//!   ([`geppio_platform::Child`]). Its piped standard streams are the only handles it
+//!   inherits. Output is capped (stdout and stderr together), a deadline and a cancellation
+//!   stop it, stderr is discarded unread by any view, and any exit code but 0 (or 1 for the
+//!   one `check-ignore` query) is a refusal.
+//! - **Process tree**: the launcher starts suspended and joins a job before it runs, so a
+//!   stop ends the real Git it starts too; when no job can be made nothing runs. A result is
+//!   returned once both pipes closed, within the remaining time. A read's job is killed if
+//!   the app closes; the index write's is not, and the caller gives the write its own bound
+//!   instead of the operation's cancellation and deadline.
 use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -32,11 +31,9 @@ use geppio_core::explorer::paths;
 use geppio_core::explorer::store::{self, Expect};
 use geppio_core::git::limits::OUTPUT;
 use geppio_core::git::{GitError, GitFailure};
+use geppio_platform::{Child, ChildSpec};
 
 use crate::explorer_fs::{HostFs, plain_path, verbatim};
-
-/// `CREATE_NO_WINDOW`: the console program gets no window.
-pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The arguments every invocation starts with.
 pub const FIXED_ARGS: [&str; 2] = ["--no-optional-locks", "--no-pager"];
@@ -198,35 +195,21 @@ pub fn run(
     }
     let home_text = home.to_str().ok_or(GitFailure::new(GitError::Invalid))?;
     let (args, env) = invocation(args, home_text, &io, |key| std::env::var(key).ok())?;
-    let mut command = Command::new(executable);
-    command
-        .args(&args)
-        .env_clear()
-        .envs(env)
-        .current_dir(home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        // Suspended until it joins its job, so the real Git it starts is a member too.
-        command.creation_flags(CREATE_NO_WINDOW | crate::platform::CREATE_SUSPENDED);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // The index write's job is not killed when the app closes: a started write finishes
     // (bounded by its own timeout). Without a job nothing runs (fail closed).
     let write = io.index.is_some();
-    let Some(job) = crate::platform::adopt_suspended(&child, !write) else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(GitError::Unavailable.into());
-    };
+    let mut child = Child::spawn(&ChildSpec {
+        application: executable,
+        arguments: &args,
+        environment: &env,
+        directory: home_text,
+        ends_with_owner: !write,
+    })
+    .map_err(|_| GitFailure::new(GitError::Unavailable))?;
     let total = Arc::new(AtomicUsize::new(0));
     let over = Arc::new(AtomicBool::new(false));
-    let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    let (stdin, stdout, stderr) = (child.take_input(), child.take_output(), child.take_errors());
     let input = io.input.to_vec();
     // An early refusal can close stdin before the input is written: the exit decides.
     let writer = stdin.map(|mut pipe| {
@@ -267,25 +250,25 @@ pub fn run(
         } else {
             None
         };
-        let stop_tree = |child: &mut std::process::Child| {
+        let stop_tree = |child: &Child| {
             // The whole tree: the launcher alone would leave the real Git running.
-            job.terminate();
-            let _ = child.kill();
+            child.terminate();
+            child.kill();
             child.wait().ok()
         };
         if let Some(kind) = stop {
             failure = Some(kind);
-            break stop_tree(&mut child);
+            break stop_tree(&child);
         }
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(code)) => break Some(code),
             Ok(None) => {
                 std::thread::sleep(wait);
                 wait = (wait * 2).min(Duration::from_millis(8));
             }
             Err(_) => {
                 failure = Some(GitError::Unavailable);
-                break stop_tree(&mut child);
+                break stop_tree(&child);
             }
         }
     };
@@ -300,11 +283,13 @@ pub fn run(
     let stdout = out.recv_timeout(bound(started));
     let stderr = err.recv_timeout(bound(started));
     if stdout.is_err() || stderr.is_err() {
-        job.terminate();
-        let _ = child.kill();
+        child.terminate();
+        child.kill();
         return Err(failure.unwrap_or(GitError::Timeout).into());
     }
-    drop(job);
+    // A read's tree ends with its owner: anything of it still running ends now. A write's is
+    // left to finish.
+    drop(child);
     if let Some(writer) = writer
         && writer.is_finished()
     {
@@ -319,11 +304,21 @@ pub fn run(
     let (Ok(stdout), Ok(_)) = (stdout, stderr) else {
         return Err(GitError::Unavailable.into());
     };
-    let code = status.and_then(|s| s.code());
+    if accepted(status, io.ignore_query) {
+        Ok(stdout)
+    } else {
+        Err(GitError::Unavailable.into())
+    }
+}
+
+/// Whether Git's exit code is a result: 0, or 1 (no match) for the `check-ignore` query. A
+/// process the application terminated ([`geppio_platform::TERMINATED_EXIT_CODE`]), a missing
+/// code and anything else are refusals.
+fn accepted(code: Option<i32>, ignore_query: bool) -> bool {
     match code {
-        Some(0) => Ok(stdout),
-        Some(1) if io.ignore_query => Ok(stdout),
-        _ => Err(GitError::Unavailable.into()),
+        Some(0) => true,
+        Some(1) => ignore_query,
+        _ => false,
     }
 }
 
@@ -341,6 +336,21 @@ mod tests {
             "ProgramW6432" => Some(r"D:\Programas\".into()),
             "ProgramFiles" => Some(r"E:\x86".into()),
             _ => None,
+        }
+    }
+
+    #[test]
+    fn only_git_results_are_accepted() {
+        assert!(accepted(Some(0), false) && accepted(Some(0), true));
+        assert!(accepted(Some(1), true));
+        assert!(!accepted(Some(1), false));
+        for ignore_query in [false, true] {
+            assert!(!accepted(
+                Some(geppio_platform::TERMINATED_EXIT_CODE),
+                ignore_query
+            ));
+            assert!(!accepted(Some(128), ignore_query));
+            assert!(!accepted(None, ignore_query));
         }
     }
 

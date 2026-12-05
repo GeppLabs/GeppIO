@@ -37,7 +37,7 @@ use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::git_view::DiskChange;
 use crate::i18n::{Msg, TextArg};
 pub(crate) use crate::workspace_view::RememberState;
-use crate::{panels::Menu, workbench::Workbench, workspace_fs::Memory};
+use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
 /// `.explorer-row` height.
 const ROW: f32 = 24.0;
@@ -85,7 +85,7 @@ enum After {
     /// (`WorkspaceControls` `done`).
     Done,
     /// The restore check passed: ask for consent, owned by this window.
-    Consent(Option<isize>),
+    Consent(DialogOwner),
     /// The restoration read the remembered files: ask about the changed ones.
     Restoring,
     /// The restoration committed: the files open.
@@ -138,7 +138,7 @@ pub struct ExplorerUi {
     /// A restoration runs, from its check to its commit: the documents stay locked.
     pub restoring: bool,
     /// The window that owns the restoration's dialogs.
-    pub(crate) restore_owner: Option<isize>,
+    pub(crate) restore_owner: DialogOwner,
     /// The coalesced remember while documents change.
     pub(crate) remember: RememberState,
     /// The window close's retirement of the draft copies could not be confirmed: the
@@ -649,7 +649,7 @@ impl Workbench {
         {
             return;
         }
-        let owner = crate::platform::active_window();
+        let owner = geppio_platform::active_window();
         self.explorer.restoring = true;
         self.explorer.restore_owner = owner;
         self.document_sync_editing(cx);
@@ -659,7 +659,7 @@ impl Workbench {
     /// The native consent ("Restaurar projeto", Cancel by default) on a thread of its own;
     /// the Explorer stays busy until it answers. "Restaurar" checks and selects the folder
     /// again; anything else changes nothing.
-    fn explorer_consent(&mut self, offer: Offer, owner: Option<isize>, cx: &mut Context<Self>) {
+    fn explorer_consent(&mut self, offer: Offer, owner: DialogOwner, cx: &mut Context<Self>) {
         self.explorer.busy = true;
         self.explorer.consent_open = true;
         let Offer {
@@ -679,7 +679,7 @@ impl Workbench {
         let spawned = std::thread::Builder::new()
             .name("geppio-restore-consent".into())
             .spawn(move || {
-                let answer = crate::platform::confirm(owner, &title, &question, &detail, &yes, &no);
+                let answer = geppio_platform::confirm(owner, &title, &question, &detail, &yes, &no);
                 let _ = sender.send(answer);
             });
         if spawned.is_err() {
@@ -1097,7 +1097,7 @@ impl Workbench {
             return true;
         }
         self.explorer.closing = Closing::Warning;
-        let owner = crate::platform::active_window();
+        let owner = geppio_platform::active_window();
         cx.spawn(async move |this, cx| {
             let dialog = geppio_core::document::recovery::controls::profile_dialog();
             crate::document_view::ask(cx, owner, dialog).await;

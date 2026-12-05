@@ -25,9 +25,20 @@ const QUIET_FRAMES: u32 = 2;
 /// instead of holding the channel, which then still sees its input end.
 const FRAME_LIMIT: Duration = Duration::from_secs(5);
 
+/// The test profile the channel serves: its path and the identity it had when the channel
+/// started, to which every capture's folders are anchored.
+struct Profile {
+    path: PathBuf,
+    identity: Option<geppio_platform::Identity>,
+}
+
 /// Starts the channel for `window`, serving the test profile `profile` (see
 /// [`super::profile_for`]).
 pub fn start(profile: PathBuf, window: WindowHandle<Workbench>, cx: &mut App) {
+    let profile = Profile {
+        identity: profile.to_str().and_then(geppio_platform::file_identity),
+        path: profile,
+    };
     let (sender, receiver) = lines::queue();
     let reader = std::thread::Builder::new()
         .name("automation-input".into())
@@ -100,7 +111,7 @@ fn fail(message: impl Into<String>) -> Failure {
 
 async fn run(
     command: Command,
-    profile: &Path,
+    profile: &Profile,
     window: WindowHandle<Workbench>,
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
@@ -308,30 +319,37 @@ impl Future for FrameDrawn {
 
 /// Writes the window's last frame as a PNG file at `relative` inside the test profile.
 async fn capture(
-    profile: &Path,
+    profile: &Profile,
     relative: &str,
     window: WindowHandle<Workbench>,
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
-    let path = protocol::capture_path(profile, relative).map_err(fail)?;
+    let path = protocol::capture_path(&profile.path, relative).map_err(fail)?;
     let image = window
         .update(cx, |_, window, _| window.render_to_image())
         .map_err(|_| fail("the window is closed"))?
         .map_err(|e| fail(format!("the frame could not be captured: {e}")))?;
     let (width, height) = image.dimensions();
     let rgba = image.into_raw();
-    let profile = profile.to_path_buf();
+    let (folder, anchor) = (profile.path.clone(), profile.identity);
     let written = cx
-        .background_spawn(async move { write_capture(&profile, &path, width, height, &rgba) })
+        .background_spawn(
+            async move { write_capture(&folder, anchor, &path, width, height, &rgba) },
+        )
         .await;
     written.map_err(fail)?;
     Ok(json!({ "path": relative, "width": width, "height": height }))
 }
 
-/// Encodes and writes the capture: every folder between the profile and the file is a plain
-/// folder (created when missing; a link or junction is refused) and the file is new.
+/// Encodes and writes the capture through handles. The profile is held as the folder whose
+/// identity the channel recorded when it started; each folder between it and the file is
+/// created when missing and then held in turn as a plain folder directly inside the one held
+/// before it (a link, a junction, another object or a path that resolves elsewhere is
+/// refused), so none of them can be renamed, moved or replaced while the file is created new
+/// inside the last one and written through its own handle. A write that fails leaves no file.
 fn write_capture(
     profile: &Path,
+    anchor: Option<geppio_platform::Identity>,
     path: &Path,
     width: u32,
     height: u32,
@@ -342,23 +360,49 @@ fn write_capture(
     let relative = path
         .strip_prefix(profile)
         .map_err(|_| "the capture path left the profile".to_owned())?;
+    let text = |p: &Path| {
+        p.to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "the capture path is not Unicode".to_owned())
+    };
+    let anchor = anchor.ok_or_else(|| "the test profile could not be identified".to_owned())?;
+    let mut leaf = geppio_platform::pin_folder(&text(profile)?, anchor).ok_or_else(|| {
+        "the test profile is no longer the folder the channel started with".to_owned()
+    })?;
+    // The ancestors of `leaf`, held until the file is written.
+    let mut held = Vec::new();
     let mut folder = profile.to_path_buf();
     if let Some(parent) = relative.parent() {
         for part in parent.components() {
             folder.push(part);
-            match std::fs::symlink_metadata(&folder) {
-                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
-                Ok(_) => return Err("a folder of the capture path is not a plain folder".into()),
-                Err(_) => std::fs::create_dir(&folder)
-                    .map_err(|e| format!("the capture folder could not be created: {e}"))?,
+            if std::fs::symlink_metadata(&folder).is_err() {
+                std::fs::create_dir(&folder)
+                    .map_err(|e| format!("the capture folder could not be created: {e}"))?;
             }
+            let pin = text(Path::new(part.as_os_str()))
+                .ok()
+                .and_then(|name| geppio_platform::pin_child(&leaf, &name))
+                .ok_or_else(|| "a folder of the capture path is not a plain folder".to_owned())?;
+            held.push(std::mem::replace(&mut leaf, pin));
         }
     }
-    let mut file = std::fs::File::options()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| format!("the capture file could not be created: {e}"))?;
-    file.write_all(&png)
-        .map_err(|e| format!("the capture could not be written: {e}"))
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "the capture path has no file name".to_owned())?;
+    let mut file = geppio_platform::create_in(&leaf, name).map_err(|outcome| match outcome {
+        geppio_platform::CreateOutcome::Exists => "the capture file already exists".to_owned(),
+        _ => "the capture file could not be created".to_owned(),
+    })?;
+    let mut handle = file
+        .file()
+        .ok_or_else(|| "the capture file is closed".to_owned())?;
+    handle
+        .write_all(&png)
+        .and_then(|()| handle.flush())
+        .map_err(|e| format!("the capture could not be written: {e}"))?;
+    file.keep();
+    file.close();
+    drop(held);
+    Ok(())
 }

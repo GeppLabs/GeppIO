@@ -19,10 +19,10 @@ use std::io::Read as _;
 use geppio_core::explorer::store::{self, Expect};
 use geppio_core::explorer::{DirectoryStore, NodeId, paths};
 use geppio_core::workspace_tools::{self, ReadResult, limits};
+use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Binding};
 use crate::explorer_fs::{HostFs, verbatim};
-use crate::platform::{self, Stamp};
 
 /// Why a step stopped.
 enum Fail {
@@ -53,7 +53,7 @@ fn entry(path: &str) -> Result<Option<(Kind, u64)>, Fail> {
         #[cfg(windows)]
         {
             use std::os::windows::fs::MetadataExt as _;
-            meta.file_attributes() & platform::REPARSE_POINT != 0
+            meta.file_attributes() & geppio_platform::REPARSE_POINT != 0
         }
         #[cfg(not(windows))]
         {
@@ -140,7 +140,7 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
         return Err(Fail::Changed);
     }
     let target = verbatim(&file).map_err(|_| Fail::Changed)?;
-    let stamp: Stamp = platform::file_stamp(&target).ok_or(Fail::Changed)?;
+    let stamp: Stamp = geppio_platform::file_stamp(&target).ok_or(Fail::Changed)?;
     // The folder, the file's chain and the path's stamp and size, all unchanged.
     let verify_file = || -> Result<(), Fail> {
         verify_dir()?;
@@ -148,7 +148,7 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
             return Err(Fail::Changed);
         }
         let now = entry(&file)?;
-        if platform::file_stamp(&target) != Some(stamp) || now != Some((Kind::File, size)) {
+        if geppio_platform::file_stamp(&target) != Some(stamp) || now != Some((Kind::File, size)) {
             return Err(Fail::Changed);
         }
         Ok(())
@@ -168,7 +168,7 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
         .take(size + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| Fail::Changed)?;
-    if bytes.len() as u64 != size || platform::handle_stamp(&handle) != Some(stamp) {
+    if bytes.len() as u64 != size || geppio_platform::handle_stamp(&handle) != Some(stamp) {
         return Err(Fail::Changed);
     }
     drop(handle);

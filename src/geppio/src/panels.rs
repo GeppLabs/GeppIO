@@ -1436,7 +1436,7 @@ impl Workbench {
 /// An entry's time as local wall-clock time, `14:05` in Portuguese and `02:05 PM` in English.
 /// Without a local conversion it falls back to UTC.
 fn format_time(at_ms: f64, english: bool) -> SharedString {
-    let (h, mi) = crate::platform::local_hour_minute(at_ms).unwrap_or_else(|| {
+    let (h, mi) = geppio_platform::local_hour_minute(at_ms).unwrap_or_else(|| {
         let minutes = (at_ms / 60_000.0).floor() as i64;
         (
             (minutes / 60).rem_euclid(24) as u16,

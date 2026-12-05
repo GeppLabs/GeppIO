@@ -1,4 +1,4 @@
-//! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform module, the
+//! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform crate, the
 //! terminal emulator crate's process and event-loop modules never named, and no cargo
 //! configuration directory.
 
@@ -6,33 +6,36 @@ use crate::report::Violation;
 use crate::rust_source::{self, find_word, is_identifier_char, line_of};
 use crate::tree::Entry;
 
-/// The only file that may contain `unsafe` code or FFI.
-pub const PLATFORM_MODULE: &str = "src/geppio/src/platform.rs";
+/// The only folder whose Rust files may contain `unsafe` code or FFI, or lower the
+/// workspace's `unsafe_code` lint: the platform crate's sources.
+pub const PLATFORM_SOURCES: &str = "src/geppio-platform/src/";
 
 /// Folders whose `.rs` files the source rules read.
 pub const SOURCE_FOLDERS: [&str; 4] = ["src/", "xtask/", "examples/", "uitest/"];
 
 /// Identifiers that mark `unsafe` code or FFI.
 const MARKER_WORDS: [&str; 3] = ["unsafe", "no_mangle", "export_name"];
+/// Lint levels that would let `unsafe` code compile where the workspace denies it.
+const LOWERING_LEVELS: [&str; 3] = ["allow", "warn", "expect"];
 
 /// The terminal emulator crate and its modules that start processes and threads; the
 /// application uses only its grid and parser.
 const TERMINAL_CRATE: &str = "alacritty_terminal";
 const TERMINAL_FORBIDDEN_MODULES: [&str; 2] = ["tty", "event_loop"];
 
-/// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle` and `export_name` outside the
-/// platform module.
+/// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
+/// that allows, warns or expects `unsafe_code`, outside the platform crate.
 pub fn check_unsafe(path: &str, source: &str) -> Vec<Violation> {
-    if path == PLATFORM_MODULE {
+    if path.starts_with(PLATFORM_SOURCES) {
         return Vec::new();
     }
     let code = rust_source::strip(source);
-    let mut hits: Vec<(usize, &str)> = Vec::new();
+    let mut hits: Vec<(usize, String)> = Vec::new();
     for word in MARKER_WORDS {
         hits.extend(
             find_word(&code, word)
                 .into_iter()
-                .map(|offset| (offset, word)),
+                .map(|offset| (offset, word.to_owned())),
         );
     }
     for offset in find_word(&code, "extern") {
@@ -40,24 +43,64 @@ pub fn check_unsafe(path: &str, source: &str) -> Vec<Violation> {
             .trim_start()
             .starts_with('"')
         {
-            hits.push((offset, "extern \""));
+            hits.push((offset, "extern \"".to_owned()));
         }
     }
     hits.extend(
         link_attributes(&code)
             .into_iter()
-            .map(|offset| (offset, "#[link")),
+            .map(|offset| (offset, "#[link".to_owned())),
     );
+    hits.extend(lowered_unsafe_lint(&code));
     hits.sort_unstable();
     hits.into_iter()
         .map(|(offset, token)| {
             Violation::at(
                 path,
                 line_of(&code, offset),
-                format!("`{token}` is allowed only in {PLATFORM_MODULE}"),
+                format!("`{token}` is allowed only in {PLATFORM_SOURCES}"),
             )
         })
         .collect()
+}
+
+/// Each `unsafe_code` named inside an `allow`, `warn` or `expect` lint attribute (directly or
+/// inside `cfg_attr`), with that level: the workspace's `deny` lowered. `deny` and `forbid`
+/// pass.
+fn lowered_unsafe_lint(code: &str) -> Vec<(usize, String)> {
+    find_word(code, "unsafe_code")
+        .into_iter()
+        .filter_map(|offset| {
+            let level = enclosing_call(&code[..offset])?;
+            LOWERING_LEVELS
+                .contains(&level)
+                .then(|| (offset, format!("{level}(unsafe_code)")))
+        })
+        .collect()
+}
+
+/// The identifier before the innermost `(` still open at the end of `text`, such as `allow`
+/// in `#![allow(dead_code, `.
+fn enclosing_call(text: &str) -> Option<&str> {
+    let mut depth = 0usize;
+    for (index, character) in text.char_indices().rev() {
+        match character {
+            ')' => depth += 1,
+            '(' if depth == 0 => {
+                let head = text[..index].trim_end();
+                let start = head
+                    .char_indices()
+                    .rev()
+                    .take_while(|(_, c)| is_identifier_char(*c))
+                    .last()
+                    .map_or(head.len(), |(i, _)| i);
+                return Some(&head[start..]);
+            }
+            '(' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Offsets of attributes whose name starts with `link` (`#[link(...)]`, `#[link_name]`,

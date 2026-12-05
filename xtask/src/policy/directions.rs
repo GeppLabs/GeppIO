@@ -10,6 +10,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui-board", &[]),
     ("geppui", &["gpui", "geppui-board", "regex"]),
     ("geppio-i18n", &["serde_json"]),
+    ("geppio-platform", &[]),
     (
         "geppio-core",
         &["geppui-board", "geppio-i18n", "regex", "similar"],
@@ -19,6 +20,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         &[
             "geppui",
             "geppio-i18n",
+            "geppio-platform",
             "geppio-core",
             "gpui",
             "gpui_platform",
@@ -37,8 +39,9 @@ pub const STD_AT_RUN_TIME: &[&str] = &["geppio-i18n"];
 
 const CRATES_DOC: &str = "docs/architecture/crates.md";
 
-/// The pure layout engine, which reaches no other package.
-const LAYOUT_ENGINE: &str = "geppui-board";
+/// The members that reach no other package: the pure layout engine and the platform crate,
+/// which holds the workspace's only `unsafe` code and depends on `std` alone.
+const LEAVES: [&str; 2] = ["geppui-board", "geppio-platform"];
 /// The product model, which never reaches the UI framework.
 const MODEL: &str = "geppio-core";
 const UI_FRAMEWORK: &str = "gpui";
@@ -93,14 +96,14 @@ pub fn check_declared(metadata: &Metadata) -> Vec<Violation> {
     violations
 }
 
-/// The layout engine reaches nothing, the model never reaches the UI framework, and no
-/// library reaches a product crate.
+/// The leaves reach nothing, the model never reaches the UI framework, and no library
+/// reaches a product crate.
 pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
     let mut violations = Vec::new();
     for package in metadata.member_packages() {
         let reached = metadata.reachable_names(&package.id);
         let mut forbidden: Vec<&str> = Vec::new();
-        if package.name == LAYOUT_ENGINE {
+        if LEAVES.contains(&package.name.as_str()) {
             forbidden.extend(reached.iter().map(String::as_str));
         }
         if package.name == MODEL && reached.contains(UI_FRAMEWORK) {

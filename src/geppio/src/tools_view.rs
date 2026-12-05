@@ -67,8 +67,18 @@ fn now_ms() -> f64 {
 
 /// "Última leitura: {data}", the local date and time as `tr`'s language writes it.
 pub fn last_read_label(tr: Tr, epoch_ms: f64) -> Option<SharedString> {
-    let local = crate::platform::local_time(epoch_ms)?;
-    Some(last_read_text(tr, local))
+    let local = geppio_platform::local_time(epoch_ms)?;
+    Some(last_read_text(
+        tr,
+        geppio_i18n::DateTime {
+            year: local.year,
+            month: local.month,
+            day: local.day,
+            hour: local.hour,
+            minute: local.minute,
+            second: local.second,
+        },
+    ))
 }
 
 fn last_read_text(tr: Tr, at: geppio_i18n::DateTime) -> SharedString {

@@ -1,5 +1,5 @@
 //! The native side of one terminal session:
-//! the shell on its pseudoconsole ([`crate::platform::Pty`]) and three threads of its own.
+//! the shell on its pseudoconsole ([`geppio_platform::Pty`]) and three threads of its own.
 //!
 //! - The reader blocks on the output pipe, decodes UTF-8 (a sequence split between reads is
 //!   kept for the next one) and appends to the bounded [`TerminalOutput`]; the UI takes pages
@@ -24,9 +24,8 @@ use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
-use geppio_core::terminal::{OutputPage, TerminalOutput};
-
-use crate::platform::{Pty, PtyError, PtySpec};
+use geppio_core::terminal::{OutputPage, TerminalOutput, valid_size};
+use geppio_platform::{ProcessError, Pty, PtySpec};
 
 /// How long "Encerrar" waits for the shell after closing its pseudoconsole before
 /// terminating it.
@@ -205,14 +204,18 @@ pub struct Process {
 }
 
 impl Process {
-    /// Starts the shell and its three threads. A thread that cannot start ends the shell.
-    pub fn start(spec: &PtySpec<'_>, signal: Arc<Signal>) -> Result<Self, PtyError> {
+    /// Starts the shell and its three threads. A size outside the terminal's limits is refused
+    /// before anything starts; a thread that cannot start ends the shell.
+    pub fn start(spec: &PtySpec<'_>, signal: Arc<Signal>) -> Result<Self, ProcessError> {
+        if !valid_size(spec.cols, spec.rows) {
+            return Err(ProcessError::Invalid);
+        }
         let pty = Arc::new(Pty::spawn(spec)?);
         let shared = Arc::new(Shared::new(signal));
         let (Some(mut reader), Some(mut writer)) = (pty.reader(), pty.writer()) else {
             pty.terminate();
             close_detached(pty, DISPOSE_BOUND);
-            return Err(PtyError::Invalid);
+            return Err(ProcessError::Invalid);
         };
         let (input, queue) = mpsc::sync_channel::<Vec<u8>>(INPUT_QUEUE);
         let spawned = {
@@ -275,7 +278,7 @@ impl Process {
         if !spawned {
             pty.terminate();
             close_detached(pty, DISPOSE_BOUND);
-            return Err(PtyError::Invalid);
+            return Err(ProcessError::Invalid);
         }
         Ok(Self {
             pty,
@@ -290,8 +293,9 @@ impl Process {
         enqueue(&self.input, bytes)
     }
 
+    /// Resizes the pseudoconsole; false for a size outside the terminal's limits or a refusal.
     pub fn resize(&self, cols: u16, rows: u16) -> bool {
-        self.pty.resize(cols, rows)
+        valid_size(cols, rows) && self.pty.resize(cols, rows)
     }
 
     /// "Encerrar": closes the pseudoconsole on a thread of its own (it may wait for the
@@ -363,6 +367,49 @@ mod tests {
         assert_eq!(enqueue(&input, b"d".to_vec()), Queued::Yes);
         drop(queue);
         assert_eq!(enqueue(&input, b"e".to_vec()), Queued::Closed);
+    }
+
+    /// Sizes outside the terminal's limits are refused before any shell starts.
+    #[test]
+    fn sizes_outside_the_terminal_limits_are_refused_before_any_start() {
+        let environment = vec![("A".to_owned(), "1".to_owned())];
+        for (cols, rows) in [(1, 24), (80, 201), (501, 24), (80, 0)] {
+            let spec = PtySpec {
+                application: r"C:\Windows\System32\cmd.exe",
+                arguments: &[],
+                environment: &environment,
+                directory: r"C:\",
+                cols,
+                rows,
+                ends_with_owner: false,
+            };
+            assert!(matches!(
+                Process::start(&spec, Arc::new(Signal::default())),
+                Err(ProcessError::Invalid)
+            ));
+        }
+    }
+
+    /// The model's environment filter and the platform's environment block compare names the
+    /// same way, so the replacement the filter places first is the one the shell gets.
+    #[test]
+    fn the_filter_and_the_block_compare_names_alike() {
+        for name in [
+            "PSModulePath",
+            "PſModulePath",
+            "path",
+            "Straße",
+            "ǅ",
+            "ﬀ",
+            "İ",
+            "ı",
+        ] {
+            assert_eq!(
+                geppio_core::terminal::environment_key(name),
+                geppio_platform::process::environment_key(name),
+                "{name}"
+            );
+        }
     }
 
     #[test]

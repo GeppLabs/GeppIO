@@ -40,7 +40,6 @@ mod maximize_view;
 mod options;
 mod pairs_view;
 mod panels;
-mod platform;
 mod plugins_panel;
 mod prefs;
 mod presentations_view;
@@ -124,7 +123,7 @@ fn main() {
     appearance.zoom = options.zoom * prefs.zoom_factor();
     appearance.reduced_motion = options
         .reduced_motion
-        .unwrap_or_else(platform::reduced_motion);
+        .unwrap_or_else(geppio_platform::reduced_motion);
     let (width, height) = options.size.unwrap_or((1480.0, 980.0));
     gpui_platform::application()
         .with_assets(Assets)

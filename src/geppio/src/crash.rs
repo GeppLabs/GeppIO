@@ -13,7 +13,6 @@ use std::{
 };
 
 use crate::i18n::{self, Msg};
-use crate::platform;
 
 /// The folder of the reports, inside the profile.
 const FOLDER: &str = "diagnostics";
@@ -84,7 +83,7 @@ fn notify(instruction: &str, content: &str) {
     let shown = std::thread::Builder::new()
         .name("crash-message".to_owned())
         .spawn(move || {
-            platform::choose(None, TITLE, &instruction, &content, &[&ok], 0, true);
+            geppio_platform::choose(None, TITLE, &instruction, &content, &[&ok], 0, true);
         });
     if let Ok(handle) = shown {
         let _ = handle.join();

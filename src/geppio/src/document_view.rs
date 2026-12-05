@@ -7,7 +7,7 @@
 //! - Every disk operation runs off the UI thread ([`document_fs`]); while one runs, or while
 //!   a native dialog is open, the session is busy: every control is disabled and every
 //!   editor is read-only. One operation at a time.
-//! - Native dialogs are task dialogs on a thread of their own ([`crate::platform::choose`]),
+//! - Native dialogs are task dialogs on a thread of their own ([`geppio_platform::choose`]),
 //!   with their texts, buttons and default button ([`dialogs`]). The file pickers
 //!   are GPUI's (the system dialogs keep their own titles; only the open button is named).
 //! - A model change becomes the exact draft through this sequence
@@ -217,7 +217,7 @@ struct SaveJob {
     protected: Vec<PathBuf>,
     /// The paths other documents hold (lower case): a Save As may not take them.
     reserved: Vec<String>,
-    owner: Option<isize>,
+    owner: crate::document_text::DialogOwner,
 }
 
 /// A picked path as the plain drive spelling the document side uses.
@@ -421,7 +421,7 @@ struct Release {
     then: Option<DocumentId>,
     name: String,
     path: Option<String>,
-    owner: Option<isize>,
+    owner: crate::document_text::DialogOwner,
     captured: Captured,
     resolved: Vec<Draft>,
 }
@@ -1040,7 +1040,7 @@ impl Workbench {
                     then,
                     name,
                     path: self.documents.evidence.get(&id).map(|e| e.path.clone()),
-                    owner: crate::platform::active_window(),
+                    owner: geppio_platform::active_window(),
                     captured,
                     resolved,
                 })
@@ -1600,7 +1600,7 @@ impl Workbench {
                 .filter(|(other, _)| **other != id)
                 .map(|(_, e)| e.path.to_lowercase())
                 .collect(),
-            owner: crate::platform::active_window(),
+            owner: geppio_platform::active_window(),
         })
     }
 
@@ -1770,7 +1770,7 @@ impl Workbench {
             return;
         }
         let dirty = self.documents.registry.get(id).is_some_and(|d| d.dirty());
-        let owner = crate::platform::active_window();
+        let owner = geppio_platform::active_window();
         let (captured, resolved) = self.document_resolving(&[id]);
         self.document_begin(cx);
         cx.spawn(async move |this, cx| {
@@ -2041,7 +2041,7 @@ impl Workbench {
         self.recovery_close_began();
         self.documents.closing = true;
         self.document_begin(cx);
-        let owner = crate::platform::active_window();
+        let owner = geppio_platform::active_window();
         let ids = self.documents.registry.ids();
         cx.spawn(async move |this, cx| {
             let mut resolved = true;
@@ -3046,8 +3046,8 @@ mod tests {
         Evidence {
             path: r"C:\p\a.txt".to_owned(),
             chain: format!("1:{index}:5/1:2:3"),
-            stamp: crate::platform::Stamp {
-                identity: crate::platform::Identity {
+            stamp: geppio_platform::Stamp {
+                identity: geppio_platform::Identity {
                     volume_serial: 1,
                     file_index: index,
                     creation_time: 5,
@@ -3058,7 +3058,7 @@ mod tests {
             },
             size: bytes.len() as u64,
             bytes: bytes.to_vec(),
-            fingerprint: crate::platform::sha256_hex(bytes),
+            fingerprint: crate::document_fs::fingerprint(bytes),
         }
     }
 

@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.13
+
+- Nothing changes on screen.
+- A process the application starts inherits nothing it was not given: Git receives only its own input and output, the terminal's shell nothing at all.
+- The operating-system code now lives in its own crate, `geppio-platform`, the only one allowed to contain `unsafe` code; the repository checks refuse it anywhere else.
+
 ## 0.2.0-beta.12
 
 - The interface uses one name for each part of the product. In Portuguese, the narrow strip of buttons is "Barra de botões" (it was "barrinha"); the three regions are always "Área principal", "Barra lateral" and "Painel inferior", also in the widget catalog, the composition forms and the splitters (they were also "Principal", "Lateral", "Inferior", "Barra inferior", "Sidebar", "Main" and "Bottom"); and the strip of information at the bottom is "Barra de status" (it was "Barra de estado").

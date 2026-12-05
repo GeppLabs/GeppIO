@@ -41,7 +41,7 @@ Both languages split a count into one form for exactly 1 and another for every o
 
 ## Dates and times
 
-`geppio_i18n::date_time(locale, at)` writes a local date and time: `29/11/2026, 21:15:21` in pt-BR and `2026-11-29 21:15:21` in English. `geppio_i18n::clock(hour, minute)` writes a time of day, `21:15`, the same in both. The platform converts an instant to the local `DateTime`; the view formats it.
+`geppio_i18n::date_time(locale, at)` writes a local date and time: `29/11/2026, 21:15:21` in pt-BR and `2026-11-29 21:15:21` in English. `geppio_i18n::clock(hour, minute)` writes a time of day, `21:15`, the same in both. `geppio-platform` converts an instant to local time, which the application passes on as a `DateTime`; the view formats it.
 
 ## Libraries
 

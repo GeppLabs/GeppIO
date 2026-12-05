@@ -1,6 +1,6 @@
 ---
 name: reviewing-security
-description: Guides security-sensitive work in GeppIO - file-system authority, the platform module and unsafe code, process execution, the data folder guard, secrets, test hooks and plugin boundaries. Use when a change touches any of those, adds native authority or a new input, or needs a threat review before implementation.
+description: Guides security-sensitive work in GeppIO - file-system authority, the platform crate and unsafe code, process execution, the data folder guard, secrets, test hooks and plugin boundaries. Use when a change touches any of those, adds native authority or a new input, or needs a threat review before implementation.
 ---
 
 # Working at a security boundary
@@ -21,7 +21,7 @@ Expanding native or plugin authority, accounts, telemetry, persistent services o
 
 ## Rules
 
-- `unsafe` and FFI only in the platform module, behind safe, typed functions. Each block says why it is sound. No raw handles or unchecked strings in a safe signature.
+- `unsafe` and FFI only in the platform crate, `geppio-platform`, behind safe, typed functions. Each block says why it is sound. No raw handles or unchecked strings in a safe signature.
 - Views hold node ids, not paths. File operations revalidate folder identity, refuse links, junctions and cloud placeholders, and never follow a path a caller composed.
 - Reject before effect. When a write may already have happened, reconcile and keep the user's data.
 - Only fixed, validated process executions. Never build a command line from untrusted text.

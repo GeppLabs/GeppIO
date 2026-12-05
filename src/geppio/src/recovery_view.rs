@@ -906,7 +906,7 @@ async fn configure(
             }
         }
         Route::Confirm { enabled } => {
-            let owner = crate::platform::active_window();
+            let owner = geppio_platform::active_window();
             this.update(cx, |this, cx| {
                 this.documents.busy = true;
                 this.document_sync_editing(cx);

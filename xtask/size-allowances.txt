@@ -1,5 +1,5 @@
 examples/geppui-consumer/src/main.rs 922
-src/geppio-core/src/terminal.rs 850
+src/geppio-core/src/terminal.rs 805
 src/geppio-core/src/workbench/codec.rs 879
 src/geppio-core/src/workbench/commands.rs 1003
 src/geppio-core/src/workbench/model.rs 945
@@ -15,7 +15,6 @@ src/geppio/src/explorer_view.rs 1670
 src/geppio/src/git_fs.rs 2171
 src/geppio/src/git_view.rs 1868
 src/geppio/src/panels.rs 1387
-src/geppio/src/platform.rs 1804
 src/geppio/src/presentations_view.rs 1184
 src/geppio/src/recovery_view.rs 870
 src/geppio/src/search_view.rs 1742
