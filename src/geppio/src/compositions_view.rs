@@ -2297,7 +2297,7 @@ impl Workbench {
                             ))
                             .child(choice(
                                 "composition-scope-bottom",
-                                Msg::CommonBottomBar,
+                                Msg::CommonBottomPanel,
                                 form.scopes.contains(&Region::Bottom),
                                 toggle_region(Region::Bottom),
                             ))

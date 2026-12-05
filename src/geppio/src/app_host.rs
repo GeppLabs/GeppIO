@@ -1,5 +1,5 @@
 //! The App Host: which experience
-//! the shell shows, the title bar's app switcher (the Bancada, the pinned apps and
+//! the shell shows, the title bar's app switcher (the Workbench, the pinned apps and
 //! the "Aplicativos" list), the guarded transition, the shell paths into GeppIO Code ("Ver
 //! arquivos", the status bar's terminal item) and the project controls both experiences share,
 //! the first section of the project menu.
@@ -276,7 +276,7 @@ impl Workbench {
     // ---- rendering -------------------------------------------------------------------------
 
     /// The title bar's centre: the app switcher (a GeppUI segmented control named
-    /// "Aplicativos": the Bancada, the pinned apps and a temporary segment for an active app
+    /// "Aplicativos": the Workbench, the pinned apps and a temporary segment for an active app
     /// that is not pinned) and the "Todos os aplicativos" chevron. Both are disabled in Edit.
     pub(crate) fn app_switcher(&self, m: Metrics, t: Theme, cx: &mut Context<Self>) -> AnyElement {
         let disabled = self.editing();

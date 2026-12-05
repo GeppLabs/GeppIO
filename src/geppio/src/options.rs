@@ -79,7 +79,7 @@ pub enum Script {
     PeekInterrupt,
     Bottom,
     Theme,
-    /// Bancada → GeppIO Code and back through the app switcher.
+    /// Workbench → GeppIO Code and back through the app switcher.
     AppSwitch,
 }
 

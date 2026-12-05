@@ -32,11 +32,12 @@ pub enum Area {
 
 impl Area {
     pub const ALL: [Area; 3] = [Area::Sidebar, Area::Main, Area::Bottom];
+    /// The region's glossary name, as `geppio_core::freeform::region_label` gives it.
     pub fn label(self) -> Msg {
         match self {
-            Area::Sidebar => Msg::CatalogAreaSidebar,
-            Area::Main => Msg::CommonMain,
-            Area::Bottom => Msg::CatalogAreaBottom,
+            Area::Sidebar => Msg::WorkbenchSidebar,
+            Area::Main => Msg::CommonMainArea,
+            Area::Bottom => Msg::CommonBottomPanel,
         }
     }
     pub fn key(self) -> &'static str {
@@ -563,7 +564,7 @@ pub fn render(
             key.clone(),
             (!disabled).then_some(tooltip),
         );
-        // Presences: "Remover {0} da área {1}".
+        // Presences: "Remover {0} da região {1}".
         let presences = tile.presences.iter().map(|(view, area)| {
             let remove = a.remove_presence.clone();
             let keep = a.inside.clone();

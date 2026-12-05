@@ -52,7 +52,7 @@
     {
       "bounds": [59.0, 599.0, 1210.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Altura da Bottom",
+      "name": "Altura do painel inferior",
       "role": "splitter",
       "states": []
     },

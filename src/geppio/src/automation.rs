@@ -161,7 +161,7 @@ impl Automation {
             ],
             Script::Bottom => vec![(1000, "bottom"), (700, "bottom"), (700, "quit")],
             Script::Theme => vec![(1000, "theme"), (500, "quit")],
-            // Bancada → Code, then back, through the switcher's own path.
+            // Workbench → Code, then back, through the switcher's own path.
             Script::AppSwitch => vec![
                 (1000, "app:geppio-code"),
                 (1000, "app:workbench"),

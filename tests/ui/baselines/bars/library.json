@@ -59,7 +59,7 @@
     {
       "bounds": [260.0, 394.0, 182.0, 32.0],
       "id": "bar-filter-active",
-      "name": "Na barrinha 2",
+      "name": "Na barra de botões 2",
       "role": "button",
       "states": ["off"]
     },
@@ -150,7 +150,7 @@
     {
       "bounds": [342.0, 599.0, 927.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Altura da Bottom",
+      "name": "Altura do painel inferior",
       "role": "splitter",
       "states": []
     },
@@ -276,7 +276,7 @@
     {
       "bounds": [331.0, 34.0, 10.0, 741.0],
       "id": "sidebar-splitter",
-      "name": "Largura da Sidebar",
+      "name": "Largura da barra lateral",
       "role": "splitter",
       "states": []
     },

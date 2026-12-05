@@ -47,7 +47,7 @@ pub struct Prefs {
     /// Page zoom level of the default menu's Zoom In / Zoom Out / Actual Size (kept
     /// across launches): factor 1.2^level, 0 is 100%.
     pub zoom_level: f64,
-    /// The apps pinned beside the Bancada in the title bar's switcher, at most
+    /// The apps pinned beside the Workbench in the title bar's switcher, at most
     /// two ids of the official registry. Missing means the default (`["geppio-code"]`);
     /// unknown and repeated ids are dropped on read. Written only once the person chose.
     #[serde(skip_serializing_if = "Option::is_none")]

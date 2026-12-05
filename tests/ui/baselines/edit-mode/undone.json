@@ -52,7 +52,7 @@
     {
       "bounds": [342.0, 599.0, 447.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Altura da Bottom",
+      "name": "Altura do painel inferior",
       "role": "splitter",
       "states": []
     },
@@ -66,21 +66,21 @@
     {
       "bounds": [1238.0, 94.0, 28.0, 28.0],
       "id": "catalog-area-bottom",
-      "name": "Filtrar por: Inferior",
+      "name": "Filtrar por: Painel inferior",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [1178.0, 94.0, 28.0, 28.0],
       "id": "catalog-area-main",
-      "name": "Filtrar por: Principal",
+      "name": "Filtrar por: Área principal",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [1208.0, 94.0, 28.0, 28.0],
       "id": "catalog-area-sidebar",
-      "name": "Filtrar por: Lateral",
+      "name": "Filtrar por: Barra lateral",
       "role": "button",
       "states": ["off"]
     },
@@ -318,7 +318,7 @@
     {
       "bounds": [331.0, 34.0, 10.0, 741.0],
       "id": "sidebar-splitter",
-      "name": "Largura da Sidebar",
+      "name": "Largura da barra lateral",
       "role": "splitter",
       "states": []
     },

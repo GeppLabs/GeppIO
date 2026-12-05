@@ -52,7 +52,7 @@
     {
       "bounds": [342.0, 599.0, 447.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Bottom height",
+      "name": "Bottom panel height",
       "role": "splitter",
       "states": []
     },
@@ -66,14 +66,14 @@
     {
       "bounds": [1238.0, 94.0, 28.0, 28.0],
       "id": "catalog-area-bottom",
-      "name": "Filter by: Bottom",
+      "name": "Filter by: Bottom panel",
       "role": "button",
       "states": ["off"]
     },
     {
       "bounds": [1178.0, 94.0, 28.0, 28.0],
       "id": "catalog-area-main",
-      "name": "Filter by: Main",
+      "name": "Filter by: Main area",
       "role": "button",
       "states": ["off"]
     },
@@ -255,7 +255,7 @@
     {
       "bounds": [291.0, 42.0, 32.0, 32.0],
       "id": "pin-docked",
-      "name": "Collapse sidebar",
+      "name": "Collapse Sidebar",
       "role": "button",
       "states": ["disabled"]
     },

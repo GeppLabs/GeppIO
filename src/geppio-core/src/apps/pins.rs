@@ -1,5 +1,5 @@
 //! The app switcher of the compact title bar: the
-//! Bancada (the Workbench) is always first and cannot be unpinned, up to [`MAX_PINNED`]
+//! Workbench is always first and cannot be unpinned, up to [`MAX_PINNED`]
 //! apps the person pins follow it, and an active app that is not pinned shows as a
 //! temporary segment until the person leaves it.
 //!
@@ -9,7 +9,7 @@
 
 use super::WORKBENCH_ID;
 
-/// At most this many apps follow the Bancada.
+/// At most this many apps follow the Workbench.
 pub const MAX_PINNED: usize = 2;
 /// The pins of a profile that never chose any (a missing `pinnedApps`).
 pub const DEFAULT_PINNED: &[&str] = &["geppio-code"];
@@ -36,7 +36,7 @@ pub fn read(stored: Option<&[String]>, known: &[&str]) -> Vec<String> {
 /// The trailing control of an app's row in the "Aplicativos" list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PinState {
-    /// The Bancada: "Sempre".
+    /// The Workbench: "Sempre".
     Always,
     /// "Fixado" (pressed).
     Pinned,
@@ -61,7 +61,7 @@ pub fn state(pins: &[String], id: &str) -> PinState {
 /// Why a pin toggle changed nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PinRefusal {
-    /// The Bancada is always pinned.
+    /// The Workbench is always pinned.
     Always,
     /// Not an app of the registry.
     Unknown,
@@ -97,7 +97,7 @@ pub struct Segment {
     pub temporary: bool,
 }
 
-/// The switcher's segments: the Bancada, the pins in order, then the active app and the
+/// The switcher's segments: the Workbench, the pins in order, then the active app and the
 /// pill's pending target when they are not pinned.
 pub fn segments(pins: &[String], active: &str, shown: &str) -> Vec<Segment> {
     let mut out: Vec<Segment> = std::iter::once(WORKBENCH_ID.to_owned())
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bancada_leads_and_an_unpinned_active_app_is_temporary() {
+    fn the_workbench_leads_and_an_unpinned_active_app_is_temporary() {
         let pins = ids(&["geppio-code", "notes"]);
         assert_eq!(
             shown(&segments(&pins, "workbench", "workbench")),

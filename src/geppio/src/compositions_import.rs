@@ -67,7 +67,7 @@ impl Workbench {
             let name = tr.t(if *r == Region::Main {
                 Msg::CommonMainArea
             } else {
-                Msg::CommonBottomBar
+                Msg::CommonBottomPanel
             });
             let (width, height) = (js(size.width), js(size.height));
             div().child(tr.f(Msg::CompositionsImportRegionSize, &[&name, &width, &height]))

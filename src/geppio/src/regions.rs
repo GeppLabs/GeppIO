@@ -636,7 +636,7 @@ impl Regions {
         }
     }
 
-    /// "Ampliar Bottom" (`expand('bottom')`).
+    /// "Ampliar painel inferior" (`expand('bottom')`).
     pub fn expand_bottom(&mut self) -> Publish {
         let (_, max) = self.bounds(Axis::Y);
         self.bottom_height = max;

@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.12
+
+- The interface uses one name for each part of the product. In Portuguese, the narrow strip of buttons is "Barra de botões" (it was "barrinha"); the three regions are always "Área principal", "Barra lateral" and "Painel inferior", also in the widget catalog, the composition forms and the splitters (they were also "Principal", "Lateral", "Inferior", "Barra inferior", "Sidebar", "Main" and "Bottom"); and the strip of information at the bottom is "Barra de status" (it was "Barra de estado").
+- The English wording was made consistent: the same terms throughout ("Main area", "Sidebar", "Bottom panel", "slot", "minimum sizes", "apps", "local copies"), sentence case, one ellipsis character, and the edit-mode hint names the buttons as they are labelled ("Save edits", "Finish").
+
 ## 0.2.0-beta.11
 
 - The repository checks refuse a tracked file that contains the name of the account running them.

@@ -45,7 +45,7 @@
     {
       "bounds": [342.0, 599.0, 927.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Bottom height",
+      "name": "Bottom panel height",
       "role": "splitter",
       "states": []
     },
@@ -304,7 +304,7 @@
     {
       "bounds": [291.0, 42.0, 32.0, 32.0],
       "id": "pin-docked",
-      "name": "Collapse sidebar",
+      "name": "Collapse Sidebar",
       "role": "button",
       "states": ["disabled"]
     },
@@ -752,14 +752,14 @@
     {
       "bounds": [583.0, 446.0, 32.0, 32.0],
       "id": "swap-activity",
-      "name": "Replace Activity widget",
+      "name": "Swap Activity widget",
       "role": "button",
       "states": ["on"]
     },
     {
       "bounds": [1051.0, 446.0, 32.0, 32.0],
       "id": "swap-properties",
-      "name": "Replace Properties widget",
+      "name": "Swap Properties widget",
       "role": "button",
       "states": ["on"]
     },

@@ -52,7 +52,7 @@
     {
       "bounds": [342.0, 599.0, 927.0, 9.0],
       "id": "bottom-splitter",
-      "name": "Altura da Bottom",
+      "name": "Altura do painel inferior",
       "role": "splitter",
       "states": []
     },
@@ -134,56 +134,56 @@
       "states": []
     },
     {
-      "bounds": [431.0, 281.0, 418.0, 237.0],
+      "bounds": [431.0, 273.0, 418.0, 254.0],
       "id": "settings",
       "name": "Configurações",
       "role": "dialog",
       "states": []
     },
     {
-      "bounds": [453.0, 331.0, 374.0, 28.0],
+      "bounds": [453.0, 323.0, 374.0, 28.0],
       "id": "settings-back",
       "name": "Voltar às configurações",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [795.0, 299.0, 32.0, 32.0],
+      "bounds": [795.0, 291.0, 32.0, 32.0],
       "id": "settings-close",
       "name": "Fechar configurações",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [454.0, 379.0, 11.0, 11.0],
+      "bounds": [454.0, 371.0, 11.0, 11.0],
       "id": "settings-expansion",
       "name": "Ativar expansão horizontal",
       "role": "check-box",
       "states": ["off"]
     },
     {
-      "bounds": [453.0, 376.0, 374.0, 17.0],
+      "bounds": [453.0, 368.0, 374.0, 17.0],
       "id": "settings-expansion-row",
       "name": null,
       "role": null,
       "states": []
     },
     {
-      "bounds": [465.0, 475.0, 350.0, 13.0],
+      "bounds": [465.0, 484.0, 350.0, 13.0],
       "id": "settings-import-layout",
       "name": "Importar layout",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [454.0, 428.0, 184.0, 34.0],
+      "bounds": [454.0, 437.0, 184.0, 34.0],
       "id": "settings-reset-preview",
       "name": "Prévia da composição inicial",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [431.0, 281.0, 418.0, 237.0],
+      "bounds": [431.0, 273.0, 418.0, 254.0],
       "id": "settings-scroller",
       "name": null,
       "role": null,
@@ -199,7 +199,7 @@
     {
       "bounds": [331.0, 34.0, 10.0, 741.0],
       "id": "sidebar-splitter",
-      "name": "Largura da Sidebar",
+      "name": "Largura da barra lateral",
       "role": "splitter",
       "states": []
     },

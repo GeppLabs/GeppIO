@@ -2030,7 +2030,7 @@ impl Render for Workbench {
             layers.extend(pair_layer);
         }
         let splitters = self.splitters(&c, &s, now, window, cx);
-        // "Ampliar Bottom": Bottom cannot fit its widgets' minimums (`bottom-recovery`).
+        // "Ampliar painel inferior": Bottom cannot fit its widgets' minimums (`bottom-recovery`).
         let bottom_infeasible = !code && {
             let (view, feasible) = self.session.view(&self.ports.surfaces);
             !feasible.bottom && view.placements.iter().any(|p| p.region == Region::Bottom)
