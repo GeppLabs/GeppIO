@@ -17,6 +17,7 @@
 pub mod controls;
 pub mod editor;
 pub mod find;
+pub mod layout;
 pub mod lists;
 pub mod text_field;
 
@@ -129,7 +130,8 @@ impl Keymap {
             .extend(editor::bindings())
             .extend(find::bindings())
             .extend(controls::bindings())
-            .extend(lists::bindings());
+            .extend(lists::bindings())
+            .extend(layout::bindings());
         keymap
     }
 

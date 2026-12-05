@@ -1,18 +1,45 @@
-//! A second window: a virtual list of 100,000 generated rows (several can be selected) and
-//! a tree of 1,000 folders of 100 files each, with GeppUI's public API only. Only the rows on
-//! screen are built in a frame; the status line names the last row opened.
+//! A second window: a tab strip of documents (choose, close, drag or Ctrl+Shift+arrow to
+//! move), a virtual list of 100,000 generated rows (several can be selected) and a tree of
+//! 1,000 folders of 100 files each, side by side behind a splitter, with GeppUI's public API
+//! only. Only the rows on screen are built in a frame; the status line names the last row
+//! opened.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use geppui::{
-    ListRows, ListState, RowHeights, RowKey, RowState, SelectionMode, TreeNodes, TreeRow,
-    TreeState, list, tree,
+    ListRows, ListState, RowHeights, RowKey, RowState, SelectionMode, SplitSize, SplitterState,
+    TabItems, TabKey, TabState, TabStripState, TreeNodes, TreeRow, TreeState, list, splitter,
+    tab_strip, tree,
 };
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, IntoElement, ParentElement, Render,
+    AnyElement, App, AppContext, Axis, Bounds, Context, IntoElement, ParentElement, Render,
     SharedString, Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, px,
     size,
 };
+
+/// The open documents, by key: "Documento n".
+struct Documents(RefCell<Vec<TabKey>>);
+
+impl TabItems for Documents {
+    fn count(&self) -> usize {
+        self.0.borrow().len()
+    }
+    fn key(&self, index: usize) -> TabKey {
+        self.0.borrow()[index]
+    }
+    fn title(&self, index: usize) -> SharedString {
+        format!("Documento {}", self.0.borrow()[index]).into()
+    }
+    fn render(&self, tabs: &[TabState], _: &mut Window, _: &mut App) -> Vec<AnyElement> {
+        tabs.iter()
+            .map(|tab| {
+                div()
+                    .child(format!("Documento {}", tab.key))
+                    .into_any_element()
+            })
+            .collect()
+    }
+}
 
 /// The generated rows: row `i` is "Linha i" with a size derived from it.
 struct Generated;
@@ -93,7 +120,11 @@ impl TreeNodes for Folders {
 /// focus.
 trait Selected: Styled + Sized {
     fn when_selected(self, row: &RowState, t: geppui::Theme) -> Self {
-        let el = if row.selected { self.bg(t.accent_soft) } else { self };
+        let el = if row.selected {
+            self.bg(t.accent_soft)
+        } else {
+            self
+        };
         if row.cursor && row.focused {
             el.border_1().border_color(t.ring)
         } else {
@@ -106,6 +137,9 @@ impl<T: Styled> Selected for T {}
 
 /// The window's view.
 struct Lists {
+    tabs: TabStripState,
+    documents: Rc<Documents>,
+    split: SplitterState,
     list: ListState,
     tree: TreeState,
     opened: Rc<RefCell<String>>,
@@ -117,6 +151,23 @@ impl Render for Lists {
         let (opened_row, opened_file) = (self.opened.clone(), self.opened.clone());
         let view = cx.entity().downgrade();
         let view2 = view.clone();
+        let (closed, moved) = (self.documents.clone(), self.documents.clone());
+        let tabs_state = self.tabs.clone();
+        let documents = tab_strip("documents", &self.tabs, self.documents.clone())
+            .name("Documentos")
+            .on_close(move |_, index, _, _| {
+                closed.0.borrow_mut().remove(index);
+                let next = closed.0.borrow().get(index.saturating_sub(1)).copied();
+                tabs_state.set_active(next);
+            })
+            .on_move(move |_, from, to, _, _| {
+                let mut keys = moved.0.borrow_mut();
+                let key = keys.remove(from);
+                keys.insert(to, key);
+            })
+            .w_full()
+            .border_1()
+            .border_color(t.border);
         div()
             .size_full()
             .p(px(16.0))
@@ -127,12 +178,12 @@ impl Render for Lists {
             .text_color(t.text)
             .font_family(geppui::fonts(cx).ui.name.clone())
             .text_size(px(13.0))
+            .child(documents)
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .gap(px(16.0))
                     .child(
                         list("rows", &self.list, Rc::new(Generated))
                             .name("100.000 linhas")
@@ -140,11 +191,15 @@ impl Render for Lists {
                                 *opened_row.borrow_mut() = format!("Linha {index}");
                                 let _ = view.update(cx, |_, cx| cx.notify());
                             })
-                            .w(px(420.0))
+                            .w(px(self.split.size()))
                             .h_full()
                             .border_1()
                             .border_color(t.border)
                             .bg(t.surface),
+                    )
+                    .child(
+                        splitter("rows-split", &self.split, Axis::Horizontal)
+                            .name("Largura da lista"),
                     )
                     .child(
                         tree("files", &self.tree, Rc::new(Folders))
@@ -185,6 +240,13 @@ pub fn open(cx: &mut App) {
         },
         |_, cx| {
             cx.new(|_| Lists {
+                tabs: {
+                    let tabs = TabStripState::new();
+                    tabs.set_active(Some(1));
+                    tabs
+                },
+                documents: Rc::new(Documents(RefCell::new((1..=24).collect()))),
+                split: SplitterState::new(SplitSize::new(420.0, 200.0, 640.0).with_default(420.0)),
                 list: ListState::new(RowHeights::Uniform(28.0), SelectionMode::Multiple),
                 tree: TreeState::new(24.0),
                 opened: Rc::new(RefCell::new("nada".to_owned())),

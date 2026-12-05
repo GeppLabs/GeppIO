@@ -37,6 +37,8 @@ pub mod pressable;
 pub mod scroll;
 pub mod scrollbar;
 pub mod segmented;
+pub mod splitter;
+pub mod tab_strip;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod text;
@@ -76,6 +78,8 @@ pub use pressable::{FocusRing, PressState, Pressable, pressable};
 pub use scroll::{ScrollArea, bars_needed, scroll_area};
 pub use scrollbar::{ScrollTarget, Scrollbar, ScrollbarStyle, scrollbar};
 pub use segmented::{Segment, SegmentedControl, segmented};
+pub use splitter::{SplitSide, SplitSize, Splitter, SplitterState, splitter};
+pub use tab_strip::{TabItems, TabKey, TabState, TabStrip, TabStripState, tab_strip};
 pub use text::{SpacedText, spaced_text};
 pub use text_field::{TextField, TextFieldEvent};
 pub use theme::{Brightness, Shadow, Theme, ThemeName};

@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.30
+
+- What the application shows does not change.
+- GeppUI, the component library, has a tab strip: one tab stop whose arrows choose the previous or next tab (Home and End the first and last), with close buttons, Delete to close the active tab once per press, tabs that scroll sideways with the active one kept in view, and tabs moved by dragging (a line shows where the tab will land) or with Ctrl+Shift and an arrow. The active tab stays the same tab while tabs are added, closed or moved.
+- GeppUI has a splitter: the handle between two panes, side by side or one above the other, that keeps its pane's size within its limits; the arrows move it a step (Shift a long step), Home and End to its limits, Enter or a double click back to its default size, and a drag follows the pointer also outside the window until the button comes up or the window is left.
+- The example program that uses GeppUI shows a tab strip of documents above its list and tree, with a splitter between them.
+
 ## 0.2.0-beta.29
 
 - What the application shows does not change.
