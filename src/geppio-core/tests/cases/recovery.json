@@ -1,0 +1,2710 @@
+{
+  "limits": [{"name": "limits"}],
+  "tokens": [
+    {"candidate": "00000000-0000-4000-8000-000000000001"},
+    {"candidate": "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0"},
+    {"candidate": "0F1E2D3C-4B5A-4978-8796-A5B4C3D2E1F0"},
+    {"candidate": "0f1e2d3c-4b5a-3978-8796-a5b4c3d2e1f0"},
+    {"candidate": "0f1e2d3c-4b5a-4978-c796-a5b4c3d2e1f0"},
+    {"candidate": "0f1e2d3c-4b5a-4978-b796-a5b4c3d2e1f0"},
+    {"candidate": "0f1e2d3c4b5a49788796a5b4c3d2e1f0"},
+    {"candidate": "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f"},
+    {"candidate": "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f00"},
+    {"candidate": " 0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0"},
+    {"candidate": ""}
+  ],
+  "digests": [
+    {"hex": ""},
+    {"hex": "4a"},
+    {"hex": "7b61"},
+    {"hex": "669f1b"},
+    {"hex": "0db481d1e118a20a4b8a47370a3c2f62ae829c9a00ccf7c4dfa177cccf7561"},
+    {"hex": "84ff1d26ab0b1a206ee0407eb1196e9a35014f9f9a2f54dec1f5fa62a55745ea"},
+    {
+      "hex": "8090cdd71083afe3cc3dd9f4cdb928547702e6c53b3c9f0543f71950ecde41b22d13c9d868e99984b9ff25aa9101ca3fe38ea7f5697b3c"
+    },
+    {
+      "hex": "299fafb4e578d4c37555bdf080f95088d51f6c60baf46fd94a520fa6c2df40422fc3e0f3d31f784829be8b8fde80b7b7e32660c3ca0f684a"
+    },
+    {
+      "hex": "f8016bdfed55936a7129bb9af6af4c37b25da09fd69f15af969367e2c963cb5e0707fcb49d6a89333f0dbefc6f68cae51dd97162a8a84233c4"
+    },
+    {
+      "hex": "516c89e1ecb67c475a4cbb95e8c648fca46a7a5444c6c5ae62dcd934af05dd1d4b7c8a3fbd22ebdc6ffd4b4b7142fcf8858f19284ba69469abc9c21365ca9c"
+    },
+    {
+      "hex": "ca2d43c8f45f74ca80ce68ba6c27f0921ee71c623c212e72c9af40bce8834db53a7a4565496dbff0992056f05b4048a3c7b608b915629d87a46f21c8070c1fbe"
+    },
+    {
+      "hex": "4a6113465e4bf52fba62f960a2d346b1ed4dbb4a7439a7267e6eff78ef30714860567fb59cb01ac19c5859539a3953c09d868d001898d31abb7188834d9edf7248"
+    },
+    {
+      "hex": "ae22dff56c088df6af61bdf308d6bb4e2e12deac90fe2a219a25544bbe32fcdc2eb185a7932be039bda681b686e4adca6b5d2e17571c4dd6d9c5d146048ce026bee9d787ac5ed19eac52ed882cfe743708607bed0bb5ce8c661ee2dd564511e2b0e3a02bba87a57c901f32a9fdcb27"
+    },
+    {
+      "hex": "007266c3382bd23f8a30710425e273eb7aebd024d4e7379bdc8075158529348945706065d98ed59c7bec224d5deeaf567c5c6125aaf39b1b1547f9b40c0a94e322f48fd0ff16038ed57ee25f09caa388607f63d6d2950fcc9e55eb4d15737424c1b4081631ac212f7266b2fd197f0e86"
+    },
+    {
+      "hex": "193ea9d51587e21579778fcd03794ac0540090498dd265b47c708b8a50ca5f4e56c61c0c8ea5703861c67683c00892ef20bcd219516b89c96a88b864552cb07524f9e009206769cb2cdd40e08883832b369caa995a8290859381b5cbe302ab8052d49d81105d0337f2b96f255fc688b7bf1fa1cdaca10c"
+    },
+    {
+      "hex": "f3db3eefee0046e736c4396167ac2a6e4b00fee2bea3761335b238999c82ddd0e20b61749b8f662b85b7d94a90bd2532fa2582dafd5b082e1be4b5c4936ca719466e1fda65d7b1eef6e8e23307a20dc319fc15656232b010bbdb9194e41a71b57887a07bf24be88256af12f4874958aa781fefc78651bd7a"
+    },
+    {
+      "hex": "7e53680e9d02a36d7bee3d539e4b218512af0196363f96e0a6938f7e9f6ec637bf05017130c8024d7ca3885c15b7fb435f7042ad1f5df308d784a4b582d3c7ddd933376f78b66d12e6b44a978893d3d395e88f53e0c58bc7d6a9d61b552babc40993ad239be2a059ae0680ea11df307edb6da53f49a07680b2701192b440c3"
+    },
+    {
+      "hex": "abf2a6a6b8be8112bfee290e04e1a3a43abe23f9fd09b2b69b17e0c7ca5c0e5f2dbcf452589fab10125dcbb52eb2797784e4ddd8ce8f1589f8a3a08dc434c0a7c5fdb8f8542fe7c35e02e48a9e00a28e4b576518618428a4c37269b309d35a910546d5082c70c55dc286c485f6a0362ca2c19240872e09a1e230b7b257e6ad46"
+    },
+    {
+      "hex": "34719c9b2446988599a6999345d46edc0fd8ca88821e53f94a2ab5b4ccea34dae8f3813e30c491bc759c2b7620b8815cc68f31f73472eafcc7ac503f5fd08e854d94b4aabcd0cfe1df69385589fd79e196e69002452dbd50508507189416406d6ef5cfe633f7864ea5286509526c8b9023ccd74226b8e7e5953e828e877bc3f877"
+    },
+    {
+      "hex": "ef13140d4148d456a40f66913fea828ee95a74098d2078cbe832c0bf7d2f2165351010e259712bf6d260d98e4663dac5162debb8ae5951f7a0a9e3972b17f69cbebee29f8e4f8a5d8f257e9f1a877ef1449a392faf935e7571d66062dd7305df6ab68757e674da6dcd4f28e46e85c088b8068faf139b9802d3c1113fcf9d5c043a0e9dfc1fc61acb2b741d3110d112d8a9afe2610f422eb9269402df14c5e9b997d7f1b90100a409dd5bb5a22c3d4b3a6acde3ab6d8034f429ff5a88f34077"
+    },
+    {
+      "hex": "a1fdbe5556cc1a4a1490771c686a689ac9660b2bf8687c894913fb79c78fba4b1a94f9c579edc7156fc7657828b2fd3b2f7c0bc8c6ee216d54d7171f76ccadcecf9228d3c773dace34f22cf82ed3987c2351fcea7e5fe4a22e993d82d1e5c083699f546640eb50682514d9b85e8d311f9ffcaf59b47abfa6473ca76c92b36c399b12c68299e5f313106a2b8007a3aca9e2fcb8c1b2050377cd1c3daaf3aac83b57f75ac000e9250d5a0aedb268681a1cf64e4df02c3f3e0e30da5964e15d7336"
+    },
+    {
+      "hex": "5e1103b4cc34c00b93ef6cd2346067ecabc2db50d9444ac50482f634d5cb1a569e9baab0ac4a2cd5fffc2f9fbbc2f6265aa5da4267296c4bbfa3c2e71049f3cd73b271f412b39678132049fdeee1f89a1fa0e4ef16029e4495c9541779a908f077f2e9be19d90077ba756f6f4574e3c7629797c475dc83594a37478ed61ef0abfe838a4e34d5c896f09ebb3ae92f26f3a9520eac4bb6af13075848e23c24ca08a7c4f1de1e5dc59f252d1a579e9121c0ab7e4aa4655323f290af32357977465935008edced846aa5"
+    },
+    {
+      "hex": "439fb1d36b120cb13f86ff6512798713e53b8b3bfd72f794da8e76b90ab674aaff50a6ac45baf605df6df3f06532fb4c36e397d8dbb4d8d86b0be1113e29bedd135bf413840407306d8b4e393f5d36d65d4383d8e7ab9df87f726e6aa37c88094b19f793d3410f56045590117ef3eba7b56b6d0f5c3aa014861185cf9aa92c455d5b115128c0846daa018254029afbdac25bf79f815889ad67abc691914c6a971305fbb92470df673a58a238aeccb65c1ac0055735f3d97f2e418c25f4db7cc0a5a8610cc54d237b0320b78b98a77e840e04c20ec27343ad951ccb55b695cf48b6577a07e90953f90368e9a7d42eca7932326288970cb46d42c853bb12f8461b44764fc0c41de6494c077bcf33c5daae524da5e3498354340a30209444cbe42665c71d6c5b0792ea422f81b521711d94a85ae020f8bb63b68cbeeb738475806c10b05917ce1cd0bf96e494ffb49ebc0125d408cd01e834a2df0649bb2eb58bfabb0e57b40df732d4bfd117a1073c3ecbdb03dc1389569e83075122cce43b729e829e92b8d852fe17243ca0bdffeee4837f5e097e8c6e2231f6c08174429c4595112e11239df605fe963470a7e748fb941cf6f84629252983980c26a2d56065"
+    },
+    {
+      "hex": "64aaac107f710d3428f3494e8ca0441b3ed5d29ca7cdd8ce6cd1341ba3ae504a9a7c1a6790fe776519a0ee04c56765375171defb3963138cc0ab065a6adaf1e9c4ab73077e90ec288344d62a55ba9deb04cef16ce035f4834d8bc7c9577b0a0a86c9b85ab0e2551fad9b77f4f9479bd21b2a932baab343af540bea0d16367ea038e88207cad0f02884f61bdda384d14e17e88952cbdacc49ac37f85bb249400539dd2895ad81a6f1a3e6546892cd6af6cbad4d3226f8f15bc772d847039318820d3c75325d7e5cad8bc81587013c152dcaa426b4b0117a9042b05029474d477555e9063f03cd4b6226e79551b72ac263366a05fb53c5f88587ce804fe357f284b209088feedf8939b187bf8569f7f742f0f3938b9627456f12ccdd1d55c7ab1d55b17c54e5de1477cff8ea5ac6a6843de862a7a3e7e41a68e0ae2c74e8ab8238b724d05bde07ec329895c06014bf1bd8f68eaa8df4d90551acb1e3f26f91283dbc43cb6c98008a9bc9d1582d158188888fbebef9ae5d3d6f14801a979ddfc85f02259d4614263b636f7997485807d544f0f8420f486ab9be2b563f7707bbfa5f81c7cb291ef197c521ac7e79781b281f710dab76af965eacb5a2d7f13de739bc6d1bb38a7f4eba83fe1bd9b0c07212952ad3fac4ec61a4b9475c9deed1525bc5d34e02ea9e576669f832c8645330e3f60447ca53e13774b6e267cdd60a0d70c7bf86c8aacc38ec2fd207b37bd3ed01aa2a44e87a5901ffc80afa23c6c10549e0893c55f039e508e8aa6464d7de91eb4ef81c9aac62023f15ebab226bb80f5f2a1d78b0ca0075376d80297337446e3b068293c3a1887e931f455a514795c36ef883b03abb9c4e177fd413f5c70eaf7a5434872fcec0fd29f6748f2c5481052efcdb6976de25e4993633ce5a4703c7680c179e1c892cdf9717b4634dbf8d81eaa62c7801190897b9efcbef57432d71170197bbe704bdbecb01d392c9b24bc2477ed1950ca8dfe8184ab6a52faac6be3b0c968431fbb4cbcd0149549a952dca3e67cf3ac141ac601ec518ebf952a18e53a115f609b58f31becbf9eb373d81e5a6ecc0781cbf1f90064c90afda2f3cce147dbf1cf2503b2b081cea6f538166f67f47f578e7713e8285c9a4de2d2237c8a4715d35c81345d7268b06c87a195909535a460d3a82f832361b3cf92f8a79e61583423c54062ae67b35375d73a6ff42b0eeaba83de151c3a16dad75d1dcec21fd1d598387e5a2cb4cbdffccda90fb2f3efa2c98f8aa5b2d7e74f2cc82ddba753b641b4f1b0a62b519fbcb9c4456e23c6ba94c5f995420b733bf17561b377f7ee7eacd959146b3ff3faeb269865326505e46562864fc7d38928151fcadb3c773339487487dd3f3ba2ac3bf646d43b7970a416103133e07a28693"
+    }
+  ],
+  "encode": [
+    {"spec": {"enabled": true, "records": []}},
+    {"spec": {"enabled": false, "records": []}},
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a.txt",
+            "bom": false,
+            "text": "abc"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "notes.md",
+            "bom": true,
+            "text": "olá\r\nmundo 😀"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "Sem título 1",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "Rascunho",
+            "bom": false,
+            "text": "﻿inner \"quoted\" \\ \u0001\t\n"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000003",
+            "version": "00000000-0000-4000-8000-000000000103",
+            "name": "中文 名.ts",
+            "bom": false,
+            "text": " é"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "f0.txt",
+            "bom": false,
+            "text": "text 0"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "f1.txt",
+            "bom": false,
+            "text": "text 1"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000003",
+            "version": "00000000-0000-4000-8000-000000000103",
+            "name": "f2.txt",
+            "bom": false,
+            "text": "text 2"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000004",
+            "version": "00000000-0000-4000-8000-000000000104",
+            "name": "f3.txt",
+            "bom": false,
+            "text": "text 3"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000005",
+            "version": "00000000-0000-4000-8000-000000000105",
+            "name": "f4.txt",
+            "bom": false,
+            "text": "text 4"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000006",
+            "version": "00000000-0000-4000-8000-000000000106",
+            "name": "f5.txt",
+            "bom": false,
+            "text": "text 5"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000007",
+            "version": "00000000-0000-4000-8000-000000000107",
+            "name": "f6.txt",
+            "bom": false,
+            "text": "text 6"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000008",
+            "version": "00000000-0000-4000-8000-000000000108",
+            "name": "f7.txt",
+            "bom": false,
+            "text": "text 7"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "f0.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "f1.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000003",
+            "version": "00000000-0000-4000-8000-000000000103",
+            "name": "f2.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000004",
+            "version": "00000000-0000-4000-8000-000000000104",
+            "name": "f3.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000005",
+            "version": "00000000-0000-4000-8000-000000000105",
+            "name": "f4.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000006",
+            "version": "00000000-0000-4000-8000-000000000106",
+            "name": "f5.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000007",
+            "version": "00000000-0000-4000-8000-000000000107",
+            "name": "f6.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000008",
+            "version": "00000000-0000-4000-8000-000000000108",
+            "name": "f7.txt",
+            "bom": false,
+            "text": ""
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000009",
+            "version": "00000000-0000-4000-8000-000000000109",
+            "name": "f8.txt",
+            "bom": false,
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": false,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a.txt",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a.txt",
+            "bom": false,
+            "text": "x"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "b.txt",
+            "bom": false,
+            "text": "y"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a.txt",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "v1",
+            "name": "a.txt",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": ".git",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": ".GIT",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "con",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "CON.txt",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "nul .txt",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "conin$",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "lpt¹",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a/b",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a\\b",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "x.",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "x ",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a~1",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "a:b",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "bom": false,
+            "text": "x"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "ok.txt",
+            "bom": false,
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "big.txt",
+            "bom": false,
+            "text": {"repeat": "x", "count": 1048576}
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "big.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048576}
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "big.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "big.txt",
+            "bom": false,
+            "text": {"repeat": "é", "count": 524289}
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "f0.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "f1.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000003",
+            "version": "00000000-0000-4000-8000-000000000103",
+            "name": "f2.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000004",
+            "version": "00000000-0000-4000-8000-000000000104",
+            "name": "f3.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000005",
+            "version": "00000000-0000-4000-8000-000000000105",
+            "name": "f4.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000006",
+            "version": "00000000-0000-4000-8000-000000000106",
+            "name": "f5.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000007",
+            "version": "00000000-0000-4000-8000-000000000107",
+            "name": "f6.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000008",
+            "version": "00000000-0000-4000-8000-000000000108",
+            "name": "f7.txt",
+            "bom": true,
+            "text": {"repeat": "x", "count": 1048573}
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "big.txt",
+            "bom": false,
+            "text": {"repeat": "x", "count": 1048577}
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "con",
+            "bom": false,
+            "text": "x"
+          }
+        ]
+      }
+    },
+    {
+      "spec": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000001",
+            "version": "00000000-0000-4000-8000-000000000101",
+            "name": "con",
+            "bom": false,
+            "text": "x"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000002",
+            "version": "00000000-0000-4000-8000-000000000102",
+            "name": "big.txt",
+            "bom": false,
+            "text": {"repeat": "x", "count": 1048577}
+          }
+        ]
+      }
+    }
+  ],
+  "decode": [
+    {"input": {"encoded": 0}},
+    {"input": {"encoded": 1}},
+    {"input": {"encoded": 2}},
+    {"input": {"encoded": 3}},
+    {"input": {"encoded": 4}},
+    {"input": {"encoded": 5}},
+    {"input": {"encoded": 9}},
+    {"input": {"encoded": 26}},
+    {"input": {"encoded": 27}},
+    {"input": {"encoded": 29}},
+    {"input": {"encoded": 31}},
+    {"input": {"parts": []}},
+    {"input": {"parts": [{"hex": "000000"}]}},
+    {"input": {"parts": [{"u32": 0}]}},
+    {"input": {"parts": [{"u32": 2}, {"text": "{}"}]}},
+    {"input": {"parts": [{"u32": 16385}, {"fill": 32, "count": 16385}]}},
+    {"input": {"parts": [{"u32": 10}, {"text": "{}"}]}},
+    {
+      "input": {
+        "parts": [
+          {"u32": 47},
+          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"},
+          {"fill": 32, "count": 8404949}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"}]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 56},
+          {"text": " {\"schemaVersion\" : 1.0, \"enabled\":true,\n\"records\":[ ]} "}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 63},
+          {"text": "{\"schemaVersion\":1,\"enabled\":false,\"records\":[],\"enabled\":true}"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [{"u32": 46}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]"}]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 50},
+          {"hex": "efbbbf"},
+          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[]}"}
+        ]
+      }
+    },
+    {"input": {"parts": [{"u32": 4}, {"hex": "7bc3287d"}]}},
+    {"input": {"parts": [{"u32": 2}, {"text": "[]"}]}},
+    {"input": {"parts": [{"u32": 4}, {"text": "null"}]}},
+    {"input": {"parts": [{"u32": 3}, {"text": "\"x\""}]}},
+    {
+      "input": {
+        "parts": [
+          {"u32": 57},
+          {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[],\"extra\":1}"}
+        ]
+      }
+    },
+    {"input": {"parts": [{"u32": 34}, {"text": "{\"schemaVersion\":1,\"enabled\":true}"}]}},
+    {
+      "input": {
+        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":{}}"}]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 49},
+          {"text": "{\"schemaVersion\":1,\"enabled\":\"true\",\"records\":[]}"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [{"u32": 47}, {"text": "{\"schemaVersion\":2,\"enabled\":true,\"records\":[]}"}]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 49},
+          {"text": "{\"schemaVersion\":\"1\",\"enabled\":true,\"records\":[]}"}
+        ]
+      }
+    },
+    {"input": {"parts": [{"u32": 29}, {"text": "{\"enabled\":true,\"records\":[]}"}]}},
+    {
+      "input": {
+        "parts": [
+          {"u32": 1918},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000002\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000004\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000005\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000006\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000007\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000008\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"key\":\"00000000-0000-4000-8000-000000000009\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 255},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":11,\"hash\":\"f85de81e4f70da7a57c33b4d68c313d1545bd51addac76e31f4cd2207f9146f3\"}]}"
+          },
+          {"text": "olá 😀\r\n"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 264},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"extra\":1}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 180},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 219},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"1\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 253},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\".git\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 252},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"con\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 249},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 250},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":1,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 255},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":-1,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 256},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1.5,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 256},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":\"3\",\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 189},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":1}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 255},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":false,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abc"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 462},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
+          },
+          {"text": "ab"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 462},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\"},{\"key\":\"00000000-0000-4000-8000-000000000003\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}"
+          },
+          {"text": "ab"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "abcd"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}"
+          },
+          {"text": "ab"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":1,\"hash\":\"a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89\"}]}"
+          },
+          {"hex": "ff"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":3,\"hash\":\"91a681b998555fb475479817b126c94e57e52011fa1842c5d188795a4a05226b\"}]}"
+          },
+          {"hex": "eda080"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":2,\"hash\":\"caf573f0daa6960ecb26f8eddbc4e2059277ad5afc6f72ffd59a0ecead602a22\"}]}"
+          },
+          {"hex": "c0af"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":4,\"hash\":\"84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6\"}]}"
+          },
+          {"hex": "efbbbf78"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 254},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":7,\"hash\":\"d86d0676b099fd5ccc6659b8f046419a58a33a26cbe47235bc2e63c9923f1750\"}]}"
+          },
+          {"hex": "efbfbff48fbfbf"}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 259},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048574,\"hash\":\"53aadcc3a02c7c01d987d627f395fd468e480cca07ce01486c00d79f94018e7f\"}]}"
+          },
+          {"fill": 120, "count": 1048574}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 259},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":true,\"length\":1048573,\"hash\":\"25de0774b0347a46b2c39c5a92da2d23a734e589ab3f30b8e98b7709438243ca\"}]}"
+          },
+          {"fill": 120, "count": 1048573}
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 269},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a.txt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"__proto__\":{}}]}"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "parts": [
+          {"u32": 259},
+          {
+            "text": "{\"schemaVersion\":1,\"enabled\":true,\"records\":[{\"key\":\"00000000-0000-4000-8000-000000000001\",\"version\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"a\\u002etxt\",\"bom\":false,\"length\":0,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]}"
+          }
+        ]
+      }
+    }
+  ],
+  "coordinator": [
+    {
+      "name": "snapshots",
+      "loaded": {"enabled": true, "records": []},
+      "interrupted": false,
+      "steps": [
+        {"op": "start"},
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[1, 1, "edited"], [2, 2, "novo"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[1, 1, "again"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 2,
+          "drafts": [[1, 1, "edited"], [2, 2, "novo"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 3,
+          "drafts": [[1, 1, "disk"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "00000000-0000-4000-8000-000000000900",
+          "sequence": 4,
+          "drafts": [[1, 1, "x"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 5,
+          "drafts": [[7, 999, "ghost"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 6,
+          "drafts": [[1, 1, "x2"]],
+          "docs": [[1, 1, "a.txt", false, false, "disk"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {"op": "capture", "name": "c1"},
+        {
+          "op": "retire",
+          "ids": [1],
+          "captured": "c1",
+          "resolved": [],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 7,
+          "drafts": [[1, 3, "y"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 8,
+          "drafts": [[2, 2, "falha"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:fail"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 9,
+          "drafts": [[2, 2, "depois"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {"op": "capture", "name": "c2"},
+        {
+          "op": "retire",
+          "ids": [2],
+          "captured": "c2",
+          "resolved": [],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "clear",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": true,
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["reconcile:expected", "write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 10,
+          "drafts": [[2, 2, "stale write"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:stale"]
+        },
+        {
+          "op": "configure",
+          "enabled": false,
+          "confirm": true,
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[2, 2, "disabled"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[2, 2, "again"], [1, 3, "x3"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 2,
+          "drafts": [[2, 2, "again"], [1, 3, "x2"]],
+          "docs": [[1, 3, "a.txt", false, false, "x2"], [2, 2, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        }
+      ]
+    },
+    {
+      "name": "restore",
+      "loaded": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000501",
+            "version": "00000000-0000-4000-8000-000000000601",
+            "name": "notes.md",
+            "bom": true,
+            "text": "texto"
+          },
+          {
+            "key": "00000000-0000-4000-8000-000000000502",
+            "version": "00000000-0000-4000-8000-000000000602",
+            "name": "Rascunho",
+            "bom": false,
+            "text": "b"
+          }
+        ]
+      },
+      "interrupted": false,
+      "steps": [
+        {"op": "start"},
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000501",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""]],
+          "storage": [],
+          "created": 1
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[1, 1, "texto"]],
+          "docs": [[1, 1, "notes.md", true, true, ""]],
+          "storage": []
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000501",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""]],
+          "storage": []
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""], [2, 2, "Rascunho", true, false, ""]],
+          "storage": [],
+          "created": 2
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""], [2, 2, "Rascunho", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 2,
+          "drafts": [[2, 2, "outro"]],
+          "docs": [[1, 1, "notes.md", true, true, ""], [2, 2, "Rascunho", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "current",
+          "docs": [
+            [1, 1, "notes.md", true, true, ""],
+            [2, 2, "Rascunho", true, false, ""],
+            [3, 3, "Rascunho", true, false, ""]
+          ],
+          "storage": [],
+          "created": 3
+        },
+        {"op": "capture", "name": "c1"},
+        {
+          "op": "retire",
+          "ids": [2],
+          "captured": "c1",
+          "resolved": [],
+          "docs": [[1, 1, "notes.md", true, true, ""], [3, 3, "Rascunho", true, false, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""], [3, 3, "Rascunho", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000055",
+          "epoch": "current",
+          "docs": [[1, 1, "notes.md", true, true, ""], [3, 3, "Rascunho", true, false, ""]],
+          "storage": []
+        },
+        {"op": "revoke"},
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "00000000-0000-4000-8000-000000000001",
+          "docs": [[1, 1, "notes.md", true, true, ""], [3, 3, "Rascunho", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "restore",
+          "key": "00000000-0000-4000-8000-000000000502",
+          "epoch": "current",
+          "docs": [
+            [1, 1, "notes.md", true, true, ""],
+            [3, 3, "Rascunho", true, false, ""],
+            [4, 4, "Rascunho", true, false, ""]
+          ],
+          "storage": [],
+          "created": 4
+        }
+      ]
+    },
+    {
+      "name": "quota",
+      "loaded": {"enabled": true, "records": []},
+      "interrupted": false,
+      "steps": [
+        {"op": "start"},
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[1, 1, {"repeat": "x", "count": 1048574}]],
+          "docs": [[1, 1, "Sem título 1", true, true, ""]],
+          "storage": []
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 1, "Sem título 1", true, true, ""]],
+          "storage": []
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 2,
+          "drafts": [[1, 1, "ok"]],
+          "docs": [[1, 1, "Sem título 1", true, true, ""]],
+          "storage": ["write:ok"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 3,
+          "drafts": [[1, 1, "ok"], [2, 2, "b!"]],
+          "docs": [[1, 1, "Sem título 1", true, true, ""], [2, 2, "b.txt", false, false, "b"]],
+          "storage": ["write:fail"]
+        },
+        {"op": "capture", "name": "c1"},
+        {
+          "op": "retire",
+          "ids": [1, 2],
+          "captured": "c1",
+          "resolved": [[2, 2, "b!"]],
+          "docs": [[1, 1, "Sem título 1", true, true, ""], [2, 2, "b.txt", false, false, "b"]],
+          "storage": []
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 1, "Sem título 1", true, true, ""], [2, 2, "b.txt", false, false, "b"]],
+          "storage": ["reconcile:attempted", "write:ok"]
+        }
+      ]
+    },
+    {
+      "name": "interrupted",
+      "loaded": {
+        "enabled": true,
+        "records": [
+          {
+            "key": "00000000-0000-4000-8000-000000000501",
+            "version": "00000000-0000-4000-8000-000000000601",
+            "name": "a.txt",
+            "bom": false,
+            "text": "kept"
+          }
+        ]
+      },
+      "interrupted": true,
+      "steps": [
+        {"op": "start"},
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 1,
+          "drafts": [[1, 1, "held"]],
+          "docs": [[1, 1, "Sem título 1", true, false, ""]],
+          "storage": []
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 1, "Sem título 1", true, false, ""]],
+          "storage": ["reconcile:fail"]
+        },
+        {
+          "op": "configure",
+          "enabled": true,
+          "confirm": false,
+          "docs": [[1, 1, "Sem título 1", true, false, ""]],
+          "storage": ["reconcile:expected"]
+        },
+        {
+          "op": "snapshot",
+          "epoch": "current",
+          "sequence": 2,
+          "drafts": [[1, 1, "held"]],
+          "docs": [[1, 1, "Sem título 1", true, false, ""]],
+          "storage": ["write:ok"]
+        }
+      ]
+    },
+    {
+      "name": "unreadable",
+      "loaded": null,
+      "interrupted": false,
+      "steps": [
+        {"op": "start"},
+        {
+          "op": "configure",
+          "enabled": false,
+          "confirm": true,
+          "docs": [],
+          "storage": ["write:fail"]
+        },
+        {"op": "configure", "enabled": false, "confirm": true, "docs": [], "storage": ["write:ok"]},
+        {"op": "configure", "enabled": true, "confirm": false, "docs": [], "storage": ["write:ok"]}
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "status": null,
+      "phase": "loading",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": null,
+      "phase": "ready",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": null,
+      "phase": "pending",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": null,
+      "phase": "confirmed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": null,
+      "phase": "failed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": "msg"},
+        {"busy": true, "blocked": false, "full": false, "message": "msg"},
+        {"busy": false, "blocked": true, "full": false, "message": "msg"},
+        {"busy": false, "blocked": false, "full": true, "message": "msg"}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": true, "choices": [], "error": null},
+      "phase": "loading",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": true, "choices": [], "error": null},
+      "phase": "ready",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": true, "choices": [], "error": null},
+      "phase": "pending",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": true, "choices": [], "error": null},
+      "phase": "confirmed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": true, "choices": [], "error": null},
+      "phase": "failed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": "msg"},
+        {"busy": true, "blocked": false, "full": false, "message": "msg"},
+        {"busy": false, "blocked": true, "full": false, "message": "msg"},
+        {"busy": false, "blocked": false, "full": true, "message": "msg"}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": false, "choices": [], "error": null},
+      "phase": "loading",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": false, "choices": [], "error": null},
+      "phase": "ready",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": false, "choices": [], "error": null},
+      "phase": "pending",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": false, "choices": [], "error": null},
+      "phase": "confirmed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {"epoch": "e", "enabled": false, "choices": [], "error": null},
+      "phase": "failed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": "msg"},
+        {"busy": true, "blocked": false, "full": false, "message": "msg"},
+        {"busy": false, "blocked": true, "full": false, "message": "msg"},
+        {"busy": false, "blocked": false, "full": true, "message": "msg"}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": true,
+        "choices": [["k1", "notes.md", false], ["k2", "Rascunho", true]],
+        "error": null
+      },
+      "phase": "loading",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": true,
+        "choices": [["k1", "notes.md", false], ["k2", "Rascunho", true]],
+        "error": null
+      },
+      "phase": "ready",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": true,
+        "choices": [["k1", "notes.md", false], ["k2", "Rascunho", true]],
+        "error": null
+      },
+      "phase": "pending",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": true,
+        "choices": [["k1", "notes.md", false], ["k2", "Rascunho", true]],
+        "error": null
+      },
+      "phase": "confirmed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": true,
+        "choices": [["k1", "notes.md", false], ["k2", "Rascunho", true]],
+        "error": null
+      },
+      "phase": "failed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": "msg"},
+        {"busy": true, "blocked": false, "full": false, "message": "msg"},
+        {"busy": false, "blocked": true, "full": false, "message": "msg"},
+        {"busy": false, "blocked": false, "full": true, "message": "msg"}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": false,
+        "choices": [["k1", "a.txt", false]],
+        "error": "falhou"
+      },
+      "phase": "loading",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": false,
+        "choices": [["k1", "a.txt", false]],
+        "error": "falhou"
+      },
+      "phase": "ready",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": false,
+        "choices": [["k1", "a.txt", false]],
+        "error": "falhou"
+      },
+      "phase": "pending",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": false,
+        "choices": [["k1", "a.txt", false]],
+        "error": "falhou"
+      },
+      "phase": "confirmed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": null},
+        {"busy": true, "blocked": false, "full": false, "message": null},
+        {"busy": false, "blocked": true, "full": false, "message": null},
+        {"busy": false, "blocked": false, "full": true, "message": null}
+      ]
+    },
+    {
+      "status": {
+        "epoch": "e",
+        "enabled": false,
+        "choices": [["k1", "a.txt", false]],
+        "error": "falhou"
+      },
+      "phase": "failed",
+      "popovers": [
+        {"busy": false, "blocked": false, "full": false, "message": "msg"},
+        {"busy": true, "blocked": false, "full": false, "message": "msg"},
+        {"busy": false, "blocked": true, "full": false, "message": "msg"},
+        {"busy": false, "blocked": false, "full": true, "message": "msg"}
+      ]
+    }
+  ],
+  "editor": [
+    {
+      "name": "debounce",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": false,
+          "text": "a",
+          "disk": "a",
+          "replies": []
+        },
+        {"event": "tick", "to": 100, "replies": []},
+        {"event": "edit", "at": 100, "id": 1, "text": "ab", "replies": []},
+        {"event": "tick", "to": 300, "replies": []},
+        {"event": "edit", "at": 300, "id": 1, "text": "abc", "replies": []},
+        {"event": "tick", "to": 700, "replies": []},
+        {"event": "edit", "at": 700, "id": 1, "text": "abcd", "replies": []},
+        {"event": "tick", "to": 1150, "replies": []},
+        {"event": "edit", "at": 1150, "id": 1, "text": "abcde", "replies": []},
+        {"event": "tick", "to": 1600, "replies": []},
+        {"event": "edit", "at": 1600, "id": 1, "text": "abcdef", "replies": []},
+        {"event": "tick", "to": 1900, "replies": []},
+        {"event": "edit", "at": 1900, "id": 1, "text": "abcdefg", "replies": []},
+        {
+          "event": "tick",
+          "to": 2100,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "tick", "to": 2200, "replies": []},
+        {"event": "edit", "at": 2200, "id": 1, "text": "abcdefgh", "replies": []},
+        {
+          "event": "tick",
+          "to": 3000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 3000, "id": 1, "text": "a", "replies": []},
+        {
+          "event": "tick",
+          "to": 3600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 3600, "id": 1, "text": "saved", "replies": []},
+        {
+          "event": "save",
+          "at": 3600,
+          "id": 1,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "tick", "to": 5000, "replies": []},
+        {
+          "event": "open",
+          "at": 5000,
+          "id": 2,
+          "untitled": true,
+          "text": "",
+          "disk": "",
+          "replies": []
+        },
+        {
+          "event": "open",
+          "at": 5000,
+          "id": 3,
+          "untitled": false,
+          "text": "c",
+          "disk": "c",
+          "replies": []
+        },
+        {"event": "edit", "at": 5000, "id": 3, "text": "c!", "replies": []},
+        {
+          "event": "close",
+          "at": 5000,
+          "id": 2,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 6000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "writing",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": true,
+          "text": "x",
+          "disk": "",
+          "replies": []
+        },
+        {
+          "event": "tick",
+          "to": 600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              },
+              "held": true
+            }
+          ]
+        },
+        {"event": "edit", "at": 600, "id": 1, "text": "xy", "replies": []},
+        {"event": "tick", "to": 1200, "replies": []},
+        {"event": "edit", "at": 1200, "id": 1, "text": "xyz", "replies": []},
+        {"event": "release", "at": 1200, "replies": []},
+        {"event": "tick", "to": 1300, "replies": []},
+        {
+          "event": "tick",
+          "to": 2000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "failures",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": true,
+          "text": "x",
+          "disk": "",
+          "replies": []
+        },
+        {
+          "event": "tick",
+          "to": 600,
+          "replies": [
+            {"reply": "reject"},
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 600, "id": 1, "text": "xy", "replies": []},
+        {"event": "tick", "to": 1500, "replies": []},
+        {
+          "event": "retry",
+          "at": 1500,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 2500,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 2500, "id": 1, "text": "xyz", "replies": []},
+        {
+          "event": "retry",
+          "at": 2500,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 3500,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "busy", "at": 3500, "value": true, "replies": []},
+        {"event": "edit", "at": 3500, "id": 1, "text": "busy", "replies": []},
+        {
+          "event": "tick",
+          "to": 4500,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "busy", "at": 4500, "value": false, "replies": []},
+        {"event": "tick", "to": 5500, "replies": []}
+      ]
+    },
+    {
+      "name": "stale",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": false,
+          "text": "a",
+          "disk": "a",
+          "replies": []
+        },
+        {"event": "open", "at": 0, "id": 2, "untitled": true, "text": "", "disk": "", "replies": []},
+        {"event": "edit", "at": 0, "id": 1, "text": "a1", "replies": []},
+        {"event": "edit", "at": 0, "id": 2, "text": "b1", "replies": []},
+        {
+          "event": "tick",
+          "to": 600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null,
+                "staleIds": [1]
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 1200,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 1200, "id": 2, "text": "b2", "replies": []},
+        {
+          "event": "tick",
+          "to": 2000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null,
+                "staleIds": []
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "retry",
+          "at": 2000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 3000,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 3000, "id": 2, "text": "b3", "replies": []},
+        {
+          "event": "tick",
+          "to": 3600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "",
+                "enabled": false,
+                "choices": [],
+                "error": "Pedido de recuperação expirado. Confira o estado das cópias."
+              },
+              "held": true
+            }
+          ]
+        },
+        {
+          "event": "save",
+          "at": 3600,
+          "id": 2,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "release", "at": 3600, "replies": []},
+        {"event": "edit", "at": 3600, "id": 1, "text": "a2", "replies": []},
+        {
+          "event": "tick",
+          "to": 4500,
+          "replies": [
+            {"reply": {"epoch": "", "enabled": false, "choices": [], "error": "x"}},
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "configure",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [["00000000-0000-4000-8000-000000000050", "notes.md", false]],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [["00000000-0000-4000-8000-000000000050", "notes.md", false]],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": true,
+          "text": "x",
+          "disk": "",
+          "replies": []
+        },
+        {
+          "event": "configure",
+          "at": 0,
+          "action": "toggle",
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000002",
+                "enabled": false,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "edit", "at": 0, "id": 1, "text": "xy", "replies": []},
+        {"event": "tick", "to": 1000, "replies": []},
+        {
+          "event": "configure",
+          "at": 1000,
+          "action": "toggle",
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000003",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "tick",
+          "to": 1600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000003",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {"event": "configure", "at": 1600, "action": "clear", "replies": [{"reply": "reject"}]},
+        {"event": "edit", "at": 1600, "id": 1, "text": "xyz", "replies": []},
+        {
+          "event": "retry",
+          "at": 1600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000003",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000003",
+                "enabled": true,
+                "choices": [],
+                "error": "Cópias pausadas."
+              }
+            }
+          ]
+        },
+        {"event": "busy", "at": 1600, "value": true, "replies": []},
+        {"event": "configure", "at": 1600, "action": "toggle", "replies": []},
+        {"event": "busy", "at": 1600, "value": false, "replies": []}
+      ]
+    },
+    {
+      "name": "restore",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [
+                  ["00000000-0000-4000-8000-000000000050", "notes.md", true],
+                  ["00000000-0000-4000-8000-000000000051", "b.txt", false]
+                ],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [
+                  ["00000000-0000-4000-8000-000000000050", "notes.md", true],
+                  ["00000000-0000-4000-8000-000000000051", "b.txt", false]
+                ],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "restore",
+          "at": 0,
+          "key": "00000000-0000-4000-8000-000000000050",
+          "replies": [
+            {
+              "reply": {
+                "result": {"ok": true, "document": {"id": 5, "revision": 500}},
+                "text": "texto"
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "restore",
+          "at": 0,
+          "key": "00000000-0000-4000-8000-000000000051",
+          "replies": [{"reply": {"result": {"ok": false}}}]
+        },
+        {"event": "tick", "to": 2000, "replies": []},
+        {
+          "event": "restore",
+          "at": 2000,
+          "key": "00000000-0000-4000-8000-000000000051",
+          "replies": [
+            {"reply": {"result": {"ok": true, "document": {"id": 6, "revision": 600}}, "text": "b"}},
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null,
+                "staleIds": []
+              }
+            }
+          ]
+        },
+        {"event": "tick", "to": 4000, "replies": []}
+      ]
+    },
+    {
+      "name": "lifecycle",
+      "steps": [
+        {
+          "event": "connect",
+          "at": 0,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            },
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              }
+            }
+          ]
+        },
+        {
+          "event": "open",
+          "at": 0,
+          "id": 1,
+          "untitled": true,
+          "text": "x",
+          "disk": "",
+          "replies": []
+        },
+        {
+          "event": "tick",
+          "to": 600,
+          "replies": [
+            {
+              "reply": {
+                "epoch": "00000000-0000-4000-8000-000000000001",
+                "enabled": true,
+                "choices": [],
+                "error": null
+              },
+              "held": true
+            }
+          ]
+        },
+        {"event": "disconnect", "at": 600, "replies": []},
+        {"event": "release", "at": 600, "replies": []},
+        {"event": "edit", "at": 600, "id": 1, "text": "xy", "replies": []},
+        {"event": "tick", "to": 2000, "replies": []},
+        {"event": "connect", "at": 2000, "replies": [{"reply": "reject"}]},
+        {"event": "tick", "to": 3000, "replies": []}
+      ]
+    }
+  ]
+}

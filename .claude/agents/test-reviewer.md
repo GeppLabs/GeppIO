@@ -19,8 +19,8 @@ Check:
 4. **Determinism** - no sleep, no wall clock, no real randomness, no dependence on test order, on the machine's language, time zone or scale, or on files outside a disposable folder. Threads and background work are awaited, not raced.
 5. **Isolation** - a disposable profile or an in-memory store; never the owner's data folder; folders created are removed.
 6. **Honest assertions** - the test asserts the behaviour, not the implementation; no assertion weakened or deleted to pass; no test that cannot fail.
-7. **Recorded results** - a changed file under `tests/fixtures/` or a semantic baseline under `tests/ui/baselines/` is explained as an intended behaviour change; an application case waits with `wait_for` or `wait_idle`, never a sleep, and passes twice in a row.
-8. **Cost** - tests stay fast and small; fixtures are as small as the proof allows.
+7. **Recorded results** - a changed golden file under `src/geppio-core/tests/golden/` or a semantic baseline under `tests/ui/baselines/` was blessed, not edited by hand, and is explained as an intended behaviour change; a case file holds inputs only; an invariant's known gaps keep their smallest input asserted; an application case waits with `wait_for` or `wait_idle`, never a sleep, and passes twice in a row.
+8. **Cost** - tests stay fast and small; cases are as small as the proof allows.
 9. **Names** - say what is proven, in the project's own terms.
 
 Report gaps and defects most important first, each with file and test name and what to add or change. Then list what is well covered.

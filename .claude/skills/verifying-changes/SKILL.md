@@ -30,7 +30,8 @@ Run focused tests while iterating and the full set once on the final candidate.
 ## Reading failures
 
 - Fix the cause; never weaken or delete a test to pass.
-- A changed recorded result under `tests/fixtures/` means behaviour changed: stop and decide whether that is intended; if so, say why in the Issue.
+- A recorded result that differs from `src/geppio-core/tests/golden/` means behaviour changed: stop and decide whether that is intended. If so, run `cargo run --locked -p xtask -- bless`, review `git diff -- src/geppio-core/tests/golden` like code and say why in the Issue; never edit a golden file by hand.
+- A failing invariant test names its seed or case: a broken invariant is a bug, not a result to bless.
 - A flaky test is a bug: find the nondeterminism (time, order, threads).
 
 ## Report

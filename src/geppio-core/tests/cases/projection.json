@@ -1,0 +1,575 @@
+{
+  "shared": {
+    "sources": [
+      {
+        "name": "initial",
+        "reference": {
+          "main": {"width": 1567, "height": 774},
+          "sidebar": {"width": 253, "height": 950},
+          "bottom": {"width": 1543, "height": 147}
+        },
+        "placements": [
+          {
+            "id": "summary",
+            "region": "main",
+            "x": 0,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "queue",
+            "region": "main",
+            "x": 788.5,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "properties",
+            "region": "main",
+            "x": 0,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "activity",
+            "region": "main",
+            "x": 788.5,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "notes",
+            "region": "sidebar",
+            "x": 0,
+            "y": 0,
+            "width": 253,
+            "height": 300,
+            "preferred": {"width": 253, "height": 300}
+          },
+          {
+            "id": "library",
+            "region": "sidebar",
+            "x": 0,
+            "y": 310,
+            "width": 253,
+            "height": 230,
+            "preferred": {"width": 253, "height": 230}
+          },
+          {
+            "id": "chart",
+            "region": "bottom",
+            "x": 0,
+            "y": 0,
+            "width": 1543,
+            "height": 147,
+            "preferred": {"width": 1543, "height": 147}
+          }
+        ],
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "default-freeform",
+        "reference": {
+          "main": {"width": 960, "height": 620},
+          "sidebar": {"width": 185, "height": 320},
+          "bottom": {"width": 960, "height": 128}
+        },
+        "placements": [
+          {
+            "id": "summary",
+            "x": 0,
+            "y": 0,
+            "width": 230,
+            "height": 140,
+            "region": "main",
+            "preferred": {"width": 230, "height": 140}
+          },
+          {
+            "id": "queue",
+            "x": 240,
+            "y": 0,
+            "width": 400,
+            "height": 300,
+            "region": "main",
+            "preferred": {"width": 400, "height": 300}
+          },
+          {
+            "id": "library",
+            "x": 650,
+            "y": 0,
+            "width": 310,
+            "height": 230,
+            "region": "main",
+            "preferred": {"width": 310, "height": 230}
+          },
+          {
+            "id": "notes",
+            "x": 0,
+            "y": 150,
+            "width": 230,
+            "height": 300,
+            "region": "main",
+            "preferred": {"width": 230, "height": 300}
+          },
+          {
+            "id": "activity",
+            "x": 650,
+            "y": 240,
+            "width": 310,
+            "height": 380,
+            "region": "main",
+            "preferred": {"width": 310, "height": 380}
+          },
+          {
+            "id": "properties",
+            "x": 240,
+            "y": 310,
+            "width": 400,
+            "height": 310,
+            "region": "main",
+            "preferred": {"width": 400, "height": 310}
+          },
+          {
+            "id": "chart",
+            "x": 0,
+            "y": 460,
+            "width": 230,
+            "height": 160,
+            "region": "main",
+            "preferred": {"width": 230, "height": 160}
+          }
+        ],
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region"
+          }
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "initial/1280x800/main",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 927, "height": 494},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/1280x800/main/expanded",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 927, "height": 494},
+      "expanded": true,
+      "back": true
+    },
+    {
+      "name": "initial/1280x800/sidebar",
+      "source": "initial",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 679},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/1280x800/bottom",
+      "source": "initial",
+      "region": "bottom",
+      "available": {"width": 927, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/1000x720/main",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 647, "height": 414},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/1000x720/main/expanded",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 647, "height": 414},
+      "expanded": true,
+      "back": true
+    },
+    {
+      "name": "initial/1000x720/sidebar",
+      "source": "initial",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 599},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/1000x720/bottom",
+      "source": "initial",
+      "region": "bottom",
+      "available": {"width": 647, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/constrained-760x560/main",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 407, "height": 254},
+      "expanded": false,
+      "back": false
+    },
+    {
+      "name": "initial/constrained-760x560/main/expanded",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 407, "height": 254},
+      "expanded": true,
+      "back": false
+    },
+    {
+      "name": "initial/constrained-760x560/sidebar",
+      "source": "initial",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 439},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/constrained-760x560/bottom",
+      "source": "initial",
+      "region": "bottom",
+      "available": {"width": 407, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/tiny-500x400/main",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 147, "height": 94},
+      "expanded": false,
+      "back": false
+    },
+    {
+      "name": "initial/tiny-500x400/main/expanded",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 147, "height": 94},
+      "expanded": true,
+      "back": false
+    },
+    {
+      "name": "initial/tiny-500x400/sidebar",
+      "source": "initial",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 279},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/tiny-500x400/bottom",
+      "source": "initial",
+      "region": "bottom",
+      "available": {"width": 147, "height": 147},
+      "expanded": false,
+      "back": false
+    },
+    {
+      "name": "default-freeform/1280x800/main",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 927, "height": 494},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1280x800/main/expanded",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 927, "height": 494},
+      "expanded": true,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1280x800/sidebar",
+      "source": "default-freeform",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 679},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1280x800/bottom",
+      "source": "default-freeform",
+      "region": "bottom",
+      "available": {"width": 927, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1000x720/main",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 647, "height": 414},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1000x720/main/expanded",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 647, "height": 414},
+      "expanded": true,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1000x720/sidebar",
+      "source": "default-freeform",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 599},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/1000x720/bottom",
+      "source": "default-freeform",
+      "region": "bottom",
+      "available": {"width": 647, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/constrained-760x560/main",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 407, "height": 254},
+      "expanded": false,
+      "back": false
+    },
+    {
+      "name": "default-freeform/constrained-760x560/main/expanded",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 407, "height": 254},
+      "expanded": true,
+      "back": false
+    },
+    {
+      "name": "default-freeform/constrained-760x560/sidebar",
+      "source": "default-freeform",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 439},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/constrained-760x560/bottom",
+      "source": "default-freeform",
+      "region": "bottom",
+      "available": {"width": 407, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/tiny-500x400/main",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 147, "height": 94},
+      "expanded": false,
+      "back": false
+    },
+    {
+      "name": "default-freeform/tiny-500x400/main/expanded",
+      "source": "default-freeform",
+      "region": "main",
+      "available": {"width": 147, "height": 94},
+      "expanded": true,
+      "back": false
+    },
+    {
+      "name": "default-freeform/tiny-500x400/sidebar",
+      "source": "default-freeform",
+      "region": "sidebar",
+      "available": {"width": 253, "height": 279},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "default-freeform/tiny-500x400/bottom",
+      "source": "default-freeform",
+      "region": "bottom",
+      "available": {"width": 147, "height": 147},
+      "expanded": false,
+      "back": true
+    },
+    {
+      "name": "initial/reference/main",
+      "source": "initial",
+      "region": "main",
+      "available": {"width": 1567, "height": 774},
+      "expanded": false,
+      "back": false
+    }
+  ]
+}

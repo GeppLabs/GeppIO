@@ -1,0 +1,1854 @@
+{
+  "limits": [{"name": "limits"}],
+  "names": [
+    {"spelling": ""},
+    {"spelling": "a"},
+    {"spelling": "A"},
+    {"spelling": "readme.md"},
+    {"spelling": "."},
+    {"spelling": ".."},
+    {"spelling": "..."},
+    {"spelling": "..a"},
+    {"spelling": ".a"},
+    {"spelling": ".git"},
+    {"spelling": ".GIT"},
+    {"spelling": ".Git"},
+    {"spelling": ".gitignore"},
+    {"spelling": ".env.example"},
+    {"spelling": "a."},
+    {"spelling": "a "},
+    {"spelling": " a"},
+    {"spelling": "a b"},
+    {"spelling": "a..b"},
+    {"spelling": "a.b."},
+    {"spelling": "con"},
+    {"spelling": "CON"},
+    {"spelling": "Con.txt"},
+    {"spelling": "con."},
+    {"spelling": "con .txt"},
+    {"spelling": "con  .txt"},
+    {"spelling": "cona"},
+    {"spelling": "con-1"},
+    {"spelling": "icon"},
+    {"spelling": "conin"},
+    {"spelling": "conin$"},
+    {"spelling": "CONOUT$"},
+    {"spelling": "conin$.txt"},
+    {"spelling": "conin$ .txt"},
+    {"spelling": "conout$ "},
+    {"spelling": "conın$"},
+    {"spelling": "prn"},
+    {"spelling": "PRN.log"},
+    {"spelling": "aux"},
+    {"spelling": "Aux.c"},
+    {"spelling": "auxiliary"},
+    {"spelling": "nul"},
+    {"spelling": "nul.tar.gz"},
+    {"spelling": "NUL.txt"},
+    {"spelling": "com0"},
+    {"spelling": "com1"},
+    {"spelling": "COM9"},
+    {"spelling": "com1.txt"},
+    {"spelling": "com1 .txt"},
+    {"spelling": "com10"},
+    {"spelling": "com¹"},
+    {"spelling": "COM²"},
+    {"spelling": "com³"},
+    {"spelling": "com⁴"},
+    {"spelling": "com¹.txt"},
+    {"spelling": "lpt1"},
+    {"spelling": "LPT¹"},
+    {"spelling": "lpt10"},
+    {"spelling": "lpt0"},
+    {"spelling": "lpt"},
+    {"spelling": "ＣＯＮ"},
+    {"spelling": "ſon"},
+    {"spelling": "FILE~1"},
+    {"spelling": "file~a"},
+    {"spelling": "~1"},
+    {"spelling": "a~"},
+    {"spelling": "~"},
+    {"spelling": "a~1b"},
+    {"spelling": "a~~1"},
+    {"spelling": "~١"},
+    {"spelling": "PROGRA~1.TXT"},
+    {"spelling": "a/b"},
+    {"spelling": "a\\b"},
+    {"spelling": "a:b"},
+    {"spelling": "a<b"},
+    {"spelling": "a>b"},
+    {"spelling": "a\"b"},
+    {"spelling": "a|b"},
+    {"spelling": "a?b"},
+    {"spelling": "a*b"},
+    {"spelling": "\u0000"},
+    {"spelling": "a\n"},
+    {"spelling": "a\t"},
+    {"spelling": "\u001f"},
+    {"spelling": ""},
+    {"spelling": "ab"},
+    {"spelling": ""},
+    {"spelling": ""},
+    {"spelling": " "},
+    {"spelling": " "},
+    {"spelling": "﻿"},
+    {"spelling": "​"},
+    {
+      "spelling": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "spelling": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "spelling": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx."
+    },
+    {
+      "spelling": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    {
+      "spelling": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    {
+      "spelling": "a😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    {
+      "spelling": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    {
+      "spelling": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    {
+      "spelling": "中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中"
+    },
+    {"spelling": [55296]},
+    {"spelling": [56320]},
+    {"spelling": [97, 55296, 98]},
+    {"spelling": [56320, 55296]},
+    {"spelling": [55357, 56832, 55296]},
+    {"spelling": [97, 55357]},
+    {"spelling": "café 😀.ts"},
+    {"spelling": "Ünïcødé"},
+    {"spelling": "中文"},
+    {"spelling": "ﬁle"},
+    {"spelling": "İstanbul"},
+    {"spelling": "ΣΑΣ"},
+    {"spelling": "straße"},
+    {"spelling": "Ǆ"},
+    {"spelling": "x.GIT"},
+    {"spelling": "git"},
+    {"spelling": ".git "},
+    {"spelling": ".git."},
+    {"spelling": ".git~1"},
+    {"spelling": ".gİt"},
+    {"spelling": "K"},
+    {"spelling": "Å"},
+    {"spelling": "i̇"},
+    {"spelling": "ſon.txt"}
+  ],
+  "paths": [
+    {"path": "C:\\", "canonical": null},
+    {"path": "c:\\", "canonical": null},
+    {"path": "Z:\\", "canonical": null},
+    {"path": "C:\\a", "canonical": null},
+    {"path": "C:\\a\\b", "canonical": null},
+    {"path": "c:\\Users\\Café\\😀 proj", "canonical": null},
+    {"path": "C:\\a\\", "canonical": null},
+    {"path": "C:\\\\", "canonical": null},
+    {"path": "C:/a", "canonical": null},
+    {"path": "C:\\a/b", "canonical": null},
+    {"path": "C:/", "canonical": null},
+    {"path": "C:a", "canonical": null},
+    {"path": "C:", "canonical": null},
+    {"path": "C", "canonical": null},
+    {"path": "", "canonical": null},
+    {"path": "a\\b", "canonical": null},
+    {"path": "\\a", "canonical": null},
+    {"path": "/a", "canonical": null},
+    {"path": "\\\\server\\share\\a", "canonical": null},
+    {"path": "\\\\?\\C:\\a", "canonical": null},
+    {"path": "\\\\.\\C:\\a", "canonical": null},
+    {"path": "\\\\.\\pipe\\x", "canonical": null},
+    {"path": "1:\\a", "canonical": null},
+    {"path": "é:\\a", "canonical": null},
+    {"path": "C:\\a\\.\\b", "canonical": null},
+    {"path": "C:\\a\\..\\b", "canonical": null},
+    {"path": "C:\\a\\.", "canonical": null},
+    {"path": "C:\\a\\..", "canonical": null},
+    {"path": "C:\\.", "canonical": null},
+    {"path": "C:\\..", "canonical": null},
+    {"path": "C:\\a\\\\b", "canonical": null},
+    {"path": "C:\\a.", "canonical": null},
+    {"path": "C:\\a ", "canonical": null},
+    {"path": "C:\\ a", "canonical": null},
+    {"path": "C:\\con", "canonical": null},
+    {"path": "C:\\CON\\x", "canonical": null},
+    {"path": "C:\\x\\nul.txt", "canonical": null},
+    {"path": "C:\\a:b", "canonical": null},
+    {"path": "C:\\a:b\\c", "canonical": null},
+    {"path": "C:\\a\\FILE~1", "canonical": null},
+    {"path": "C:\\.git", "canonical": null},
+    {"path": "C:\\x\\.GIT\\y", "canonical": null},
+    {"path": "C:\\...", "canonical": null},
+    {"path": "C:\\..a", "canonical": null},
+    {"path": "C:\\a\\b.", "canonical": null},
+    {"path": " C:\\a", "canonical": null},
+    {"path": "C:\\a\\\u0001", "canonical": null},
+    {"path": "C:\\a<b", "canonical": null},
+    {"path": "C:\\a\"b", "canonical": null},
+    {"path": "C:\\a|b", "canonical": null},
+    {"path": [67, 58, 92, 97, 55296], "canonical": null},
+    {"path": [67, 58, 92, 56320, 92, 120], "canonical": null},
+    {
+      "path": "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "canonical": null
+    },
+    {
+      "path": "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "canonical": null
+    },
+    {
+      "path": "C:\\a\\éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "canonical": null
+    },
+    {
+      "path": "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "canonical": null
+    },
+    {
+      "path": "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "canonical": null
+    },
+    {
+      "path": "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\",
+      "canonical": null
+    },
+    {"path": "C:\\Proj", "canonical": "c:\\proj"},
+    {"path": "C:\\proj", "canonical": "C:\\PROJ"},
+    {"path": "C:\\a", "canonical": "C:\\b"},
+    {"path": "C:\\a", "canonical": "C:\\a\\"},
+    {"path": "C:\\İ", "canonical": "C:\\i̇"},
+    {"path": "C:\\ΣΑΣ", "canonical": "C:\\σας"},
+    {"path": "C:\\straße", "canonical": "C:\\STRASSE"},
+    {"path": "C:\\K", "canonical": "C:\\k"},
+    {"path": "C:\\a", "canonical": "\\\\?\\C:\\a"}
+  ],
+  "sorts": [
+    {
+      "nodes": [
+        ["z-folder", "directory"],
+        ["a-folder", "directory"],
+        ["b.txt", "file"],
+        ["A.ts", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["b", "file"],
+        ["B", "file"],
+        ["a", "file"],
+        ["A", "file"],
+        ["á", "file"],
+        ["Á", "file"],
+        ["ä", "directory"],
+        ["z", "blocked"],
+        ["Z", "directory"]
+      ]
+    },
+    {
+      "nodes": [
+        ["😀", "file"],
+        ["ｚ", "file"],
+        ["", "file"],
+        ["中", "file"],
+        ["ÿ", "file"],
+        ["Ÿ", "file"],
+        ["~", "file"],
+        ["_", "file"],
+        ["-", "file"],
+        [".", "file"],
+        [" ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["1", "file"],
+        ["10", "file"],
+        ["2", "file"],
+        ["a10", "file"],
+        ["a2", "file"],
+        ["A1", "file"],
+        ["a1", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ΑΣ", "file"],
+        ["ας", "file"],
+        ["ασ", "file"],
+        ["ΑΣ.txt", "file"],
+        ["ας.txt", "file"],
+        ["ασ.txt", "file"],
+        ["Σ", "file"],
+        ["σ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["İ", "file"],
+        ["i", "file"],
+        ["I", "file"],
+        ["ı", "file"],
+        ["i̇", "file"],
+        ["ß", "file"],
+        ["ss", "file"],
+        ["SS", "file"],
+        ["ẞ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["Ǆ", "file"],
+        ["ǅ", "file"],
+        ["ǆ", "file"],
+        ["K", "file"],
+        ["k", "file"],
+        ["K", "file"],
+        ["Å", "file"],
+        ["å", "file"],
+        ["Å", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["same", "file"],
+        ["same", "blocked"],
+        ["same", "directory"],
+        ["Same", "file"],
+        ["SAME", "directory"]
+      ]
+    },
+    {
+      "nodes": [
+        ["b", "file"],
+        ["ς", "file"],
+        ["ｚAÿ", "directory"],
+        [" ", "directory"],
+        ["Á.", "file"],
+        ["-B", "blocked"],
+        ["ÿ", "file"],
+        ["ǅ-z", "directory"],
+        ["Ÿ", "blocked"],
+        ["ÁB-", "directory"],
+        ["-a", "file"],
+        ["😀", "file"],
+        ["ß", "directory"],
+        [".z", "blocked"],
+        ["ｚ1", "blocked"],
+        ["Σ", "file"],
+        ["~~", "file"],
+        ["ŸÁ", "file"],
+        [".é_", "file"],
+        ["σ~", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["-.E", "file"],
+        ["ｚ", "directory"],
+        ["a", "directory"],
+        ["B", "blocked"],
+        ["a10", "file"],
+        ["a", "blocked"],
+        ["á中ǅ", "directory"],
+        ["10ÿı", "blocked"],
+        ["b", "directory"],
+        ["~ŸA", "blocked"],
+        ["ςá", "file"],
+        ["Ai", "blocked"],
+        ["b", "blocked"],
+        ["SS", "directory"],
+        ["ÿÿ", "blocked"],
+        ["iŸ", "file"],
+        ["Σß", "file"],
+        ["éΣ", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["z", "directory"],
+        ["ı", "blocked"],
+        ["zｚｚ", "file"],
+        ["zıA", "directory"],
+        ["1", "file"],
+        ["b中σ", "file"],
+        [" -", "directory"],
+        ["ßEŸ", "file"],
+        ["σÿ中", "file"],
+        ["_Z", "file"],
+        [" ", "file"],
+        [".ｚ", "file"],
+        ["2ς", "file"],
+        ["1İ", "file"],
+        ["i_", "directory"],
+        ["ßİ", "file"],
+        ["é", "directory"],
+        ["ÿ", "file"],
+        ["B", "directory"],
+        ["10中~", "directory"],
+        ["z", "blocked"],
+        ["áé-", "file"],
+        ["B_", "directory"],
+        ["10", "blocked"],
+        ["😀ÿß", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["İ", "blocked"],
+        ["é", "directory"],
+        ["102 ", "file"],
+        [" ǅÿ", "file"],
+        ["ςZσ", "directory"],
+        ["中", "directory"],
+        ["A", "directory"],
+        ["1", "blocked"],
+        ["Z", "file"],
+        ["á101", "file"],
+        [" E", "file"],
+        ["izE", "file"],
+        ["ÿσ1", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ΣEİ", "directory"],
+        ["ı", "file"],
+        ["ı~ı", "directory"],
+        ["E", "directory"],
+        ["z ", "blocked"],
+        ["ESS", "file"],
+        [".", "file"],
+        ["zbｚ", "directory"],
+        ["b", "directory"],
+        ["ZΣ", "blocked"],
+        ["~", "directory"],
+        ["~σ", "blocked"],
+        ["iZ", "file"],
+        ["áσ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["b", "blocked"],
+        ["-ÁZ", "directory"],
+        ["中Ÿ", "file"],
+        ["b_", "directory"],
+        ["iİB", "blocked"],
+        ["1BA", "directory"],
+        ["2σ-", "file"],
+        ["ǅB", "file"],
+        ["Zi", "directory"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ς", "directory"],
+        ["b2", "file"],
+        ["102~", "file"],
+        ["ı😀ı", "file"],
+        ["a", "file"],
+        ["1", "directory"],
+        ["_İ", "directory"],
+        ["ıSS", "blocked"]
+      ]
+    },
+    {"nodes": [["Ááé", "directory"], ["中", "directory"]]},
+    {
+      "nodes": [
+        ["SS中", "blocked"],
+        ["Σσ.", "blocked"],
+        ["Ÿ", "directory"],
+        ["ı-", "directory"],
+        ["_σ", "directory"],
+        ["σb", "blocked"],
+        ["éZ", "file"],
+        ["ÿb ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["Áİá", "file"],
+        ["中σ2", "blocked"],
+        ["éσ", "file"],
+        ["σ", "file"],
+        ["a", "directory"],
+        ["z", "file"],
+        ["é", "file"],
+        ["2_ǅ", "directory"],
+        ["SS~.", "file"],
+        ["SSǅ.", "file"],
+        ["ıςı", "file"],
+        ["σ", "blocked"],
+        ["éSSz", "file"],
+        ["ΣZ~", "directory"],
+        [" éß", "directory"],
+        ["bß", "file"],
+        ["éi10", "file"],
+        ["ςß", "file"],
+        ["σz.", "file"],
+        ["σE", "file"]
+      ]
+    },
+    {"nodes": [["éz", "file"], ["áE", "file"], ["._", "file"]]},
+    {
+      "nodes": [
+        ["中", "file"],
+        ["Ÿı", "file"],
+        ["Ab", "directory"],
+        ["z2Ÿ", "file"],
+        ["BΣŸ", "file"],
+        [" A😀", "directory"],
+        ["Z  ", "blocked"],
+        ["Eσ10", "directory"],
+        ["σ10", "directory"],
+        [".-ı", "blocked"],
+        ["ÿ", "blocked"],
+        ["ςb", "directory"],
+        ["~", "file"],
+        ["ǅ", "directory"]
+      ]
+    },
+    {
+      "nodes": [
+        ["bÁ", "file"],
+        ["SSáİ", "directory"],
+        [".a", "blocked"],
+        ["b.", "directory"],
+        ["ｚ", "file"],
+        ["2", "directory"],
+        ["Bz", "file"],
+        ["i", "file"],
+        ["iz", "blocked"],
+        ["1áá", "directory"],
+        ["中", "directory"],
+        ["Bσｚ", "file"],
+        ["B", "blocked"],
+        ["-2σ", "directory"],
+        ["ǅ10", "file"],
+        ["z中", "file"],
+        ["2ｚ", "file"],
+        ["Az", "file"],
+        ["10ÿ", "file"],
+        ["a", "directory"],
+        ["中BΣ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ßı", "file"],
+        ["zｚ", "blocked"],
+        ["ß", "file"],
+        ["Á10ς", "blocked"],
+        ["ς", "file"],
+        ["SS1A", "file"],
+        ["z", "directory"],
+        ["SSb", "file"],
+        ["Z中", "file"],
+        ["z", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ς", "file"],
+        ["ǅ1ß", "blocked"],
+        ["1", "blocked"],
+        ["z", "file"],
+        ["İ1", "file"],
+        ["á", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["İzŸ", "file"],
+        ["İ", "file"],
+        [" éｚ", "file"],
+        ["ς", "file"],
+        ["ı_", "blocked"],
+        ["SS中-", "directory"],
+        ["éÿ", "blocked"],
+        [" A-", "blocked"],
+        ["bǅb", "directory"],
+        ["10😀", "blocked"],
+        ["İİ", "directory"],
+        ["-中", "blocked"],
+        ["10", "blocked"],
+        ["ÿÿ_", "blocked"],
+        ["E", "file"],
+        ["a", "file"],
+        ["iς", "directory"],
+        ["Ÿς", "blocked"],
+        ["ı1_", "file"],
+        ["b", "file"]
+      ]
+    },
+    {"nodes": [["áǅｚ", "file"], ["1", "blocked"], ["ǅŸ2", "directory"]]},
+    {
+      "nodes": [
+        ["éİŸ", "blocked"],
+        ["-", "file"],
+        [" E ", "blocked"],
+        ["b-", "file"],
+        ["ÿ", "blocked"],
+        ["Zｚİ", "file"],
+        ["σ-中", "file"],
+        ["é2", "file"],
+        ["SS", "directory"],
+        ["z ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ǅá", "directory"],
+        ["Aı10", "file"],
+        ["İBé", "blocked"],
+        ["ǅ", "blocked"],
+        ["-10A", "blocked"],
+        ["中a", "directory"],
+        ["İİｚ", "file"],
+        ["Σ", "file"],
+        ["iá_", "file"],
+        ["ｚ", "directory"],
+        ["Ei", "file"],
+        ["SS", "file"],
+        ["Z", "blocked"],
+        [" ", "file"],
+        ["é", "file"],
+        ["ς", "directory"],
+        ["Á2A", "blocked"],
+        ["áŸa", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ｚZ", "directory"],
+        ["2", "file"],
+        ["EÁ", "file"],
+        ["İ", "file"],
+        ["_10", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ŸA2", "file"],
+        ["Bz", "file"],
+        ["Z", "directory"],
+        ["ς", "file"],
+        ["ς2", "directory"],
+        ["z", "file"],
+        ["İ", "file"],
+        ["2", "directory"],
+        ["Ÿ_á", "file"],
+        ["1Áß", "blocked"],
+        ["ÿ", "file"],
+        [" ", "directory"],
+        ["ǅÁ中", "file"],
+        ["á", "file"],
+        ["z", "file"],
+        ["éÁ", "directory"],
+        ["ı", "directory"],
+        ["10Á", "file"],
+        ["21A", "blocked"],
+        ["Σ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["10", "file"],
+        ["ŸA", "file"],
+        ["中中😀", "file"],
+        ["_", "blocked"],
+        ["á", "file"],
+        ["BZ-", "directory"],
+        ["ÁΣ1", "file"],
+        ["za", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ÿé", "blocked"],
+        ["ÿｚ", "file"],
+        ["ÿ.", "directory"],
+        ["σ", "file"],
+        ["b._", "file"],
+        ["E", "blocked"],
+        ["ßZ", "file"],
+        ["z-á", "directory"],
+        ["İ2E", "blocked"],
+        ["10", "blocked"],
+        ["10i.", "directory"],
+        [".1", "directory"],
+        ["Ÿ", "file"],
+        ["2", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["SS.", "file"],
+        ["b", "directory"],
+        ["A", "blocked"],
+        ["bzΣ", "file"],
+        ["SS", "file"],
+        ["ςß_", "file"],
+        ["10", "file"],
+        ["ıΣ", "blocked"],
+        ["1", "file"],
+        ["ÿ😀σ", "file"],
+        ["ςZ", "file"],
+        ["á", "file"],
+        ["á", "blocked"],
+        ["áΣΣ", "file"],
+        ["😀", "directory"],
+        ["z", "directory"],
+        ["中σa", "directory"],
+        ["ς", "file"],
+        ["Zá", "file"],
+        [" ", "directory"],
+        ["Σé", "directory"],
+        [".Z", "file"]
+      ]
+    },
+    {"nodes": [["SS", "blocked"], ["a中", "file"]]},
+    {
+      "nodes": [
+        ["é", "directory"],
+        ["1ｚSS", "blocked"],
+        ["_2", "blocked"],
+        ["á", "file"],
+        ["ς中i", "file"],
+        ["😀ｚ😀", "blocked"],
+        ["中_", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["İİ", "directory"],
+        ["Zá", "directory"],
+        ["E~ς", "blocked"],
+        ["B", "file"],
+        ["E.", "directory"],
+        ["ǅｚ", "directory"],
+        ["SSESS", "directory"],
+        ["Z", "directory"],
+        ["ςŸ", "directory"],
+        ["b1ǅ", "directory"],
+        ["ß😀", "blocked"],
+        ["ZA", "directory"],
+        ["1", "directory"],
+        ["SSｚ", "blocked"],
+        ["ÿ10", "file"],
+        ["Σ", "file"],
+        ["b10", "blocked"],
+        ["~", "blocked"],
+        ["-Bb", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ς中", "file"],
+        ["ｚŸ", "directory"],
+        ["ı.E", "file"],
+        ["中İ ", "blocked"],
+        ["ıAİ", "directory"],
+        ["σ-", "file"],
+        [" ", "directory"],
+        ["-Eǅ", "file"],
+        [".ςǅ", "file"],
+        ["-", "file"],
+        ["Áǅ", "file"],
+        ["ǅ", "file"],
+        ["İE", "directory"],
+        ["Áii", "file"],
+        ["-ıb", "blocked"],
+        ["σ", "file"],
+        ["ßÁß", "file"],
+        ["1", "file"],
+        ["_ς", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["iσ", "file"],
+        ["10á", "file"],
+        ["E~", "directory"],
+        ["Z", "directory"],
+        ["SS σ", "blocked"],
+        ["b", "file"],
+        ["bǅ", "file"],
+        ["中A", "file"],
+        ["Eiİ", "directory"],
+        ["B", "blocked"],
+        [" ", "file"],
+        ["İé_", "blocked"],
+        ["~", "blocked"],
+        ["ßéE", "file"],
+        ["σB-", "blocked"],
+        ["中", "file"],
+        ["A", "file"],
+        ["10ÿ", "directory"],
+        ["SS~", "file"],
+        ["2-", "file"],
+        ["~i", "file"],
+        ["σ", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        [" 中Σ", "file"],
+        ["ßáß", "file"],
+        ["Bｚ1", "file"],
+        ["b", "file"],
+        ["bB", "file"],
+        ["中ｚ中", "file"],
+        ["b10", "file"],
+        ["😀", "file"],
+        ["ｚ", "file"],
+        ["iŸǅ", "file"],
+        ["SS", "blocked"],
+        [".B1", "file"],
+        ["Ÿ~", "blocked"],
+        ["1", "directory"],
+        ["ı", "directory"],
+        ["i", "file"],
+        ["中", "file"],
+        ["2😀", "file"],
+        ["Z", "file"],
+        ["iß", "blocked"],
+        ["😀", "file"],
+        ["é", "blocked"],
+        ["B", "directory"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ı110", "file"],
+        [".", "blocked"],
+        ["1B.", "directory"],
+        ["B.", "directory"],
+        ["Σ", "file"],
+        ["10_ς", "blocked"],
+        ["á á", "blocked"],
+        ["ıǅ中", "directory"],
+        ["ｚ ß", "file"],
+        ["10", "directory"],
+        ["á", "directory"],
+        ["ÿ", "blocked"],
+        ["10z", "directory"],
+        ["zZİ", "file"],
+        ["中éb", "file"],
+        ["a", "file"],
+        ["ESSSS", "file"],
+        ["Ea1", "directory"],
+        ["ς", "directory"],
+        ["BΣ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["Σ", "directory"],
+        ["😀İÿ", "directory"],
+        [".", "file"],
+        ["SSσŸ", "file"],
+        ["Σ2ǅ", "file"],
+        ["😀-ｚ", "directory"],
+        ["SS1i", "file"],
+        ["éSS", "file"],
+        ["10", "file"],
+        ["ÁΣ", "blocked"],
+        ["zİ", "file"],
+        ["SSß", "blocked"],
+        ["z", "file"],
+        ["ı ", "blocked"],
+        ["2", "file"],
+        ["bς", "directory"],
+        [" ", "file"],
+        ["İσı", "blocked"],
+        [".", "directory"],
+        ["á", "file"],
+        ["中ς2", "blocked"],
+        ["ςΣA", "blocked"],
+        ["_ǅ_", "file"],
+        ["E-", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["b-ß", "blocked"],
+        ["Ÿb", "blocked"],
+        ["z- ", "directory"],
+        ["A", "file"],
+        ["z", "directory"],
+        ["σıς", "blocked"],
+        ["_", "blocked"],
+        ["ｚ", "file"],
+        ["10", "file"],
+        ["中10", "directory"],
+        [".Áz", "file"],
+        ["ǅÿ", "file"],
+        ["Z", "blocked"],
+        ["..ÿ", "directory"],
+        ["i", "blocked"],
+        ["1", "file"],
+        ["1A1", "directory"],
+        ["iSS", "file"],
+        ["b", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["á", "file"],
+        ["10", "file"],
+        ["AE", "file"],
+        ["ß~", "directory"],
+        ["A", "file"],
+        ["😀", "directory"],
+        ["2中é", "file"],
+        ["ZÁǅ", "file"],
+        ["1..", "file"],
+        ["ı", "file"],
+        ["ς", "blocked"],
+        ["İΣ", "file"],
+        ["-İ", "file"],
+        ["ß2", "file"],
+        ["😀 ", "blocked"],
+        ["~b.", "file"],
+        ["σ~a", "directory"],
+        ["2ßｚ", "file"],
+        ["éé~", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["Σ10", "file"],
+        ["Ÿ.ı", "file"],
+        ["á", "blocked"],
+        ["éz", "file"],
+        ["SSŸ", "blocked"],
+        ["ai", "file"],
+        ["Σςß", "directory"],
+        ["ıσ", "blocked"],
+        ["σ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        [".", "file"],
+        ["~😀", "directory"],
+        ["1ß", "file"],
+        ["Ÿ", "blocked"],
+        ["E😀", "directory"],
+        ["σŸz", "file"],
+        ["Á😀", "file"],
+        ["1", "file"],
+        ["中é😀", "file"],
+        [". ", "blocked"],
+        ["😀2", "file"],
+        ["σéb", "file"],
+        ["İ", "directory"],
+        ["i", "file"],
+        ["á-1", "file"],
+        ["ǅｚé", "file"],
+        ["😀", "directory"],
+        ["😀i", "directory"],
+        ["Σς", "file"],
+        ["bßς", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ai中", "file"],
+        ["A E", "file"],
+        ["b", "file"],
+        ["中A_", "directory"],
+        ["ς😀", "blocked"]
+      ]
+    },
+    {
+      "nodes": [
+        ["İ-", "directory"],
+        ["b ", "blocked"],
+        ["SS", "directory"],
+        ["ß", "blocked"],
+        ["2BB", "file"],
+        ["ıŸ", "file"],
+        ["bZ", "directory"],
+        ["Zé", "file"],
+        ["a", "file"],
+        ["b_B", "file"],
+        ["ÿ", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["ς", "file"],
+        ["-ς", "blocked"],
+        ["-", "directory"],
+        ["_", "directory"],
+        ["σ", "directory"],
+        ["zi2", "blocked"],
+        ["ｚ", "directory"],
+        ["B", "file"],
+        ["SS", "file"],
+        ["ÿσé", "file"]
+      ]
+    },
+    {
+      "nodes": [
+        ["Ÿ", "blocked"],
+        ["ÿ", "blocked"],
+        ["zii", "blocked"],
+        ["1ı", "file"],
+        ["10-", "file"],
+        ["Z10", "blocked"],
+        ["B _", "directory"],
+        ["Σz", "blocked"],
+        ["SSŸΣ", "blocked"],
+        ["😀i", "file"],
+        ["Áiｚ", "file"],
+        ["ß", "blocked"],
+        ["A_A", "file"],
+        ["ı", "file"]
+      ]
+    }
+  ],
+  "findChild": [
+    {"nodes": ["file.ts"], "query": "FILE.TS", "caseInsensitive": false},
+    {"nodes": ["file.ts"], "query": "FILE.TS", "caseInsensitive": true},
+    {"nodes": ["file.ts", "FILE.TS"], "query": "FILE.TS", "caseInsensitive": true},
+    {"nodes": ["file.ts", "FILE.TS"], "query": "File.ts", "caseInsensitive": true},
+    {"nodes": ["a", "b"], "query": "b", "caseInsensitive": false},
+    {"nodes": ["a", "b"], "query": "c", "caseInsensitive": true},
+    {"nodes": [], "query": "a", "caseInsensitive": true},
+    {"nodes": ["ΑΣ"], "query": "ας", "caseInsensitive": true},
+    {"nodes": ["İ"], "query": "i̇", "caseInsensitive": true},
+    {"nodes": ["K"], "query": "k", "caseInsensitive": true},
+    {"nodes": ["straße"], "query": "STRASSE", "caseInsensitive": true},
+    {"nodes": ["a", "A", "b"], "query": "B", "caseInsensitive": true},
+    {"nodes": ["x", "X"], "query": "x", "caseInsensitive": true}
+  ],
+  "listings": [
+    {"name": "empty", "ops": []},
+    {
+      "name": "kinds-and-order",
+      "ops": [
+        {"op": "dir", "path": "C:\\l\\z-folder"},
+        {"op": "dir", "path": "C:\\l\\a-folder"},
+        {"op": "file", "path": "C:\\l\\b.txt"},
+        {"op": "file", "path": "C:\\l\\A.ts"},
+        {"op": "dir", "path": "C:\\l\\.GiT"},
+        {"op": "file", "path": "C:\\l\\.gitignore"},
+        {"op": "file", "path": "C:\\l\\.env.example"},
+        {"op": "symlink", "path": "C:\\l\\redirect"},
+        {"op": "file", "path": "C:\\l\\linked.txt", "links": 2},
+        {"op": "other", "path": "C:\\l\\device"},
+        {"op": "dir", "path": "C:\\l\\Empty"},
+        {"op": "file", "path": "C:\\l\\.git"}
+      ]
+    },
+    {
+      "name": "entries-512",
+      "ops": [
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "f",
+          "suffix": ".txt",
+          "count": 512,
+          "kind": "file"
+        }
+      ]
+    },
+    {
+      "name": "entries-513",
+      "ops": [
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "f",
+          "suffix": ".txt",
+          "count": 513,
+          "kind": "file"
+        }
+      ]
+    },
+    {
+      "name": "git-and-512",
+      "ops": [
+        {"op": "dir", "path": "C:\\l\\.git"},
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "f",
+          "suffix": ".txt",
+          "count": 511,
+          "kind": "file"
+        },
+        {"op": "file", "path": "C:\\l\\.GIT"},
+        {"op": "dir", "path": "C:\\l\\last"}
+      ]
+    },
+    {
+      "name": "blocked-count",
+      "ops": [
+        {"op": "many", "dir": "C:\\l", "prefix": "b", "count": 300, "kind": "symlink"},
+        {"op": "many", "dir": "C:\\l", "prefix": "h", "count": 213, "kind": "file", "links": 3}
+      ]
+    },
+    {
+      "name": "refused-name",
+      "ops": [
+        {"op": "file", "path": "C:\\l\\a.txt"},
+        {"op": "file", "path": "C:\\l\\CON"},
+        {"op": "file", "path": "C:\\l\\b.txt"}
+      ]
+    },
+    {"name": "refused-tilde", "ops": [{"op": "file", "path": "C:\\l\\PROGRA~1"}]},
+    {
+      "name": "refused-trailing-dot",
+      "ops": [{"op": "file", "path": "C:\\l\\ok"}, {"op": "file", "path": "C:\\l\\a."}]
+    },
+    {
+      "name": "refused-unpaired-surrogate",
+      "ops": [{"op": "file", "path": [67, 58, 92, 108, 92, 97, 55296]}]
+    },
+    {
+      "name": "refused-at-512",
+      "ops": [
+        {"op": "many", "dir": "C:\\l", "prefix": "f", "count": 511, "kind": "file"},
+        {"op": "file", "path": "C:\\l\\nul"}
+      ]
+    },
+    {
+      "name": "refused-after-512",
+      "ops": [
+        {"op": "many", "dir": "C:\\l", "prefix": "f", "count": 512, "kind": "file"},
+        {"op": "file", "path": "C:\\l\\nul"}
+      ]
+    },
+    {
+      "name": "mixed-order",
+      "ops": [
+        {"op": "file", "path": "C:\\l\\b"},
+        {"op": "file", "path": "C:\\l\\B"},
+        {"op": "file", "path": "C:\\l\\a"},
+        {"op": "file", "path": "C:\\l\\A"},
+        {"op": "file", "path": "C:\\l\\á"},
+        {"op": "file", "path": "C:\\l\\Á"},
+        {"op": "file", "path": "C:\\l\\ä"},
+        {"op": "file", "path": "C:\\l\\😀"},
+        {"op": "file", "path": "C:\\l\\ｚ"},
+        {"op": "file", "path": "C:\\l\\中"},
+        {"op": "file", "path": "C:\\l\\10"},
+        {"op": "file", "path": "C:\\l\\2"},
+        {"op": "file", "path": "C:\\l\\_x"},
+        {"op": "file", "path": "C:\\l\\-x"},
+        {"op": "file", "path": "C:\\l\\ΑΣ"},
+        {"op": "file", "path": "C:\\l\\ας.txt"},
+        {"op": "file", "path": "C:\\l\\İ"},
+        {"op": "file", "path": "C:\\l\\i"},
+        {"op": "dir", "path": "C:\\l\\Z"},
+        {"op": "dir", "path": "C:\\l\\y"}
+      ]
+    },
+    {
+      "name": "bytes-at-limit",
+      "ops": [
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "b",
+          "suffix": "中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+          "count": 400,
+          "kind": "file"
+        },
+        {
+          "op": "file",
+          "path": "C:\\l\\z0中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中"
+        },
+        {"op": "file", "path": "C:\\l\\z1中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中"}
+      ]
+    },
+    {
+      "name": "bytes-over-limit",
+      "ops": [
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "b",
+          "suffix": "中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+          "count": 400,
+          "kind": "file"
+        },
+        {
+          "op": "file",
+          "path": "C:\\l\\z0中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中"
+        },
+        {
+          "op": "file",
+          "path": "C:\\l\\z1中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中x"
+        }
+      ]
+    }
+  ],
+  "stores": [
+    {
+      "name": "identity-replacement-and-revocation",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\a.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\docs"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\README.md"}},
+        {"op": "fs", "change": {"op": "symlink", "path": "C:\\proj\\link"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\hard.txt", "links": 2}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\other"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\other\\o.txt"}},
+        {"op": "select", "path": "C:\\proj"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "file", "root": 1, "node": 9},
+        {"op": "file", "root": 1, "node": 2},
+        {"op": "file", "root": 1, "node": 5},
+        {"op": "file", "root": 1, "node": 6},
+        {"op": "list", "root": 1, "node": 4},
+        {"op": "list", "root": 1, "node": 5},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 999999, "node": 1},
+        {"op": "list", "root": 1, "node": 999999},
+        {"op": "file", "root": 1, "node": 1},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\new.txt"}},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "file", "root": 1, "node": 9},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\proj\\src"}},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\proj\\docs"}},
+        {"op": "list", "root": 1, "node": 3},
+        {"op": "fs", "change": {"op": "unreadable", "path": "C:\\other"}},
+        {"op": "select", "path": "C:\\other"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 35, "node": 35},
+        {"op": "fs", "change": {"op": "readable", "path": "C:\\other"}},
+        {"op": "list", "root": 35, "node": 35},
+        {"op": "select", "path": "C:\\missing"},
+        {"op": "list", "root": 35, "node": 35},
+        {"op": "release", "root": 1},
+        {"op": "release", "root": 35},
+        {"op": "release", "root": 35},
+        {"op": "list", "root": 35, "node": 35}
+      ]
+    },
+    {
+      "name": "selection-rules",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\a.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\docs"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\README.md"}},
+        {"op": "fs", "change": {"op": "symlink", "path": "C:\\proj\\link"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\hard.txt", "links": 2}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\other"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\other\\o.txt"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\x"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\x\\bad~1"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\x\\bad~1\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\link\\inside"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\Case"}},
+        {"op": "fs", "change": {"op": "canonical", "path": "C:\\Case", "value": "c:\\CASE"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\moved"}},
+        {"op": "fs", "change": {"op": "canonical", "path": "C:\\moved", "value": "D:\\moved"}},
+        {"op": "select", "path": "C:\\proj\\README.md"},
+        {"op": "select", "path": "C:\\proj\\link"},
+        {"op": "select", "path": "C:\\proj\\link\\inside"},
+        {"op": "select", "path": "C:\\proj\\hard.txt"},
+        {"op": "select", "path": "C:\\x\\bad~1\\proj"},
+        {"op": "select", "path": "C:\\proj\\"},
+        {"op": "select", "path": "C:/proj"},
+        {"op": "select", "path": "\\\\?\\C:\\proj"},
+        {"op": "select", "path": "C:\\moved"},
+        {"op": "select", "path": "C:\\Case"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "select", "path": "C:\\"},
+        {"op": "list", "root": 2, "node": 2},
+        {"op": "list", "root": 2, "node": 3},
+        {"op": "list", "root": 2, "node": 7},
+        {"op": "fs", "change": {"op": "canonical", "path": "C:\\proj", "value": "C:\\elsewhere"}},
+        {"op": "list", "root": 2, "node": 3}
+      ]
+    },
+    {
+      "name": "write-targets",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\a.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\docs"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\README.md"}},
+        {"op": "fs", "change": {"op": "symlink", "path": "C:\\proj\\link"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\hard.txt", "links": 2}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\other"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\other\\o.txt"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\con .x"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\con .x\\f.txt"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\full"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\proj\\full",
+            "prefix": "f",
+            "count": 512,
+            "kind": "file"
+          }
+        },
+        {"op": "select", "path": "C:\\proj"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": "novo.txt"},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": "readme.MD"},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-directory", "name": "Docs"},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": "con .txt"},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": ".git"},
+        {"op": "target", "root": 1, "node": 4, "operation": "create-file", "name": "x"},
+        {"op": "target", "root": 1, "node": 2, "operation": "rename-file", "name": "y"},
+        {"op": "target", "root": 1, "node": 4, "operation": "rename-file", "name": "LEIA-ME.md"},
+        {"op": "target", "root": 1, "node": 4, "operation": "rename-file", "name": "README.MD"},
+        {"op": "target", "root": 1, "node": 5, "operation": "create-file", "name": "x"},
+        {"op": "target", "root": 1, "node": 6, "operation": "rename-file", "name": "h2"},
+        {"op": "target", "root": 999999, "node": 1, "operation": "create-file", "name": "x"},
+        {"op": "target", "root": 1, "node": 999999, "operation": "create-file", "name": "x"},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "target", "root": 1, "node": 44, "operation": "rename-file", "name": "b.ts"},
+        {"op": "target", "root": 1, "node": 2, "operation": "create-directory", "name": "lib2"},
+        {"op": "list", "root": 1, "node": 7},
+        {"op": "target", "root": 1, "node": 7, "operation": "create-file", "name": "g.txt"},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "target", "root": 1, "node": 8, "operation": "create-file", "name": "one-more"},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "target", "root": 1, "node": 51, "operation": "rename-file", "name": "g0"},
+        {"op": "create", "root": 1, "node": 1, "name": "novo.txt"},
+        {"op": "create", "root": 1, "node": 1, "name": "novo.txt"},
+        {"op": "create", "root": 1, "node": 2, "name": "z.ts"},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\proj\\src"}},
+        {"op": "target", "root": 1, "node": 44, "operation": "rename-file", "name": "c.ts"},
+        {"op": "create", "root": 1, "node": 2, "name": "w.ts"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\proj\\README.md"}},
+        {"op": "target", "root": 1, "node": 4, "operation": "rename-file", "name": "gone.md"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "release", "root": 1},
+        {"op": "target", "root": 1, "node": 1, "operation": "create-file", "name": "x"}
+      ]
+    },
+    {
+      "name": "depth",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7"}},
+        {
+          "op": "fs",
+          "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8"}
+        },
+        {
+          "op": "fs",
+          "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9"}
+        },
+        {
+          "op": "fs",
+          "change": {"op": "dir", "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10"}
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29\\d30"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29\\d30\\d31"
+          }
+        },
+        {
+          "op": "fs",
+          "change": {
+            "op": "dir",
+            "path": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29\\d30\\d31\\d32"
+          }
+        },
+        {"op": "select", "path": "C:\\deep"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "list", "root": 1, "node": 3},
+        {"op": "list", "root": 1, "node": 4},
+        {"op": "list", "root": 1, "node": 5},
+        {"op": "list", "root": 1, "node": 6},
+        {"op": "list", "root": 1, "node": 7},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "list", "root": 1, "node": 9},
+        {"op": "list", "root": 1, "node": 10},
+        {"op": "list", "root": 1, "node": 11},
+        {"op": "list", "root": 1, "node": 12},
+        {"op": "list", "root": 1, "node": 13},
+        {"op": "list", "root": 1, "node": 14},
+        {"op": "list", "root": 1, "node": 15},
+        {"op": "list", "root": 1, "node": 16},
+        {"op": "list", "root": 1, "node": 17},
+        {"op": "list", "root": 1, "node": 18},
+        {"op": "list", "root": 1, "node": 19},
+        {"op": "list", "root": 1, "node": 20},
+        {"op": "list", "root": 1, "node": 21},
+        {"op": "list", "root": 1, "node": 22},
+        {"op": "list", "root": 1, "node": 23},
+        {"op": "list", "root": 1, "node": 24},
+        {"op": "list", "root": 1, "node": 25},
+        {"op": "list", "root": 1, "node": 26},
+        {"op": "list", "root": 1, "node": 27},
+        {"op": "list", "root": 1, "node": 28},
+        {"op": "list", "root": 1, "node": 29},
+        {"op": "list", "root": 1, "node": 30},
+        {"op": "list", "root": 1, "node": 31},
+        {"op": "list", "root": 1, "node": 32},
+        {"op": "list", "root": 1, "node": 33}
+      ]
+    },
+    {
+      "name": "node-budget",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d0"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d0",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d1"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d1",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d2"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d2",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d3"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d3",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d4"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d4",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d5"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d5",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d6"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d6",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d7"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\budget\\d7",
+            "prefix": "b",
+            "count": 512,
+            "kind": "file",
+            "links": 2
+          }
+        },
+        {"op": "select", "path": "C:\\budget"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "list", "root": 1, "node": 3},
+        {"op": "list", "root": 1, "node": 4},
+        {"op": "list", "root": 1, "node": 5},
+        {"op": "list", "root": 1, "node": 6},
+        {"op": "list", "root": 1, "node": 7},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "list", "root": 1, "node": 9},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\budget\\d0"}},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 9},
+        {"op": "list", "root": 1, "node": 9},
+        {"op": "list", "root": 1, "node": 8},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\budget\\d6\\extra"}},
+        {"op": "list", "root": 1, "node": 8},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\budget", "prefix": "n", "count": 4, "kind": "file"}
+        },
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\budget\\n3"}},
+        {"op": "list", "root": 1, "node": 1}
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "name": "keyboard-and-refresh",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\util.ts"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\main.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\docs"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\Assets"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\Assets\\logo.png"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\README.md"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\b.txt"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\.git"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\.git\\HEAD"}},
+        {"op": "fs", "change": {"op": "symlink", "path": "C:\\proj\\link"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\hard.txt", "links": 2}},
+        {"op": "select", "path": "C:\\proj"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "Enter"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": " "},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "Enter"},
+        {"op": "key", "key": "End"},
+        {"op": "key", "key": "ArrowUp"},
+        {"op": "key", "key": "Home"},
+        {"op": "key", "key": "ArrowUp"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "Enter"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "key", "key": "ArrowLeft"},
+        {"op": "click", "id": 7},
+        {"op": "click", "id": 8},
+        {"op": "click", "id": 6},
+        {"op": "key", "key": "Enter"},
+        {"op": "key", "key": " "},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "End"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "refresh"},
+        {"op": "click", "id": 12},
+        {"op": "click", "id": 13},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\new.ts"}},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\proj\\b.txt"}},
+        {"op": "refresh"},
+        {"op": "open", "id": 13, "kind": "file"},
+        {"op": "key", "key": "ArrowUp"},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\main.ts"}},
+        {"op": "refresh"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "End"},
+        {"op": "release"},
+        {"op": "release"}
+      ]
+    },
+    {
+      "name": "refusals-and-recovery",
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\util.ts"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\main.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\src\\lib"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\src\\lib\\x.ts"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\docs"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\Assets"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\Assets\\logo.png"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\README.md"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\b.txt"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\.git"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\.git\\HEAD"}},
+        {"op": "fs", "change": {"op": "symlink", "path": "C:\\proj\\link"}},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\hard.txt", "links": 2}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\proj\\big"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\proj\\big",
+            "prefix": "f",
+            "count": 513,
+            "kind": "file"
+          }
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\second"}},
+        {"op": "select", "path": "C:\\missing"},
+        {"op": "select", "path": "C:\\proj\\link"},
+        {"op": "select", "path": null},
+        {"op": "select", "path": "C:\\proj"},
+        {"op": "select", "path": null},
+        {"op": "fs", "change": {"op": "unreadable", "path": "C:\\proj\\docs"}},
+        {"op": "click", "id": 3},
+        {"op": "fs", "change": {"op": "readable", "path": "C:\\proj\\docs"}},
+        {"op": "toggle", "id": 3, "kind": "directory"},
+        {"op": "toggle", "id": 3, "kind": "directory"},
+        {"op": "click", "id": 9},
+        {"op": "key", "key": "ArrowRight"},
+        {"op": "key", "key": "ArrowDown"},
+        {"op": "click", "id": 2},
+        {"op": "click", "id": 524},
+        {"op": "fs", "change": {"op": "unreadable", "path": "C:\\proj\\src\\lib"}},
+        {"op": "refresh"},
+        {"op": "fs", "change": {"op": "readable", "path": "C:\\proj\\src\\lib"}},
+        {"op": "toggle", "id": 2, "kind": "directory"},
+        {"op": "refresh"},
+        {"op": "toggle", "id": 2, "kind": "directory"},
+        {"op": "toggle", "id": 524, "kind": "directory"},
+        {"op": "toggle", "id": 524, "kind": "directory"},
+        {"op": "fs", "change": {"op": "unreadable", "path": "C:\\proj\\src"}},
+        {"op": "refresh"},
+        {"op": "toggle", "id": 2, "kind": "directory"},
+        {"op": "fs", "change": {"op": "readable", "path": "C:\\proj\\src"}},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\proj\\src\\lib"}},
+        {"op": "toggle", "id": 2, "kind": "directory"},
+        {"op": "refresh"},
+        {"op": "click", "id": 5},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\proj\\README.md"}},
+        {"op": "click", "id": 5},
+        {"op": "open", "id": 2, "kind": "directory"},
+        {"op": "open", "id": 7, "kind": "blocked"},
+        {"op": "select", "path": "C:\\second"},
+        {"op": "select", "path": "C:\\proj\\README.md"},
+        {"op": "release"},
+        {"op": "select", "path": "C:\\proj"}
+      ]
+    }
+  ]
+}

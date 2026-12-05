@@ -33,7 +33,7 @@ fn tests_files_and_folders_are_exempt() {
     assert!(is_measured("xtask/src/size/mod.rs"));
     assert!(is_measured("src/geppui/src/latest.rs"));
     assert!(!is_measured("xtask/src/size/tests.rs"));
-    assert!(!is_measured("src/geppio-core/tests/differential.rs"));
+    assert!(!is_measured("src/geppio-core/tests/recorded/main.rs"));
     assert!(!is_measured("xtask/src/policy/tests/sources.rs"));
     assert!(!is_measured("docs/README.md"));
     let sources = vec![

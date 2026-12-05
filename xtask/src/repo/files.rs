@@ -78,15 +78,22 @@ pub fn check_links_absent(entries: &[Entry]) -> Vec<Violation> {
         .collect()
 }
 
-/// Whether `entry` is a text file read for absolute machine paths. Recorded test inputs
-/// (`src/**/tests/fixtures/`) are not read.
+/// Whether `entry` is a text file read for absolute machine paths. Recorded test cases and
+/// results (`src/**/tests/cases/`, `src/**/tests/golden/`) hold Windows paths as data and are
+/// not read.
 pub fn reads_machine_paths(entry: &Entry) -> bool {
     entry.is_file()
         && entry
             .extension()
             .is_some_and(|extension| MACHINE_PATH_EXTENSIONS.contains(&extension))
-        && !(entry.path.starts_with("src/") && entry.path.contains("/tests/fixtures/"))
+        && !(entry.path.starts_with("src/")
+            && RECORDED_FOLDERS
+                .iter()
+                .any(|folder| entry.path.contains(folder)))
 }
+
+/// The folders of recorded test cases and results.
+const RECORDED_FOLDERS: [&str; 2] = ["/tests/cases/", "/tests/golden/"];
 
 /// A drive letter followed by `:\Dev\` or `:\Users\` (any case; `\\` and `/` separators
 /// too) on any line of `text`.

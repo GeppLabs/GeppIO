@@ -1,0 +1,2185 @@
+{
+  "shared": {
+    "scenes": [
+      {
+        "name": "initial-main",
+        "source": [
+          {
+            "id": "summary",
+            "region": "main",
+            "x": 0,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "queue",
+            "region": "main",
+            "x": 788.5,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "properties",
+            "region": "main",
+            "x": 0,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "activity",
+            "region": "main",
+            "x": 788.5,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          }
+        ],
+        "surface": {"width": 1567, "height": 774, "region": "main", "expanded": false},
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "initial-main-expanded",
+        "source": [
+          {
+            "id": "summary",
+            "region": "main",
+            "x": 0,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "queue",
+            "region": "main",
+            "x": 788.5,
+            "y": 0,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "properties",
+            "region": "main",
+            "x": 0,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "activity",
+            "region": "main",
+            "x": 788.5,
+            "y": 392,
+            "width": 778.5,
+            "height": 382,
+            "preferred": {"width": 778.5, "height": 382}
+          }
+        ],
+        "surface": {"width": 1567, "height": 774, "region": "main", "expanded": true},
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "freeform-main",
+        "source": [
+          {
+            "id": "summary",
+            "x": 0,
+            "y": 0,
+            "width": 230,
+            "height": 140,
+            "region": "main",
+            "preferred": {"width": 230, "height": 140}
+          },
+          {
+            "id": "queue",
+            "x": 240,
+            "y": 0,
+            "width": 400,
+            "height": 300,
+            "region": "main",
+            "preferred": {"width": 400, "height": 300}
+          },
+          {
+            "id": "library",
+            "x": 650,
+            "y": 0,
+            "width": 310,
+            "height": 230,
+            "region": "main",
+            "preferred": {"width": 310, "height": 230}
+          },
+          {
+            "id": "notes",
+            "x": 0,
+            "y": 150,
+            "width": 230,
+            "height": 300,
+            "region": "main",
+            "preferred": {"width": 230, "height": 300}
+          },
+          {
+            "id": "activity",
+            "x": 650,
+            "y": 240,
+            "width": 310,
+            "height": 380,
+            "region": "main",
+            "preferred": {"width": 310, "height": 380}
+          },
+          {
+            "id": "properties",
+            "x": 240,
+            "y": 310,
+            "width": 400,
+            "height": 310,
+            "region": "main",
+            "preferred": {"width": 400, "height": 310}
+          },
+          {
+            "id": "chart",
+            "x": 0,
+            "y": 460,
+            "width": 230,
+            "height": 160,
+            "region": "main",
+            "preferred": {"width": 230, "height": 160}
+          }
+        ],
+        "surface": {"width": 960, "height": 620, "region": "main", "expanded": false},
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region"
+          }
+        }
+      },
+      {
+        "name": "initial-sidebar",
+        "source": [
+          {
+            "id": "notes",
+            "region": "sidebar",
+            "x": 0,
+            "y": 0,
+            "width": 253,
+            "height": 300,
+            "preferred": {"width": 253, "height": 300}
+          },
+          {
+            "id": "library",
+            "region": "sidebar",
+            "x": 0,
+            "y": 310,
+            "width": 253,
+            "height": 230,
+            "preferred": {"width": 253, "height": 230}
+          }
+        ],
+        "surface": {"width": 253, "height": 950, "region": "sidebar", "expanded": false},
+        "constraints": {
+          "summary": {
+            "min": {"width": 253, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 253, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 253, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 253, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 253, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 253, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 253, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 253, "height": 4096},
+            "resizeX": false,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "bottom-pair",
+        "source": [
+          {
+            "id": "chart",
+            "region": "bottom",
+            "x": 0,
+            "y": 0,
+            "width": 700,
+            "height": 147,
+            "preferred": {"width": 700, "height": 147}
+          },
+          {
+            "id": "summary",
+            "region": "bottom",
+            "x": 710,
+            "y": 0,
+            "width": 600,
+            "height": 147,
+            "preferred": {"width": 600, "height": 147}
+          }
+        ],
+        "surface": {"width": 1543, "height": 147, "region": "bottom", "expanded": false},
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 147},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 164, "height": 147},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 147},
+            "resizeX": true,
+            "resizeY": false,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "constrained-1000x720",
+        "source": [
+          {
+            "id": "summary",
+            "region": "main",
+            "x": 0,
+            "y": 0,
+            "width": 495,
+            "height": 355,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "queue",
+            "region": "main",
+            "x": 505,
+            "y": 0,
+            "width": 495,
+            "height": 355,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "properties",
+            "region": "main",
+            "x": 0,
+            "y": 365,
+            "width": 495,
+            "height": 355,
+            "preferred": {"width": 778.5, "height": 382}
+          },
+          {
+            "id": "activity",
+            "region": "main",
+            "x": 505,
+            "y": 365,
+            "width": 495,
+            "height": 355,
+            "preferred": {"width": 778.5, "height": 382}
+          }
+        ],
+        "surface": {"width": 1000, "height": 720, "region": "main", "expanded": false},
+        "constraints": {
+          "summary": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 140},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          },
+          "queue": {
+            "min": {"width": 240, "height": 160},
+            "default": {"width": 400, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "library": {
+            "min": {"width": 180, "height": 150},
+            "default": {"width": 310, "height": 230},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 150}}
+          },
+          "notes": {
+            "min": {"width": 164, "height": 160},
+            "default": {"width": 230, "height": 300},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "activity": {
+            "min": {"width": 180, "height": 160},
+            "default": {"width": 310, "height": 380},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 160}}
+          },
+          "properties": {
+            "min": {"width": 240, "height": 174},
+            "default": {"width": 400, "height": 310},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {"sidebar": {"width": 150, "height": 174}}
+          },
+          "chart": {
+            "min": {"width": 164, "height": 112},
+            "default": {"width": 230, "height": 160},
+            "max": {"width": 4096, "height": 4096},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main", "sidebar", "bottom"],
+            "overflow": "auto",
+            "responsive": "region",
+            "regionMin": {
+              "sidebar": {"width": 150, "height": 112},
+              "bottom": {"width": 164, "height": 105}
+            }
+          }
+        }
+      },
+      {
+        "name": "synthetic-pair",
+        "source": [
+          {
+            "id": "a",
+            "x": 200,
+            "y": 0,
+            "width": 200,
+            "height": 180,
+            "region": "main",
+            "preferred": {"width": 200, "height": 180}
+          },
+          {
+            "id": "moving",
+            "x": 440,
+            "y": 250,
+            "width": 200,
+            "height": 180,
+            "region": "main",
+            "preferred": {"width": 200, "height": 180}
+          }
+        ],
+        "surface": {"region": "main", "width": 800, "height": 600, "expanded": false},
+        "constraints": {
+          "moving": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "a": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "b": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          }
+        }
+      },
+      {
+        "name": "synthetic-triple",
+        "source": [
+          {
+            "id": "a",
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200,
+            "region": "main",
+            "preferred": {"width": 200, "height": 200}
+          },
+          {
+            "id": "b",
+            "x": 400,
+            "y": 0,
+            "width": 200,
+            "height": 200,
+            "region": "main",
+            "preferred": {"width": 200, "height": 200}
+          },
+          {
+            "id": "moving",
+            "x": 210,
+            "y": 300,
+            "width": 150,
+            "height": 150,
+            "region": "main",
+            "preferred": {"width": 150, "height": 150}
+          }
+        ],
+        "surface": {"region": "main", "width": 800, "height": 600, "expanded": false},
+        "constraints": {
+          "moving": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "a": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          },
+          "b": {
+            "min": {"width": 100, "height": 100},
+            "default": {"width": 100, "height": 100},
+            "max": {"width": 800, "height": 600},
+            "resizeX": true,
+            "resizeY": true,
+            "regions": ["main"],
+            "overflow": "auto",
+            "responsive": "region"
+          }
+        }
+      }
+    ]
+  },
+  "collation": [
+    {
+      "name": "collation",
+      "strings": [
+        "zz",
+        "Z",
+        "Summary",
+        "summary",
+        "plugin:local.counter:counter",
+        "plugin:geppio.workspace-essentials:notes",
+        "plugin:geppio.workspace-essentials:checklist",
+        "host:notes.view",
+        "host:notes:view:main",
+        "host:notes-view",
+        "host:notes_view",
+        "host:notes",
+        "host:file-explorer",
+        "host:file-editor",
+        "group:a0000000-0000-4000-8000-000000000000",
+        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f1",
+        "group:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+        "Ab",
+        "aB",
+        "a9",
+        "a0",
+        "a.",
+        "a:",
+        "a-",
+        "a_",
+        "A",
+        "a",
+        "9",
+        "0"
+      ]
+    }
+  ],
+  "reflow": [
+    {
+      "name": "push-budget-probes",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 300,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": {"probes": 3, "states": 2048}
+    },
+    {
+      "name": "push-budget-states",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 300,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": {"probes": 8192, "states": 1}
+    },
+    {
+      "name": "push-default",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 300,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": null
+    },
+    {
+      "name": "space-fill",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {"x": 0, "y": 0, "width": 1567, "height": 774},
+      "gesture": "se",
+      "budget": null
+    },
+    {
+      "name": "invalid-size-move",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 0,
+        "y": 0,
+        "width": 700,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": null
+    },
+    {
+      "name": "invalid-out-of-bounds",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 1000,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": null
+    },
+    {
+      "name": "invalid-unknown",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "missing",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 0,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": null
+    },
+    {
+      "name": "unchanged",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        }
+      ],
+      "id": "summary",
+      "rect": {
+        "id": "summary",
+        "region": "main",
+        "x": 0,
+        "y": 0,
+        "width": 778.5,
+        "height": 382,
+        "preferred": {"width": 778.5, "height": 382}
+      },
+      "gesture": "move",
+      "budget": null
+    },
+    {
+      "name": "insert-initial",
+      "scene": "initial-main",
+      "source": [
+        {
+          "id": "summary",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "queue",
+          "region": "main",
+          "x": 788.5,
+          "y": 0,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "properties",
+          "region": "main",
+          "x": 0,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "activity",
+          "region": "main",
+          "x": 788.5,
+          "y": 392,
+          "width": 778.5,
+          "height": 382,
+          "preferred": {"width": 778.5, "height": 382}
+        },
+        {
+          "id": "chart",
+          "region": "main",
+          "x": 0,
+          "y": 0,
+          "width": 230,
+          "height": 160,
+          "preferred": {"width": 230, "height": 160}
+        }
+      ],
+      "id": "chart",
+      "rect": {
+        "id": "chart",
+        "region": "main",
+        "x": 0,
+        "y": 0,
+        "width": 230,
+        "height": 160,
+        "preferred": {"width": 230, "height": 160}
+      },
+      "gesture": "insert",
+      "budget": null
+    },
+    {
+      "name": "insert-freeform",
+      "scene": "freeform-main",
+      "source": [
+        {
+          "id": "summary",
+          "x": 0,
+          "y": 0,
+          "width": 230,
+          "height": 140,
+          "region": "main",
+          "preferred": {"width": 230, "height": 140}
+        },
+        {
+          "id": "queue",
+          "x": 240,
+          "y": 0,
+          "width": 400,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 400, "height": 300}
+        },
+        {
+          "id": "library",
+          "x": 650,
+          "y": 0,
+          "width": 310,
+          "height": 230,
+          "region": "main",
+          "preferred": {"width": 310, "height": 230}
+        },
+        {
+          "id": "notes",
+          "x": 0,
+          "y": 150,
+          "width": 230,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 230, "height": 300}
+        },
+        {
+          "id": "activity",
+          "x": 650,
+          "y": 240,
+          "width": 310,
+          "height": 380,
+          "region": "main",
+          "preferred": {"width": 310, "height": 380}
+        },
+        {
+          "id": "properties",
+          "x": 240,
+          "y": 310,
+          "width": 400,
+          "height": 310,
+          "region": "main",
+          "preferred": {"width": 400, "height": 310}
+        },
+        {
+          "id": "chart",
+          "x": 300,
+          "y": 100,
+          "width": 230,
+          "height": 160,
+          "region": "main",
+          "preferred": {"width": 230, "height": 160}
+        }
+      ],
+      "id": "chart",
+      "rect": {
+        "id": "chart",
+        "x": 300,
+        "y": 100,
+        "width": 230,
+        "height": 160,
+        "region": "main",
+        "preferred": {"width": 230, "height": 160}
+      },
+      "gesture": "insert",
+      "budget": null
+    },
+    {
+      "name": "freeform-compress",
+      "scene": "freeform-main",
+      "source": [
+        {
+          "id": "summary",
+          "x": 0,
+          "y": 0,
+          "width": 230,
+          "height": 140,
+          "region": "main",
+          "preferred": {"width": 230, "height": 140}
+        },
+        {
+          "id": "queue",
+          "x": 240,
+          "y": 0,
+          "width": 400,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 400, "height": 300}
+        },
+        {
+          "id": "library",
+          "x": 650,
+          "y": 0,
+          "width": 310,
+          "height": 230,
+          "region": "main",
+          "preferred": {"width": 310, "height": 230}
+        },
+        {
+          "id": "notes",
+          "x": 0,
+          "y": 150,
+          "width": 230,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 230, "height": 300}
+        },
+        {
+          "id": "activity",
+          "x": 650,
+          "y": 240,
+          "width": 310,
+          "height": 380,
+          "region": "main",
+          "preferred": {"width": 310, "height": 380}
+        },
+        {
+          "id": "properties",
+          "x": 240,
+          "y": 310,
+          "width": 400,
+          "height": 310,
+          "region": "main",
+          "preferred": {"width": 400, "height": 310}
+        },
+        {
+          "id": "chart",
+          "x": 0,
+          "y": 460,
+          "width": 230,
+          "height": 160,
+          "region": "main",
+          "preferred": {"width": 230, "height": 160}
+        }
+      ],
+      "id": "queue",
+      "rect": {"x": 240, "y": 0, "width": 400, "height": 560},
+      "gesture": "s",
+      "budget": null
+    },
+    {
+      "name": "freeform-budget-small",
+      "scene": "freeform-main",
+      "source": [
+        {
+          "id": "summary",
+          "x": 0,
+          "y": 0,
+          "width": 230,
+          "height": 140,
+          "region": "main",
+          "preferred": {"width": 230, "height": 140}
+        },
+        {
+          "id": "queue",
+          "x": 240,
+          "y": 0,
+          "width": 400,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 400, "height": 300}
+        },
+        {
+          "id": "library",
+          "x": 650,
+          "y": 0,
+          "width": 310,
+          "height": 230,
+          "region": "main",
+          "preferred": {"width": 310, "height": 230}
+        },
+        {
+          "id": "notes",
+          "x": 0,
+          "y": 150,
+          "width": 230,
+          "height": 300,
+          "region": "main",
+          "preferred": {"width": 230, "height": 300}
+        },
+        {
+          "id": "activity",
+          "x": 650,
+          "y": 240,
+          "width": 310,
+          "height": 380,
+          "region": "main",
+          "preferred": {"width": 310, "height": 380}
+        },
+        {
+          "id": "properties",
+          "x": 240,
+          "y": 310,
+          "width": 400,
+          "height": 310,
+          "region": "main",
+          "preferred": {"width": 400, "height": 310}
+        },
+        {
+          "id": "chart",
+          "x": 0,
+          "y": 460,
+          "width": 230,
+          "height": 160,
+          "region": "main",
+          "preferred": {"width": 230, "height": 160}
+        }
+      ],
+      "id": "queue",
+      "rect": {"x": 240, "y": 0, "width": 700, "height": 560},
+      "gesture": "se",
+      "budget": {"probes": 40, "states": 12}
+    },
+    {
+      "name": "sidebar-push",
+      "scene": "initial-sidebar",
+      "source": [
+        {
+          "id": "notes",
+          "region": "sidebar",
+          "x": 0,
+          "y": 0,
+          "width": 253,
+          "height": 300,
+          "preferred": {"width": 253, "height": 300}
+        },
+        {
+          "id": "library",
+          "region": "sidebar",
+          "x": 0,
+          "y": 310,
+          "width": 253,
+          "height": 230,
+          "preferred": {"width": 253, "height": 230}
+        }
+      ],
+      "id": "notes",
+      "rect": {"x": 0, "y": 0, "width": 253, "height": 600},
+      "gesture": "s",
+      "budget": null
+    },
+    {
+      "name": "bottom-push",
+      "scene": "bottom-pair",
+      "source": [
+        {
+          "id": "chart",
+          "region": "bottom",
+          "x": 0,
+          "y": 0,
+          "width": 700,
+          "height": 147,
+          "preferred": {"width": 700, "height": 147}
+        },
+        {
+          "id": "summary",
+          "region": "bottom",
+          "x": 710,
+          "y": 0,
+          "width": 600,
+          "height": 147,
+          "preferred": {"width": 600, "height": 147}
+        }
+      ],
+      "id": "chart",
+      "rect": {"x": 0, "y": 0, "width": 1200, "height": 147},
+      "gesture": "e",
+      "budget": null
+    }
+  ],
+  "scripts": [
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "n",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "n",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "n",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "n",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "e",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "e",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "e",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "e",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "s",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "s",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "s",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "s",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "w",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "w",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "w",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "w",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "ne",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "ne",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "ne",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "ne",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "nw",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "nw",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "nw",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "nw",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "se",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "se",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "se",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "se",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "sw",
+      "frames": [
+        {"dx": 40, "dy": 30},
+        {"dx": 160, "dy": 120},
+        {"dx": -60, "dy": -40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "sw",
+      "frames": [
+        {"dx": -40, "dy": -30},
+        {"dx": -160, "dy": -120},
+        {"dx": 60, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "sw",
+      "frames": [
+        {"dx": 25, "dy": 25},
+        {"dx": 120, "dy": 90},
+        {"dx": -80, "dy": -60},
+        {"dx": -300, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "queue",
+      "kind": "sw",
+      "frames": [{"dx": 30, "dy": 20}, {"dx": -90, "dy": 70}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main",
+      "id": "summary",
+      "kind": "move",
+      "frames": [
+        {"dx": 50, "dy": 0},
+        {"dx": 300, "dy": 0},
+        {"dx": 300, "dy": 200},
+        {"dx": 800, "dy": 0},
+        {"dx": 5, "dy": 3},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main",
+      "id": "activity",
+      "kind": "move",
+      "frames": [
+        {"dx": -400, "dy": 0},
+        {"dx": -788.5, "dy": -392},
+        {"dx": -3, "dy": 2},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-main-expanded",
+      "id": "queue",
+      "kind": "move",
+      "frames": [{"dx": 400, "dy": 0}, {"dx": 900, "dy": 30}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-main-expanded",
+      "id": "summary",
+      "kind": "e",
+      "frames": [{"dx": 500, "dy": 0}, {"dx": 2000, "dy": 0}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "summary",
+      "kind": "move",
+      "frames": [
+        {"dx": 100, "dy": 0},
+        {"dx": 250, "dy": 0},
+        {"dx": 250, "dy": 40},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "queue",
+      "kind": "se",
+      "frames": [{"dx": 100, "dy": 100}, {"dx": 300, "dy": 200}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "properties",
+      "kind": "move",
+      "frames": [
+        {"dx": 0, "dy": -100},
+        {"dx": 0, "dy": -200},
+        {"dx": 300, "dy": 0},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "notes",
+      "kind": "e",
+      "frames": [{"dx": 50, "dy": 0}, {"dx": 200, "dy": 0}, {"dx": 400, "dy": 0}]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "chart",
+      "kind": "move",
+      "frames": [
+        {"dx": 3, "dy": 4},
+        {"dx": 6, "dy": -5},
+        {"dx": 9, "dy": 0},
+        {"dx": 20, "dy": 0},
+        {"dx": 12, "dy": 0},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "activity",
+      "kind": "w",
+      "frames": [{"dx": -30, "dy": 0}, {"dx": -200, "dy": 0}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "freeform-main",
+      "id": "library",
+      "kind": "move",
+      "frames": [{"dx": -650, "dy": 300}, {"dx": -300, "dy": 150}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-sidebar",
+      "id": "notes",
+      "kind": "s",
+      "frames": [
+        {"dx": 0, "dy": 50},
+        {"dx": 0, "dy": 200},
+        {"dx": 0, "dy": -100},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "initial-sidebar",
+      "id": "notes",
+      "kind": "move",
+      "frames": [{"dx": 0, "dy": 320}, {"dx": 0, "dy": 600}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "initial-sidebar",
+      "id": "library",
+      "kind": "n",
+      "frames": [{"dx": 0, "dy": -100}, {"dx": 0, "dy": -310}]
+    },
+    {
+      "scene": "bottom-pair",
+      "id": "summary",
+      "kind": "move",
+      "frames": [
+        {"dx": -300, "dy": 0},
+        {"dx": -710, "dy": 0},
+        {"dx": 200, "dy": 0},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "bottom-pair",
+      "id": "chart",
+      "kind": "e",
+      "frames": [{"dx": 300, "dy": 0}, {"dx": 900, "dy": 0}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "bottom-pair",
+      "id": "summary",
+      "kind": "w",
+      "frames": [{"dx": -200, "dy": 0}, {"dx": -500, "dy": 0}]
+    },
+    {
+      "scene": "constrained-1000x720",
+      "id": "summary",
+      "kind": "move",
+      "frames": [{"dx": 200, "dy": 100}, {"dx": 400, "dy": 300}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "synthetic-pair",
+      "id": "moving",
+      "kind": "w",
+      "frames": [{"dx": 26, "dy": 0}, {"dx": 30, "dy": 0}, {"dx": 0, "dy": 0}]
+    },
+    {
+      "scene": "synthetic-pair",
+      "id": "moving",
+      "kind": "move",
+      "frames": [
+        {"dx": -26, "dy": -250},
+        {"dx": -30, "dy": -245},
+        {"dx": -40, "dy": -100},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "synthetic-pair",
+      "id": "moving",
+      "kind": "nw",
+      "frames": [{"dx": -46, "dy": -64}, {"dx": -50, "dy": -70}, {"dx": -36, "dy": -60}]
+    },
+    {
+      "scene": "synthetic-triple",
+      "id": "moving",
+      "kind": "move",
+      "frames": [
+        {"dx": -5, "dy": -95},
+        {"dx": 2, "dy": -90},
+        {"dx": 90, "dy": -100},
+        {"dx": 180, "dy": -300},
+        {"dx": 0, "dy": 0}
+      ]
+    },
+    {
+      "scene": "synthetic-triple",
+      "id": "moving",
+      "kind": "ne",
+      "frames": [{"dx": 45, "dy": -95}, {"dx": 50, "dy": -92}, {"dx": 0, "dy": 0}]
+    }
+  ]
+}

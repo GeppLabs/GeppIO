@@ -1,0 +1,168 @@
+{
+  "scripts": [
+    {
+      "name": "demo-wide",
+      "registry": "demo",
+      "stored": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283},\"bottom\":{\"visible\":true,\"size\":167}},\"presentations\":{\"version\":2,\"entries\":[]}}}",
+      "demo": true,
+      "surfaces": {
+        "sizes": {
+          "main": {"width": 1567, "height": 774},
+          "sidebar": {"width": 253, "height": 950},
+          "bottom": {"width": 1543, "height": 147}
+        },
+        "expanded": false
+      },
+      "steps": [
+        {"op": "pickup", "id": "summary", "kind": "se"},
+        {"op": "undo"},
+        {"op": "begin"},
+        {"op": "pickup", "id": "summary", "kind": "se"},
+        {"op": "frame", "dx": 40, "dy": 30, "over": true},
+        {"op": "frame", "dx": 160, "dy": 120, "over": true},
+        {"op": "frame", "dx": -60, "dy": -40, "over": true},
+        {"op": "frame", "dx": 0, "dy": 0, "over": true},
+        {"op": "frame", "dx": 100, "dy": 50, "over": true},
+        {"op": "commit"},
+        {"op": "undo"},
+        {"op": "redo"},
+        {"op": "pickup", "id": "queue", "kind": "move"},
+        {"op": "frame", "dx": -300, "dy": 200, "over": true},
+        {"op": "frame", "dx": -300, "dy": 200, "over": false},
+        {"op": "frame", "dx": -5, "dy": 3, "over": true},
+        {"op": "cancelGesture"},
+        {"op": "add", "typeId": "host:file-editor", "region": "main", "x": 300, "y": 300},
+        {"op": "save"},
+        {"op": "pickup", "id": "activity", "kind": "nw"},
+        {"op": "frame", "dx": -50, "dy": -40, "over": true},
+        {"op": "frame", "dx": -400, "dy": -300, "over": true},
+        {"op": "commit"},
+        {"op": "undo"},
+        {"op": "undo"},
+        {"op": "redo"},
+        {"op": "cancel"},
+        {"op": "begin"},
+        {"op": "pickup", "id": "summary", "kind": "move"},
+        {"op": "frame", "dx": 0, "dy": 400, "over": false},
+        {"op": "drop", "region": "bottom", "x": 100, "y": 0},
+        {"op": "undo"},
+        {"op": "redo"},
+        {"op": "pickup", "id": "notes", "kind": "s"},
+        {"op": "frame", "dx": 0, "dy": 80, "over": true},
+        {"op": "frame", "dx": 0, "dy": 2000, "over": true},
+        {"op": "commit"},
+        {"op": "pickup", "id": "library", "kind": "move"},
+        {"op": "frame", "dx": 0, "dy": -300, "over": true},
+        {"op": "drop", "region": "sidebar", "x": 0, "y": 0},
+        {"op": "pickup", "id": "chart", "kind": "move"},
+        {"op": "frame", "dx": -50, "dy": 0, "over": true},
+        {"op": "drop", "region": "main", "x": 200, "y": 100},
+        {"op": "pickup", "id": "queue", "kind": "move"},
+        {"op": "drop", "region": "sidebar", "x": 0, "y": 10},
+        {"op": "conclude"},
+        {"op": "undo"},
+        {"op": "begin"},
+        {"op": "external"},
+        {"op": "save"},
+        {"op": "cancel"}
+      ]
+    },
+    {
+      "name": "demo-compact",
+      "registry": "demo",
+      "stored": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"visible\":true,\"size\":283},\"bottom\":{\"visible\":true,\"size\":167}},\"presentations\":{\"version\":2,\"entries\":[]}}}",
+      "demo": true,
+      "surfaces": {
+        "sizes": {
+          "main": {"width": 647, "height": 414},
+          "sidebar": {"width": 253, "height": 599},
+          "bottom": {"width": 647, "height": 147}
+        },
+        "expanded": false
+      },
+      "steps": [
+        {"op": "begin"},
+        {"op": "pickup", "id": "queue", "kind": "w"},
+        {"op": "frame", "dx": 30, "dy": 0, "over": true},
+        {"op": "frame", "dx": -120, "dy": 0, "over": true},
+        {"op": "frame", "dx": -200, "dy": 10, "over": true},
+        {"op": "commit"},
+        {"op": "pickup", "id": "properties", "kind": "move"},
+        {"op": "frame", "dx": 200, "dy": -50, "over": true},
+        {"op": "frame", "dx": 400, "dy": -200, "over": true},
+        {"op": "commit"},
+        {"op": "save"},
+        {
+          "op": "surfaces",
+          "main": {"width": 1567, "height": 774},
+          "sidebar": {"width": 253, "height": 950},
+          "bottom": {"width": 1543, "height": 147},
+          "expanded": false
+        },
+        {"op": "pickup", "id": "summary", "kind": "e"},
+        {"op": "frame", "dx": 100, "dy": 0, "over": true},
+        {"op": "commit"},
+        {
+          "op": "surfaces",
+          "main": {"width": 300, "height": 200},
+          "sidebar": {"width": 253, "height": 599},
+          "bottom": {"width": 300, "height": 147},
+          "expanded": false
+        },
+        {"op": "pickup", "id": "summary", "kind": "move"},
+        {"op": "save"},
+        {"op": "cancel"}
+      ]
+    },
+    {
+      "name": "production-empty",
+      "registry": "production",
+      "stored": null,
+      "demo": false,
+      "surfaces": {
+        "sizes": {
+          "main": {"width": 1567, "height": 774},
+          "sidebar": {"width": 253, "height": 950},
+          "bottom": {"width": 1543, "height": 147}
+        },
+        "expanded": false
+      },
+      "steps": [
+        {"op": "begin"},
+        {"op": "add", "typeId": "host:summary", "region": "main"},
+        {"op": "add", "typeId": "host:file-explorer", "region": "sidebar"},
+        {"op": "add", "typeId": "host:file-editor", "region": "main", "x": 0, "y": 0},
+        {"op": "add", "typeId": "host:terminal", "region": "bottom", "x": 0, "y": 0},
+        {"op": "add", "typeId": "host:git-changes", "region": "sidebar", "x": 0, "y": 0},
+        {"op": "undo"},
+        {"op": "redo"},
+        {"op": "save"},
+        {"op": "pickup", "id": "host:file-editor:view:main", "kind": "e"},
+        {"op": "frame", "dx": 200, "dy": 0, "over": true},
+        {"op": "frame", "dx": -100, "dy": 0, "over": true},
+        {"op": "commit"},
+        {"op": "conclude"}
+      ]
+    },
+    {
+      "name": "recovery",
+      "registry": "demo",
+      "stored": "{\"schemaVersion\":9}",
+      "demo": true,
+      "surfaces": {
+        "sizes": {
+          "main": {"width": 1567, "height": 774},
+          "sidebar": {"width": 253, "height": 950},
+          "bottom": {"width": 1543, "height": 147}
+        },
+        "expanded": false
+      },
+      "steps": [
+        {"op": "begin"},
+        {"op": "add", "typeId": "host:file-editor", "region": "main"},
+        {"op": "save"},
+        {"op": "cancel"}
+      ]
+    }
+  ]
+}

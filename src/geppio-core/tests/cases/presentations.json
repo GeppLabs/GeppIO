@@ -1,0 +1,723 @@
+{
+  "shared": {
+    "documents": [
+      {
+        "name": "docked-bottom",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[]}}}"
+      },
+      {
+        "name": "docked-left-closed",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}"
+      },
+      {
+        "name": "overlay-free",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}}]}}}"
+      },
+      {
+        "name": "overlay-free-second",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}},{\"viewId\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":65}}]}}}"
+      },
+      {
+        "name": "left-927x494-fit",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":false,\"anchor\":\"left\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}"
+      },
+      {
+        "name": "two-927x494-fit",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}},{\"viewId\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":65}},{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":30,\"y\":40}}]}}}"
+      },
+      {
+        "name": "wide-927x494-fit",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":900,\"height\":700},\"position\":{\"x\":24,\"y\":106}}]}}}"
+      },
+      {
+        "name": "right-927x494-fit",
+        "raw": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"right\",\"preferred\":{\"width\":380,\"height\":260},\"position\":{\"x\":24,\"y\":147}}]}}}"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "kind": "change",
+      "name": "docked-bottom",
+      "document": "docked-bottom",
+      "patch": {"presentation": "docked", "anchor": "bottom"},
+      "id": "properties"
+    },
+    {
+      "kind": "change",
+      "name": "docked-left-closed",
+      "document": "docked-left-closed",
+      "patch": {"anchor": "left", "open": false},
+      "id": "properties"
+    },
+    {
+      "kind": "change",
+      "name": "overlay-top",
+      "document": "docked-left-closed",
+      "patch": {"presentation": "overlay", "anchor": "top"},
+      "id": "summary"
+    },
+    {
+      "kind": "change",
+      "name": "overlay-free",
+      "document": "overlay-free",
+      "patch": {"presentation": "overlay", "anchor": null},
+      "id": "queue"
+    },
+    {
+      "kind": "change",
+      "name": "overlay-free-second",
+      "document": "overlay-free-second",
+      "patch": {"presentation": "overlay", "anchor": null, "position": {"x": 30, "y": 40}},
+      "id": "activity"
+    },
+    {
+      "kind": "change",
+      "name": "preferred-large",
+      "document": "docked-left-closed",
+      "patch": {"preferred": {"width": 900, "height": 700}},
+      "id": "properties"
+    },
+    {
+      "kind": "change",
+      "name": "docked-right",
+      "document": "docked-bottom",
+      "patch": {
+        "presentation": "docked",
+        "anchor": "right",
+        "preferred": {"width": 380, "height": 260}
+      },
+      "id": "activity"
+    },
+    {
+      "kind": "change",
+      "name": "occupied-edge",
+      "document": "docked-left-closed",
+      "patch": {"presentation": "docked", "anchor": "bottom"},
+      "id": "summary"
+    },
+    {
+      "kind": "change",
+      "name": "anchor-required",
+      "document": "docked-bottom",
+      "patch": {"presentation": "docked"},
+      "id": "properties"
+    },
+    {
+      "kind": "change",
+      "name": "not-in-main",
+      "document": "docked-bottom",
+      "patch": {"presentation": "docked", "anchor": "top"},
+      "id": "notes"
+    },
+    {
+      "kind": "change",
+      "name": "back-to-normal",
+      "document": "docked-left-closed",
+      "patch": {"presentation": "normal"},
+      "id": "properties"
+    },
+    {
+      "kind": "change",
+      "name": "open-toggle",
+      "document": "docked-left-closed",
+      "patch": {"open": false},
+      "id": "properties"
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-927x494-fit",
+      "document": "docked-left-closed",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-927x494-expanded",
+      "document": "docked-left-closed",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-600x400-fit",
+      "document": "docked-left-closed",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-600x400-expanded",
+      "document": "docked-left-closed",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-400x300-fit",
+      "document": "docked-left-closed",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-400x300-expanded",
+      "document": "docked-left-closed",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-1200x700-fit",
+      "document": "docked-left-closed",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-1200x700-expanded",
+      "document": "docked-left-closed",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-200x120-fit",
+      "document": "docked-left-closed",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "bottom-200x120-expanded",
+      "document": "docked-left-closed",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "left-927x494-fit",
+      "document": "left-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "left-927x494-expanded",
+      "document": "left-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "left-600x400-fit",
+      "document": "left-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "left-600x400-expanded",
+      "document": "left-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "left-400x300-fit",
+      "document": "left-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "left-400x300-expanded",
+      "document": "left-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "left-1200x700-fit",
+      "document": "left-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "left-1200x700-expanded",
+      "document": "left-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "left-200x120-fit",
+      "document": "left-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "left-200x120-expanded",
+      "document": "left-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "top-927x494-fit",
+      "document": "overlay-free",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "top-927x494-expanded",
+      "document": "overlay-free",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "top-600x400-fit",
+      "document": "overlay-free",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "top-600x400-expanded",
+      "document": "overlay-free",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "top-400x300-fit",
+      "document": "overlay-free",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "top-400x300-expanded",
+      "document": "overlay-free",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "top-1200x700-fit",
+      "document": "overlay-free",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "top-1200x700-expanded",
+      "document": "overlay-free",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "top-200x120-fit",
+      "document": "overlay-free",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "top-200x120-expanded",
+      "document": "overlay-free",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "free-927x494-fit",
+      "document": "overlay-free-second",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "free-927x494-expanded",
+      "document": "overlay-free-second",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "free-600x400-fit",
+      "document": "overlay-free-second",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "free-600x400-expanded",
+      "document": "overlay-free-second",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "free-400x300-fit",
+      "document": "overlay-free-second",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "free-400x300-expanded",
+      "document": "overlay-free-second",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "free-1200x700-fit",
+      "document": "overlay-free-second",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "free-1200x700-expanded",
+      "document": "overlay-free-second",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "free-200x120-fit",
+      "document": "overlay-free-second",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "free-200x120-expanded",
+      "document": "overlay-free-second",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "two-927x494-fit",
+      "document": "two-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "two-927x494-expanded",
+      "document": "two-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "two-600x400-fit",
+      "document": "two-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "two-600x400-expanded",
+      "document": "two-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "two-400x300-fit",
+      "document": "two-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "two-400x300-expanded",
+      "document": "two-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "two-1200x700-fit",
+      "document": "two-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "two-1200x700-expanded",
+      "document": "two-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "two-200x120-fit",
+      "document": "two-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "two-200x120-expanded",
+      "document": "two-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-927x494-fit",
+      "document": "wide-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-927x494-expanded",
+      "document": "wide-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-600x400-fit",
+      "document": "wide-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-600x400-expanded",
+      "document": "wide-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-400x300-fit",
+      "document": "wide-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-400x300-expanded",
+      "document": "wide-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-1200x700-fit",
+      "document": "wide-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-1200x700-expanded",
+      "document": "wide-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-200x120-fit",
+      "document": "wide-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "wide-200x120-expanded",
+      "document": "wide-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "right-927x494-fit",
+      "document": "right-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "right-927x494-expanded",
+      "document": "right-927x494-fit",
+      "size": {"width": 927, "height": 494},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "right-600x400-fit",
+      "document": "right-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "right-600x400-expanded",
+      "document": "right-927x494-fit",
+      "size": {"width": 600, "height": 400},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "right-400x300-fit",
+      "document": "right-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "right-400x300-expanded",
+      "document": "right-927x494-fit",
+      "size": {"width": 400, "height": 300},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "right-1200x700-fit",
+      "document": "right-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "right-1200x700-expanded",
+      "document": "right-927x494-fit",
+      "size": {"width": 1200, "height": 700},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "arrange",
+      "name": "right-200x120-fit",
+      "document": "right-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": false,
+      "scrollbar": 0
+    },
+    {
+      "kind": "arrange",
+      "name": "right-200x120-expanded",
+      "document": "right-927x494-fit",
+      "size": {"width": 200, "height": 120},
+      "expanded": true,
+      "scrollbar": 10
+    },
+    {
+      "kind": "normal",
+      "name": "normal-from-bottom",
+      "document": "docked-left-closed",
+      "id": "properties",
+      "size": {"width": 927, "height": 494}
+    },
+    {
+      "kind": "normal",
+      "name": "normal-from-top",
+      "document": "overlay-free",
+      "id": "summary",
+      "size": {"width": 927, "height": 494}
+    },
+    {
+      "kind": "normal",
+      "name": "normal-from-free",
+      "document": "two-927x494-fit",
+      "id": "activity",
+      "size": {"width": 1200, "height": 700}
+    },
+    {
+      "kind": "normal",
+      "name": "normal-small",
+      "document": "docked-left-closed",
+      "id": "properties",
+      "size": {"width": 400, "height": 300}
+    },
+    {
+      "kind": "normal",
+      "name": "normal-right",
+      "document": "right-927x494-fit",
+      "id": "activity",
+      "size": {"width": 1200, "height": 700}
+    }
+  ]
+}

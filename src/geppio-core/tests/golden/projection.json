@@ -1,0 +1,1822 @@
+{
+  "cases": [
+    {
+      "case": "initial/1280x800/main",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 382,
+              "id": "summary",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.4999999999999,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 382,
+              "id": "queue",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.4999999999999,
+              "x": 788.5000000000001,
+              "y": 0
+            },
+            {
+              "height": 382,
+              "id": "properties",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.4999999999999,
+              "x": 0,
+              "y": 392
+            },
+            {
+              "height": 382,
+              "id": "activity",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.4999999999999,
+              "x": 788.5000000000001,
+              "y": 392
+            }
+          ],
+          "world": {"height": 774, "width": 1567}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 241.99999999999997,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 458.49999999999994,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 458.49999999999994,
+            "x": 468.50000000000006,
+            "y": 0
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 458.49999999999994,
+            "x": 0,
+            "y": 252.00000000000003
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 458.49999999999994,
+            "x": 468.50000000000006,
+            "y": 252.00000000000003
+          }
+        ],
+        "world": {"height": 494, "width": 927}
+      }
+    },
+    {
+      "case": "initial/1280x800/main/expanded",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 382,
+              "id": "summary",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 382,
+              "id": "queue",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 0
+            },
+            {
+              "height": 382,
+              "id": "properties",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 392
+            },
+            {
+              "height": 382,
+              "id": "activity",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 392
+            }
+          ],
+          "world": {"height": 774, "width": 1567}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 241.99999999999997,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 252.00000000000003
+          },
+          {
+            "height": 241.99999999999997,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 252.00000000000003
+          }
+        ],
+        "world": {"height": 494, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/1280x800/sidebar",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 300,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 230,
+              "id": "library",
+              "preferred": {"height": 230, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 310
+            }
+          ],
+          "world": {"height": 540, "width": 253}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 310
+          }
+        ],
+        "world": {"height": 540, "width": 253}
+      }
+    },
+    {
+      "case": "initial/1280x800/bottom",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 147,
+              "id": "chart",
+              "preferred": {"height": 147, "width": 1543},
+              "region": "bottom",
+              "width": 1542.9999999999998,
+              "x": 0,
+              "y": 0
+            }
+          ],
+          "world": {"height": 147, "width": 1543}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 147,
+            "id": "chart",
+            "preferred": {"height": 147, "width": 1543},
+            "region": "bottom",
+            "width": 926.9999999999999,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "world": {"height": 147, "width": 927}
+      }
+    },
+    {
+      "case": "initial/1000x720/main",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 381.99999999999994,
+              "id": "summary",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "queue",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 0
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "properties",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 392.00000000000006
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "activity",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 392.00000000000006
+            }
+          ],
+          "world": {"height": 774, "width": 1567}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 201.99999999999997,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 318.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 318.5,
+            "x": 328.5,
+            "y": 0
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 318.5,
+            "x": 0,
+            "y": 212.00000000000003
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 318.5,
+            "x": 328.5,
+            "y": 212.00000000000003
+          }
+        ],
+        "world": {"height": 414, "width": 647}
+      }
+    },
+    {
+      "case": "initial/1000x720/main/expanded",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 381.99999999999994,
+              "id": "summary",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "queue",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 0
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "properties",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 0,
+              "y": 392.00000000000006
+            },
+            {
+              "height": 381.99999999999994,
+              "id": "activity",
+              "preferred": {"height": 382, "width": 778.5},
+              "region": "main",
+              "width": 778.5,
+              "x": 788.5,
+              "y": 392.00000000000006
+            }
+          ],
+          "world": {"height": 774, "width": 1567}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 201.99999999999997,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 212.00000000000003
+          },
+          {
+            "height": 201.99999999999997,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 212.00000000000003
+          }
+        ],
+        "world": {"height": 414, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/1000x720/sidebar",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 300,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 230,
+              "id": "library",
+              "preferred": {"height": 230, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 310
+            }
+          ],
+          "world": {"height": 540, "width": 253}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 310
+          }
+        ],
+        "world": {"height": 540, "width": 253}
+      }
+    },
+    {
+      "case": "initial/1000x720/bottom",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 147,
+              "id": "chart",
+              "preferred": {"height": 147, "width": 1543},
+              "region": "bottom",
+              "width": 1543,
+              "x": 0,
+              "y": 0
+            }
+          ],
+          "world": {"height": 147, "width": 1543}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 147,
+            "id": "chart",
+            "preferred": {"height": 147, "width": 1543},
+            "region": "bottom",
+            "width": 647,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "world": {"height": 147, "width": 647}
+      }
+    },
+    {
+      "case": "initial/constrained-760x560/main",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 382,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 392
+          },
+          {
+            "height": 382,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 392
+          }
+        ],
+        "world": {"height": 774, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/constrained-760x560/main/expanded",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 382,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 392
+          },
+          {
+            "height": 382,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 392
+          }
+        ],
+        "world": {"height": 774, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/constrained-760x560/sidebar",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 300,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 230,
+              "id": "library",
+              "preferred": {"height": 230, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 310
+            }
+          ],
+          "world": {"height": 540, "width": 253}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 310
+          }
+        ],
+        "world": {"height": 540, "width": 253}
+      }
+    },
+    {
+      "case": "initial/constrained-760x560/bottom",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 147,
+              "id": "chart",
+              "preferred": {"height": 147, "width": 1543},
+              "region": "bottom",
+              "width": 1542.9999999999998,
+              "x": 0,
+              "y": 0
+            }
+          ],
+          "world": {"height": 147, "width": 1543}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 147,
+            "id": "chart",
+            "preferred": {"height": 147, "width": 1543},
+            "region": "bottom",
+            "width": 406.99999999999994,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "world": {"height": 147, "width": 407}
+      }
+    },
+    {
+      "case": "initial/tiny-500x400/main",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 382,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 392
+          },
+          {
+            "height": 382,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 392
+          }
+        ],
+        "world": {"height": 774, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/tiny-500x400/main/expanded",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 382,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 392
+          },
+          {
+            "height": 382,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 392
+          }
+        ],
+        "world": {"height": 774, "width": 1567}
+      }
+    },
+    {
+      "case": "initial/tiny-500x400/sidebar",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 300,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 230,
+              "id": "library",
+              "preferred": {"height": 230, "width": 253},
+              "region": "sidebar",
+              "width": 253,
+              "x": 0,
+              "y": 310
+            }
+          ],
+          "world": {"height": 540, "width": 253}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 253},
+            "region": "sidebar",
+            "width": 253,
+            "x": 0,
+            "y": 310
+          }
+        ],
+        "world": {"height": 540, "width": 253}
+      }
+    },
+    {
+      "case": "initial/tiny-500x400/bottom",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 147,
+            "id": "chart",
+            "preferred": {"height": 147, "width": 1543},
+            "region": "bottom",
+            "width": 1543,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "world": {"height": 147, "width": 147}
+      }
+    },
+    {
+      "case": "default-freeform/1280x800/main",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 141.7721518987342,
+              "id": "summary",
+              "preferred": {"height": 140, "width": 230},
+              "region": "main",
+              "width": 229.99999999999997,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 298.50704927568324,
+              "id": "queue",
+              "preferred": {"height": 300, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 0
+            },
+            {
+              "height": 229.3853696368722,
+              "id": "library",
+              "preferred": {"height": 230, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 0
+            },
+            {
+              "height": 298.50704927568324,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 230},
+              "region": "main",
+              "width": 229.99999999999997,
+              "x": 0,
+              "y": 151.77215189873442
+            },
+            {
+              "height": 377.2816663435167,
+              "id": "activity",
+              "preferred": {"height": 380, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 242.7183336564833
+            },
+            {
+              "height": 308.62532199540186,
+              "id": "properties",
+              "preferred": {"height": 310, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 311.37467800459814
+            },
+            {
+              "height": 159.72079882558234,
+              "id": "chart",
+              "preferred": {"height": 160, "width": 230},
+              "region": "main",
+              "width": 229.99999999999997,
+              "x": 0,
+              "y": 460.27920117441766
+            }
+          ],
+          "world": {"height": 620, "width": 960}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 112,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 221.9255319148936,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 235.82056892778974,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 385.95744680851067,
+            "x": 231.9255319148936,
+            "y": 0
+          },
+          {
+            "height": 181.21444201312903,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 299.1170212765958,
+            "x": 627.8829787234042,
+            "y": 0
+          },
+          {
+            "height": 235.82056892778974,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 221.9255319148936,
+            "x": 0,
+            "y": 122
+          },
+          {
+            "height": 298.0525164113782,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 299.1170212765958,
+            "x": 627.8829787234042,
+            "y": 195.94748358862182
+          },
+          {
+            "height": 243.81400437636745,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 385.95744680851067,
+            "x": 231.9255319148936,
+            "y": 250.18599562363255
+          },
+          {
+            "height": 126.17943107221004,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 221.9255319148936,
+            "x": 0,
+            "y": 367.82056892778996
+          }
+        ],
+        "world": {"height": 494, "width": 927}
+      }
+    },
+    {
+      "case": "default-freeform/1280x800/main/expanded",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 141.7721518987342,
+              "id": "summary",
+              "preferred": {"height": 140, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 298.50704927568324,
+              "id": "queue",
+              "preferred": {"height": 300, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 0
+            },
+            {
+              "height": 229.3853696368722,
+              "id": "library",
+              "preferred": {"height": 230, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 0
+            },
+            {
+              "height": 298.50704927568324,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 151.77215189873442
+            },
+            {
+              "height": 377.2816663435167,
+              "id": "activity",
+              "preferred": {"height": 380, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 242.7183336564833
+            },
+            {
+              "height": 308.62532199540186,
+              "id": "properties",
+              "preferred": {"height": 310, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 311.37467800459814
+            },
+            {
+              "height": 159.72079882558234,
+              "id": "chart",
+              "preferred": {"height": 160, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 460.27920117441766
+            }
+          ],
+          "world": {"height": 620, "width": 960}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 112,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 235.82056892778974,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 181.21444201312903,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 235.82056892778974,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 122
+          },
+          {
+            "height": 298.0525164113782,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 195.94748358862182
+          },
+          {
+            "height": 243.81400437636745,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 250.18599562363255
+          },
+          {
+            "height": 126.17943107221004,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 367.82056892778996
+          }
+        ],
+        "world": {"height": 494, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/1280x800/sidebar",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 0, "width": 185}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 0, "width": 253}
+      }
+    },
+    {
+      "case": "default-freeform/1280x800/bottom",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 128, "width": 960}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 147, "width": 927}
+      }
+    },
+    {
+      "case": "default-freeform/1000x720/main",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 170.55837563451774,
+              "id": "summary",
+              "preferred": {"height": 140, "width": 230},
+              "region": "main",
+              "width": 245.86921850079744,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 258.88324873096445,
+              "id": "queue",
+              "preferred": {"height": 300, "width": 400},
+              "region": "main",
+              "width": 392.0606649549315,
+              "x": 255.86921850079767,
+              "y": 0
+            },
+            {
+              "height": 228.8516943339278,
+              "id": "library",
+              "preferred": {"height": 230, "width": 310},
+              "region": "main",
+              "width": 302.0701165442709,
+              "x": 657.9298834557292,
+              "y": 0
+            },
+            {
+              "height": 258.88324873096445,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 230},
+              "region": "main",
+              "width": 245.86921850079744,
+              "x": 0,
+              "y": 180.55837563451777
+            },
+            {
+              "height": 280.50487035258607,
+              "id": "activity",
+              "preferred": {"height": 380, "width": 310},
+              "region": "main",
+              "width": 302.0701165442709,
+              "x": 657.9298834557292,
+              "y": 339.49512964741393
+            },
+            {
+              "height": 277.14364110303194,
+              "id": "properties",
+              "preferred": {"height": 310, "width": 400},
+              "region": "main",
+              "width": 392.0606649549315,
+              "x": 255.86921850079767,
+              "y": 342.85635889696806
+            },
+            {
+              "height": 170.55837563451774,
+              "id": "chart",
+              "preferred": {"height": 160, "width": 230},
+              "region": "main",
+              "width": 245.86921850079744,
+              "x": 0,
+              "y": 449.44162436548226
+            }
+          ],
+          "world": {"height": 620, "width": 960}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 112,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 164,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 170,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 261.51280524121495,
+            "x": 174,
+            "y": 0
+          },
+          {
+            "height": 150.27927927927928,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 201.48719475878494,
+            "x": 445.51280524121506,
+            "y": 0
+          },
+          {
+            "height": 170,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 164,
+            "x": 0,
+            "y": 122
+          },
+          {
+            "height": 184.19819819819818,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 201.48719475878494,
+            "x": 445.51280524121506,
+            "y": 229.80180180180182
+          },
+          {
+            "height": 181.99099099099098,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 261.51280524121495,
+            "x": 174,
+            "y": 232.00900900900902
+          },
+          {
+            "height": 112,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 164,
+            "x": 0,
+            "y": 302
+          }
+        ],
+        "world": {"height": 414, "width": 647}
+      }
+    },
+    {
+      "case": "default-freeform/1000x720/main/expanded",
+      "result": {
+        "back": {
+          "feasible": true,
+          "placements": [
+            {
+              "height": 170.55837563451774,
+              "id": "summary",
+              "preferred": {"height": 140, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 258.88324873096445,
+              "id": "queue",
+              "preferred": {"height": 300, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 0
+            },
+            {
+              "height": 228.8516943339278,
+              "id": "library",
+              "preferred": {"height": 230, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 0
+            },
+            {
+              "height": 258.88324873096445,
+              "id": "notes",
+              "preferred": {"height": 300, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 180.55837563451777
+            },
+            {
+              "height": 280.50487035258607,
+              "id": "activity",
+              "preferred": {"height": 380, "width": 310},
+              "region": "main",
+              "width": 310,
+              "x": 650,
+              "y": 339.49512964741393
+            },
+            {
+              "height": 277.14364110303194,
+              "id": "properties",
+              "preferred": {"height": 310, "width": 400},
+              "region": "main",
+              "width": 400,
+              "x": 240,
+              "y": 342.85635889696806
+            },
+            {
+              "height": 170.55837563451774,
+              "id": "chart",
+              "preferred": {"height": 160, "width": 230},
+              "region": "main",
+              "width": 230,
+              "x": 0,
+              "y": 449.44162436548226
+            }
+          ],
+          "world": {"height": 620, "width": 960}
+        },
+        "feasible": true,
+        "placements": [
+          {
+            "height": 112,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 170,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 150.27927927927928,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 170,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 122
+          },
+          {
+            "height": 184.19819819819818,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 229.80180180180182
+          },
+          {
+            "height": 181.99099099099098,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 232.00900900900902
+          },
+          {
+            "height": 112,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 302
+          }
+        ],
+        "world": {"height": 414, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/1000x720/sidebar",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 0, "width": 185}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 0, "width": 253}
+      }
+    },
+    {
+      "case": "default-freeform/1000x720/bottom",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 128, "width": 960}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 147, "width": 647}
+      }
+    },
+    {
+      "case": "default-freeform/constrained-760x560/main",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 140,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 150
+          },
+          {
+            "height": 380,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 240
+          },
+          {
+            "height": 310,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 310
+          },
+          {
+            "height": 160,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 460
+          }
+        ],
+        "world": {"height": 620, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/constrained-760x560/main/expanded",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 140,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 150
+          },
+          {
+            "height": 380,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 240
+          },
+          {
+            "height": 310,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 310
+          },
+          {
+            "height": 160,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 460
+          }
+        ],
+        "world": {"height": 620, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/constrained-760x560/sidebar",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 0, "width": 185}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 0, "width": 253}
+      }
+    },
+    {
+      "case": "default-freeform/constrained-760x560/bottom",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 128, "width": 960}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 147, "width": 407}
+      }
+    },
+    {
+      "case": "default-freeform/tiny-500x400/main",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 140,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 150
+          },
+          {
+            "height": 380,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 240
+          },
+          {
+            "height": 310,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 310
+          },
+          {
+            "height": 160,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 460
+          }
+        ],
+        "world": {"height": 620, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/tiny-500x400/main/expanded",
+      "result": {
+        "feasible": false,
+        "placements": [
+          {
+            "height": 140,
+            "id": "summary",
+            "preferred": {"height": 140, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "queue",
+            "preferred": {"height": 300, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 0
+          },
+          {
+            "height": 230,
+            "id": "library",
+            "preferred": {"height": 230, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 0
+          },
+          {
+            "height": 300,
+            "id": "notes",
+            "preferred": {"height": 300, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 150
+          },
+          {
+            "height": 380,
+            "id": "activity",
+            "preferred": {"height": 380, "width": 310},
+            "region": "main",
+            "width": 310,
+            "x": 650,
+            "y": 240
+          },
+          {
+            "height": 310,
+            "id": "properties",
+            "preferred": {"height": 310, "width": 400},
+            "region": "main",
+            "width": 400,
+            "x": 240,
+            "y": 310
+          },
+          {
+            "height": 160,
+            "id": "chart",
+            "preferred": {"height": 160, "width": 230},
+            "region": "main",
+            "width": 230,
+            "x": 0,
+            "y": 460
+          }
+        ],
+        "world": {"height": 620, "width": 960}
+      }
+    },
+    {
+      "case": "default-freeform/tiny-500x400/sidebar",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 0, "width": 185}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 0, "width": 253}
+      }
+    },
+    {
+      "case": "default-freeform/tiny-500x400/bottom",
+      "result": {
+        "back": {"feasible": true, "placements": [], "world": {"height": 128, "width": 960}},
+        "feasible": true,
+        "placements": [],
+        "world": {"height": 147, "width": 147}
+      }
+    },
+    {
+      "case": "initial/reference/main",
+      "result": {
+        "feasible": true,
+        "placements": [
+          {
+            "height": 382,
+            "id": "summary",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "queue",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 0
+          },
+          {
+            "height": 382,
+            "id": "properties",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 0,
+            "y": 392
+          },
+          {
+            "height": 382,
+            "id": "activity",
+            "preferred": {"height": 382, "width": 778.5},
+            "region": "main",
+            "width": 778.5,
+            "x": 788.5,
+            "y": 392
+          }
+        ],
+        "world": {"height": 774, "width": 1567}
+      }
+    }
+  ]
+}

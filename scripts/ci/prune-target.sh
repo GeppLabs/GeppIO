@@ -9,7 +9,7 @@ for profile in "$root"/target/*/; do
   for kind in deps .fingerprint build; do
     [ -d "$profile$kind" ] || continue
     find "$profile$kind" -maxdepth 1 \( -name 'geppio*' -o -name 'libgeppio*' -o -name 'geppui*' -o -name 'libgeppui*' \
-      -o -name 'xtask*' -o -name 'differential*' -o -name 'area-*' \) -exec rm -rf {} +
+      -o -name 'xtask*' -o -name 'recorded-*' -o -name 'area-*' -o -name 'invariants-*' \) -exec rm -rf {} +
   done
   find "$profile" -maxdepth 1 -type f \( -name 'geppio*' -o -name 'geppui*' -o -name 'xtask*' \) -delete
 done

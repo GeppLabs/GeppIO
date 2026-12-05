@@ -87,7 +87,8 @@ fn machine_paths_are_read_only_in_tracked_text_kinds() {
         ".claude/settings.json",
         "scripts/env.ps1",
         "scripts/env.sh",
-        "examples/x/tests/fixtures/a.json",
+        "examples/x/tests/cases/a.json",
+        "src/geppio-core/tests/fixtures/a.json",
     ] {
         assert!(reads(path), "{path}");
     }
@@ -95,7 +96,8 @@ fn machine_paths_are_read_only_in_tracked_text_kinds() {
         "src/geppio/src/a.rs",
         "LICENSE",
         "xtask/size-allowances.txt",
-        "src/geppio-core/tests/fixtures/a/b.json",
+        "src/geppio-core/tests/cases/a.json",
+        "src/geppio-core/tests/golden/a/b.json",
     ] {
         assert!(!reads(path), "{path}");
     }

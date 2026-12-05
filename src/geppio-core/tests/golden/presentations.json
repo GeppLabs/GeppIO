@@ -1,0 +1,1772 @@
+{
+  "cases": [
+    {
+      "case": "docked-bottom",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "docked-left-closed",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":false,\"anchor\":\"left\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "overlay-top",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "overlay-free",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}},{\"viewId\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":65}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "overlay-free-second",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}},{\"viewId\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":65}},{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":30,\"y\":40}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "preferred-large",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":900,\"height\":700},\"position\":{\"x\":24,\"y\":106}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "docked-right",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"right\",\"preferred\":{\"width\":380,\"height\":260},\"position\":{\"x\":24,\"y\":147}}]}}}",
+        "error": null
+      }
+    },
+    {"case": "occupied-edge", "result": {"document": null, "error": "Occupied presentation edge"}},
+    {"case": "anchor-required", "result": {"document": null, "error": "Anchor required"}},
+    {"case": "not-in-main", "result": {"document": null, "error": "Unavailable presentation"}},
+    {
+      "case": "back-to-normal",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"normal\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "open-toggle",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1567,\"height\":774},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":788.5,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":false,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}}]}}}",
+        "error": null
+      }
+    },
+    {
+      "case": "bottom-927x494-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 453, "width": 927, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-927x494-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 453, "width": 927, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 359, "width": 600, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-600x400-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 359, "width": 600, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 259, "width": 400, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 260, "width": 400, "x": 0, "y": 40},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 259, "width": 400, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 260, "width": 400, "x": 0, "y": 40},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 430, "width": 1200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 430, "width": 1200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 79, "width": 200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "bottom-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 79, "width": 200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-927x494-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 494, "width": 886, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 494, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 494, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-927x494-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 494, "width": 886, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 494, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 494, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-600x400-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 400, "width": 559, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 400, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 400, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-600x400-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 400, "width": 559, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 400, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 400, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-400x300-fit",
+      "result": {
+        "adapted": false,
+        "feasible": false,
+        "normal": {"height": 300, "width": 359, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 300, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 300, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-400x300-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": false,
+        "normal": {"height": 300, "width": 359, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 300, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 300, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 700, "width": 1159, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 700, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 700, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 700, "width": 1159, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 700, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 700, "width": 320, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-200x120-fit",
+      "result": {
+        "adapted": false,
+        "feasible": false,
+        "normal": {"height": 120, "width": 159, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 120, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "left-200x120-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": false,
+        "normal": {"height": 120, "width": 159, "x": 41, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 120, "width": 31, "x": 0, "y": 0},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 41, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "top-927x494-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 412, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-927x494-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 412, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 318, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-600x400-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 318, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "top-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-927x494-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 183, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 224, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 183, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-927x494-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 183, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 224, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 183, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 318, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 65},
+            "id": "queue",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-600x400-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 318, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 65},
+            "id": "queue",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 218, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 218, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 65},
+            "id": "queue",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 65},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 65},
+            "id": "queue",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 48},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "free-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 48},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "queue",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-927x494-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 183, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 224, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 183, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 183, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-927x494-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 183, "width": 927, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 260, "width": 927, "x": 0, "y": 234},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 0},
+            "expanded": {"height": 224, "width": 927, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 183, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 183, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 89, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 130, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 89, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 89, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-600x400-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 89, "width": 600, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 260, "width": 600, "x": 0, "y": 140},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 0},
+            "expanded": {"height": 130, "width": 600, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 89, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 89, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 218, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 218, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 218, "width": 400, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 0},
+            "expanded": {"height": 259, "width": 400, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 218, "width": 320, "x": 24, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 218, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 82},
+            "id": "queue",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 260, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 389, "width": 1200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 440},
+            "id": "properties",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 0},
+            "expanded": {"height": 260, "width": 1200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 24, "y": 82},
+            "expanded": {"height": 260, "width": 320, "x": 24, "y": 82},
+            "id": "queue",
+            "shown": true
+          },
+          {
+            "adapted": false,
+            "collapsed": {"height": 31, "width": 208, "x": 30, "y": 41},
+            "expanded": {"height": 260, "width": 320, "x": 30, "y": 41},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 270, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 48},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 41},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "two-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 38, "width": 200, "x": 0, "y": 41},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 41},
+            "id": "properties",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 0},
+            "expanded": {"height": 79, "width": 200, "x": 0, "y": 0},
+            "id": "summary",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 48},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "queue",
+            "shown": false
+          },
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 41},
+            "expanded": {"height": 38, "width": 200, "x": 0, "y": 41},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 41}
+      }
+    },
+    {
+      "case": "wide-927x494-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 453, "width": 927, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 494, "width": 927, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-927x494-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 453, "width": 927, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 927, "x": 0, "y": 463},
+            "expanded": {"height": 494, "width": 927, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 359, "width": 600, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 400, "width": 600, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-600x400-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 359, "width": 600, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 600, "x": 0, "y": 369},
+            "expanded": {"height": 400, "width": 600, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 259, "width": 400, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 300, "width": 400, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 259, "width": 400, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 400, "x": 0, "y": 269},
+            "expanded": {"height": 300, "width": 400, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-1200x700-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 330.0000002980232, "width": 1200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {"height": 359.9999997019768, "width": 1200, "x": 0, "y": 340.0000002980232},
+            "id": "properties",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 369.9999997019768, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-1200x700-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 341.00000008940697, "width": 1200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 1200, "x": 0, "y": 669},
+            "expanded": {
+              "height": 348.99999991059303,
+              "width": 1200,
+              "x": 0,
+              "y": 351.00000008940697
+            },
+            "id": "properties",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 358.99999991059303, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 79, "width": 200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "wide-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 79, "width": 200, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 31, "width": 200, "x": 0, "y": 89},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "properties",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 41, "left": 0, "right": 0, "top": 0}
+      }
+    },
+    {
+      "case": "right-927x494-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 494, "width": 537, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 494, "width": 31, "x": 896, "y": 0},
+            "expanded": {"height": 494, "width": 380, "x": 547, "y": 0},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 390, "top": 0}
+      }
+    },
+    {
+      "case": "right-927x494-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 494, "width": 537, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 494, "width": 31, "x": 896, "y": 0},
+            "expanded": {"height": 494, "width": 380, "x": 547, "y": 0},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 390, "top": 0}
+      }
+    },
+    {
+      "case": "right-600x400-fit",
+      "result": {
+        "adapted": true,
+        "feasible": true,
+        "normal": {"height": 400, "width": 559, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 400, "width": 31, "x": 569, "y": 0},
+            "expanded": {"height": 400, "width": 380, "x": 220, "y": 0},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 41, "top": 0}
+      }
+    },
+    {
+      "case": "right-600x400-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 400, "width": 210, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 400, "width": 31, "x": 569, "y": 0},
+            "expanded": {"height": 400, "width": 380, "x": 220, "y": 0},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 390, "top": 0}
+      }
+    },
+    {
+      "case": "right-400x300-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 300, "width": 359, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 300, "width": 31, "x": 369, "y": 0},
+            "expanded": {"height": 300, "width": 380, "x": 20, "y": 0},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 41, "top": 0}
+      }
+    },
+    {
+      "case": "right-400x300-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 300, "width": 359, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 300, "width": 31, "x": 369, "y": 0},
+            "expanded": {"height": 300, "width": 380, "x": 20, "y": 0},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 41, "top": 0}
+      }
+    },
+    {
+      "case": "right-1200x700-fit",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 700, "width": 810, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 700, "width": 31, "x": 1169, "y": 0},
+            "expanded": {"height": 700, "width": 380, "x": 820, "y": 0},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 390, "top": 0}
+      }
+    },
+    {
+      "case": "right-1200x700-expanded",
+      "result": {
+        "adapted": false,
+        "feasible": true,
+        "normal": {"height": 700, "width": 810, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": false,
+            "collapsed": {"height": 700, "width": 31, "x": 1169, "y": 0},
+            "expanded": {"height": 700, "width": 380, "x": 820, "y": 0},
+            "id": "activity",
+            "shown": true
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 390, "top": 0}
+      }
+    },
+    {
+      "case": "right-200x120-fit",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 120, "width": 159, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 120, "width": 31, "x": 169, "y": 0},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 41, "top": 0}
+      }
+    },
+    {
+      "case": "right-200x120-expanded",
+      "result": {
+        "adapted": true,
+        "feasible": false,
+        "normal": {"height": 120, "width": 159, "x": 0, "y": 0},
+        "panels": [
+          {
+            "adapted": true,
+            "collapsed": {"height": 120, "width": 31, "x": 169, "y": 0},
+            "expanded": {"height": 120, "width": 200, "x": 0, "y": 0},
+            "id": "activity",
+            "shown": false
+          }
+        ],
+        "reservations": {"bottom": 0, "left": 0, "right": 41, "top": 0}
+      }
+    },
+    {"case": "normal-from-bottom", "result": {"document": null, "error": null}},
+    {"case": "normal-from-top", "result": {"document": null, "error": null}},
+    {
+      "case": "normal-from-free",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1200,\"height\":389},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"queue\",\"region\":\"main\",\"x\":788.5,\"y\":0,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":392,\"width\":778.5,\"height\":382,\"preferred\":{\"width\":778.5,\"height\":382}},{\"id\":\"activity\",\"region\":\"main\",\"x\":30,\"y\":0,\"width\":320,\"height\":260,\"preferred\":{\"width\":320,\"height\":260}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\",\"owner\":\"host\",\"presentation\":\"docked\",\"open\":true,\"anchor\":\"bottom\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":106}},{\"viewId\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":\"top\",\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":24}},{\"viewId\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\",\"owner\":\"host\",\"presentation\":\"overlay\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":24,\"y\":65}},{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"normal\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":320,\"height\":260},\"position\":{\"x\":30,\"y\":40}}]}}}",
+        "error": null
+      }
+    },
+    {"case": "normal-small", "result": {"document": null, "error": null}},
+    {
+      "case": "normal-right",
+      "result": {
+        "document": "{\"schemaVersion\":1,\"kind\":\"geppio-workbench\",\"layout\":{\"schemaVersion\":1,\"engine\":\"freeform\",\"constraintVersion\":1,\"reference\":{\"main\":{\"width\":1200,\"height\":700},\"sidebar\":{\"width\":253,\"height\":950},\"bottom\":{\"width\":1543,\"height\":147}},\"placements\":[{\"id\":\"summary\",\"region\":\"main\",\"x\":0,\"y\":0,\"width\":399.9999999999992,\"height\":345,\"preferred\":{\"width\":399.9999999999992,\"height\":345}},{\"id\":\"queue\",\"region\":\"main\",\"x\":410.0000000000005,\"y\":0,\"width\":399.9999999999995,\"height\":345,\"preferred\":{\"width\":399.9999999999995,\"height\":345}},{\"id\":\"properties\",\"region\":\"main\",\"x\":0,\"y\":355,\"width\":399.9999999999995,\"height\":345,\"preferred\":{\"width\":399.9999999999995,\"height\":345}},{\"id\":\"activity\",\"region\":\"main\",\"x\":820,\"y\":0,\"width\":380,\"height\":700,\"preferred\":{\"width\":380,\"height\":700}},{\"id\":\"notes\",\"region\":\"sidebar\",\"x\":0,\"y\":0,\"width\":253,\"height\":300,\"preferred\":{\"width\":253,\"height\":300}},{\"id\":\"library\",\"region\":\"sidebar\",\"x\":0,\"y\":310,\"width\":253,\"height\":230,\"preferred\":{\"width\":253,\"height\":230}},{\"id\":\"chart\",\"region\":\"bottom\",\"x\":0,\"y\":0,\"width\":1543,\"height\":147,\"preferred\":{\"width\":1543,\"height\":147}}]},\"organization\":{\"views\":[{\"id\":\"summary\",\"typeId\":\"host:summary\",\"modelId\":\"model:host:summary\"},{\"id\":\"queue\",\"typeId\":\"host:queue\",\"modelId\":\"model:host:queue\"},{\"id\":\"library\",\"typeId\":\"host:library\",\"modelId\":\"model:host:library\"},{\"id\":\"notes\",\"typeId\":\"host:notes\",\"modelId\":\"model:host:notes\"},{\"id\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\"},{\"id\":\"properties\",\"typeId\":\"host:properties\",\"modelId\":\"model:host:properties\"},{\"id\":\"chart\",\"typeId\":\"host:chart\",\"modelId\":\"model:host:chart\"}],\"bars\":[{\"id\":\"home\",\"name\":\"bars.default_tools\",\"userNamed\":false,\"icon\":\"home\",\"archived\":false,\"members\":[\"host:notes\",\"host:library\"],\"positions\":{\"host:notes\":0,\"host:library\":310}}],\"activeBar\":\"home\",\"compositions\":[],\"favorites\":[\"system:default\",\"system:focus\",\"system:balanced\"],\"defaultComposition\":\"system:default\",\"chrome\":{\"sidebar\":{\"size\":283,\"visible\":true},\"bottom\":{\"size\":167,\"visible\":true}},\"presentations\":{\"version\":2,\"entries\":[{\"viewId\":\"activity\",\"typeId\":\"host:activity\",\"modelId\":\"model:host:activity\",\"owner\":\"host\",\"presentation\":\"normal\",\"open\":true,\"anchor\":null,\"preferred\":{\"width\":380,\"height\":260},\"position\":{\"x\":24,\"y\":147}}]}}}",
+        "error": null
+      }
+    }
+  ]
+}

@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.15
+
+- Nothing changes in the application.
+- The model's recorded results can now be regenerated from the model and reviewed as a diff: each area's cases (`src/geppio-core/tests/cases/`) are kept apart from what the model produces for them (`src/geppio-core/tests/golden/`), and `cargo run --locked -p xtask -- bless` rewrites the golden files. `cargo run --locked -p xtask -- check` now also checks that every case has its recorded result and that both files keep their layout.
+- New tests check what must hold for any input, over the recorded cases and generated ones: widgets keep their gap, stay inside their region and within their sizes, a settled layout reflows to itself, undo then redo returns to the same state, a transfer keeps every widget, and a stored document survives being written and read. One known difference is listed in the tests: a layout that keeps the default Sidebar and Bottom panel sizes writes their size and visibility in the other order once it is read again; the values do not change.
+
 ## 0.2.0-beta.14
 
 - Nothing changes on screen; a fresh profile starts as before.

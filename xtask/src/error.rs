@@ -18,6 +18,11 @@ pub enum Error {
     Metadata(&'static str),
     /// `size --init` found an allowances file already in place.
     AllowancesExist,
+    /// A program the command runs could not start.
+    Spawn {
+        program: &'static str,
+        source: std::io::Error,
+    },
 }
 
 impl Error {
@@ -42,6 +47,9 @@ impl fmt::Display for Error {
                 formatter,
                 "the size allowances file already exists; use `size --update`"
             ),
+            Self::Spawn { program, source } => {
+                write!(formatter, "{program} could not start: {source}")
+            }
         }
     }
 }

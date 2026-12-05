@@ -1,0 +1,4877 @@
+{
+  "controls": [
+    {
+      "case": 0,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        }
+      ]
+    },
+    {
+      "case": 1,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        }
+      ]
+    },
+    {
+      "case": 4,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        }
+      ]
+    },
+    {
+      "case": 5,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Carregando cópias · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Carregando cópias · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação ativa · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação ativa · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação ativa · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação ativa · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Cópia pendente · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Cópia pendente · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Cópia pendente · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Cópia pendente · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Cópia confirmada · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Cópia confirmada · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Cópia confirmada · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Cópia confirmada · texto simples",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 9,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Falha na cópia local · texto simples",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local · texto simples",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local · texto simples",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Falha na cópia local · texto simples",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Carregando cópias",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 11,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 13,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Recuperação desativada",
+          "later": false,
+          "message": null,
+          "notice": null,
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 14,
+      "result": [
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": null,
+          "label": "Falha na cópia local",
+          "later": false,
+          "message": "msg",
+          "notice": null,
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 15,
+      "result": [
+        {
+          "choices": [
+            ["Recuperar notes.md", false, "notes.md"],
+            ["Recuperar Rascunho", false, "Rascunho"]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Feche uma aba para recuperar."],
+            ["Recuperar Rascunho", true, "Feche uma aba para recuperar."]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 16,
+      "result": [
+        {
+          "choices": [
+            ["Recuperar notes.md", false, "notes.md"],
+            ["Recuperar Rascunho", false, "Rascunho"]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Feche uma aba para recuperar."],
+            ["Recuperar Rascunho", true, "Feche uma aba para recuperar."]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 17,
+      "result": [
+        {
+          "choices": [
+            ["Recuperar notes.md", false, "notes.md"],
+            ["Recuperar Rascunho", false, "Rascunho"]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Cópia pendente · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Cópia pendente · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Cópia pendente · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Feche uma aba para recuperar."],
+            ["Recuperar Rascunho", true, "Feche uma aba para recuperar."]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Cópia pendente · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "result": [
+        {
+          "choices": [
+            ["Recuperar notes.md", false, "notes.md"],
+            ["Recuperar Rascunho", false, "Rascunho"]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Feche uma aba para recuperar."],
+            ["Recuperar Rascunho", true, "Feche uma aba para recuperar."]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "2 para recuperar · texto simples",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 19,
+      "result": [
+        {
+          "choices": [
+            ["Recuperar notes.md", false, "notes.md"],
+            ["Recuperar Rascunho", false, "Rascunho"]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local · texto simples",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Desativar recuperação", false, null]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local · texto simples",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Aguarde a operação em andamento."],
+            ["Recuperar Rascunho", true, "Aguarde a operação em andamento."]
+          ],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local · texto simples",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (2)", true, "Conclua a edição do layout."],
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Desativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [
+            ["Recuperar notes.md", true, "Feche uma aba para recuperar."],
+            ["Recuperar Rascunho", true, "Feche uma aba para recuperar."]
+          ],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local · texto simples",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (2)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Desativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 20,
+      "result": [
+        {
+          "choices": [["Recuperar a.txt", false, "a.txt"]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Feche uma aba para recuperar."]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Carregando cópias",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "result": [
+        {
+          "choices": [["Recuperar a.txt", false, "a.txt"]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Feche uma aba para recuperar."]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 22,
+      "result": [
+        {
+          "choices": [["Recuperar a.txt", false, "a.txt"]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Feche uma aba para recuperar."]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 23,
+      "result": [
+        {
+          "choices": [["Recuperar a.txt", false, "a.txt"]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", true, "Conclua a edição do layout."],
+          "retry": null,
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Feche uma aba para recuperar."]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Recuperação desativada",
+          "later": true,
+          "message": null,
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": null,
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    },
+    {
+      "case": 24,
+      "result": [
+        {
+          "choices": [["Recuperar a.txt", false, "a.txt"]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", false, null]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Aguarde a operação em andamento."]],
+          "clear": ["Limpar cópias locais", true, "Aguarde a leitura ou operação em andamento."],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (1)", true, "Conclua a edição do layout."],
+          "retry": ["Conferir cópias", true],
+          "toggle": ["Ativar recuperação", true, "Aguarde a leitura ou operação em andamento."]
+        },
+        {
+          "choices": [["Recuperar a.txt", true, "Feche uma aba para recuperar."]],
+          "clear": ["Limpar cópias locais", false, null],
+          "hint": "Abra a cópia como documento sem destino. Salvar como permite escolher o arquivo.",
+          "label": "Falha na cópia local",
+          "later": true,
+          "message": "msg",
+          "notice": ["Ver rascunhos no Code (1)", false, "Consultar cópias no GeppIO Code"],
+          "retry": ["Conferir cópias", false],
+          "toggle": ["Ativar recuperação", false, null]
+        }
+      ]
+    }
+  ],
+  "coordinator": [
+    {
+      "case": "snapshots",
+      "result": [
+        {
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "a.txt",
+                "text": "edited",
+                "version": "00000000-0000-4000-8000-000000000003"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "a.txt",
+                "text": "edited",
+                "version": "00000000-0000-4000-8000-000000000003"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null,
+            "staleIds": []
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "a.txt",
+                "text": "edited",
+                "version": "00000000-0000-4000-8000-000000000003"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "",
+            "error": "Pedido de recuperação expirado. Confira o estado das cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null,
+            "staleIds": [7]
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "a.txt",
+                "text": "x2",
+                "version": "00000000-0000-4000-8000-000000000006"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        null,
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": ["write:fail"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": []
+        },
+        null,
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "novo",
+                "version": "00000000-0000-4000-8000-000000000005"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["reconcile:expected", "write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000007",
+                "name": "a.txt",
+                "text": "y",
+                "version": "00000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null,
+            "staleIds": []
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:stale"]
+        },
+        {
+          "data": {"enabled": false, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000013",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000013",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {"enabled": false, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000013",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000013",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000015",
+                "name": "Sem título 1",
+                "text": "again",
+                "version": "00000000-0000-4000-8000-000000000016"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000017",
+                "name": "a.txt",
+                "text": "x3",
+                "version": "00000000-0000-4000-8000-000000000018"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000015",
+                "name": "Sem título 1",
+                "text": "again",
+                "version": "00000000-0000-4000-8000-000000000016"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000014",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        }
+      ]
+    },
+    {
+      "case": "restore",
+      "result": [
+        {
+          "status": {
+            "choices": [
+              ["00000000-0000-4000-8000-000000000501", "notes.md", true],
+              ["00000000-0000-4000-8000-000000000502", "Rascunho", false]
+            ],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {"id": 1, "target": {"create": ["notes.md", true]}, "text": "texto"},
+          "status": {
+            "choices": [
+              ["00000000-0000-4000-8000-000000000501", "notes.md", true],
+              ["00000000-0000-4000-8000-000000000502", "Rascunho", false]
+            ],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": "stale",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {"id": 2, "target": {"create": ["Rascunho", false]}, "text": "b"},
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {"id": 2, "target": {"activate": 2}, "text": "b"},
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "Rascunho",
+                "text": "outro",
+                "version": "00000000-0000-4000-8000-000000000003"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000002",
+                "name": "Rascunho",
+                "text": "outro",
+                "version": "00000000-0000-4000-8000-000000000003"
+              }
+            ]
+          },
+          "reply": {"id": 3, "target": {"create": ["Rascunho", false]}, "text": "b"},
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        null,
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {"id": 3, "target": {"activate": 3}, "text": "b"},
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": "stale",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000502", "Rascunho", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {"epoch": "00000000-0000-4000-8000-000000000004"},
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": "stale",
+          "status": {
+            "choices": [
+              ["00000000-0000-4000-8000-000000000501", "notes.md", true],
+              ["00000000-0000-4000-8000-000000000502", "Rascunho", false]
+            ],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000004",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "notes.md",
+                "text": "texto",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000502",
+                "name": "Rascunho",
+                "text": "b",
+                "version": "00000000-0000-4000-8000-000000000602"
+              }
+            ]
+          },
+          "reply": {"id": 4, "target": {"create": ["Rascunho", false]}, "text": "b"},
+          "status": {
+            "choices": [
+              ["00000000-0000-4000-8000-000000000501", "notes.md", true],
+              ["00000000-0000-4000-8000-000000000502", "Rascunho", false]
+            ],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000004",
+            "error": null
+          },
+          "storage": []
+        }
+      ]
+    },
+    {
+      "case": "quota",
+      "result": [
+        {
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Cópias pausadas. O limite é de oito rascunhos e 8 MiB. Restaure e salve os rascunhos disponíveis para liberar espaço."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Cópias pausadas. O limite é de oito rascunhos e 8 MiB. Restaure e salve os rascunhos disponíveis para liberar espaço."
+          },
+          "storage": ["write:quota"]
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "ok",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "ok",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": ["write:fail"]
+        },
+        null,
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": true,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "ok",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": []
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["reconcile:attempted", "write:ok"]
+        }
+      ]
+    },
+    {
+      "case": "interrupted",
+      "result": [
+        {
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          }
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "a.txt",
+                "text": "kept",
+                "version": "00000000-0000-4000-8000-000000000601"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": []
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "a.txt",
+                "text": "kept",
+                "version": "00000000-0000-4000-8000-000000000601"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "",
+            "error": "Pedido de recuperação expirado. Confira o estado das cópias."
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": ["reconcile:fail"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "a.txt",
+                "text": "kept",
+                "version": "00000000-0000-4000-8000-000000000601"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["reconcile:expected"]
+        },
+        {
+          "data": {
+            "enabled": true,
+            "records": [
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000501",
+                "name": "a.txt",
+                "text": "kept",
+                "version": "00000000-0000-4000-8000-000000000601"
+              },
+              {
+                "bom": false,
+                "key": "00000000-0000-4000-8000-000000000004",
+                "name": "Sem título 1",
+                "text": "held",
+                "version": "00000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "reply": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000501", "a.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        }
+      ]
+    },
+    {
+      "case": "unreadable",
+      "result": [
+        {
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          }
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          },
+          "storage": ["write:fail"]
+        },
+        {
+          "data": {"enabled": false, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000002",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000002",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        },
+        {
+          "data": {"enabled": true, "records": []},
+          "reply": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          },
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          },
+          "storage": ["write:ok"]
+        }
+      ]
+    }
+  ],
+  "decode": [
+    {"case": 0, "result": {"enabled": true, "ok": true, "records": []}},
+    {"case": 1, "result": {"enabled": false, "ok": true, "records": []}},
+    {
+      "case": 2,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "abc",
+            "version": "00000000-0000-4000-8000-000000000101"
+          }
+        ]
+      }
+    },
+    {
+      "case": 3,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": true,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "notes.md",
+            "text": "olá\r\nmundo 😀",
+            "version": "00000000-0000-4000-8000-000000000101"
+          }
+        ]
+      }
+    },
+    {
+      "case": 4,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "Sem título 1",
+            "text": "",
+            "version": "00000000-0000-4000-8000-000000000101"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000002",
+            "name": "Rascunho",
+            "text": "﻿inner \"quoted\" \\ \u0001\t\n",
+            "version": "00000000-0000-4000-8000-000000000102"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000003",
+            "name": "中文 名.ts",
+            "text": " é",
+            "version": "00000000-0000-4000-8000-000000000103"
+          }
+        ]
+      }
+    },
+    {
+      "case": 5,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "f0.txt",
+            "text": "text 0",
+            "version": "00000000-0000-4000-8000-000000000101"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000002",
+            "name": "f1.txt",
+            "text": "text 1",
+            "version": "00000000-0000-4000-8000-000000000102"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000003",
+            "name": "f2.txt",
+            "text": "text 2",
+            "version": "00000000-0000-4000-8000-000000000103"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000004",
+            "name": "f3.txt",
+            "text": "text 3",
+            "version": "00000000-0000-4000-8000-000000000104"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000005",
+            "name": "f4.txt",
+            "text": "text 4",
+            "version": "00000000-0000-4000-8000-000000000105"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000006",
+            "name": "f5.txt",
+            "text": "text 5",
+            "version": "00000000-0000-4000-8000-000000000106"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000007",
+            "name": "f6.txt",
+            "text": "text 6",
+            "version": "00000000-0000-4000-8000-000000000107"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000008",
+            "name": "f7.txt",
+            "text": "text 7",
+            "version": "00000000-0000-4000-8000-000000000108"
+          }
+        ]
+      }
+    },
+    {
+      "case": 6,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "x",
+            "version": "00000000-0000-4000-8000-000000000101"
+          }
+        ]
+      }
+    },
+    {
+      "case": 7,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "text": "x",
+            "version": "00000000-0000-4000-8000-000000000101"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000002",
+            "name": "ok.txt",
+            "text": "",
+            "version": "00000000-0000-4000-8000-000000000102"
+          }
+        ]
+      }
+    },
+    {
+      "case": 8,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "digest": "805c9dc5",
+            "key": "00000000-0000-4000-8000-000000000001",
+            "length": 1048576,
+            "name": "big.txt",
+            "size": 1048576,
+            "version": "00000000-0000-4000-8000-000000000101"
+          }
+        ]
+      }
+    },
+    {
+      "case": 9,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000001",
+            "length": 1048573,
+            "name": "big.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000101"
+          }
+        ]
+      }
+    },
+    {
+      "case": 10,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000001",
+            "length": 1048573,
+            "name": "f0.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000101"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000002",
+            "length": 1048573,
+            "name": "f1.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000102"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000003",
+            "length": 1048573,
+            "name": "f2.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000103"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000004",
+            "length": 1048573,
+            "name": "f3.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000104"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000005",
+            "length": 1048573,
+            "name": "f4.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000105"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000006",
+            "length": 1048573,
+            "name": "f5.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000106"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000007",
+            "length": 1048573,
+            "name": "f6.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000107"
+          },
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000008",
+            "length": 1048573,
+            "name": "f7.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000108"
+          }
+        ]
+      }
+    },
+    {"case": 11, "result": {"ok": false}},
+    {"case": 12, "result": {"ok": false}},
+    {"case": 13, "result": {"ok": false}},
+    {"case": 14, "result": {"ok": false}},
+    {"case": 15, "result": {"ok": false}},
+    {"case": 16, "result": {"ok": false}},
+    {"case": 17, "result": {"ok": false}},
+    {"case": 18, "result": {"enabled": true, "ok": true, "records": []}},
+    {"case": 19, "result": {"enabled": true, "ok": true, "records": []}},
+    {"case": 20, "result": {"enabled": true, "ok": true, "records": []}},
+    {"case": 21, "result": {"ok": false}},
+    {"case": 22, "result": {"ok": false}},
+    {"case": 23, "result": {"ok": false}},
+    {"case": 24, "result": {"ok": false}},
+    {"case": 25, "result": {"ok": false}},
+    {"case": 26, "result": {"ok": false}},
+    {"case": 27, "result": {"ok": false}},
+    {"case": 28, "result": {"ok": false}},
+    {"case": 29, "result": {"ok": false}},
+    {"case": 30, "result": {"ok": false}},
+    {"case": 31, "result": {"ok": false}},
+    {"case": 32, "result": {"ok": false}},
+    {"case": 33, "result": {"ok": false}},
+    {"case": 34, "result": {"ok": false}},
+    {
+      "case": 35,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "abc",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {
+      "case": 36,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "olá 😀\r\n",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {"case": 37, "result": {"ok": false}},
+    {"case": 38, "result": {"ok": false}},
+    {
+      "case": 39,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "abc",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {"case": 40, "result": {"ok": false}},
+    {"case": 41, "result": {"ok": false}},
+    {"case": 42, "result": {"ok": false}},
+    {"case": 43, "result": {"ok": false}},
+    {"case": 44, "result": {"ok": false}},
+    {"case": 45, "result": {"ok": false}},
+    {"case": 46, "result": {"ok": false}},
+    {"case": 47, "result": {"ok": false}},
+    {"case": 48, "result": {"ok": false}},
+    {"case": 49, "result": {"ok": false}},
+    {"case": 50, "result": {"ok": false}},
+    {"case": 51, "result": {"ok": false}},
+    {"case": 52, "result": {"ok": false}},
+    {"case": 53, "result": {"ok": false}},
+    {"case": 54, "result": {"ok": false}},
+    {
+      "case": 55,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "a",
+            "version": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000003",
+            "name": "a.txt",
+            "text": "b",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {"case": 56, "result": {"ok": false}},
+    {"case": 57, "result": {"ok": false}},
+    {"case": 58, "result": {"ok": false}},
+    {"case": 59, "result": {"ok": false}},
+    {"case": 60, "result": {"ok": false}},
+    {
+      "case": 61,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "﻿x",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {
+      "case": 62,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "￿􏿿",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {"case": 63, "result": {"ok": false}},
+    {
+      "case": 64,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": true,
+            "digest": "2e5b8c37",
+            "key": "00000000-0000-4000-8000-000000000001",
+            "length": 1048573,
+            "name": "a.txt",
+            "size": 1048573,
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    },
+    {"case": 65, "result": {"ok": false}},
+    {
+      "case": 66,
+      "result": {
+        "enabled": true,
+        "ok": true,
+        "records": [
+          {
+            "bom": false,
+            "key": "00000000-0000-4000-8000-000000000001",
+            "name": "a.txt",
+            "text": "",
+            "version": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      }
+    }
+  ],
+  "digests": [
+    {"case": 0, "result": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    {"case": 1, "result": "6da43b944e494e885e69af021f93c6d9331c78aa228084711429160a5bbd15b5"},
+    {"case": 2, "result": "da8e2f20d7ae084263b04bc11b13810e536224ba5242896ded1c8200d6b06faf"},
+    {"case": 3, "result": "3a055430b538061433b846793b16d31fe2e4be14390de50619d19721fb0a352b"},
+    {"case": 4, "result": "12597637c9c5fe93dffb2282140fcbef9ad6b12c7daf27b4aa75f2ea4fd4c364"},
+    {"case": 5, "result": "2f06ef6ac479eca5fb49a5f38f368c054a785a6b0ba0c562a8bf6a1d8492abac"},
+    {"case": 6, "result": "d37b371c698528936bfe32ff16d29da676a44a0287f582d83b12967baff7117e"},
+    {"case": 7, "result": "0c2fb18de992e32c5f277c1690f9c1de825bd4b2a388b87035cfaed59f24dd69"},
+    {"case": 8, "result": "202c20c3de939ff092288060817f3b1164c2b7e2cf47715f77add1a4a40d8c98"},
+    {"case": 9, "result": "b2741589ca331423000b5f7dd005fcbf65190234301cb7858af4954d6d948b03"},
+    {"case": 10, "result": "3cbcaf3d84824136ab9d5a13b42e6b90bf60ac6f879c98eace29a9d8e2990495"},
+    {"case": 11, "result": "dd9a41d25d4455c63a8c0e3988d8391a8f57d2460af509ef1f6112413e8a8448"},
+    {"case": 12, "result": "47c701d1de67725edf1d5605609b44fc2b512f457f19891b2adca53b937ea246"},
+    {"case": 13, "result": "3b43beb09ec9d64f46134ecd8cc549953f759328a70d387a2731174bd5d717a5"},
+    {"case": 14, "result": "66f72a668e8b3dae54a6a92337d666e9d6fd2c6bc5cbae5509fcfd3a8cd1fbc9"},
+    {"case": 15, "result": "f3c612830908d3202a827442f7bcbb0865a8f3e23c11f5f9639e8c743fbf9754"},
+    {"case": 16, "result": "12f4f820116b4d1d0e7ca87135bf21c1d6ea60d475e4371f2d0b253bf0f321e2"},
+    {"case": 17, "result": "1b33a4da4465fa719d1cd2328c6d94ceec2ee048e3e4e20201b05182faa6a5c5"},
+    {"case": 18, "result": "43956dee7475571a5730239c64f06b0681cf3bcaa3facf419777822eb708c30f"},
+    {"case": 19, "result": "8c0b1626f4e10c4c7d3dbad91ef52c176c7397a99a9b333ecb9c1bb15b004376"},
+    {"case": 20, "result": "43ad8c9f2880cfdb14b52c8bdfb3e08f25179d4d5bfd7f74cb73118889e5be80"},
+    {"case": 21, "result": "ccb6c2d8bf4af8a41277c27e68dd2e4d6329094db8f28f3e62e9f1f5cc7e439b"},
+    {"case": 22, "result": "2c539e0799e6f807cc4ff66c88a020ff69189e807936a55f691c5dd91ea2cdbf"},
+    {"case": 23, "result": "51791e712a483962c24a7cf42d8ddb077578e0df6babeb8ee5dc6bcb29aef825"}
+  ],
+  "editor": [
+    {
+      "case": "debounce",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 600,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "ab"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 600,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "ab"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 800,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abc"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 800,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abc"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1200,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcd"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1200,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcd"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1650,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcde"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1650,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcde"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 2100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcdef"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 2100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcdef"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 2100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcdefg"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "abcdefg"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 2700,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "abcdefgh"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "abcdefgh"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 2
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 3500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "a"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "a"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 3
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 4100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "saved"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [{"op": "read"}],
+          "deadline": 4100,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 5500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 103, ""]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 5500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 103, ""]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 5500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 103, ""], [3, 104, "c!"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [{"op": "read"}],
+          "deadline": 5500,
+          "feedback": [],
+          "message": null,
+          "pending": [[3, 104, "c!"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[3, 104, "c!"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 4
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "case": "writing",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "x"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "x"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1700,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xyz"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1700,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xyz"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1700,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xyz"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "xyz"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 2
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "case": "failures",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "x"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "x"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            },
+            {"op": "read"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [[1, 101, "xy"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [[1, 101, "xy"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"op": "read"},
+            {"enabled": true, "epoch": "00000000-0000-4000-8000-000000000001", "op": "configure"}
+          ],
+          "deadline": 2000,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "xy"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 2
+            },
+            {"op": "read"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": "Falha ao confirmar a cópia local. Confira as cópias disponíveis. Se o arquivo do perfil estiver danificado, recupere o texto antes de limpar as cópias."
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"op": "read"},
+            {"enabled": true, "epoch": "00000000-0000-4000-8000-000000000001", "op": "configure"}
+          ],
+          "deadline": 3000,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xyz"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "xyz"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 3
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 4000,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "busy"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "busy"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 4
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "case": "stale",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, ""]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, ""], [1, 101, "a1"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, "b1"], [1, 101, "a1"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[2, 102, "b1"], [1, 101, "a1"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": 1000,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, "b1"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[2, 102, "b1"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 2
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 1700,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, "b2"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[2, 102, "b2"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 3
+            },
+            {"op": "read"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"op": "read"},
+            {"enabled": true, "epoch": "00000000-0000-4000-8000-000000000001", "op": "configure"}
+          ],
+          "deadline": 2500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "a1"], [2, 102, "b2"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "a1"], [2, 102, "b2"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 4
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 3500,
+          "feedback": [],
+          "message": null,
+          "pending": [[2, 102, "b3"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[2, 102, "b3"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 5
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [{"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 4100,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "a2"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "a2"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 6
+            },
+            {"op": "read"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "case": "configure",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000050", "notes.md", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "x"]],
+          "phase": "pending",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000050", "notes.md", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"enabled": false, "epoch": "00000000-0000-4000-8000-000000000001", "op": "configure"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000002",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000002",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": false,
+            "epoch": "00000000-0000-4000-8000-000000000002",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"enabled": true, "epoch": "00000000-0000-4000-8000-000000000002", "op": "configure"}
+          ],
+          "deadline": 1500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "xy"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "xy"]],
+              "epoch": "00000000-0000-4000-8000-000000000003",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [{"epoch": "00000000-0000-4000-8000-000000000003", "op": "clear"}],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {"op": "read"},
+            {"enabled": true, "epoch": "00000000-0000-4000-8000-000000000003", "op": "configure"}
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Cópias pausadas.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": "Cópias pausadas."
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Cópias pausadas.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": "Cópias pausadas."
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Cópias pausadas.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": "Cópias pausadas."
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Cópias pausadas.",
+          "pending": [[1, 101, "xyz"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000003",
+            "error": "Cópias pausadas."
+          }
+        }
+      ]
+    },
+    {
+      "case": "restore",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [
+              ["00000000-0000-4000-8000-000000000050", "notes.md", true],
+              ["00000000-0000-4000-8000-000000000051", "b.txt", false]
+            ],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "key": "00000000-0000-4000-8000-000000000050",
+              "op": "restore"
+            },
+            {
+              "drafts": [[5, 500, "texto"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": null,
+          "feedback": ["Rascunho recuperado. Use Salvar como para escolher o destino."],
+          "message": null,
+          "pending": [],
+          "phase": "confirmed",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "key": "00000000-0000-4000-8000-000000000051",
+              "op": "restore"
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível abrir a cópia. Confira as abas e as cópias locais.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível abrir a cópia. Confira as abas e as cópias locais.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "key": "00000000-0000-4000-8000-000000000051",
+              "op": "restore"
+            },
+            {
+              "drafts": [[6, 600, "b"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 2
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível abrir a cópia. Confira as abas e as cópias locais.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível abrir a cópia. Confira as abas e as cópias locais.",
+          "pending": [],
+          "phase": "failed",
+          "status": {
+            "choices": [["00000000-0000-4000-8000-000000000051", "b.txt", false]],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "case": "lifecycle",
+      "result": [
+        {
+          "busy": false,
+          "calls": [{"op": "read"}, {"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "ready",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": 500,
+          "feedback": [],
+          "message": null,
+          "pending": [[1, 101, "x"]],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [
+            {
+              "drafts": [[1, 101, "x"]],
+              "epoch": "00000000-0000-4000-8000-000000000001",
+              "op": "snapshot",
+              "sequence": 1
+            }
+          ],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": null,
+          "pending": [],
+          "phase": "pending",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [{"op": "read"}],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [[1, 101, "xy"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        },
+        {
+          "busy": false,
+          "calls": [],
+          "deadline": null,
+          "feedback": [],
+          "message": "Não foi possível confirmar a cópia local. Confira o estado antes de tentar novamente.",
+          "pending": [[1, 101, "xy"]],
+          "phase": "failed",
+          "status": {
+            "choices": [],
+            "enabled": true,
+            "epoch": "00000000-0000-4000-8000-000000000001",
+            "error": null
+          }
+        }
+      ]
+    }
+  ],
+  "encode": [
+    {
+      "case": 0,
+      "result": {
+        "hex": "0000002f7b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b5d7d"
+      }
+    },
+    {
+      "case": 1,
+      "result": {
+        "hex": "000000307b22736368656d6156657273696f6e223a312c22656e61626c6564223a66616c73652c227265636f726473223a5b5d7d"
+      }
+    },
+    {
+      "case": 2,
+      "result": {
+        "hex": "000000fe7b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a22612e747874222c22626f6d223a66616c73652c226c656e677468223a332c2268617368223a2262613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164227d5d7d616263"
+      }
+    },
+    {
+      "case": 3,
+      "result": {
+        "hex": "000001017b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a226e6f7465732e6d64222c22626f6d223a747275652c226c656e677468223a31362c2268617368223a2261666537393562303062323364623730656662356636326432343137663061666336613332346532323464636365316463353265353635663564386532623133227d5d7d6f6cc3a10d0a6d756e646f20f09f9880"
+      }
+    },
+    {
+      "case": 4,
+      "result": {
+        "hex": "000002b27b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a2253656d2074c3ad74756c6f2031222c22626f6d223a66616c73652c226c656e677468223a302c2268617368223a2265336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303032222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313032222c226e616d65223a2252617363756e686f222c22626f6d223a66616c73652c226c656e677468223a32332c2268617368223a2262613833613633653934343833653962653364326235326531366335393463376362396435613731373031366333306531616630373235373731663731623833227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303033222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313033222c226e616d65223a22e4b8ade6968720e5908d2e7473222c22626f6d223a66616c73652c226c656e677468223a352c2268617368223a2236633962616366646261316562313433633432366638353936366430666639383333306235616333643564636539633837353831316438386635653961613161227d5d7defbbbf696e6e6572202271756f74656422205c2001090ae280a8c3a9"
+      }
+    },
+    {
+      "case": 5,
+      "result": {
+        "hex": "000006b67b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a2266302e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2238323262656230643137323938373861643334336236633335623164356534356536326638653336623635343363323331326236663163623664303063646566227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303032222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313032222c226e616d65223a2266312e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2239303061343436396466303063636266643063313435633664316534623739353364643061666166616464373533346533613430313965386433386663363633227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303033222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313033222c226e616d65223a2266322e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2261643033383762336264383635326637333063613436643235663963313730616630666435383966343265376632336635613965363431326439376437653536227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303034222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313034222c226e616d65223a2266332e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2236356361303365343130386239333338383237656133623366323866366135313564383639623430333633333834653565326636373566383062633438626536227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303035222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313035222c226e616d65223a2266342e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2262343763363765366336366665656561663234303962636664333634613465653766643335643638623964613033383338663338663430393966616131346361227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303036222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313036222c226e616d65223a2266352e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2238623165646332326261366365393632393537323431303731343863643135643332363936373764663735363535663732373332346638353238383063393535227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303037222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313037222c226e616d65223a2266362e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2231623365633365336334363438333734313238636464643336613534353531613631643561663061396363356266646237333032383335326339623134393261227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303038222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313038222c226e616d65223a2266372e747874222c22626f6d223a66616c73652c226c656e677468223a362c2268617368223a2233666236323132353836643235646365656366313832636163343334393034323537303566666665636331396362633932636331376630333837303865353233227d5d7d746578742030746578742031746578742032746578742033746578742034746578742035746578742036746578742037"
+      }
+    },
+    {"case": 6, "result": {"error": "quota"}},
+    {"case": 7, "result": {"error": "invalid"}},
+    {"case": 8, "result": {"error": "invalid"}},
+    {
+      "case": 9,
+      "result": {
+        "hex": "000000fe7b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a22612e747874222c22626f6d223a66616c73652c226c656e677468223a312c2268617368223a2232643731313634326237323662303434303136323763613966626163333266356338353330666231393033636334646230323235383731373932316134383831227d5d7d78"
+      }
+    },
+    {"case": 10, "result": {"error": "invalid"}},
+    {"case": 11, "result": {"error": "invalid"}},
+    {"case": 12, "result": {"error": "invalid"}},
+    {"case": 13, "result": {"error": "invalid"}},
+    {"case": 14, "result": {"error": "invalid"}},
+    {"case": 15, "result": {"error": "invalid"}},
+    {"case": 16, "result": {"error": "invalid"}},
+    {"case": 17, "result": {"error": "invalid"}},
+    {"case": 18, "result": {"error": "invalid"}},
+    {"case": 19, "result": {"error": "invalid"}},
+    {"case": 20, "result": {"error": "invalid"}},
+    {"case": 21, "result": {"error": "invalid"}},
+    {"case": 22, "result": {"error": "invalid"}},
+    {"case": 23, "result": {"error": "invalid"}},
+    {"case": 24, "result": {"error": "invalid"}},
+    {"case": 25, "result": {"error": "invalid"}},
+    {
+      "case": 26,
+      "result": {
+        "hex": "000002c97b22736368656d6156657273696f6e223a312c22656e61626c6564223a747275652c227265636f726473223a5b7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313031222c226e616d65223a22787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878222c22626f6d223a66616c73652c226c656e677468223a312c2268617368223a2232643731313634326237323662303434303136323763613966626163333266356338353330666231393033636334646230323235383731373932316134383831227d2c7b226b6579223a2230303030303030302d303030302d343030302d383030302d303030303030303030303032222c2276657273696f6e223a2230303030303030302d303030302d343030302d383030302d303030303030303030313032222c226e616d65223a226f6b2e747874222c22626f6d223a66616c73652c226c656e677468223a302c2268617368223a2265336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535227d5d7d78"
+      }
+    },
+    {
+      "case": 27,
+      "result": {
+        "sha256": "f384f8a1c08c3ba240172091be3a10536ee69f38acf2fb9ae95e1ad689e04cc3",
+        "size": 1048842
+      }
+    },
+    {"case": 28, "result": {"error": "quota"}},
+    {
+      "case": 29,
+      "result": {
+        "sha256": "533f70b904cbf52510d81513cadf3ebf38faf71bb43687f55ea47175625528d7",
+        "size": 1048838
+      }
+    },
+    {"case": 30, "result": {"error": "quota"}},
+    {
+      "case": 31,
+      "result": {
+        "sha256": "85902df4705d76be5792f633d3bd39fa12fc7e640bec1209c00aecd88ae62b68",
+        "size": 8390346
+      }
+    },
+    {"case": 32, "result": {"error": "quota"}},
+    {"case": 33, "result": {"error": "invalid"}}
+  ],
+  "limits": [
+    {"case": "limits", "result": {"file": 8404996, "header": 16384, "name": "draft-recovery.v1"}}
+  ],
+  "tokens": [
+    {"case": 0, "result": true},
+    {"case": 1, "result": true},
+    {"case": 2, "result": false},
+    {"case": 3, "result": false},
+    {"case": 4, "result": false},
+    {"case": 5, "result": true},
+    {"case": 6, "result": false},
+    {"case": 7, "result": false},
+    {"case": 8, "result": false},
+    {"case": 9, "result": false},
+    {"case": 10, "result": false}
+  ]
+}

@@ -1,5 +1,5 @@
-//! The command line: `check [policy|repo|size|i18n]`, `check release-binary <path>`,
-//! `size --update`, `deps-hash`, `help`.
+//! The command line: `check [policy|repo|size|i18n|golden]`, `check release-binary <path>`,
+//! `size --update`, `bless`, `deps-hash`, `help`.
 
 use crate::error::Error;
 
@@ -9,10 +9,17 @@ pub enum Check {
     Repo,
     Size,
     I18n,
+    Golden,
 }
 
 impl Check {
-    pub const ALL: [Self; 4] = [Self::Policy, Self::Repo, Self::Size, Self::I18n];
+    pub const ALL: [Self; 5] = [
+        Self::Policy,
+        Self::Repo,
+        Self::Size,
+        Self::I18n,
+        Self::Golden,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -20,6 +27,7 @@ impl Check {
             Self::Repo => "repo",
             Self::Size => "size",
             Self::I18n => "i18n",
+            Self::Golden => "golden",
         }
     }
 }
@@ -33,6 +41,8 @@ pub enum Command {
     SizeUpdate,
     /// Writes the first size allowances; refused once the file exists.
     SizeInit,
+    /// Rewrites the model's golden files from the model.
+    Bless,
     DepsHash,
     Help,
 }
@@ -47,9 +57,13 @@ Commands:
                    machine paths, Git authority paragraph
   check size       lines of code per file against the limit and xtask/size-allowances.txt
   check i18n       the text catalogs: canonical, the same ids, no id twice, every id used
+  check golden     the model's recorded results: a golden file per case file, an entry per
+                   case in order, both in the stable layout
   check release-binary <path>
                    the executable holds no part of the test-only automation channel
   size --update    lower the size allowances to the current counts
+  bless            rewrite the model's golden files from the model (the recorded-result
+                   tests with GEPPIO_BLESS=1), then list the golden files that changed
   deps-hash        SHA-256 of the lockfile entries that are not workspace members
   help             this text
 
@@ -63,10 +77,12 @@ pub fn parse(args: &[String]) -> Result<Command, Error> {
         ["check", "repo"] => Ok(Command::Check(vec![Check::Repo])),
         ["check", "size"] => Ok(Command::Check(vec![Check::Size])),
         ["check", "i18n"] => Ok(Command::Check(vec![Check::I18n])),
+        ["check", "golden"] => Ok(Command::Check(vec![Check::Golden])),
         ["check", "release-binary", path] => Ok(Command::ReleaseBinary((*path).to_owned())),
         ["size", "--update"] => Ok(Command::SizeUpdate),
         ["size", "--init"] => Ok(Command::SizeInit),
         ["deps-hash"] => Ok(Command::DepsHash),
+        ["bless"] => Ok(Command::Bless),
         [] | ["help"] | ["--help"] | ["-h"] => Ok(Command::Help),
         _ => Err(Error::Usage(format!(
             "unknown command `{}`\n\n{USAGE}",
@@ -113,6 +129,11 @@ mod tests {
         assert_eq!(parse_words(&["size", "--init"]).unwrap(), Command::SizeInit);
         assert_eq!(parse_words(&["deps-hash"]).unwrap(), Command::DepsHash);
         assert_eq!(
+            parse_words(&["check", "golden"]).unwrap(),
+            Command::Check(vec![Check::Golden])
+        );
+        assert_eq!(parse_words(&["bless"]).unwrap(), Command::Bless);
+        assert_eq!(
             parse_words(&["check", "release-binary", "target/release/geppio.exe"]).unwrap(),
             Command::ReleaseBinary("target/release/geppio.exe".into())
         );
@@ -129,6 +150,8 @@ mod tests {
             &["deps"],
             &["check", "release-binary"],
             &["check", "release-binary", "a", "b"],
+            &["bless", "layout"],
+            &["check", "golden", "layout"],
         ] {
             assert!(
                 matches!(parse_words(words), Err(Error::Usage(_))),

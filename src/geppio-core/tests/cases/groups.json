@@ -1,0 +1,2701 @@
+{
+  "scripts": [
+    {
+      "ops": [
+        ["send", "f", true],
+        ["pin", "h"],
+        ["sync", ["i", "f", "d", "g", "b", "e"], "g"],
+        ["remove", 1, "i"],
+        ["sync", ["i", "a", "c", "g"], "h"],
+        ["sync", ["d", "c", "g", "i", "f", "b", "e"], "c"],
+        ["active", 1],
+        ["remove", 0, "i"],
+        ["sync", ["g", "h", "f", "e", "c", "d"], "e"],
+        ["pin", "b"],
+        ["sync", ["h", "g", "a", "b", "i", "e"], "g"],
+        ["sync", ["h", "c", "i", "f", "a", "d"], "i"],
+        ["reorder", 0, "g", 1],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["g", "i", "a", "c"]],
+            "selected": [null, "g"],
+            "pinned": []
+          }
+        ],
+        ["reorder", 0, "i", 1],
+        ["reorder", 1, "c", 4],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["f", "d", "g", "b", "e"]],
+            "selected": [null, "g"],
+            "pinned": []
+          }
+        ],
+        ["reorder", 1, "b", 6],
+        ["reorder", 1, "b", -1],
+        ["reorder", 1, "e", 6],
+        ["sync", ["c", "d", "i", "a"], "i"],
+        ["merge"],
+        ["remove", 0, "d"],
+        ["send", "c", false],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [["c", "i", "a"], ["c"]],
+            "selected": ["i", "c"],
+            "pinned": []
+          }
+        ],
+        ["pin", "i"],
+        ["sync", ["e", "d", "i", "a", "b", "h", "f"], "a"],
+        ["merge"],
+        ["send", "c", true],
+        ["active", 1],
+        ["pin", "e"],
+        ["pin", "c"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["e", "b", "h", "a", "g"], "g"],
+        ["active", 1],
+        ["pin", "b"],
+        ["active", 1],
+        ["active", 0],
+        ["sync", ["g", "d", "i", "c", "h", "e"], "c"],
+        ["active", 1],
+        ["pin", "g"],
+        ["send", "g", false],
+        ["active", 1],
+        ["reorder", 0, "d", 1],
+        ["pin", "i"],
+        ["send", "a", false],
+        ["reorder", 1, "h", -1],
+        ["pin", "a"],
+        ["sync", ["b", "a", "c", "f", "i", "d", "g", "e"], "f"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["e", "b", "h", "a", "g"], []],
+            "selected": ["g", null],
+            "pinned": ["b"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["e", "b", "h", "a", "g"], []],
+            "selected": ["g", null],
+            "pinned": ["b"]
+          }
+        ],
+        ["send", "i", false],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["e", "d", "h", "g", "i", "c", "a"], []],
+            "selected": ["a", null],
+            "pinned": ["g", "i"]
+          }
+        ],
+        ["pin", "a"],
+        ["remove", 0, "i"],
+        ["sync", ["b", "d", "a", "g", "i", "f", "e", "c", "h"], "d"],
+        ["remove", 0, "e"],
+        ["send", "h", true],
+        ["sync", ["c", "f", "e", "i", "h"], "c"],
+        ["reorder", 1, "h", 0],
+        ["remove", 1, "e"],
+        ["send", "c", false],
+        ["reorder", 0, "f", 1],
+        ["remove", 0, "f"],
+        ["active", 1]
+      ]
+    },
+    {
+      "ops": [
+        ["reorder", 0, "c", -1],
+        ["sync", ["g", "e", "i", "h"], "h"],
+        ["sync", ["a", "b", "i", "e", "c", "d", "f"], "d"],
+        ["active", 1],
+        ["pin", "d"],
+        ["reorder", 1, "i", 0],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["g", "e", "i", "h"], []],
+            "selected": ["h", null],
+            "pinned": []
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["g", "e", "i", "h"], []],
+            "selected": ["h", null],
+            "pinned": []
+          }
+        ],
+        ["pin", "h"],
+        ["merge"],
+        ["remove", 1, "c"],
+        ["pin", "g"],
+        ["sync", ["i", "e", "h", "g", "d"], "a"],
+        ["sync", ["e", "a", "h", "c"], null],
+        ["active", 0],
+        ["sync", ["a", "c", "f", "i"], "c"],
+        ["pin", "c"],
+        ["active", 1],
+        ["remove", 0, "i"],
+        ["merge"],
+        ["merge"],
+        ["sync", ["a", "b", "d", "e", "c", "i", "h"], "d"],
+        ["sync", ["h", "e", "i", "g", "a", "b"], "a"],
+        ["active", 1],
+        ["pin", "a"],
+        ["sync", ["d", "a", "e"], "e"],
+        ["reorder", 1, "d", 0],
+        ["active", 0],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["a", "c", "f"], []],
+            "selected": ["a", null],
+            "pinned": ["c"]
+          }
+        ],
+        ["reorder", 0, "a", -1],
+        ["pin", "c"],
+        ["pin", "a"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["c", "b", "h", "d", "g", "i"], "i"],
+        ["sync", ["d", "c", "b", "h", "a", "f", "e"], "c"],
+        ["sync", ["a", "e", "i", "d"], null],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["c", "b", "h", "d", "a", "f", "e"], []],
+            "selected": ["c", null],
+            "pinned": []
+          }
+        ],
+        ["pin", "g"],
+        ["remove", 1, "i"],
+        ["send", "f", false],
+        ["reorder", 1, "f", 0],
+        ["merge"],
+        ["sync", ["c", "a", "g", "d", "e", "f"], "a"],
+        ["sync", ["e", "f", "b", "d", "h", "c", "g"], "h"],
+        ["sync", ["f", "e", "h", "a", "i", "d"], "i"],
+        ["reorder", 0, "h", 5],
+        ["merge"],
+        ["send", "h", true],
+        ["remove", 0, "g"],
+        ["sync", ["a", "g", "b", "c", "f", "h", "d", "e"], null],
+        ["remove", 1, "c"],
+        ["active", 1],
+        ["sync", ["b", "e", "h", "a", "g", "f", "c", "i"], "f"],
+        ["reorder", 1, "h", 3],
+        ["send", "i", true],
+        ["sync", ["b", "c", "f", "e", "g"], null],
+        ["merge"],
+        ["remove", 1, "c"],
+        ["sync", ["f", "h", "e", "c", "a", "i", "b"], "i"],
+        ["active", 0],
+        ["pin", "g"],
+        ["merge"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["c", "d", "a", "f", "e", "g"], []],
+            "selected": ["a", null],
+            "pinned": ["g"]
+          }
+        ],
+        ["sync", ["a", "d", "h", "e", "c"], "g"],
+        ["pin", "c"]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "g"],
+        ["sync", ["i", "b", "d", "f", "e", "a"], "b"],
+        ["sync", ["d", "a", "i", "b", "e", "c", "f"], "f"],
+        ["sync", ["b", "g", "a", "e", "d", "h", "f"], "f"],
+        ["sync", ["d", "a", "h", "e", "b", "i"], null],
+        ["pin", "e"],
+        ["pin", "d"],
+        ["remove", 1, "e"],
+        ["sync", ["e", "h", "f", "g", "a", "i", "c"], "f"],
+        ["merge"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["b", "d", "e", "a", "h", "i"], []],
+            "selected": ["b", null],
+            "pinned": ["e", "d"]
+          }
+        ],
+        ["send", "b", true],
+        ["pin", "d"],
+        ["sync", ["c", "f", "e", "d", "h", "i"], "f"],
+        ["send", "e", true],
+        ["merge"],
+        ["remove", 1, "c"],
+        ["reorder", 1, "i", 1],
+        ["reorder", 1, "b", -1],
+        ["sync", ["e", "h", "c"], "e"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["e", "a", "h", "i", "f", "g", "c"], []],
+            "selected": ["f", null],
+            "pinned": ["e"]
+          }
+        ],
+        ["sync", ["b", "a", "e", "d", "h", "c", "g", "f"], null],
+        ["sync", ["h", "f", "c", "d", "i"], "i"],
+        ["sync", ["i", "f", "g", "d", "h", "c", "a"], "d"],
+        ["send", "f", true],
+        ["send", "f", false],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["d", "e", "h", "i", "c", "f"], []],
+            "selected": ["e", null],
+            "pinned": ["e"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [[], []],
+            "selected": [null, null],
+            "pinned": ["g"]
+          }
+        ],
+        ["sync", ["e", "b", "f", "h", "a", "d"], "f"],
+        ["send", "i", true],
+        ["sync", ["f", "i", "b", "a", "g"], "a"],
+        ["active", 0]
+      ]
+    },
+    {
+      "ops": [
+        ["merge"],
+        ["merge"],
+        ["active", 0],
+        ["reorder", 1, "g", 0],
+        ["send", "a", false],
+        ["remove", 0, "g"],
+        ["sync", ["f", "c", "h", "d", "i"], "h"],
+        ["pin", "c"],
+        ["merge"],
+        ["sync", ["a", "i", "h", "f", "e", "d"], "f"],
+        ["sync", ["g", "f", "h", "a"], "g"],
+        ["sync", ["g", "c", "d", "i", "f"], "g"],
+        ["sync", ["i", "f", "b", "e", "d", "h", "a"], "e"],
+        ["sync", ["d", "h", "b", "i", "e", "g"], "g"],
+        ["remove", 0, "e"],
+        ["reorder", 1, "i", -1],
+        ["sync", ["b", "g", "h", "i", "e", "c", "d", "f"], "i"],
+        ["send", "b", false],
+        ["active", 1],
+        ["remove", 0, "e"],
+        ["send", "b", true],
+        ["sync", ["i", "f", "e", "h", "c", "a", "b"], null],
+        ["active", 0],
+        ["pin", "g"],
+        ["send", "e", false],
+        ["sync", ["e", "g", "h", "d"], "d"],
+        ["sync", ["b", "a", "h", "c", "f"], "i"],
+        ["sync", ["c", "i", "d", "b", "f", "h"], "h"],
+        ["active", 0],
+        ["remove", 1, "h"],
+        ["pin", "c"],
+        ["active", 0]
+      ]
+    },
+    {
+      "ops": [
+        ["send", "g", false],
+        ["sync", ["d", "f", "i", "c", "a"], null],
+        ["send", "i", false],
+        ["merge"],
+        ["sync", ["f", "i", "d", "h", "e"], "d"],
+        ["sync", ["h", "i", "b"], null],
+        ["pin", "i"],
+        ["sync", ["h", "b", "d", "e", "f", "a"], null],
+        ["send", "f", true],
+        ["sync", ["i", "h", "d", "g", "e", "f"], "d"],
+        ["sync", ["d", "b", "c", "a", "i", "g"], "c"],
+        ["pin", "d"],
+        ["reorder", 1, "e", 4],
+        ["send", "d", false],
+        ["sync", ["b", "h", "c", "a", "f"], null],
+        ["send", "a", false],
+        ["sync", ["d", "e", "b", "g", "i"], null],
+        ["pin", "d"],
+        ["active", 1],
+        ["sync", ["i", "e"], "i"],
+        ["send", "d", true],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["d"], ["i", "g", "d", "b", "c", "a"]],
+            "selected": ["d", "c"],
+            "pinned": ["d"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["i", "h", "b"], []],
+            "selected": ["i", null],
+            "pinned": ["i"]
+          }
+        ],
+        ["remove", 1, "i"],
+        ["active", 1],
+        ["pin", "i"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["i", "h", "b"], []],
+            "selected": ["i", null],
+            "pinned": ["i"]
+          }
+        ],
+        ["sync", ["c", "g", "a", "e"], "e"],
+        ["active", 0],
+        ["send", "c", true],
+        ["sync", ["f", "b", "d", "g"], "d"],
+        ["send", "g", false]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "f"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [[], []],
+            "selected": [null, null],
+            "pinned": ["f"]
+          }
+        ],
+        ["active", 0],
+        ["pin", "e"],
+        ["sync", ["a", "i", "f", "d", "h", "e", "g"], "f"],
+        ["reorder", 0, "f", 6],
+        ["active", 0],
+        ["pin", "h"],
+        ["reorder", 0, "i", 1],
+        ["reorder", 0, "i", 5],
+        ["remove", 0, "d"],
+        ["merge"],
+        ["pin", "e"],
+        ["sync", ["h", "b", "f", "i", "c", "d"], null],
+        ["send", "c", true],
+        ["merge"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["a", "h", "e", "g", "i", "f"], []],
+            "selected": ["f", null],
+            "pinned": ["f", "e", "h"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["h", "i", "f", "b", "d", "c"], []],
+            "selected": ["c", null],
+            "pinned": ["f", "h"]
+          }
+        ],
+        ["sync", ["i", "e", "d", "f", "g", "c"], "g"],
+        ["reorder", 1, "e", 1],
+        ["sync", ["a", "e", "g", "i"], "e"],
+        ["pin", "h"],
+        ["send", "c", false],
+        ["send", "i", false],
+        ["sync", ["i", "g", "f", "c", "e"], "e"],
+        ["merge"],
+        ["merge"],
+        ["sync", ["e", "f", "g", "h", "i", "b"], "b"],
+        ["sync", ["e", "g", "i", "d"], "c"],
+        ["pin", "e"],
+        ["sync", ["c", "g", "e", "i"], "e"],
+        ["pin", "e"]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "c"],
+        ["send", "d", true],
+        ["pin", "c"],
+        ["pin", "d"],
+        ["reorder", 0, "i", 1],
+        ["remove", 0, "f"],
+        ["sync", ["g", "d", "h", "b", "c"], null],
+        ["sync", ["i", "e", "g", "f", "a", "c"], "c"],
+        ["sync", ["c", "i", "g", "a", "e", "f"], "f"],
+        ["sync", ["h", "c", "g", "e", "a", "b"], "b"],
+        ["pin", "e"],
+        ["send", "e", false],
+        ["sync", ["e", "a", "d", "c", "i", "g"], "g"],
+        ["pin", "i"],
+        ["send", "c", false],
+        ["remove", 0, "a"],
+        ["pin", "d"],
+        ["merge"],
+        ["send", "i", false],
+        ["send", "i", false],
+        ["sync", ["e", "d", "f", "a", "b"], "b"],
+        ["remove", 0, "b"],
+        ["sync", ["b", "d", "h", "c", "i", "e", "g"], "b"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["e", "d", "b", "h", "c", "i", "g"], []],
+            "selected": ["b", null],
+            "pinned": ["e", "d"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["g", "c", "i", "e", "f", "a"]],
+            "selected": [null, "c"],
+            "pinned": []
+          }
+        ],
+        ["merge"],
+        ["send", "d", false],
+        ["active", 1],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["g", "c", "i", "e", "f", "a"]],
+            "selected": [null, "f"],
+            "pinned": []
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["g", "c", "i", "e", "f", "a"]],
+            "selected": [null, "c"],
+            "pinned": []
+          }
+        ],
+        ["active", 1],
+        ["merge"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["d", "f", "h"], null],
+        ["sync", ["g", "f", "c", "i", "e"], null],
+        ["sync", ["b", "a", "e", "d"], "a"],
+        ["remove", 0, "a"],
+        ["send", "c", true],
+        ["reorder", 1, "c", 1],
+        ["pin", "c"],
+        ["merge"],
+        ["sync", ["h", "f", "g", "c", "i"], "c"],
+        ["send", "d", true],
+        ["pin", "g"],
+        ["pin", "d"],
+        ["merge"],
+        ["reorder", 1, "f", 0],
+        ["remove", 1, "e"],
+        ["sync", ["i", "f", "b", "d", "a", "h", "g", "e"], "i"],
+        ["reorder", 1, "a", 0],
+        ["sync", ["h", "d", "e", "g", "i", "a"], "a"],
+        ["reorder", 1, "f", 1],
+        ["reorder", 0, "i", 1],
+        ["sync", ["h", "i", "c"], "c"],
+        ["sync", ["i", "a", "c", "e"], "a"],
+        ["sync", ["b", "d", "g", "i", "f", "h", "a"], "f"],
+        ["sync", ["e", "h", "i", "b", "d"], "h"],
+        ["merge"],
+        ["sync", ["g", "f", "h", "c", "i"], "h"],
+        ["send", "d", false],
+        ["sync", ["f", "g", "h", "i", "a", "c", "b"], "h"],
+        ["remove", 1, "a"],
+        ["reorder", 0, "g", -1],
+        ["sync", ["h", "i", "f", "a", "b", "c", "e"], "g"],
+        ["sync", ["a", "b", "g", "e", "f", "i", "d"], "h"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["g", "d", "e", "a", "h", "c", "i", "f"], "e"],
+        ["pin", "h"],
+        ["active", 1],
+        ["pin", "f"],
+        ["remove", 1, "g"],
+        ["sync", ["b", "h", "c", "f", "g"], "c"],
+        ["sync", ["a", "g", "f", "h", "c", "b", "d", "e"], "g"],
+        ["remove", 0, "g"],
+        ["send", "f", false],
+        ["remove", 1, "e"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": false,
+            "sides": [["g", "d", "e", "a", "h", "c", "i", "f"], []],
+            "selected": ["e", null],
+            "pinned": ["h"]
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": false,
+            "sides": [["h", "c", "f"], ["b", "c", "a", "d", "e", "g"]],
+            "selected": ["h", "g"],
+            "pinned": ["h", "f"]
+          }
+        ],
+        ["remove", 1, "c"],
+        ["send", "e", true],
+        ["active", 1],
+        ["remove", 1, "a"],
+        ["sync", ["f", "b", "i", "c", "d", "a"], "b"],
+        ["send", "f", false],
+        ["sync", ["c", "f", "i", "h", "g", "d", "b"], "g"],
+        ["reorder", 1, "i", 0],
+        ["sync", ["g", "i", "h", "f", "e", "a", "c"], "f"],
+        ["sync", ["f", "b", "e", "h", "d"], "h"],
+        ["merge"],
+        ["reorder", 1, "h", 0],
+        ["merge"],
+        ["send", "f", false],
+        ["sync", ["b", "c", "d", "e", "f", "i", "a", "g", "h"], "i"],
+        ["sync", ["g", "e", "b", "f", "h", "d"], null],
+        ["sync", ["d", "i", "f", "g", "a", "e", "b"], "d"],
+        ["reorder", 0, "e", 1],
+        ["pin", "g"],
+        ["remove", 1, "f"]
+      ]
+    },
+    {
+      "ops": [
+        ["send", "i", true],
+        ["send", "a", false],
+        ["merge"],
+        ["pin", "f"],
+        ["send", "f", false],
+        ["remove", 1, "f"],
+        ["sync", ["h", "g", "i", "a", "e"], "g"],
+        ["sync", ["e", "f", "h", "g", "c", "b"], "g"],
+        ["reorder", 0, "b", 1],
+        ["pin", "i"],
+        ["merge"],
+        ["merge"],
+        ["sync", ["a", "e", "f", "h", "c", "g", "i"], "e"],
+        ["sync", ["e", "g", "a", "c", "b", "d"], "e"],
+        ["remove", 1, "b"],
+        ["pin", "f"],
+        ["merge"],
+        ["remove", 0, "c"],
+        ["sync", ["c", "d", "h", "f", "g", "e"], "h"],
+        [
+          "restore",
+          {"active": 1, "split": true, "sides": [[], ["i"]], "selected": [null, "i"], "pinned": []}
+        ],
+        ["reorder", 0, "c", 1],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["g", "e", "c", "a", "b", "d"], []],
+            "selected": ["e", null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["f", "d", "e", "c", "g", "b"], "f"],
+        ["merge"],
+        ["sync", ["c", "g", "b", "e", "f", "a", "i"], "g"],
+        ["merge"],
+        ["sync", ["d", "f", "h", "i"], "c"],
+        ["pin", "f"],
+        ["remove", 1, "h"],
+        ["send", "g", true],
+        ["sync", ["i", "d", "c", "e", "g", "f", "h", "a", "b"], null],
+        ["sync", ["f", "h", "b", "e", "c"], "f"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["b", "d", "i", "e"], "i"],
+        ["sync", ["g", "h", "i", "f", "b", "c", "d"], null],
+        ["sync", ["b", "d", "c", "h", "f", "g", "a"], "f"],
+        ["pin", "c"],
+        ["sync", ["h", "a", "d", "g", "i", "c", "b", "e"], "g"],
+        ["remove", 0, "b"],
+        ["remove", 0, "d"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["b", "d", "i", "e"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["h", "b", "c", "a", "d", "i"], "i"],
+        ["sync", ["h", "c", "g", "a", "d", "i"], null],
+        ["pin", "b"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["b", "d", "i", "e"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["c", "i", "h", "g", "e", "a"], "g"],
+        ["remove", 1, "f"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["b", "d", "i", "h", "c", "a"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["b", "d", "i", "h", "c", "a"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["remove", 0, "a"],
+        ["active", 0],
+        ["sync", ["i", "a", "h", "c"], "h"],
+        ["pin", "f"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["d", "i", "h", "c", "a", "g"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["pin", "g"],
+        ["remove", 1, "e"],
+        ["reorder", 0, "e", 1],
+        ["active", 0],
+        ["sync", ["a", "d", "i", "f", "b", "e", "g"], "d"],
+        ["active", 1],
+        ["reorder", 1, "e", 1],
+        ["sync", ["a", "f", "b", "e", "d", "i", "c", "g"], "i"],
+        ["pin", "i"],
+        ["active", 1],
+        ["send", "c", false]
+      ]
+    },
+    {
+      "ops": [
+        ["send", "a", true],
+        ["sync", ["h", "i", "b", "g"], "h"],
+        [
+          "restore",
+          {"active": 1, "split": true, "sides": [[], ["a"]], "selected": [null, "a"], "pinned": []}
+        ],
+        ["pin", "i"],
+        ["sync", ["d", "b", "a", "f", "i", "h", "g"], "i"],
+        ["send", "h", true],
+        ["send", "h", true],
+        ["reorder", 1, "a", 6],
+        ["sync", ["e", "d", "a", "b", "g", "c"], "a"],
+        ["remove", 1, "c"],
+        ["pin", "f"],
+        ["reorder", 1, "c", 0],
+        ["sync", ["h", "c", "a", "b", "g", "e", "d"], "h"],
+        ["pin", "g"],
+        ["active", 1],
+        ["send", "g", true],
+        ["sync", ["a", "c", "f", "g", "d", "e", "b", "i"], "a"],
+        ["sync", ["c", "f", "g", "a", "b", "i", "d"], "g"],
+        ["reorder", 1, "c", 2],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["g", "f", "i", "a"], ["d", "b", "c", "a"]],
+            "selected": ["g", "d"],
+            "pinned": ["g"]
+          }
+        ],
+        ["reorder", 0, "e", -1],
+        ["pin", "f"],
+        ["pin", "c"],
+        ["active", 0],
+        ["pin", "g"],
+        ["reorder", 0, "f", 0],
+        ["sync", ["d", "b", "h", "i"], "h"],
+        ["sync", ["b", "e", "i", "f", "c", "d", "g"], "b"],
+        ["active", 1],
+        ["pin", "g"],
+        ["pin", "h"],
+        ["send", "b", false]
+      ]
+    },
+    {
+      "ops": [
+        ["merge"],
+        [
+          "restore",
+          {"active": 0, "split": false, "sides": [[], []], "selected": [null, null], "pinned": []}
+        ],
+        ["remove", 1, "d"],
+        ["sync", ["c", "f", "g", "i", "d", "e", "a"], null],
+        ["send", "b", true],
+        ["remove", 1, "b"],
+        ["merge"],
+        ["sync", ["i", "a", "c", "g", "f", "h", "e"], null],
+        ["active", 1],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["c", "f", "g", "i", "e", "a", "h"], []],
+            "selected": ["c", null],
+            "pinned": []
+          }
+        ],
+        ["pin", "e"],
+        ["sync", ["g", "d", "a", "i", "c", "h", "e"], null],
+        ["pin", "h"],
+        ["send", "b", false],
+        ["sync", ["d", "i", "e", "b", "c", "f", "a"], "c"],
+        ["pin", "e"],
+        ["merge"],
+        ["sync", ["g", "e", "h", "b", "d", "c", "i"], "c"],
+        ["reorder", 1, "f", 0],
+        ["sync", ["d", "c", "f", "e", "b", "h", "i"], null],
+        ["pin", "i"],
+        ["pin", "h"],
+        ["sync", ["h", "a", "b", "e", "g", "d", "f"], "g"],
+        ["reorder", 1, "h", -1],
+        ["pin", "c"],
+        ["sync", ["f", "d", "a"], null],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["c", "f", "g", "i", "d", "e", "a"], []],
+            "selected": ["c", null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["h", "e", "c", "g", "d"], "e"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [["c", "f", "g", "i", "d", "e", "a"], []],
+            "selected": [null, null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["a", "b", "i", "c", "f", "d", "g", "h"], "f"],
+        ["reorder", 1, "f", 3],
+        ["pin", "b"]
+      ]
+    },
+    {
+      "ops": [
+        ["sync", ["b", "f", "h", "e", "c", "g"], "f"],
+        ["remove", 0, "f"],
+        ["send", "g", true],
+        ["send", "b", true],
+        ["sync", ["a", "e", "b", "h", "c"], "b"],
+        ["sync", ["h", "g", "d", "a", "f", "e"], "e"],
+        ["active", 0],
+        ["reorder", 0, "e", 2],
+        ["reorder", 0, "h", 0],
+        ["sync", ["d", "e", "f", "b", "h", "c"], "f"],
+        ["sync", ["i", "d", "a", "h", "g", "e"], "h"],
+        ["send", "h", true],
+        ["merge"],
+        ["send", "e", true],
+        ["pin", "g"],
+        ["pin", "e"],
+        ["merge"],
+        ["sync", ["d", "e", "g", "a", "b", "i", "h"], "a"],
+        ["sync", ["g", "a", "d", "i"], "d"],
+        ["sync", ["h", "g", "d", "c"], "g"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["d", "g", "h", "c"], []],
+            "selected": ["g", null],
+            "pinned": ["g"]
+          }
+        ],
+        ["sync", ["i", "d", "b", "c", "e", "h", "a", "f"], "e"],
+        ["reorder", 0, "a", 4],
+        ["reorder", 0, "e", 4],
+        ["remove", 0, "d"],
+        ["send", "d", false],
+        ["remove", 0, "h"],
+        ["send", "c", false],
+        ["merge"],
+        ["sync", ["f", "g", "c", "i", "b", "h", "e"], null],
+        ["send", "f", false],
+        ["remove", 0, "f"]
+      ]
+    },
+    {
+      "ops": [
+        ["active", 1],
+        ["sync", ["a", "i", "d", "b", "f", "g", "h", "e"], "i"],
+        ["merge"],
+        ["sync", ["i", "d", "c", "e", "a"], "a"],
+        ["reorder", 1, "i", 0],
+        ["remove", 0, "e"],
+        ["sync", ["e", "c", "h", "i", "b"], "i"],
+        ["reorder", 1, "b", 1],
+        ["reorder", 0, "e", -1],
+        ["sync", ["h", "c", "d", "b", "g"], "d"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["i", "c", "e", "h", "b"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["merge"],
+        ["sync", ["f", "a", "g", "e", "h", "b"], "e"],
+        ["sync", ["c", "a", "e", "h", "f", "b"], "b"],
+        ["sync", ["g", "c", "d", "e", "b", "a"], "e"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["e", "h", "b", "f", "a", "c"], []],
+            "selected": ["b", null],
+            "pinned": []
+          }
+        ],
+        ["sync", ["b", "d", "c", "a", "f", "h", "e"], "g"],
+        ["pin", "b"],
+        ["sync", ["a", "c", "h", "f", "d", "e"], "b"],
+        ["sync", ["c", "d", "g", "e", "i", "a"], "b"],
+        ["active", 1],
+        ["active", 0],
+        ["sync", ["e", "i", "f", "h", "c", "g"], "f"],
+        ["merge"],
+        ["sync", ["e", "h", "a", "d", "f", "g", "i"], "d"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["a", "i", "d", "b", "f", "g", "h", "e"], []],
+            "selected": ["i", null],
+            "pinned": []
+          }
+        ],
+        ["reorder", 1, "d", -1],
+        ["merge"],
+        ["sync", ["i", "g", "a", "h", "c", "d"], "a"],
+        ["sync", ["h", "f", "d", "c", "b"], "d"],
+        ["send", "h", true],
+        ["sync", ["f", "d", "e", "h", "a", "c", "g"], "c"]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "d"],
+        ["send", "a", true],
+        ["pin", "b"],
+        ["sync", ["h", "c", "i", "a", "d", "e", "b"], null],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["a"]],
+            "selected": [null, "a"],
+            "pinned": ["d", "b"]
+          }
+        ],
+        ["reorder", 0, "a", 1],
+        ["sync", ["h", "b", "d", "c", "f", "e", "a"], "h"],
+        ["merge"],
+        ["reorder", 0, "b", 8],
+        ["pin", "f"],
+        ["send", "i", false],
+        ["reorder", 0, "b", 0],
+        ["send", "i", true],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [["a", "h", "b", "d", "c", "f", "e"], []],
+            "selected": ["h", null],
+            "pinned": ["d", "b"]
+          }
+        ],
+        ["merge"],
+        ["sync", ["f", "i", "a", "e"], "e"],
+        ["send", "a", false],
+        ["remove", 1, "a"],
+        ["pin", "h"],
+        ["merge"],
+        ["pin", "d"],
+        ["send", "f", false],
+        ["sync", ["d", "g", "f", "b", "e"], "g"],
+        ["active", 0],
+        ["sync", ["i", "a", "c", "h", "g"], "c"],
+        ["sync", ["e", "f", "a", "d", "g", "c"], "d"],
+        ["pin", "e"],
+        ["reorder", 0, "f", 5],
+        ["sync", ["h", "g", "e", "i", "b", "d"], "e"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["a"]],
+            "selected": [null, "a"],
+            "pinned": ["d", "b"]
+          }
+        ],
+        ["reorder", 1, "a", 0],
+        ["send", "a", false]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "e"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [[], []],
+            "selected": [null, null],
+            "pinned": ["e"]
+          }
+        ],
+        ["sync", ["f", "c", "d", "g", "h", "b"], "b"],
+        ["merge"],
+        ["remove", 1, "d"],
+        ["sync", ["e", "f", "c", "a", "b", "d", "i"], null],
+        ["sync", ["f", "a", "d", "e", "b"], "e"],
+        ["remove", 1, "g"],
+        ["sync", ["b", "f", "d", "c", "e", "h"], "e"],
+        ["sync", ["a", "f", "g", "i", "d", "h", "b"], null],
+        ["sync", ["e", "g", "c", "i", "h", "f", "a", "b"], null],
+        ["sync", ["e", "a", "c", "g", "b", "h"], "g"],
+        ["sync", ["i", "h", "e", "g", "b", "d", "f"], "f"],
+        ["merge"],
+        ["sync", ["d", "f", "a", "g", "e", "i", "b", "c"], "g"],
+        ["remove", 0, "a"],
+        ["pin", "c"],
+        ["sync", ["i", "d", "e", "c", "g", "a", "h"], "a"],
+        ["remove", 0, "e"],
+        ["reorder", 1, "d", 0],
+        ["remove", 0, "c"],
+        ["active", 0],
+        ["sync", ["e", "a", "f", "h"], "a"],
+        ["send", "e", true],
+        ["sync", ["g", "e", "h", "i", "b", "f", "a"], null],
+        ["pin", "i"],
+        ["sync", ["d", "g", "b", "a", "i", "h"], "i"],
+        ["sync", ["g", "e", "h", "a", "c", "b"], "e"],
+        ["pin", "b"],
+        ["sync", ["b", "d", "c", "h", "g", "e", "f"], "g"],
+        ["sync", ["d", "c", "e", "i", "a", "b"], null],
+        ["merge"]
+      ]
+    },
+    {
+      "ops": [
+        ["active", 0],
+        ["sync", ["h", "b", "f", "g", "e", "d", "c"], "e"],
+        ["remove", 0, "c"],
+        ["sync", ["e", "b", "f", "g", "i", "c", "d", "h", "a"], "i"],
+        ["send", "b", true],
+        ["send", "b", false],
+        ["sync", ["b", "g", "f", "d", "a"], "b"],
+        ["active", 1],
+        ["sync", ["f", "a", "b", "e", "h"], "e"],
+        ["remove", 0, "b"],
+        ["sync", ["e", "b", "c", "d"], "e"],
+        ["sync", ["e", "b", "i", "f", "d", "a"], null],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["b", "e", "c", "d"]],
+            "selected": [null, "e"],
+            "pinned": []
+          }
+        ],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [["h", "f", "g", "e", "d", "i", "c", "a"], ["b"]],
+            "selected": ["i", "b"],
+            "pinned": []
+          }
+        ],
+        ["active", 0],
+        ["send", "h", false],
+        ["reorder", 0, "c", -1],
+        ["send", "g", true],
+        ["send", "b", true],
+        ["sync", ["g", "a", "f", "c", "h"], "g"],
+        ["remove", 0, "f"],
+        ["pin", "h"],
+        ["remove", 0, "a"],
+        ["merge"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["b", "e", "d", "i", "f", "a"]],
+            "selected": [null, "e"],
+            "pinned": []
+          }
+        ],
+        ["pin", "d"],
+        ["reorder", 0, "c", -1],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [["h", "g", "c", "a"], ["h", "g"]],
+            "selected": ["g", "g"],
+            "pinned": ["h"]
+          }
+        ],
+        ["sync", ["h", "e", "i", "d", "g"], "h"],
+        ["merge"],
+        ["send", "f", true],
+        ["active", 1]
+      ]
+    },
+    {
+      "ops": [
+        ["active", 1],
+        ["merge"],
+        ["sync", ["b", "d", "e", "a"], "b"],
+        ["sync", ["e", "f", "a", "h", "b"], "h"],
+        ["sync", ["i", "g", "a", "f"], "g"],
+        ["reorder", 1, "i", 1],
+        ["sync", ["i", "c", "b", "f", "a", "d", "e"], "a"],
+        ["sync", ["c", "i", "g", "d", "f", "h"], "g"],
+        ["sync", ["d", "b", "c", "a", "h", "f", "e"], "a"],
+        ["sync", ["b", "h", "f", "i", "e", "a"], "i"],
+        [
+          "restore",
+          {"active": 0, "split": false, "sides": [[], []], "selected": [null, null], "pinned": []}
+        ],
+        ["sync", ["i", "h", "f"], null],
+        ["remove", 1, "a"],
+        ["sync", ["a", "e", "d", "f", "g", "b", "c"], "a"],
+        ["active", 1],
+        ["sync", ["a", "i", "b", "c", "d", "g", "h"], "b"],
+        ["active", 0],
+        ["active", 0],
+        ["send", "g", true],
+        ["pin", "b"],
+        ["pin", "d"],
+        ["sync", ["g", "d", "f", "h", "a", "c", "b"], "a"],
+        ["reorder", 1, "b", 2],
+        ["remove", 1, "g"],
+        ["send", "c", false],
+        ["active", 0],
+        ["reorder", 1, "b", 0],
+        ["remove", 0, "b"],
+        ["active", 0],
+        ["send", "a", false],
+        ["reorder", 1, "h", 2],
+        ["merge"]
+      ]
+    },
+    {
+      "ops": [
+        ["reorder", 1, "g", -1],
+        ["send", "d", true],
+        ["sync", ["b", "a", "g", "f", "i", "c", "d"], null],
+        ["send", "h", true],
+        ["send", "a", false],
+        ["sync", ["e", "d", "b", "h", "i", "f"], "f"],
+        ["sync", ["g", "a", "f", "d", "b", "c", "h", "i"], null],
+        ["remove", 0, "h"],
+        ["sync", ["f", "h", "g", "e", "c", "d", "b"], "e"],
+        ["sync", ["d", "i", "b"], "c"],
+        ["remove", 0, "c"],
+        ["pin", "b"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["d", "b", "i"]],
+            "selected": [null, "d"],
+            "pinned": []
+          }
+        ],
+        ["pin", "h"],
+        ["sync", ["f", "d", "b", "i", "a", "e", "g"], "i"],
+        ["merge"],
+        ["pin", "i"],
+        ["remove", 0, "h"],
+        ["reorder", 1, "h", 1],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["d", "b", "a", "g", "f", "i", "c"]],
+            "selected": [null, "d"],
+            "pinned": []
+          }
+        ],
+        ["sync", ["a", "h", "b", "c", "g", "d"], null],
+        ["active", 1],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["h"], ["d", "b", "a", "g", "f", "i", "c"]],
+            "selected": ["h", "d"],
+            "pinned": []
+          }
+        ],
+        ["pin", "a"],
+        ["remove", 1, "b"],
+        ["merge"],
+        ["remove", 0, "a"],
+        ["sync", ["a", "e", "d", "f", "h", "g"], null],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["d", "b", "f", "i", "g", "a", "c"]],
+            "selected": [null, "f"],
+            "pinned": []
+          }
+        ],
+        ["sync", ["f", "g", "d", "i", "c", "h"], null],
+        ["sync", ["b", "d", "e", "f", "i", "h"], "i"],
+        ["remove", 0, "a"]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "h"],
+        ["sync", ["e", "i", "c", "a", "b"], "c"],
+        ["send", "h", false],
+        ["pin", "d"],
+        ["active", 0],
+        ["reorder", 1, "h", 1],
+        ["reorder", 0, "a", 6],
+        ["send", "h", false],
+        ["merge"],
+        ["merge"],
+        ["sync", ["a", "f", "h", "c", "i", "e", "b"], "b"],
+        ["sync", ["i", "d", "e", "b"], "c"],
+        ["sync", ["d", "a", "c", "g", "f", "h", "b", "i"], "d"],
+        ["sync", ["c", "g", "i", "e", "b"], "h"],
+        ["active", 0],
+        ["reorder", 0, "g", 1],
+        ["reorder", 1, "c", 0],
+        ["send", "e", false],
+        ["active", 0],
+        ["merge"],
+        ["remove", 0, "a"],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": true,
+            "sides": [["e", "i", "c", "a", "b"], ["h"]],
+            "selected": ["c", "h"],
+            "pinned": ["d"]
+          }
+        ],
+        ["sync", ["a", "c", "f", "e", "b"], "c"],
+        ["active", 1],
+        ["sync", ["a", "h", "c", "e", "g", "d"], "e"],
+        ["reorder", 1, "e", 0],
+        ["reorder", 1, "d", 0],
+        ["merge"],
+        ["pin", "c"],
+        ["sync", ["g", "c", "a", "e", "h", "i"], "a"],
+        ["merge"],
+        ["send", "d", false]
+      ]
+    },
+    {
+      "ops": [
+        ["pin", "h"],
+        ["merge"],
+        ["send", "f", true],
+        ["active", 1],
+        [
+          "restore",
+          {
+            "active": 0,
+            "split": false,
+            "sides": [[], []],
+            "selected": [null, null],
+            "pinned": ["h"]
+          }
+        ],
+        ["sync", ["d", "a", "b", "c", "e", "h"], "i"],
+        ["sync", ["g", "d", "e", "c", "a", "f", "b", "i"], "g"],
+        ["merge"],
+        ["sync", ["e", "c", "a", "h", "i"], null],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["f"]],
+            "selected": [null, "f"],
+            "pinned": ["h"]
+          }
+        ],
+        ["send", "f", true],
+        ["pin", "a"],
+        ["send", "f", false],
+        ["remove", 0, "f"],
+        ["remove", 1, "f"],
+        ["sync", ["d", "b", "g", "a", "i", "h"], "i"],
+        ["reorder", 0, "a", 1],
+        ["sync", ["h", "i", "a", "g", "b", "e"], "d"],
+        ["remove", 1, "i"],
+        ["sync", ["e", "d", "g", "a", "c", "f", "i", "h"], "i"],
+        ["remove", 1, "h"],
+        [
+          "restore",
+          {
+            "active": 1,
+            "split": true,
+            "sides": [[], ["b", "g", "a", "i", "h", "e"]],
+            "selected": [null, "i"],
+            "pinned": ["h", "a"]
+          }
+        ],
+        ["sync", ["h", "g", "f", "b", "a", "e"], "h"],
+        ["reorder", 1, "g", 5],
+        ["pin", "g"],
+        ["send", "h", false],
+        ["sync", ["g", "h", "b", "f", "c", "d"], "g"],
+        ["send", "g", false],
+        ["remove", 1, "g"],
+        ["active", 0],
+        ["sync", ["c", "h", "e", "f", "d"], null],
+        ["sync", ["i", "d", "e", "a", "b"], "i"]
+      ]
+    }
+  ],
+  "arrangements": [
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 0,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 2,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": "1",
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": "true",
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"],
+        "extra": 1
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {"split": true, "active": 1, "sides": [["a"], ["b"]], "selected": ["a", "b"]},
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [["a", "b"], []],
+        "selected": ["b", null],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], []],
+        "selected": ["b", "a"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"], []],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["b", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": [null, "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["c"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["a", "a"]
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": "a"
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": []
+      },
+      "available": ["a", "b"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a"]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [["a"], ["b"]],
+        "selected": ["a", "b"],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b", "c"]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [["a", "b", "c", "d", "e", "f", "g", "h", "i"], []],
+        "selected": ["a", null],
+        "pinned": ["b"]
+      },
+      "available": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [["a", "b", "c", "d", "e", "f", "g", "h"], []],
+        "selected": ["h", null],
+        "pinned": ["h", "a"]
+      },
+      "available": ["a", "b", "c", "d", "e", "f", "g", "h"]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [[], []],
+        "selected": [null, null],
+        "pinned": []
+      },
+      "available": []
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [[], []],
+        "selected": [null, "x"],
+        "pinned": []
+      },
+      "available": []
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 1,
+        "sides": [[], []],
+        "selected": [null, null],
+        "pinned": []
+      },
+      "available": []
+    },
+    {"value": [], "available": ["a", "b"]},
+    {"value": null, "available": ["a", "b"]},
+    {"value": "x", "available": ["a", "b"]},
+    {
+      "value": {"split": true, "active": 0, "sides": [[0], [1]], "selected": [0, 1], "pinned": [1]},
+      "available": [0, 1]
+    },
+    {
+      "value": {"split": true, "active": 0, "sides": [[0], [1]], "selected": [0, 1.5], "pinned": []},
+      "available": [0, 1]
+    },
+    {
+      "value": {
+        "split": true,
+        "active": 0,
+        "sides": [[0], ["1"]],
+        "selected": [0, "1"],
+        "pinned": []
+      },
+      "available": [0, 1]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [[1, 0], []],
+        "selected": [0, null],
+        "pinned": [0, 1]
+      },
+      "available": [0, 1]
+    },
+    {
+      "value": {
+        "split": false,
+        "active": 0,
+        "sides": [[2], []],
+        "selected": [2, null],
+        "pinned": []
+      },
+      "available": [0, 1]
+    },
+    {
+      "value": {"split": true, "active": 1, "sides": [[0], [0]], "selected": [0, 0], "pinned": []},
+      "available": [0]
+    }
+  ],
+  "mapped": [
+    {
+      "input": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], ["c"]],
+        "selected": ["b", "c"],
+        "pinned": ["c", "a"]
+      },
+      "mapping": [["a", "A"], ["b", "B"], ["c", "C"]],
+      "all": ["A", "B", "C"]
+    },
+    {
+      "input": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], ["c"]],
+        "selected": ["b", "c"],
+        "pinned": ["c", "a"]
+      },
+      "mapping": [["a", "A"], ["c", "C"]],
+      "all": ["A", "C", "D"]
+    },
+    {
+      "input": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], ["c"]],
+        "selected": ["b", "c"],
+        "pinned": ["c", "a"]
+      },
+      "mapping": [],
+      "all": ["X", "Y"]
+    },
+    {
+      "input": {
+        "split": true,
+        "active": 0,
+        "sides": [["a", "b"], ["c"]],
+        "selected": ["b", "c"],
+        "pinned": ["c", "a"]
+      },
+      "mapping": [["b", "B"]],
+      "all": ["B", "Z"]
+    },
+    {
+      "input": {
+        "split": true,
+        "active": 1,
+        "sides": [["a", "b"], ["c"]],
+        "selected": [null, null],
+        "pinned": ["c", "a"]
+      },
+      "mapping": [["a", "A"], ["c", "C"]],
+      "all": ["A", "C"]
+    }
+  ],
+  "sessions": [
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "close", "side": 1},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 0},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 3},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 1},
+        {"kind": "merge"},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "close", "side": 0},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "create"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 2", "index": -1},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 0},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": -1},
+        {"kind": "close", "side": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 3", "index": 1},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "close", "side": 1},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "close", "side": 0},
+        {"kind": "focus", "side": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "focus", "side": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "cancel", "id": "Sem título 6"},
+        {"kind": "merge"},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 8", "index": 0},
+        {"kind": "merge"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "close", "side": 0, "id": "Sem título 8"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "merge"},
+        {"kind": "close", "side": 0},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "close", "side": 1},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "send", "move": true},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": 0},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "close", "side": 0},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 5"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 3},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": -1},
+        {"kind": "focus", "side": 0},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "merge"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": 0},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 5", "index": 2},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": 2},
+        {"kind": "close", "side": 0},
+        {"kind": "send", "move": false},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "close", "side": 1, "id": "Sem título 5"},
+        {"kind": "focus", "side": 1, "id": "Sem título 5"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "send", "move": true},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 0, "id": "Sem título 5"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "close", "side": 1},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "send", "move": true},
+        {"kind": "send", "move": false},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 0},
+        {"kind": "close", "side": 0},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 0},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 3", "index": 1},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "merge"},
+        {"kind": "close", "side": 1},
+        {"kind": "focus", "side": 0, "id": "Sem título 5"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "focus", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 1},
+        {"kind": "focus", "side": 0},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "send", "move": false}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": "Sem título 2"},
+        {"kind": "send", "move": true},
+        {"kind": "send", "move": false},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": 1},
+        {"kind": "close", "side": 0},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "focus", "side": 0},
+        {"kind": "close", "side": 1, "id": "Sem título 2"},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": 0},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "close", "side": 0},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 3},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 4},
+        {"kind": "close", "side": 0, "id": "Sem título 7"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "close", "side": 0},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 0},
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "cancel", "id": "Sem título 8"},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 10", "index": 3},
+        {"kind": "send", "move": false},
+        {"kind": "cancel", "id": "Sem título 4"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1},
+        {"kind": "close", "side": 0},
+        {"kind": "close", "side": 1, "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 2", "index": -1},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "focus", "side": 0, "id": "Sem título 2"},
+        {"kind": "merge"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "merge"},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "close", "side": 1, "id": "Sem título 5"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 0},
+        {"kind": "focus", "side": 0, "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": 0},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "close", "side": 1},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "focus", "side": 1, "id": "Sem título 5"},
+        {"kind": "focus", "side": 0, "id": "Sem título 4"},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 0, "id": "Sem título 5"},
+        {"kind": "close", "side": 1},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "close", "side": 0},
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": 0},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "close", "side": 1, "id": "Sem título 4"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": 1},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "merge"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 5"},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "cancel", "id": "Sem título 6"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 6", "index": -1},
+        {"kind": "cancel", "id": "Sem título 7"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 6", "index": 0},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 2},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 0},
+        {"kind": "focus", "side": 0},
+        {"kind": "send", "move": false},
+        {"kind": "cancel", "id": "Sem título 7"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 9"},
+        {"kind": "send", "move": true}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "focus", "side": 0, "id": "Sem título 2"},
+        {"kind": "focus", "side": 0},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "send", "move": true},
+        {"kind": "reorder", "side": 0, "id": "Sem título 2", "index": 1},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "merge"},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 5", "index": -1},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 0},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 5"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "send", "move": false},
+        {"kind": "close", "side": 0},
+        {"kind": "send", "move": false},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 1},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "merge"},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "close", "side": 0, "id": "Sem título 11"},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": -1}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 0},
+        {"kind": "reorder", "side": 0, "id": "Sem título 3", "index": 0},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "close", "side": 0},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "merge"},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 0},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "focus", "side": 1},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 4"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": -1},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "pin", "id": "Sem título 5"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "merge"},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 8", "index": 0},
+        {"kind": "merge"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": 1},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "focus", "side": 0},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 1, "id": "Sem título 1"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "focus", "side": 1},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "close", "side": 0},
+        {"kind": "close", "side": 1, "id": "Sem título 2"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 1},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": 2},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "send", "move": true},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 1, "id": "Sem título 4"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "send", "move": false},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": 2}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": -1},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "send", "move": true},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "close", "side": 0},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 4"},
+        {"kind": "close", "side": 0, "id": "Sem título 5"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 0, "id": "Sem título 4"},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 0},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "close", "side": 1, "id": "Sem título 4"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "close", "side": 0},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "create"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": 2},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "close", "side": 0},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "close", "side": 1, "id": "Sem título 2"},
+        {"kind": "close", "side": 1},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 0},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "close", "side": 0},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "focus", "side": 0, "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": -1},
+        {"kind": "close", "side": 1, "id": "Sem título 4"},
+        {"kind": "merge"},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "close", "side": 0, "id": "Sem título 4"},
+        {"kind": "close", "side": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 0},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "reorder", "side": 1, "id": "Sem título 5", "index": 0},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 2},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 0, "id": null}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": 0},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 0},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": 2},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "send", "move": true},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 1},
+        {"kind": "focus", "side": 1, "id": "Sem título 5"},
+        {"kind": "close", "side": 1, "id": "Sem título 5"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": -1},
+        {"kind": "close", "side": 1},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 2},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": false},
+        {"kind": "close", "side": 0, "id": "Sem título 6"},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": "Sem título 6"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 2},
+        {"kind": "cancel", "id": "Sem título 7"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "focus", "side": 1, "id": "Sem título 7"},
+        {"kind": "create"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": 0},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": -1},
+        {"kind": "merge"},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 6"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "focus", "side": 1, "id": "Sem título 6"},
+        {"kind": "send", "move": true},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "closeTabs", "scope": "others"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "send", "move": false},
+        {"kind": "merge"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 0, "id": "Sem título 7"},
+        {"kind": "send", "move": false},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 1, "id": "Sem título 6"},
+        {"kind": "focus", "side": 0, "id": "Sem título 6"},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 0, "id": "Sem título 6"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "focus", "side": 1, "id": "Sem título 6"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 0, "id": "Sem título 6"},
+        {"kind": "close", "side": 1, "id": "Sem título 8"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 6", "index": 0},
+        {"kind": "pin", "id": "Sem título 6"},
+        {"kind": "cancel", "id": "Sem título 6"},
+        {"kind": "cancel", "id": "Sem título 6"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "merge"},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "send", "move": false},
+        {"kind": "send", "move": true},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": -1},
+        {"kind": "close", "side": 1},
+        {"kind": "reorder", "side": 1, "id": "Sem título 4", "index": 0},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 5"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "focus", "side": 1, "id": "Sem título 5"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 1"},
+        {"kind": "close", "side": 1},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "close", "side": 1},
+        {"kind": "create"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 0, "id": "Sem título 5"},
+        {"kind": "merge"},
+        {"kind": "cancel", "id": "Sem título 5"},
+        {"kind": "focus", "side": 0, "id": "Sem título 6"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 1", "index": -1},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 6", "index": 2},
+        {"kind": "create"},
+        {"kind": "focus", "side": 1, "id": "Sem título 8"},
+        {"kind": "close", "side": 0},
+        {"kind": "cancel", "id": "Sem título 4"}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "reorder", "side": 0, "id": "Sem título 2", "index": 2},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "cancel", "id": "Sem título 1"},
+        {"kind": "close", "side": 0},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 4"},
+        {"kind": "create"},
+        {"kind": "close", "side": 1},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 1, "id": "Sem título 7"},
+        {"kind": "send", "move": true},
+        {"kind": "close", "side": 0, "id": "Sem título 8"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": true},
+        {"kind": "cancel", "id": "Sem título 6"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 1, "id": "Sem título 7"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "merge"},
+        {"kind": "pin", "id": "Sem título 7"},
+        {"kind": "send", "move": false},
+        {"kind": "focus", "side": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "send", "move": true},
+        {"kind": "create"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 0},
+        {"kind": "merge"},
+        {"kind": "closeTabs", "scope": "all"},
+        {"kind": "close", "side": 0}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 1},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "pin", "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": false},
+        {"kind": "reorder", "side": 1, "id": "Sem título 1", "index": 1},
+        {"kind": "focus", "side": 0, "id": "Sem título 1"},
+        {"kind": "close", "side": 0},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": -1},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "focus", "side": 1},
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "create"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 4"},
+        {"kind": "pin", "id": "Sem título 3"},
+        {"kind": "close", "side": 1, "id": "Sem título 5"},
+        {"kind": "focus", "side": 0, "id": "Sem título 3"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 3", "index": 1},
+        {"kind": "send", "move": true},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "send", "move": false},
+        {"kind": "reorder", "side": 1, "id": "Sem título 3", "index": 0},
+        {"kind": "send", "move": true},
+        {"kind": "merge"},
+        {"kind": "close", "side": 0, "id": "Sem título 3"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 4", "index": 0},
+        {"kind": "focus", "side": 1, "id": "Sem título 4"},
+        {"kind": "send", "move": true}
+      ]
+    },
+    {
+      "steps": [
+        {"kind": "create"},
+        {"kind": "close", "side": 0, "id": "Sem título 1"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1},
+        {"kind": "send", "move": true},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": -1},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 1},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "focus", "side": 1, "id": "Sem título 2"},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "reorder", "side": 0, "id": "Sem título 2", "index": 0},
+        {"kind": "close", "side": 1},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "focus", "side": 1, "id": "Sem título 3"},
+        {"kind": "merge"},
+        {"kind": "focus", "side": 0},
+        {"kind": "cancel", "id": "Sem título 3"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "closeTabs", "scope": "group"},
+        {"kind": "pin", "id": "Sem título 2"},
+        {"kind": "reorder", "side": 1, "id": "Sem título 2", "index": -1},
+        {"kind": "create"},
+        {"kind": "merge"},
+        {"kind": "send", "move": true},
+        {"kind": "focus", "side": 1, "id": null},
+        {"kind": "create"},
+        {"kind": "cancel", "id": "Sem título 4"},
+        {"kind": "focus", "side": 0},
+        {"kind": "close", "side": 0, "id": "Sem título 2"},
+        {"kind": "cancel", "id": "Sem título 2"},
+        {"kind": "create"},
+        {"kind": "create"},
+        {"kind": "focus", "side": 0, "id": "Sem título 2"},
+        {"kind": "focus", "side": 0, "id": null},
+        {"kind": "close", "side": 1, "id": "Sem título 5"}
+      ]
+    }
+  ],
+  "busyMenu": [{"name": "busy"}],
+  "split": [
+    {"width": 0, "ratio": 0.15},
+    {"width": 0, "ratio": 0.3},
+    {"width": 0, "ratio": 0.5},
+    {"width": 0, "ratio": 0.515},
+    {"width": 0, "ratio": 0.85},
+    {"width": 1, "ratio": 0.15},
+    {"width": 1, "ratio": 0.3},
+    {"width": 1, "ratio": 0.5},
+    {"width": 1, "ratio": 0.515},
+    {"width": 1, "ratio": 0.85},
+    {"width": 8, "ratio": 0.15},
+    {"width": 8, "ratio": 0.3},
+    {"width": 8, "ratio": 0.5},
+    {"width": 8, "ratio": 0.515},
+    {"width": 8, "ratio": 0.85},
+    {"width": 238, "ratio": 0.15},
+    {"width": 238, "ratio": 0.3},
+    {"width": 238, "ratio": 0.5},
+    {"width": 238, "ratio": 0.515},
+    {"width": 238, "ratio": 0.85},
+    {"width": 300, "ratio": 0.15},
+    {"width": 300, "ratio": 0.3},
+    {"width": 300, "ratio": 0.5},
+    {"width": 300, "ratio": 0.515},
+    {"width": 300, "ratio": 0.85},
+    {"width": 467, "ratio": 0.15},
+    {"width": 467, "ratio": 0.3},
+    {"width": 467, "ratio": 0.5},
+    {"width": 467, "ratio": 0.515},
+    {"width": 467, "ratio": 0.85},
+    {"width": 468, "ratio": 0.15},
+    {"width": 468, "ratio": 0.3},
+    {"width": 468, "ratio": 0.5},
+    {"width": 468, "ratio": 0.515},
+    {"width": 468, "ratio": 0.85},
+    {"width": 476, "ratio": 0.15},
+    {"width": 476, "ratio": 0.3},
+    {"width": 476, "ratio": 0.5},
+    {"width": 476, "ratio": 0.515},
+    {"width": 476, "ratio": 0.85},
+    {"width": 700, "ratio": 0.15},
+    {"width": 700, "ratio": 0.3},
+    {"width": 700, "ratio": 0.5},
+    {"width": 700, "ratio": 0.515},
+    {"width": 700, "ratio": 0.85},
+    {"width": 1008, "ratio": 0.15},
+    {"width": 1008, "ratio": 0.3},
+    {"width": 1008, "ratio": 0.5},
+    {"width": 1008, "ratio": 0.515},
+    {"width": 1008, "ratio": 0.85},
+    {"width": 1366.5, "ratio": 0.15},
+    {"width": 1366.5, "ratio": 0.3},
+    {"width": 1366.5, "ratio": 0.5},
+    {"width": 1366.5, "ratio": 0.515},
+    {"width": 1366.5, "ratio": 0.85},
+    {"width": 2560, "ratio": 0.15},
+    {"width": 2560, "ratio": 0.3},
+    {"width": 2560, "ratio": 0.5},
+    {"width": 2560, "ratio": 0.515},
+    {"width": 2560, "ratio": 0.85}
+  ]
+}

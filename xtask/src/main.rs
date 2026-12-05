@@ -7,6 +7,7 @@
 mod cli;
 mod deps_hash;
 mod error;
+mod golden;
 mod i18n;
 mod inputs;
 mod manifest;
@@ -63,6 +64,11 @@ fn run(command: Command) -> Result<bool, Error> {
                     Check::Repo => repo_violations(&root, &entries)?,
                     Check::Size => size_violations(&root, &entries)?,
                     Check::I18n => i18n_violations(&root, &entries)?,
+                    Check::Golden => {
+                        let files =
+                            read_selected(&root, &entries, |e| golden::is_recorded(&e.path))?;
+                        golden::check(&files)
+                    }
                 };
                 print_group(&format!("check {}", check.name()), &violations);
                 clean &= violations.is_empty();
@@ -77,6 +83,7 @@ fn run(command: Command) -> Result<bool, Error> {
         }
         Command::SizeUpdate => size_update(&root),
         Command::SizeInit => size_init(&root),
+        Command::Bless => bless(&root),
         Command::DepsHash => {
             let mut lockfiles = Vec::new();
             for path in policy::LOCKFILES {
@@ -222,5 +229,46 @@ fn size_init(root: &Path) -> Result<bool, Error> {
     let initial = size::initial(&measured_counts(root, &entries)?);
     inputs::write_text(root, size::ALLOWANCES, &size::format_allowances(&initial))?;
     println!("{} now lists {} files", size::ALLOWANCES, initial.len());
+    Ok(true)
+}
+
+/// Reruns the model's recorded-result tests with the bless variable set, which rewrites the
+/// golden files from the model, then lists the golden files that changed.
+fn bless(root: &Path) -> Result<bool, Error> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = std::process::Command::new(cargo)
+        .args(golden::BLESS_ARGS)
+        .env(golden::BLESS_VARIABLE, "1")
+        .current_dir(root)
+        .status()
+        .map_err(|source| Error::Spawn {
+            program: "cargo",
+            source,
+        })?;
+    if !status.success() {
+        println!("bless: the recorded-result tests failed; fix them before reviewing the goldens");
+        return Ok(false);
+    }
+    let output = std::process::Command::new("git")
+        .args(["status", "--short", "--", golden::GOLDEN])
+        .current_dir(root)
+        .output()
+        .map_err(|source| Error::Spawn {
+            program: "git",
+            source,
+        })?;
+    let changed = String::from_utf8_lossy(&output.stdout);
+    if changed.trim().is_empty() {
+        println!("bless: the golden files are unchanged");
+    } else {
+        println!(
+            "bless: the golden files that differ from Git (`git status --short`); review \
+             `git diff -- {}` like code and explain an intended change in the Issue:",
+            golden::GOLDEN
+        );
+        for line in changed.lines() {
+            println!("{}", report::ascii(line));
+        }
+    }
     Ok(true)
 }

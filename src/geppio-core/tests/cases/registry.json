@@ -1,0 +1,39 @@
+{
+  "shared": {
+    "plugins": [
+      {
+        "id": "local.counter",
+        "name": "Counter",
+        "apiVersion": 1,
+        "widgets": [{"id": "counter", "title": "counter"}],
+        "recoveryWidgets": []
+      },
+      {
+        "id": "geppio.workspace-essentials",
+        "name": "Workspace Essentials",
+        "apiVersion": 2,
+        "widgets": [
+          {"id": "notes", "title": "notes"},
+          {"id": "checklist", "title": "checklist"},
+          {"id": "prompts", "title": "prompts"},
+          {"id": "scratch", "title": "scratch"}
+        ],
+        "recoveryWidgets": []
+      },
+      {
+        "id": "geppio.time-tracker",
+        "name": "Time Tracker",
+        "apiVersion": 2,
+        "widgets": [{"id": "timer", "title": "timer"}, {"id": "reports", "title": "reports"}],
+        "recoveryWidgets": [{"id": "legacy", "title": "legacy"}]
+      }
+    ]
+  },
+  "registries": [
+    {"name": "demo", "demo": true, "plugins": false},
+    {"name": "production", "demo": false, "plugins": false},
+    {"name": "plugins", "demo": true, "plugins": true},
+    {"name": "plugins-production", "demo": false, "plugins": true}
+  ],
+  "initial": [{"name": "demo"}, {"name": "production"}]
+}
