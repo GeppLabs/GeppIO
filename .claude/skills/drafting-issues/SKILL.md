@@ -30,6 +30,7 @@ Title prefixes and labels: `[Epic]` `type:epic`, `[Feature]` `type:feature`, `[T
 
 ## Rules
 
+- **Critical Issues.** An Issue that needs meticulous work because a mistake costs security or performance (a trust boundary, a parser of untrusted input, stored formats, plugin code, process or file authority, a render or editing hot path) is marked: in a draft, a header line `Critical: yes (security|performance) - <reason>`; on GitHub, the label `attention:critical` and the reason in the first lines of the body. Whoever picks it up tells the owner before starting and again when it is delivered. Every other draft says `Critical: no`.
 - One Issue, one outcome. If acceptance needs "and" between unrelated things, split it.
 - State which items need the owner: anything visible (text, appearance, behaviour), any stored-format change, any new dependency. Everything else is a technical choice: decide, and record the reason.
 - Record delivery evidence in the Issue: commit, commands, results split into passed, failed, blocked and not executed.

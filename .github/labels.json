@@ -43,5 +43,10 @@
     "name": "status:needs-validation",
     "color": "fef2c0",
     "description": "Implementation awaits required evidence or smoke."
+  },
+  {
+    "name": "attention:critical",
+    "color": "e11d21",
+    "description": "Needs meticulous work (security or performance). Tell the owner before starting and when delivered."
   }
 ]

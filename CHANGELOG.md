@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.18
+
+- A Git pre-commit hook refuses a commit with whitespace errors or a finding of the secret scanner (`git config core.hooksPath scripts/hooks`).
+- Issues that need meticulous work are marked critical (label `attention:critical`).
+- The stored formats and the plugin API become a stable contract from the first published beta.
+
 ## 0.2.0-beta.17
 
 - Nothing changes on screen.

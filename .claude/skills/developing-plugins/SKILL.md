@@ -21,7 +21,7 @@ Until the plugin API Issue lands, no plugin code, manifest handling or plugin in
 
 ## Stability
 
-The plugin API and the manifest are a public contract from `0.2.0-beta.1`: authors must not have to rewrite a plugin because the host updated. Add, do not change; a breaking change needs a new API version, a migration path and the owner's decision.
+The plugin API and the manifest are a public contract from the first published beta: authors must not have to rewrite a plugin because the host updated. Add, do not change; a breaking change needs a new API version, a migration path and the owner's decision.
 
 ## Adding a capability
 

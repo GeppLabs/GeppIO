@@ -15,7 +15,7 @@ Keep the layers distinct and one-way, as listed in [crates](docs/architecture/cr
 
 Follow the [module rules](docs/development/modules.md): small single-purpose modules, typed errors, no panics outside documented invariants, no I/O on the UI thread.
 
-Stored formats, the plugin API and the plugin manifest are versioned and stable from `0.2.0-beta.1`. A breaking change needs a new version and a migration path. A change to a stored format, visible behavior, appearance or UI text needs the owner's decision in the Issue first.
+Stored formats, the plugin API and the plugin manifest are versioned, and they are a stable contract from the first published beta (the repository on GitHub or a distributed executable); until then they may still change without migration. A breaking change needs a new version and a migration path. A change to a stored format, visible behavior, appearance or UI text needs the owner's decision in the Issue first.
 
 ## Language and voice
 
@@ -31,7 +31,7 @@ Prefer project-owned components. Obtain individual owner approval before adoptin
 
 ## Work and delivery
 
-Issues own scope, decisions, checks and manual acceptance. Reuse the relevant Issue for continuations. Before a tracked change, assign an unused Target Version after checking HEAD, the workspace version in the root `Cargo.toml` and reservations. Each delivered application-source batch advances the version, including corrective deliveries. Keep one target through local iterations. Update `Cargo.toml` and `CHANGELOG.md` together. Preserve the exact `[TARGET_VERSION]` in the commit subject and delivery report.
+Issues own scope, decisions, checks and manual acceptance. An Issue marked critical (security or performance; the label `attention:critical`) needs meticulous work: tell the owner before starting it and again when it is delivered, work in small verified steps and get an independent review. Reuse the relevant Issue for continuations. Before a tracked change, assign an unused Target Version after checking HEAD, the workspace version in the root `Cargo.toml` and reservations. Each delivered application-source batch advances the version, including corrective deliveries. Keep one target through local iterations. Update `Cargo.toml` and `CHANGELOG.md` together. Preserve the exact `[TARGET_VERSION]` in the commit subject and delivery report.
 
 Locate the owner module and its callers before editing. Read domain guidance as needed. Use independent review where a sensitive boundary changes. Exercise focused tests during implementation, then the integrated checks and the affected desktop paths on the final candidate. Record passed, failed, blocked and unexecuted checks separately. Keep physical acceptance with the owner.
 

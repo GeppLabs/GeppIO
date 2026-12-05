@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Git pre-commit hook: refuses a commit whose staged change has whitespace errors or a
+# finding of the secret scanner. Enable it once per clone:
+#   git config core.hooksPath scripts/hooks
+exec bash "$(git rev-parse --show-toplevel)/scripts/precommit.sh"
