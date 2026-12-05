@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.19
+
+- The Portuguese interface reads more naturally: real plurals instead of "(s)", region names with their article ("Colocar na barra lateral"), and the glossary's terms ("Não versionado", "Excluído", "Cópias locais", "Catálogo de widgets", "aplicativo").
+
 ## 0.2.0-beta.18
 
 - A Git pre-commit hook refuses a commit with whitespace errors or a finding of the secret scanner (`git config core.hooksPath scripts/hooks`).

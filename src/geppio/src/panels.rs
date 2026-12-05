@@ -44,7 +44,7 @@ pub enum Menu {
     Apps,
     /// The editor's "Organizar abas" menu.
     OrganizeTabs,
-    /// The editor's "Cópias de rascunhos" popover.
+    /// The editor's "Cópias locais" popover.
     DraftRecovery,
 }
 

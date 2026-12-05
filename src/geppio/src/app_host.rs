@@ -740,7 +740,7 @@ impl Workbench {
         );
         // `.workspace-recovery`: the remembered project while none is open.
         if let Some(recovery) = recovery {
-            // "Último projeto: {nome} · {n} aba(s)", "1 aba" for one.
+            // "Último projeto: {nome} · {n} abas", "1 aba" for one.
             let tabs = recovery.tabs;
             let last = geppio_i18n::plural(tabs, Msg::ProjectLastOne, Msg::ProjectLastOther);
             let last = tr.f(last, &[&tr.arg(&recovery.name), &tabs.to_string()]);

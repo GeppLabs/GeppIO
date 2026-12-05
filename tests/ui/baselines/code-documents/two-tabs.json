@@ -136,7 +136,7 @@
     {
       "bounds": [8.0, 85.0, 32.0, 32.0],
       "id": "code-quick-open",
-      "name": "Abrir arquivo do projeto...",
+      "name": "Abrir arquivo do projeto…",
       "role": "button",
       "states": []
     },

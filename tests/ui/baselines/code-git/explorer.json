@@ -122,7 +122,7 @@
     {
       "bounds": [8.0, 85.0, 32.0, 32.0],
       "id": "code-quick-open",
-      "name": "Abrir arquivo do projeto...",
+      "name": "Abrir arquivo do projeto…",
       "role": "button",
       "states": []
     },
@@ -136,14 +136,14 @@
     {
       "bounds": [295.0, 167.0, 13.0, 15.0],
       "id": "explorer-badge-1",
-      "name": "3 arquivo(s) com alterações Git nos descendentes (índice ou disco).",
+      "name": "3 arquivos com alterações Git nos descendentes (índice ou disco).",
       "role": null,
       "states": []
     },
     {
       "bounds": [294.0, 215.0, 14.0, 15.0],
       "id": "explorer-badge-2",
-      "name": "Unversionado (não rastreado pelo Git)",
+      "name": "Não versionado (não rastreado pelo Git)",
       "role": null,
       "states": []
     },
@@ -162,7 +162,7 @@
       "states": []
     },
     {
-      "bounds": [266.0, 144.0, 43.0, 15.0],
+      "bounds": [259.0, 144.0, 43.0, 15.0],
       "id": "explorer-git-refresh",
       "name": "Atualizar Git no Explorador",
       "role": "button",

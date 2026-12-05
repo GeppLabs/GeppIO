@@ -11,4 +11,4 @@ pub use projection::{Projection, project_region};
 pub use schema::{
     CodecError, Layout, PlacementV1, ReferencesV1, SizeV1, check_layout, check_references,
 };
-pub use transfer::{region_label, transfer};
+pub use transfer::{region_label, region_target, transfer};

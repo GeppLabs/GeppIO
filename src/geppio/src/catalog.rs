@@ -835,11 +835,7 @@ pub fn render(
                 let keep = a.inside.clone();
                 let id = format!("catalog-place-{}", area.key());
                 // A disabled `.ui-button` takes no pointer events: its reason is not a tooltip.
-                let title: Option<SharedString> = enabled.then(|| {
-                    i18n::t(Msg::CatalogPlaceIn)
-                        .replace("{0}", &i18n::t(area.label()))
-                        .into()
-                });
+                let title = enabled.then(|| i18n::t(crate::edit::place_in(area)));
                 let el = div()
                     .automation_id(id.clone())
                     .accessible(gpui::Role::Button, i18n::t(area.label()))

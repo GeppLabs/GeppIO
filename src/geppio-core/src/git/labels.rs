@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(d.files["docs/notas.txt"].badge, "U");
         assert_eq!(
             pt(&d.files["docs/notas.txt"].description),
-            "Unversionado (não rastreado pelo Git)"
+            "Não versionado (não rastreado pelo Git)"
         );
         assert_eq!(d.files["src/main.ts"].badge, "M");
         assert_eq!(
@@ -406,7 +406,7 @@ mod tests {
         );
         assert_eq!(
             pt(&d.folders[""].description),
-            "3 arquivo(s) com alterações Git nos descendentes (índice ou disco)."
+            "3 arquivos com alterações Git nos descendentes (índice ou disco)."
         );
         assert_eq!(d.folders["src"].badge, "1");
         assert_eq!(d.folders.len(), 3);
@@ -460,7 +460,7 @@ mod tests {
         let status = snapshot(changes);
         assert_eq!(
             pt(&explorer_line(false, None, Some(&status))),
-            "Git · main · 4 arquivo(s) com alterações"
+            "Git · main · 4 arquivos com alterações"
         );
         assert_eq!(
             pt(&explorer_line(true, None, Some(&status))),

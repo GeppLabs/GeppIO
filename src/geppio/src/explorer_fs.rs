@@ -1943,7 +1943,7 @@ mod tests {
         assert_eq!(
             pt(done.status.notice.as_ref()).as_deref(),
             Some(
-                "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+                "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Desfazer e processos não são restaurados."
             )
         );
     }
@@ -2048,7 +2048,7 @@ mod tests {
         assert_eq!(
             pt(done.status.notice.as_ref()).as_deref(),
             Some(
-                "2 aba(s) indisponível(is) não foram abertas. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+                "2 abas indisponíveis não foram abertas. Projeto e arquivos salvos restaurados. Desfazer e processos não são restaurados."
             )
         );
         {

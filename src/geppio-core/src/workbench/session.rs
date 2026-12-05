@@ -27,7 +27,7 @@ use super::presentations::{
     Presentation, PresentationPatch, change_presentation, panel_ids, presentation_for,
     return_to_normal, validate_presentation_edges,
 };
-use crate::freeform::{CodecError, constraints_for, project_region, region_label};
+use crate::freeform::{CodecError, constraints_for, project_region, region_target};
 use crate::layout::{
     AlignmentGuide, AlignmentLocks, BlockReason, Constraints, Gesture, PerRegion, Placement,
     Pointer, Region, Size, Status, Surface, settle_placements, solve_frame,
@@ -1057,7 +1057,7 @@ impl EditSession {
                 self.message = if region == gesture.original.region {
                     Msg::EditInsertedInSidebar.into()
                 } else {
-                    Text::new(Msg::EditTransferred).arg(region_label(region))
+                    Text::new(Msg::EditTransferred).arg(region_target(region))
                 };
                 Ok(())
             }
@@ -1119,11 +1119,11 @@ impl EditSession {
         ) {
             Some(next) => {
                 self.action(settle_snapshot(&next))?;
-                self.message = Text::new(Msg::EditTransferredInPreview).arg(region_label(region));
+                self.message = Text::new(Msg::EditTransferredInPreview).arg(region_target(region));
                 Ok(())
             }
             None => {
-                self.message = Text::new(Msg::EditTransferToFailed).arg(region_label(region));
+                self.message = Text::new(Msg::EditTransferToFailed).arg(region_target(region));
                 Err(SessionError::Rejected)
             }
         }

@@ -261,7 +261,7 @@
       "case": "constants",
       "result": {
         "limit": 524288,
-        "metadataError": "Não foi possível confirmar a sessão local. Metadados incompatíveis ou alterados foram preservados. Use Esquecer recuperação para removê-los; arquivos e rascunhos abertos continuam independentes."
+        "metadataError": "Não foi possível confirmar a sessão local. Metadados incompatíveis ou alterados foram preservados. Use Esquecer recuperação local para removê-los; arquivos e rascunhos abertos continuam independentes."
       }
     }
   ],

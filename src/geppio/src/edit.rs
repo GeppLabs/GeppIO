@@ -13,7 +13,7 @@ use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
 use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
-use crate::i18n::Text;
+use crate::i18n::{Msg, Text};
 
 /// The profile file holding the workbench document.
 const FILE: &str = "workbench.json";
@@ -95,6 +95,16 @@ pub fn region(area: Area) -> Region {
         Area::Main => Region::Main,
         Area::Sidebar => Region::Sidebar,
         Area::Bottom => Region::Bottom,
+    }
+}
+
+/// The title of the catalog's button that places a widget in `area`: one message per region,
+/// so that each language names it with its own article.
+pub fn place_in(area: Area) -> Msg {
+    match area {
+        Area::Main => Msg::CatalogPlaceInMain,
+        Area::Sidebar => Msg::CatalogPlaceInSidebar,
+        Area::Bottom => Msg::CatalogPlaceInBottom,
     }
 }
 

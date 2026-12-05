@@ -1062,12 +1062,12 @@ mod tests {
         );
         assert_eq!(
             restore_detail("C:\\app", 0).render(PtBr),
-            "Pasta: C:\\app\n\nSomente arquivos salvos, abas e estado limpo de visualização serão reabertos após validação. As cópias de rascunhos são oferecidas separadamente no editor."
+            "Pasta: C:\\app\n\nSomente arquivos salvos, abas e estado limpo de visualização serão reabertos após validação. As cópias locais são oferecidas separadamente no editor."
         );
         assert!(
             restore_detail("C:\\app", 2)
                 .render(PtBr)
-                .ends_with("no editor. Havia 2 rascunho(s) na última lembrança do projeto.")
+                .ends_with("no editor. Havia 2 rascunhos na última lembrança do projeto.")
         );
         assert!(
             restore_detail("C:\\app", 1)
@@ -1082,15 +1082,15 @@ mod tests {
         );
         assert_eq!(
             restored_message(0, 0, false).render(PtBr),
-            "Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+            "Projeto e arquivos salvos restaurados. Desfazer e processos não são restaurados."
         );
         assert_eq!(
             restored_message(3, 2, true).render(PtBr),
-            "3 aba(s) indisponível(is) não foram abertas. 2 arquivo(s) alterado(s) foram abertos pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
+            "3 abas indisponíveis não foram abertas. 2 arquivos alterados foram abertos pela decisão explícita. Rascunhos não salvos não foram recuperados; apenas o conteúdo atual do disco foi aberto."
         );
         assert_eq!(
             restored_message(1, 0, false).render(PtBr),
-            "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Undo e processos não são restaurados."
+            "1 aba indisponível não foi aberta. Projeto e arquivos salvos restaurados. Desfazer e processos não são restaurados."
         );
         assert_eq!(
             restored_message(0, 1, true).render(En),

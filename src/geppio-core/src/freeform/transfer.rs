@@ -16,6 +16,16 @@ pub fn region_label(region: Region) -> Msg {
     }
 }
 
+/// A region as the destination of a transfer inside a sentence, named with its article
+/// ("the Sidebar"), so that each language writes it in its own grammar.
+pub fn region_target(region: Region) -> Msg {
+    match region {
+        Region::Main => Msg::EditTransferTargetMain,
+        Region::Sidebar => Msg::EditTransferTargetSidebar,
+        Region::Bottom => Msg::EditTransferTargetBottom,
+    }
+}
+
 /// Moves `id` into `target` at `at` (default origin) with its preferred size, displacing
 /// peers through the solver. Returns the new placements (snapshot order) and references.
 pub fn transfer(

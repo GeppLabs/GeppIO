@@ -57,7 +57,7 @@ fn catalog_moves_and_drags_are_whole_intentions() {
     for p in session.draft().placements.clone() {
         for region in Region::ALL.into_iter().filter(|r| *r != p.region) {
             let mut trial = session.clone();
-            let label = geppio_core::freeform::region_label(region);
+            let label = geppio_core::freeform::region_target(region);
             match trial.transfer_view(&p.id, region, None, &surfaces) {
                 Ok(()) => {
                     accepted += 1;

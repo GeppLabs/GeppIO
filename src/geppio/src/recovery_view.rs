@@ -15,7 +15,7 @@
 //!   milliseconds.
 //!
 //! The control shows the core label ("Recuperação ativa · texto simples"…) and opens the
-//! "Cópias de rascunhos" popover; the Workbench's context bar shows "Ver rascunhos no Code
+//! "Cópias locais" popover; the Workbench's context bar shows "Ver rascunhos no Code
 //! ({n})" while copies wait. Names only: no path ever reaches the UI or the trace.
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -596,7 +596,7 @@ impl Workbench {
             )
     }
 
-    /// "Cópias de rascunhos" (a bare popover: the title is only its accessible name).
+    /// "Cópias locais" (a bare popover: the title is only its accessible name).
     pub(crate) fn recovery_popover(
         &self,
         m: Metrics,

@@ -55,7 +55,7 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
     )
 }
 
-/// `{n} arquivo(s)`: the singular for exactly one.
+/// The number of files, with the singular for exactly one.
 fn count(items: usize) -> Text {
     Text::count(items, Msg::QuickOpenFilesOne, Msg::QuickOpenFilesOther)
 }
