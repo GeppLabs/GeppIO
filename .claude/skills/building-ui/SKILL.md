@@ -9,7 +9,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 
 ## Use the library
 
-- Compose from GeppUI components. If you need a control that does not exist (a pressable element, a list, a tree, a tab strip, a splitter), add it to GeppUI and use it; do not hand-roll it in a screen.
+- Compose from GeppUI components. Anything a person presses is a `Pressable` (hover, pressed, disabled, focus ring, keyboard activation, automation id, role, name and states in one place); a scrolling surface uses the shared `scrollbar`; a text input with a border is an `input_frame`; an empty surface is an `empty_state`. If you need a control that does not exist, add it to GeppUI and use it; do not hand-roll it in a screen.
 - Colours, spacing and motion come from theme tokens and `Metrics`. No literal colours or pixel constants in screens.
 - Sizes are logical pixels through `Metrics`, so the interface scale and device-pixel snapping keep working.
 - Motion is interruptible and honours reduced motion.

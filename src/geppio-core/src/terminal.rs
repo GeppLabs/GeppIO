@@ -1014,7 +1014,7 @@ mod tests {
     use geppio_i18n::Locale;
 
     #[test]
-    fn the_scrollbar_follows_vs_code() {
+    fn the_scrollbar_slider_keeps_a_minimum_size_and_rounds() {
         use super::scrollbar::{opacity, position, slider};
         // Seven rows of 15 px over 67 lines: the minimum slider, at the bottom.
         let (visible, total) = (105.0, 67.0 * 15.0);

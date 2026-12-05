@@ -260,6 +260,18 @@ impl TextField {
         self.focus.is_focused(window)
     }
 
+    /// The automation id the field was created with.
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+
+    /// Clears the text as an edit: one undo step and [`TextFieldEvent::Changed`]. An empty
+    /// field stays as it is.
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        let all = 0..self.text.len();
+        self.replace(all, "", cx);
+    }
+
     fn head(&self) -> usize {
         if self.reversed {
             self.selection.start

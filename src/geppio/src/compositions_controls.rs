@@ -56,7 +56,7 @@ pub(crate) fn tool_button(
         .child(label)
 }
 
-/// A 24px tile control (`.composition-control`).
+/// A 24px tile control (`.composition-control`), its label also its tooltip.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tile_control(
     id: SharedString,
@@ -70,7 +70,7 @@ pub(crate) fn tile_control(
     t: Theme,
     window: &gpui::Window,
     cx: &mut gpui::App,
-) -> gpui::Stateful<Div> {
+) -> geppui::Pressable {
     let focus = geppui::focus::handle(&id, window, cx);
     let toggled = pressed;
     let pressed = pressed.unwrap_or(false);
@@ -79,23 +79,12 @@ pub(crate) fn tile_control(
     } else {
         t.text_muted
     };
-    div()
-        .automation_id(kebab(&id))
-        .accessible(gpui::Role::Button, label)
-        .when_some(toggled, |el, on| {
-            el.accessible_toggled(if on {
-                gpui::Toggled::True
-            } else {
-                gpui::Toggled::False
-            })
-        })
-        .track_focus(&focus)
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
+    geppui::pressable(kebab(&id))
+        .name(label.clone())
+        .tooltip(Some(label))
+        .toggled(toggled)
+        .focus(Some(focus))
+        .hover_style(move |s| s.bg(t.control_hover).border_color(t.border))
         .size(m.px(24.0))
         .flex()
         .items_center()
@@ -109,8 +98,6 @@ pub(crate) fn tile_control(
         })
         .when(boxed, |el| el.bg(t.surface))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .cursor_pointer()
-        .hover(move |s| s.bg(t.control_hover).border_color(t.border))
         .child(
             icon(if filled { "star-filled" } else { glyph }, m)
                 .size(14.0)

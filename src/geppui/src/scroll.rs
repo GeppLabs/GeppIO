@@ -1,19 +1,26 @@
 //! Vertical scroll area with a custom scrollbar: a stable gutter (15px by
-//! default), a 5px pill thumb (text at 18%, 36% while hovered; minimum 28px) and end arrow
-//! buttons (15×9px with a 5×3px triangle; 14%, hovered 36%, cannot scroll 8%).
+//! default), a 5px pill thumb (text at 18%; minimum 28px) and end arrow buttons (15×9px
+//! with a 5×3px triangle; 14%, cannot scroll 8%).
 //! [`ScrollArea::thin`] gives the thin Windows scrollbar used by widget
 //! contents: a 10px track that takes space only while the content overflows, a 6px thumb
 //! and end arrows; [`ScrollArea::auto_gutter`] gives the custom bar the same behaviour
 //! (`overflow: auto`). [`ScrollArea::both_axes`] scrolls horizontally too, with the same thin
 //! bars on the right and bottom edges.
+//!
+//! The bars are the shared [`crate::scrollbar`](mod@crate::scrollbar): a thumb can be dragged, a press on the track
+//! scrolls a page and a press on an arrow a step.
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
-    PathBuilder, Pixels, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
+    AnyElement, App, Axis, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels,
+    RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
+    prelude::FluentBuilder, px,
 };
 
 use crate::keymap::controls::scroll_area as scroll_keys;
-use crate::{Accessible, Metrics, metrics};
+pub use crate::scrollbar::thumb_geometry;
+use crate::scrollbar::{ScrollTarget, ScrollbarStyle, scrollbar};
+use crate::{Accessible, metrics};
 
 /// A scroll area with a custom scrollbar; build it with [`scroll_area`].
 #[derive(IntoElement)]
@@ -182,252 +189,65 @@ impl ParentElement for ScrollArea {
     }
 }
 
-/// Thumb rectangle (top, height) inside a track, from scroll metrics in any unit.
-pub fn thumb_geometry(
-    track: f32,
-    viewport: f32,
-    content: f32,
-    offset: f32,
-    min_thumb: f32,
-) -> Option<(f32, f32)> {
-    if content <= viewport + 0.5 || track <= 0.0 {
-        return None;
-    }
-    let height = (track * viewport / content).max(min_thumb).min(track);
-    let max_offset = content - viewport;
-    let top = (track - height) * (offset / max_offset).clamp(0.0, 1.0);
-    Some((top, height))
-}
-
-struct Paint {
-    bounds: Bounds<Pixels>,
-    m: Metrics,
-    gutter: f32,
-    thumb: f32,
-    arrows: bool,
-    thin: bool,
-    auto: bool,
-    track_color: Hsla,
-    thumb_color: Hsla,
-    arrow_color: Hsla,
-    arrow_disabled: Hsla,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Axis {
-    Vertical,
-    Horizontal,
-}
-
-/// Paints one bar. `corner` shortens the track where the other axis' bar also shows.
-fn paint_scrollbar(p: &Paint, handle: &ScrollHandle, axis: Axis, corner: f32, window: &mut Window) {
-    let vertical = axis == Axis::Vertical;
-    let bounds = handle.bounds().size;
-    let (viewport, max, offset) = if vertical {
-        (
-            f32::from(bounds.height),
-            f32::from(handle.max_offset().y),
-            -f32::from(handle.offset().y),
-        )
-    } else {
-        (
-            f32::from(bounds.width),
-            f32::from(handle.max_offset().x),
-            -f32::from(handle.offset().x),
-        )
-    };
-    if (p.thin || p.auto) && max <= 0.5 {
-        return;
-    }
-    let content = viewport + max;
-    let viewport = viewport - corner;
-    let arrow_h = if p.arrows {
-        f32::from(p.m.px(if p.thin { 10.0 } else { 9.0 }))
-    } else {
-        0.0
-    };
-    let gutter = f32::from(p.m.px(p.gutter));
-    // Work in (along, across) coordinates; `at` and `extent` map them back to the window.
-    let (along0, across0) = if vertical {
-        (
-            f32::from(p.bounds.origin.y),
-            f32::from(p.bounds.origin.x + p.bounds.size.width) - gutter,
-        )
-    } else {
-        (
-            f32::from(p.bounds.origin.x),
-            f32::from(p.bounds.origin.y + p.bounds.size.height) - gutter,
-        )
-    };
-    let at = |along: f32, across: f32| {
-        if vertical {
-            point(px(across), px(along))
-        } else {
-            point(px(along), px(across))
-        }
-    };
-    let extent = |along: f32, across: f32| {
-        if vertical {
-            size(px(across), px(along))
-        } else {
-            size(px(along), px(across))
-        }
-    };
-    let track = viewport - 2.0 * arrow_h;
-    if p.thin {
-        let bounds = Bounds {
-            origin: at(along0, across0),
-            size: extent(viewport, gutter),
-        };
-        window.paint_quad(gpui::fill(bounds, p.track_color));
-    }
-    if let Some((start, length)) = thumb_geometry(
-        track,
-        viewport,
-        content - corner,
-        offset,
-        f32::from(p.m.px(28.0)),
-    ) {
-        let width = f32::from(p.m.px(p.thumb));
-        let bounds = Bounds {
-            origin: at(along0 + arrow_h + start, across0 + (gutter - width) / 2.0),
-            size: extent(length, width),
-        };
-        window.paint_quad(gpui::fill(bounds, p.thumb_color).corner_radii(px(width / 2.0)));
-    }
-    if p.arrows && max > 0.5 {
-        let (w, h) = (f32::from(p.m.px(5.0)), f32::from(p.m.px(3.0)));
-        let mid = across0 + gutter / 2.0;
-        for (back, centre) in [
-            (true, along0 + arrow_h / 2.0),
-            (false, along0 + viewport - arrow_h / 2.0),
-        ] {
-            let enabled = if back {
-                offset > 0.5
-            } else {
-                offset < max - 0.5
-            };
-            let mut path = PathBuilder::fill();
-            let (tip, base) = if back {
-                (centre - h / 2.0, centre + h / 2.0)
-            } else {
-                (centre + h / 2.0, centre - h / 2.0)
-            };
-            path.move_to(at(tip, mid));
-            path.line_to(at(base, mid + w / 2.0));
-            path.line_to(at(base, mid - w / 2.0));
-            path.close();
-            if let Ok(path) = path.build() {
-                window.paint_path(
-                    path,
-                    if enabled {
-                        p.arrow_color
-                    } else {
-                        p.arrow_disabled
-                    },
-                );
-            }
-        }
-    }
-}
-
 impl RenderOnce for ScrollArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let handle = self.handle.clone();
         // The thin platform scrollbar takes space only while the content overflows (read from the
         // previous frame); the sidebar gutter is stable.
         let (reserve, reserve_x) = self.bars.unwrap_or((
             !(self.thin || self.auto) || f32::from(self.handle.max_offset().y) > 0.5,
             false,
         ));
-        let bars = self.bars;
-        let both = self.both;
-        let paint = Paint {
-            bounds: Bounds::default(),
-            m,
-            gutter: self.gutter,
-            thumb: self.thumb,
-            arrows: self.arrows,
-            thin: self.thin,
-            auto: self.auto,
-            track_color: t.thin_track,
-            thumb_color: if self.thin {
-                t.thin_thumb
-            } else {
-                t.scroll_thumb
-            },
-            arrow_color: if self.thin {
-                t.thin_thumb
-            } else {
-                t.scroll_arrow
-            },
-            arrow_disabled: if self.thin {
-                t.thin_thumb.opacity(0.5)
-            } else {
-                t.scroll_arrow_disabled
-            },
+        let mut style = if self.thin {
+            ScrollbarStyle::thin(&t)
+        } else {
+            ScrollbarStyle::classic(&t)
         };
-        let keys = self.handle.clone();
+        style.gutter = self.gutter;
+        style.thumb = self.thumb;
+        style.only_when_scrollable = self.thin || self.auto;
+        if !self.arrows {
+            style.arrows = None;
+        }
+        let target: Rc<dyn ScrollTarget> = Rc::new(self.handle.clone());
+        // Decided bars draw only where a gutter was reserved; the corner is the other bar's.
+        let gutter = f32::from(m.px(self.gutter));
+        let (vertical, horizontal) = match self.bars {
+            Some((v, h)) => (v, self.both && h),
+            None => (true, false),
+        };
+        let corner = |shown: bool| if shown { gutter } else { 0.0 };
+        let bars = [
+            vertical.then(|| {
+                scrollbar(
+                    format!("{}-scrollbar-y", self.id),
+                    target.clone(),
+                    Axis::Vertical,
+                    style,
+                )
+                .corner(corner(horizontal))
+            }),
+            horizontal.then(|| {
+                scrollbar(
+                    format!("{}-scrollbar-x", self.id),
+                    target.clone(),
+                    Axis::Horizontal,
+                    style,
+                )
+                .corner(corner(vertical))
+            }),
+        ];
         // The scrolling element is named; its wrapper, which does not scroll, records the
         // bounds.
         let base = crate::automation::name_only(div().id(self.id.clone()), &self.id)
             .when_some(self.keyboard.clone(), |el, (focus, role, label)| {
                 let step = f32::from(m.px(40.0));
-                let own = focus.clone();
-                el.track_focus(&focus.tab_stop(true))
+                let scroller = el
+                    .track_focus(&focus.clone().tab_stop(true))
                     .accessible_role(role)
-                    .accessible_name(label)
-                    .key_context(scroll_keys::CONTEXT)
-                    .on_action(scrolls::<scroll_keys::ScrollUp>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Up,
-                    ))
-                    .on_action(scrolls::<scroll_keys::ScrollDown>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Down,
-                    ))
-                    .on_action(scrolls::<scroll_keys::ScrollLeft>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Left,
-                    ))
-                    .on_action(scrolls::<scroll_keys::ScrollRight>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Right,
-                    ))
-                    .on_action(scrolls::<scroll_keys::PageUp>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::PageUp,
-                    ))
-                    .on_action(scrolls::<scroll_keys::PageDown>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::PageDown,
-                    ))
-                    .on_action(scrolls::<scroll_keys::Top>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Top,
-                    ))
-                    .on_action(scrolls::<scroll_keys::Bottom>(
-                        &own,
-                        &keys,
-                        step,
-                        ScrollKey::Bottom,
-                    ))
+                    .accessible_name(label);
+                on_scroll_keys(scroller, &focus, target.clone(), step)
             })
             .when_some(self.max_height, |el, h| el.w_full().max_h(h))
             .when(self.max_height.is_none(), |el| el.size_full())
@@ -446,7 +266,7 @@ impl RenderOnce for ScrollArea {
                     .top(offset.y)
                     .children(self.children),
             )
-        } else if both {
+        } else if self.both {
             base.track_scroll(&self.handle)
                 .children(self.children)
                 .overflow_scroll()
@@ -462,61 +282,44 @@ impl RenderOnce for ScrollArea {
             .when(!fit, |el| el.size_full())
             .child(scroller)
             .children(crate::automation::bounds_probe(self.id.clone()))
-            .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| {
-                        let p = Paint { bounds, ..paint };
-                        let gutter = f32::from(p.m.px(p.gutter));
-                        let (vertical, horizontal) = bars.unwrap_or((
-                            f32::from(handle.max_offset().y) > 0.5,
-                            both && f32::from(handle.max_offset().x) > 0.5,
-                        ));
-                        let corner = |shown: bool| if shown { gutter } else { 0.0 };
-                        // Decided bars paint only where a gutter was reserved.
-                        if bars.is_none_or(|(v, _)| v) {
-                            paint_scrollbar(
-                                &p,
-                                &handle,
-                                Axis::Vertical,
-                                corner(horizontal),
-                                window,
-                            );
-                        }
-                        if both && horizontal {
-                            paint_scrollbar(
-                                &p,
-                                &handle,
-                                Axis::Horizontal,
-                                corner(vertical),
-                                window,
-                            );
-                        }
-                    },
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .children(bars.into_iter().flatten())
     }
 }
 
-/// A scroll key of the scroller focused through `own`: scrolls `handle` and redraws. With
-/// the focus elsewhere (a control inside) the key goes on.
-fn scrolls<A: gpui::Action>(
-    own: &FocusHandle,
-    handle: &ScrollHandle,
+/// Makes `element` scroll `target` with the scroll area's keys
+/// ([`crate::keymap::controls::scroll_area`]) while it holds the focus through `focus`: a
+/// step moves `step` window pixels, a page seven eighths of the viewport, the ends go to the
+/// ends. With the focus on a control inside, the keys go on.
+pub fn on_scroll_keys<E: InteractiveElement>(
+    element: E,
+    focus: &FocusHandle,
+    target: Rc<dyn ScrollTarget>,
     step: f32,
-    key: ScrollKey,
+) -> E {
+    let key = |key: ScrollKey| (focus.clone(), target.clone(), step, key);
+    element
+        .key_context(scroll_keys::CONTEXT)
+        .on_action(scrolls::<scroll_keys::ScrollUp>(key(ScrollKey::Up)))
+        .on_action(scrolls::<scroll_keys::ScrollDown>(key(ScrollKey::Down)))
+        .on_action(scrolls::<scroll_keys::ScrollLeft>(key(ScrollKey::Left)))
+        .on_action(scrolls::<scroll_keys::ScrollRight>(key(ScrollKey::Right)))
+        .on_action(scrolls::<scroll_keys::PageUp>(key(ScrollKey::PageUp)))
+        .on_action(scrolls::<scroll_keys::PageDown>(key(ScrollKey::PageDown)))
+        .on_action(scrolls::<scroll_keys::Top>(key(ScrollKey::Top)))
+        .on_action(scrolls::<scroll_keys::Bottom>(key(ScrollKey::Bottom)))
+}
+
+/// A scroll key of the scroller focused through `own`: scrolls the target and redraws.
+/// With the focus elsewhere (a control inside) the key goes on.
+fn scrolls<A: gpui::Action>(
+    (own, target, step, key): (FocusHandle, Rc<dyn ScrollTarget>, f32, ScrollKey),
 ) -> impl Fn(&A, &mut Window, &mut App) + 'static {
-    let (own, handle) = (own.clone(), handle.clone());
     move |_, window, cx| {
         if !own.is_focused(window) {
             cx.propagate();
             return;
         }
-        let (o, max, view) = (handle.offset(), handle.max_offset(), handle.bounds().size);
+        let (o, max, view) = (target.offset(), target.max_offset(), target.viewport().size);
         let (x, y) = keyboard_offset(
             key,
             (f32::from(o.x), f32::from(o.y)),
@@ -524,14 +327,14 @@ fn scrolls<A: gpui::Action>(
             (f32::from(view.width), f32::from(view.height)),
             step,
         );
-        handle.set_offset(point(px(x), px(y)));
+        target.set_offset(point(px(x), px(y)));
         window.refresh();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ScrollKey, bars_needed, keyboard_offset, thumb_geometry};
+    use super::{ScrollKey, bars_needed, keyboard_offset};
 
     #[test]
     fn keyboard_scrolls_like_a_focused_scroller() {
@@ -568,16 +371,5 @@ mod tests {
             bars_needed((1200.0, 400.0), (949.0, 512.0), 10.0),
             (false, true)
         );
-    }
-
-    #[test]
-    fn thumb_tracks_offset_and_respects_minimum() {
-        assert_eq!(thumb_geometry(100.0, 100.0, 100.0, 0.0, 28.0), None);
-        let (top, height) = thumb_geometry(100.0, 100.0, 400.0, 0.0, 28.0).unwrap();
-        assert_eq!((top, height), (0.0, 28.0));
-        let (top, _) = thumb_geometry(100.0, 100.0, 400.0, 300.0, 28.0).unwrap();
-        assert_eq!(top, 72.0);
-        let (_, height) = thumb_geometry(100.0, 100.0, 200.0, 0.0, 28.0).unwrap();
-        assert_eq!(height, 50.0);
     }
 }

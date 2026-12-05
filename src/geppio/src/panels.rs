@@ -109,30 +109,9 @@ fn divider(m: geppui::Metrics, t: geppui::Theme) -> Div {
         .bg(t.border)
 }
 
-/// `.workspace-search`: 36px input box with a 16px magnifier and the field.
-pub fn search_box(
-    field: &Entity<TextField>,
-    focused: bool,
-    m: geppui::Metrics,
-    t: geppui::Theme,
-) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(m.px(9.0))
-        .h(m.px(36.0))
-        .px(m.px(11.0))
-        .rounded(m.px(8.0))
-        .border(m.border(1.0))
-        .border_color(t.input_border)
-        .bg(t.input)
-        .when(focused, |el| {
-            el.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring).spread_radius(m.px(2.0)),
-            ])
-        })
-        .child(icon("magnifying-glass", m).size(16.0).color(t.text_muted))
-        .child(div().flex_1().min_w_0().child(field.clone()))
+/// `.workspace-search`: GeppUI's 36px input frame with a 16px magnifier and the field.
+pub fn search_box(field: &Entity<TextField>) -> geppui::InputFrame {
+    geppui::input_frame(field).icon("magnifying-glass")
 }
 
 impl Workbench {
@@ -145,20 +124,11 @@ impl Workbench {
         pressed: bool,
         m: geppui::Metrics,
         cx: &mut gpui::App,
-    ) -> gpui::Stateful<Div> {
-        let (id, t): (SharedString, _) = (id.into(), geppui::theme(cx));
-        let focus = self.controls.handle(&id, cx);
-        div()
-            .automation_id(id)
-            .accessible(gpui::Role::Button, label.clone())
-            .accessible_toggled(pressed.into())
-            .track_focus(&focus)
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
+    ) -> geppui::Pressable {
+        let t = geppui::theme(cx);
+        geppui::pressable(id)
+            .name(label.clone())
+            .toggled(Some(pressed))
             .flex()
             .items_center()
             .gap(m.px(3.0))
@@ -167,7 +137,6 @@ impl Workbench {
             .rounded(m.px(6.0))
             .text_size(m.px(11.0))
             .line_height(m.px(16.0))
-            .cursor_pointer()
             .text_color(t.text_muted)
             .when(pressed, |el| el.text_color(t.text).bg(t.input))
             .child(label)
@@ -325,7 +294,7 @@ impl Workbench {
             Menu::Project => self.project_menu(m, t, tr, cx),
             Menu::Rename => self.rename_dialog(m, t, tr, window, cx),
             Menu::Info => self.info_dialog(m, t, tr, cx),
-            Menu::Plugins => self.plugins_popover(m, t, tr, cx),
+            Menu::Plugins => self.plugins_popover(tr, cx),
             Menu::Apps => self.apps_popover(m, t, cx),
             Menu::OrganizeTabs => self.document_organize_menu(m, cx),
             Menu::DraftRecovery => self.recovery_popover(m, window, cx),
@@ -833,23 +802,13 @@ impl Workbench {
                     el.border_b(m.border(1.0)).border_color(t.border)
                 })
                 .child(
-                    div()
-                        .automation_id(format!("notification-{id}"))
-                        .accessible_role(gpui::Role::Button)
-                        .accessible_name(tr.f(Msg::NotificationsMarkReadNamed, &[&title]))
-                        .track_focus(&self.controls.handle(format!("notification-{id}"), cx))
-                        .focus_visible(move |s| {
-                            s.shadow(vec![
-                                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                                    .spread_radius(gpui::px(2.0)),
-                            ])
-                        })
+                    geppui::pressable(format!("notification-{id}"))
+                        .name(tr.f(Msg::NotificationsMarkReadNamed, &[&title]))
                         .relative()
                         .flex_1()
                         .min_w_0()
                         .pl(m.px(14.0))
                         .rounded(m.px(5.0))
-                        .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.notification_action(NotificationAction::Read(Some(id.clone())), cx)
                         }))
@@ -980,26 +939,9 @@ impl Workbench {
             .children(entries)
             .when(visible.is_empty(), |el| {
                 el.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .py(m.px(29.0))
-                        .text_size(m.px(12.0))
-                        .text_color(t.text_muted)
-                        .child(
-                            div()
-                                .mb(m.px(12.0))
-                                .child(icon("bell", m).size(28.0).color(t.accent)),
-                        )
-                        .child(
-                            div()
-                                .text_size(m.px(13.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(t.text)
-                                .child(tr.t(Msg::NotificationsEmptyTitle)),
-                        )
-                        .child(div().mt(m.px(6.0)).child(tr.t(Msg::NotificationsEmptyHint))),
+                    geppui::empty_state(tr.t(Msg::NotificationsEmptyTitle))
+                        .icon("bell")
+                        .detail(tr.t(Msg::NotificationsEmptyHint)),
                 )
             })
             .child(

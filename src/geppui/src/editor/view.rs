@@ -52,6 +52,7 @@ use super::style::{EditorColors, EditorStyle};
 use super::syntax::{Language, Token, TokenKind};
 use super::words;
 use crate::scroll::{bars_needed, thumb_geometry};
+use crate::scrollbar;
 
 #[path = "find_widget.rs"]
 mod find_widget;
@@ -1159,12 +1160,10 @@ impl CodeEditor {
                 } else {
                     (e.position.x, bar.thumb.left(), bar.thumb.size.width)
                 };
-                let grab = if along >= start && along <= start + length {
-                    along - start
-                } else {
-                    // A track click centres the thumb under the pointer, then drags it.
-                    length / 2.0
-                };
+                // A track click centres the thumb under the pointer, then drags it.
+                let grab =
+                    scrollbar::grab_at(f32::from(along), f32::from(start), f32::from(length))
+                        .map_or(length / 2.0, px);
                 self.drag = Some(Drag::Thumb {
                     vertical: bar.vertical,
                     grab,
@@ -1280,7 +1279,7 @@ impl CodeEditor {
         let Some(bar) = frame.bars.iter().find(|b| b.vertical == vertical) else {
             return;
         };
-        let (along, track_start, track_len, thumb_len) = if vertical {
+        let (along, start, len, thumb) = if vertical {
             (
                 position.y,
                 bar.track.top(),
@@ -1295,13 +1294,10 @@ impl CodeEditor {
                 bar.thumb.size.width,
             )
         };
-        let room = f32::from(track_len - thumb_len).max(1.0);
-        let at = (f32::from(along - grab - track_start) / room).clamp(0.0, 1.0);
-        if vertical {
-            self.scroll.1 = at * bar.max;
-        } else {
-            self.scroll.0 = at * bar.max;
-        }
+        let f = f32::from;
+        let to = scrollbar::drag_offset(f(along), f(grab), f(start), f(len), f(thumb), bar.max);
+        let (x, y) = &mut self.scroll;
+        *(if vertical { y } else { x }) = to;
         self.reveal = Reveal::None;
         cx.notify();
     }

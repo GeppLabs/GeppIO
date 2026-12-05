@@ -1,182 +1,20 @@
-//! Buttons: the 36px tool button and the square icon button, with their variants.
+//! Buttons: the 36px tool button and the square icon button, with their variants. Both are
+//! [`crate::pressable`](mod@crate::pressable) elements: hover, press, focus, keyboard activation and their
+//! accessibility come from there.
 use std::rc::Rc;
 
 use gpui::{
-    AnyView, App, AppContext, ClickEvent, Context, ElementId, Entity, FocusHandle, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    App, ClickEvent, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::{
-    Accessible, AutomationId, appearance, css_weight, icon, metrics, motion, motion::Transition,
+use crate::pressable::{ClickHandler, FocusRing, pressable, tooltip};
+pub use crate::pressable::{
+    HoverState, drag_over_listener, hover_listener, hover_state, press_listener, tooltip_view,
 };
-
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-
-/// Hover progress of one element, animated as the icon `scale` transition.
-pub struct HoverState {
-    /// The pointer is over the element.
-    pub hovered: bool,
-    /// A press happened since the pointer entered: like a native `title`, the tooltip stays
-    /// hidden until the pointer leaves.
-    pub pressed: bool,
-    progress: Transition,
-}
-
-/// Hover states a test reads back by element id. Empty unless a test asked for an id with
-/// [`probe_hover`].
 #[cfg(any(test, feature = "test-support", feature = "automation"))]
-#[derive(Default)]
-struct HoverProbes(std::collections::HashMap<SharedString, Option<Entity<HoverState>>>);
-
-#[cfg(any(test, feature = "test-support", feature = "automation"))]
-impl gpui::Global for HoverProbes {}
-
-/// Test builds: keeps the hover state of the element `id` readable through
-/// [`probed_hover`].
-#[cfg(any(test, feature = "test-support", feature = "automation"))]
-pub fn probe_hover(id: impl Into<SharedString>, cx: &mut App) {
-    cx.default_global::<HoverProbes>()
-        .0
-        .entry(id.into())
-        .or_insert(None);
-}
-
-/// Test builds: the probed element's hover progress at `now` and whether it animates. Read
-/// only: a pending change is applied by the element itself when it renders.
-#[cfg(any(test, feature = "test-support", feature = "automation"))]
-pub fn probed_hover(id: &str, now: f64, cx: &App) -> Option<(f32, bool)> {
-    let state = cx
-        .try_global::<HoverProbes>()?
-        .0
-        .get(id)?
-        .as_ref()?
-        .read(cx);
-    Some((
-        state.progress.value(now) as f32,
-        state.progress.animating(now),
-    ))
-}
-
-/// Returns the element's hover state and its eased progress at frame time.
-pub fn hover_state(
-    id: &SharedString,
-    window: &mut Window,
-    cx: &mut App,
-) -> (Entity<HoverState>, bool, f32) {
-    let key = ElementId::Name(SharedString::from(format!("{id}::hover")));
-    let state = window.use_keyed_state(key, cx, |_, _| HoverState {
-        hovered: false,
-        pressed: false,
-        progress: Transition::new(0.0),
-    });
-    #[cfg(any(test, feature = "test-support", feature = "automation"))]
-    if cx
-        .try_global::<HoverProbes>()
-        .is_some_and(|p| p.0.contains_key(id))
-    {
-        cx.global_mut::<HoverProbes>()
-            .0
-            .insert(id.clone(), Some(state.clone()));
-    }
-    let now = appearance(cx).clock.now();
-    let (hovered, progress, animating) = state.update(cx, |s, _| {
-        let p = s.progress.sample(now) as f32;
-        (s.hovered, p, s.progress.animating(now))
-    });
-    if animating {
-        window.request_animation_frame();
-    }
-    (state, hovered, progress)
-}
-
-/// Hover listener that animates a [`HoverState`] for the icon scale.
-pub fn hover_listener(
-    state: Entity<HoverState>,
-) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
-    move |hovered, _window, cx| {
-        let duration = appearance(cx).duration(motion::duration::ICON_HOVER);
-        let reduced = appearance(cx).reduced_motion;
-        state.update(cx, |s, cx| {
-            s.hovered = *hovered;
-            if !*hovered {
-                s.pressed = false;
-            }
-            // Icon scale has `transition: none` under reduced motion.
-            s.progress.request(
-                if *hovered { 1.0 } else { 0.0 },
-                if reduced { 0.0 } else { duration },
-                motion::EASE_OUT,
-            );
-            cx.notify();
-        });
-    }
-}
-
-/// Mouse-down listener that hides the element's tooltip until the pointer leaves.
-pub fn press_listener(
-    state: Entity<HoverState>,
-) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static {
-    move |_, _, cx| {
-        state.update(cx, |s, cx| {
-            if !s.pressed {
-                s.pressed = true;
-                cx.notify();
-            }
-        });
-    }
-}
-
-/// Mouse-move listener: a pointer arriving with a button held (a drag passing over) hides
-/// the tooltip too, as no tooltip shows while a button is down.
-pub fn drag_over_listener(
-    state: Entity<HoverState>,
-) -> impl Fn(&gpui::MouseMoveEvent, &mut Window, &mut App) + 'static {
-    move |e, _, cx| {
-        if e.pressed_button.is_some() {
-            state.update(cx, |s, cx| {
-                if !s.pressed {
-                    s.pressed = true;
-                    cx.notify();
-                }
-            });
-        }
-    }
-}
-
-struct TooltipView {
-    text: SharedString,
-}
-
-impl Render for TooltipView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = crate::theme(cx);
-        let m = metrics(window, cx);
-        div()
-            .font_family(crate::fonts(cx).ui.name.clone())
-            .text_size(m.px(12.0))
-            .line_height(m.px(16.0))
-            .px(m.px(8.0))
-            .py(m.px(4.0))
-            .rounded(m.px(6.0))
-            .border(m.border(1.0))
-            .border_color(t.border)
-            .bg(t.elevated)
-            .text_color(t.text)
-            .shadow(vec![m.shadow(t.shadow_popover)])
-            .child(self.text.clone())
-    }
-}
-
-/// The GeppUI tooltip view, for hosts that attach tooltips to their own elements.
-pub fn tooltip_view(text: impl Into<SharedString>, cx: &mut App) -> AnyView {
-    let text = text.into();
-    cx.new(|_| TooltipView { text }).into()
-}
-
-pub(crate) fn tooltip(text: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    move |_, cx| cx.new(|_| TooltipView { text: text.clone() }).into()
-}
+pub use crate::pressable::{probe_hover, probed_hover};
+use crate::{css_weight, icon, metrics};
 
 /// A host element with a `title`-like tooltip: hidden after a press, or while a drag passes
 /// over it, until the pointer leaves (see [`IconButton`]). The element must not set its own
@@ -361,9 +199,20 @@ impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let (state, hovered, progress) = hover_state(&self.id, window, cx);
-        let hovered = hovered && !self.disabled && self.hoverable;
-        let quiet = state.read(cx).pressed;
+        let (element, state) = pressable(self.id.clone())
+            .name_opt(self.label.clone())
+            .tooltip(self.label.clone())
+            .disabled(self.disabled)
+            .when(self.selected, |p| p.selected(true))
+            .toggled(self.pressed)
+            .expanded(self.expanded)
+            .focus(self.focus.clone())
+            .ring(FocusRing::Fixed(2.0))
+            .track_hover()
+            .click_handler(self.on_click.clone())
+            .build(window, cx);
+        let progress = state.progress;
+        let hovered = state.hovered && !self.disabled && self.hoverable;
         let rest = self.color.unwrap_or(t.text);
         let (bg, fg) = match (hovered, self.selected, self.destructive) {
             (true, _, true) => (Some(t.destructive), gpui::white()),
@@ -381,28 +230,7 @@ impl RenderOnce for IconButton {
         } else {
             1.0 + 0.1 * progress
         };
-        let on_click = self.on_click.clone();
-        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
-        let ring = t.ring;
-        div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::Button)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .when_some(self.label.clone(), |el, label| el.accessible_name(label))
-            .when(self.selected, |el| el.accessible_selected(true))
-            .when_some(self.pressed, |el, pressed| {
-                el.accessible_toggled(toggled(pressed))
-            })
-            .when_some(self.expanded, |el, expanded| {
-                el.accessible_expanded(expanded)
-            })
-            .when(!self.disabled, |el| el.track_focus(&focus))
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
+        element
             .flex()
             .flex_none()
             .items_center()
@@ -415,20 +243,6 @@ impl RenderOnce for IconButton {
                     gpui::BoxShadow::new(m.px(0.0), m.px(0.0), t.accent_soft)
                         .spread_radius(m.px(1.0)),
                 ])
-            })
-            .when(self.disabled, |el| el.opacity(0.5))
-            .when(!self.disabled, |el| el.cursor_pointer())
-            .on_hover(hover_listener(state.clone()))
-            .on_any_mouse_down(press_listener(state.clone()))
-            .on_mouse_move(drag_over_listener(state.clone()))
-            // `.ui-button:disabled { pointer-events: none }`: a disabled control shows no
-            // `title`.
-            .when_some(
-                self.label.clone().filter(|_| !quiet && !self.disabled),
-                |el, label| el.tooltip(tooltip(label)),
-            )
-            .when_some(on_click.filter(|_| !self.disabled), |el, handler| {
-                el.on_click(move |event, window, cx| handler(event, window, cx))
             })
             .child(
                 icon(&self.icon, m)
@@ -623,9 +437,23 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let (state, hovered, progress) = hover_state(&self.id, window, cx);
-        let hovered = hovered && !self.disabled;
-        let quiet = state.read(cx).pressed;
+        let name = self
+            .name
+            .clone()
+            .or(self.label.clone())
+            .or(self.tooltip.clone());
+        let (element, state) = pressable(self.id.clone())
+            .name_opt(name)
+            .tooltip(self.tooltip.clone())
+            .disabled(self.disabled)
+            .toggled(self.pressed)
+            .expanded(self.expanded)
+            .focus(self.focus.clone())
+            .ring(FocusRing::Fixed(2.0))
+            .track_hover()
+            .click_handler(self.on_click.clone())
+            .build(window, cx);
+        let (hovered, progress) = (state.hovered && !self.disabled, state.progress);
         let pressed = self.pressed == Some(true);
         let inherited = self.foreground.unwrap_or(t.text);
         let mut icon_color = None;
@@ -660,33 +488,8 @@ impl RenderOnce for Button {
             )
         };
         let scale = 1.0 + 0.1 * progress;
-        let on_click = self.on_click.clone();
-        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
-        let focus_ring = t.ring;
         let line = (self.text_size * 1.33).round();
-        let name = self
-            .name
-            .clone()
-            .or(self.label.clone())
-            .or(self.tooltip.clone());
-        div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::Button)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .when_some(name, |el, name| el.accessible_name(name))
-            .when_some(self.pressed, |el, pressed| {
-                el.accessible_toggled(toggled(pressed))
-            })
-            .when_some(self.expanded, |el, expanded| {
-                el.accessible_expanded(expanded)
-            })
-            .when(!self.disabled, |el| el.track_focus(&focus))
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), focus_ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
+        element
             .flex()
             .flex_none()
             .items_center()
@@ -708,20 +511,6 @@ impl RenderOnce for Button {
             .line_height(m.px(line))
             .font_weight(css_weight(self.weight))
             .whitespace_nowrap()
-            .when(self.disabled, |el| el.opacity(0.5))
-            .when(!self.disabled, |el| el.cursor_pointer())
-            .on_hover(hover_listener(state.clone()))
-            .on_any_mouse_down(press_listener(state.clone()))
-            .on_mouse_move(drag_over_listener(state.clone()))
-            // `.ui-button:disabled { pointer-events: none }`: a disabled control shows no
-            // `title`.
-            .when_some(
-                self.tooltip.clone().filter(|_| !quiet && !self.disabled),
-                |el, text| el.tooltip(tooltip(text)),
-            )
-            .when_some(on_click.filter(|_| !self.disabled), |el, handler| {
-                el.on_click(move |event, window, cx| handler(event, window, cx))
-            })
             // The inset ring sits inside the border, out of the flex flow.
             .when_some(ring, |el, color| {
                 el.relative().child(

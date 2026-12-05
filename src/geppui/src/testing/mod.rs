@@ -37,8 +37,8 @@ use std::time::Duration;
 pub(crate) use ids::note_id;
 
 use gpui::{
-    App, Bounds, Context, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    Pixels, Render, SharedString, TestAppContext, VisualTestContext, Window, px, size,
+    App, Bounds, Context, Entity, InputEvent, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, Pixels, Render, SharedString, TestAppContext, VisualTestContext, Window, px, size,
 };
 
 use crate::{Appearance, Keymap, ThemeName};
@@ -192,8 +192,8 @@ impl<V: 'static> ViewTest<V> {
     }
 
     /// Presses and releases space-separated keystrokes, for example `"ctrl-z"` or
-    /// `"down down enter"`, then settles. The release matters: a focused control activates
-    /// on Enter or Space when the key comes back up.
+    /// `"down down enter"`, then settles. The release matters to an element that acts when
+    /// a key comes back up.
     pub fn press(&mut self, keystrokes: &str) {
         let os = self.cx.read(|cx| cx.platform_info().os);
         for source in keystrokes.split_whitespace() {
@@ -208,6 +208,28 @@ impl<V: 'static> ViewTest<V> {
             });
             self.cx.run_until_parked();
         }
+        self.settle();
+    }
+
+    /// Presses `keystroke` and keeps it held: the press, then `repeats` auto-repeated
+    /// key-downs (the key event's held flag set), then the release; then settles.
+    pub fn press_held(&mut self, keystroke: &str, repeats: usize) {
+        let os = self.cx.read(|cx| cx.platform_info().os);
+        let keystroke = Keystroke::parse_with_os(keystroke, os)
+            .expect("keystrokes are written like `ctrl-z`, `shift-tab` or `enter`");
+        for is_held in std::iter::once(false).chain(std::iter::repeat_n(true, repeats)) {
+            let down = KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held,
+                prefer_character_input: false,
+            };
+            self.cx
+                .update(|window, cx| window.dispatch_event(down.to_platform_input(), cx));
+            self.cx.run_until_parked();
+        }
+        self.cx.update(|window, cx| {
+            window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx)
+        });
         self.settle();
     }
 

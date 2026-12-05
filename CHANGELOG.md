@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.26
+
+- What the application shows does not change.
+- Buttons, menu items and section summaries of the component library, and the notification filters, a notification's "mark as read", a maximized widget's button and the composition tiles' pin, star and options buttons, now act on Enter or Space when the key goes down, through the keymap a program can rebind; before, they acted when the key came back up. One press acts once: holding the key does not repeat the action, also when the first press moved the focus to another button.
+- The scrollbars of scroll areas, menus and dialogs can be used with the pointer: drag the thumb (it keeps following the pointer outside the window until the button comes up), press the track to scroll a page, or an arrow to scroll a step. Before, they only showed the position.
+- GeppUI, the component library, has a pressable element that every button is built on, one shared scrollbar, a framed text input whose clear button assistive technology can find, and an empty state with an icon, a title, a sentence and an action.
+
 ## 0.2.0-beta.25
 
 - The keys of text fields, the code editor and its find widget, selects, menus, dialogs, scroll areas and segmented controls work as before; GeppUI now sends each of them as a named command through a keymap that a program using GeppUI can extend, rebind or replace, and the application installs GeppUI's default keys.

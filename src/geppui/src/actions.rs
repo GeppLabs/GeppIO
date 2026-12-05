@@ -5,17 +5,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    App, ClickEvent, FocusHandle, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, prelude::FluentBuilder,
 };
 
-use crate::{Accessible, AutomationId, css_weight, icon, metrics};
-
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-
-fn ring(t: crate::Theme, m: crate::Metrics) -> gpui::BoxShadow {
-    gpui::BoxShadow::new(px(0.0), px(0.0), t.ring).spread_radius(m.px(2.0))
-}
+use crate::pressable::{ClickHandler, FocusRing, pressable};
+use crate::{css_weight, icon, metrics};
 
 /// The 28px muted text button; build it with [`text_action`].
 #[derive(IntoElement)]
@@ -107,7 +102,6 @@ impl RenderOnce for TextAction {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let color = if self.pressed {
             t.accent
         } else if self.destructive {
@@ -115,14 +109,19 @@ impl RenderOnce for TextAction {
         } else {
             t.text_muted
         };
-        let handler = self.on_click.clone().filter(|_| !self.disabled);
-        div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::Button)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .accessible_name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
-            .when(!self.disabled, |el| el.track_focus(&focus))
-            .focus_visible(move |s| s.shadow(vec![ring(t, m)]))
+        let pressed = self.pressed;
+        let (element, _) = pressable(self.id.clone())
+            .name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
+            .disabled(self.disabled)
+            .focus(self.focus.clone())
+            .ring(FocusRing::Scaled(2.0))
+            .hover_style(move |s| {
+                s.bg(t.control_hover)
+                    .text_color(if pressed { t.accent } else { t.text })
+            })
+            .click_handler(self.on_click.clone())
+            .build(window, cx);
+        element
             .flex()
             .flex_none()
             .items_center()
@@ -136,14 +135,6 @@ impl RenderOnce for TextAction {
             .text_color(color)
             .whitespace_nowrap()
             .when(self.pressed, |el| el.bg(t.accent_soft))
-            .when(self.disabled, |el| el.opacity(0.5))
-            .when(!self.disabled, |el| {
-                el.cursor_pointer().hover(move |s| {
-                    s.bg(t.control_hover)
-                        .text_color(if self.pressed { t.accent } else { t.text })
-                })
-            })
-            .when_some(handler, |el, h| el.on_click(move |e, w, cx| h(e, w, cx)))
             .when_some(self.icon.clone(), |el, name| {
                 el.child(icon(&name, m).size(15.0).color(color))
             })
@@ -228,7 +219,6 @@ impl RenderOnce for DialogButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = crate::focus::control(&self.id, self.focus.clone(), window, cx);
         let (fg, bg, border, hover) = match self.kind {
             DialogButtonKind::Secondary => {
                 (t.text, gpui::transparent_black(), t.border, t.control_hover)
@@ -252,14 +242,15 @@ impl RenderOnce for DialogButton {
                 (gpui::white(), t.destructive, t.destructive, dim)
             }
         };
-        let handler = self.on_click.clone().filter(|_| !self.disabled);
-        div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::Button)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .accessible_name(self.label.clone())
-            .when(!self.disabled, |el| el.track_focus(&focus))
-            .focus_visible(move |s| s.shadow(vec![ring(t, m)]))
+        let (element, _) = pressable(self.id.clone())
+            .name(self.label.clone())
+            .disabled(self.disabled)
+            .focus(self.focus.clone())
+            .ring(FocusRing::Scaled(2.0))
+            .hover_style(move |s| s.bg(hover))
+            .click_handler(self.on_click.clone())
+            .build(window, cx);
+        element
             .flex()
             .when(!self.shrink, |el| el.flex_none().whitespace_nowrap())
             .when(self.shrink, |el| el.flex_shrink_1().min_w_0().text_center())
@@ -276,11 +267,6 @@ impl RenderOnce for DialogButton {
             .text_size(m.px(12.0))
             .line_height(m.px(18.0))
             .font_weight(css_weight(600.0))
-            .when(self.disabled, |el| el.opacity(0.5))
-            .when(!self.disabled, |el| {
-                el.cursor_pointer().hover(move |s| s.bg(hover))
-            })
-            .when_some(handler, |el, h| el.on_click(move |e, w, cx| h(e, w, cx)))
             .child(self.label.clone())
     }
 }

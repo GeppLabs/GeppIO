@@ -106,11 +106,13 @@ pub fn install(cx: &mut App, i18n: I18n) {
     labels(Tr(i18n.locale())).install(cx);
 }
 
-/// GeppUI's own texts in `tr`'s language: a dialog's close button, the message of a required
-/// field left empty, a spacing guide's measure and the code editor's texts.
+/// GeppUI's own texts in `tr`'s language: a dialog's close button, a framed text input's
+/// clear button, the message of a required field left empty, a spacing guide's measure and
+/// the code editor's texts.
 pub fn labels(tr: Tr) -> geppui::Labels {
     geppui::Labels {
         close: tr.t(Msg::CommonClose),
+        clear: tr.t(Msg::CommonClear),
         value_missing: tr.t(Msg::CommonFieldRequired),
         spacing: tr.t(Msg::EditGuideSpacing),
         editor: editor_labels(tr),

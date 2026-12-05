@@ -24,10 +24,10 @@
 //!   and the docked panels' splitters are hidden meanwhile.
 use geppio_core::layout::Region;
 use geppio_core::workbench::maximize::{Maximize, Phase, maximizable_surface};
-use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, Tween, icon, motion};
+use geppui::{Metrics, Rect, Theme, Tween, icon, motion};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div,
+    Styled, Window, div,
 };
 
 use crate::edit_view::scene;
@@ -221,17 +221,10 @@ impl Workbench {
         .into();
         let key = SharedString::from(format!("maximize-{}", crate::identity::kebab(id)));
         let surface = id.to_owned();
-        let ring = t.ring;
-        let button = div()
-            .automation_id(key.clone())
-            .accessible(gpui::Role::Button, label.clone())
-            .track_focus(&self.controls.handle(&key, cx))
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
+        let button = geppui::pressable(key)
+            .name(label.clone())
+            .tooltip(Some(label))
+            .hover_style(move |s| s.bg(t.control_hover))
             .size(m.px(24.0))
             .flex()
             .items_center()
@@ -240,8 +233,6 @@ impl Workbench {
             .border(m.border(1.0))
             .border_color(t.border)
             .bg(t.surface)
-            .hover(move |s| s.bg(t.control_hover))
-            .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| this.maximize_toggle(&surface, cx)))
             .child(
@@ -260,7 +251,7 @@ impl Workbench {
             .absolute()
             .top(m.px(9.0))
             .right(m.px(9.0))
-            .child(geppui::titled(button, key, Some(label)))
+            .child(button)
             .into_any_element()
     }
 

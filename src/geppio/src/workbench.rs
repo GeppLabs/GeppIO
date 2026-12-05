@@ -2057,7 +2057,7 @@ impl Render for Workbench {
             layers.push(comparison);
         }
         layers.extend(self.bar_overlays(m, t, window, cx));
-        layers.extend(self.composition_overlays(m, t, window, cx));
+        layers.extend(self.composition_overlays(m, t, cx));
         if !code {
             layers.extend(self.pairs_overlays(m, t, cx));
             if let Some(menu) = self.presentation_menu(m, t, cx) {

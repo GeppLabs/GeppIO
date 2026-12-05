@@ -1202,7 +1202,6 @@ impl Workbench {
             cx,
         )
         .into_any_element();
-        let focused = self.bars.library_search.read(cx).is_focused(window);
         self.bars.library_search.update(cx, |f, _| {
             f.set_placeholder(tr.t(Msg::BarsLibrarySearchPlaceholder))
         });
@@ -1634,12 +1633,7 @@ impl Workbench {
                     .when(dragging, |el| el.opacity(0.35))
                     .flex()
                     .gap(m.px(11.0))
-                    .child(div().flex_1().child(search_box(
-                        &self.bars.library_search,
-                        focused,
-                        m,
-                        t,
-                    )))
+                    .child(div().flex_1().child(search_box(&self.bars.library_search)))
                     .child(
                         div().w(m.px(137.0)).child(
                             select(
@@ -1779,7 +1773,6 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let name_focused = self.bars.name_field.read(cx).is_focused(window);
-        let search_focused = self.bars.widget_search.read(cx).is_focused(window);
         // `.custom-bar-widget-viewport` takes focus (`tabIndex=0`) and scrolls by keyboard.
         let viewport_focus = self.controls.handle("bar-widget-viewport", cx);
         let name_empty = self.bars.name_field.read(cx).text().trim().is_empty();
@@ -2127,12 +2120,7 @@ impl Workbench {
                                             ),
                                     )
                                     .child(div().mt(m.px(9.0)).flex().gap(m.px(11.0)).child(
-                                        div().flex_1().child(search_box(
-                                            &self.bars.widget_search,
-                                            search_focused,
-                                            m,
-                                            t,
-                                        )),
+                                        div().flex_1().child(search_box(&self.bars.widget_search)),
                                     ))
                                     .child(
                                         div()

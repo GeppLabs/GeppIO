@@ -1,7 +1,35 @@
-//! The smaller components' actions, key contexts and default keys: the select, the popover
-//! (and its menu), the dialog, the keyboard scroll area, the segmented control and the
-//! Board component's keyboard chrome. Each submodule is one component.
+//! The smaller components' actions, key contexts and default keys: the pressable element
+//! (buttons, menu items, disclosures), the select, the popover (and its menu), the dialog,
+//! the keyboard scroll area, the segmented control and the Board component's keyboard
+//! chrome. Each submodule is one component.
 use super::Keymap;
+
+/// A pressable element ([`crate::pressable`](mod@crate::pressable)): Enter and Space activate the focused one.
+/// A modified Enter or Space is left to others.
+pub mod pressable {
+    use gpui::actions;
+
+    use super::super::{Keymap, bind_each};
+
+    /// The key context of a pressable element that takes the focus.
+    pub const CONTEXT: &str = "Pressable";
+
+    actions!(
+        geppui_pressable,
+        [
+            /// Activates the focused pressable element, as a click does.
+            Activate,
+        ]
+    );
+
+    /// The pressable element's default keys.
+    pub fn bindings() -> Keymap {
+        let mut k = Keymap::new();
+        bind_each(&mut k, &[""], "enter", Activate, CONTEXT);
+        bind_each(&mut k, &[""], "space", Activate, CONTEXT);
+        k
+    }
+}
 
 /// The select (`<select>`): its list's keys. The keys ignore the modifiers.
 pub mod select {
@@ -245,8 +273,9 @@ pub mod board {
 
 /// The default keys of every component of this module.
 pub fn bindings() -> Keymap {
-    let mut k = select::bindings();
-    k.extend(popover::bindings())
+    let mut k = pressable::bindings();
+    k.extend(select::bindings())
+        .extend(popover::bindings())
         .extend(dialog::bindings())
         .extend(scroll_area::bindings())
         .extend(segmented::bindings())

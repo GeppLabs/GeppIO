@@ -23,9 +23,10 @@ use gpui::{
 use crate::keymap::controls::segmented as segmented_keys;
 use crate::{
     Accessible, AutomationId, appearance,
-    button::{hover_listener, hover_state, toggled, tooltip},
+    button::{hover_listener, hover_state, toggled},
     css_weight, icon, metrics,
     motion::{self, Transition},
+    pressable::tooltip,
 };
 
 /// Track height (with its 1px border), padding and the gap between segments, in CSS px.

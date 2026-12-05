@@ -1,5 +1,6 @@
-//! The texts GeppUI's primitives show on their own: a dialog's close button, the message of
-//! a required field left empty, a spacing guide's measure and the code editor's texts.
+//! The texts GeppUI's primitives show on their own: a dialog's close button, a framed text
+//! input's clear button, the message of a required field left empty, a spacing guide's
+//! measure and the code editor's texts.
 //!
 //! They are English by default. A host that shows another language installs its own with
 //! [`Labels::install`] (again whenever its language changes); every primitive reads them
@@ -17,6 +18,9 @@ use crate::editor::EditorLabels;
 pub struct Labels {
     /// The close button of a dialog: its accessible name and tooltip.
     pub close: SharedString,
+    /// The clear button of a framed text input ([`crate::InputFrame`]): its accessible name
+    /// and tooltip.
+    pub clear: SharedString,
     /// The validation message of a required field left empty.
     pub value_missing: SharedString,
     /// The measure on a spacing guide while a widget moves: `{0}` is the gap in CSS pixels.
@@ -30,6 +34,7 @@ impl Default for Labels {
     fn default() -> Self {
         Self {
             close: "Close".into(),
+            clear: "Clear".into(),
             value_missing: "Please fill out this field.".into(),
             spacing: "{0}px".into(),
             editor: EditorLabels::default(),

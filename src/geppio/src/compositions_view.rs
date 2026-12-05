@@ -1221,7 +1221,6 @@ impl Workbench {
             .search
             .update(cx, |f, _| f.set_placeholder(placeholder));
         let search = self.compositions.search.read(cx).text().to_owned();
-        let search_focused = self.compositions.search.read(cx).is_focused(window);
         let draft = self.session.draft().clone();
         let all = self.library_entries();
         let tab = self.compositions.tab;
@@ -1356,9 +1355,6 @@ impl Workbench {
                     .into();
                 let options_label: SharedString =
                     tr.t(Msg::CommonOptionsNamed).replace("{0}", &name).into();
-                let pin_key = format!("composition-pin-tip-{id}");
-                let star_key = format!("composition-star-tip-{id}");
-                let options_key = format!("composition-options-tip-{id}");
                 let options_open = self
                     .compositions
                     .options
@@ -1570,7 +1566,7 @@ impl Workbench {
                         let pin = div()
                             .opacity(pin_opacity)
                             .when(pin_opacity < 0.01, |el| el.invisible())
-                            .child(geppui::titled(
+                            .child(
                                 tile_control(
                                     SharedString::from(format!("composition-pin-{pin_id}")),
                                     "pin",
@@ -1587,13 +1583,11 @@ impl Workbench {
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| this.favorite(&pin_id, true, None, cx),
                                 )),
-                                pin_key,
-                                Some(pin_label),
-                            ));
+                            );
                         let star = div()
                             .opacity(star_opacity)
                             .when(star_opacity < 0.01, |el| el.invisible())
-                            .child(geppui::titled(
+                            .child(
                                 tile_control(
                                     SharedString::from(format!(
                                         "composition-star-{}",
@@ -1616,9 +1610,7 @@ impl Workbench {
                                         this.toggle_favorite(&star_item, tr, cx)
                                     },
                                 )),
-                                star_key,
-                                Some(star_label),
-                            ));
+                            );
                         let markers = div()
                             .absolute()
                             .top(m.px(5.0))
@@ -1648,7 +1640,7 @@ impl Workbench {
                                     // Shown on the card's hover or its own focus only: an
                                     // open menu holds the focus, so the button hides with it.
                                     .opacity(controls_opacity)
-                                    .child(geppui::titled(
+                                    .child(
                                         tile_control(
                                             SharedString::from(format!(
                                                 "composition-options-{options_id}"
@@ -1693,9 +1685,7 @@ impl Workbench {
                                                 cx.notify();
                                             }),
                                         ),
-                                        options_key,
-                                        Some(options_label),
-                                    )),
+                                    ),
                             )
                         },
                     )
@@ -1778,12 +1768,7 @@ impl Workbench {
                                 this.pending_text_focus = Some(search_field2.clone());
                                 cx.notify();
                             }))
-                            .child(crate::panels::search_box(
-                                &search_field,
-                                search_focused,
-                                m,
-                                t,
-                            )),
+                            .child(crate::panels::search_box(&search_field)),
                     ),
             )
             .when(search.is_empty(), |el| {
@@ -1903,7 +1888,6 @@ impl Workbench {
         &mut self,
         m: Metrics,
         t: Theme,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let tr = crate::i18n::tr(cx);
@@ -2087,13 +2071,13 @@ impl Workbench {
             );
         }
         if self.compositions.form.is_some() {
-            out.push(self.save_dialog(m, t, tr, window, cx));
+            out.push(self.save_dialog(m, t, tr, cx));
         }
         if let Some(replace) = self.compositions.replace.clone() {
             out.push(self.replace_dialog(&replace, &all, m, t, tr, cx));
         }
         if self.compositions.import.is_some() {
-            out.push(self.import_dialog(m, t, tr, window, cx));
+            out.push(self.import_dialog(m, t, tr, cx));
         }
         if let Some(mapping) = self.compositions.mapping.clone() {
             out.push(self.mapping_dialog(&mapping, m, t, tr, cx));
@@ -2155,16 +2139,8 @@ impl Workbench {
         out
     }
 
-    fn save_dialog(
-        &mut self,
-        m: Metrics,
-        t: Theme,
-        tr: Tr,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn save_dialog(&mut self, m: Metrics, t: Theme, tr: Tr, cx: &mut Context<Self>) -> AnyElement {
         let form = self.compositions.form.clone().expect("form open");
-        let focused = self.compositions.name_field.read(cx).is_focused(window);
         let (view, _) = self.session.view(&self.ports.surfaces);
         let preview = capture_current_composition(
             &view,
@@ -2263,7 +2239,7 @@ impl Workbench {
                                     .child(tr.t(Msg::CommonName)),
                             )
                             .child(
-                                text_input(&self.compositions.name_field, focused, m, t)
+                                text_input(&self.compositions.name_field)
                                     .relative()
                                     .children(self.required_bubble(
                                         crate::workbench::RequiredField::CompositionName,
@@ -2550,24 +2526,9 @@ impl Workbench {
     }
 }
 
-/// `.ui-input` at 36px holding a text field.
-pub(crate) fn text_input(field: &Entity<TextField>, focused: bool, m: Metrics, t: Theme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .h(m.px(36.0))
-        .px(m.px(11.0))
-        .rounded(m.px(7.0))
-        .border(m.border(1.0))
-        .border_color(t.input_border)
-        .bg(t.input)
-        .font_weight(css_weight(400.0))
-        .when(focused, |el| {
-            el.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring).spread_radius(m.px(2.0)),
-            ])
-        })
-        .child(div().flex_1().min_w_0().child(field.clone()))
+/// `.ui-input`: GeppUI's input frame at 36px with a 7px radius, holding a text field.
+pub(crate) fn text_input(field: &Entity<TextField>) -> geppui::InputFrame {
+    geppui::input_frame(field).height(36.0, 7.0).weight(400.0)
 }
 
 #[cfg(test)]

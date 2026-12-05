@@ -5,7 +5,7 @@ use geppio_core::layout::Region;
 use geppio_core::workbench::portable_compositions::portable_dependencies;
 use geppui::{DialogButtonKind, Metrics, Theme, css_weight, dialog, dialog_button};
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div,
     prelude::FluentBuilder,
 };
 
@@ -20,11 +20,9 @@ impl Workbench {
         m: Metrics,
         t: Theme,
         tr: Tr,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let preview = self.compositions.import.clone().expect("import open");
-        let focused = self.compositions.import_name.read(cx).is_focused(window);
         let name_empty = self
             .compositions
             .import_name
@@ -133,7 +131,7 @@ impl Workbench {
                                     .font_weight(css_weight(500.0))
                                     .child(tr.t(Msg::CompositionsImportNameLabel)),
                             )
-                            .child(text_input(&self.compositions.import_name, focused, m, t)),
+                            .child(text_input(&self.compositions.import_name)),
                     )
                     // A bare `<ul>` under the base reset: no markers, indent or gap.
                     .child(div().flex().flex_col().children(sizes).when_some(

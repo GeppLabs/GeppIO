@@ -4,12 +4,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    point, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, RenderOnce,
+    SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder,
 };
 
-use crate::{Accessible, AutomationId, metrics};
+use crate::metrics;
 
 type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
@@ -106,31 +105,30 @@ impl RenderOnce for Disclosure {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let focus = crate::focus::handle(&self.id, window, cx);
         let color = self.color.unwrap_or(t.text);
         let (size, line) = self.text;
         let open = self.open;
         let em = m.px(size);
-        let ring = t.ring;
-        let summary = div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::DisclosureTriangle)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .accessible_name(self.summary.clone())
-            .accessible_expanded(open)
-            .when(!self.disabled, |el| el.track_focus(&focus).cursor_pointer())
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(px(0.0), px(0.0), ring).spread_radius(px(2.0)),
-                ])
-            })
+        let on_click: Option<crate::pressable::ClickHandler> = self.on_toggle.map(|toggle| {
+            Rc::new(
+                move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                    toggle(&!open, window, cx)
+                },
+            ) as crate::pressable::ClickHandler
+        });
+        let (summary, _) = crate::pressable::pressable(self.id.clone())
+            .role(gpui::Role::DisclosureTriangle)
+            .name(self.summary.clone())
+            .expanded(Some(open))
+            .disabled(self.disabled)
+            .dimmed(None)
+            .click_handler(on_click)
+            .build(window, cx);
+        let summary = summary
             .flex()
             .text_size(em)
             .line_height(m.px(line))
             .text_color(color)
-            .when_some(self.on_toggle.filter(|_| !self.disabled), |el, toggle| {
-                el.on_click(move |_, window, cx| toggle(&!open, window, cx))
-            })
             // `::marker` is the triangle and a space: the text starts 1.08 em in.
             .child(
                 canvas(

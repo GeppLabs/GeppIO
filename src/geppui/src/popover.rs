@@ -21,8 +21,7 @@ use gpui::{
 
 use crate::keymap::controls::popover as popover_keys;
 use crate::{
-    Accessible, AnchorHandle, AutomationId, appearance, button::hover_state, css_weight, icon,
-    icon_button, metrics, motion, scroll_area,
+    AnchorHandle, appearance, css_weight, icon, icon_button, metrics, motion, scroll_area,
 };
 
 /// Where a popover opens.
@@ -540,30 +539,26 @@ impl RenderOnce for MenuItem {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = crate::theme(cx);
         let m = metrics(window, cx);
-        let (state, hovered, progress) = hover_state(&self.id, window, cx);
-        let scale = 1.0 + 0.1 * progress;
-        let handler = self.on_click.clone().filter(|_| !self.disabled);
-        let hover = crate::button::hover_listener(state);
-        let hovered = hovered && !self.disabled;
-        div()
-            .automation_id(self.id.clone())
-            .accessible_role(gpui::Role::MenuItem)
-            .when(self.disabled, |el| el.accessible_disabled())
-            .accessible_name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
-            .when(self.checked || self.mark == Some(true), |el| {
-                el.accessible_toggled(gpui::Toggled::True)
+        let (element, state) = crate::pressable::pressable(self.id.clone())
+            .role(gpui::Role::MenuItem)
+            .name(self.aria.clone().unwrap_or_else(|| self.label.clone()))
+            .disabled(self.disabled)
+            .when(self.checked || self.mark == Some(true), |p| {
+                p.toggled(Some(true))
             })
-            .when(!self.disabled, |el| {
-                el.track_focus(&crate::focus::handle(&self.id, window, cx))
-            })
-            .when(self.disabled, |el| el.opacity(0.5))
-            .when(self.destructive, |el| el.text_color(t.destructive))
-            .focus_visible(move |s| {
+            .focus_style(move |s| {
                 s.bg(t.control_hover).shadow(vec![
                     gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.accent_border)
                         .spread_radius(gpui::px(1.0)),
                 ])
             })
+            .track_hover()
+            .click_handler(self.on_click.clone())
+            .build(window, cx);
+        let scale = 1.0 + 0.1 * state.progress;
+        let hovered = state.hovered && !self.disabled;
+        element
+            .when(self.destructive, |el| el.text_color(t.destructive))
             .flex()
             .items_center()
             .w_full()
@@ -585,11 +580,8 @@ impl RenderOnce for MenuItem {
                     .line_height(m.px(16.0))
                     .whitespace_nowrap()
             })
-            .when(!self.disabled, |el| el.cursor_pointer())
             .when(self.checked, |el| el.bg(t.accent_soft).text_color(t.accent))
             .when(hovered && !self.checked, |el| el.bg(t.control_hover))
-            .on_hover(hover)
-            .when_some(handler, |el, h| el.on_click(move |e, w, cx| h(e, w, cx)))
             .when_some(self.icon.clone(), |el, name| {
                 let color = if self.destructive {
                     t.destructive
