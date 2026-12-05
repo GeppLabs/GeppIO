@@ -18,9 +18,9 @@ const ROOT_TABLES: &[&str] = &[
 /// The one extra build profile: the test-only automation build of the application, which
 /// lands in `target/uitest/` and never overwrites the normal executable.
 const UITEST_PROFILE: &str = "profile.uitest";
-/// Member features that may enable test support (the UI framework's or GeppUI's): the
-/// test-only builds. A shipped build enables neither.
-const TEST_ONLY_FEATURES: [&str; 2] = ["test-support", "automation"];
+/// Member features that may enable test support (the UI framework's or GeppUI's, the model's
+/// sample widgets): the test-only builds. A shipped build enables none of them.
+const TEST_ONLY_FEATURES: [&str; 3] = ["test-support", "automation", "samples"];
 const MEMBER_TABLES: &[&str] = &[
     "package",
     "lib",
@@ -345,9 +345,9 @@ pub fn check_consumer(path: &str, base: &str, text: &str, pin: Option<&str>) -> 
     violations
 }
 
-/// Test support stays in test-only builds: only the `test-support` and `automation` features
-/// may enable a `test-support` or `automation` feature of a dependency, `default` enables
-/// neither, and a normal dependency never asks for them.
+/// Test support stays in test-only builds: only the `test-support`, `automation` and `samples`
+/// features may enable one of those features of a dependency, `default` enables none, and a
+/// normal dependency never asks for them.
 fn check_test_only_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
     let test_only = |feature: &str| {
         let name = feature.rsplit('/').next().unwrap_or(feature);
@@ -374,7 +374,7 @@ fn check_test_only_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
                 path,
                 entry.line,
                 format!(
-                    "feature `{key}` enables test support; only `test-support` and `automation` may, and `default` never does"
+                    "feature `{key}` enables test support; only `test-support`, `automation` and `samples` may, and `default` never does"
                 ),
             ));
         }

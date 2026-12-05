@@ -248,14 +248,14 @@
     {
       "bounds": [342.0, 43.0, 31.0, 556.0],
       "id": "panel-bar-summary",
-      "name": "Painel de Panorama",
+      "name": "Painel de Overview",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [346.0, 572.0, 24.0, 24.0],
       "id": "panel-remove-summary",
-      "name": "Remover Panorama",
+      "name": "Remover Overview",
       "role": "button",
       "states": []
     },
@@ -276,28 +276,28 @@
     {
       "bounds": [771.0, 336.0, 65.0, 22.0],
       "id": "presentation-activity",
-      "name": "Apresentação de Atividade",
+      "name": "Apresentação de Activity",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [1166.0, 336.0, 65.0, 22.0],
       "id": "presentation-properties",
-      "name": "Apresentação de Propriedades",
+      "name": "Apresentação de Properties",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [1166.0, 53.0, 65.0, 22.0],
       "id": "presentation-queue",
-      "name": "Apresentação de Fila de trabalho",
+      "name": "Apresentação de Work queue",
       "role": "button",
       "states": ["collapsed"]
     },
     {
       "bounds": [347.0, 451.0, 22.0, 116.0],
       "id": "presentation-summary",
-      "name": "Apresentação de Panorama",
+      "name": "Apresentação de Overview",
       "role": "button",
       "states": ["collapsed"]
     },
@@ -311,7 +311,7 @@
     {
       "bounds": [902.0, 497.0, 349.0, 14.0],
       "id": "properties-details",
-      "name": "Mostrar detalhes de exemplo",
+      "name": "Show example details",
       "role": "check-box",
       "states": ["on"]
     },
@@ -346,42 +346,42 @@
     {
       "bounds": [841.0, 335.0, 24.0, 24.0],
       "id": "remove-activity",
-      "name": "Remover Atividade",
+      "name": "Remover Activity",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1224.0, 627.0, 24.0, 24.0],
       "id": "remove-chart",
-      "name": "Remover Ritmo",
+      "name": "Remover Rhythm",
       "role": "button",
       "states": []
     },
     {
       "bounds": [283.0, 402.0, 24.0, 24.0],
       "id": "remove-library",
-      "name": "Remover Biblioteca",
+      "name": "Remover Library",
       "role": "button",
       "states": []
     },
     {
       "bounds": [283.0, 92.0, 24.0, 24.0],
       "id": "remove-notes",
-      "name": "Remover Ideias em aberto",
+      "name": "Remover Open ideas",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1236.0, 335.0, 24.0, 24.0],
       "id": "remove-properties",
-      "name": "Remover Propriedades",
+      "name": "Remover Properties",
       "role": "button",
       "states": []
     },
     {
       "bounds": [1236.0, 52.0, 24.0, 24.0],
       "id": "remove-queue",
-      "name": "Remover Fila de trabalho",
+      "name": "Remover Work queue",
       "role": "button",
       "states": []
     },
@@ -626,14 +626,14 @@
     {
       "bounds": [612.0, 446.0, 32.0, 32.0],
       "id": "swap-activity",
-      "name": "Trocar widget de Atividade",
+      "name": "Trocar widget de Activity",
       "role": "button",
       "states": ["on"]
     },
     {
       "bounds": [1060.0, 446.0, 32.0, 32.0],
       "id": "swap-properties",
-      "name": "Trocar widget de Propriedades",
+      "name": "Trocar widget de Properties",
       "role": "button",
       "states": ["on"]
     },

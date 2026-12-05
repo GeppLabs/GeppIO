@@ -506,17 +506,7 @@ mod tests {
         assert!(ok(&doc(&report("a.b-c9", ""))));
         assert!(ok(&doc(&report(&format!("a{}", "b".repeat(63)), ""))));
         assert!(!ok(&doc(&report(&format!("a{}", "b".repeat(64)), ""))));
-        for id in [
-            "",
-            "A",
-            "9a",
-            "a..b",
-            "a-",
-            "a_b",
-            "con",
-            "lpt1.x",
-            "constructor",
-        ] {
+        for id in ["", "A", "9a", "a..b", "a-", "a_b", "con", "lpt1.x"] {
             assert!(!ok(&doc(&report(id, ""))), "{id}");
         }
         assert!(!ok(&doc(&format!(

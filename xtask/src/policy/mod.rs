@@ -78,6 +78,12 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         .find(|(path, _)| path == crate::release_binary::PROTOCOL_MODULE)
         .map(|(_, text)| text.as_str());
     violations.extend(crate::release_binary::check_protocol(protocol));
+    let samples = inputs
+        .rust_sources
+        .iter()
+        .find(|(path, _)| path == crate::release_binary::SAMPLES_MODULE)
+        .map(|(_, text)| text.as_str());
+    violations.extend(crate::release_binary::check_samples(samples));
     violations
 }
 

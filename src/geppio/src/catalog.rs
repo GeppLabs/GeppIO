@@ -52,14 +52,14 @@ impl Area {
 /// One catalog entry as the core reports it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
-    pub id: &'static str,
+    pub id: SharedString,
     /// The title in the current language.
     pub title: SharedString,
     /// The pt-BR title, which the search matches besides the shown one (in every language).
     pub title_pt_br: String,
     pub category: Msg,
     /// Owner (`host`), which the search also matches.
-    pub owner: &'static str,
+    pub owner: SharedString,
     /// Why the chosen slot cannot take it (slot mode only).
     pub reason: Option<Msg>,
     /// Regions where adding it is currently feasible (a free area or an accepting slot).
@@ -73,18 +73,6 @@ pub struct Tile {
     pub unavailable: Msg,
 }
 
-pub fn glyph(id: &str) -> &'static str {
-    match id.strip_prefix("host:").unwrap_or(id) {
-        "summary" | "chart" => "chart-bar",
-        "queue" => "queue-list",
-        "library" => "folder",
-        "notes" => "clipboard-document-list",
-        "activity" => "clock",
-        "properties" => "adjustments-horizontal",
-        _ => "squares-2x2",
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CatalogState {
     pub tab: CatalogTab,
@@ -92,7 +80,7 @@ pub struct CatalogState {
     /// Empty means all areas.
     pub areas: Vec<Area>,
     pub category: Option<Msg>,
-    pub destination: Option<&'static str>,
+    pub destination: Option<SharedString>,
     /// The view the destination box moves (`movingTarget`): set by a short click on a
     /// frame's grip, `None` for a catalog insertion.
     pub moving: Option<String>,
@@ -129,7 +117,7 @@ impl CatalogState {
     /// the pt-BR title and the owner, within the area filter (`matches`).
     pub fn matches(&self, tile: &Tile) -> bool {
         let text = normalize(&self.search);
-        let owner = crate::labels::owner_name(tile.owner);
+        let owner = crate::labels::owner_name(&tile.owner);
         let haystack = normalize(&format!("{} {} {owner}", tile.title, tile.title_pt_br));
         (text.is_empty() || haystack.contains(text.trim())) && self.in_areas(tile)
     }
@@ -163,9 +151,9 @@ pub type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub type AreaAction = Rc<dyn Fn(Option<Area>, &mut Window, &mut App)>;
 pub type TabAction = Rc<dyn Fn(CatalogTab, &mut Window, &mut App)>;
 pub type CategoryAction = Rc<dyn Fn(Option<Msg>, &mut Window, &mut App)>;
-pub type TileAction = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
+pub type TileAction = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 pub type PlaceAction = Rc<dyn Fn(Area, &mut Window, &mut App)>;
-pub type PressAction = Rc<dyn Fn(&'static str, &MouseDownEvent, &mut Window, &mut App)>;
+pub type PressAction = Rc<dyn Fn(&str, &MouseDownEvent, &mut Window, &mut App)>;
 pub type PresenceAction = Rc<dyn Fn(String, &mut Window, &mut App)>;
 pub type Mark = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -200,14 +188,14 @@ pub struct Destination {
 }
 
 /// The transient motion of the catalog at frame time.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct CatalogMotion {
     /// The slot banner and the grid entering after a slot was chosen: (opacity, offset) of
     /// the banner content (−6px → 0) and of the grid (6px → 0).
     pub banner: Option<(f32, f32)>,
     pub grid: Option<(f32, f32)>,
     /// The rejected tile and its offset (the 280ms shake).
-    pub shake: Option<(&'static str, (f32, f32))>,
+    pub shake: Option<(SharedString, (f32, f32))>,
 }
 
 /// What the catalog column shows besides the widget tiles.
@@ -222,7 +210,7 @@ pub struct CatalogExtra {
     pub grid_scroll: ScrollHandle,
     pub category_scroll: ScrollHandle,
     /// The tiles' layout bounds (the drag picture starts there and a refusal returns there).
-    pub anchors: HashMap<&'static str, AnchorHandle>,
+    pub anchors: HashMap<SharedString, AnchorHandle>,
     pub motion: CatalogMotion,
 }
 
@@ -480,7 +468,7 @@ pub fn render(
         };
     let slot_label = extra.slot_label.clone().unwrap_or_default();
     let tile_view = |tile: &Tile, window: &mut Window, cx: &mut App| {
-        let id = tile.id;
+        let id = tile.id.clone();
         let saturated = tile.available.is_empty() && !choosing;
         let disabled = choosing && tile.reason.is_some();
         let (choose, press, keep) = (
@@ -501,9 +489,14 @@ pub fn render(
         } else {
             i18n::t(tile.unavailable)
         };
-        let shake = extra.motion.shake.filter(|(s, _)| *s == id).map(|(_, o)| o);
-        let key = format!("catalog-tile-{}", crate::identity::kebab(id));
-        let anchor = extra.anchors.get(id).cloned().unwrap_or_default();
+        let shake = extra
+            .motion
+            .shake
+            .as_ref()
+            .filter(|(s, _)| *s == id)
+            .map(|(_, o)| *o);
+        let key = format!("catalog-tile-{}", crate::identity::kebab(&id));
+        let anchor = extra.anchors.get(&id).cloned().unwrap_or_default();
         let el = div()
             .automation_id(key.clone())
             .accessible(gpui::Role::Button, title.clone())
@@ -524,15 +517,17 @@ pub fn render(
             .when(disabled, |el| el.opacity(0.5))
             .when_some(shake, |el, (dx, dy)| el.left(m.px(dx)).top(m.px(dy)))
             .when(!disabled, |el| {
+                let id = id.clone();
                 el.hover(move |s| s.border_color(t.accent_border).bg(t.accent_soft))
                     .on_click(move |_, w, cx| {
                         keep(w, cx);
-                        choose(id, w, cx);
+                        choose(&id, w, cx);
                     })
             })
             .when(!choosing, |el| {
+                let id = id.clone();
                 el.cursor_grab()
-                    .on_mouse_down(MouseButton::Left, move |e, w, cx| press(id, e, w, cx))
+                    .on_mouse_down(MouseButton::Left, move |e, w, cx| press(&id, e, w, cx))
             })
             .when(choosing && !disabled, |el| el.cursor_pointer())
             .child(anchor_probe(&anchor))
@@ -542,7 +537,11 @@ pub fn render(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(glyph(id), m).size(27.0).color(t.accent)),
+                    .child(
+                        icon(crate::widgets::glyph(&id), m)
+                            .size(27.0)
+                            .color(t.accent),
+                    ),
             )
             // The 24px label row centres one line and clamps at two (`-webkit-line-clamp: 2`).
             .child(
@@ -1058,11 +1057,11 @@ mod tests {
 
     fn tile(id: &'static str, title: &'static str, allowed: Vec<Area>) -> Tile {
         Tile {
-            id,
+            id: id.into(),
             title: title.into(),
             title_pt_br: title.into(),
             category: Msg::CommonOrganization,
-            owner: "host",
+            owner: "host".into(),
             reason: None,
             available: allowed.clone(),
             allowed,

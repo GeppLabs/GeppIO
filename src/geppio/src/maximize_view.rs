@@ -211,7 +211,7 @@ impl Workbench {
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let title = crate::i18n::t(widgets::title(fixture));
+        let title = widgets::title(fixture);
         let label: SharedString = crate::i18n::t(if expanded {
             Msg::WidgetsRestoreNamed
         } else {

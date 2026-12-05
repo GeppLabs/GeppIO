@@ -18,5 +18,14 @@ geppio-i18n.workspace = true
 regex.workspace = true
 similar.workspace = true
 
+# The crate's own integration tests use the sample widgets.
+[dev-dependencies]
+geppio-core = { workspace = true, features = ["samples"] }
+
+[features]
+# The sample widgets (`workbench::samples`): for tests and the test-only build of the
+# application, never for a shipped one.
+samples = []
+
 [lints]
 workspace = true

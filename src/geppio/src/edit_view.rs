@@ -3,7 +3,6 @@
 //! the lift, the picture, flights, FLIP, drop zones, guides and edge scrolling) over GeppIO's
 //! model seam ([`SessionModel`]), plus GeppIO's own parts of a gesture (catalog drags, format
 //! slots, bar switching), the catalog column, the banner and keyboard shortcuts.
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use geppio_core::layout::regions;
@@ -39,7 +38,7 @@ use crate::i18n::{Msg, Text};
 use crate::identity::kebab;
 use crate::labels::{gesture_label, zone_label};
 use crate::search_view::Surface;
-use crate::widgets::{self, Properties};
+use crate::widgets;
 use crate::workbench::Workbench;
 
 /// Window-space ports of the three regions and the solver surfaces measured from them.
@@ -767,8 +766,7 @@ impl Workbench {
                         // A refused lift shakes the tile (`rejection`).
                         self.edit.gesture = None;
                         if !geppui::appearance(cx).reduced_motion {
-                            let id = self.intern(type_id);
-                            self.edit.shake = Some((id, now));
+                            self.edit.shake = Some((type_id.clone().into(), now));
                         }
                         self.edit.toast(&Text::new(Msg::EditNoAreaWithSpace), now);
                         cx.notify();
@@ -1123,10 +1121,9 @@ impl Workbench {
         if !self.edit.catalog_open {
             self.edit.set_catalog(true, now, reduced);
         }
-        let id = self.intern(&type_id);
         let catalog = &mut self.edit.catalog;
         catalog.tab = CatalogTab::Widgets;
-        catalog.destination = Some(id);
+        catalog.destination = Some(type_id.into());
         catalog.moving = Some(view.to_owned());
         self.edit.focus = Some(FocusRequest::Destination);
         cx.notify();
@@ -1201,8 +1198,8 @@ impl Workbench {
 
     // ---- catalog ----------------------------------------------------------------------------
 
-    /// Catalog entries of the demonstration widgets with live availability per area, the
-    /// presences and the reasons.
+    /// Catalog entries of the widget types with live availability per area, the presences
+    /// and the reasons.
     pub(crate) fn tiles(&self) -> Vec<Tile> {
         let registry = self.session.registry();
         let surfaces = self.ports.surfaces;
@@ -1228,7 +1225,7 @@ impl Workbench {
         registry
             .types()
             .iter()
-            .filter(|t| widgets::render_key(t).is_some() && !t.retired && !t.missing)
+            .filter(|t| widgets::render_key(t).is_some() && !t.missing)
             .filter(|t| {
                 chosen
                     .as_ref()
@@ -1318,11 +1315,11 @@ impl Workbench {
                     Some(text)
                 });
                 Tile {
-                    id: self.intern(&t.id),
+                    id: t.id.clone().into(),
                     title: crate::i18n::current().arg(&t.title),
                     title_pt_br: t.title.render(crate::i18n::Locale::PtBr),
                     category: t.category,
-                    owner: self.intern(&t.owner),
+                    owner: t.owner.clone().into(),
                     reason,
                     available,
                     allowed,
@@ -1333,22 +1330,12 @@ impl Workbench {
             .collect()
     }
 
-    /// Interns the small fixed set of catalog strings (the demo registry) once.
-    pub(crate) fn intern(&self, id: &str) -> &'static str {
-        thread_local! { static IDS: std::cell::RefCell<HashMap<String, &'static str>> = Default::default(); }
-        IDS.with(|ids| {
-            *ids.borrow_mut()
-                .entry(id.to_owned())
-                .or_insert_with(|| Box::leak(id.to_owned().into_boxed_str()))
-        })
-    }
-
     /// The destination box of the chosen tile or of a view being moved (`destinationReason`).
     pub(crate) fn destination(&self, tiles: &[Tile]) -> Option<Destination> {
-        let id = self.edit.catalog.destination?;
+        let id = self.edit.catalog.destination.clone()?;
         let tile = tiles.iter().find(|t| t.id == id)?;
         let registry = self.session.registry();
-        let ty = registry.get(id)?;
+        let ty = registry.get(&id)?;
         let surfaces = self.ports.surfaces;
         let (view, _) = self.session.view(&surfaces);
         let moving = self.edit.catalog.moving.clone();
@@ -1360,7 +1347,7 @@ impl Workbench {
         };
         let reasons = Area::ALL.map(|a| {
             let r = region(a);
-            let text = match evaluate_placement(&view, registry, id, r, operation, &ignored, &[]) {
+            let text = match evaluate_placement(&view, registry, &id, r, operation, &ignored, &[]) {
                 Err(PlacementRefusal::Paused) => Some(Msg::EditPluginPaused),
                 Err(PlacementRefusal::Incompatible) => Some(Msg::EditIncompatibleArea),
                 Err(PlacementRefusal::Limit) => Some(Msg::EditViewLimit),
@@ -1415,7 +1402,7 @@ impl Workbench {
     /// Places the destination's widget (`add`) or moves the selected view (`transferTo`).
     /// A refusal keeps the box open with the reason.
     fn place_destination(&mut self, a: Area, cx: &mut Context<Self>) {
-        let Some(id) = self.edit.catalog.destination else {
+        let Some(id) = self.edit.catalog.destination.clone() else {
             return;
         };
         let now = geppui::now(cx);
@@ -1426,7 +1413,7 @@ impl Workbench {
         let before = self.frame_rects();
         let result = match &moving {
             Some(view) => self.session.transfer_view(view, r, None, &surfaces),
-            None => self.session.add_widget(id, r, None, &surfaces, &[]),
+            None => self.session.add_widget(&id, r, None, &surfaces, &[]),
         };
         let after = self.frame_rects();
         self.edit.flips = flips_between(&before, &after, now, reduced, None);
@@ -1548,10 +1535,10 @@ impl Workbench {
                         this.fill_chosen(&slot, SlotIntention::Catalog(id.to_owned()), None, cx);
                         return;
                     }
-                    let tile = this.tiles().into_iter().find(|t| t.id == id);
+                    let tile = this.tiles().into_iter().find(|t| t.id.as_ref() == id);
                     match tile {
                         Some(t) if !t.available.is_empty() => {
-                            this.edit.catalog.destination = Some(id);
+                            this.edit.catalog.destination = Some(t.id);
                             this.edit.catalog.moving = None;
                             this.edit.focus = Some(FocusRequest::Destination);
                         }
@@ -1612,25 +1599,6 @@ impl Workbench {
 
     pub(crate) fn scroll_handle(&mut self, id: &str) -> ScrollHandle {
         self.scrolls.entry(id.to_owned()).or_default().clone()
-    }
-
-    /// Updates the Propriedades demo model; content is inert while editing.
-    pub(crate) fn props_handler(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> impl Fn(Properties, &mut gpui::App) + Clone + 'static {
-        let view = cx.entity().downgrade();
-        let inert = self.editing();
-        move |p, cx| {
-            if inert {
-                return;
-            }
-            let _ = view.update(cx, |this, cx| {
-                this.properties = p;
-                this.record_local(cx);
-                cx.notify();
-            });
-        }
     }
 
     /// The dashed "Adicionar widget · Espaço N" buttons of a region's slots
@@ -1841,9 +1809,6 @@ impl Workbench {
             let hidden =
                 ghost.as_deref() == Some(f.id.as_str()) || flying.as_deref() == Some(f.id.as_str());
             let scroll = self.scroll_handle(&f.id);
-            let props = self.props_handler(cx);
-            let name =
-                (f.fixture == "properties" && !editing).then(|| self.name_field_element(m, t));
             let explorer = f.fixture == widgets::FILE_EXPLORER;
             let content = if explorer {
                 // One live copy: a docked Sidebar painted under the floating peek is static.
@@ -1861,15 +1826,15 @@ impl Workbench {
                 let live = !(region == Region::Sidebar && self.regions.floating);
                 self.git_panel(crate::git_view::Surface::Widget, live, editing, m, t, cx)
             } else {
-                widgets::content(
+                self.widget_content(
                     &f.fixture,
-                    widgets::Fit::new(region == Region::Bottom, local.w),
+                    region == Region::Bottom,
+                    local.w.into(),
+                    !editing,
+                    editing,
                     m,
                     t,
-                    &self.properties,
-                    props,
-                    name,
-                    editing,
+                    cx,
                 )
             };
             let look = widgets::FrameLook {
@@ -1900,7 +1865,7 @@ impl Workbench {
                 .children(maximize);
             if editing {
                 let constraint = constraints.as_ref().and_then(|cs| cs.get(&id)).cloned();
-                let title = crate::i18n::t(widgets::title(&fixture));
+                let title = widgets::title(&fixture);
                 // The component's chrome: the move heading, the resize zones the region's
                 // constraint allows and the grip (a short click opens the move destination).
                 let view = cx.entity().downgrade();
@@ -2035,12 +2000,6 @@ impl Workbench {
         out
     }
 
-    /// The live "Nome de exemplo" field of Propriedades.
-    fn name_field_element(&self, m: Metrics, t: Theme) -> AnyElement {
-        let _ = (m, t);
-        self.name_field.clone().into_any_element()
-    }
-
     /// Non-interactive frames of the floating Sidebar, projected at the panel width.
     pub(crate) fn floating_frames(
         &mut self,
@@ -2056,7 +2015,6 @@ impl Workbench {
         let mut out = Vec::new();
         for f in frames.into_iter().filter(|f| f.region == Region::Sidebar) {
             let scroll = self.scroll_handle(&format!("floating-{}", f.id));
-            let props = self.props_handler(cx);
             let explorer = f.fixture == widgets::FILE_EXPLORER;
             let git = f.fixture == widgets::GIT_CHANGES;
             let content = if explorer {
@@ -2064,16 +2022,7 @@ impl Workbench {
             } else if git {
                 self.git_panel(crate::git_view::Surface::Widget, true, false, m, t, cx)
             } else {
-                widgets::content(
-                    &f.fixture,
-                    widgets::Fit::new(false, f.rect.w),
-                    m,
-                    t,
-                    &self.properties,
-                    props,
-                    None,
-                    false,
-                )
+                self.widget_content(&f.fixture, false, f.rect.w.into(), false, false, m, t, cx)
             };
             let p = m.place(f.rect);
             out.push(
@@ -2271,7 +2220,7 @@ impl Workbench {
                     .set_offset(gpui::point(gpui::px(0.0), gpui::px(0.0)));
             }
             for tile in &tiles {
-                self.edit.tile_anchors.entry(tile.id).or_default();
+                self.edit.tile_anchors.entry(tile.id.clone()).or_default();
             }
             let actions = self.catalog_actions(cx);
             let compositions = (self.edit.catalog.tab == CatalogTab::Compositions)
@@ -2311,7 +2260,7 @@ impl Workbench {
                     .edit
                     .slot_motion
                     .map(|at| entering(at, 260.0, 0.62, 6.0)),
-                shake: self.edit.shake.and_then(|(id, at)| {
+                shake: self.edit.shake.clone().and_then(|(id, at)| {
                     catalog::shake_offset(now - at).map(|offset| (id, offset))
                 }),
             };
@@ -2525,18 +2474,9 @@ impl Workbench {
         {
             let r = g.picture(now, reduced);
             let scroll = self.scroll_handle(&format!("picture-{}", g.id));
-            let props = self.props_handler(cx);
             let compact = g.area == Some(Region::Bottom) && g.data.moving.is_some();
-            let content = widgets::content(
-                &g.data.fixture,
-                widgets::Fit::new(compact, r.w),
-                m,
-                t,
-                &self.properties,
-                props,
-                None,
-                true,
-            );
+            let content =
+                self.widget_content(&g.data.fixture, compact, r.w.into(), false, true, m, t, cx);
             let frame = widgets::frame(
                 &g.data.fixture,
                 compact,
@@ -2562,16 +2502,15 @@ impl Workbench {
         if let Some(f) = self.edit.flight.clone() {
             let r = f.rect(now);
             let scroll = self.scroll_handle("flight");
-            let props = self.props_handler(cx);
-            let content = widgets::content(
+            let content = self.widget_content(
                 &f.data.fixture,
-                widgets::Fit::new(f.data.compact, r.w),
+                f.data.compact,
+                r.w.into(),
+                false,
+                true,
                 m,
                 t,
-                &self.properties,
-                props,
-                None,
-                true,
+                cx,
             );
             let frame = widgets::frame(
                 &f.data.fixture,
@@ -2650,7 +2589,6 @@ impl Workbench {
         let fields = [
             ("field:catalog-search", &self.edit.search),
             ("field:rename", &self.panels.rename_field),
-            ("field:name", &self.name_field),
             (
                 "field:code-search",
                 &self.search.fields(Surface::Panel).query,
@@ -2685,6 +2623,12 @@ impl Workbench {
             ),
             ("field:quick-open", &self.quick_open.field),
         ];
+        // The Properties sample's name field (the test-only build).
+        #[cfg(feature = "automation")]
+        let fields: Vec<_> = fields
+            .into_iter()
+            .chain([("field:name", &self.samples.name_field)])
+            .collect();
         if let Some(name) = fields
             .iter()
             .find(|(_, f)| f.read(cx).is_focused(window))

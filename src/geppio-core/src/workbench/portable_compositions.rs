@@ -53,7 +53,7 @@ pub fn export_portable_composition(
     let mut refs = Vec::with_capacity(saved.views.len());
     for view in &saved.views {
         match registry.get(&view.type_id) {
-            Some(t) if t.fixture.is_none() && !t.retired && !t.missing => refs.push(t),
+            Some(t) if t.fixture.is_none() && !t.missing => refs.push(t),
             _ => return refuse(Msg::CompositionsExportUnavailableWidget),
         }
     }
@@ -270,8 +270,7 @@ pub fn portable_dependencies(
                 return dependency;
             };
             let region = frame.region;
-            let Some(t) = t.filter(|t| !t.missing && !t.retired && !disabled.contains(&t.owner))
-            else {
+            let Some(t) = t.filter(|t| !t.missing && !disabled.contains(&t.owner)) else {
                 dependency.reason = Some(Msg::CompositionsDependencyUnavailable);
                 return dependency;
             };

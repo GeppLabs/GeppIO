@@ -134,7 +134,7 @@ impl Maximize {
 mod tests {
     use super::*;
     use crate::layout::Surface;
-    use crate::workbench::{add_widget, initial_workbench, widget_registry};
+    use crate::workbench::{add_widget, initial_workbench, product};
 
     #[test]
     fn toggling_expands_restores_and_ignores_stale_motion() {
@@ -176,8 +176,8 @@ mod tests {
 
     #[test]
     fn only_normal_main_surfaces_of_maximizable_types_qualify() {
-        let registry = widget_registry(&[], false);
-        let empty = initial_workbench(false);
+        let registry = product::registry(&[]);
+        let empty = initial_workbench();
         assert!(!maximizable_surface(&empty, &registry, "missing"));
         let main = Surface::new(Region::Main, 1200.0, 700.0, false);
         let mut snapshot = add_widget(

@@ -31,9 +31,6 @@ pub struct Options {
     /// `GEPPIO_TEST_CRASH=1`: a background thread panics shortly after the window opens,
     /// to exercise the crash report.
     pub crash: bool,
-    /// `--geppio-demo-fixtures`: the demonstration widgets. Without it the first run is
-    /// empty and stored demo widgets are retired.
-    pub demo_fixtures: bool,
     /// `GEPPIO_TEST_LANGUAGE` (`pt-BR` or `en`): the interface language, whatever the
     /// stored preference and the system language say.
     pub language: Option<crate::i18n::Preference>,
@@ -45,14 +42,10 @@ pub struct Options {
     /// Only a build with the `automation` feature has the channel; every other build ignores
     /// this.
     pub automation: bool,
-}
-
-/// Whether the command line asks for the demonstration widgets (`--geppio-demo-fixtures`).
-/// Raw OS arguments: a non-Unicode argument never panics and simply does not match.
-pub fn demo_requested(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
-    args.into_iter()
-        .skip(1)
-        .any(|a| a == "--geppio-demo-fixtures")
+    /// `GEPPIO_TEST_SAMPLES=1`: the workbench offers the sample widgets and a fresh profile
+    /// starts with them. Only a build with the `automation` feature has them; every other
+    /// build ignores this.
+    pub samples: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -325,8 +318,8 @@ impl Options {
                     _ => false,
                 }),
             automation: get("GEPPIO_TEST_AUTOMATION").as_deref() == Some("1"),
+            samples: get("GEPPIO_TEST_SAMPLES").as_deref() == Some("1"),
             profile: Some(test_profile),
-            demo_fixtures: false,
         }
     }
 }
@@ -334,30 +327,6 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn demo_fixtures_need_the_exact_argument() {
-        let args = |list: &[&str]| {
-            list.iter()
-                .map(std::ffi::OsString::from)
-                .collect::<Vec<_>>()
-        };
-        assert!(!demo_requested(args(&["geppio.exe"])));
-        assert!(demo_requested(args(&[
-            "geppio.exe",
-            "--geppio-demo-fixtures"
-        ])));
-        // The program name never counts, and near misses are ignored.
-        assert!(!demo_requested(args(&["--geppio-demo-fixtures"])));
-        assert!(!demo_requested(args(&[
-            "geppio.exe",
-            "--geppio-demo-fixtures=1"
-        ])));
-        assert!(!demo_requested(args(&[
-            "geppio.exe",
-            "--GEPPIO-DEMO-FIXTURES"
-        ])));
-    }
 
     fn identity(p: &Path) -> Option<PathBuf> {
         Some(p.to_path_buf())
@@ -423,11 +392,13 @@ mod tests {
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
                 ("GEPPIO_TEST_CRASH", "1"),
+                ("GEPPIO_TEST_SAMPLES", "1"),
             ]),
             temp,
             identity,
         );
         assert!(!owner.crash, "the crash hook needs a test profile");
+        assert!(!owner.samples, "the sample widgets need a test profile");
         assert!(
             !owner.automation,
             "the automation channel needs a test profile"
@@ -448,6 +419,7 @@ mod tests {
                 ("GEPPIO_TEST_PROFILE", r"C:\Users\x\AppData\Roaming\geppio"),
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_AUTOMATION", "1"),
+                ("GEPPIO_TEST_SAMPLES", "1"),
             ]),
             temp,
             identity,
@@ -456,6 +428,10 @@ mod tests {
         assert!(
             !rejected.automation,
             "a rejected test profile starts no channel"
+        );
+        assert!(
+            !rejected.samples,
+            "a rejected test profile offers no sample widgets"
         );
         let test = Options::from_env(
             env(&[
@@ -468,6 +444,7 @@ mod tests {
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
                 ("GEPPIO_TEST_CRASH", "1"),
                 ("GEPPIO_TEST_AUTOMATION", "1"),
+                ("GEPPIO_TEST_SAMPLES", "1"),
                 ("GEPPIO_TEST_LANGUAGE", "en"),
                 ("GEPPIO_TEST_PROJECT", r"C:\Temp\geppio-test-a-project"),
             ]),
@@ -476,6 +453,7 @@ mod tests {
         );
         assert!(test.crash);
         assert!(test.automation);
+        assert!(test.samples);
         assert_eq!(test.language, Some(crate::i18n::Preference::En));
         assert_eq!(
             test.project.unwrap(),
@@ -576,7 +554,7 @@ mod tests {
     }
 
     #[test]
-    fn language_project_and_automation_hooks_are_validated() {
+    fn language_project_automation_and_sample_hooks_are_validated() {
         let temp = Path::new(r"C:\Temp");
         let with = |pairs: Vec<(&'static str, &'static str)>| {
             let mut all = vec![("GEPPIO_TEST_PROFILE", r"C:\Temp\geppio-test-a")];
@@ -618,12 +596,18 @@ mod tests {
             let project = with(vec![("GEPPIO_TEST_PROJECT", bad)]).project;
             assert_eq!(project, None, "{bad}");
         }
-        // Only the exact value `1` starts the channel.
-        for value in ["0", "true", "yes", ""] {
+        // Only the exact value `1` starts the channel or offers the sample widgets.
+        for value in ["0", "true", "yes", "", " 1"] {
             assert!(
                 !with(vec![("GEPPIO_TEST_AUTOMATION", value)]).automation,
                 "{value}"
             );
+            assert!(
+                !with(vec![("GEPPIO_TEST_SAMPLES", value)]).samples,
+                "{value}"
+            );
         }
+        assert!(with(vec![("GEPPIO_TEST_SAMPLES", "1")]).samples);
+        assert!(!with(vec![]).samples, "off without the hook");
     }
 }

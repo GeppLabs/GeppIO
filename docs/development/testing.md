@@ -3,7 +3,7 @@
 | Tier | What it covers | How it runs |
 | --- | --- | --- |
 | Unit | Pure functions and models in each crate | `cargo test --locked --workspace` |
-| Recorded results | Layout, codec, session, documents and recovery cases replayed against the files in `src/geppio-core/tests/fixtures/` | part of the workspace tests |
+| Recorded results | Layout, codec, session, documents and recovery cases replayed against the files in `src/geppio-core/tests/fixtures/` | part of the workspace tests ([Sample widgets](#sample-widgets)) |
 | View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id | part of the workspace tests ([View tests](#view-tests)) |
 | Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `cargo run --locked -p geppio-uitest -- run` ([Application cases](#application-cases)) |
 | Visual review | Frame captures of the application cases, compared by eye between two local runs | the captures in `.local/ui/` ([Visual comparison](#visual-comparison)) |
@@ -15,6 +15,15 @@ Rules:
 - A change to a recorded result is an intended behaviour change: say why in the Issue.
 - Record passed, failed, blocked and unexecuted checks separately. An unexecuted check is not a pass.
 - One cargo command at a time; one running application instance; no build while it runs.
+
+## Sample widgets
+
+The workbench model knows no widget type of its own: its caller supplies a `WidgetSet` (the registry, the scene a profile starts with and the presets). The product's set is `geppio_core::workbench::product::widgets`. Tests use seven sample widgets with fixed English titles, `geppio_core::workbench::samples` (`widgets`, `registry`, `start`, `presets`), which exist only in test builds:
+
+- the model's own unit tests (`#[cfg(test)]`) and its integration tests, which enable the model's `samples` feature through a dev-dependency on the crate itself;
+- the automation build of the application, whose `automation` feature enables `samples`: with `GEPPIO_TEST_SAMPLES=1` the workbench offers them and a fresh profile starts with four in Main, two in the Sidebar and one in the Bottom panel. Their content is drawn by `src/geppio/src/samples.rs`.
+
+No other build holds them: `check release-binary` refuses an executable with the samples' description.
 
 ## View tests
 
@@ -57,11 +66,11 @@ Rules:
 | Command | Checks |
 | --- | --- |
 | `cargo run --locked -p xtask -- check` | all four below |
-| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support` and `automation` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), no `.cargo` directory |
+| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), no `.cargo` directory |
 | `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
 | `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used |
-| `cargo run --locked -p xtask -- check release-binary <path>` | the executable does not contain the automation channel's protocol name (`geppio-automation-v…`) |
+| `cargo run --locked -p xtask -- check release-binary <path>` | the executable contains neither the automation channel's protocol name (`geppio-automation-v…`) nor the sample widgets' description |
 | `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
 | `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |
 
@@ -85,6 +94,7 @@ Normal use reads none of these. `GEPPIO_TEST_PROFILE` is accepted only for a `ge
 | `GEPPIO_TEST_PROJECT` | A `geppio-test-*` folder directly under the system temp folder, other than the profile: "Abrir pasta" opens it instead of the system's folder dialog |
 | `GEPPIO_TEST_REPLACE_HOLD` | Milliseconds, 1 to 5,000, that each file of a project replacement holds its document transaction before its checks and write: the window in which a case interrupts a replacement |
 | `GEPPIO_TEST_AUTOMATION` | `1`: serve the [automation channel](#automation-channel) (automation builds only) |
+| `GEPPIO_TEST_SAMPLES` | `1`: the workbench offers the [sample widgets](#sample-widgets) and a fresh profile starts with them (automation builds only) |
 
 Remove the `geppio-test-*` folders you create.
 
@@ -114,7 +124,7 @@ Idle means: the Workbench's last frame asked for no further frame (no region mot
 
 `click` and `hover` find the element in the last frame; an id that is missing, outside the window or on screen twice is an error reply whose `ids` lists the ids on screen. Input goes through the window's own event dispatch, never to the operating system; a real pointer over the window can still move the hover.
 
-Safety rules: a line longer than 64 KiB, malformed JSON, an unknown command, a missing, unexpected or out-of-range argument and a capture path that is not a relative `name/name.png` path of letters, digits, `-` and `_` (at most four levels, no device name such as `nul.png`, a new file, no link or junction on the way) are error replies with no effect. A wait for a frame gives up after 5 s with an error, and the application quits when its input ends. An optimised build with the `automation` feature fails to compile, and the release job runs `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which fails when any version of the protocol name (`geppio-automation-v…`) is in the executable; `check policy` keeps the protocol name and that marker in step. The driven interface keeps the user's own authority: cases never use the clipboard, start the terminal only once the fixture project is open (the folder is the shell's working directory, not a sandbox: the shell runs with the user's account), type nothing into it and end it with "Encerrar", and never open a system dialog (file pickers, message boxes), which the channel cannot answer. The boundary's review is in [security](../architecture/security.md).
+Safety rules: a line longer than 64 KiB, malformed JSON, an unknown command, a missing, unexpected or out-of-range argument and a capture path that is not a relative `name/name.png` path of letters, digits, `-` and `_` (at most four levels, no device name such as `nul.png`, a new file, no link or junction on the way) are error replies with no effect. A wait for a frame gives up after 5 s with an error, and the application quits when its input ends. An optimised build with the `automation` feature fails to compile, and the release job runs `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which fails when any version of the protocol name (`geppio-automation-v…`) or the sample widgets' description is in the executable; `check policy` keeps the protocol name, the samples' description and those markers in step. The driven interface keeps the user's own authority: cases never use the clipboard, start the terminal only once the fixture project is open (the folder is the shell's working directory, not a sandbox: the shell runs with the user's account), type nothing into it and end it with "Encerrar", and never open a system dialog (file pickers, message boxes), which the channel cannot answer. The boundary's review is in [security](../architecture/security.md).
 
 ## Application cases
 
@@ -129,7 +139,7 @@ cargo run --locked -p geppio-uitest -- run edit-mode@en     # its English launch
 cargo run --locked -p geppio-uitest -- list                 # the cases, one line each
 ```
 
-Each launch of a case starts the application with a new `geppio-test-*` profile (and, when the case has one, the project folder `geppio-test-ui-project`, whose name snapshots show as `<project>`), the content size 1280×800, reduced motion, the launch's theme, scale (`GEPPIO_TEST_ZOOM` 1.0 or 1.25) and interface language (pt-BR, or English for a case's English launches), any further hooks the launch names (`GEPPIO_TEST_REPLACE_HOLD`) and its command-line arguments (`--geppio-demo-fixtures`); it always quits the application and removes both folders. A project can be prepared after its files are written: the Git repository of `code-git` is made with the system `git`, with a fixed author, committer, date and configuration, and the case is reported as `SKIP … (skipped: git not found)` when `git` does not run from `PATH`. One application runs at a time; run no cargo command meanwhile.
+Each launch of a case starts the application with a new `geppio-test-*` profile (and, when the case has one, the project folder `geppio-test-ui-project`, whose name snapshots show as `<project>`), the content size 1280×800, reduced motion, the launch's theme, scale (`GEPPIO_TEST_ZOOM` 1.0 or 1.25) and interface language (pt-BR, or English for a case's English launches), and any further hooks the launch names (`GEPPIO_TEST_REPLACE_HOLD`, `GEPPIO_TEST_SAMPLES`); it always quits the application and removes both folders. A project can be prepared after its files are written: the Git repository of `code-git` is made with the system `git`, with a fixed author, committer, date and configuration, and the case is reported as `SKIP … (skipped: git not found)` when `git` does not run from `PATH`. One application runs at a time; run no cargo command meanwhile.
 
 A case is a function over a `Session`: `click(id)`, `click_with(id, "ctrl")`, `hover(id)`, `press(keys)`, `type_text(text)`, `wait_for(description, |state| …)` (re-reads the state after each idle frame, for at most 15 s), `wait_idle()`, `tree()`, `state()`, `snapshot(name)` and `restart()` (quits the application and starts it again on the same profile and project, as a user reopening it). A failure names the step, the last state and the ids on screen.
 
@@ -151,7 +161,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `settings-sections` | every page of Settings, the language list and the about dialog (also in English) |
 | `bars` | a bar created through its form, shown in the rail and the library, archived and restored (the form and the library also in English) |
 | `compositions` | the composition library: presets, a composition saved and its options, a preset's format, its confirmation, the default restored (the presets and the save form also in English) |
-| `presentations-and-pairs` | with the demonstration widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating (the presentation choices and a docked widget also in English) |
+| `presentations-and-pairs` | with the sample widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating (the presentation choices and a docked widget also in English) |
 | `maximize` | a file editor in Main maximized and restored |
 | `code-documents` | two tabs, two editor groups, the tab arrangement menu, a pinned and a moved tab, the find and replace rows, a changed tab (the menu and the find and replace rows also in English) |
 | `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it (the results also in English) |

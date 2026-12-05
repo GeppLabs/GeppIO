@@ -32,8 +32,8 @@ pub const CASES: &[Case] = &[
         name: "presentations-and-pairs",
         description: "a pair resized by keyboard, two widgets swapped, widgets docked and floating",
         launches: &[
-            DEMO_LAUNCH,
-            super::english(DEMO_LAUNCH, &["modes", "docked"]),
+            SAMPLES_LAUNCH,
+            super::english(SAMPLES_LAUNCH, &["modes", "docked"]),
         ],
         snapshots: &[
             "edit",
@@ -60,9 +60,9 @@ pub const CASES: &[Case] = &[
     },
 ];
 
-/// The demonstration widgets (`--geppio-demo-fixtures`): Main holds four widgets in pairs.
-pub const DEMO_LAUNCH: Launch = Launch {
-    args: &["--geppio-demo-fixtures"],
+/// The sample widgets (`GEPPIO_TEST_SAMPLES`): Main holds four widgets in pairs.
+pub const SAMPLES_LAUNCH: Launch = Launch {
+    hooks: &[("GEPPIO_TEST_SAMPLES", "1")],
     ..Launch::PLAIN
 };
 
@@ -142,7 +142,7 @@ fn panel(state: &Value, id: &str, key: &str) -> Value {
     state["panels"]["panels"][id][key].clone()
 }
 
-/// With the demonstration widgets in edit mode: a pair divider moved by keyboard, two
+/// With the sample widgets in edit mode: a pair divider moved by keyboard, two
 /// widgets selected and swapped, a widget docked to the left, its panel closed and opened
 /// again, and another widget floating on the right.
 pub fn presentations_and_pairs(s: &mut Session) -> Result<(), Failure> {

@@ -48,6 +48,8 @@ mod rail_frame;
 mod recovery_view;
 mod regions;
 mod replace_fs;
+#[cfg(feature = "automation")]
+mod samples;
 mod search_fs;
 mod search_view;
 mod terminal_ed;
@@ -103,12 +105,11 @@ impl AssetSource for Assets {
 }
 
 fn main() {
-    let mut options = Options::from_env(
+    let options = Options::from_env(
         |key| std::env::var(key).ok(),
         &std::env::temp_dir(),
         options::canonical_dir,
     );
-    options.demo_fixtures = options::demo_requested(std::env::args_os());
     let prefs = Prefs::load(options.profile.as_deref());
     i18n::preset(
         i18n::I18n {

@@ -76,7 +76,6 @@ impl Workbench {
             self.required_bubble(crate::workbench::RequiredField::CompositionName, name_empty)
                 .is_some(),
         ]);
-        state["demo"] = serde_json::json!(self.session.demo_fixtures());
         state["notificationTitles"] = serde_json::json!(
             self.panels
                 .notifications
@@ -85,8 +84,12 @@ impl Workbench {
                 .collect::<Vec<_>>()
         );
         state["theme"] = serde_json::json!(format!("{:?}", geppui::theme(cx).name));
-        state["catalogTypes"] =
-            serde_json::json!(self.tiles().iter().map(|t| t.id).collect::<Vec<_>>());
+        state["catalogTypes"] = serde_json::json!(
+            self.tiles()
+                .iter()
+                .map(|t| t.id.clone())
+                .collect::<Vec<_>>()
+        );
         // The App Host: the experience and GeppIO Code's session state (never a path).
         state["experience"] = serde_json::json!(self.apps.experience.id());
         state["codeActivity"] = serde_json::json!(self.apps.code.activity.id());
@@ -134,7 +137,7 @@ impl Workbench {
         let visible: Vec<&str> = tiles
             .iter()
             .filter(|t| c.matches(t) && c.category.is_none_or(|k| t.category == k))
-            .map(|t| t.id)
+            .map(|t| t.id.as_ref())
             .collect();
         let destination = self.destination(&tiles).map(|d| {
             d.reasons
@@ -147,7 +150,7 @@ impl Workbench {
         candidates.extend(
             tiles
                 .iter()
-                .map(|t| format!("catalog-tile-{}", kebab(t.id))),
+                .map(|t| format!("catalog-tile-{}", kebab(&t.id))),
         );
         candidates.extend(
             self.session_slots()
@@ -197,7 +200,7 @@ impl Workbench {
             "moving": c.moving,
             "reasons": destination,
             "visible": visible,
-            "available": tiles.iter().map(|t| (t.id, t.available.iter().map(|a| a.key()).collect::<Vec<_>>())).collect::<HashMap<_, _>>(),
+            "available": tiles.iter().map(|t| (t.id.as_ref(), t.available.iter().map(|a| a.key()).collect::<Vec<_>>())).collect::<HashMap<_, _>>(),
             "gesture": gesture,
             "blocked": self.edit.blocked,
             "removing": self.removing,
@@ -212,8 +215,6 @@ impl Workbench {
             "sidebarScroll": -self.metrics.css(self.sidebar_scroll.offset().y),
             "mainScrollX": -self.metrics.css(self.main_scroll.offset().x),
             "gridScroll": -self.metrics.css(self.edit.grid_scroll.offset().y),
-            "name": self.properties.name,
-            "comfortable": self.properties.comfortable,
             "focus": self.focus_name(window, cx),
             "placements": placements,
             "ports": Region::ALL.map(|r| {

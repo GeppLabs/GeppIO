@@ -1,16 +1,14 @@
-//! Workbench model: widget registry, snapshot types, limits
+//! Workbench model: the widget registry its caller supplies, snapshot types, limits
 //! and the organization helpers shared by the codec and the commands.
 use super::chrome::{WorkbenchChrome, default_chrome};
 use super::portable::PortableLayout;
 use super::presentations::{Presentation, Presentations};
-use crate::freeform::{Layout, constraint_in_region, default_freeform};
+use crate::freeform::constraint_in_region;
 use crate::js;
 use crate::layout::policy::{GAP, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Constraint, Constraints, PerRegion, Placement, References, Region, Size};
 use geppio_i18n::{Msg, TextArg};
 
-/// Storage key of the active host envelope.
-pub const WORKBENCH_KEY: &str = "geppio:workbench:v1";
 /// Identity of the protected Home bar.
 pub const HOME: &str = "home";
 /// Icons a user bar may use.
@@ -23,10 +21,8 @@ pub const TAB_STRIP_HEIGHT: f64 = 32.0;
 
 /// Organization limits (`LIMITS`).
 pub mod limits {
-    /// Active custom bars a new activation may reach.
+    /// Active custom bars.
     pub const ACTIVE_BARS: usize = 14;
-    /// Active custom bars an existing document may contain.
-    pub const LEGACY_ACTIVE_BARS: usize = 20;
     /// Saved custom bars.
     pub const SAVED_BARS: usize = 100;
     /// Saved compositions.
@@ -55,8 +51,8 @@ pub enum Presence {
     MultipleAreas,
 }
 
-/// A registered widget type. Metadata comes only from bundled declarations or validated
-/// native inventory; documents cannot add fields or authority.
+/// A registered widget type. Metadata comes only from the caller's declarations or the
+/// installed plugins; documents cannot add fields or authority.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetType {
     /// Qualified type identity (`host:…` or `plugin:<plugin>:<widget>`).
@@ -77,14 +73,13 @@ pub struct WidgetType {
     pub presence: Presence,
     /// Sizing contract.
     pub constraint: Constraint,
-    /// Synthetic demo fixture name (host demo widgets only).
+    /// The short identity the type's view uses instead of a qualified one (`summary`), also
+    /// the key the application draws it by. Only the test samples have one.
     pub fixture: Option<String>,
     /// Plugin widget identity.
     pub widget_id: Option<String>,
     /// Plugin identity.
     pub plugin_id: Option<String>,
-    /// Retired demo type: excluded from the catalog, archived on load.
-    pub retired: bool,
     /// Declared by recovery only; the plugin no longer provides it.
     pub missing: bool,
     /// Presentations available in Main (`presentations.main`).
@@ -155,93 +150,9 @@ pub struct InstalledPlugin {
     pub recovery_widgets: Vec<PluginWidget>,
 }
 
-fn host_type(
-    id: &str,
-    title: Msg,
-    category: Msg,
-    description: Msg,
-    min: Size,
-    default: Size,
-    regions: &[Region],
-) -> WidgetType {
-    WidgetType {
-        id: id.to_owned(),
-        owner: "host".to_owned(),
-        title: title.into(),
-        category,
-        description: description.into(),
-        appearance: Appearance::Card,
-        presence: Presence::SingleView,
-        constraint: Constraint {
-            min,
-            default,
-            max: Size::new(24000.0, 24000.0),
-            resize_x: true,
-            resize_y: true,
-            region_min: PerRegion::default(),
-            regions: regions.to_vec(),
-        },
-        fixture: None,
-        widget_id: None,
-        plugin_id: None,
-        retired: false,
-        missing: false,
-        presentations: None,
-        preserve_normal_geometry: false,
-        maximize: true,
-        tab_host: false,
-        tab_member: false,
-    }
-}
-
-/// The essential first-party host types: file editor, file explorer, terminal and Git.
-pub fn host_types() -> Vec<WidgetType> {
-    use Region::{Bottom, Main, Sidebar};
-    vec![
-        host_type(
-            "host:file-editor",
-            Msg::WidgetsFileEditor,
-            Msg::CatalogCategoryFilesEditor,
-            Msg::WidgetsFileEditorDescription,
-            Size::new(320.0, 240.0),
-            Size::new(640.0, 480.0),
-            &[Main],
-        ),
-        host_type(
-            "host:file-explorer",
-            Msg::WidgetsFileExplorer,
-            Msg::CatalogCategoryFilesEditor,
-            Msg::WidgetsFileExplorerDescription,
-            Size::new(180.0, 160.0),
-            Size::new(300.0, 400.0),
-            &[Main, Sidebar],
-        ),
-        host_type(
-            "host:terminal",
-            Msg::CommonTerminal,
-            Msg::CatalogCategoryTerminalTasks,
-            Msg::WidgetsTerminalDescription,
-            Size::new(320.0, 105.0),
-            Size::new(640.0, 320.0),
-            &[Main, Bottom],
-        ),
-        host_type(
-            "host:git-changes",
-            Msg::WidgetsGitChanges,
-            Msg::CommonDevelopment,
-            Msg::WidgetsGitChangesDescription,
-            Size::new(180.0, 180.0),
-            Size::new(320.0, 420.0),
-            &[Main, Sidebar],
-        ),
-    ]
-}
-
-/// The widget registry: demo fixtures, the host essentials and every
-/// plugin widget (including recovery-only declarations).
-pub fn widget_registry(plugins: &[InstalledPlugin], demo_fixtures: bool) -> Registry {
-    let mut entries = super::demo::demo_types(demo_fixtures);
-    entries.extend(host_types());
+/// The widget types of the installed plugins, including recovery-only declarations.
+pub fn plugin_types(plugins: &[InstalledPlugin]) -> Vec<WidgetType> {
+    let mut entries = Vec::new();
     for plugin in plugins {
         let essentials = plugin.id == "geppio.workspace-essentials";
         for widget in plugin.widgets.iter().chain(&plugin.recovery_widgets) {
@@ -282,7 +193,6 @@ pub fn widget_registry(plugins: &[InstalledPlugin], demo_fixtures: bool) -> Regi
                 fixture: None,
                 widget_id: Some(w.to_owned()),
                 plugin_id: Some(plugin.id.clone()),
-                retired: false,
                 missing: !plugin.widgets.iter().any(|current| current.id == widget.id),
                 presentations: (essentials && w == "notes").then(|| {
                     vec![
@@ -298,7 +208,7 @@ pub fn widget_registry(plugins: &[InstalledPlugin], demo_fixtures: bool) -> Regi
             });
         }
     }
-    Registry::new(entries)
+    entries
 }
 
 /// The model identity of a type (`model:<type>`).
@@ -489,7 +399,7 @@ pub struct Composition {
     pub chrome: Option<super::chrome::ChromePatch>,
     /// Saved tab groups.
     pub groups: Option<WidgetGroups>,
-    /// Inert imported recipe (envelope v3).
+    /// Inert imported recipe.
     pub portable: Option<PortableLayout>,
 }
 
@@ -539,23 +449,6 @@ pub struct Organization {
     pub composition_order: Option<Vec<String>>,
 }
 
-/// Archived retired demo views and their geometry.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DemoArchive {
-    /// Reference sizes when retired.
-    pub reference: References,
-    /// Archived placements.
-    pub placements: Vec<Placement>,
-    /// Archived views.
-    pub views: Vec<View>,
-    /// Archived bar memberships `(id, members, positions)`.
-    pub bars: Vec<(String, Vec<String>, Positions)>,
-    /// Archived presentation preferences.
-    pub presentations: Presentations,
-    /// JSON key order: archives created by retirement write `views` before `placements`.
-    pub views_first: bool,
-}
-
 /// The whole workbench document: layout plus organization.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkbenchSnapshot {
@@ -565,8 +458,6 @@ pub struct WorkbenchSnapshot {
     pub placements: Vec<Placement>,
     /// Organization.
     pub organization: Organization,
-    /// Archived retired demos.
-    pub retired_demos: Option<DemoArchive>,
 }
 
 /// How a composition is applied: its format cells only, or its saved widgets.
@@ -611,9 +502,31 @@ pub struct SessionDraft {
     pub format_mode: Option<ApplyMode>,
     /// Widgets the emptied format holds aside.
     pub format_source: Option<FormatSource>,
-    /// The host's session-local state (theme, centre snap, layout name, demo
-    /// properties) as the host serializes it. Edit history and Cancel restore it.
-    pub local: Option<String>,
+    /// The host's session-local settings. Edit history and Cancel restore them.
+    pub local: Option<LocalState>,
+}
+
+/// Settings the host keeps outside the document that undo, redo and Cancel restore with it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalState {
+    /// The dark theme is on.
+    pub dark_theme: bool,
+    /// Moves snap to the centre of a region.
+    pub snap_center: bool,
+    /// The name the title bar shows for the layout; empty shows the default.
+    pub project_name: String,
+}
+
+/// The widgets a workbench offers, supplied by its caller: the model knows no widget type of
+/// its own. The product's set is [`super::product::widgets`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetSet {
+    /// Every widget type.
+    pub registry: Registry,
+    /// The scene of a profile without a stored document.
+    pub start: WorkbenchSnapshot,
+    /// The built-in compositions, in library order.
+    pub presets: Vec<Composition>,
 }
 
 impl SessionDraft {
@@ -878,43 +791,21 @@ pub fn snapshot_constraints(snapshot: &WorkbenchSnapshot, registry: &Registry) -
     )
 }
 
-/// Adopts a freeform layout into the workbench envelope.
-pub fn adopt_layout(layout: &Layout) -> WorkbenchSnapshot {
-    use super::chrome::ChromeRegion;
-    let mut chrome = default_chrome();
-    // Explicit adoption maps an occupied legacy inner reference to approved chrome.
-    for (region, chrome_region) in [
-        (Region::Sidebar, ChromeRegion::Sidebar),
-        (Region::Bottom, ChromeRegion::Bottom),
-    ] {
-        if layout.placements.iter().any(|p| p.region == region) {
-            let limits = chrome_region.limits();
-            let (extent, target) = if region == Region::Sidebar {
-                (layout.reference.sidebar.width + 30.0, &mut chrome.sidebar)
-            } else {
-                (layout.reference.bottom.height + 20.0, &mut chrome.bottom)
-            };
-            target.size = js::max(limits.min, js::min(limits.max, extent));
-        }
-    }
-    let sidebar: Vec<&Placement> = layout
-        .placements
-        .iter()
-        .filter(|p| p.region == Region::Sidebar)
-        .collect();
-    let mut positions = Positions::new();
-    for p in &sidebar {
-        positions.set(&format!("host:{}", p.id), p.y);
-    }
+/// The reference sizes of the scene a profile starts with.
+pub const START_REFERENCE: References = PerRegion {
+    main: Size::new(1567.0, 774.0),
+    sidebar: Size::new(253.0, 950.0),
+    bottom: Size::new(1543.0, 147.0),
+};
+
+/// The scene of a profile without a stored document: empty regions, the Home bar and the
+/// three built-in favorites.
+pub fn initial_workbench() -> WorkbenchSnapshot {
     WorkbenchSnapshot {
-        reference: layout.reference,
-        placements: layout.placements.clone(),
+        reference: START_REFERENCE,
+        placements: Vec::new(),
         organization: Organization {
-            views: layout
-                .placements
-                .iter()
-                .map(|p| View::new(p.id.clone(), &format!("host:{}", p.id)))
-                .collect(),
+            views: Vec::new(),
             bars: vec![UserBar {
                 id: HOME.to_owned(),
                 // A bar the user did not name stores the id of its default name.
@@ -922,8 +813,8 @@ pub fn adopt_layout(layout: &Layout) -> WorkbenchSnapshot {
                 user_named: false,
                 icon: "home".to_owned(),
                 archived: false,
-                members: sidebar.iter().map(|p| format!("host:{}", p.id)).collect(),
-                positions,
+                members: Vec::new(),
+                positions: Positions::new(),
             }],
             active_bar: HOME.to_owned(),
             compositions: Vec::new(),
@@ -933,52 +824,39 @@ pub fn adopt_layout(layout: &Layout) -> WorkbenchSnapshot {
                 "system:balanced".to_owned(),
             ],
             default_composition: Some("system:default".to_owned()),
-            chrome,
+            chrome: default_chrome(),
             presentations: Presentations::default(),
             groups: None,
             composition_order: None,
         },
-        retired_demos: None,
     }
 }
 
-/// The startup/reset workbench. Synthetic scenes are opt-in fixtures,
-/// never the normal startup policy: without `demo_fixtures` the regions are empty.
-pub fn initial_workbench(demo_fixtures: bool) -> WorkbenchSnapshot {
-    let mut snapshot = adopt_layout(&default_freeform());
-    snapshot.reference = PerRegion {
-        main: Size::new(1567.0, 774.0),
-        sidebar: Size::new(253.0, 950.0),
-        bottom: Size::new(1543.0, 147.0),
-    };
-    let seeds = [
-        ("summary", Region::Main, 0.0, 0.0, 778.5, 382.0),
-        ("queue", Region::Main, 788.5, 0.0, 778.5, 382.0),
-        ("properties", Region::Main, 0.0, 392.0, 778.5, 382.0),
-        ("activity", Region::Main, 788.5, 392.0, 778.5, 382.0),
-        ("notes", Region::Sidebar, 0.0, 0.0, 253.0, 300.0),
-        ("library", Region::Sidebar, 0.0, 310.0, 253.0, 230.0),
-        ("chart", Region::Bottom, 0.0, 0.0, 1543.0, 147.0),
-    ];
-    snapshot.placements = seeds
-        .iter()
-        .map(|&(id, region, x, y, w, h)| {
-            Placement::new(id, region, crate::layout::Bounds::new(x, y, w, h))
-        })
-        .collect();
-    let home = &mut snapshot.organization.bars[0];
-    home.members = vec!["host:notes".to_owned(), "host:library".to_owned()];
-    home.positions = Positions::new();
-    home.positions.set("host:notes", 0.0);
-    home.positions.set("host:library", 310.0);
-    if !demo_fixtures {
-        snapshot.placements.clear();
-        snapshot.organization.views.clear();
-        let home = &mut snapshot.organization.bars[0];
-        home.members.clear();
-        home.positions = Positions::new();
+/// The scene of Settings' initial-composition preview: Main and Bottom emptied, the Sidebar,
+/// the bars and their Sidebar tab groups kept, the regions and presentations as they start.
+pub fn reset_workbench(source: &WorkbenchSnapshot) -> WorkbenchSnapshot {
+    let initial = initial_workbench();
+    let mut organization = source.organization.clone();
+    if let Some(groups) = &mut organization.groups {
+        groups.entries.retain(|g| {
+            source
+                .placements
+                .iter()
+                .any(|p| p.id == g.frame_id && p.region == Region::Sidebar)
+        });
     }
-    snapshot
+    organization.chrome = initial.organization.chrome;
+    organization.presentations = initial.organization.presentations.clone();
+    WorkbenchSnapshot {
+        organization,
+        placements: source
+            .placements
+            .iter()
+            .filter(|p| p.region == Region::Sidebar)
+            .cloned()
+            .collect(),
+        ..initial
+    }
 }
 
 /// Main/Bottom placements plus the active bar's Sidebar stack ordered by saved position;
@@ -1077,7 +955,7 @@ pub enum Operation {
 /// Why a placement is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlacementRefusal {
-    /// Retired, missing or ineligible for the region.
+    /// Missing or ineligible for the region.
     Incompatible,
     /// The owner is disabled.
     Paused,
@@ -1113,7 +991,7 @@ pub fn evaluate_placement(
     let Some(t) = registry.get(type_id) else {
         return Err(PlacementRefusal::Incompatible);
     };
-    if t.retired || t.missing || !t.constraint.allows(region) {
+    if t.missing || !t.constraint.allows(region) {
         return Err(PlacementRefusal::Incompatible);
     }
     if disabled.contains(&t.owner) {

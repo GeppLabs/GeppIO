@@ -15,16 +15,13 @@ use super::commands::{
     ResizePair, add_widget as add_command, move_view, reconcile_bar_heights, remove_presence,
     resize_pair, swap_views,
 };
-use super::compositions::{
-    SlotIntention, apply_to_draft, available_composition, composition_scene, fill_reservation,
-    system_compositions,
-};
+use super::compositions::{SlotIntention, apply_to_draft, composition_scene, fill_reservation};
 use super::groups::group_transfer_plan;
 use super::history::{EditHistory, format_signature};
 use super::model::{
-    ApplyMode, Composition, FormatSource, Registry, SessionDraft, SessionSlot, UserBar,
-    WorkbenchSnapshot, active_placements, initial_workbench, limits, sidebar_insertion,
-    snapshot_constraints,
+    ApplyMode, Composition, FormatSource, LocalState, Registry, SessionDraft, SessionSlot, UserBar,
+    WidgetSet, WorkbenchSnapshot, active_placements, initial_workbench, limits, reset_workbench,
+    sidebar_insertion, snapshot_constraints,
 };
 use super::presentations::{
     Presentation, PresentationPatch, change_presentation, panel_ids, presentation_for,
@@ -63,26 +60,6 @@ pub type GestureKind = Gesture;
 /// Regions a picked-up frame may be dropped into.
 pub type DropZones = Vec<Region>;
 
-/// What became of region chrome an older host kept outside the document.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChromeAdoption {
-    /// The document took the values and was saved with them.
-    Adopted,
-    /// The document already has its own regions (or the values are the defaults): the old
-    /// values are stale.
-    Kept,
-    /// Not now: recovery, a pending normalization, Edit or a refused write. Ask again later.
-    Deferred,
-}
-
-/// Whether two chromes show the same regions (visibility and size; key order aside).
-fn same_regions(a: &super::chrome::WorkbenchChrome, b: &super::chrome::WorkbenchChrome) -> bool {
-    let same = |x: &super::chrome::RegionChrome, y: &super::chrome::RegionChrome| {
-        x.visible == y.visible && x.size == y.size
-    };
-    same(&a.sidebar, &b.sidebar) && same(&a.bottom, &b.bottom)
-}
-
 /// Why a session operation was refused. The draft is unchanged in every case.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionError {
@@ -110,7 +87,7 @@ pub enum SessionError {
     Storage(String),
 }
 
-/// Storage of the `geppio:workbench:v1` bytes.
+/// Storage of the workbench document's bytes.
 pub trait WorkbenchStore {
     /// The stored bytes, if any.
     fn get(&self) -> Result<Option<String>, String>;
@@ -252,6 +229,8 @@ pub fn project_view(
 #[derive(Clone, Debug)]
 pub struct EditSession {
     registry: Registry,
+    /// The built-in compositions of the widget set.
+    presets: Vec<Composition>,
     committed: WorkbenchSnapshot,
     observed: Option<String>,
     initial_raw: Option<String>,
@@ -265,7 +244,6 @@ pub struct EditSession {
     baseline: String,
     gesture: Option<ActiveGesture>,
     message: Text,
-    demo_fixtures: bool,
     /// A pair resize outside Edit shows here until it is saved or cancelled (`preview`).
     preview: Option<WorkbenchSnapshot>,
     /// The mode a running pair drag started in (`Some(editing)`); a drag that outlives a
@@ -274,25 +252,20 @@ pub struct EditSession {
 }
 
 impl EditSession {
-    /// Opens the stored bytes: no
-    /// bytes start the initial workbench; invalid bytes start it in recovery and are kept.
-    pub fn open(registry: Registry, stored: Option<&str>, demo_fixtures: bool) -> Self {
+    /// Opens the stored bytes over the widgets the caller offers: no bytes start the widget
+    /// set's scene; invalid bytes start empty regions in recovery and are kept.
+    pub fn open(widgets: WidgetSet, stored: Option<&str>) -> Self {
+        let WidgetSet {
+            registry,
+            start,
+            presets,
+        } = widgets;
         let (snapshot, recovery, message) = match stored {
-            None => (
-                initial_workbench(demo_fixtures),
-                false,
-                Msg::EditUseModeProtected,
-            ),
+            None => (start, false, Msg::EditUseModeProtected),
             Some(raw) => match parse_workbench(raw, &registry) {
-                // With the demo widgets on, archived demos return (native round trip).
-                Ok(snapshot) if demo_fixtures => (
-                    super::retirement::restore_demo_views(&snapshot, &registry).unwrap_or(snapshot),
-                    false,
-                    Msg::EditCompositionProtected,
-                ),
                 Ok(snapshot) => (snapshot, false, Msg::EditCompositionProtected),
                 Err(_) => (
-                    initial_workbench(false),
+                    initial_workbench(),
                     true,
                     Msg::RecoveryCompositionUnavailable,
                 ),
@@ -306,6 +279,7 @@ impl EditSession {
         let baseline = format_signature(&snapshot, &[]);
         Self {
             registry,
+            presets,
             committed: snapshot.clone(),
             observed: stored.map(str::to_owned),
             initial_raw: stored.map(str::to_owned),
@@ -319,7 +293,6 @@ impl EditSession {
             baseline,
             gesture: None,
             message: message.into(),
-            demo_fixtures,
             preview: None,
             pair_mode: None,
         }
@@ -328,8 +301,8 @@ impl EditSession {
     /// Opens over a stored document that exists but could not be read (too large, invalid
     /// UTF-8, an I/O error): the same recovery as an invalid document, and nothing observed,
     /// so edit stays closed and the file is never replaced.
-    pub fn open_unreadable(registry: Registry, demo_fixtures: bool) -> Self {
-        let mut session = Self::open(registry, Some(""), demo_fixtures);
+    pub fn open_unreadable(widgets: WidgetSet) -> Self {
+        let mut session = Self::open(widgets, Some(""));
         session.observed = None;
         session.initial_raw = None;
         session
@@ -1261,16 +1234,13 @@ impl EditSession {
         self.history.clear();
         self.open_checkpoint();
         self.baseline = format_signature(&self.committed, &[]);
-        let next =
-            super::retirement::retire_demo_views(next.clone(), &self.registry).unwrap_or(next);
         let _ = self.put(settle_snapshot(&next));
         self.editing = true;
         self.message = message.into();
     }
 
-    /// Settings "Importar layout": a workbench envelope or a freeform layout
-    /// opens in the preview; Save adopts it without touching the original file. Returns
-    /// whether the preview opened.
+    /// Settings "Importar layout": a workbench document opens in the preview; Save adopts it
+    /// without touching the original file. Returns whether the preview opened.
     pub fn import_preview(&mut self, text: &str) -> bool {
         if self.editing {
             self.message = Msg::CompositionsImportWhileEditing.into();
@@ -1280,23 +1250,17 @@ impl EditSession {
             self.message = Msg::CompositionsImportTooLarge.into();
             return false;
         }
-        let next = match parse_workbench(text, &self.registry) {
-            Ok(snapshot) => snapshot,
-            Err(_) => match crate::freeform::schema::parse_freeform(text) {
-                Ok(layout) => super::model::adopt_layout(&layout),
-                Err(_) => {
-                    self.message = Msg::CompositionsImportIncompatible.into();
-                    return false;
-                }
-            },
+        let Ok(next) = parse_workbench(text, &self.registry) else {
+            self.message = Msg::CompositionsImportIncompatible.into();
+            return false;
         };
         self.preview_scene(next, Msg::CompositionsImportPreviewed);
         true
     }
 
-    /// The initial-composition preview of Settings.
-    pub fn reset_preview(&mut self, demo_fixtures: bool) {
-        let next = super::retirement::reset_workbench(&self.draft.snapshot, demo_fixtures);
+    /// The initial-composition preview of Settings ([`reset_workbench`]).
+    pub fn reset_preview(&mut self) {
+        let next = reset_workbench(&self.draft.snapshot);
         self.preview_scene(next, Msg::CompositionsInitialPreviewed);
     }
 
@@ -1538,15 +1502,15 @@ impl EditSession {
         self.normalization_pending
     }
 
-    /// The host's session-local state as it serialized it.
-    pub fn local(&self) -> Option<&str> {
-        self.draft.local.as_deref()
+    /// The host's session-local settings, once the host has set them.
+    pub fn local(&self) -> Option<&LocalState> {
+        self.draft.local.as_ref()
     }
 
     /// A change of the host's local state: one intention inside Edit (undo,
     /// redo and Cancel restore it), applied as is outside. The host applies what
     /// [`Self::local`] returns after undo, redo and Cancel.
-    pub fn change_local(&mut self, local: String) {
+    pub fn change_local(&mut self, local: LocalState) {
         let before = self.draft.clone();
         let after = SessionDraft {
             local: Some(local),
@@ -1558,45 +1522,6 @@ impl EditSession {
         self.apply(after);
     }
 
-    /// Adopts region chrome kept by an older host outside the document (native
-    /// `preferences.json`) when the document still shows the default
-    /// regions, and saves it at once so the old values can be dropped. The session message
-    /// is left as it was.
-    pub fn adopt_initial_chrome(
-        &mut self,
-        chrome: super::chrome::WorkbenchChrome,
-        store: &mut dyn WorkbenchStore,
-    ) -> ChromeAdoption {
-        if self.editing || self.recovery || self.normalization_pending {
-            return ChromeAdoption::Deferred;
-        }
-        let default = super::chrome::default_chrome();
-        if !same_regions(&self.committed.organization.chrome, &default)
-            || same_regions(&chrome, &default)
-        {
-            return ChromeAdoption::Kept;
-        }
-        let mut next = self.committed.clone();
-        for (to, from) in [
-            (&mut next.organization.chrome.sidebar, chrome.sidebar),
-            (&mut next.organization.chrome.bottom, chrome.bottom),
-        ] {
-            to.visible = from.visible;
-            to.size = from.size;
-        }
-        let message = self.message.clone();
-        let result = self.commit_with(next, false, store, None);
-        self.message = message;
-        match result {
-            Ok(()) => ChromeAdoption::Adopted,
-            Err(_) => ChromeAdoption::Deferred,
-        }
-    }
-
-    /// Whether the demo fixtures (and their presets) are enabled.
-    pub fn demo_fixtures(&self) -> bool {
-        self.demo_fixtures
-    }
     /// The reserved format slots of the draft.
     pub fn slots(&self) -> &[SessionSlot] {
         &self.draft.slots
@@ -1614,18 +1539,12 @@ impl EditSession {
         self.draft.format_source.as_ref()
     }
 
-    /// The library: the presets, then the saved records with retired views removed.
+    /// The library: the presets, then the saved records.
     pub fn compositions(&self) -> Vec<Composition> {
-        system_compositions(self.demo_fixtures)
-            .into_iter()
-            .chain(
-                self.draft
-                    .snapshot
-                    .organization
-                    .compositions
-                    .iter()
-                    .map(|c| available_composition(c, &self.registry)),
-            )
+        self.presets
+            .iter()
+            .chain(&self.draft.snapshot.organization.compositions)
+            .cloned()
             .collect()
     }
     /// A library entry by identity.

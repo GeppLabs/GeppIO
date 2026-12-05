@@ -954,9 +954,6 @@ impl Workbench {
             let free = overlay && state.anchor.is_none();
             let compact = state.presentation == Presentation::Docked && !shown;
             let scroll = self.scroll_handle(&format!("panel-{id}"));
-            let props = self.props_handler(cx);
-            let name = (fixture == "properties" && !editing && shown)
-                .then(|| self.name_field.clone().into_any_element());
             let scope = self
                 .edit
                 .panel
@@ -964,19 +961,20 @@ impl Workbench {
                 .entry(id.clone())
                 .or_insert_with(|| cx.focus_handle())
                 .clone();
+            let content = self.widget_content(
+                &fixture,
+                false,
+                window.w.into(),
+                !editing && shown,
+                editing,
+                m,
+                t,
+                cx,
+            );
             let content = div()
                 .w_full()
                 .track_focus(&scope)
-                .child(widgets::content(
-                    &fixture,
-                    widgets::Fit::new(false, window.w),
-                    m,
-                    t,
-                    &self.properties,
-                    props,
-                    name,
-                    editing,
-                ))
+                .child(content)
                 .into_any_element();
             // The content goes away while focus is inside it: the keys move to the bar
             // (`presentation.open === false && focusInside`).
@@ -1027,7 +1025,7 @@ impl Workbench {
             // reveals it and, in Edit, moves it ("Painel de {0}").
             if compact || free {
                 let (down_id, key_id) = (id.clone(), id.clone());
-                let title = i18n::t(widgets::title(&fixture));
+                let title = widgets::title(&fixture);
                 let key = format!("panel-bar-{}", crate::identity::kebab(id));
                 let handle = geppui::button::registered_focus(&SharedString::from(key.clone()), cx);
                 let bar_focus = handle.clone();
@@ -1079,7 +1077,7 @@ impl Workbench {
             if editing {
                 let control = self.presentation_control(id, vertical, free && !shown, m, t, cx);
                 let rid = id.clone();
-                let title = i18n::t(widgets::title(&fixture));
+                let title = widgets::title(&fixture);
                 let remove = div()
                     .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
                     .accessible_role(gpui::Role::Button)

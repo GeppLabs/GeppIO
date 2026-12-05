@@ -10,8 +10,6 @@ use crate::layout::geometry::{clamp, collides, valid_layout, valid_rect};
 use crate::layout::policy::{MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Bounds, Constraints, Placement, Region, Size, Surface};
 
-/// The pilot view of version-1 presentation documents.
-pub const PILOT_VIEW: &str = "properties";
 /// Minimum panel size.
 pub const PANEL_MIN: (f64, f64) = (240.0, 220.0);
 
@@ -161,7 +159,7 @@ pub fn panel_ids(source: &WorkbenchSnapshot) -> Vec<String> {
     out
 }
 
-/// Validates presentation preferences; version 1 is read as 2.
+/// Validates presentation preferences (`{ version: 2, entries }`, the one shape).
 pub fn parse_presentations(
     value: Option<&Json>,
     views: &[View],
@@ -172,11 +170,10 @@ pub fn parse_presentations(
     };
     let version = value.get("version").and_then(Json::as_f64);
     let entries = value.get("entries").and_then(Json::as_array);
-    let (Some(version @ (1.0 | 2.0)), Some(entries)) = (version, entries) else {
+    let (Some(2.0), Some(entries)) = (version, entries) else {
         return reject("Unsupported presentations");
     };
-    let v1 = version == 1.0;
-    if entries.len() > if v1 { 1 } else { MAX_WIDGETS } {
+    if entries.len() > MAX_WIDGETS {
         return reject("Unsupported presentations");
     }
     let mut seen: Vec<String> = Vec::new();
@@ -235,15 +232,11 @@ pub fn parse_presentations(
             || t.presentations.is_none()
             || seen.contains(&view.id)
             || item.get("open").and_then(Json::as_bool).is_none()
-            || (if v1 {
-                view.id != PILOT_VIEW || anchor != Some(Edge::Bottom)
-            } else {
-                !anchor_null && anchor.is_none()
-            })
+            || (!anchor_null && anchor.is_none())
             || (presentation == Presentation::Docked && anchor_null)
-            || (!v1 && presentation == Presentation::Normal && !anchor_null)
+            || (presentation == Presentation::Normal && !anchor_null)
             || !panel(preferred)
-            || (!v1 && !point(position))
+            || !point(position)
         {
             return invalid();
         }
@@ -261,13 +254,7 @@ pub fn parse_presentations(
                 anchor
             },
             preferred: preferred.expect("checked").clone(),
-            position: if v1 {
-                JsonObject::new()
-                    .with("x", Json::Number(24.0))
-                    .with("y", Json::Number(24.0))
-            } else {
-                position.expect("checked").clone()
-            },
+            position: position.expect("checked").clone(),
         });
     }
     Ok(Presentations { entries: out })

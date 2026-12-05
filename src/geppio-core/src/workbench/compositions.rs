@@ -5,9 +5,8 @@ use geppio_i18n::Msg;
 use super::chrome::{ChromePatch, ChromePatchEntry, apply_chrome};
 use super::commands::{add_widget, fit_targets, move_view};
 use super::model::{
-    Composition, CompositionMode, FormatSlot, FormatSource, Presence, Registry, SessionDraft,
-    SessionSlot, View, WidgetGroups, WorkbenchSnapshot, initial_workbench, limits,
-    surface_placements,
+    Composition, CompositionMode, FormatSlot, FormatSource, Presence, Registry, START_REFERENCE,
+    SessionDraft, SessionSlot, WidgetGroups, WorkbenchSnapshot, limits, surface_placements,
 };
 use super::names::PRESETS;
 use crate::layout::policy::{GAP, MAX_WIDGETS};
@@ -15,55 +14,39 @@ use crate::layout::{Bounds, Placement, Region, Size, Surface, collides};
 
 pub use super::model::ApplyMode;
 
-/// The built-in presets Standard, Focus and Balanced, each named by its message id.
-pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
-    let initial = initial_workbench(demo_fixtures);
+/// The built-in presets Standard, Focus and Balanced, each named by its message id: their
+/// formats and remembered region sizes, with no widgets. Focus has two cells side by side in
+/// Main; Standard and Balanced have one in Main and one in the Bottom panel.
+pub fn system_compositions() -> Vec<Composition> {
+    let reference = START_REFERENCE;
     let preset = |(id, name): (&str, Msg)| {
         let focus = id == "focus";
-        let ids: [&str; 2] = if focus {
-            ["summary", "queue"]
-        } else {
-            ["summary", "chart"]
-        };
-        let (width, height) = (initial.reference.main.width, initial.reference.main.height);
-        let format: Vec<FormatSlot> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, widget)| {
-                let chart = *widget == "chart";
+        let (width, height) = (reference.main.width, reference.main.height);
+        let format: Vec<FormatSlot> = (0..2)
+            .map(|i| {
+                let bottom = !focus && i == 1;
                 FormatSlot {
                     id: format!("format:{id}:{i}"),
-                    region: if chart { Region::Bottom } else { Region::Main },
+                    region: if bottom { Region::Bottom } else { Region::Main },
                     x: if focus {
                         i as f64 * (width + GAP) / 2.0
                     } else {
                         0.0
                     },
                     y: 0.0,
-                    width: if chart {
-                        initial.reference.bottom.width
+                    width: if bottom {
+                        reference.bottom.width
                     } else if focus {
                         (width - GAP) / 2.0
                     } else {
                         width
                     },
-                    height: if chart {
-                        initial.reference.bottom.height
+                    height: if bottom {
+                        reference.bottom.height
                     } else {
                         height
                     },
                 }
-            })
-            .collect();
-        let placements = ids
-            .iter()
-            .zip(&format)
-            .map(|(widget, slot)| {
-                Placement::new(
-                    *widget,
-                    slot.region,
-                    Bounds::new(slot.x, slot.y, slot.width, slot.height),
-                )
             })
             .collect();
         let chrome = ChromePatch {
@@ -85,19 +68,9 @@ pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
             } else {
                 vec![Region::Main, Region::Bottom]
             },
-            reference: initial.reference,
-            views: initial
-                .organization
-                .views
-                .iter()
-                .filter(|v| ids.contains(&v.id.as_str()))
-                .cloned()
-                .collect(),
-            placements: if demo_fixtures {
-                placements
-            } else {
-                Vec::new()
-            },
+            reference,
+            views: Vec::new(),
+            placements: Vec::new(),
             mode: CompositionMode::FormatWidgets,
             format,
             chrome: Some(chrome),
@@ -106,27 +79,6 @@ pub fn system_compositions(demo_fixtures: bool) -> Vec<Composition> {
         }
     };
     PRESETS.into_iter().map(preset).collect()
-}
-
-/// A composition with retired views (and their placements) removed.
-pub fn available_composition(source: &Composition, registry: &Registry) -> Composition {
-    let views: Vec<View> = source
-        .views
-        .iter()
-        .filter(|v| !registry.get(&v.type_id).is_some_and(|t| t.retired))
-        .cloned()
-        .collect();
-    let placements = source
-        .placements
-        .iter()
-        .filter(|p| views.iter().any(|v| v.id == p.id))
-        .cloned()
-        .collect();
-    Composition {
-        views,
-        placements,
-        ..source.clone()
-    }
 }
 
 /// The current scene captured for "Salvar atual".
@@ -327,7 +279,7 @@ pub fn capture_composition(
 
 /// Every composition identity the library knows (system presets first).
 fn known(source: &WorkbenchSnapshot) -> Vec<String> {
-    system_compositions(false)
+    system_compositions()
         .into_iter()
         .map(|c| c.id)
         .chain(
@@ -434,8 +386,7 @@ pub fn apply_composition(
     if mode == ApplyMode::Widgets && composition.portable.is_some() {
         return None;
     }
-    let composition = available_composition(composition, registry);
-    let mut next = composition_chrome(source, &composition);
+    let mut next = composition_chrome(source, composition);
     if mode == ApplyMode::Widgets {
         if composition.mode != CompositionMode::FormatWidgets {
             return None;

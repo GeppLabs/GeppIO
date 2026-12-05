@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.14
+
+- Nothing changes on screen; a fresh profile starts as before.
+- The demonstration widgets and their command-line flag, `--geppio-demo-fixtures`, are gone from the product. Tests and the test-only build use sample widgets instead, turned on there with `GEPPIO_TEST_SAMPLES=1`.
+- The application no longer carries readers for superseded layout data: the workbench document has one version (`schemaVersion` 1), region sizes and visibility left in `preferences.json` by earlier versions are ignored, and the older freeform layout file is no longer imported. A layout saved by an earlier beta opens in recovery and is kept untouched.
+- At most 14 custom bars besides Home are active in any layout.
+- Plugin, widget and project report ids may be `constructor`.
+
 ## 0.2.0-beta.13
 
 - Nothing changes on screen.

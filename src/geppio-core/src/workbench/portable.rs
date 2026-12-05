@@ -5,18 +5,17 @@ use geppio_i18n::Msg;
 use super::chrome::{ChromePatch, ChromePatchEntry, ChromeRegion};
 use super::model::{Composition, CompositionMode, FormatSlot};
 use crate::freeform::CodecError;
-use crate::freeform::default_freeform;
 use crate::freeform::schema::{refuse, reject};
 use crate::json::{Json, JsonObject, ObjectWriter, write_array, write_string_array};
 use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
-use crate::layout::{Bounds, EPSILON, Region, Size, collides};
+use crate::layout::{Bounds, EPSILON, PerRegion, References, Region, Size, collides};
 
-const OFFICIAL: [&str; 4] = [
-    "host:file-editor",
-    "host:file-explorer",
-    "host:terminal",
-    "host:git-changes",
-];
+/// The reference sizes of a stored recipe's regions that the recipe does not name.
+const RECIPE_REFERENCE: References = PerRegion {
+    main: Size::new(960.0, 620.0),
+    sidebar: Size::new(185.0, 320.0),
+    bottom: Size::new(960.0, 128.0),
+};
 
 /// A widget reference inside a recipe.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,20 +174,6 @@ pub fn portable_name(value: Option<&Json>) -> Result<String, CodecError> {
 
 /// A plugin or widget identity.
 pub fn plugin_id(value: &str) -> bool {
-    const PROTOTYPE: [&str; 12] = [
-        "constructor",
-        "__defineGetter__",
-        "__defineSetter__",
-        "hasOwnProperty",
-        "__lookupGetter__",
-        "__lookupSetter__",
-        "isPrototypeOf",
-        "propertyIsEnumerable",
-        "toString",
-        "valueOf",
-        "__proto__",
-        "toLocaleString",
-    ];
     let bytes = value.as_bytes();
     let shape = !bytes.is_empty() && bytes[0].is_ascii_lowercase() && {
         // [a-z][a-z0-9]*(?:[.-][a-z0-9]+)*
@@ -217,7 +202,7 @@ pub fn plugin_id(value: &str) -> bool {
                 && (head.starts_with("com") || head.starts_with("lpt"))
                 && matches!(head.as_bytes()[3], b'1'..=b'9'))
     };
-    shape && value.len() <= 64 && !PROTOTYPE.contains(&value) && !reserved
+    shape && value.len() <= 64 && !reserved
 }
 
 fn region(value: Option<&Json>) -> Result<Region, CodecError> {
@@ -361,7 +346,9 @@ pub fn parse_portable_layout(value: Option<&Json>) -> Result<PortableLayout, Cod
         let reference = if r.has("host") {
             shape(item.get("ref"), &["host"], &["host"])?;
             match r.get("host").and_then(Json::as_str) {
-                Some(host) if OFFICIAL.contains(&host) => PortableRef::Host(host.to_owned()),
+                Some(host) if super::product::TYPES.contains(&host) => {
+                    PortableRef::Host(host.to_owned())
+                }
                 _ => return invalid(),
             }
         } else {
@@ -520,7 +507,7 @@ pub fn stored_portable_composition(
 ) -> Result<Composition, CodecError> {
     let portable = parse_portable_layout(input)?;
     let name = portable_name(Some(&Json::String(name.to_owned())))?;
-    let mut reference = default_freeform().reference;
+    let mut reference = RECIPE_REFERENCE;
     for (region, size) in &portable.reference {
         *reference.get_mut(*region) = *size;
     }

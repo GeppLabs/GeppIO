@@ -70,6 +70,11 @@ pub fn check_declared(metadata: &Metadata) -> Vec<Violation> {
             continue;
         };
         for dependency in &package.dependencies {
+            // A dev-dependency on the member itself only turns on its own features for its
+            // tests (the model's sample widgets).
+            if *dependency == package.name {
+                continue;
+            }
             if !allowed.contains(&dependency.as_str()) {
                 violations.push(Violation::new(
                     &package.manifest,

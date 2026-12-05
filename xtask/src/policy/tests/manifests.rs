@@ -261,7 +261,8 @@ fn only_test_only_features_enable_test_support() {
     let ok = format!(
         "{MEMBER}[dev-dependencies]\ngpui = {{ workspace = true, features = [\"test-support\"] }}\n\
          [features]\ntest-support = [\"gpui/test-support\"]\n\
-         automation = [\"geppui/automation\", \"gpui/test-support\"]\nquiet = []\n"
+         automation = [\"geppui/automation\", \"gpui/test-support\", \"m/samples\"]\n\
+         samples = []\nquiet = []\n"
     );
     assert_eq!(
         messages(&check_member("src/a/Cargo.toml", &ok)),
@@ -269,18 +270,27 @@ fn only_test_only_features_enable_test_support() {
     );
     let bad = format!(
         "{MEMBER}[features]\nfast = [\"gpui/test-support\"]\ndefault = [\"automation\"]\n\
-         odd = \"automation\"\n"
+         odd = \"automation\"\nextra = [\"m/samples\"]\n"
     );
     let found = messages(&check_member("src/a/Cargo.toml", &bad));
-    assert_eq!(found.len(), 3, "{found:#?}");
+    assert_eq!(found.len(), 4, "{found:#?}");
     assert!(found[0].contains("feature `fast` enables test support"));
     assert!(found[1].contains("feature `default` enables test support"));
     assert!(found[2].contains("feature `odd` must be a list of strings"));
+    assert!(found[3].contains("feature `extra` enables test support"));
     let shipped = MEMBER.replace(
         "c = { workspace = true, features = [\"x\"] }",
         "c = { workspace = true, features = [\"test-support\"] }",
     );
     let found = messages(&check_member("src/a/Cargo.toml", &shipped));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].contains("`c` enables test support in `[dependencies]`"));
+    // The model's sample widgets are test support too.
+    let samples = MEMBER.replace(
+        "c = { workspace = true, features = [\"x\"] }",
+        "c = { workspace = true, features = [\"samples\"] }",
+    );
+    let found = messages(&check_member("src/a/Cargo.toml", &samples));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("`c` enables test support in `[dependencies]`"));
 }

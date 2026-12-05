@@ -897,7 +897,7 @@ pub fn update_bar(source: &WorkbenchSnapshot, bar: &UserBar) -> Option<Workbench
             .count()
     };
     if next.organization.bars.len() > limits::SAVED_BARS + 1
-        || (active_count(&next) > limits::ACTIVE_BARS && active_count(&next) > active_count(source))
+        || active_count(&next) > limits::ACTIVE_BARS
     {
         return None;
     }

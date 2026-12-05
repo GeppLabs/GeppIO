@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn presets_are_named_at_display_time() {
-        let presets = system_compositions(false);
+        let presets = system_compositions();
         assert_eq!(presets[0].name, "compositions.preset_standard");
         let name = composition_name(&presets[1]).render(Locale::PtBr);
         assert_eq!(name, "Foco");

@@ -1,20 +1,19 @@
-//! The `geppio:workbench:v1` envelope: validated layout plus
-//! typed organization. Registry declarations stay authoritative; imported metadata cannot
-//! grant capabilities or invent executable widget types. The writer reproduces
-//! `JSON.stringify` byte for byte, including key order and number formatting.
+//! The workbench document (`kind` `geppio-workbench`, `schemaVersion` [`SCHEMA_VERSION`]):
+//! validated layout plus typed organization. Registry declarations stay authoritative;
+//! imported metadata cannot grant capabilities or invent executable widget types. The writer
+//! is canonical: fixed key order and number formatting.
 use super::chrome::{complete, default_chrome, parse_chrome, write_chrome, write_patch};
 use super::groups::{parse_groups, validate_groups};
 use super::model::{
-    BAR_ICONS, Composition, CompositionMode, DemoArchive, FormatSlot, HOME, Organization,
-    Positions, Registry, UserBar, View, WidgetGroups, WorkbenchSnapshot, active_parts,
-    constraints_for_views, limits, model_id,
+    BAR_ICONS, Composition, CompositionMode, FormatSlot, HOME, Organization, Positions, Registry,
+    UserBar, View, WidgetGroups, WorkbenchSnapshot, active_parts, constraints_for_views, limits,
+    model_id,
 };
 use super::portable::{js_length, js_space, stored_portable_composition, write_portable};
 use super::presentations::{
     Presentation, Presentations, parse_presentations, validate_presentation_edges,
     write_presentations,
 };
-use super::retirement::retire_demo_views;
 use crate::freeform::schema::{oversized, reject};
 use crate::freeform::{CodecError, Layout, constraint_in_region, parse_geometry};
 use crate::js;
@@ -23,6 +22,10 @@ use crate::layout::policy::{MAX_COORDINATE, MAX_WIDGETS};
 use crate::layout::{Bounds, Placement, References, Region, collides};
 
 const SYSTEM_COMPOSITIONS: [&str; 3] = ["system:default", "system:focus", "system:balanced"];
+/// The `kind` of the workbench document.
+pub const KIND: &str = "geppio-workbench";
+/// The one version of the workbench document's shape.
+pub const SCHEMA_VERSION: f64 = 1.0;
 
 /// `/^[a-zA-Z0-9][a-zA-Z0-9:._-]{0,159}$/`.
 fn identifier(value: Option<&Json>) -> Option<&str> {
@@ -149,9 +152,8 @@ fn parse_bars(value: Option<&Json>, registry: &Registry) -> Result<Vec<UserBar>,
         });
     }
     let bars = unique(bars, |b| b.id.as_str())?;
-    // Previously valid 15–20-custom-bar documents remain readable and editable.
     if bars.first().is_none_or(|b| b.id != HOME || b.archived)
-        || bars.iter().filter(|b| !b.archived && b.id != HOME).count() > limits::LEGACY_ACTIVE_BARS
+        || bars.iter().filter(|b| !b.archived && b.id != HOME).count() > limits::ACTIVE_BARS
     {
         return reject("Protected Home or bar cap");
     }
@@ -241,7 +243,6 @@ fn parse_document(
     let mut layout = parse_geometry(
         &Json::Object(with_ordinary).stringify(),
         &constraints,
-        None,
         |a, b| !sidebar_pairs || a.region != Region::Sidebar || b.region != Region::Sidebar,
     )?;
     // Acceptance below needs one distinct placement per raw entry and at most MAX_WIDGETS of
@@ -260,7 +261,6 @@ fn parse_document(
         let parsed = parse_geometry(
             &Json::Object(seed_document).stringify(),
             &constraints,
-            None,
             |_, _| true,
         )?;
         seeds.extend(parsed.placements);
@@ -341,11 +341,7 @@ fn parse_document(
     Ok(layout)
 }
 
-fn parse_composition(
-    item: &Json,
-    data_version: f64,
-    registry: &Registry,
-) -> Result<Composition, CodecError> {
+fn parse_composition(item: &Json, registry: &Registry) -> Result<Composition, CodecError> {
     let invalid = || reject("Invalid saved composition");
     let Some(o) = item.as_object() else {
         return invalid();
@@ -358,7 +354,7 @@ fn parse_composition(
     }
 
     if o.has("portable") {
-        if data_version != 3.0 || o.keys().any(|k| !["id", "name", "portable"].contains(&k)) {
+        if o.keys().any(|k| !["id", "name", "portable"].contains(&k)) {
             return reject("Invalid inert composition");
         }
         let n = name(o.get("name"))?;
@@ -423,7 +419,6 @@ fn parse_composition(
             groups: saved_groups.clone(),
             composition_order: None,
         },
-        retired_demos: None,
     };
     validate_groups(&probe, registry)?;
     if saved.placements.iter().any(|p| !scopes.contains(&p.region)) {
@@ -500,16 +495,15 @@ fn parse_composition(
     })
 }
 
-/// Validates a stored envelope Rejections carry a fixed message.
+/// Validates a stored workbench document. Rejections carry a fixed message.
 pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapshot, CodecError> {
     if oversized(raw) {
         return reject("Workbench exceeds 64 KiB");
     }
     let data = json::parse(raw)?;
-    let version = data.get("schemaVersion").and_then(Json::as_f64);
-    let (Some(_), Some(version @ (1.0 | 2.0 | 3.0)), Some("geppio-workbench"), Some(source)) = (
+    let (Some(_), Some(SCHEMA_VERSION), Some(KIND), Some(source)) = (
         data.as_object(),
-        version,
+        data.get("schemaVersion").and_then(Json::as_f64),
         data.get("kind").and_then(Json::as_str),
         data.get("organization").and_then(Json::as_object),
     ) else {
@@ -534,7 +528,7 @@ pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapsh
     };
     let mut compositions = Vec::new();
     for item in list(source.get("compositions"), limits::COMPOSITIONS)? {
-        compositions.push(parse_composition(item, version, registry)?);
+        compositions.push(parse_composition(item, registry)?);
     }
     let compositions = unique(compositions, |c| c.id.as_str())?;
     let favorites = strings(source.get("favorites"), limits::FAVORITES)?;
@@ -575,69 +569,14 @@ pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapsh
         groups,
         composition_order,
     };
-    let mut result = WorkbenchSnapshot {
+    let result = WorkbenchSnapshot {
         reference: layout.reference,
         placements: layout.placements,
         organization,
-        retired_demos: None,
     };
     validate_presentation_edges(&result)?;
     validate_groups(&result, registry)?;
-    if let Some(archive) = data.get("retiredDemos") {
-        let Some(archive) = archive.as_object() else {
-            return reject("Invalid retired demo archive");
-        };
-        let views = parse_views(archive.get("views"), registry)?;
-        let mut items = Vec::new();
-        for item in list(archive.get("bars"), limits::SAVED_BARS + 1)? {
-            let Some(o) = item.as_object() else {
-                return reject("Invalid retired bar");
-            };
-            let home = o.get("id").and_then(Json::as_str) == Some(HOME);
-            let mut o = o.clone();
-            o.insert("name", Json::from("Retired demos"));
-            o.insert("userNamed", Json::Bool(false));
-            o.insert("icon", Json::from("home"));
-            o.insert("archived", Json::Bool(!home));
-            items.push(Json::Object(o));
-        }
-        let bars = parse_bars(Some(&Json::Array(items)), registry)?;
-        let fixture = |t: &str| registry.get(t).is_some_and(|t| t.fixture.is_some());
-        if views.iter().any(|v| !fixture(&v.type_id))
-            || bars.iter().any(|b| b.members.iter().any(|m| !fixture(m)))
-        {
-            return reject("Invalid retired demo owner");
-        }
-        let presentations = parse_presentations(archive.get("presentations"), &views, registry)?;
-        let saved = parse_document(
-            Some(&nested_document(
-                archive.get("reference"),
-                archive.get("placements"),
-            )),
-            &views,
-            registry,
-            Some(&bars),
-            Some(&presentations),
-            None,
-        )?;
-        let mut probe = result.clone();
-        probe.reference = saved.reference;
-        probe.placements = saved.placements.clone();
-        probe.organization.presentations = presentations.clone();
-        validate_presentation_edges(&probe)?;
-        result.retired_demos = Some(DemoArchive {
-            reference: saved.reference,
-            placements: saved.placements,
-            views,
-            bars: bars
-                .into_iter()
-                .map(|b| (b.id, b.members, b.positions))
-                .collect(),
-            presentations,
-            views_first: false,
-        });
-    }
-    retire_demo_views(result, registry)
+    Ok(result)
 }
 
 /// Persists only the typed document: Sidebar width follows the widest
@@ -682,22 +621,14 @@ pub fn serialize_workbench(
             p
         })
         .collect();
-    let has_recipes = snapshot
-        .organization
-        .compositions
-        .iter()
-        .any(|c| c.portable.is_some());
     let mut raw = String::new();
     let mut w = ObjectWriter::new(&mut raw);
-    w.number("schemaVersion", if has_recipes { 3.0 } else { 2.0 })
-        .string("kind", "geppio-workbench")
+    w.number("schemaVersion", SCHEMA_VERSION)
+        .string("kind", KIND)
         .raw("layout", |o| write_layout(o, &reference, &placements))
         .raw("organization", |o| {
-            write_organization(o, &snapshot.organization, has_recipes)
+            write_organization(o, &snapshot.organization, true)
         });
-    if let Some(archive) = &snapshot.retired_demos {
-        w.raw("retiredDemos", |o| write_archive(o, archive));
-    }
     w.end();
     parse_workbench(&raw, registry)?;
     Ok(raw)
@@ -720,9 +651,6 @@ pub(crate) fn write_snapshot(out: &mut String, snapshot: &WorkbenchSnapshot) {
         .raw("organization", |o| {
             write_organization(o, &snapshot.organization, false)
         });
-    if let Some(archive) = &snapshot.retired_demos {
-        w.raw("retiredDemos", |o| write_archive(o, archive));
-    }
     w.end();
 }
 
@@ -897,30 +825,5 @@ pub(crate) fn write_organization(out: &mut String, org: &Organization, stored: b
     if let Some(order) = &org.composition_order {
         w.strings("compositionOrder", order);
     }
-    w.end();
-}
-
-fn write_archive(out: &mut String, archive: &DemoArchive) {
-    let mut w = ObjectWriter::new(out);
-    w.raw("reference", |o| write_reference(o, &archive.reference));
-    if archive.views_first {
-        w.raw("views", |o| write_views(o, &archive.views))
-            .raw("placements", |o| write_placements(o, &archive.placements));
-    } else {
-        w.raw("placements", |o| write_placements(o, &archive.placements))
-            .raw("views", |o| write_views(o, &archive.views));
-    }
-    w.raw("bars", |o| {
-        write_array(o, &archive.bars, |o, (id, members, positions)| {
-            let mut w = ObjectWriter::new(o);
-            w.string("id", id)
-                .strings("members", members)
-                .raw("positions", |o| write_positions(o, positions));
-            w.end();
-        })
-    })
-    .raw("presentations", |o| {
-        write_presentations(o, &archive.presentations)
-    });
     w.end();
 }

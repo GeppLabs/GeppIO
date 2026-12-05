@@ -41,6 +41,13 @@ fn a_std_only_member_links_nothing_at_run_time() {
 }
 
 #[test]
+fn a_member_may_depend_on_itself_to_turn_on_its_features_for_tests() {
+    let packages: [(&str, &[&str]); 1] = [("geppio-core", &["geppio-core", "regex"])];
+    let metadata = metadata(&packages, &["geppio-core"], &[]);
+    assert!(check_declared(&metadata).is_empty());
+}
+
+#[test]
 fn a_member_missing_from_the_table_fails() {
     let metadata = metadata(&[("geppio-extra", &[])], &["geppio-extra"], &[]);
     assert_eq!(

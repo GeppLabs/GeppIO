@@ -57,9 +57,8 @@ pub struct Launch {
     pub project: &'static [(&'static str, &'static str)],
     /// Runs on the project folder once its files are written.
     pub prepare: Option<Prepare>,
-    /// Command-line arguments of the application (`--geppio-demo-fixtures`).
-    pub args: &'static [&'static str],
-    /// Further test hooks (`GEPPIO_TEST_REPLACE_HOLD`), besides those every launch sets.
+    /// Further test hooks (`GEPPIO_TEST_REPLACE_HOLD`, `GEPPIO_TEST_SAMPLES`), besides those
+    /// every launch sets.
     pub hooks: &'static [(&'static str, &'static str)],
     /// The snapshots this launch records; empty records all of the case's snapshots.
     pub only: &'static [&'static str],
@@ -74,7 +73,6 @@ impl Launch {
         language: Language::PtBr,
         project: &[],
         prepare: None,
-        args: &[],
         hooks: &[],
         only: &[],
     };
@@ -158,7 +156,6 @@ pub fn start(executable: &Path, launch: &Launch, fixture: &Fixture) -> Result<Ru
         }
     }
     command
-        .args(launch.args)
         .envs(launch.hooks.iter().copied())
         .env("GEPPIO_TEST_PROFILE", fixture.profile.path())
         .env("GEPPIO_TEST_AUTOMATION", "1")

@@ -1346,7 +1346,7 @@ impl Workbench {
                 let archived = bar.archived;
                 let preview = bar.members.iter().take(3).map(|member| {
                     let _ = registry.get(member);
-                    icon(crate::catalog::glyph(member), m)
+                    icon(crate::widgets::glyph(member), m)
                         .size(13.0)
                         .color(t.text_muted)
                 });
@@ -1804,9 +1804,7 @@ impl Workbench {
         let types: Vec<_> = registry
             .types()
             .iter()
-            .filter(|ty| {
-                !ty.retired && !ty.missing && ty.constraint.regions.contains(&Region::Sidebar)
-            })
+            .filter(|ty| !ty.missing && ty.constraint.regions.contains(&Region::Sidebar))
             .cloned()
             .collect();
         let shown: Vec<_> = types
@@ -1886,7 +1884,7 @@ impl Workbench {
                         ),
                     )
                     .child(
-                        icon(crate::catalog::glyph(&ty.id), m)
+                        icon(crate::widgets::glyph(&ty.id), m)
                             .size(19.0)
                             .color(t.text_muted),
                     )

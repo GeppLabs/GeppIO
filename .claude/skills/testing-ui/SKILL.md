@@ -37,6 +37,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 - `run` twice in a row must pass before a baseline counts.
 - A case declares every snapshot it records; a baseline file no case writes is stale and fails the runner's tests.
 - A case never opens a system dialog (file pickers, message boxes): the channel cannot answer it. Stop at the button that opens one.
+- A case that needs widgets to arrange launches with the sample widgets (`hooks: &[("GEPPIO_TEST_SAMPLES", "1")]`); model tests use `geppio_core::workbench::samples`. Neither exists outside test builds (`docs/development/testing.md`, "Sample widgets").
 - Captures depend on the graphics adapter, so they are compared between two local runs, never against tracked images: run the cases with `--captures` on the baseline commit (a separate worktree) and on the current tree, then compare the two `.local/ui/<run>/` folders and ask the `visual-reviewer` agent for a second look.
 - Compare at 100% and 125% scale, both themes, and reduced motion when motion is involved.
 

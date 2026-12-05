@@ -82,8 +82,6 @@ pub struct Theme {
     /// The thin Windows scrollbar (widget contents): track and thumb.
     pub thin_track: Hsla,
     pub thin_thumb: Hsla,
-    /// `color-mix(in srgb, accent 55%, input)` (demo chart bars).
-    pub accent_muted: Hsla,
     pub peek_backdrop: Hsla,
     pub dialog_backdrop: Hsla,
     /// Composition thumbnails (`--composition-sidebar/bottom/main`).
@@ -164,7 +162,6 @@ impl Theme {
             scroll_arrow_disabled: text_alpha(text, 0.08),
             thin_track: hex(0xfcfcfc),
             thin_thumb: hex(0x8b8b8b),
-            accent_muted: mix(0xf58a30, 0xf5f7fa, 0.55),
             peek_backdrop: hexa(0x0000000a),
             dialog_backdrop: hexa(0x00000024),
             composition_sidebar: hex(0x8d99a8),
@@ -246,7 +243,6 @@ impl Theme {
             scroll_arrow_disabled: text_alpha(text, 0.08),
             thin_track: hex(0x2c2c2c),
             thin_thumb: hex(0x9f9f9f),
-            accent_muted: mix(0xf49a56, 0x1a202b, 0.55),
             peek_backdrop: hexa(0x0000000a),
             dialog_backdrop: hexa(0x06090f7a),
             composition_sidebar: hex(0x546173),

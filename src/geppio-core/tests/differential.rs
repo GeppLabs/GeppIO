@@ -411,8 +411,8 @@ use geppio_core::freeform::CodecError;
 use geppio_core::workbench::{
     EditHistory, InstalledPlugin, PluginWidget, Positions, Registry, ResizePair, SessionDraft,
     UserBar, WorkbenchSnapshot, add_widget, configure_bar, delete_bar, fit_targets,
-    format_signature, initial_workbench, move_view, parse_workbench, remove_presence, reorder_bar,
-    resize_pair, serialize_workbench, snapshot_json, swap_views, update_bar, widget_registry,
+    format_signature, initial_workbench, move_view, parse_workbench, product, remove_presence,
+    reorder_bar, resize_pair, samples, serialize_workbench, snapshot_json, swap_views, update_bar,
 };
 
 fn plugins() -> Vec<InstalledPlugin> {
@@ -440,14 +440,29 @@ fn plugins() -> Vec<InstalledPlugin> {
         .collect()
 }
 
+/// A recorded registry by name: the samples' (`demo`) or the product's (`production`), each
+/// also with the fixture's plugins.
 fn registry(name: &str) -> Registry {
     let all = plugins();
     match name {
-        "demo" => widget_registry(&[], true),
-        "production" => widget_registry(&[], false),
-        "plugins" => widget_registry(&all, true),
-        "plugins-production" => widget_registry(&all, false),
+        "demo" => samples::registry(&[]),
+        "production" => product::registry(&[]),
+        "plugins" => samples::registry(&all),
+        "plugins-production" => product::registry(&all),
         other => panic!("unknown registry {other}"),
+    }
+}
+
+/// The recorded registry with the samples' scene and presets (`demo`) or the product's.
+fn widgets(name: &str, demo: bool) -> geppio_core::workbench::WidgetSet {
+    let set = if demo {
+        samples::widgets(&[])
+    } else {
+        product::widgets(&[])
+    };
+    geppio_core::workbench::WidgetSet {
+        registry: registry(name),
+        ..set
     }
 }
 
@@ -506,7 +521,6 @@ fn registries_match() {
                 optional(e, "pluginId"),
                 "{context}: pluginId"
             );
-            assert_eq!(t.retired, flag(e, "retired"), "{context}: retired");
             assert_eq!(t.missing, flag(e, "missing"), "{context}: missing");
             assert_eq!(
                 t.preserve_normal_geometry,
@@ -534,34 +548,15 @@ fn registries_match() {
     for item in array(&data, "initial") {
         let name = text(item, "name");
         let rust = match name {
-            "demo" => initial_workbench(true),
-            "production" => initial_workbench(false),
-            "adopted-default" => {
-                geppio_core::workbench::adopt_layout(&geppio_core::freeform::default_freeform())
-            }
+            "demo" => samples::start(),
+            "production" => initial_workbench(),
             other => panic!("unknown initial {other}"),
         };
-        if name == "adopted-default" {
-            // Known representational difference: the recorded default freeform literal
-            // writes placement keys as {id,x,y,width,height,region,preferred}; the model always
-            // writes the canonical {id,region,x,y,width,height,preferred}. Values are identical.
-            assert_eq!(
-                canonical(&json::parse(&snapshot_json(&rust)).unwrap()),
-                canonical(&json::parse(text(item, "snapshot")).unwrap()),
-                "initial {name}"
-            );
-            assert_ne!(
-                snapshot_json(&rust),
-                text(item, "snapshot"),
-                "divergence still documented"
-            );
-        } else {
-            assert_eq!(
-                snapshot_json(&rust),
-                text(item, "snapshot"),
-                "initial {name}"
-            );
-        }
+        assert_eq!(
+            snapshot_json(&rust),
+            text(item, "snapshot"),
+            "initial {name}"
+        );
     }
 }
 
@@ -819,7 +814,7 @@ fn fnv1a(text: &str) -> String {
 #[test]
 fn history_matches() {
     let data = fixture("history.json");
-    let start = initial_workbench(true);
+    let start = samples::start();
     assert_eq!(snapshot_json(&start), text(&data, "start"));
     let mut history = EditHistory::new();
     let mut current = SessionDraft::new(start);
@@ -888,7 +883,7 @@ fn history_matches() {
     for item in array(&data, "signatures") {
         let snapshot = match item.get("document").and_then(Json::as_str) {
             Some(raw) => parse_workbench(raw, &registry(text(item, "registry"))).unwrap(),
-            None => initial_workbench(true),
+            None => samples::start(),
         };
         assert_eq!(
             format_signature(&snapshot, &[]),
@@ -972,13 +967,12 @@ fn session_scripts_match() {
     let mut steps = 0;
     for script in scripts {
         let name = text(script, "name");
-        let registry = registry(text(script, "registry"));
         let stored = script.get("stored").and_then(Json::as_str);
         let mut store = MemoryStore {
             raw: stored.map(str::to_owned),
         };
-        let mut session =
-            EditSession::open(registry, stored, get(script, "demo").as_bool().unwrap());
+        let demo = get(script, "demo").as_bool().unwrap();
+        let mut session = EditSession::open(widgets(text(script, "registry"), demo), stored);
         let start = get(script, "start");
         assert_eq!(
             crate::pt_text(session.message()),
@@ -1156,8 +1150,8 @@ fn session_scripts_match() {
 #[test]
 fn remove_view_is_one_undoable_intention() {
     use geppio_core::layout::{PerRegion, Size};
-    use geppio_core::workbench::{EditSession, SessionSurfaces, widget_registry};
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    use geppio_core::workbench::{EditSession, SessionSurfaces, samples};
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let surfaces = SessionSurfaces {
         sizes: PerRegion {
             main: Size::new(927.0, 494.0),
@@ -1184,9 +1178,9 @@ fn remove_view_is_one_undoable_intention() {
 #[test]
 fn catalog_moves_and_drags_are_whole_intentions() {
     use geppio_core::layout::Region;
-    use geppio_core::workbench::{EditSession, widget_registry};
+    use geppio_core::workbench::{EditSession, samples};
     let surfaces = test_surfaces();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     // The move mode needs Edit.
     let first = session.draft().placements[0].id.clone();
     assert!(
@@ -1273,7 +1267,7 @@ fn catalog_moves_and_drags_are_whole_intentions() {
 #[test]
 fn unreadable_store_opens_in_recovery_and_never_edits() {
     use geppio_core::layout::{PerRegion, Size};
-    use geppio_core::workbench::{EditSession, SessionError, SessionSurfaces, widget_registry};
+    use geppio_core::workbench::{EditSession, SessionError, SessionSurfaces, samples};
     let surfaces = SessionSurfaces {
         sizes: PerRegion {
             main: Size::new(927.0, 494.0),
@@ -1282,7 +1276,7 @@ fn unreadable_store_opens_in_recovery_and_never_edits() {
         },
         expanded: false,
     };
-    let mut session = EditSession::open_unreadable(widget_registry(&[], true), true);
+    let mut session = EditSession::open_unreadable(samples::widgets(&[]));
     assert!(session.recovery());
     assert_eq!(session.stored(), None);
     assert!(matches!(
@@ -1299,11 +1293,9 @@ fn unreadable_store_opens_in_recovery_and_never_edits() {
 
 #[test]
 fn more_placements_than_widgets_are_rejected_before_seed_parsing() {
-    use geppio_core::workbench::{
-        initial_workbench, parse_workbench, serialize_workbench, widget_registry,
-    };
-    let registry = widget_registry(&[], true);
-    let raw = serialize_workbench(&initial_workbench(true), &registry).unwrap();
+    use geppio_core::workbench::{parse_workbench, samples, serialize_workbench};
+    let registry = samples::registry(&[]);
+    let raw = serialize_workbench(&samples::start(), &registry).unwrap();
     assert!(parse_workbench(&raw, &registry).is_ok());
     let root = json::parse(&raw).unwrap();
     let root = root.as_object().unwrap();
@@ -1314,6 +1306,53 @@ fn more_placements_than_widgets_are_rejected_before_seed_parsing() {
         .with("placements", Json::Array(vec![first; 17]));
     let hostile = Json::Object(root.clone().with("layout", Json::Object(layout))).stringify();
     assert!(parse_workbench(&hostile, &registry).is_err());
+}
+
+#[test]
+fn the_document_has_one_version_and_one_bar_limit() {
+    use geppio_core::workbench::model::limits;
+    use geppio_core::workbench::{Positions, UserBar, parse_workbench, samples};
+    let registry = samples::registry(&[]);
+    let raw = serialize_workbench(&samples::start(), &registry).unwrap();
+    assert!(
+        raw.starts_with(r#"{"schemaVersion":1,"kind":"geppio-workbench","#),
+        "{raw}"
+    );
+    // Every other version is refused: nothing reads an earlier shape.
+    for version in ["0", "2", "3"] {
+        let other = raw.replacen(
+            r#""schemaVersion":1"#,
+            &format!(r#""schemaVersion":{version}"#),
+            1,
+        );
+        let error = parse_workbench(&other, &registry).unwrap_err();
+        assert_eq!(error.message(), "Unsupported workbench", "{version}");
+    }
+    let presentations = r#""presentations":{"version":2,"#;
+    assert!(raw.contains(presentations));
+    let other = raw.replacen(presentations, r#""presentations":{"version":1,"#, 1);
+    let error = parse_workbench(&other, &registry).unwrap_err();
+    assert_eq!(error.message(), "Unsupported presentations");
+    // At most `ACTIVE_BARS` active custom bars, however the document was written.
+    let with_bars = |count: usize| {
+        let mut snapshot = samples::start();
+        snapshot
+            .organization
+            .bars
+            .extend((0..count).map(|i| UserBar {
+                id: format!("bar:{i}"),
+                name: format!("Bar {i}"),
+                user_named: true,
+                icon: "star".into(),
+                archived: false,
+                members: Vec::new(),
+                positions: Positions::new(),
+            }));
+        serialize_workbench(&snapshot, &registry)
+    };
+    assert!(with_bars(limits::ACTIVE_BARS).is_ok());
+    let error = with_bars(limits::ACTIVE_BARS + 1).unwrap_err();
+    assert_eq!(error.message(), "Protected Home or bar cap");
 }
 
 fn test_surfaces() -> geppio_core::workbench::SessionSurfaces {
@@ -1330,9 +1369,9 @@ fn test_surfaces() -> geppio_core::workbench::SessionSurfaces {
 
 #[test]
 fn bars_commit_outside_edit_and_record_inside_it() {
-    use geppio_core::workbench::{EditSession, HOME, UserBar, update_bar, widget_registry};
+    use geppio_core::workbench::{EditSession, HOME, UserBar, samples, update_bar};
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let surfaces = test_surfaces();
     // Create a bar from the form: saved at once, active, persisted.
     let bar = UserBar {
@@ -1404,9 +1443,9 @@ fn bars_commit_outside_edit_and_record_inside_it() {
 
 #[test]
 fn recovery_blocks_bars_until_a_settings_preview_is_saved() {
-    use geppio_core::workbench::{EditSession, SessionError, WorkbenchStore, widget_registry};
+    use geppio_core::workbench::{EditSession, SessionError, WorkbenchStore, samples};
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), Some("{not json"), true);
+    let mut session = EditSession::open(samples::widgets(&[]), Some("{not json"));
     assert!(session.recovery());
     let mut next = session.draft().clone();
     next.organization.active_bar = "missing".into();
@@ -1415,13 +1454,13 @@ fn recovery_blocks_bars_until_a_settings_preview_is_saved() {
         Err(SessionError::Recovery)
     ));
     // "Prévia da composição inicial" opens Edit without touching the stored bytes…
-    session.reset_preview(true);
+    session.reset_preview();
     assert!(session.editing() && session.recovery());
     assert_eq!(session.stored(), Some("{not json"));
     // …Cancel keeps recovery, and Save adopts the preview and leaves it.
     session.cancel();
     assert!(session.recovery());
-    session.reset_preview(true);
+    session.reset_preview();
     let surfaces = test_surfaces();
     // The stored bytes are the corrupt ones the session observed, so the save goes through.
     store.set("{not json").unwrap();
@@ -1431,12 +1470,10 @@ fn recovery_blocks_bars_until_a_settings_preview_is_saved() {
 
 #[test]
 fn layout_import_previews_envelopes_and_refuses_other_files() {
-    use geppio_core::workbench::{
-        EditSession, initial_workbench, serialize_workbench, widget_registry,
-    };
-    let registry = widget_registry(&[], true);
-    let raw = serialize_workbench(&initial_workbench(true), &registry).unwrap();
-    let mut session = EditSession::open(registry, None, true);
+    use geppio_core::workbench::{EditSession, samples, serialize_workbench};
+    let registry = samples::registry(&[]);
+    let raw = serialize_workbench(&samples::start(), &registry).unwrap();
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     assert!(!session.import_preview("plain text"));
     assert_eq!(
         crate::pt_text(session.message()),
@@ -1459,7 +1496,7 @@ fn layout_import_previews_envelopes_and_refuses_other_files() {
 
 #[test]
 fn bar_and_organization_guards_hold() {
-    use geppio_core::workbench::{EditSession, SessionError, UserBar, widget_registry};
+    use geppio_core::workbench::{EditSession, SessionError, UserBar, samples};
     let surfaces = test_surfaces();
     let bar = UserBar {
         id: "bar:guard".into(),
@@ -1474,7 +1511,7 @@ fn bar_and_organization_guards_hold() {
     let mut store = MemoryStore {
         raw: Some("{broken".into()),
     };
-    let mut recovering = EditSession::open(widget_registry(&[], true), Some("{broken"), true);
+    let mut recovering = EditSession::open(samples::widgets(&[]), Some("{broken"));
     assert!(
         recovering
             .save_bar(&bar, &surfaces, &[], &mut store)
@@ -1482,18 +1519,15 @@ fn bar_and_organization_guards_hold() {
     );
     assert_eq!(store.raw.as_deref(), Some("{broken"));
     // An import preview in recovery is cancelled without touching the stored bytes.
-    let raw = geppio_core::workbench::serialize_workbench(
-        &geppio_core::workbench::initial_workbench(true),
-        recovering.registry(),
-    )
-    .unwrap();
+    let raw = geppio_core::workbench::serialize_workbench(&samples::start(), recovering.registry())
+        .unwrap();
     assert!(recovering.import_preview(&raw));
     recovering.cancel();
     assert!(recovering.recovery());
     assert_eq!(store.raw.as_deref(), Some("{broken"));
     // Outside Edit an organization change that moves placements is refused.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let mut moved = session.draft().clone();
     moved.placements[0].x += 10.0;
     assert!(matches!(
@@ -1506,11 +1540,11 @@ fn bar_and_organization_guards_hold() {
 #[test]
 fn region_chrome_follows_the_document() {
     use geppio_core::workbench::chrome::default_chrome;
-    use geppio_core::workbench::{EditSession, SessionError, widget_registry};
+    use geppio_core::workbench::{EditSession, SessionError, samples};
     let surfaces = test_surfaces();
     // Outside Edit a chrome change is committed to the stored document.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let mut next = session.draft().clone();
     next.organization.chrome.sidebar.size = 238.0;
     next.organization.chrome.bottom.visible = false;
@@ -1520,7 +1554,7 @@ fn region_chrome_follows_the_document() {
     let stored = store.raw.clone().expect("written");
     assert!(stored.contains("238"), "{stored}");
     // Reopening the stored bytes keeps the regions.
-    let reopened = EditSession::open(widget_registry(&[], true), Some(&stored), true);
+    let reopened = EditSession::open(samples::widgets(&[]), Some(&stored));
     assert_eq!(reopened.committed().organization.chrome.sidebar.size, 238.0);
     assert!(!reopened.committed().organization.chrome.bottom.visible);
     // Inside Edit it is one more undoable intention and Cancel restores the checkpoint.
@@ -1543,7 +1577,7 @@ fn region_chrome_follows_the_document() {
     let mut broken = MemoryStore {
         raw: Some("{broken".into()),
     };
-    let mut recovering = EditSession::open(widget_registry(&[], true), Some("{broken"), true);
+    let mut recovering = EditSession::open(samples::widgets(&[]), Some("{broken"));
     let mut next = recovering.draft().clone();
     next.organization.chrome.sidebar.size = 238.0;
     assert!(matches!(
@@ -1555,108 +1589,39 @@ fn region_chrome_follows_the_document() {
 }
 
 #[test]
-fn legacy_region_preferences_are_adopted_once() {
-    use geppio_core::workbench::chrome::default_chrome;
-    use geppio_core::workbench::{
-        ChromeAdoption, EditSession, initial_workbench, serialize_workbench, widget_registry,
-    };
-    let mut legacy = default_chrome();
-    legacy.sidebar.size = 250.0;
-    legacy.sidebar.visible = false;
-    let shows_legacy = |s: &EditSession| {
-        [s.committed(), s.draft(), s.checkpoint()].iter().all(|d| {
-            let c = d.organization.chrome;
-            !c.sidebar.visible && c.sidebar.size == 250.0 && c.bottom.size == 167.0
-        })
-    };
-    // No document yet: the old values are adopted and written at once, quietly.
-    let mut store = MemoryStore::default();
-    let mut fresh = EditSession::open(widget_registry(&[], true), None, true);
-    let message = crate::pt_text(fresh.message()).to_owned();
-    assert_eq!(
-        fresh.adopt_initial_chrome(legacy, &mut store),
-        ChromeAdoption::Adopted
-    );
-    assert!(shows_legacy(&fresh));
-    assert_eq!(crate::pt_text(fresh.message()), message);
-    let written = store.raw.clone().expect("written");
-    let reopened = EditSession::open(widget_registry(&[], true), Some(&written), true);
-    assert!(shows_legacy(&reopened));
-    // A stored document that still shows the default regions adopts them too (its chrome
-    // differs from `default_chrome` only in key order).
-    let registry = widget_registry(&[], true);
-    let stored = serialize_workbench(&initial_workbench(true), &registry).unwrap();
-    let mut store = MemoryStore {
-        raw: Some(stored.clone()),
-    };
-    let mut older = EditSession::open(registry, Some(&stored), true);
-    assert_eq!(
-        older.adopt_initial_chrome(legacy, &mut store),
-        ChromeAdoption::Adopted
-    );
-    assert!(shows_legacy(&older));
-    assert_ne!(store.raw.as_deref(), Some(stored.as_str()));
-    // A document with its own regions keeps them; nothing is written.
-    let mut store = MemoryStore::default();
-    let mut owned = EditSession::open(widget_registry(&[], true), None, true);
-    let mut next = owned.draft().clone();
-    next.organization.chrome.bottom.size = 200.0;
-    owned.commit_organization(next, &mut store).unwrap();
-    let raw = store.raw.clone().unwrap();
-    let mut reopened = EditSession::open(widget_registry(&[], true), Some(&raw), true);
-    assert_eq!(
-        reopened.adopt_initial_chrome(legacy, &mut store),
-        ChromeAdoption::Kept
-    );
-    assert_eq!(reopened.committed().organization.chrome.bottom.size, 200.0);
-    assert_eq!(store.raw.as_deref(), Some(raw.as_str()));
-    // Default values have nothing to adopt.
-    let mut plain = EditSession::open(widget_registry(&[], true), None, true);
-    let mut empty = MemoryStore::default();
-    assert_eq!(
-        plain.adopt_initial_chrome(default_chrome(), &mut empty),
-        ChromeAdoption::Kept
-    );
-    assert!(empty.raw.is_none());
-    // Recovery defers and keeps the stored bytes.
-    let mut broken = MemoryStore {
-        raw: Some("{broken".into()),
-    };
-    let mut recovering = EditSession::open(widget_registry(&[], true), Some("{broken"), true);
-    assert_eq!(
-        recovering.adopt_initial_chrome(legacy, &mut broken),
-        ChromeAdoption::Deferred
-    );
-    assert_eq!(broken.raw.as_deref(), Some("{broken"));
-}
-
-#[test]
 fn local_state_is_part_of_the_edit_draft() {
-    use geppio_core::workbench::{EditSession, widget_registry};
+    use geppio_core::workbench::{EditSession, LocalState, samples};
     let surfaces = test_surfaces();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let theme = |dark_theme: bool| LocalState {
+        dark_theme,
+        ..LocalState::default()
+    };
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     assert_eq!(session.local(), None);
     // Outside Edit it is applied as is, with no history.
-    session.change_local("{\"theme\":\"dark\"}".into());
-    assert_eq!(session.local(), Some("{\"theme\":\"dark\"}"));
+    session.change_local(theme(true));
+    assert_eq!(session.local(), Some(&theme(true)));
     assert!(!session.can_undo());
     // Inside Edit each change is an intention; undo, redo and Cancel restore it.
     session.begin(&surfaces).unwrap();
-    session.change_local("{\"theme\":\"light\"}".into());
+    session.change_local(theme(false));
     assert!(session.can_undo());
     assert!(session.undo());
-    assert_eq!(session.local(), Some("{\"theme\":\"dark\"}"));
+    assert_eq!(session.local(), Some(&theme(true)));
     assert!(session.redo());
-    assert_eq!(session.local(), Some("{\"theme\":\"light\"}"));
+    assert_eq!(session.local(), Some(&theme(false)));
     session.cancel();
-    assert_eq!(session.local(), Some("{\"theme\":\"dark\"}"));
+    assert_eq!(session.local(), Some(&theme(true)));
+    // The same settings again are no intention.
+    session.begin(&surfaces).unwrap();
+    session.change_local(theme(true));
+    assert!(!session.can_undo());
     // A saved checkpoint keeps the local state it confirmed.
     let mut store = MemoryStore::default();
-    session.begin(&surfaces).unwrap();
-    session.change_local("{\"theme\":\"light\"}".into());
+    session.change_local(theme(false));
     session.save(&surfaces, &mut store).unwrap();
     session.cancel();
-    assert_eq!(session.local(), Some("{\"theme\":\"light\"}"));
+    assert_eq!(session.local(), Some(&theme(false)));
 }
 
 mod compositions {
@@ -1745,7 +1710,7 @@ mod compositions {
 
     /// The JSON serialization of compositions, read back through the snapshot writer.
     fn compositions_json(list: Vec<Composition>) -> String {
-        let mut holder = initial_workbench(false);
+        let mut holder = initial_workbench();
         holder.organization.compositions = list;
         let parsed = json::parse(&snapshot_json(&holder)).unwrap();
         canonical(get(get(&parsed, "organization"), "compositions"))
@@ -1755,8 +1720,16 @@ mod compositions {
         let expected = canonical(&json::parse(expected).unwrap());
         assert_eq!(actual, expected, "{context}");
     }
+    /// The presets with the samples (`demo`) or the product's.
+    fn presets(demo: bool) -> Vec<Composition> {
+        if demo {
+            samples::presets()
+        } else {
+            system_compositions()
+        }
+    }
     fn lookup(source: &WorkbenchSnapshot, id: &str, demo: bool) -> Composition {
-        system_compositions(demo)
+        presets(demo)
             .into_iter()
             .chain(source.organization.compositions.iter().cloned())
             .find(|c| c.id == id)
@@ -1867,7 +1840,7 @@ mod compositions {
                 "system" => {
                     // The presets' names are message ids named at display time; the
                     // fixtures recorded their pt-BR names.
-                    let presets = system_compositions(flag(case, "demo"))
+                    let presets = presets(flag(case, "demo"))
                         .into_iter()
                         .map(|mut preset| {
                             preset.name = geppio_core::workbench::names::composition_name(&preset)
@@ -2175,7 +2148,7 @@ fn composition_library_runs_inside_the_edit_session() {
     use geppio_core::workbench::compositions::{SlotIntention, capture_current_composition};
     use geppio_core::workbench::portable::parse_portable_text;
     use geppio_core::workbench::portable_compositions::import_portable_composition;
-    use geppio_core::workbench::{ApplyMode, EditSession, SessionSurfaces, widget_registry};
+    use geppio_core::workbench::{ApplyMode, EditSession, SessionSurfaces, samples};
     let surfaces = SessionSurfaces {
         sizes: PerRegion {
             main: Size::new(1567.0, 774.0),
@@ -2185,7 +2158,7 @@ fn composition_library_runs_inside_the_edit_session() {
         expanded: false,
     };
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let focus = session.composition("system:focus").unwrap();
     assert!(
         session
@@ -2323,7 +2296,7 @@ mod presentations {
         return_to_normal,
     };
     use geppio_core::workbench::{
-        parse_workbench, serialize_workbench, snapshot_constraints, widget_registry,
+        parse_workbench, samples, serialize_workbench, snapshot_constraints,
     };
 
     fn patch(v: &Json) -> PresentationPatch {
@@ -2357,7 +2330,7 @@ mod presentations {
 
     #[test]
     fn presentation_cases_match() {
-        let registry = widget_registry(&[], true);
+        let registry = samples::registry(&[]);
         let data = fixture("presentations.json");
         let mut counts = (0, 0, 0);
         for case in array(&data, "cases") {
@@ -2483,7 +2456,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     use geppio_core::workbench::commands::{ResizePair, resize_pair};
     use geppio_core::workbench::presentations::{PresentationPatch, presentation_for};
     use geppio_core::workbench::{
-        Edge, EditSession, Presentation, SessionError, model::active_placements, widget_registry,
+        Edge, EditSession, Presentation, SessionError, model::active_placements, samples,
     };
     let surfaces = test_surfaces();
     let main = Some((Size::new(927.0, 494.0), false, 0.0));
@@ -2494,7 +2467,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
     };
     // A mode change needs Edit; inside it, it is one undoable intention.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     assert!(matches!(
         session.present("properties", &docked, main, &mut store),
         Err(SessionError::NotEditing)
@@ -2556,7 +2529,7 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
 
     // Pairs: two frames of one region 10px apart.
     let mut store = MemoryStore::default();
-    let mut session = EditSession::open(widget_registry(&[], true), None, true);
+    let mut session = EditSession::open(samples::widgets(&[]), None);
     let view = session.view(&surfaces).0;
     let visible = active_placements(&view, true);
     let (first, second) = visible
@@ -2657,46 +2630,6 @@ fn presentations_pairs_and_swaps_follow_the_transaction() {
         session.swap(&surfaces, &first, &second),
         Err(SessionError::NotEditing)
     ));
-}
-
-#[test]
-fn demo_flag_round_trip_never_loses_data() {
-    use geppio_core::workbench::{
-        EditSession, initial_workbench, serialize_workbench, widget_registry,
-    };
-    let (demo, plain) = (widget_registry(&[], true), widget_registry(&[], false));
-    let demo_count = |s: &EditSession| {
-        s.committed()
-            .organization
-            .views
-            .iter()
-            .filter(|v| demo.get(&v.type_id).is_some_and(|t| t.fixture.is_some()))
-            .count()
-    };
-    // A profile saved with the demo widgets.
-    let stored = serialize_workbench(&initial_workbench(true), &demo).unwrap();
-    // Without the flag they are archived.
-    let off = EditSession::open(plain.clone(), Some(&stored), false);
-    assert!(!off.recovery());
-    assert_eq!(demo_count(&off), 0);
-    assert!(off.committed().retired_demos.is_some());
-    let archived = serialize_workbench(off.committed(), &plain).unwrap();
-    // With the flag they come back from the archive (native round trip).
-    let on = EditSession::open(demo.clone(), Some(&archived), true);
-    assert!(!on.recovery());
-    assert_eq!(demo_count(&on), 7);
-    assert!(on.committed().retired_demos.is_none());
-    // A save after the retirement may change the document's reference sizes; the archived
-    // placements are projected into them.
-    let mut resized = off.committed().clone();
-    resized.reference.main.width += 40.0;
-    let resized = serialize_workbench(&resized, &plain).unwrap();
-    let on = EditSession::open(demo.clone(), Some(&resized), true);
-    assert!(!on.recovery());
-    assert_eq!(demo_count(&on), 7);
-    // The flag's sessions use their own document (see `FileStore`), so the owner's document
-    // never holds live demos next to an archive.
-    assert!(on.committed().retired_demos.is_none());
 }
 
 /// Explorer: `fixtures/explorer.json` records the grant, rules and session run against the
@@ -4774,8 +4707,8 @@ mod recovery {
 
     /// The message a fixture text stands for. The recorded storage replies and popover
     /// states carry free-form texts ("falhou", "x") that the model only passes on, so each
-    /// distinct text is the message whose pt-BR text it is, or else a demonstration message
-    /// set aside for it (recovery never shows one).
+    /// distinct text is the message whose pt-BR text it is, or else a Git message set aside
+    /// for it (recovery never shows one).
     fn msg_of(text: &str) -> Msg {
         if let Some(msg) = Msg::ALL.into_iter().find(|m| crate::pt(*m) == text) {
             return msg;
@@ -4787,9 +4720,9 @@ mod recovery {
             }
             let msg = Msg::ALL
                 .into_iter()
-                .filter(|m| m.id().starts_with("demo."))
+                .filter(|m| m.id().starts_with("git."))
                 .nth(known.len())
-                .expect("a demonstration message for each free-form text");
+                .expect("a Git message for each free-form text");
             known.push((msg, text.to_owned()));
             msg
         })

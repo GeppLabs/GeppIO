@@ -55,6 +55,7 @@ fn missing_files_are_violations() {
             "examples/geppui-consumer/Cargo.toml: file not found",
             "Cargo.lock: file not found",
             "src/geppio/src/channel/protocol.rs: file not found",
+            "src/geppio-core/src/workbench/samples.rs: file not found",
         ]
     );
 }

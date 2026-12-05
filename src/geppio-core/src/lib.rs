@@ -5,8 +5,9 @@
 //! - [`layout`]: the three regions on the continuous widget engine (clearance, reflow,
 //!   alignment) of the GeppUI Board ([`geppui_board`]).
 //! - [`freeform`]: region policy, viewport projection, the freeform codec and transfers.
-//! - [`workbench`]: the widget registry, the `geppio:workbench:v1` envelope, edit commands,
-//!   history and the [`workbench::EditSession`] transaction the app drives.
+//! - [`workbench`]: the widget registry its caller supplies (the product's types in
+//!   [`workbench::product`]), the workbench document, edit commands, history and the
+//!   [`workbench::EditSession`] transaction the app drives.
 //! - [`explorer`]: the Explorer: name and path rules, ordering, listing budgets, the
 //!   navigation grant behind an injected filesystem, write targets, the shared session and
 //!   the tree.

@@ -10,16 +10,13 @@ use geppio_core::layout::Region;
 use geppio_core::workbench::WorkbenchStore;
 use geppui::board_view::{self, BoardMotion, Entering, ZoneHover};
 use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
-use gpui::{Entity, ScrollHandle};
+use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
 use crate::i18n::Text;
 
-/// The native profile file holding the `geppio:workbench:v1` envelope bytes.
+/// The profile file holding the workbench document.
 const FILE: &str = "workbench.json";
-/// The layout of `--geppio-demo-fixtures` sessions: kept apart from the owner's document, so
-/// switching the flag never mixes demo widgets into it (no merge, no conflict, no loss).
-const DEMO_FILE: &str = "workbench-demo.json";
 const MAX_BYTES: u64 = 512 * 1024;
 
 /// File-backed store in the native profile. Writes use a
@@ -27,29 +24,6 @@ const MAX_BYTES: u64 = 512 * 1024;
 #[derive(Clone, Debug)]
 pub struct FileStore {
     pub dir: Option<PathBuf>,
-    /// The demo-widget document (`workbench-demo.json`) instead of `workbench.json`.
-    pub demo: bool,
-}
-
-impl FileStore {
-    fn file(&self) -> &'static str {
-        if self.demo { DEMO_FILE } else { FILE }
-    }
-
-    /// The demo document starts as a copy of the owner's document the first time the flag is
-    /// used (then the archived demos return at open); afterwards the two evolve apart.
-    pub fn seed_demo_from_main(&mut self) {
-        if !self.demo || self.dir.is_none() || !matches!(self.get(), Ok(None)) {
-            return;
-        }
-        let main = FileStore {
-            dir: self.dir.clone(),
-            demo: false,
-        };
-        if let Ok(Some(raw)) = main.get() {
-            let _ = self.set(&raw);
-        }
-    }
 }
 
 impl WorkbenchStore for FileStore {
@@ -60,7 +34,7 @@ impl WorkbenchStore for FileStore {
         let Some(dir) = &self.dir else {
             return Ok(None);
         };
-        let file = match std::fs::File::open(dir.join(self.file())) {
+        let file = match std::fs::File::open(dir.join(FILE)) {
             Ok(file) => file,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.to_string()),
@@ -88,11 +62,7 @@ impl WorkbenchStore for FileStore {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let temp = dir.join(format!(
-            "{}.{}-{stamp}.tmp",
-            self.file(),
-            std::process::id()
-        ));
+        let temp = dir.join(format!("{}.{}-{stamp}.tmp", FILE, std::process::id()));
         // `create_new` never opens an existing file; only a file this call created is removed.
         let mut file = std::fs::File::options()
             .write(true)
@@ -104,7 +74,7 @@ impl WorkbenchStore for FileStore {
             file.sync_all()
         })();
         drop(file);
-        let result = result.and_then(|()| std::fs::rename(&temp, dir.join(self.file())));
+        let result = result.and_then(|()| std::fs::rename(&temp, dir.join(FILE)));
         if result.is_err() {
             let _ = std::fs::remove_file(&temp);
         }
@@ -181,13 +151,13 @@ pub struct EditUi {
     /// The motion of edit gestures (`geppui::motion`).
     pub motion: BoardMotion,
     /// Layout bounds of each catalog tile.
-    pub tile_anchors: HashMap<&'static str, AnchorHandle>,
+    pub tile_anchors: HashMap<SharedString, AnchorHandle>,
     pub grid_scroll: ScrollHandle,
     pub category_scroll: ScrollHandle,
     /// The filters the grid scroll was last reset for.
     pub filter_key: String,
     /// The tile shaking after a refused lift, and since when.
-    pub shake: Option<(&'static str, f64)>,
+    pub shake: Option<(SharedString, f64)>,
     /// When the chosen slot's entry motion started.
     pub slot_motion: Option<f64>,
     /// The rail bar hovered during a drag, and since when (`dwell`, 250ms).
@@ -284,7 +254,7 @@ impl EditUi {
     }
     /// Whether a pointer gesture or the rejection shake is running (`feedbackActive`).
     pub fn feedback_active(&self, now: f64) -> bool {
-        self.gesture.is_some() || self.shake.is_some_and(|(_, at)| now - at < 280.0)
+        self.gesture.is_some() || self.shake.as_ref().is_some_and(|(_, at)| now - at < 280.0)
     }
     pub fn toast_text(&self, now: f64) -> Option<&Text> {
         if self.feedback_active(now) {
@@ -312,7 +282,7 @@ impl EditUi {
     }
     pub fn settle(&mut self, now: f64) {
         self.flips.retain(|f| !f.tween.done(now));
-        if self.shake.is_some_and(|(_, at)| now - at >= 280.0) {
+        if self.shake.as_ref().is_some_and(|(_, at)| now - at >= 280.0) {
             self.shake = None;
         }
         if self.slot_motion.is_some_and(|at| now - at >= 520.0) {
@@ -364,7 +334,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut store = FileStore {
             dir: Some(dir.clone()),
-            demo: false,
         };
         assert_eq!(store.get().unwrap(), None);
         store.set("{\"a\":1}").unwrap();
@@ -382,36 +351,8 @@ mod tests {
         assert!(store.get().unwrap().is_some(), "exactly at the cap");
         std::fs::remove_dir_all(&dir).unwrap();
         // Without a profile nothing is read and a save is refused, not reported as done.
-        let mut none = FileStore {
-            dir: None,
-            demo: false,
-        };
+        let mut none = FileStore { dir: None };
         assert_eq!(none.get().unwrap(), None);
         assert!(none.set("{}").is_err());
-    }
-
-    #[test]
-    fn demo_sessions_keep_their_own_document() {
-        let dir =
-            std::env::temp_dir().join(format!("geppio-test-demo-store-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let mut main = FileStore {
-            dir: Some(dir.clone()),
-            demo: false,
-        };
-        main.set("{\"owner\":1}").unwrap();
-        let mut demo = FileStore {
-            dir: Some(dir.clone()),
-            demo: true,
-        };
-        // The first demo session starts from a copy of the owner's document.
-        demo.seed_demo_from_main();
-        assert_eq!(demo.get().unwrap().as_deref(), Some("{\"owner\":1}"));
-        // Later saves stay apart in both directions; seeding never overwrites.
-        demo.set("{\"demo\":2}").unwrap();
-        demo.seed_demo_from_main();
-        assert_eq!(demo.get().unwrap().as_deref(), Some("{\"demo\":2}"));
-        assert_eq!(main.get().unwrap().as_deref(), Some("{\"owner\":1}"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -19,9 +19,7 @@ use gpui::{
 };
 
 use geppio_core::layout::Region;
-use geppio_core::workbench::{
-    ChromeAdoption, EditSession, WorkbenchChrome, WorkbenchStore, widget_registry,
-};
+use geppio_core::workbench::{EditSession, LocalState, WidgetSet, WorkbenchChrome, WorkbenchStore};
 use gpui::ScrollHandle;
 
 use crate::i18n::{self, Msg, Text};
@@ -34,7 +32,6 @@ use crate::{
     panels::{Menu, Panels},
     prefs::Prefs,
     regions::{Axis, Publish, Regions, SidebarMode},
-    widgets::Properties,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -45,23 +42,6 @@ struct SplitterDrag {
     axis: Axis,
     start: (f32, f32),
     last: (f32, f32),
-}
-
-/// The session-local state the edit history and Cancel restore (`LocalSessionState`).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LocalState {
-    theme: String,
-    snap: bool,
-    project_name: String,
-    properties: LocalProperties,
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-struct LocalProperties {
-    name: String,
-    comfortable: bool,
-    details: bool,
 }
 
 pub struct Workbench {
@@ -137,15 +117,15 @@ pub struct Workbench {
     pub(crate) scrolls: HashMap<String, ScrollHandle>,
     pub(crate) sidebar_scroll: ScrollHandle,
     pub(crate) main_scroll: ScrollHandle,
-    pub(crate) properties: Properties,
+    /// The sample widgets' state (the test-only build).
+    #[cfg(feature = "automation")]
+    pub(crate) samples: crate::samples::SampleState,
     pub(crate) edit_focus: FocusHandle,
     pub(crate) save_focus: FocusHandle,
     /// Focus to apply at the next render: true = Salvar edição, false = Editar layout.
     pub(crate) pending_focus: Option<bool>,
     /// View awaiting the remove confirmation.
     pub(crate) removing: Option<String>,
-    /// "Nome de exemplo" of the Propriedades demo widget.
-    pub(crate) name_field: Entity<TextField>,
     /// The comparison zoom of the test hooks (1 in normal use); the page zoom multiplies it.
     base_zoom: f32,
 }
@@ -208,9 +188,20 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> shell_rect::R {
     shell_rect::R(Rect::new(x as f32, y as f32, w as f32, h as f32))
 }
 
+/// The widgets the workbench offers: the product's, or in the test-only build the sample
+/// widgets when `GEPPIO_TEST_SAMPLES` asks for them.
+fn offered_widgets(options: &Options) -> WidgetSet {
+    #[cfg(feature = "automation")]
+    if options.samples {
+        return geppio_core::workbench::samples::widgets(&[]);
+    }
+    let _ = options;
+    geppio_core::workbench::product::widgets(&[])
+}
+
 impl Workbench {
     pub fn new(options: &Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut prefs = Prefs::load(options.profile.as_deref());
+        let prefs = Prefs::load(options.profile.as_deref());
         i18n::install(
             cx,
             i18n::I18n {
@@ -218,31 +209,17 @@ impl Workbench {
                 system: i18n::system_locale(),
             },
         );
-        // The layout envelope lives in the native profile. The demonstration widgets are
-        // on only with `--geppio-demo-fixtures`; otherwise the first run is empty.
-        let demo = options.demo_fixtures;
-        let mut store = FileStore {
+        // The workbench document lives in the profile; region chrome is part of it
+        // (`organization.chrome`).
+        let store = FileStore {
             dir: options.profile.clone(),
-            demo,
         };
-        store.seed_demo_from_main();
-        // The widget registry: the host's types, and the demonstration ones when they are on.
-        let registry = widget_registry(&[], demo);
+        let widgets = offered_widgets(options);
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
-        let mut session = match store.get() {
-            Ok(stored) => EditSession::open(registry, stored.as_deref(), demo),
-            Err(_) => EditSession::open_unreadable(registry, demo),
+        let session = match store.get() {
+            Ok(stored) => EditSession::open(widgets, stored.as_deref()),
+            Err(_) => EditSession::open_unreadable(widgets),
         };
-        // Region chrome lives in the layout document (`organization.chrome`). The regions an
-        // older host kept in preferences.json seed a document that still shows the default
-        // ones; they stay in preferences.json until the document has settled them.
-        if let Some(legacy) = prefs.legacy_chrome() {
-            let mut store = store.clone();
-            if session.adopt_initial_chrome(legacy, &mut store) != ChromeAdoption::Deferred {
-                prefs.clear_legacy();
-                let _ = prefs.save(options.profile.as_ref());
-            }
-        }
         let chrome = session.draft().organization.chrome;
         let mut regions = Regions::from_chrome(&chrome);
         match options.start {
@@ -299,22 +276,6 @@ impl Workbench {
         cx.subscribe(&search, |this, field, event, cx| {
             if *event == geppui::TextFieldEvent::Changed {
                 this.edit.catalog.search = field.read(cx).text().to_owned();
-                cx.notify();
-            }
-        })
-        .detach();
-        let properties = Properties::default();
-        let name_field = cx.new(|cx| {
-            let mut field = TextField::new("properties-name", cx)
-                .font(10.0, 14.0)
-                .label(i18n::t(Msg::DemoPropertiesName));
-            field.set_text(&properties.name, cx);
-            field
-        });
-        cx.subscribe(&name_field, |this, field, event, cx| {
-            if *event == geppui::TextFieldEvent::Changed && !this.editing() {
-                this.properties.name = field.read(cx).text().to_owned();
-                this.record_local(cx);
                 cx.notify();
             }
         })
@@ -393,12 +354,12 @@ impl Workbench {
             scrolls: HashMap::new(),
             sidebar_scroll: ScrollHandle::new(),
             main_scroll: ScrollHandle::new(),
-            properties,
+            #[cfg(feature = "automation")]
+            samples: crate::samples::SampleState::new(cx),
             edit_focus: cx.focus_handle(),
             save_focus: cx.focus_handle(),
             pending_focus: None,
             removing: None,
-            name_field,
             base_zoom: options.zoom,
         };
         this.automation.start(&mut this.regions, cx);
@@ -409,7 +370,7 @@ impl Workbench {
             // The app switcher's pill, per frame.
             geppui::segmented::probe_indicator(crate::app_host::SWITCHER, cx);
         }
-        let local = this.local_json(cx);
+        let local = this.local_state(cx);
         this.session.change_local(local);
         // The remembered project's status (never an automatic open).
         this.explorer_load(window, cx);
@@ -418,61 +379,40 @@ impl Workbench {
         this
     }
 
-    // ---- session-local state (`localState`) --------------------------------------------
+    // ---- session-local state ----------------------------------------------------------------
 
     fn local_state(&self, cx: &App) -> LocalState {
         LocalState {
-            theme: geppui::theme(cx).name.as_str().into(),
-            snap: self.prefs.snap_center,
+            dark_theme: geppui::theme(cx).name == geppui::ThemeName::Dark,
+            snap_center: self.prefs.snap_center,
             project_name: self.prefs.project_name.clone(),
-            properties: LocalProperties {
-                name: self.properties.name.clone(),
-                comfortable: self.properties.comfortable,
-                details: self.properties.details,
-            },
         }
     }
 
-    fn local_json(&self, cx: &App) -> String {
-        serde_json::to_string(&self.local_state(cx)).unwrap_or_default()
-    }
-
-    /// Records a change of the local state (`changeLocal`): undoable inside Edit.
+    /// Records a change of the local state: undoable inside Edit.
     pub(crate) fn record_local(&mut self, cx: &mut Context<Self>) {
-        let local = self.local_json(cx);
-        if self.session.local() != Some(local.as_str()) {
+        let local = self.local_state(cx);
+        if self.session.local() != Some(&local) {
             self.session.change_local(local);
         }
     }
 
-    /// Applies the session's local state after undo, redo or Cancel (`localOwner.apply`).
+    /// Applies the session's local state after undo, redo or Cancel.
     pub(crate) fn apply_local_state(&mut self, cx: &mut Context<Self>) {
-        let Some(local) = self
-            .session
-            .local()
-            .and_then(|l| serde_json::from_str::<LocalState>(l).ok())
-        else {
+        let Some(local) = self.session.local().cloned() else {
             return;
         };
         if local == self.local_state(cx) {
             return;
         }
-        let theme = if local.theme == "light" {
-            geppui::ThemeName::Light
-        } else {
+        let theme = if local.dark_theme {
             geppui::ThemeName::Dark
+        } else {
+            geppui::ThemeName::Light
         };
         cx.global_mut::<Appearance>().set_theme(theme);
-        self.prefs.snap_center = local.snap;
+        self.prefs.snap_center = local.snap_center;
         self.prefs.project_name = local.project_name;
-        if self.properties.name != local.properties.name {
-            let name = local.properties.name.clone();
-            self.name_field
-                .update(cx, |field, cx| field.set_text(&name, cx));
-        }
-        self.properties.name = local.properties.name;
-        self.properties.comfortable = local.properties.comfortable;
-        self.properties.details = local.properties.details;
         if !self.save_prefs(cx) {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
             self.edit.toast(&message, geppui::now(cx));

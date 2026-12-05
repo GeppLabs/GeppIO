@@ -1,7 +1,7 @@
 //! Whole-intention edit history. A gesture owns one
 //! before/after pair; intermediate solver frames never enter history. The history itself is
 //! the GeppUI Board's ([`geppui_board::History`]); GeppIO supplies the draft type, its
-//! equality (the serialized draft) and the edit signature.
+//! equality (the serialized layout and the local settings) and the edit signature.
 use geppui_board::{Document, History};
 
 use super::chrome::write_chrome;
@@ -62,7 +62,8 @@ pub fn format_signature(snapshot: &WorkbenchSnapshot, slots: &[SessionSlot]) -> 
     out
 }
 
-/// `JSON.stringify(draft)`: the equality the history uses to skip no-op intentions.
+/// The draft's layout, slots and applied format as canonical JSON: with the local settings,
+/// the equality the history uses to skip no-op intentions.
 pub fn draft_json(draft: &SessionDraft) -> String {
     let mut out = String::new();
     let mut w = ObjectWriter::new(&mut out);
@@ -83,9 +84,6 @@ pub fn draft_json(draft: &SessionDraft) -> String {
             w.null("formatSource");
         }
     }
-    if let Some(local) = &draft.local {
-        w.string("localState", local);
-    }
     w.end();
     out
 }
@@ -95,9 +93,10 @@ pub fn draft_json(draft: &SessionDraft) -> String {
 /// [`limits::HISTORY`](super::model::limits::HISTORY) intentions.
 pub type EditHistory = History<SessionDraft>;
 
-/// Two drafts are the same intention when they serialize alike ([`draft_json`]).
+/// Two drafts are the same intention when they serialize alike ([`draft_json`]) and hold the
+/// same local settings.
 impl Document for SessionDraft {
     fn same(&self, other: &Self) -> bool {
-        draft_json(self) == draft_json(other)
+        self.local == other.local && draft_json(self) == draft_json(other)
     }
 }

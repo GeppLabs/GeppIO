@@ -13,7 +13,6 @@ use geppio_core::freeform::CodecError;
 use geppio_core::layout::Region;
 use geppio_core::workbench::compositions::{
     capture_current_composition, composition_order, favorite_composition, reorder_composition,
-    system_compositions,
 };
 use geppio_core::workbench::names::composition_name;
 use geppio_core::workbench::portable::{PortableLayout, serialize_portable_layout};
@@ -615,11 +614,7 @@ impl Workbench {
             .clone();
         let item = default
             .and_then(|id| all.iter().find(|c| c.id == id).cloned())
-            .or_else(|| {
-                system_compositions(self.session.demo_fixtures())
-                    .into_iter()
-                    .next()
-            });
+            .or_else(|| self.session.compositions().into_iter().next());
         if let Some(item) = item {
             let id = item.id.clone();
             self.apply_library(&id, ApplyMode::Widgets, cx);
@@ -2586,7 +2581,7 @@ mod tests {
 
     #[test]
     fn thumbnails_follow_the_recorded_cells() {
-        let presets = system_compositions(true);
+        let presets = system_compositions();
         let default = &presets[0];
         let drawn = cells(default);
         // Padrão: Sidebar 283 → 28 units; Bottom 167 → 21 units; Main and Bottom cells.

@@ -1,6 +1,7 @@
 //! Interface preferences of the application, in its own profile (`preferences.json`).
 //!
-//! - Unknown, corrupt, oversized or out-of-range data falls back to defaults.
+//! - Unknown, corrupt, oversized or out-of-range data falls back to defaults; a field this
+//!   version does not know is ignored and not written back.
 //! - An unrecognized file is preserved as `preferences.unrecognized-<ms>.json` before the
 //!   first write replaces it.
 //! - Writes go to a freshly created, uniquely named temporary file that is flushed to disk and
@@ -13,7 +14,6 @@ use std::{
 };
 
 use geppio_core::apps::{self, pins};
-use geppio_core::shell::{BOTTOM_LIMITS, SIDEBAR_LIMITS};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
@@ -24,25 +24,15 @@ const MAX_BYTES: u64 = 64 * 1024;
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
     pub version: u32,
+    /// "light" or "dark".
     pub theme: String,
-    /// Region state kept here by older versions. It now lives in the layout document's
-    /// `organization.chrome`: these fields are kept (and written back) only until the
-    /// document has taken them or shown it has its own regions, then cleared for good.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sidebar_collapsed: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bottom_collapsed: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sidebar_width: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bottom_height: Option<f64>,
-    /// "auto", "pt-BR" or "en" (`geppio.locale`).
+    /// "auto", "pt-BR" or "en".
     pub locale: String,
-    /// "Guia e encaixe no centro" (`geppio:snap-center:v1`, on by default).
+    /// "Guia e encaixe no centro" (on by default).
     pub snap_center: bool,
-    /// "Ativar expansão horizontal" (`geppio:layout:expansion:v1`, off by default).
+    /// "Ativar expansão horizontal" (off by default).
     pub horizontal_expansion: bool,
-    /// Display name of the layout (`geppio:project-name:v1`); empty shows "Laboratório".
+    /// Display name of the layout; empty shows "Laboratório".
     pub project_name: String,
     /// Page zoom level of the default menu's Zoom In / Zoom Out / Actual Size (kept
     /// across launches): factor 1.2^level, 0 is 100%.
@@ -62,10 +52,6 @@ impl Default for Prefs {
         Self {
             version: 1,
             theme: "dark".into(),
-            sidebar_collapsed: None,
-            bottom_collapsed: None,
-            sidebar_width: None,
-            bottom_height: None,
             locale: "auto".into(),
             snap_center: true,
             horizontal_expansion: false,
@@ -125,22 +111,6 @@ impl Prefs {
         ThemeName::parse(&self.theme).unwrap_or_default()
     }
     fn sanitized(mut self) -> Self {
-        self.sidebar_width = self.sidebar_width.map(|w| {
-            within(
-                w,
-                SIDEBAR_LIMITS.min,
-                SIDEBAR_LIMITS.max,
-                SIDEBAR_LIMITS.initial,
-            )
-        });
-        self.bottom_height = self.bottom_height.map(|h| {
-            within(
-                h,
-                BOTTOM_LIMITS.min,
-                BOTTOM_LIMITS.max,
-                BOTTOM_LIMITS.initial,
-            )
-        });
         self.theme = self.theme().as_str().into();
         if crate::i18n::Preference::parse(&self.locale).is_none() {
             self.locale = "auto".into();
@@ -172,31 +142,6 @@ impl Prefs {
             },
         }
     }
-    /// The region state an older host left here, if any field remains.
-    pub fn legacy_chrome(&self) -> Option<geppio_core::workbench::WorkbenchChrome> {
-        if self.sidebar_collapsed.is_none()
-            && self.bottom_collapsed.is_none()
-            && self.sidebar_width.is_none()
-            && self.bottom_height.is_none()
-        {
-            return None;
-        }
-        let mut chrome = geppio_core::workbench::default_chrome();
-        chrome.sidebar.visible = !self.sidebar_collapsed.unwrap_or(false);
-        chrome.sidebar.size = self.sidebar_width.unwrap_or(SIDEBAR_LIMITS.initial);
-        chrome.bottom.visible = !self.bottom_collapsed.unwrap_or(false);
-        chrome.bottom.size = self.bottom_height.unwrap_or(BOTTOM_LIMITS.initial);
-        Some(chrome)
-    }
-
-    /// Drops the old region fields once the layout document settled them.
-    pub fn clear_legacy(&mut self) {
-        self.sidebar_collapsed = None;
-        self.bottom_collapsed = None;
-        self.sidebar_width = None;
-        self.bottom_height = None;
-    }
-
     pub fn load(profile: Option<&Path>) -> Self {
         let Some(path) = profile.map(|p| p.join(FILE)) else {
             return Self::default();
@@ -308,27 +253,11 @@ mod tests {
         assert_eq!(valid_name(" Estúdio "), Some("Estúdio".into()));
         let long = format!(r#"{{"version":1,"projectName":"{}"}}"#, "x".repeat(61));
         assert_eq!(Prefs::parse(long.as_bytes()).project_name, "");
-        let p = Prefs::parse(br#"{"version":1,"theme":"neon","sidebarWidth":9999,"bottomHeight":200,"sidebarCollapsed":true}"#);
-        assert_eq!(
-            (
-                p.theme(),
-                p.sidebar_width,
-                p.bottom_height,
-                p.sidebar_collapsed,
-                p.unrecognized
-            ),
-            (ThemeName::Dark, Some(283.0), Some(200.0), Some(true), false)
-        );
-        let chrome = p.legacy_chrome().unwrap();
-        assert_eq!(
-            (
-                chrome.sidebar.visible,
-                chrome.sidebar.size,
-                chrome.bottom.size
-            ),
-            (false, 283.0, 200.0)
-        );
-        assert_eq!(Prefs::parse(br#"{"version":1}"#).legacy_chrome(), None);
+        // A field this version does not know is ignored and not written back.
+        let p = Prefs::parse(br#"{"version":1,"theme":"neon","sidebarWidth":200}"#);
+        assert_eq!((p.theme(), p.unrecognized), (ThemeName::Dark, false));
+        let text = serde_json::to_string(&p).unwrap();
+        assert!(!text.contains("sidebarWidth"), "{text}");
     }
 
     #[test]
@@ -379,23 +308,13 @@ mod tests {
         let dir = temp_profile("round");
         let mut prefs = Prefs {
             theme: "light".into(),
-            bottom_collapsed: Some(true),
+            snap_center: false,
             ..Prefs::default()
         };
         prefs.save(Some(&dir)).unwrap();
         let mut loaded = Prefs::load(Some(&dir));
-        assert_eq!(loaded.theme, "light");
-        // Old region state survives other writes until the layout document settles it...
-        assert_eq!(loaded.bottom_collapsed, Some(true));
-        // ...then it is cleared for good.
-        loaded.clear_legacy();
+        assert_eq!(loaded, prefs);
         loaded.save(Some(&dir)).unwrap();
-        assert_eq!(Prefs::load(Some(&dir)).legacy_chrome(), None);
-        assert!(
-            !std::fs::read_to_string(dir.join(FILE))
-                .unwrap()
-                .contains("bottomCollapsed")
-        );
         let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .filter_map(|e| e.ok())
@@ -413,14 +332,10 @@ mod tests {
         std::fs::write(dir.join(FILE), br#"{"version":7,"future":true}"#).unwrap();
         let mut prefs = Prefs::load(Some(&dir));
         assert!(prefs.unrecognized);
-        prefs.sidebar_width = Some(f64::NAN);
-        prefs.bottom_height = Some(f64::INFINITY);
+        prefs.zoom_level = f64::NAN;
         prefs.save(Some(&dir)).unwrap();
         let saved = Prefs::load(Some(&dir));
-        assert_eq!(
-            (saved.sidebar_width, saved.bottom_height, saved.unrecognized),
-            (Some(283.0), Some(167.0), false)
-        );
+        assert_eq!((saved.zoom_level, saved.unrecognized), (0.0, false));
         let kept: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .filter_map(|e| e.ok())

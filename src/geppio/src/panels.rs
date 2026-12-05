@@ -735,8 +735,7 @@ impl Workbench {
                             div().flex().child(
                                 tool("settings-reset-preview", tr.t(Msg::SettingsResetPreview))
                                     .on_click(cx.listener(|this, _, window, cx| {
-                                        let demo = this.session.demo_fixtures();
-                                        this.session.reset_preview(demo);
+                                        this.session.reset_preview();
                                         this.set_menu(None, None, Some(window), cx);
                                         this.after_preview(cx);
                                     })),

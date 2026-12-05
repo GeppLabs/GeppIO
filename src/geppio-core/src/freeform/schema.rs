@@ -2,7 +2,7 @@
 //! widget minima, permissions or registry membership; future versions fail closed.
 use geppio_i18n::Msg;
 
-use super::policy::{CONSTRAINTS_IDS, constraint_in_region, constraints};
+use super::policy::constraint_in_region;
 use crate::json::{self, Json, JsonSyntaxError};
 use crate::layout::policy::{MAX_BYTES, MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{
@@ -102,18 +102,11 @@ fn size(v: Option<&Json>, max: f64) -> Result<Size, CodecError> {
     }
 }
 
-/// The legacy document with exactly the seven fixture identities.
-pub fn parse_freeform(text: &str) -> Result<Layout, CodecError> {
-    parse_geometry(text, &constraints(), Some(&CONSTRAINTS_IDS), |_, _| true)
-}
-
-/// Validates freeform geometry against host-owned constraints.
-/// `required_ids` demands exactly those identities and reorders to them; `coexist`
-/// decides whether a same-region pair must satisfy clearance.
+/// Validates freeform geometry against host-owned constraints. `coexist` decides whether a
+/// same-region pair must satisfy clearance.
 pub fn parse_geometry(
     text: &str,
     constraints: &Constraints,
-    required_ids: Option<&[&str]>,
     coexist: impl Fn(&Placement, &Placement) -> bool,
 ) -> Result<Layout, CodecError> {
     if oversized(text) {
@@ -135,9 +128,7 @@ pub fn parse_geometry(
     let Some(raw_placements) = raw_placements else {
         return unsupported();
     };
-    if raw_placements.len() > MAX_WIDGETS
-        || required_ids.is_some_and(|ids| raw_placements.len() != ids.len())
-    {
+    if raw_placements.len() > MAX_WIDGETS {
         return unsupported();
     }
     let raw_reference = root.get("reference");
@@ -161,9 +152,8 @@ pub fn parse_geometry(
             .and_then(Json::as_str)
             .and_then(Region::parse);
         let (x, y) = (number(p.get("x")), number(p.get("y")));
-        let (Some(declared), true, false, Some(region), Some(x), Some(y)) = (
+        let (Some(declared), false, Some(region), Some(x), Some(y)) = (
             constraints.get(id),
-            required_ids.is_none_or(|ids| ids.contains(&id)),
             seen.iter().any(|s| s == id),
             region,
             x,
@@ -212,19 +202,6 @@ pub fn parse_geometry(
             return reject("Invalid widget clearance");
         }
     }
-    let placements = match required_ids {
-        Some(ids) => ids
-            .iter()
-            .map(|id| {
-                placements
-                    .iter()
-                    .find(|p| p.id == *id)
-                    .cloned()
-                    .expect("every required identity was validated")
-            })
-            .collect(),
-        None => placements,
-    };
     Ok(Layout {
         reference,
         placements,
