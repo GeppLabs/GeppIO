@@ -143,43 +143,43 @@
     {
       "bounds": [392.0, 335.0, 24.0, 24.0],
       "id": "grip-activity",
-      "name": null,
-      "role": null,
+      "name": "Mover Activity",
+      "role": "button",
       "states": []
     },
     {
       "bounds": [363.0, 627.0, 24.0, 24.0],
       "id": "grip-chart",
-      "name": null,
-      "role": null,
+      "name": "Mover Rhythm",
+      "role": "button",
       "states": []
     },
     {
       "bounds": [72.0, 402.0, 24.0, 24.0],
       "id": "grip-library",
-      "name": null,
-      "role": null,
+      "name": "Mover Library",
+      "role": "button",
       "states": []
     },
     {
       "bounds": [72.0, 92.0, 24.0, 24.0],
       "id": "grip-notes",
-      "name": null,
-      "role": null,
+      "name": "Mover Open ideas",
+      "role": "button",
       "states": []
     },
     {
       "bounds": [893.0, 335.0, 24.0, 24.0],
       "id": "grip-properties",
-      "name": null,
-      "role": null,
+      "name": "Mover Properties",
+      "role": "button",
       "states": []
     },
     {
       "bounds": [840.0, 52.0, 24.0, 24.0],
       "id": "grip-queue",
-      "name": null,
-      "role": null,
+      "name": "Mover Work queue",
+      "role": "button",
       "states": []
     },
     {

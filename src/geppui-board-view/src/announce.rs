@@ -1,9 +1,9 @@
 //! What a completed gesture did, for assistive technology. [`crate::BoardView`] keeps the
-//! announcement of the last gesture that ended (a commit, a transfer, a drop on a target, a
-//! cancel or a refusal) with the widget's new rectangle; the consumer turns it into a
-//! sentence in its language ([`Announcement::english`] is the default) and gives it to the
-//! focused control ([`crate::KeyboardChrome::announcement`]), where assistive technology
-//! reads it as the control's description.
+//! announcement of the last gesture that ended (a commit, a transfer, an insertion, a drop
+//! on a target, a cancel or a refusal) with the widget's new rectangle; the consumer turns
+//! it into a sentence in its language ([`Announcement::english`] is the default) and gives
+//! it to the frame's grip ([`crate::KeyboardChrome::description`]), where assistive
+//! technology reads it as the grip's description.
 use geppui::Rect;
 use geppui_board::Refusal;
 
@@ -37,6 +37,15 @@ pub enum Announcement<A> {
         /// Its rectangle there, in the area's content coordinates.
         rect: Rect,
     },
+    /// A drag from outside the board placed a widget.
+    Added {
+        /// The new widget.
+        widget: String,
+        /// Its area.
+        area: A,
+        /// Its rectangle, in the area's content coordinates.
+        rect: Rect,
+    },
     /// The widget was dropped on one of the consumer's targets.
     Dropped {
         /// The widget.
@@ -65,6 +74,7 @@ impl<A> Announcement<A> {
             Self::Moved { widget, .. }
             | Self::Resized { widget, .. }
             | Self::Transferred { widget, .. }
+            | Self::Added { widget, .. }
             | Self::Dropped { widget, .. }
             | Self::Cancelled { widget }
             | Self::Refused { widget, .. } => widget,
@@ -86,6 +96,9 @@ impl<A> Announcement<A> {
                 whole(rect.x),
                 whole(rect.y)
             ),
+            Self::Added { rect, .. } => {
+                format!("{name} added at {}, {}.", whole(rect.x), whole(rect.y))
+            }
             Self::Dropped { .. } => format!("{name} placed."),
             Self::Cancelled { .. } => format!("{name}: change cancelled."),
             Self::Refused { .. } => format!("{name} stays where it was."),

@@ -17,7 +17,7 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "edit-mode",
-        description: "edit mode with the catalog: add a widget by click, undo, redo, cancel",
+        description: "edit mode with the catalog: add a widget by click, undo, redo, move and                       resize it by keyboard, cancel",
         launches: &[Launch::PLAIN, super::english(Launch::PLAIN, &["catalog"])],
         snapshots: &[
             "catalog",
@@ -25,6 +25,7 @@ pub const CASES: &[Case] = &[
             "added",
             "undone",
             "redone",
+            "keys",
             "cancelled",
         ],
         skip: None,
@@ -152,11 +153,68 @@ pub fn edit_mode(s: &mut Session) -> Result<(), Failure> {
         st["placements"].as_array().is_some_and(|p| !p.is_empty())
     })?;
     s.snapshot("redone")?;
+    keyboard_move_and_resize(s)?;
     s.click("edit-cancel")?;
     s.wait_for("edit mode closed without the widget", |st| {
         !flag(st, "editing") && st["placements"].as_array().is_some_and(Vec::is_empty)
     })?;
     s.snapshot("cancelled")
+}
+
+/// The draft's first placement: `[id, region, x, y, width, height]`.
+fn first_placement(st: &Value) -> Vec<Value> {
+    st["placements"][0].as_array().cloned().unwrap_or_default()
+}
+
+/// One of a placement's numbers (2: x, 3: y, 4: width, 5: height).
+fn number(p: &[Value], i: usize) -> f64 {
+    p.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN)
+}
+
+/// Tab reaches the widget's grip, its keyboard handle; Down moves the widget one step (the
+/// regions' 10 px gap) and Ctrl with Down makes it one step taller, each key one intention
+/// (one undo takes the resize back).
+fn keyboard_move_and_resize(s: &mut Session) -> Result<(), Failure> {
+    let tree = s.tree()?;
+    let grip =
+        super::first_id(&tree, "grip-").ok_or_else(|| Failure::new("the widget shows no grip"))?;
+    let mut tabs = 0;
+    while s.state()?["focus"] != grip.as_str() {
+        if tabs == 80 {
+            return Err(Failure::new(format!("Tab never reached {grip}")));
+        }
+        s.press("tab")?;
+        tabs += 1;
+    }
+    let start = first_placement(&s.state()?);
+    s.press("down")?;
+    let moved = s.wait_for("the widget one step lower", |st| {
+        number(&first_placement(st), 3) != number(&start, 3)
+    })?;
+    let moved = first_placement(&moved);
+    let expected = [2, 3, 4, 5].map(|i| number(&start, i) + if i == 3 { 10.0 } else { 0.0 });
+    if [2, 3, 4, 5].map(|i| number(&moved, i)) != expected {
+        return Err(Failure::new(format!(
+            "moved to {moved:?}, expected {expected:?}"
+        )));
+    }
+    s.press("ctrl-down")?;
+    let resized = s.wait_for("the widget one step taller", |st| {
+        number(&first_placement(st), 5) != number(&moved, 5)
+    })?;
+    let resized = first_placement(&resized);
+    let expected = [2, 3, 4, 5].map(|i| number(&moved, i) + if i == 5 { 10.0 } else { 0.0 });
+    if [2, 3, 4, 5].map(|i| number(&resized, i)) != expected {
+        return Err(Failure::new(format!(
+            "resized to {resized:?}, expected {expected:?}"
+        )));
+    }
+    s.snapshot("keys")?;
+    s.click("edit-undo")?;
+    s.wait_for("the resize taken back in one step", |st| {
+        first_placement(st) == moved
+    })?;
+    Ok(())
 }
 
 /// The Sidebar collapses, opens as a peek from the rail and docks again; the Bottom hides

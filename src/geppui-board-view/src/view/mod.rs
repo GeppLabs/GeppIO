@@ -1,52 +1,68 @@
 //! [`BoardView`]: the whole gesture lifecycle of a board over a [`BoardModel`]. It owns the
-//! transient state (edit mode, the held widget, the flight, FLIPs, entering frames,
-//! drop-zone hover, the selected and the refused frame, the last announcement) and renders
-//! the frames and the overlays; the document stays in the model.
+//! transient state (edit mode, the held widget, the keyboard gesture, the flight, FLIPs,
+//! entering frames, drop-zone hover, a stack's insertion line, the selected and the refused
+//! frame, the last announcement) and renders the frames and the overlays; the document
+//! stays in the model.
 //!
-//! - `gesture`: pointer gestures, drop targets and announcements.
-//! - `step`: keyboard steps.
+//! - `press`: a press on a frame's chrome or from outside the board, and the pointer's moves.
+//! - `edges`: edge scroll while a widget is held.
+//! - `release`: the release, a drop on a target, a cancel and the flights.
+//! - `keys`: keyboard gestures.
 //! - `paint`: the frames (through the consumer's [`crate::WidgetContent`]) and the overlays.
-mod gesture;
+mod edges;
+mod keys;
 mod paint;
-mod step;
+mod press;
+mod release;
 
 use geppui::{Metrics, Rect};
 use geppui_board::{Area, Arrangement, Inset, ScrollAxis};
-use gpui::{ScrollHandle, SharedString};
+use gpui::{AnyElement, ScrollHandle, SharedString};
 
 use crate::announce::Announcement;
+use crate::chrome::KeyWatch;
 use crate::drag::{BoardMotion, Drag, Entering, Flight, Flip, ZoneHover};
 use crate::geometry::{self, to_window};
 use crate::ids::BoardIds;
-use crate::scroll::{EdgeScroll, ScrollDirection, scroll_state};
+use crate::scroll::{EdgeScroll, EdgeTrigger, ScrollDirection, scroll_state};
 use crate::{BoardEvent, BoardModel, WidgetFrame};
 
-/// One area as laid out now: its port in window CSS px, its scroll handle and the edge
-/// scroll it uses while a move holds a widget over it.
+/// One area as laid out now: its port in window CSS px, its arrangement, its scroll handle
+/// and the edge scroll it uses while a widget is held, and its keyboard step.
 #[derive(Clone)]
 pub struct AreaView<A> {
     /// The area.
     pub key: A,
     /// The window rectangle of its widget surface.
     pub port: Rect,
-    /// The area's inset: the edge bands start at the container (the port grown by it).
+    /// The area's inset: its container is the port grown by it.
     pub inset: Inset,
+    /// How the area arranges its widgets (a keyboard move in a stack goes place by place).
+    pub arrangement: Arrangement,
     /// The scroll handle of a scrolling area.
     pub handle: Option<ScrollHandle>,
     /// Edge scroll along x.
     pub edge_x: Option<EdgeScroll>,
     /// Edge scroll along y.
     pub edge_y: Option<EdgeScroll>,
+    /// The window rectangle whose edges start the edge scroll.
+    pub edges: Rect,
+    /// Which held widgets edge-scroll the area.
+    pub trigger: EdgeTrigger,
+    /// One keyboard step in CSS px.
+    pub step: f64,
 }
 
 impl<A: Copy> AreaView<A> {
     /// The view of `area` whose container is `(x, y, w, h)`: the port is the container
     /// inset by the area's inset. A scrolling axis of the area edge-scrolls the way its
-    /// arrangement does ([`EdgeScroll::STACK`] for stacks, [`EdgeScroll::FREE`] for a free
-    /// area) once a handle is attached.
+    /// arrangement does ([`EdgeScroll::STACK`] under what is held over a stack,
+    /// [`EdgeScroll::FREE`] under what was picked up in a free area) at the container's
+    /// edges, once a handle is attached. A keyboard step is the area's gap.
     pub fn of<T>(key: A, area: &Area<T>, container: (f64, f64, f64, f64)) -> Self {
         let (x, y, w, h) = container;
-        let edge = if area.arrangement == Arrangement::Free {
+        let free = area.arrangement == Arrangement::Free;
+        let edge = if free {
             EdgeScroll::FREE
         } else {
             EdgeScroll::STACK
@@ -57,14 +73,24 @@ impl<A: Copy> AreaView<A> {
             ScrollAxis::Vertical => (false, true),
             ScrollAxis::Both => (true, true),
         };
-        Self {
+        let mut view = Self {
             key,
             port: geometry::port(x, y, w, h, area.inset),
             inset: area.inset,
+            arrangement: area.arrangement,
             handle: None,
             edge_x: sx.then_some(edge),
             edge_y: sy.then_some(edge),
-        }
+            edges: Rect::default(),
+            trigger: if free {
+                EdgeTrigger::Origin
+            } else {
+                EdgeTrigger::Hovered
+            },
+            step: area.gap,
+        };
+        view.edges = view.container();
+        view
     }
     /// This area scrolled by `handle`.
     pub fn scrolled_by(mut self, handle: &ScrollHandle) -> Self {
@@ -121,6 +147,27 @@ impl<A: Copy + PartialEq> Scene<'_, A> {
     }
 }
 
+/// What a flight shows and where it lands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flown<A> {
+    /// The widget the picture shows (for a drag from outside the board, the drag's key).
+    pub shows: String,
+    /// Whether `shows` is the key of a drag from outside the board.
+    pub external: bool,
+    /// The area it lands in (none for a picture shrinking into its source).
+    pub area: Option<A>,
+}
+
+/// The overlays of a board, in paint order.
+#[derive(Default)]
+pub struct Overlays {
+    /// Under the consumer's own layers above the areas: the origin placeholder, drop zones,
+    /// guides and a stack's insertion line.
+    pub under: Vec<AnyElement>,
+    /// Over everything: the picture with its label, and the flight.
+    pub over: Vec<AnyElement>,
+}
+
 /// The transient state of a board's gestures.
 pub struct BoardView<A> {
     /// The element ids of the board's frames, chrome and guides.
@@ -129,14 +176,17 @@ pub struct BoardView<A> {
     editing: bool,
     /// The held widget.
     pub drag: Option<Drag<A>>,
-    /// A released picture flying to its landing, with the area it lands in.
-    pub flight: Option<Flight<Option<A>>>,
+    /// A released picture flying to its landing or back.
+    pub flight: Option<Flight<Flown<A>>>,
     /// Frames moving after an intention.
     pub flips: Vec<Flip>,
     /// Frames fading in after a change the consumer made (it sets them).
     pub entering: Option<Entering>,
     /// Drop-zone highlights.
     pub zones: ZoneHover<A>,
+    /// A stack's insertion line while a widget is held over it: the area and the line's
+    /// content y.
+    pub insertion: Option<(A, f32)>,
     /// The frame pressed last.
     pub selected: Option<String>,
     /// The frame whose last preview or drop was refused.
@@ -145,6 +195,10 @@ pub struct BoardView<A> {
     pub motion: BoardMotion,
     /// What the last completed gesture did.
     announcement: Option<Announcement<A>>,
+    /// The gesture the keys are making.
+    keys: Option<keys::Hold<A>>,
+    /// The focus-out watch of the grip whose keys make a gesture.
+    watch: KeyWatch,
 }
 
 impl<A: Copy + PartialEq> BoardView<A> {
@@ -159,11 +213,19 @@ impl<A: Copy + PartialEq> BoardView<A> {
             flips: Vec::new(),
             entering: None,
             zones: ZoneHover::new(areas),
+            insertion: None,
             selected: None,
             blocked: None,
             motion: BoardMotion::default(),
             announcement: None,
+            keys: None,
+            watch: KeyWatch::default(),
         }
+    }
+    /// This view starting in edit mode, or not.
+    pub fn with_editing(mut self, editing: bool) -> Self {
+        self.editing = editing;
+        self
     }
     /// This view with other motion.
     pub fn with_motion(mut self, motion: BoardMotion) -> Self {
@@ -179,8 +241,8 @@ impl<A: Copy + PartialEq> BoardView<A> {
     pub fn group(&self, widget: &str) -> SharedString {
         self.ids.group(widget)
     }
-    /// Whether the board is in edit mode: its frames show their chrome and presses and
-    /// arrow steps start gestures. A new view is.
+    /// Whether the board is in edit mode: its frames show their chrome and presses and keys
+    /// start gestures. A new view is.
     pub fn editing(&self) -> bool {
         self.editing
     }
@@ -206,9 +268,10 @@ impl<A: Copy + PartialEq> BoardView<A> {
         self.announcement = None;
         events
     }
-    /// Whether a gesture or a flight is running (new gestures, undo and redo wait).
+    /// Whether a pointer gesture, a keyboard gesture or a flight is running (new gestures,
+    /// undo and redo wait).
     pub fn busy(&self) -> bool {
-        self.drag.is_some() || self.flight.is_some()
+        self.drag.is_some() || self.flight.is_some() || self.keys.is_some()
     }
     /// What the last completed gesture did, until the next one starts or edit mode ends.
     pub fn announcement(&self) -> Option<&Announcement<A>> {
@@ -222,6 +285,13 @@ impl<A: Copy + PartialEq> BoardView<A> {
             .filter(|g| g.lifted)
             .and_then(|g| g.target.as_ref())
             .map(|(id, takes)| (id.as_str(), *takes))
+    }
+    /// Replaces the drop zones of the running drag (the areas the consumer offers changed
+    /// while it runs); the next pointer move hovers among them.
+    pub fn set_zones(&mut self, zones: Vec<A>) {
+        if let Some(g) = &mut self.drag {
+            g.zones = zones;
+        }
     }
 
     /// Drops finished motion at frame time `now`.
@@ -243,7 +313,39 @@ impl<A: Copy + PartialEq> BoardView<A> {
             || self.zones.animating(now)
             || self.drag.as_ref().is_some_and(|g| g.picking(now))
     }
+
+    /// The model's frames as window rectangles.
+    fn window_frames(scene: &Scene<A>, frames: &[WidgetFrame<A>]) -> Vec<(String, Rect)> {
+        frames
+            .iter()
+            .map(|f| (f.id.clone(), scene.window_rect(f)))
+            .collect()
+    }
+
+    /// Runs `action` (an intention outside a gesture, such as undo) and plays the FLIP of
+    /// every frame it moved. Returns what `action` returned.
+    pub fn flip<M: BoardModel<A>, R>(
+        &mut self,
+        scene: &Scene<A>,
+        model: &mut M,
+        action: impl FnOnce(&mut M) -> R,
+    ) -> R {
+        let before = Self::window_frames(scene, &model.frames());
+        let result = action(model);
+        let after = Self::window_frames(scene, &model.frames());
+        self.flips = crate::flips_between(
+            &before,
+            &after,
+            scene.now,
+            scene.reduced,
+            None,
+            &self.motion,
+        );
+        result
+    }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_keys;

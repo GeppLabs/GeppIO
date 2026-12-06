@@ -187,7 +187,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | Case | Covers |
 | --- | --- |
 | `workbench-rest` | a fresh profile at rest, both themes at 100% and 125%, and light 100% in English |
-| `edit-mode` | edit mode with the catalog: a widget added by click, undo, redo, cancel (the catalog also in English) |
+| `edit-mode` | edit mode with the catalog: a widget added by click, undo, redo, moved and resized by keyboard from its grip (each key one intention), cancel (the catalog also in English) |
 | `sidebar-and-bottom` | the Sidebar collapses, peeks and docks; the Bottom hides and shows |
 | `settings` | Settings opens from the rail and closes with Escape |
 | `app-switcher` | the app switcher goes to GeppIO Code and back |

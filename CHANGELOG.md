@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.32
+
+- In Edit, a widget can be moved and resized with the keyboard. Tab reaches the widget's grip (the move handle at its top-left corner), which stays visible while it holds the focus, and the widget shows a focus ring. The arrow keys move the widget 10 px, Shift with an arrow 50 px; Ctrl with an arrow makes it larger (Right, Down) or smaller (Left, Up) by 10 px, with Shift 50 px. A key held down is one change, taken back with one Undo; Escape while the key is held cancels it. In the Sidebar, Up and Down move the widget one place, showing where it will go until the key comes up. A key that changes nothing does nothing.
+- Assistive technology names the grip "Move" and the widget's name, and reads the keys, or the widget's new position or size after a change, as its description.
+- Moving, resizing, dragging from the catalog and dropping on empty slots with the pointer work as before; the Workbench now does all of them through GeppUI's Board component.
+- GeppUI's Board component can bring widgets in from outside the board (a catalog tile), show a stack's insertion line and place a move there on release, scroll a list under what is held over it and a canvas under what was taken from it, draw its overlays in two layers, change a running drag's areas, and move and resize a focused widget by keyboard as one gesture per held key, ended by the key coming up or the focus leaving and cancelled by Escape. Its grip is the widget's only tab stop; its resize zones no longer take the focus.
+- The example program that uses GeppUI moves and resizes its widgets from the grip with the arrows, Shift and Ctrl.
+
 ## 0.2.0-beta.31
 
 - What the application shows does not change.

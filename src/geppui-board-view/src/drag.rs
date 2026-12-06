@@ -120,6 +120,13 @@ pub struct Drag<A, P = ()> {
     pub target: Option<(String, bool)>,
     /// Pressed on the frame's grip: a short click there is a click, not a gesture.
     pub handle: bool,
+    /// An external drag's source on screen (a catalog tile): a refused drop shrinks back
+    /// into it.
+    pub source: Option<Rect>,
+    /// The placed widget an external drag stands for (a widget the board shows once, brought
+    /// again from a catalog, moves): its frame stays hidden meanwhile and a refused drop flies
+    /// back to it.
+    pub stands_for: Option<String>,
     /// The origin area's scroll at the press (scrolling during the gesture moves the frame).
     pub scroll0: (f32, f32),
     /// Pointer travel an edge-scrolling area could not scroll (the occupied extent grows).
@@ -156,6 +163,8 @@ impl<A: Copy + PartialEq, P> Drag<A, P> {
             guides: Vec::new(),
             target: None,
             handle: false,
+            source: None,
+            stands_for: None,
             scroll0: scroll,
             extension: 0.0,
             dir_x: 0.0,
@@ -167,6 +176,17 @@ impl<A: Copy + PartialEq, P> Drag<A, P> {
     pub fn on_handle(mut self, handle: bool) -> Self {
         self.handle = handle;
         self
+    }
+    /// This external drag coming from `source` (window CSS px) and standing for the placed
+    /// widget `stands_for`, if any.
+    pub fn from_source(mut self, source: Option<Rect>, stands_for: Option<String>) -> Self {
+        self.source = source;
+        self.stands_for = stands_for;
+        self
+    }
+    /// Whether this is an external drag.
+    pub fn external(&self) -> bool {
+        matches!(self.kind, DragKind::External(_))
     }
     /// This gesture with other motion.
     pub fn with_motion(mut self, motion: BoardMotion) -> Self {

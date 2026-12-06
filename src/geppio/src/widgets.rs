@@ -72,6 +72,8 @@ pub struct FrameLook {
     pub selected: bool,
     /// Its last preview or drop was refused (`.widget-frame.invalid`).
     pub invalid: bool,
+    /// Its grip holds the keyboard focus: a 2px focus ring outside the border.
+    pub focused: bool,
     /// Content is inert while editing (`contentLocked`): its scroll keeps its offset and the
     /// wheel goes to the region; its controls are drawn without interaction.
     pub locked: bool,
@@ -119,9 +121,14 @@ pub fn frame(
             t.border
         })
         // `--warning` is the accent: a 1px ring outside the border.
-        .when(look.invalid, |el| {
+        .when(look.invalid && !look.focused, |el| {
             el.shadow(vec![
                 gpui::BoxShadow::new(m.px(0.0), m.px(0.0), t.accent).spread_radius(m.px(1.0)),
+            ])
+        })
+        .when(look.focused, |el| {
+            el.shadow(vec![
+                gpui::BoxShadow::new(m.px(0.0), m.px(0.0), t.ring).spread_radius(m.px(2.0)),
             ])
         })
         .bg(t.surface)

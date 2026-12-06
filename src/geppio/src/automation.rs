@@ -237,13 +237,14 @@ impl Workbench {
         let mut motion = Vec::new();
         if let Some(g) = self
             .edit
-            .gesture
+            .board
+            .drag
             .as_ref()
-            .filter(|g| g.lifted && !matches!(g.kind, crate::edit::GestureKind::Resize(_)))
+            .filter(|g| g.lifted && !g.resizing())
         {
             motion.push(("picture", g.picture(now, reduced)));
         }
-        if let Some(f) = self.edit.flight.as_ref() {
+        if let Some(f) = self.edit.board.flight.as_ref() {
             motion.push(("flight", f.tween.at(now)));
         }
         // The theme toggle's icon hover (GeppUI's own animation frames): its progress

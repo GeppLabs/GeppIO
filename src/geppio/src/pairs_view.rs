@@ -169,7 +169,7 @@ impl Workbench {
         if self.edit.pairs.drag.is_some()
             || self.session.recovery()
             || self.session.gesture_active()
-            || self.edit.gesture.is_some()
+            || self.edit.gesture_running()
         {
             return;
         }
@@ -310,7 +310,7 @@ impl Workbench {
         if ![negative, positive, "home", "end"].contains(&key)
             || self.pairs_active()
             || self.edit.panel.drag.is_some()
-            || self.edit.gesture.is_some()
+            || self.edit.gesture_running()
             || self.session.gesture_active()
             || self.session.recovery()
         {

@@ -517,7 +517,7 @@ impl Workbench {
         // Main's port follows the new reservations now, so its frames move with the panel.
         self.arrange_panels();
         let after = self.frame_rects();
-        self.edit.flips = crate::edit::flips_between(&before, &after, now, reduced, None);
+        self.edit.board.flips = crate::edit::flips_between(&before, &after, now, reduced, None);
         self.edit.panel.commit_motion = ok;
         if !ok {
             let message = self.session.message().clone();
@@ -1012,7 +1012,7 @@ impl Workbench {
                 .w(p.width)
                 .h(p.height)
                 // An edit gesture crossing a panel keeps reaching the workbench.
-                .when(self.edit.gesture.is_none(), |el| el.occlude())
+                .when(self.edit.board.drag.is_none(), |el| el.occlude())
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let now = geppui::now(cx);
                     this.panel_hover(&hover_id, *hovered, now);

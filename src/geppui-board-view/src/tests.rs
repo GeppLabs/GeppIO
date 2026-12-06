@@ -15,8 +15,8 @@ use gpui::{
 };
 
 use crate::{
-    AreaView, BoardModel, BoardView, Chrome, FrameState, Preview, Scene, Shown, WidgetContent,
-    WidgetFrame,
+    AreaView, BoardIds, BoardModel, BoardView, Chrome, FrameState, Grip, KeyboardChrome, Preview,
+    Scene, Shown, WidgetContent, WidgetFrame,
 };
 
 /// The same widget's edit chrome on two boards of one window.
@@ -163,15 +163,28 @@ impl BoardModel<u8> for Engine {
     }
 }
 
-/// What the engine solves for `id`'s `gesture` over the pointer frames `path`, on its own:
-/// the last valid frame's scene.
+/// What the engine solves for `id`'s `gesture` over the pointer frames `path` (over its own
+/// area, as a pointer drag is), on its own: the last valid frame's scene.
 fn solved_by_the_engine(id: &str, gesture: Gesture, path: &[(f32, f32)]) -> Vec<Placement> {
+    solved(id, gesture, path, true)
+}
+
+/// [`solved_by_the_engine`] for keyboard steps, which never snap.
+fn solved_by_keys(id: &str, gesture: Gesture, path: &[(f32, f32)]) -> Vec<Placement> {
+    solved(id, gesture, path, false)
+}
+
+fn solved(id: &str, gesture: Gesture, path: &[(f32, f32)], snap: bool) -> Vec<Placement> {
     let (area, surface) = (area(), surface());
     let cs = area.constraints(&widgets(), &surface);
     let mut pickup = Pickup::new(start(), id, gesture).expect("a placed widget");
     let mut scene = start();
     for (dx, dy) in path {
-        let pointer = Pointer::at(*dx as f64, *dy as f64);
+        let pointer = Pointer {
+            dx: *dx as f64,
+            dy: *dy as f64,
+            over_origin: snap,
+        };
         if let Some(solved) = pickup.frame(pointer, &surface, &cs, area.features)
             && solved.result.status == Status::Valid
         {
@@ -189,6 +202,8 @@ struct Host {
     areas: Vec<AreaView<u8>>,
     /// The frame states the content was asked to frame, last render.
     states: Rc<RefCell<Vec<(String, FrameState)>>>,
+    /// How many times the host was drawn.
+    renders: usize,
 }
 
 impl Host {
@@ -198,6 +213,7 @@ impl Host {
             model: Engine::new(),
             areas: vec![AreaView::of(0, &area(), CONTAINER)],
             states: Rc::default(),
+            renders: 0,
         }
     }
     fn set_editing(&mut self, editing: bool, cx: &App) {
@@ -216,11 +232,12 @@ fn scene_of<'a>(areas: &'a [AreaView<u8>], cx: &App) -> Scene<'a, u8> {
     }
 }
 
-/// The consumer's content: a named box per widget inside a bordered frame, and a heading
-/// and two resize zones as chrome.
+/// The consumer's content: a named box per widget inside a bordered frame, and as chrome a
+/// heading, three resize zones and a grip that is the widget's keyboard handle.
 struct Content {
     host: WeakEntity<Host>,
     states: Rc<RefCell<Vec<(String, FrameState)>>>,
+    ids: BoardIds,
 }
 
 impl WidgetContent<u8> for Content {
@@ -247,12 +264,15 @@ impl WidgetContent<u8> for Content {
             .into_any_element()
     }
     fn chrome(&mut self, shown: &Shown<u8>) -> Option<Chrome> {
-        let host = self.host.clone();
+        let (host, keys) = (self.host.clone(), self.host.clone());
         Some(Chrome {
             id: shown.id.clone(),
             heading: 30.0,
-            zones: vec![Direction::E, Direction::Se],
-            grip: None,
+            zones: vec![Direction::E, Direction::S, Direction::Se],
+            grip: Some(Grip {
+                group: self.ids.group(&shown.id),
+                icon: "squares-2x2".into(),
+            }),
             zone_title: Rc::new(|_| "Resize".into()),
             on_press: Rc::new(move |press, e, _, cx| {
                 let press = press.clone();
@@ -263,17 +283,33 @@ impl WidgetContent<u8> for Content {
                     cx.notify();
                 });
             }),
-            keyboard: None,
+            keyboard: Some(KeyboardChrome {
+                on_key: Rc::new(move |press, input, _, cx| {
+                    keys.update(cx, |host, cx| {
+                        let scene = scene_of(&host.areas, cx);
+                        let taken = host.view.key(press, input, &scene, &mut host.model);
+                        if taken.as_ref().is_some_and(|events| !events.is_empty()) {
+                            cx.notify();
+                        }
+                        taken.is_some()
+                    })
+                    .unwrap_or(false)
+                }),
+                grip_label: format!("Move {}", shown.id).into(),
+                description: None,
+            }),
         })
     }
 }
 
 impl Render for Host {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.renders += 1;
         self.states.borrow_mut().clear();
         let mut content = Content {
             host: cx.entity().downgrade(),
             states: self.states.clone(),
+            ids: self.view.ids().clone(),
         };
         let frames = self.model.frames();
         let port = self.areas[0].port;
@@ -313,7 +349,8 @@ impl Render for Host {
                     .h(px(port.h))
                     .children(shown),
             )
-            .children(overlays)
+            .children(overlays.under)
+            .children(overlays.over)
     }
 }
 
@@ -400,4 +437,105 @@ fn a_snapped_move_names_its_guides(cx: &mut TestAppContext) {
         announced,
         Some(crate::Announcement::Moved { rect, .. }) if rect.y == 0.0 && rect.x == a.x as f32
     ));
+}
+
+/// The draft's placements.
+fn placed(view: &ViewTest<Host>) -> Vec<Placement> {
+    view.read(|host, _| host.model.tx.draft().0.clone())
+}
+
+/// Gives the keyboard focus to `a`'s grip, as Tab would.
+fn focus_grip(view: &mut ViewTest<Host>) {
+    view.update(|_, window, cx| {
+        let grip = geppui::focus::handle("board-grip-a", window, cx);
+        window.focus(&grip, cx);
+        cx.notify();
+    });
+}
+
+#[gpui::test]
+fn keys_move_and_resize_where_the_engine_solves_them(cx: &mut TestAppContext) {
+    let mut view = ViewTest::open(cx, (640.0, 400.0), |_, _| Host::new());
+    let grip = view
+        .elements()
+        .into_iter()
+        .find(|e| e.id.as_ref() == "board-grip-a")
+        .expect("the grip");
+    assert_eq!(grip.name.as_deref(), Some("Move a"));
+    focus_grip(&mut view);
+    assert_eq!(view.focused_control().as_deref(), Some("board-grip-a"));
+    let states = view.read(|host, _| host.states.borrow().clone());
+    assert!(states.iter().any(|(id, s)| id == "a" && s.focused));
+    assert!(states.iter().any(|(id, s)| id == "b" && !s.focused));
+    // A held arrow: the press and three repeats, one step (the area's gap, 12 px) each,
+    // are one gesture solved from the scene at pickup.
+    view.press_held("right", 3);
+    let steps = [(12.0, 0.0), (24.0, 0.0), (36.0, 0.0), (48.0, 0.0)];
+    assert_eq!(placed(&view), solved_by_keys("a", Gesture::Move, &steps));
+    assert_ne!(placed(&view), start());
+    // One intention: one undo restores the scene at pickup.
+    view.update(|host, _, _| assert!(host.model.tx.undo()));
+    assert_eq!(placed(&view), start());
+    assert!(!view.read(|host, _| host.model.tx.can_undo()));
+    // Ctrl with Down makes it one step taller by its bottom edge; Shift a long step (five).
+    view.press("ctrl-down");
+    let taller = solved_by_keys("a", Gesture::Resize(Direction::S), &[(0.0, 12.0)]);
+    assert_eq!(placed(&view), taller);
+    let announced = view.read(|host, _| host.view.announcement().cloned());
+    assert!(matches!(
+        announced,
+        Some(crate::Announcement::Resized { rect, .. }) if rect.h == 92.0
+    ));
+    view.press("shift-down");
+    let a = |placed: Vec<Placement>| placed.into_iter().find(|p| p.id == "a").expect("a");
+    assert_eq!(a(placed(&view)).y, 60.0);
+}
+
+#[gpui::test]
+fn escape_cancels_a_held_key_and_a_key_that_changes_nothing_draws_nothing(cx: &mut TestAppContext) {
+    let mut view = ViewTest::open(cx, (640.0, 400.0), |_, _| Host::new());
+    // Focus events reach their listeners in an active window only.
+    view.cx().update(|window, _| window.activate_window());
+    view.settle();
+    focus_grip(&mut view);
+    let keystroke = |s: &'static str| gpui::Keystroke::parse(s).expect("a keystroke");
+    // Right goes down and stays down; Escape restores the scene at pickup.
+    view.cx()
+        .update(|window, cx| window.dispatch_keystroke(keystroke("right"), cx));
+    view.settle();
+    assert_ne!(placed(&view), start());
+    view.cx()
+        .update(|window, cx| window.dispatch_keystroke(keystroke("escape"), cx));
+    view.settle();
+    assert_eq!(placed(&view), start());
+    assert!(view.read(|host, _| host.view.busy()), "waiting for the key");
+    view.cx().update(|window, cx| {
+        let up = gpui::KeyUpEvent {
+            keystroke: keystroke("right"),
+        };
+        window.dispatch_event(gpui::InputEvent::to_platform_input(up), cx)
+    });
+    view.settle();
+    assert!(!view.read(|host, _| host.view.busy()));
+    assert!(
+        !view.read(|host, _| host.model.tx.can_undo()),
+        "nothing recorded"
+    );
+    // A key the board does not use draws nothing.
+    let renders = view.read(|host, _| host.renders);
+    view.press("alt-left");
+    assert_eq!(view.read(|host, _| host.renders), renders);
+    // The grip losing the focus ends a held key's gesture as its release would.
+    view.cx()
+        .update(|window, cx| window.dispatch_keystroke(keystroke("down"), cx));
+    view.settle();
+    view.update(|_, window, cx| {
+        window.blur(cx);
+        cx.notify();
+    });
+    assert!(!view.read(|host, _| host.view.busy()));
+    assert!(
+        view.read(|host, _| host.model.tx.can_undo()),
+        "the move was recorded"
+    );
 }

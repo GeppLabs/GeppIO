@@ -3,11 +3,13 @@
 //! supplies the widget's content, its own frame around it (a border, a title bar, the look
 //! of a selected or refused frame) and the chrome's handlers, through [`WidgetContent`].
 //! A consumer whose content needs the state that also holds the board draws each
-//! [`Shown`] itself and hands the result to [`crate::BoardView::frame_element`].
+//! [`Shown`] itself (the frames from [`crate::BoardView::shown`], the picture and the flight
+//! from [`crate::BoardView::floating`]) and hands the result to
+//! [`crate::BoardView::frame_element`] and [`crate::BoardView::overlays`].
 use geppui::Rect;
 use gpui::{AnyElement, App, Window};
 
-use crate::render::Chrome;
+use crate::chrome::Chrome;
 
 /// Where a widget is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,14 +33,21 @@ pub struct FrameState {
     pub blocked: bool,
     /// A picture or a flight stands for the frame: it keeps its place invisibly.
     pub hidden: bool,
+    /// The frame's grip holds the keyboard focus.
+    pub focused: bool,
 }
 
 /// One widget as the board draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown<A> {
-    /// The widget.
+    /// The widget; for the picture or flight of a drag from outside the board, the drag's
+    /// key ([`Self::external`]).
     pub id: String,
-    /// Its area (for a flight, none once it is not known).
+    /// Whether `id` is the key of a drag from outside the board.
+    pub external: bool,
+    /// Its area: on the board, the frame's; for a picture, the area it was picked up in (for
+    /// a drag from outside the board, the area of the widget it stands for); for a flight,
+    /// the area it lands in (none for a picture that shrinks into its source).
     pub area: Option<A>,
     /// On the board, its rectangle in its area's content coordinates, following a running
     /// FLIP; for a picture or a flight, its window rectangle now.

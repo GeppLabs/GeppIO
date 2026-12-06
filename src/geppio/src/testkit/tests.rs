@@ -249,3 +249,66 @@ fn save_and_finish_closes_edit_only_once_its_write_succeeded(cx: &mut TestAppCon
     assert_eq!(state(&app), (false, Text::new(Msg::EditSavedAndFinished)));
     assert!(std::fs::read(&file).unwrap().starts_with(b"{"));
 }
+
+/// The draft's placement of the file editor in Main: x, y, width and height.
+fn editor_placement(app: &ViewTest<Workbench>) -> (f64, f64, f64, f64) {
+    app.read(|wb, _| {
+        let p = wb
+            .session
+            .draft()
+            .placement("host:file-editor:view:main")
+            .cloned()
+            .expect("the file editor is placed");
+        (p.x, p.y, p.width, p.height)
+    })
+}
+
+/// Gives the keyboard focus to the file editor's grip, as Tab would.
+fn focus_editor_grip(app: &mut ViewTest<Workbench>) {
+    app.update(|_, window, cx| {
+        let grip = geppui::focus::handle("grip-host-file-editor-view-main", window, cx);
+        window.focus(&grip, cx);
+        cx.notify();
+    });
+    assert_eq!(
+        app.focused_control().as_deref(),
+        Some("grip-host-file-editor-view-main")
+    );
+}
+
+/// A widget added from the catalog moves and resizes through the Board component: by
+/// keyboard one step (the regions' 10 px gap) per key, a held key being one intention, and
+/// by pointer; each completed gesture is one step back with Undo.
+#[gpui::test]
+fn a_widget_moves_and_resizes_by_keyboard_and_by_pointer(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    app.click("edit-layout");
+    app.click("catalog-tile-host-file-editor");
+    app.click("catalog-place-main");
+    let (x, y, w, h) = editor_placement(&app);
+    focus_editor_grip(&mut app);
+    app.press("down");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h));
+    // The press and two repeats of a held key: three steps, one intention.
+    app.press_held("down", 2);
+    assert_eq!(editor_placement(&app), (x, y + 40.0, w, h));
+    app.click("edit-undo");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h));
+    // Ctrl with Up makes it one step shorter by its bottom edge.
+    focus_editor_grip(&mut app);
+    app.press("ctrl-up");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h - 10.0));
+    // A key the board does not use changes nothing.
+    app.press("alt-up");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h - 10.0));
+    // The pointer: the heading dragged 40 px down, one intention.
+    app.drag(
+        "heading-host-file-editor-view-main",
+        &[(0.0, 20.0), (0.0, 40.0)],
+    );
+    let dragged = editor_placement(&app);
+    assert!(dragged.1 > y + 10.0, "moved down to {dragged:?}");
+    app.advance(Duration::from_millis(400));
+    app.click("edit-undo");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h - 10.0));
+}

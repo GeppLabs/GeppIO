@@ -23,7 +23,7 @@ use geppui::{
 };
 use geppui_board_view::board::{Direction, Gesture, Widget};
 use geppui_board_view::{
-    Announcement, AreaView, BoardEvent, BoardIds, BoardModel, BoardView, Chrome, Grip,
+    Announcement, AreaView, BoardEvent, BoardIds, BoardModel, BoardView, Chrome, Grip, KeyInput,
     KeyboardChrome, Press, Scene, Shown, WidgetContent,
 };
 use gpui::{
@@ -106,6 +106,7 @@ impl Demo {
                     (format!("{} foi para {}.", title(id), to.label()), false)
                 }
                 BoardEvent::Dropped { id, .. } => (format!("{} foi colocado.", title(id)), false),
+                BoardEvent::Inserted { .. } => continue,
                 BoardEvent::Cancelled { .. } => ("Gesto cancelado.".to_owned(), false),
                 BoardEvent::Refused { id, refusal } => {
                     let zone = self.view.zones.over();
@@ -137,7 +138,8 @@ impl Demo {
         cx.notify();
     }
 
-    fn board_step(&mut self, press: &Press, step: (f64, f64), cx: &mut Context<Self>) {
+    /// A key of a focused grip; whether the board took it.
+    fn board_key(&mut self, press: &Press, input: KeyInput, cx: &mut Context<Self>) -> bool {
         let (now, reduced) = (geppui::now(cx), geppui::appearance(cx).reduced_motion);
         let areas = self.areas.clone();
         let scene = Scene {
@@ -146,10 +148,14 @@ impl Demo {
             now,
             reduced,
         };
-        if let Some(events) = self.view.step(press, step, &scene, &mut self.model) {
+        let Some(events) = self.view.key(press, input, &scene, &mut self.model) else {
+            return false;
+        };
+        if !events.is_empty() {
             self.report(events);
             cx.notify();
         }
+        true
     }
 
     fn history(&mut self, redo: bool, cx: &mut Context<Self>) {
@@ -246,14 +252,14 @@ impl WidgetContent<Zone> for Cards<'_> {
                 let _ = v1.update(cx, |this, cx| this.board_press(press, e, cx));
             }),
             keyboard: Some(KeyboardChrome {
-                on_step: Rc::new(move |press, step, _, cx| {
-                    let _ = v2.update(cx, |this, cx| this.board_step(press, step, cx));
+                on_key: Rc::new(move |press, input, _, cx| {
+                    v2.update(cx, |this, cx| this.board_key(press, input, cx))
+                        .unwrap_or(false)
                 }),
                 grip_label: SharedString::from(format!("Mover {title}")),
-                zone_label: Rc::new(move |d: Direction| {
-                    SharedString::from(format!("Redimensionar {title}: {}", side(d)))
+                description: announcement.or_else(|| {
+                    Some("Setas movem; Shift dá passos maiores; Ctrl com as setas redimensiona; Esc cancela.".into())
                 }),
-                announcement,
             }),
         })
     }
@@ -269,6 +275,7 @@ fn announce(a: &Announcement<Zone>, title: &str) -> String {
             format!("{title} agora mede {:.0} por {:.0}.", rect.w, rect.h)
         }
         Announcement::Transferred { area, .. } => format!("{title} foi para {}.", area.label()),
+        Announcement::Added { area, .. } => format!("{title} entrou em {}.", area.label()),
         Announcement::Dropped { .. } => format!("{title} foi colocado."),
         Announcement::Cancelled { .. } => format!("{title}: gesto cancelado."),
         Announcement::Refused { .. } => format!("{title} ficou onde estava."),
@@ -542,7 +549,7 @@ impl Render for Demo {
                 .child(
                     div()
                         .text_color(t.text_muted)
-                        .child("Arraste pelo título; redimensione pelas bordas e cantos; Tab até a alça ou uma borda e use as setas (Shift: 10 px). Ctrl+Z desfaz, Ctrl+Y refaz."),
+                        .child("Arraste pelo título; redimensione pelas bordas e cantos; Tab até a alça e use as setas (Shift: passos maiores; Ctrl: redimensiona; Esc cancela). Ctrl+Z desfaz, Ctrl+Y refaz."),
                 )
                 .child(
                     div()
@@ -564,7 +571,8 @@ impl Render for Demo {
         let overlays =
             self.view
                 .overlays(&scene, viewport, label.as_deref(), &mut cards, window, cx);
-        layers.extend(overlays);
+        layers.extend(overlays.under);
+        layers.extend(overlays.over);
 
         div()
             .id("root")

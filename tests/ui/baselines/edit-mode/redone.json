@@ -311,8 +311,8 @@
     {
       "bounds": [351.0, 52.0, 24.0, 24.0],
       "id": "grip-host-file-editor-view-main",
-      "name": null,
-      "role": null,
+      "name": "Mover Editor de arquivo",
+      "role": "button",
       "states": []
     },
     {

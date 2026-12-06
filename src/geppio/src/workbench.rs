@@ -1685,7 +1685,7 @@ impl Render for Workbench {
         }
         let frame = self.regions.sample(now);
         let catalog_track = self.edit.catalog_track.sample(now);
-        self.edit.settle(now);
+        self.settle_edit(now, cx);
         self.chevron.sample(now);
         for i in 0..2 {
             self.splitter_hover[i].sample(now);
@@ -1695,7 +1695,7 @@ impl Render for Workbench {
         let panels_pending = self.panels_tick(now);
         let edit_scrolling = self.edit_tick(cx) | self.compositions_autoscroll(cx);
         // Undo/redo pressed during a drop flight run when it lands.
-        if self.edit.flight.is_none() && !self.edit.queued.is_empty() {
+        if self.edit.board.flight.is_none() && !self.edit.queued.is_empty() {
             for command in std::mem::take(&mut self.edit.queued) {
                 self.edit_command(command, cx);
             }

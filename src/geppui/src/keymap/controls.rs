@@ -221,53 +221,79 @@ pub mod segmented {
     }
 }
 
-/// The keyboard chrome of the Board component (the `geppui-board-view` library, which sets
-/// this context and handles these actions): an arrow on a focused grip moves the widget, on a
-/// focused resize zone resizes it, by one pixel or (with Shift) ten. Ctrl and Alt are
-/// ignored.
+/// The keyboard handle of a widget on a board (the `geppui-board-view` library sets this
+/// context on a frame's grip and handles these actions): the arrows move the widget one
+/// step, Shift with an arrow a long step; Ctrl with an arrow resizes it (Right and Down make
+/// it larger, Left and Up smaller), with Shift a long step; Escape cancels the gesture the
+/// keys are making. Ctrl together with Alt (AltGr) and Alt alone are left to others.
 pub mod board {
     use gpui::actions;
 
     use super::super::{Keymap, bind_each};
 
-    /// The key context of a frame's focusable grip and resize zones.
+    /// The key context of a frame's focusable grip.
     pub const CONTEXT: &str = "BoardChrome";
 
     actions!(
         geppui_board,
         [
-            /// One step left.
+            /// Moves one step left.
             StepLeft,
-            /// One step right.
+            /// Moves one step right.
             StepRight,
-            /// One step up.
+            /// Moves one step up.
             StepUp,
-            /// One step down.
+            /// Moves one step down.
             StepDown,
-            /// One long step left.
+            /// Moves one long step left.
             FarLeft,
-            /// One long step right.
+            /// Moves one long step right.
             FarRight,
-            /// One long step up.
+            /// Moves one long step up.
             FarUp,
-            /// One long step down.
+            /// Moves one long step down.
             FarDown,
+            /// Makes the widget one step narrower.
+            ResizeLeft,
+            /// Makes the widget one step wider.
+            ResizeRight,
+            /// Makes the widget one step shorter.
+            ResizeUp,
+            /// Makes the widget one step taller.
+            ResizeDown,
+            /// Makes the widget one long step narrower.
+            ResizeFarLeft,
+            /// Makes the widget one long step wider.
+            ResizeFarRight,
+            /// Makes the widget one long step shorter.
+            ResizeFarUp,
+            /// Makes the widget one long step taller.
+            ResizeFarDown,
+            /// Cancels the gesture the keys are making; passes the key on when there is none.
+            Cancel,
         ]
     );
 
-    /// The keyboard chrome's default keys.
+    /// The keyboard handle's default keys.
     pub fn bindings() -> Keymap {
         let mut k = Keymap::new();
-        let near = ["", "ctrl-", "alt-", "ctrl-alt-"];
-        let far = ["shift-", "ctrl-shift-", "alt-shift-", "ctrl-alt-shift-"];
-        bind_each(&mut k, &near, "left", StepLeft, CONTEXT);
-        bind_each(&mut k, &near, "right", StepRight, CONTEXT);
-        bind_each(&mut k, &near, "up", StepUp, CONTEXT);
-        bind_each(&mut k, &near, "down", StepDown, CONTEXT);
-        bind_each(&mut k, &far, "left", FarLeft, CONTEXT);
-        bind_each(&mut k, &far, "right", FarRight, CONTEXT);
-        bind_each(&mut k, &far, "up", FarUp, CONTEXT);
-        bind_each(&mut k, &far, "down", FarDown, CONTEXT);
+        bind_each(&mut k, &[""], "left", StepLeft, CONTEXT);
+        bind_each(&mut k, &[""], "right", StepRight, CONTEXT);
+        bind_each(&mut k, &[""], "up", StepUp, CONTEXT);
+        bind_each(&mut k, &[""], "down", StepDown, CONTEXT);
+        bind_each(&mut k, &["shift-"], "left", FarLeft, CONTEXT);
+        bind_each(&mut k, &["shift-"], "right", FarRight, CONTEXT);
+        bind_each(&mut k, &["shift-"], "up", FarUp, CONTEXT);
+        bind_each(&mut k, &["shift-"], "down", FarDown, CONTEXT);
+        bind_each(&mut k, &["ctrl-"], "left", ResizeLeft, CONTEXT);
+        bind_each(&mut k, &["ctrl-"], "right", ResizeRight, CONTEXT);
+        bind_each(&mut k, &["ctrl-"], "up", ResizeUp, CONTEXT);
+        bind_each(&mut k, &["ctrl-"], "down", ResizeDown, CONTEXT);
+        bind_each(&mut k, &["ctrl-shift-"], "left", ResizeFarLeft, CONTEXT);
+        bind_each(&mut k, &["ctrl-shift-"], "right", ResizeFarRight, CONTEXT);
+        bind_each(&mut k, &["ctrl-shift-"], "up", ResizeFarUp, CONTEXT);
+        bind_each(&mut k, &["ctrl-shift-"], "down", ResizeFarDown, CONTEXT);
+        bind_each(&mut k, &[""], "escape", Cancel, CONTEXT);
         k
     }
 }

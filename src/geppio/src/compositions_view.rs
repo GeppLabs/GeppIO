@@ -395,7 +395,7 @@ impl Workbench {
             return;
         };
         if item.portable.is_some() {
-            if !self.session.can_import_composition() || self.edit.gesture.is_some() {
+            if !self.session.can_import_composition() || self.edit.gesture_running() {
                 return;
             }
             if mode == ApplyMode::Widgets {
@@ -710,7 +710,7 @@ impl Workbench {
     }
 
     pub(crate) fn import_allowed(&self) -> bool {
-        self.session.can_import_composition() && self.edit.gesture.is_none()
+        self.session.can_import_composition() && !self.edit.gesture_running()
     }
 
     /// "Importar composição…": the OS file dialog, a bounded background read and the preview.

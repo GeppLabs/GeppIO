@@ -65,6 +65,18 @@ impl EdgeScroll {
     }
 }
 
+/// Which held widgets edge-scroll an area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeTrigger {
+    /// A widget held over the area (a move or an external drag over its drop zone), unless
+    /// the pointer is over a drop target; never a resize. A list scrolls under what is
+    /// brought to it.
+    Hovered,
+    /// A widget picked up in the area (a move, or a resize along the scrolling axis),
+    /// wherever the pointer is. A canvas scrolls under the widget taken from it.
+    Origin,
+}
+
 /// The scroll axis of a handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollDirection {

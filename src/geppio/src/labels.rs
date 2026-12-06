@@ -4,7 +4,7 @@ use geppio_core::layout::{Direction, Region};
 use geppio_core::workbench::presentations::{Edge, Presentation};
 use gpui::SharedString;
 
-use crate::edit::{GestureKind, UiGesture};
+use crate::edit::GestureKind;
 use crate::i18n::Msg;
 
 /// The name of a presentation mode.
@@ -41,9 +41,9 @@ pub fn zone_label(d: Direction) -> Msg {
 }
 
 /// The label a drag shows: a widget being added, or moved from its region.
-pub fn gesture_label(g: &UiGesture) -> Msg {
+pub fn gesture_label(g: &geppui_board_view::Drag<Region>) -> Msg {
     match (&g.kind, g.area) {
-        (GestureKind::External(_), _) if g.data.moving.is_none() => Msg::EditGestureAdding,
+        (GestureKind::External(_), _) if g.stands_for.is_none() => Msg::EditGestureAdding,
         (_, Some(Region::Sidebar)) => Msg::EditGestureFromSidebar,
         (_, Some(Region::Bottom)) => Msg::EditGestureFromBottom,
         _ => Msg::EditGestureFromMain,

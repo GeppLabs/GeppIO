@@ -171,7 +171,7 @@ impl Workbench {
                 .into_iter()
                 .find(|id| catalog::control_focus(id, window, cx).is_focused(window))
         };
-        let gesture = self.edit.gesture.as_ref().map(|g| {
+        let gesture = self.edit.board.drag.as_ref().map(|g| {
             serde_json::json!({
                 "kind": match &g.kind {
                     GestureKind::Move => "move".to_owned(),
@@ -180,8 +180,8 @@ impl Workbench {
                 },
                 "lifted": g.lifted,
                 "zones": g.zones.iter().map(|r| area(*r).key()).collect::<Vec<_>>(),
-                "slot": g.data.hover_slot,
-                "moving": g.data.moving,
+                "slot": g.target,
+                "moving": g.stands_for,
             })
         });
         let placements: Vec<serde_json::Value> = self
@@ -205,15 +205,15 @@ impl Workbench {
             "visible": visible,
             "available": tiles.iter().map(|t| (t.id.as_ref(), t.available.iter().map(|a| a.key()).collect::<Vec<_>>())).collect::<HashMap<_, _>>(),
             "gesture": gesture,
-            "blocked": self.edit.blocked,
+            "blocked": self.edit.board.blocked,
             "removing": self.removing,
             "focused": focused,
             "toast": self.edit.toast_text(now).map(crate::i18n::text),
             "activeBar": self.session.draft().organization.active_bar,
             "undo": self.session.can_undo(),
             "redo": self.session.can_redo(),
-            "flight": self.edit.flight.is_some(),
-            "insertion": self.edit.insertion,
+            "flight": self.edit.board.flight.is_some(),
+            "insertion": self.edit.board.insertion.map(|(_, line)| line),
             "peek": self.regions.peek,
             "sidebarScroll": -self.metrics.css(self.sidebar_scroll.offset().y),
             "mainScrollX": -self.metrics.css(self.main_scroll.offset().x),

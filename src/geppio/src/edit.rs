@@ -1,13 +1,13 @@
 //! Edit-mode UI state around `geppio_core::workbench::EditSession`. The GeppUI Board
-//! component (`geppui_board_view`) owns the gesture state with its 5px lift threshold and
-//! pickup lerp, drop flights and FLIP; this module adds GeppIO's data about a gesture (the
-//! fixture, a catalog tile, a single-view move and the format slot under the pointer), the
-//! catalog column and transaction toasts. The core owns geometry, transactions and history.
+//! component (`geppui_board_view`, [`EditUi::board`]) owns every gesture's state (pointer
+//! and keyboard, the lift, the picture, flights, FLIP, the format slot under a drag); this
+//! module adds the catalog column, the bar a drag hovers and transaction toasts. The core
+//! owns geometry, transactions and history.
 use std::collections::HashMap;
 
 use geppio_core::layout::Region;
 use geppui::{AnchorHandle, Rect, TextField, Transition, motion};
-use geppui_board_view::{self as board_view, BoardMotion, Entering, ZoneHover};
+use geppui_board_view::{self as board_view, BoardIds, BoardMotion, BoardView};
 use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
@@ -43,33 +43,6 @@ pub fn place_in(area: Area) -> Msg {
 pub use geppui_board_view::DragKind as GestureKind;
 pub use geppui_board_view::Flip;
 
-/// GeppIO's data about a gesture, beside the component's.
-#[derive(Clone, Debug, Default)]
-pub struct Pick {
-    /// Widget fixture rendered in the picture.
-    pub fixture: String,
-    /// A catalog drag: the tile's rectangle (a refusal shrinks back into it).
-    pub tile: Option<Rect>,
-    /// A catalog drag of a single-view widget that is already placed: that view moves
-    /// (its frame is ghosted and the label names its region).
-    pub moving: Option<String>,
-    /// The format slot under the pointer and whether it accepts the drag.
-    pub hover_slot: Option<(String, bool)>,
-}
-
-/// An edit gesture: the component's held widget, by region, with GeppIO's data.
-pub type UiGesture = board_view::Drag<Region, Pick>;
-
-/// What a flight shows: the widget fixture, compact in the Bottom tray.
-#[derive(Clone, Debug)]
-pub struct Shown {
-    pub fixture: String,
-    pub compact: bool,
-}
-
-/// The picture flying to its destination (accepted) or back (rejected).
-pub type Flight = board_view::Flight<Shown>;
-
 pub struct EditUi {
     pub catalog_open: bool,
     pub catalog_track: Transition,
@@ -78,19 +51,11 @@ pub struct EditUi {
     pub search: Entity<TextField>,
     /// Whether the search field holds focus (read at render).
     pub search_focused: bool,
-    pub gesture: Option<UiGesture>,
-    pub flight: Option<Flight>,
-    pub flips: Vec<Flip>,
-    /// The last frame that received a pointer press while editing.
-    pub selected: Option<String>,
-    /// The frame whose last preview or drop was refused (`.widget-frame.invalid`).
-    pub blocked: Option<String>,
+    /// The board: every widget gesture (pointer and keyboard), the flight, FLIP, entering
+    /// frames, the selected and the refused frame, the Sidebar's insertion line.
+    pub board: BoardView<Region>,
     /// The transaction message and since when; `None` once it was cleared.
     pub toast: Option<(Option<Text>, f64)>,
-    /// The drop zone under the pointer and each region's hover highlight.
-    pub zones: ZoneHover<Region>,
-    /// The motion of edit gestures (`geppui::motion`).
-    pub motion: BoardMotion,
     /// Layout bounds of each catalog tile.
     pub tile_anchors: HashMap<SharedString, AnchorHandle>,
     pub grid_scroll: ScrollHandle,
@@ -103,16 +68,12 @@ pub struct EditUi {
     pub slot_motion: Option<f64>,
     /// The rail bar hovered during a drag, and since when (`dwell`, 250ms).
     pub dwell: Option<(String, f64)>,
-    /// The Sidebar insertion line (content y) while a drag is over the Sidebar.
-    pub insertion: Option<f32>,
     /// Undo/redo pressed during a drop flight run when it lands (`visual.after`).
     pub queued: Vec<&'static str>,
     /// Focus requests applied at the next render.
     pub focus: Option<FocusRequest>,
     /// A catalog press that moved 5px is a drag: its click must not open the destination.
     pub suppress_click: bool,
-    /// New frames of an applied composition fading in.
-    pub entering: Option<Entering>,
     /// The current click landed on a tile or the destination box (read by the
     /// outside-click handler, which runs after it).
     pub keep_destination: bool,
@@ -143,14 +104,8 @@ impl EditUi {
             catalog: CatalogState::default(),
             search,
             search_focused: false,
-            gesture: None,
-            flight: None,
-            flips: Vec::new(),
-            selected: None,
-            blocked: None,
+            board: BoardView::new(BoardIds::sole(), Region::ALL).with_editing(false),
             toast: None,
-            zones: ZoneHover::new(Region::ALL),
-            motion: BoardMotion::default(),
             tile_anchors: HashMap::new(),
             grid_scroll: ScrollHandle::new(),
             category_scroll: ScrollHandle::new(),
@@ -158,11 +113,9 @@ impl EditUi {
             shake: None,
             slot_motion: None,
             dwell: None,
-            insertion: None,
             queued: Vec::new(),
             focus: None,
             suppress_click: false,
-            entering: None,
             keep_destination: false,
             panel: Default::default(),
             pairs: Default::default(),
@@ -193,9 +146,14 @@ impl EditUi {
     pub fn rearm(&mut self, message: &Text, now: f64) {
         self.toast = Some((Some(message.clone()), now));
     }
-    /// Whether a pointer gesture or the rejection shake is running (`feedbackActive`).
+    /// Whether a gesture (pointer or keyboard) or the rejection shake is running
+    /// (`feedbackActive`).
     pub fn feedback_active(&self, now: f64) -> bool {
-        self.gesture.is_some() || self.shake.as_ref().is_some_and(|(_, at)| now - at < 280.0)
+        self.gesture_running() || self.shake.as_ref().is_some_and(|(_, at)| now - at < 280.0)
+    }
+    /// Whether a pointer or keyboard gesture is running.
+    pub fn gesture_running(&self) -> bool {
+        self.board.drag.is_some() || self.board.keys_on().is_some()
     }
     pub fn toast_text(&self, now: f64) -> Option<&Text> {
         if self.feedback_active(now) {
@@ -217,35 +175,21 @@ impl EditUi {
         self.catalog_track
             .set(now, if open { 480.0 } else { 0.0 }, d, motion::REGION);
     }
-    /// Frame rectangle at `now`, following a running FLIP.
-    pub fn flipped(&self, id: &str, rect: Rect, now: f64) -> Rect {
-        board_view::flipped(&self.flips, id, rect, now)
-    }
     pub fn settle(&mut self, now: f64) {
-        self.flips.retain(|f| !f.tween.done(now));
+        self.board.settle(now);
         if self.shake.as_ref().is_some_and(|(_, at)| now - at >= 280.0) {
             self.shake = None;
         }
         if self.slot_motion.is_some_and(|at| now - at >= 520.0) {
             self.slot_motion = None;
         }
-        if self.entering.as_ref().is_some_and(|e| e.done(now)) {
-            self.entering = None;
-        }
-        if self.flight.as_ref().is_some_and(|f| f.done(now)) {
-            self.flight = None;
-        }
     }
     pub fn animating(&self, now: f64) -> bool {
-        !self.flips.is_empty()
-            || self.flight.is_some()
+        self.board.animating(now)
             || self.catalog_track.animating(now)
             || self.shake.is_some()
             || self.slot_motion.is_some()
-            || self.entering.is_some()
             || self.dwell.as_ref().is_some_and(|(_, at)| at.is_finite())
-            || self.zones.animating(now)
-            || self.gesture.as_ref().is_some_and(|g| g.picking(now))
             || self
                 .toast
                 .as_ref()

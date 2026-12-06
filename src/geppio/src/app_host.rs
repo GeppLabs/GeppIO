@@ -114,7 +114,7 @@ impl Workbench {
     pub(crate) fn experience_blocked(&self) -> bool {
         self.editing()
             || self.session.gesture_active()
-            || self.edit.gesture.is_some()
+            || self.edit.gesture_running()
             || self.edit.pairs.drag.is_some()
             || self.edit.pairs.swap.is_some()
             || self.edit.panel.drag.is_some()
