@@ -38,6 +38,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppio-fs` | The path authority: file names, paths, size limits, the data folder and the atomic file every stored file is written with. |
 | `src/geppio-format` | The strict reading rules every stored and exchanged JSON file follows: size, unique keys, depth, kind and version, typed records. |
 | `src/geppio-plugin-api` | The plugin contract: the manifest, the capability vocabulary, the protocol between plugins and the host, budgets. |
+| `src/geppio-plugin-host` | The plugin host, being built: the grants the person gives plugins, their stored file, the activity log and the authority check. Nothing runs plugins yet. |
 | `sdk` | The declaration file for plugin authors, generated from the plugin contract. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |

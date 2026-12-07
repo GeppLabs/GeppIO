@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.36
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the new plugin host crate.
+- The plugin host exists in part, as the crate `geppio-plugin-host`: the grants the person gives plugins, their advanced modes, each plugin's activity log and the check that decides what a plugin may do.
+- A grant is per capability or per pair of plugins and endpoint, remembers the scope, the purposes and, for a pair, whether the endpoint was protected, as the person saw them, and who gave it (only the person, for now); it lasts once, for the session, or until revoked. A sensitive grant unused for 90 days ends, an advanced one unused for 30 days; a use never revives a grant that waits or has expired, and a time in the future (a clock set back, a forged file) is brought back to now. Advanced mode grants nothing by itself, and turning it off ends every advanced grant.
+- The check allows a plugin only what its manifest declares, the person granted, its advanced mode permits, the workspace's trust permits and the hosting app's policy keeps, in the order the plugin contract fixes. A plugin without a grant gets the same answer whether the other plugin is installed or not. For a capability with a scope it allows the narrower of the granted and the declared scope and says which; a grant for once allows exactly one request.
+- When an update changes the purpose of an item the person saw, that grant alone waits for the person to confirm it and counts as not given until then, even if the purpose changes back; the rest of the plugin goes on. A grant also waits when a manifest changed while GeppIO was not running no longer declares its item, or no longer protects an endpoint the person approved as protected. An update keeps grants only for unchanged items of the same publisher; one that adds or widens what the plugin may ask for turns its advanced mode off.
+- Uninstalling a plugin ends every grant it holds or provides and its advanced mode; a plugin installed again, or loaded from a folder with the same id, starts with none of them, even if an uninstall was interrupted.
+- A new stored format, `plugin-grants.json` (`geppio-plugin-grants`, version 1), holds the grants given until revoked and the advanced modes, read strictly and written through the data folder's writer and atomic file; a crash during a write leaves the previous file or the new one, a file that cannot be read is kept and never written over, and a write that its own reader would refuse is not made. Nothing writes it yet.
+- The repository checks place the new crate in the model's layer, which never reaches the UI framework.
+
 ## 0.2.0-beta.35
 
 - What the application shows does not change, and every stored file is read and written as before.

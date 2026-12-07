@@ -1,0 +1,130 @@
+//! The crate's error: why the host refused a change of grants or modes, or could not read or
+//! write the grants file. A refusal happens before any effect. No variant carries text a
+//! plugin wrote or a path. One may carry a fragment of a file: [`HostError::Format`] with
+//! `FormatError::Malformed` holds the strict reader's description of a grants file it could
+//! not read, which can quote the file (a field's name, a value), cut to 160 bytes with every
+//! character outside printable ASCII escaped. Its `Display` never shows that fragment, only
+//! the reader's fixed description: a diagnostic that wants the fragment takes it from the
+//! variant, already escaped, and the interface shows a fixed message of its own.
+
+use core::fmt;
+
+use geppio_format::FormatError;
+use geppio_fs::FsError;
+
+/// Why the host refused an operation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HostError {
+    /// Not 32 lowercase hexadecimal digits.
+    InstallationId,
+    /// The manifest given is not the installation's plugin's.
+    OtherPlugin,
+    /// The plugin's manifest does not declare it (for an edge: one of the two sides).
+    NotDeclared,
+    /// A built-in capability: every plugin holds it, nothing grants it.
+    Implicit,
+    /// A scope given to a capability that has none.
+    ScopeNotAllowed,
+    /// A scope that is not within the declared one.
+    ScopeOutside,
+    /// An advanced capability while the plugin's advanced mode is off.
+    AdvancedOff,
+    /// A plugin's edge to itself.
+    SelfEdge,
+    /// No such grant.
+    NoGrant,
+    /// The grant waits for a confirmation: it cannot be used.
+    Waiting,
+    /// The grant expired: it cannot be used.
+    Expired,
+    /// The grant does not wait for a confirmation.
+    NotWaiting,
+    /// More grants than the grants file holds.
+    TooMany,
+    /// An update between two installations.
+    OtherInstallation,
+    /// The grants file holds something its version does not allow.
+    Invalid(Invalid),
+    /// The grants file could not be read as its format. A `Malformed` description is a cut,
+    /// escaped fragment of the file (see the module documentation); `Display` omits it.
+    Format(FormatError),
+    /// The disk refused or failed.
+    Disk(FsError),
+    /// The grants file was not read, or could not be: it is never written over.
+    NotLoaded,
+}
+
+/// What the grants file holds that its version does not allow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Invalid {
+    /// More items than a list holds.
+    TooMany,
+    /// A publisher outside the grammar, or the reserved official one.
+    Publisher,
+    /// A plugin id outside the grammar.
+    PluginId,
+    /// An installation id outside the grammar.
+    InstallationId,
+    /// A capability name that no grant may hold: built in, reserved, on the never-list or
+    /// unknown.
+    Capability,
+    /// A scope missing, not allowed or outside its grammar.
+    Scope,
+    /// A purpose outside the display rules.
+    Purpose,
+    /// A source of grants this version does not produce (the assembly is reserved).
+    Source,
+    /// An endpoint kind, name or version outside the vocabulary.
+    Endpoint,
+    /// A time beyond 2^53 - 1 ms.
+    Time,
+    /// The same grant or mode twice.
+    Duplicate,
+    /// An edge from a plugin to itself.
+    SelfEdge,
+    /// An advanced grant of a plugin whose advanced mode is off.
+    AdvancedOff,
+}
+
+impl fmt::Display for HostError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            HostError::InstallationId => "not an installation id",
+            HostError::OtherPlugin => "the manifest of another plugin",
+            HostError::NotDeclared => "not declared",
+            HostError::Implicit => "a built-in capability",
+            HostError::ScopeNotAllowed => "a scope for a capability without one",
+            HostError::ScopeOutside => "a scope outside the declared one",
+            HostError::AdvancedOff => "advanced mode is off",
+            HostError::SelfEdge => "an edge to itself",
+            HostError::NoGrant => "no such grant",
+            HostError::Waiting => "the grant waits for a confirmation",
+            HostError::Expired => "the grant expired",
+            HostError::NotWaiting => "the grant waits for nothing",
+            HostError::TooMany => "too many grants",
+            HostError::OtherInstallation => "another installation",
+            HostError::Invalid(_) => "the grants file is invalid",
+            HostError::Format(error) => return write!(f, "the grants file: {}", error.message()),
+            HostError::Disk(error) => return write!(f, "the grants file: {error}"),
+            HostError::NotLoaded => "the grants file was not read",
+        };
+        f.write_str(text)
+    }
+}
+
+impl std::error::Error for HostError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A malformed file's description quotes the file; the error's text never shows it.
+    #[test]
+    fn the_text_never_shows_a_fragment_of_the_file() {
+        let quoted = FormatError::Malformed("unknown field `notes`".to_owned());
+        let error = HostError::Format(quoted);
+        assert_eq!(error.to_string(), "the grants file: Malformed file");
+        assert!(!error.to_string().contains("notes"));
+    }
+}

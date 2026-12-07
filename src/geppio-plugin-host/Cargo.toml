@@ -1,0 +1,30 @@
+[package]
+name = "geppio-plugin-host"
+description = "The GeppIO plugin host: the capability broker, the grants the person gives plugins and their stored file, the activity log, the lifecycle and the budgets of plugin instances."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# Model code: no clock, no randomness and no disk of its own. Time is a parameter, and the one
+# file it keeps (the grants) is read and written through the data folder and the writer its
+# caller hands it (`geppio-fs`), on any `Disk`.
+[dependencies]
+# The plugin contract this crate enforces.
+geppio-plugin-api.workspace = true
+# The strict reading rules and canonical writing of the grants file.
+geppio-format.workspace = true
+# The data folder, its writer and the atomic versioned file.
+geppio-fs.workspace = true
+# The grants file's typed record.
+serde.workspace = true
+
+# The in-memory disk with fault injection, and the JSON of test manifests. Tests only.
+[dev-dependencies]
+geppio-fs = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -19,6 +19,16 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         &["geppio-format", "serde", "serde_json"],
     ),
     (
+        "geppio-plugin-host",
+        &[
+            "geppio-plugin-api",
+            "geppio-format",
+            "geppio-fs",
+            "serde",
+            "serde_json",
+        ],
+    ),
+    (
         "geppio-core",
         &[
             "geppui-board",
@@ -64,7 +74,12 @@ const CRATES_DOC: &str = "docs/architecture/crates.md";
 /// which holds the workspace's only `unsafe` code and depends on `std` alone.
 const LEAVES: [&str; 2] = ["geppui-board", "geppio-platform"];
 /// The model's crates, which never reach the UI framework.
-const MODEL: [&str; 3] = ["geppio-format", "geppio-plugin-api", "geppio-core"];
+const MODEL: [&str; 4] = [
+    "geppio-format",
+    "geppio-plugin-api",
+    "geppio-plugin-host",
+    "geppio-core",
+];
 const UI_FRAMEWORK: &str = "gpui";
 const LIBRARY_PREFIX: &str = "geppui";
 const PRODUCT_PREFIX: &str = "geppio";

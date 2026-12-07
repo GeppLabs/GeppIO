@@ -10,6 +10,7 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `preferences.json` | `geppio-preferences` | 1 | the data folder | 64 KiB |
 | `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
+| `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written by nothing yet) | 3 MiB |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
 | `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 16 KiB |
@@ -146,6 +147,35 @@ Without the preference or a project nothing else is remembered; no two files hav
 | `records[]` | at most 8: `key` (the copy's lowercase UUID v4, unique), `revision` (a UUID v4 per content), `name` (a name recorded by the rule this format was published with, `geppio_fs::name::recorded`), `bom` (the text had a byte-order mark), `length` (bytes of its text) and `hash` (its lowercase SHA-256) |
 
 A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header is at most 16 KiB; the texts follow exactly, with no trailing bytes. A header of another kind or version makes the file unreadable: it is kept and reported.
+
+## Plugin grants
+
+`plugin-grants.json` holds the grants the person gave plugins until revoked and the plugin installations whose advanced mode is on (`src/geppio-plugin-host/src/grants_file/`; what grants mean is in [plugins](plugins.md#grants)). Grants given once or for the session are never stored. No plugin can read it. Nothing in the application reads or writes it yet.
+
+```json
+{"kind":"geppio-plugin-grants","version":1,
+ "advanced":[{"publisher":"local","id":"acme.reader","installation":"0101…01"}],
+ "capabilities":[{"holder":{"publisher":"local","id":"acme.reader","installation":"0101…01"},
+   "name":"budget.memory","scope":{"memoryMiB":48},"purpose":{"en":"Keeps a day of samples in memory."},
+   "source":"person","given":1765000000000,"used":1765000000000,"waiting":false}],
+ "edges":[{"holder":{"publisher":"local","id":"acme.reader","installation":"0101…01"},
+   "provider":{"publisher":"local","id":"acme.store","installation":"0202…02"},
+   "kind":"service","name":"store.get","version":1,"protected":false,
+   "purpose":{"en":"Reads notes to show them."},"exposurePurpose":{"en":"Reads a stored note."},
+   "source":"person","given":1765000000000,"used":1765000000000,"waiting":false}]}
+```
+
+| Field | Holds |
+| --- | --- |
+| an installation (`holder`, `provider`, each of `advanced[]`) | `publisher` (`local`, or `key:` and 64 lowercase hexadecimal digits; the reserved `official` is refused), `id` (a plugin id, [plugin API](plugin-api.md#identifiers)) and `installation` (the id the host gave that installation: 32 lowercase hexadecimal digits); one installation id names one plugin in the whole file |
+| `advanced[]` | at most 256 installations whose advanced mode is on, each once |
+| `capabilities[]` | `holder`, `name` (a capability of tier 1 to 3: a built-in, reserved, never or unknown name is refused), `scope` (present exactly when the capability has one, by its grammar, as the person saw it), `purpose` (the purpose the person saw, `{"en", "pt-BR"?}` under the display rules), `source`, `given`, `used` and `waiting`; one per holder and capability; an advanced (tier 3) grant only for a holder in `advanced` |
+| `edges[]` | `holder` (the consumer) and `provider` (another plugin's installation), the endpoint (`kind`: `command`, `service` or `event`; `name`; `version`, 1 to 255), `protected` (whether the endpoint was protected when the person approved the grant), `purpose` (the consumer's) and `exposurePurpose` (the provider's) as the person saw them, `source`, `given`, `used` and `waiting`; one per holder, provider and endpoint |
+| `source` | who gave the grant: `person`; `assembly` is reserved and refused, like any other value |
+| `given`, `used` | milliseconds since 1970-01-01 UTC, at most 2^53 − 1: when the grant was given and last used; a use is written once it moved a day from the last one written; a time later than the moment of a load is read as that moment ([plugins](plugins.md#grants)) |
+| `waiting` | the grant counts as not given until the person confirms it: an update changed a purpose the person saw, or a load found its item no longer declared, a purpose changed or the endpoint no longer protected |
+
+At most 1,024 grants in all; the largest file that many grants make, every id, name and purpose at its longest, fits the 3 MiB limit (a test builds it). A file that breaks any rule is unreadable as a whole: no grant in it counts, it is kept untouched and it is never written over; a write reads its own bytes back by these rules first and is refused if they break one. A load keeps only the grants and advanced modes of installations the host has.
 
 ## Composition files
 

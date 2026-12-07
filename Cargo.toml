@@ -10,6 +10,7 @@ members = [
     "src/geppio-fs",
     "src/geppio-format",
     "src/geppio-plugin-api",
+    "src/geppio-plugin-host",
     "src/geppio-core",
     "src/geppio",
     "xtask",
@@ -18,7 +19,7 @@ members = [
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.35"
+version = "0.2.0-beta.36"
 edition = "2024"
 license = "Apache-2.0"
 publish = false

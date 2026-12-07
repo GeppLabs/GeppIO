@@ -28,6 +28,9 @@ pub const DRAFT_RECOVERY: usize = 4 + DRAFT_RECOVERY_HEADER + DRAFT_COPIES;
 pub const PLUGIN_MANIFEST: usize = 16 * KIB;
 /// A plugin's entry file, its bundle.
 pub const PLUGIN_BUNDLE: usize = 2 * MIB;
+/// `plugin-grants.json`: the grants the person gave plugins. Its owner (`geppio-plugin-host`)
+/// bounds the number of grants so that the largest file it can write fits.
+pub const PLUGIN_GRANTS: usize = 3 * MIB;
 
 #[cfg(test)]
 mod tests {
@@ -45,5 +48,6 @@ mod tests {
         assert_eq!(DRAFT_RECOVERY, 8 * 1_048_576 + 16_384 + 4);
         assert_eq!(PLUGIN_MANIFEST, 16_384);
         assert_eq!(PLUGIN_BUNDLE, 2_097_152);
+        assert_eq!(PLUGIN_GRANTS, 3_145_728);
     }
 }
