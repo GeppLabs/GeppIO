@@ -103,10 +103,28 @@ Rules:
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
 | `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used; no pt-BR text of the catalogs in the libraries' Rust files |
 | `cargo run --locked -p xtask -- check golden` | the [recorded results](#recorded-results): a golden file per case file and the reverse, a golden entry per case in order, both files in the stable layout |
-| `cargo run --locked -p xtask -- check release-binary <path>` | the executable contains neither the automation channel's protocol name (`geppio-automation-v…`) nor the sample widgets' description |
+| `cargo run --locked -p xtask -- check release-binary <path>` | the executable contains neither the automation channel's protocol name (`geppio-automation-v…`) nor the sample widgets' description; then its [size](#release-executable-size) against `xtask/release-size.txt`, which warns and never fails |
+| `cargo run --locked -p xtask -- release-binary --record <bytes>` | sets the recorded size of the release executable |
 | `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
 | `cargo run --locked -p xtask -- bless` | rewrites the golden files from the model, then lists those that differ from Git |
 | `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |
+
+### Release executable size
+
+`xtask/release-size.txt` records the size in bytes of `target/release/geppio.exe` as the release job in CI builds it. `check release-binary` compares the executable with it, with a margin of 64 KiB either way, and prints one line:
+
+| The executable is | The line |
+| --- | --- |
+| larger than the record by more than the margin | a warning, which CI shows as an annotation on the run, with the recorded size, the new size and the difference; also in the job's summary |
+| within the margin | the size and the difference, also in the job's summary |
+| smaller than the record by more than the margin | a notice that suggests lowering the record |
+| compared with no record (`none`) | a notice with the size to record |
+
+None of these fails the check; only a test-only part in the executable, a missing or malformed record does. The margin absorbs what differs between two machines building the same source, a few kilobytes (the dependency paths compiled into panic locations, the linker's version, the 512-byte alignment of each section), and stays below what a typical delivery adds, so growth adds up across deliveries until one crosses it. A local build can differ from the CI build by those few kilobytes, so the record is the number the release job reports. It changes only on purpose, in the delivery that explains the change:
+
+```sh
+cargo run --locked -p xtask -- release-binary --record <bytes>   # the size from the release job's summary
+```
 
 ## Test hooks
 
@@ -225,10 +243,10 @@ With `--captures`, each `snapshot` also writes an image to `.local/ui/<run>/<cas
 | --- | --- |
 | Lint and policy | format, the repository checks, the dependency policy (workspace and example), clippy |
 | Tests | the workspace tests |
-| Release build and example | the release build of the application, the check that it holds no automation channel (`check release-binary`) and the example outside the workspace |
+| Release build and example | the release build of the application, the check that it holds no automation channel and its size against the record (`check release-binary`), and the example outside the workspace |
 | Secrets | a whitespace check and a secret scan of the whole history |
 | Required | succeeds only when every job above succeeded; this is the check to require |
 
-The three Windows jobs run in parallel, one per compile profile. Each restores a cache of dependency artefacts whose key (`scripts/ci/deps-key.sh`) covers the toolchain and the dependency part of the lockfiles only, so a version change of the workspace does not invalidate it. Caches are saved from `main`, after `scripts/ci/prune-target.sh` removes the workspace's own artefacts. The target is six minutes with a warm cache.
+The three Windows jobs run in parallel, one per compile profile. Each restores a cache of dependency artefacts whose key (`scripts/ci/deps-key.sh`) covers the toolchain, the dependency part of the lockfiles and the build profiles of the root manifest only, so a version change of the workspace does not invalidate it and a change to a profile, which recompiles every dependency, does. Caches are saved from `main`, after `scripts/ci/prune-target.sh` removes the workspace's own artefacts. The target is six minutes with a warm cache; the release job takes longer, because the release build optimises the whole program when it links it ([local](local.md)).
 
 Run the same commands locally before a commit; the workflow adds nothing a local run cannot do.

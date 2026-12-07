@@ -14,6 +14,7 @@ mod manifest;
 mod metadata;
 mod policy;
 mod release_binary;
+mod release_size;
 mod repo;
 mod report;
 mod rust_source;
@@ -21,7 +22,7 @@ mod size;
 mod tree;
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -75,11 +76,20 @@ fn run(command: Command) -> Result<bool, Error> {
             }
             Ok(clean)
         }
-        Command::ReleaseBinary(path) => {
-            let bytes = std::fs::read(root.join(&path)).map_err(|e| Error::io(&path, e))?;
-            let violations = release_binary::check(&path, &bytes);
-            print_group("check release-binary", &violations);
-            Ok(violations.is_empty())
+        Command::ReleaseBinary(path) => release_binary_check(&root, &path),
+        Command::RecordReleaseSize(bytes) => {
+            let previous = read_text(&root, release_size::RECORD)?
+                .and_then(|text| release_size::parse_record(&text).ok().flatten());
+            let record = release_size::format_record(Some(bytes));
+            inputs::write_text(&root, release_size::RECORD, &record)?;
+            match previous {
+                Some(previous) => println!(
+                    "{} now records {bytes} bytes (was {previous})",
+                    release_size::RECORD
+                ),
+                None => println!("{} now records {bytes} bytes", release_size::RECORD),
+            }
+            Ok(true)
         }
         Command::SizeUpdate => size_update(&root),
         Command::SizeInit => size_init(&root),
@@ -99,6 +109,50 @@ fn run(command: Command) -> Result<bool, Error> {
             Ok(true)
         }
     }
+}
+
+/// `check release-binary <path>`: the test-only markers (a violation fails the check), then
+/// the size against the record (a warning at most, never a failure). In CI the size also goes
+/// to the job's summary.
+fn release_binary_check(root: &Path, path: &str) -> Result<bool, Error> {
+    let bytes = std::fs::read(root.join(path)).map_err(|e| Error::io(path, e))?;
+    let mut violations = release_binary::check(path, &bytes);
+    let recorded = match read_text(root, release_size::RECORD)? {
+        Some(text) => match release_size::parse_record(&text) {
+            Ok(recorded) => Some(recorded),
+            Err(violation) => {
+                violations.push(violation);
+                None
+            }
+        },
+        None => {
+            violations.push(Violation::new(release_size::RECORD, "file not found"));
+            None
+        }
+    };
+    print_group("check release-binary", &violations);
+    if let Some(recorded) = recorded {
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let report = release_size::report(path, size, release_size::compare(recorded, size));
+        println!("{}", report.log);
+        append_job_summary(&report.summary)?;
+    }
+    Ok(violations.is_empty())
+}
+
+/// Appends `markdown` to the CI job's summary, the file `GITHUB_STEP_SUMMARY` names; nothing
+/// outside CI.
+fn append_job_summary(markdown: &str) -> Result<(), Error> {
+    const VARIABLE: &str = "GITHUB_STEP_SUMMARY";
+    let Some(summary) = std::env::var_os(VARIABLE).filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(summary)
+        .and_then(|mut file| file.write_all(markdown.as_bytes()))
+        .map_err(|error| Error::io(VARIABLE, error))
 }
 
 fn print_group(label: &str, violations: &[Violation]) {

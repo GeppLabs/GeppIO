@@ -15,10 +15,10 @@ env:
   CARGO_DENY_VERSION: '0.20.2'
   CARGO_DENY_SHA256: '975a22143262fd27476d19ee00c7af67978426e40e1dee94eed6bbade1cf87dc'
 # Three Windows jobs run in parallel, one per compile profile, so the wall time is the slowest
-# job and not their sum. Each restores a cache of dependency artefacts keyed on the toolchain
-# and on the dependency part of the lockfile only: a version bump of the workspace does not
-# change the key. Caches are saved from main only, after the workspace's own artefacts are
-# removed, so they stay small and reusable.
+# job and not their sum. Each restores a cache of dependency artefacts keyed on the toolchain,
+# the dependency part of the lockfiles and the build profiles of the root manifest only: a
+# version bump of the workspace does not change the key. Caches are saved from main only, after
+# the workspace's own artefacts are removed, so they stay small and reusable.
 jobs:
   lint:
     name: Lint and policy
@@ -134,7 +134,10 @@ jobs:
         run: rustup toolchain install && rustc --version
       - name: Release build
         run: cargo build --locked --release -p geppio
-      - name: No automation channel in the release executable
+      # Fails when a test-only part is in the executable. Its size against
+      # xtask/release-size.txt is a warning annotation on the run and a line in the job's
+      # summary, never a failure.
+      - name: Release executable without test-only parts, and its size
         run: cargo run --locked -p xtask -- check release-binary target/release/geppio.exe
       - name: Example outside the workspace
         working-directory: examples/geppui-consumer

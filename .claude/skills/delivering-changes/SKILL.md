@@ -16,8 +16,9 @@ Read first: `docs/development/github.md` and the "Work and delivery" section of 
 5. **Stage intended paths only.** Read the staged diff, then run `bash scripts/precommit.sh` on its own line (whitespace check and secret scan of the staged change; it also runs as the Git pre-commit hook once `git config core.hooksPath scripts/hooks` is set; it must exit 0 — never commit past a finding, and never hide its exit status behind a pipe). Look for absolute machine paths and unrelated files. A finding that is not a secret is fixed by renaming the data; only if that is impossible is it listed in `.gitleaksignore` with a reason.
 6. **Review.** Ask the `delivery-reviewer` agent to check the staged change.
 7. **Commit** to `main` with the subject `[0.2.0-beta.N] <what changed>`. English, imperative, no names of other products.
-8. **Record** the commit and the checks in the Issue. Manual acceptance stays open until the owner observed it.
-9. **Report to the owner in pt-BR**, short: passed / failed / blocked / not executed, what changed and where, decisions needed (each with a recommendation), next step.
+8. **Push and watch the checks** for the commit (`git push origin main`, nothing else). If the release job warns that the executable grew, either undo the growth or explain it in the Issue and record the size it reports (`cargo run --locked -p xtask -- release-binary --record <bytes>`) with the next commit.
+9. **Record** the commit and the checks in the Issue. Manual acceptance stays open until the owner observed it.
+10. **Report to the owner in pt-BR**, short: passed / failed / blocked / not executed, what changed and where, decisions needed (each with a recommendation), next step.
 
 ## Not authorized
 

@@ -15,7 +15,8 @@ The application must be light, efficient and never freeze.
 | Cold start to first frame | 300 ms or less |
 | One keystroke in a 1 MiB document | 4 ms or less of UI-thread work |
 | One frame while dragging a widget | 8 ms or less |
-| Memory and executable size | no growth above 10% of the recorded baseline without an Issue |
+| Memory | no growth above 10% of the recorded baseline without an Issue |
+| Executable size | the release job's size is recorded in `xtask/release-size.txt`; `check release-binary` warns (never fails) when it grows by more than 64 KiB. Growth is explained in the delivery that causes it, and the record is then set on purpose from the number the release job reports. The owner wants the executable as small as possible without giving up function or speed: unwinding stays, optimisation stays at the speed level, compression is ruled out |
 
 ## Rules
 

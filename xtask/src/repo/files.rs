@@ -18,6 +18,7 @@ pub const REQUIRED_FILES: &[&str] = &[
     "docs/legal/heroicons-LICENSE.txt",
     "scripts/env.sh",
     "scripts/env.ps1",
+    crate::release_size::RECORD,
 ];
 
 /// SHA-256 of the Apache License 2.0 text in `LICENSE`, with LF line endings.

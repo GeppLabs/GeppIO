@@ -16,7 +16,7 @@ members = [
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.32"
+version = "0.2.0-beta.33"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -33,7 +33,7 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8
 serde = { version = "=1.0.229", features = ["derive"] }
 # `float_roundtrip`: a number read back is the number written (the stored files' geometry
 # survives a write and a read bit for bit). It adds no dependency.
-serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 regex = "=1.13.2"
 # Line and character diff of the Git comparison. Only `std` (its deadline clock): no `text`
 # layer and no optional dependency is compiled.
@@ -63,8 +63,17 @@ unimplemented = "deny"
 [profile.dev]
 debug = 0
 
+# The shipped executable. The whole program is optimised as one unit when it is linked (`lto`,
+# one code generation unit per crate): code that is never called is dropped and calls are
+# inlined across crates, at the same optimisation level, for a longer build. Line tables go to
+# `geppio.pdb` beside the executable, never into it: the crash report's backtrace reads its
+# function names and lines from there. `panic` stays `unwind`: the data folder's writer turns
+# a job's panic into that job's failure, and a failing background thread does not end the
+# application.
 [profile.release]
-debug = 0
+debug = "line-tables-only"
+lto = "fat"
+codegen-units = 1
 
 # The test-only automation build of the application (`--features automation`): its own
 # folder, `target/uitest/`, so it never overwrites the normal executable.

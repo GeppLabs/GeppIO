@@ -1,7 +1,8 @@
 //! The command line: `check [policy|repo|size|i18n|golden]`, `check release-binary <path>`,
-//! `size --update`, `bless`, `deps-hash`, `help`.
+//! `release-binary --record <bytes>`, `size --update`, `bless`, `deps-hash`, `help`.
 
 use crate::error::Error;
+use crate::release_size;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Check {
@@ -35,8 +36,11 @@ impl Check {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Check(Vec<Check>),
-    /// The executable at the path holds no part of the automation channel.
+    /// The executable at the path holds no part of the automation channel; its size is
+    /// compared with the recorded one.
     ReleaseBinary(String),
+    /// Sets the recorded size of the release executable, in bytes.
+    RecordReleaseSize(u64),
     /// Lowers the size allowances to the current counts.
     SizeUpdate,
     /// Writes the first size allowances; refused once the file exists.
@@ -60,7 +64,10 @@ Commands:
   check golden     the model's recorded results: a golden file per case file, an entry per
                    case in order, both in the stable layout
   check release-binary <path>
-                   the executable holds no part of the test-only automation channel
+                   the executable holds no part of the test-only automation channel; its
+                   size against xtask/release-size.txt (a warning, never a failure)
+  release-binary --record <bytes>
+                   record the size of the release executable the release job reports
   size --update    lower the size allowances to the current counts
   bless            rewrite the model's golden files from the model (the recorded-result
                    tests with GEPPIO_BLESS=1), then list the golden files that changed
@@ -79,6 +86,14 @@ pub fn parse(args: &[String]) -> Result<Command, Error> {
         ["check", "i18n"] => Ok(Command::Check(vec![Check::I18n])),
         ["check", "golden"] => Ok(Command::Check(vec![Check::Golden])),
         ["check", "release-binary", path] => Ok(Command::ReleaseBinary((*path).to_owned())),
+        ["release-binary", "--record", bytes] => release_size::parse_bytes(bytes)
+            .map(Command::RecordReleaseSize)
+            .ok_or_else(|| {
+                Error::Usage(format!(
+                    "`{bytes}` is not a size in bytes: plain digits above zero, as the release \
+                     job reports it"
+                ))
+            }),
         ["size", "--update"] => Ok(Command::SizeUpdate),
         ["size", "--init"] => Ok(Command::SizeInit),
         ["deps-hash"] => Ok(Command::DepsHash),
@@ -137,6 +152,10 @@ mod tests {
             parse_words(&["check", "release-binary", "target/release/geppio.exe"]).unwrap(),
             Command::ReleaseBinary("target/release/geppio.exe".into())
         );
+        assert_eq!(
+            parse_words(&["release-binary", "--record", "27749888"]).unwrap(),
+            Command::RecordReleaseSize(27_749_888)
+        );
         assert_eq!(parse_words(&[]).unwrap(), Command::Help);
     }
 
@@ -150,6 +169,12 @@ mod tests {
             &["deps"],
             &["check", "release-binary"],
             &["check", "release-binary", "a", "b"],
+            &["release-binary"],
+            &["release-binary", "--record"],
+            &["release-binary", "--record", "0"],
+            &["release-binary", "--record", "27,749,888"],
+            &["release-binary", "--record", "target/release/geppio.exe"],
+            &["release-binary", "--record", "1", "2"],
             &["bless", "layout"],
             &["check", "golden", "layout"],
         ] {

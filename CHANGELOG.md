@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.33
+
+- What the application shows does not change.
+- The application's executable is 3.95 MB smaller: 23.8 MB instead of 27.7 MB (23,795,712 bytes instead of 27,749,888 in a local build). The release build now optimises the whole program when it links it, which drops code that is never called; no feature, asset or check was removed, and the code is optimised as much as before.
+- A crash report's backtrace names the right functions and gives their source lines when `geppio.pdb` is beside the executable.
+- A release build takes longer: on a 4-core machine about 8 minutes from scratch instead of 4.5, and about 5.5 minutes instead of 1.5 after a change to the workspace alone.
+- The JSON library is updated to the release that fixes two advisories about a reserved key in untrusted input (a forged raw value and a stack overflow from deep nesting); the dependency policy check passes again.
+- The checks report the size of the release executable on every run and warn, without failing, when it is larger than the recorded size by more than 64 KiB, with the recorded size, the new size and the difference. The recorded size changes on purpose: `cargo run --locked -p xtask -- release-binary --record <bytes>`.
+
 ## 0.2.0-beta.32
 
 - In Edit, a widget can be moved and resized with the keyboard. Tab reaches the widget's grip (the move handle at its top-left corner), which stays visible while it holds the focus, and the widget shows a focus ring. The arrow keys move the widget 10 px, Shift with an arrow 50 px; Ctrl with an arrow makes it larger (Right, Down) or smaller (Left, Up) by 10 px, with Shift 50 px. A key held down is one change, taken back with one Undo; Escape while the key is held cancels it. In the Sidebar, Up and Down move the widget one place, showing where it will go until the key comes up. A key that changes nothing does nothing.

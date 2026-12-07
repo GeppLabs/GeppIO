@@ -1,0 +1,5 @@
+# The size in bytes of target/release/geppio.exe as the release job in CI builds it.
+# `check release-binary` compares the executable with it and warns when it is larger than this
+# by more than the margin. Set it on purpose, from the size the release job reports, with
+# `cargo run --locked -p xtask -- release-binary --record <bytes>`.
+none
