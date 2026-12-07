@@ -1,0 +1,21 @@
+[package]
+name = "geppio-plugin-engine-precompile"
+description = "Build-time tool: checks the GeppIO plugin engine's module and precompiles it with the application's engine configuration."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "geppio-plugin-engine-precompile"
+path = "src/main.rs"
+
+[dependencies]
+# The compiler, at build time only; the configuration, the digest and the pinned hash are the
+# application's own (`geppio-platform`).
+wasmtime.workspace = true
+geppio-platform.workspace = true
+
+[lints]
+workspace = true

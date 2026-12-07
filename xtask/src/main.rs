@@ -181,12 +181,19 @@ fn policy_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, E
     }
     let root_manifest = read_text(root, policy::ROOT_MANIFEST)?;
     let consumer_manifest = read_text(root, policy::CONSUMER_MANIFEST)?;
+    let mut engine_manifests = Vec::new();
+    let engine_paths = std::iter::once(policy::ENGINE_MODULE_MANIFEST)
+        .chain(policy::ENGINE_MODULE_MEMBERS.iter().map(|(path, _)| *path));
+    for path in engine_paths {
+        engine_manifests.push((path.to_owned(), read_text(root, path)?));
+    }
     let rust_sources = read_selected(root, entries, is_rust_source)?;
     Ok(policy::check(&policy::Inputs {
         metadata: &metadata,
         root_manifest: root_manifest.as_deref(),
         member_manifests: &member_manifests,
         consumer_manifest: consumer_manifest.as_deref(),
+        engine_manifests: &engine_manifests,
         lockfiles: &lockfiles,
         entries,
         rust_sources: &rust_sources,

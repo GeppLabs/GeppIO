@@ -1,0 +1,25 @@
+[package]
+name = "geppio-plugin-engine"
+description = "The GeppIO plugin engine: the JavaScript engine's WebAssembly module, precompiled and pinned by hash, run one sandboxed instance per plugin."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# Safe Rust only: the one `unsafe` step, loading the precompiled module, is the platform
+# crate's (`geppio_platform::engine::load`), which accepts only the pinned module.
+[dependencies]
+# The pinned module's loader and the engine configuration it shares with the precompiler.
+geppio-platform = { workspace = true, features = ["engine"] }
+# The WebAssembly runtime, without a compiler: stores, limits, instances and their memory.
+wasmtime.workspace = true
+
+# The build script checks that the embedded module is the pinned one (its SHA-256, by the
+# system's library), so a build never embeds another.
+[build-dependencies]
+geppio-platform.workspace = true
+
+[lints]
+workspace = true

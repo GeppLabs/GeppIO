@@ -25,6 +25,8 @@ pub struct Metadata {
     pub members: BTreeSet<String>,
     /// Resolved edges: package id to the ids it depends on.
     pub graph: BTreeMap<String, Vec<String>>,
+    /// Resolved features: package id to the features every member together turns on.
+    pub features: BTreeMap<String, Vec<String>>,
 }
 
 impl Metadata {
@@ -53,6 +55,7 @@ impl Metadata {
             .and_then(Value::as_array)
             .ok_or(Error::Metadata("resolve.nodes"))?;
         let mut graph = BTreeMap::new();
+        let mut features = BTreeMap::new();
         for node in nodes {
             let id = field_str(node, "id")?.to_owned();
             let dependencies = node
@@ -63,12 +66,22 @@ impl Metadata {
                 .map(|id| id.as_str().map(str::to_owned))
                 .collect::<Option<Vec<_>>>()
                 .ok_or(Error::Metadata("resolve.nodes.dependencies"))?;
+            let turned_on = node
+                .get("features")
+                .and_then(Value::as_array)
+                .ok_or(Error::Metadata("resolve.nodes.features"))?
+                .iter()
+                .map(|feature| feature.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+                .ok_or(Error::Metadata("resolve.nodes.features"))?;
+            features.insert(id.clone(), turned_on);
             graph.insert(id, dependencies);
         }
         Ok(Self {
             packages,
             members,
             graph,
+            features,
         })
     }
 

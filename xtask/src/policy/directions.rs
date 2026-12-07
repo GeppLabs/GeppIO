@@ -11,7 +11,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui", &["gpui", "regex"]),
     ("geppui-board-view", &["geppui", "geppui-board", "gpui"]),
     ("geppio-i18n", &["serde_json"]),
-    ("geppio-platform", &[]),
+    ("geppio-platform", &[ENGINE_RUNTIME]),
     ("geppio-fs", &["geppio-platform"]),
     ("geppio-format", &["serde", "serde_json"]),
     (
@@ -28,6 +28,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "serde_json",
         ],
     ),
+    (ENGINE, &["geppio-platform", ENGINE_RUNTIME]),
     (
         "geppio-core",
         &[
@@ -70,16 +71,26 @@ pub const STD_AT_RUN_TIME: &[&str] = &["geppio-i18n"];
 
 const CRATES_DOC: &str = "docs/architecture/crates.md";
 
-/// The members that reach no other package: the pure layout engine and the platform crate,
-/// which holds the workspace's only `unsafe` code and depends on `std` alone.
-const LEAVES: [&str; 2] = ["geppui-board", "geppio-platform"];
-/// The model's crates, which never reach the UI framework.
-const MODEL: [&str; 4] = [
+/// The WebAssembly runtime that runs the plugin engine's module, without a compiler.
+pub const ENGINE_RUNTIME: &str = "wasmtime";
+/// The plugin engine's crate.
+pub const ENGINE: &str = "geppio-plugin-engine";
+/// The platform crate, which holds the workspace's only `unsafe` code: it reaches nothing but
+/// the engine's runtime and what that reaches (its `engine` feature, the pinned module's
+/// loader), and depends on `std` alone without it.
+const PLATFORM: &str = "geppio-platform";
+/// The members that reach no other package: the pure layout engine.
+const LEAVES: [&str; 1] = ["geppui-board"];
+/// The crates that never reach the UI framework: the model's and the plugin engine's.
+const NO_UI_FRAMEWORK: [&str; 5] = [
     "geppio-format",
     "geppio-plugin-api",
     "geppio-plugin-host",
     "geppio-core",
+    ENGINE,
 ];
+/// Features of the engine's runtime that would put a compiler in the application.
+const COMPILERS: [&str; 2] = ["cranelift", "winch"];
 const UI_FRAMEWORK: &str = "gpui";
 const LIBRARY_PREFIX: &str = "geppui";
 const PRODUCT_PREFIX: &str = "geppio";
@@ -137,9 +148,20 @@ pub fn check_declared(metadata: &Metadata) -> Vec<Violation> {
     violations
 }
 
-/// The leaves reach nothing, the model never reaches the UI framework, and no library
+/// The leaves reach nothing, the platform crate nothing but the engine's runtime and what
+/// that reaches, the model and the plugin engine never reach the UI framework, and no library
 /// reaches a product crate.
 pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
+    let runtime: Vec<String> = metadata
+        .packages
+        .iter()
+        .filter(|package| package.name == ENGINE_RUNTIME)
+        .flat_map(|package| {
+            let mut names = metadata.reachable_names(&package.id);
+            names.insert(package.name.clone());
+            names
+        })
+        .collect();
     let mut violations = Vec::new();
     for package in metadata.member_packages() {
         let reached = metadata.reachable_names(&package.id);
@@ -147,7 +169,15 @@ pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
         if LEAVES.contains(&package.name.as_str()) {
             forbidden.extend(reached.iter().map(String::as_str));
         }
-        if MODEL.contains(&package.name.as_str()) && reached.contains(UI_FRAMEWORK) {
+        if package.name == PLATFORM {
+            forbidden.extend(
+                reached
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|name| !runtime.iter().any(|allowed| allowed == name)),
+            );
+        }
+        if NO_UI_FRAMEWORK.contains(&package.name.as_str()) && reached.contains(UI_FRAMEWORK) {
             forbidden.push(UI_FRAMEWORK);
         }
         if package.name.starts_with(LIBRARY_PREFIX) {
@@ -166,6 +196,29 @@ pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
                 format!(
                     "`{}` reaches `{name}` in the resolved graph ({CRATES_DOC})",
                     package.name
+                ),
+            ));
+        }
+    }
+    violations
+}
+
+/// The engine's runtime is resolved without a compiler for every member together, tests
+/// included: the plugin engine's module is precompiled at build time, outside this workspace.
+pub fn check_no_compiler(metadata: &Metadata) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for package in metadata
+        .packages
+        .iter()
+        .filter(|package| package.name == ENGINE_RUNTIME)
+    {
+        let features = metadata.features.get(&package.id).into_iter().flatten();
+        for feature in features.filter(|feature| COMPILERS.contains(&feature.as_str())) {
+            violations.push(Violation::new(
+                "Cargo.toml",
+                format!(
+                    "`{ENGINE_RUNTIME}` is resolved with its `{feature}` feature: the \
+                     application has no compiler ({CRATES_DOC})"
                 ),
             ));
         }

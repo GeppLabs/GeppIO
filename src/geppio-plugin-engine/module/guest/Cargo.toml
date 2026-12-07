@@ -1,0 +1,19 @@
+[package]
+name = "geppio-plugin-engine-guest"
+description = "The GeppIO plugin engine's module: the JavaScript engine compiled to WebAssembly, one runtime per instance, no import but the host's."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# A WebAssembly module with C-ABI exports; built only for `wasm32-unknown-unknown`.
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+rquickjs.workspace = true
+
+[lints]
+workspace = true

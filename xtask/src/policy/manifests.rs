@@ -40,7 +40,7 @@ pub const UI_FRAMEWORK_REPOSITORY: &str = "https://github.com/zed-industries/zed
 pub const UI_FRAMEWORK_CRATES: [&str; 2] = ["gpui", "gpui_platform"];
 
 /// Tables outside the allowed set, entries outside any table and unreadable lines.
-fn check_shape(
+pub(super) fn check_shape(
     path: &str,
     manifest: &Manifest,
     tables: &[&str],
@@ -108,7 +108,12 @@ pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
     (violations, pin)
 }
 
-fn check_version(path: &str, entry: &Entry, version: &str, violations: &mut Vec<Violation>) {
+pub(super) fn check_version(
+    path: &str,
+    entry: &Entry,
+    version: &str,
+    violations: &mut Vec<Violation>,
+) {
     if entry.key.contains('.') {
         violations.push(Violation::at(
             path,
@@ -129,7 +134,7 @@ fn check_version(path: &str, entry: &Entry, version: &str, violations: &mut Vec<
 
 /// A dependency written as an inline table: git, path or registry. `base` is the manifest's
 /// folder relative to the repository root.
-fn check_table_dependency(
+pub(super) fn check_table_dependency(
     path: &str,
     base: &str,
     entry: &Entry,
@@ -263,12 +268,14 @@ pub fn check_member(path: &str, text: &str) -> Vec<Violation> {
         .iter()
         .filter(|table| !table.array && MEMBER_DEPENDENCY_TABLES.contains(&table.name.as_str()))
     {
+        // Only a normal dependency may be optional (turned on by a feature of the member).
+        let optional = table.name == "dependencies";
         for entry in &table.entries {
-            if !takes_workspace_dependency(entry) {
+            if !takes_workspace_dependency(entry, optional) {
                 violations.push(Violation::at(
                     path,
                     entry.line,
-                    format!("`{}` must be `name.workspace = true` or `{{ workspace = true, features = [...] }}`", entry.key),
+                    format!("`{}` must be `name.workspace = true` or `{{ workspace = true, features = [...] }}`, optional only among `[dependencies]`", entry.key),
                 ));
             }
         }
@@ -286,7 +293,9 @@ pub fn check_member(path: &str, text: &str) -> Vec<Violation> {
     violations
 }
 
-fn takes_workspace_dependency(entry: &Entry) -> bool {
+/// Whether `entry` takes its dependency from the workspace, with features of its own and, when
+/// `optional` allows it, `optional = true`.
+fn takes_workspace_dependency(entry: &Entry, optional: bool) -> bool {
     if let Some(name) = entry.key.strip_suffix(".workspace") {
         return !name.contains('.') && entry.value == "true";
     }
@@ -299,10 +308,12 @@ fn takes_workspace_dependency(entry: &Entry) -> bool {
     let workspace = fields
         .iter()
         .any(|(key, value)| key == "workspace" && value == "true");
-    let others_are_features = fields.iter().all(|(key, value)| {
-        key == "workspace" || (key == "features" && manifest::string_array(value).is_some())
+    let others_allowed = fields.iter().all(|(key, value)| {
+        key == "workspace"
+            || (key == "features" && manifest::string_array(value).is_some())
+            || (optional && key == "optional" && value == "true")
     });
-    workspace && others_are_features
+    workspace && others_allowed
 }
 
 /// The example outside the workspace: allowed tables, the same framework source and pin,

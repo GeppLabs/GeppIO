@@ -27,6 +27,39 @@ fn unsafe_outside_the_platform_crate_fails_with_its_line() {
     assert!(PLATFORM_SOURCES.ends_with('/'));
 }
 
+/// The engine module's sources are the one exception (WebAssembly only, inside the sandbox);
+/// the engine's crate that runs it, its build-time tool and its build script are not.
+#[test]
+fn the_engine_module_is_the_one_exception() {
+    let source = "#![allow(unsafe_code)]\n#[unsafe(no_mangle)]\npub extern \"C\" fn f() {}\n";
+    assert!(check_unsafe("src/geppio-plugin-engine/module/guest/src/lib.rs", source).is_empty());
+    for path in [
+        "src/geppio-plugin-engine/src/lib.rs",
+        "src/geppio-plugin-engine/build.rs",
+        "src/geppio-plugin-engine/module/guest/build.rs",
+        "src/geppio-plugin-engine/module/precompile/src/main.rs",
+    ] {
+        assert!(!check_unsafe(path, source).is_empty(), "{path}");
+    }
+}
+
+/// The engine module's root refuses every target but WebAssembly.
+#[test]
+fn the_engine_module_compiles_for_webassembly_only() {
+    let guarded = format!(
+        "//! The module.\n#![allow(unsafe_code)]\n\n{}\n{}\n",
+        ENGINE_MODULE_GUARD[0], ENGINE_MODULE_GUARD[1]
+    );
+    let sources = vec![(ENGINE_MODULE_ROOT.to_owned(), guarded)];
+    assert!(check_engine_module_guard(&sources).is_empty());
+    let unguarded = vec![(
+        ENGINE_MODULE_ROOT.to_owned(),
+        "#![allow(unsafe_code)]\n".to_owned(),
+    )];
+    assert_eq!(check_engine_module_guard(&unguarded).len(), 1);
+    assert_eq!(check_engine_module_guard(&[]).len(), 1, "a missing root");
+}
+
 #[test]
 fn lowering_the_unsafe_lint_outside_the_platform_crate_fails() {
     let source = "#![allow(unsafe_code)]\n#[allow(dead_code, unsafe_code)]\nfn a() {}\n\

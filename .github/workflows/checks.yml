@@ -14,8 +14,9 @@ env:
   CARGO_INCREMENTAL: '0'
   CARGO_DENY_VERSION: '0.20.2'
   CARGO_DENY_SHA256: '975a22143262fd27476d19ee00c7af67978426e40e1dee94eed6bbade1cf87dc'
-# Three Windows jobs run in parallel, one per compile profile, so the wall time is the slowest
-# job and not their sum. Each restores a cache of dependency artefacts keyed on the toolchain,
+# Three Windows jobs run in parallel, one per compile profile, and a fourth for the plugin
+# engine's module, so the wall time is the slowest job and not their sum. Each of the three
+# restores a cache of dependency artefacts keyed on the toolchain,
 # the dependency part of the lockfiles and the build profiles of the root manifest only: a
 # version bump of the workspace does not change the key. Caches are saved from main only, and only
 # when the exact key was not restored (packing an unchanged cache again cost about two minutes
@@ -159,6 +160,57 @@ jobs:
             ~/.cargo/git/db
             target
           key: release-${{ runner.os }}-${{ steps.deps.outputs.key }}
+  # The plugin engine's module, in its own workspace: the pinned C compiler (downloaded over
+  # HTTPS and checked by its SHA-256, then each kept file by its own; cached by those hashes and
+  # checked again before every use, so it is downloaded once), the module workspace's format,
+  # the precompiled artefact rebuilt from its sources from clean (nothing it is compared with
+  # is cached) and compared byte for byte with the one the repository holds and its pin, and
+  # the dependency policy of the module's lockfile. Its lints are a local step. In parallel
+  # with the others, and shorter than the release build.
+  engine:
+    name: Engine module
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Key
+        id: keys
+        shell: bash
+        run: bash scripts/engine.sh keys >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: sdk
+        with:
+          path: ${{ runner.temp }}/wasi-sdk-33
+          key: engine-sdk-${{ runner.os }}-${{ steps.keys.outputs.sdk }}
+      - name: Install the pinned toolchain and the WebAssembly target
+        run: rustup toolchain install && rustup target add wasm32-unknown-unknown && rustc --version
+      - name: The pinned C compiler, checked
+        shell: bash
+        env:
+          GEPPIO_WASI_SDK: ${{ runner.temp }}/wasi-sdk-33
+        run: bash scripts/engine.sh sdk
+      - name: Format of the module's workspace
+        shell: bash
+        run: bash scripts/engine.sh fmt
+      - name: The precompiled module, rebuilt from its sources
+        shell: bash
+        env:
+          GEPPIO_WASI_SDK: ${{ runner.temp }}/wasi-sdk-33
+        run: bash scripts/engine.sh check
+      # The gate binary is downloaded and checksum-verified on every run, never restored from a cache.
+      - name: Install the checksum-verified cargo-deny release
+        shell: bash
+        run: ./scripts/ci/install-cargo-deny.sh
+      - name: Dependency, license, advisory and source policy of the module
+        working-directory: src/geppio-plugin-engine/module
+        run: cargo deny --locked check -W unmaintained
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.sdk.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/wasi-sdk-33
+          key: engine-sdk-${{ runner.os }}-${{ steps.keys.outputs.sdk }}
   secrets:
     name: Secrets
     runs-on: ubuntu-24.04
@@ -188,7 +240,7 @@ jobs:
   # The one check to require: it succeeds only when every job above succeeded.
   required:
     name: Required
-    needs: [lint, test, release, secrets]
+    needs: [lint, test, release, engine, secrets]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2

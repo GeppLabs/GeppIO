@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.39
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin engine.
+- The plugin engine exists in part, as the crate `geppio-plugin-engine`: the JavaScript engine compiled once to a WebAssembly module, precompiled when the repository builds it, embedded and pinned by its SHA-256. Only that module is ever loaded: any other bytes are refused before anything reads them as machine code, and a build that would embed another one fails.
+- A plugin's code is turned into bytecode by an instance that only parses it, and runs from that bytecode in an instance of its own with its memory capped; there it can compile no source (`eval` and every `Function` constructor throw) and import no module.
+- The engine's module is rebuilt from its sources with a pinned C compiler (`scripts/engine.sh`), the same byte for byte wherever it is built; the checks rebuild it on every change, in a job of their own that runs beside the others, and compare it with the one the repository holds.
+- The repository checks keep any compiler out of the application, let the platform crate reach only the WebAssembly runtime, let the engine module's own unsafe code compile for WebAssembly only, and refuse a lockfile outside the workspace that still records an older version of its crates.
+
 ## 0.2.0-beta.38
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin host crate.

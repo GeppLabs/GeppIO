@@ -8,8 +8,16 @@ publish.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
-# No dependencies: `std` only. The system functions are declared by hand in the modules that
-# call them.
+# `std` only, unless the `engine` feature is on. The system functions are declared by hand in
+# the modules that call them.
+[dependencies]
+# The WebAssembly runtime, without a compiler: loading the plugin engine's precompiled module
+# (`engine::load`, the one `unsafe` step of running plugins). Only with the `engine` feature.
+wasmtime = { workspace = true, optional = true }
+
+[features]
+# The plugin engine's configuration and the loader of its pinned, precompiled module.
+engine = ["dep:wasmtime"]
 
 [lints]
 workspace = true

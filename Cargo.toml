@@ -11,15 +11,17 @@ members = [
     "src/geppio-format",
     "src/geppio-plugin-api",
     "src/geppio-plugin-host",
+    "src/geppio-plugin-engine",
     "src/geppio-core",
     "src/geppio",
     "xtask",
     "uitest",
 ]
-exclude = ["examples/geppui-consumer"]
+# The example program and the plugin engine's module have workspaces and lockfiles of their own.
+exclude = ["examples/geppui-consumer", "src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.38"
+version = "0.2.0-beta.39"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -52,6 +54,11 @@ geppio-platform = { path = "src/geppio-platform" }
 geppio-fs = { path = "src/geppio-fs" }
 # The terminal's grid and parser only (Term, vte Processor, selection); its tty module is never used.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
+# The WebAssembly runtime that runs the plugin engine's precompiled module: the long-term
+# support line 48, runtime only. No compiler (the module is precompiled at build time, in
+# src/geppio-plugin-engine/module), no system interface, no component model, no threads, no
+# garbage-collected proposals, no cache, profiling or debugger support.
+wasmtime = { version = "=48.0.11", default-features = false, features = ["runtime", "std"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -1,8 +1,10 @@
 //! GeppIO's operating-system services, behind safe, typed functions. This is the workspace's
 //! only crate with `unsafe` code or FFI (`cargo run --locked -p xtask -- check policy` refuses
-//! both anywhere else). It depends on no other crate: the system functions it calls are
-//! declared by hand, from their documented signatures, in the module that calls them, and
-//! nothing beyond the operating system's own libraries is linked.
+//! both anywhere else). Without its `engine` feature it depends on no other crate: the system
+//! functions it calls are declared by hand, from their documented signatures, in the module
+//! that calls them, and nothing beyond the operating system's own libraries is linked. With
+//! it, it also depends on the WebAssembly runtime (without a compiler), to load the plugin
+//! engine's pinned module.
 //!
 //! - [`identity`]: the identity, stamp and status of a file system object, by path or by open
 //!   file.
@@ -14,6 +16,10 @@
 //! - [`process`]: child processes with explicit handles and environment; whether they end
 //!   with their owner is the caller's explicit choice.
 //! - [`pty`]: the terminal's pseudoconsole and its shell.
+//! - [`digest`]: the SHA-256 of a byte string, by the system's cryptography library.
+//! - [`engine`]: the plugin engine's shared configuration, the SHA-256 of its one trusted
+//!   precompiled module, and (with the `engine` feature) loading that module and nothing
+//!   else.
 //!
 //! User-derived input reaches the system only as paths, dialog text and the terminal's input
 //! bytes. A path or text becomes a NUL-terminated UTF-16 string through one checked type (a
@@ -31,6 +37,8 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod dialogs;
+pub mod digest;
+pub mod engine;
 pub mod files;
 pub mod identity;
 pub mod pin;

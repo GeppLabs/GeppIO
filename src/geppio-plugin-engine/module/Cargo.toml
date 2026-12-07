@@ -1,0 +1,61 @@
+# The plugin engine's module, in a workspace of its own with its own lockfile: the engine
+# compiled to WebAssembly (`guest`), built only for `wasm32-unknown-unknown` and run only
+# inside the sandbox, and the build-time tool that precompiles it for the application
+# (`precompile`). The application's workspace never builds either: `scripts/engine.sh` does,
+# with the pinned C compiler, and the application embeds the precompiled module, pinned by
+# its SHA-256 in `geppio-platform`. Every dependency is approved by the owner and pinned to
+# an exact version.
+[workspace]
+resolver = "3"
+members = ["guest", "precompile"]
+
+[workspace.package]
+# The module is known by its hash, not by a version: a version that changed with every
+# delivery would change the module with it.
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.98"
+
+[workspace.dependencies]
+# The JavaScript engine, compiled into the module only. Its `std` feature alone.
+rquickjs = { version = "=0.15.0", default-features = false, features = ["std"] }
+# The precompiler: the application's runtime-only configuration plus the compiler, used at
+# build time only. The same release as the application's (`[workspace.dependencies]` of the
+# root manifest, which `geppio-platform` takes it from).
+wasmtime = { version = "=48.0.11", default-features = false, features = ["runtime", "std", "cranelift"] }
+geppio-platform = { path = "../../geppio-platform", features = ["engine"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+unwrap_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+# The module: optimised for speed as one unit; a panic is a trap of the instance (WebAssembly
+# has no unwinding here); no debug information and no symbol names.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = 0
+strip = true
+
+# The precompiler, a tool run at build time: optimised, but built quickly. Its output does not
+# depend on how the tool itself is optimised.
+[profile.tool]
+inherits = "release"
+lto = false
+codegen-units = 16
+panic = "unwind"
+strip = false
+
+# The module workspace's lints: no debug information.
+[profile.dev]
+debug = 0

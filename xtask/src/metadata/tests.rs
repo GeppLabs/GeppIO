@@ -23,10 +23,10 @@ fn sample() -> String {
             { "id": "y 1", "name": "y", "manifest_path": "C:\\cache\\y\\Cargo.toml", "dependencies": [] }
         ],
         "resolve": { "nodes": [
-            { "id": "path+file:///repo/a#0.1.0", "dependencies": ["path+file:///repo/b#0.1.0", "x 1"] },
-            { "id": "path+file:///repo/b#0.1.0", "dependencies": ["y 1"] },
-            { "id": "x 1", "dependencies": [] },
-            { "id": "y 1", "dependencies": [] }
+            { "id": "path+file:///repo/a#0.1.0", "dependencies": ["path+file:///repo/b#0.1.0", "x 1"], "features": [] },
+            { "id": "path+file:///repo/b#0.1.0", "dependencies": ["y 1"], "features": [] },
+            { "id": "x 1", "dependencies": [], "features": ["default", "std"] },
+            { "id": "y 1", "dependencies": [], "features": [] }
         ] }
     })
     .to_string()
@@ -56,6 +56,13 @@ fn reachability_follows_every_resolved_edge() {
         .collect();
     assert_eq!(reached, vec!["b", "x", "y"]);
     assert!(metadata.reachable_names("y 1").is_empty());
+}
+
+#[test]
+fn resolved_features_are_read() {
+    let metadata = Metadata::parse(&sample()).unwrap();
+    assert_eq!(metadata.features["x 1"], vec!["default", "std"]);
+    assert!(metadata.features["y 1"].is_empty());
 }
 
 #[test]

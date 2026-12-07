@@ -10,6 +10,19 @@ use crate::tree::Entry;
 /// The only folder whose Rust files may contain `unsafe` code or FFI, or lower the
 /// workspace's `unsafe_code` lint: the platform crate's sources.
 pub const PLATFORM_SOURCES: &str = "src/geppio-platform/src/";
+/// The one recorded exception: the plugin engine's module, Rust compiled only to WebAssembly
+/// and run only inside the sandbox, outside the workspace. Its C exports, the buffers the host
+/// writes into and its bytecode loader are `unsafe` code that can reach the instance's own
+/// linear memory and nothing of the host. Its root refuses any other target
+/// ([`ENGINE_MODULE_GUARD`]).
+pub const ENGINE_MODULE_SOURCES: &str = "src/geppio-plugin-engine/module/guest/src/";
+/// The engine module's root, which holds [`ENGINE_MODULE_GUARD`].
+pub const ENGINE_MODULE_ROOT: &str = "src/geppio-plugin-engine/module/guest/src/lib.rs";
+/// The lines that make the engine module fail to compile for anything but WebAssembly.
+pub const ENGINE_MODULE_GUARD: [&str; 2] = [
+    "#[cfg(not(target_arch = \"wasm32\"))]",
+    "compile_error!(\"the engine's module is built for WebAssembly only\");",
+];
 
 /// Folders whose `.rs` files the source rules read.
 pub const SOURCE_FOLDERS: [&str; 4] = ["src/", "xtask/", "examples/", "uitest/"];
@@ -47,9 +60,10 @@ const MODEL_MAY_NAME: [&str; 10] = [
 const PARTLY_NAMED: [&str; 1] = ["path"];
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
-/// that allows, warns or expects `unsafe_code`, outside the platform crate.
+/// that allows, warns or expects `unsafe_code`, outside the platform crate (and the engine
+/// module, [`ENGINE_MODULE_SOURCES`]).
 pub fn check_unsafe(path: &str, source: &str) -> Vec<Violation> {
-    if path.starts_with(PLATFORM_SOURCES) {
+    if path.starts_with(PLATFORM_SOURCES) || path.starts_with(ENGINE_MODULE_SOURCES) {
         return Vec::new();
     }
     let code = rust_source::strip(source);
@@ -141,6 +155,28 @@ fn link_attributes(code: &str) -> Vec<usize> {
         }
     }
     offsets
+}
+
+/// The engine module's root holds [`ENGINE_MODULE_GUARD`], two consecutive lines, so its
+/// `unsafe` code never compiles for the host.
+pub fn check_engine_module_guard(sources: &[(String, String)]) -> Vec<Violation> {
+    let guarded = sources
+        .iter()
+        .find(|(path, _)| path == ENGINE_MODULE_ROOT)
+        .is_some_and(|(_, text)| {
+            let lines: Vec<&str> = text.lines().map(str::trim).collect();
+            lines.windows(2).any(|pair| pair == ENGINE_MODULE_GUARD)
+        });
+    if guarded {
+        return Vec::new();
+    }
+    vec![Violation::new(
+        ENGINE_MODULE_ROOT,
+        format!(
+            "the engine module's root must refuse every target but WebAssembly with `{}` and `{}`",
+            ENGINE_MODULE_GUARD[0], ENGINE_MODULE_GUARD[1]
+        ),
+    )]
 }
 
 /// The terminal emulator crate's `tty` and `event_loop` modules, as a path or inside a

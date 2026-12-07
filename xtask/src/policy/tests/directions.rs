@@ -155,12 +155,16 @@ fn the_reading_rules_never_reach_the_ui_framework() {
     );
 }
 
-/// The platform crate is a leaf: it declares nothing and reaches nothing, not even another
-/// workspace crate.
+/// The platform crate declares only the engine's runtime and reaches nothing else, not even
+/// another workspace crate: only the runtime and what the runtime itself reaches.
 #[test]
-fn the_platform_crate_is_a_leaf() {
+fn the_platform_crate_reaches_only_the_engine_runtime() {
     let declared = metadata(
-        &[("geppio-platform", &["geppio-core"]), ("geppio-core", &[])],
+        &[
+            ("geppio-platform", &["wasmtime", "geppio-core"]),
+            ("geppio-core", &[]),
+            ("wasmtime", &[]),
+        ],
         &["geppio-platform"],
         &[],
     );
@@ -171,16 +175,87 @@ fn the_platform_crate_is_a_leaf() {
              (docs/architecture/crates.md)"
         ]
     );
-    let reached = metadata(
-        &[("geppio-platform", &[]), ("geppio-i18n", &[])],
+    let packages: [(&str, &[&str]); 5] = [
+        ("geppio-platform", &[]),
+        ("wasmtime", &[]),
+        ("object", &[]),
+        ("geppio-i18n", &[]),
+        ("serde_json", &[]),
+    ];
+    let through_the_runtime = metadata(
+        &packages,
         &["geppio-platform"],
-        &[("geppio-platform", &["geppio-i18n"])],
+        &[
+            ("geppio-platform", &["wasmtime"]),
+            ("wasmtime", &["object"]),
+        ],
+    );
+    assert!(check_reachability(&through_the_runtime).is_empty());
+    let reached = metadata(
+        &packages,
+        &["geppio-platform"],
+        &[
+            ("geppio-platform", &["wasmtime", "geppio-i18n"]),
+            ("wasmtime", &["object"]),
+            ("geppio-i18n", &["serde_json"]),
+        ],
     );
     assert_eq!(
         messages(&check_reachability(&reached)),
         vec![
             "src/geppio-platform/Cargo.toml: `geppio-platform` reaches `geppio-i18n` in the \
+             resolved graph (docs/architecture/crates.md)",
+            "src/geppio-platform/Cargo.toml: `geppio-platform` reaches `serde_json` in the \
+             resolved graph (docs/architecture/crates.md)",
+        ]
+    );
+}
+
+/// The plugin engine never reaches the UI framework.
+#[test]
+fn the_plugin_engine_never_reaches_the_ui_framework() {
+    let metadata = metadata(
+        &[
+            ("geppio-plugin-engine", &[]),
+            ("helper", &[]),
+            ("gpui", &[]),
+        ],
+        &["geppio-plugin-engine"],
+        &[("geppio-plugin-engine", &["helper"]), ("helper", &["gpui"])],
+    );
+    assert_eq!(
+        messages(&check_reachability(&metadata)),
+        vec![
+            "src/geppio-plugin-engine/Cargo.toml: `geppio-plugin-engine` reaches `gpui` in the \
              resolved graph (docs/architecture/crates.md)"
+        ]
+    );
+}
+
+/// No member, tests included, turns on a compiler of the engine's runtime.
+#[test]
+fn the_engine_runtime_has_no_compiler() {
+    let mut metadata = metadata(&[("wasmtime", &[])], &[], &[]);
+    metadata.features.insert(
+        "wasmtime 0.0.0".to_owned(),
+        vec!["runtime".to_owned(), "std".to_owned()],
+    );
+    assert!(check_no_compiler(&metadata).is_empty());
+    metadata.features.insert(
+        "wasmtime 0.0.0".to_owned(),
+        vec![
+            "cranelift".to_owned(),
+            "runtime".to_owned(),
+            "winch".to_owned(),
+        ],
+    );
+    assert_eq!(
+        messages(&check_no_compiler(&metadata)),
+        vec![
+            "Cargo.toml: `wasmtime` is resolved with its `cranelift` feature: the application \
+             has no compiler (docs/architecture/crates.md)",
+            "Cargo.toml: `wasmtime` is resolved with its `winch` feature: the application has \
+             no compiler (docs/architecture/crates.md)",
         ]
     );
 }

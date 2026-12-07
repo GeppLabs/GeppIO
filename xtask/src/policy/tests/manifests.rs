@@ -138,18 +138,32 @@ fn a_member_may_take_build_dependencies_from_the_workspace() {
     );
 }
 
+/// A normal dependency may be optional, turned on by a feature of the member.
+#[test]
+fn a_member_may_take_an_optional_dependency_from_the_workspace() {
+    let text = MEMBER.replace(
+        "b.workspace = true\n",
+        "b = { workspace = true, optional = true }\nd = { workspace = true, features = [\"x\"], optional = true }\n",
+    );
+    assert_eq!(
+        messages(&check_member("src/a/Cargo.toml", &text)),
+        Vec::<String>::new()
+    );
+}
+
 #[test]
 fn member_dependencies_come_from_the_workspace_only() {
     let text = format!(
         "{MEMBER}[dev-dependencies]\nregex = \"=1.0.0\"\nd = {{ version = \"=1\" }}\n\
+         h = {{ workspace = true, optional = true }}\n\
          [build-dependencies]\ne = {{ workspace = true, default-features = false }}\n\
          f.workspace = false\ng.features = [\"x\"]\n"
     );
     let found = messages(&check_member("src/a/Cargo.toml", &text));
-    assert_eq!(found.len(), 5, "{found:#?}");
+    assert_eq!(found.len(), 6, "{found:#?}");
     for (message, name) in found
         .iter()
-        .zip(["regex", "d", "e", "f.workspace", "g.features"])
+        .zip(["regex", "d", "h", "e", "f.workspace", "g.features"])
     {
         assert!(
             message.contains(&format!("`{name}` must be `name.workspace = true`")),

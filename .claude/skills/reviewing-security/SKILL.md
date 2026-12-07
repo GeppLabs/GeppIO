@@ -21,7 +21,7 @@ Expanding native or plugin authority, accounts, telemetry, persistent services o
 
 ## Rules
 
-- `unsafe` and FFI only in the platform crate, `geppio-platform`, behind safe, typed functions. Each block says why it is sound. No raw handles or unchecked strings in a safe signature.
+- `unsafe` and FFI only in the platform crate, `geppio-platform`, behind safe, typed functions (the recorded exception: the plugin engine's guest module, WebAssembly only, inside the sandbox). A precompiled engine artefact is native code once loaded: it is loaded only through the platform crate's hash-pinned call, and a change to it is reproduced from source by the checks. Each block says why it is sound. No raw handles or unchecked strings in a safe signature.
 - Views hold node ids, not paths. File operations revalidate folder identity, refuse links, junctions and cloud placeholders, and never follow a path a caller composed.
 - Reject before effect. When a write may already have happened, reconcile and keep the user's data.
 - Only fixed, validated process executions. Never build a command line from untrusted text.
