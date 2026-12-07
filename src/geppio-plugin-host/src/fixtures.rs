@@ -33,10 +33,21 @@ pub fn installation(id: &str, n: u8) -> Installation {
 
 /// The manifest of `id` with these capability declarations, exposures and consumptions.
 pub fn manifest(id: &str, capabilities: Value, exposes: Value, consumes: Value) -> Manifest {
+    activated(id, "onDemand", capabilities, exposes, consumes)
+}
+
+/// The manifest of `id` with this activation (`onDemand` or `startup`).
+pub fn activated(
+    id: &str,
+    activation: &str,
+    capabilities: Value,
+    exposes: Value,
+    consumes: Value,
+) -> Manifest {
     let text = json!({
         "kind": "geppio-plugin", "version": 1, "api": "1.0", "id": id,
         "name": {"en": "Sample"}, "pluginVersion": "1.0.0", "entry": "main.js",
-        "activation": "onDemand", "capabilities": capabilities, "exposes": exposes,
+        "activation": activation, "capabilities": capabilities, "exposes": exposes,
         "consumes": consumes,
     })
     .to_string();
@@ -77,6 +88,12 @@ pub fn key(kind: EndpointKind, name: &str, version: u8) -> EndpointKey {
         name: Name::parse_endpoint(name).unwrap(),
         version: EndpointVersion::new(u64::from(version)).unwrap(),
     }
+}
+
+/// A computation scope (`budget.time`).
+pub fn time_scope(ms: u32) -> Scope {
+    let value = Plain::from_host_value(json!({ "eventMs": ms })).unwrap();
+    Scope::parse(ScopeKind::Time, &value).unwrap()
 }
 
 /// The `store.get` service, version 1.

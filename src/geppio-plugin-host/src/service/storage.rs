@@ -4,8 +4,12 @@
 //! would take the store past its quota, is refused `budgetExceeded`/`storage`, with nothing
 //! changed.
 //!
-//! The values are held for the host's run: a stored form in the data folder is a later
-//! version's format.
+//! Where the values are kept is a [`DataStore`], given to the broker by its caller
+//! (`broker::Setup::data`): [`MemoryStore`] holds them for the host's run; a store kept on disk
+//! takes its place behind the same trait, and nothing that dispatches changes. The counts the
+//! quota is checked against (keys, bytes) come from the store itself. A store that fails
+//! answers the plugin `failed` with the host's storage failure code, never `null` and never
+//! text; its problems are kept for the application to show.
 
 use std::collections::BTreeMap;
 
@@ -17,21 +21,67 @@ use super::caller_of;
 use crate::authority::Permit;
 use crate::identity::Installation;
 
-/// Every installation's own data.
-#[derive(Debug, Default)]
-pub(crate) struct Storage {
-    stores: BTreeMap<Installation, Store>,
+/// A failure of the store that keeps plugins' own data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StoreError {
+    /// What the store keeps could not be read.
+    Read,
+    /// A change could not be kept.
+    Write,
 }
 
-/// One installation's data and its size.
+/// What one installation's data takes: its keys, and the bytes of its keys and values as the
+/// host writes them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Usage {
+    /// How many keys.
+    pub keys: usize,
+    /// The bytes of the keys and of the values as the host writes them.
+    pub bytes: usize,
+}
+
+/// Where plugins' own data is kept, by installation (the whole installation: publisher,
+/// plugin id and installation id). The broker checks the budget and the authority; a store
+/// only keeps.
+pub trait DataStore: std::fmt::Debug {
+    /// Prepares `owner`'s data, as an instance of it starts (a store on disk reads it).
+    fn load(&mut self, owner: &Installation) -> Result<(), StoreError>;
+    /// The value of `key` of `owner`.
+    fn value(&self, owner: &Installation, key: &str) -> Result<Option<Json>, StoreError>;
+    /// Sets `key` of `owner` to `value`.
+    fn put(&mut self, owner: &Installation, key: &str, value: Json) -> Result<(), StoreError>;
+    /// Removes `key` of `owner`, also when absent.
+    fn remove(&mut self, owner: &Installation, key: &str) -> Result<(), StoreError>;
+    /// `owner`'s keys, sorted by their UTF-8 bytes.
+    fn keys(&self, owner: &Installation) -> Result<Vec<String>, StoreError>;
+    /// What `owner`'s data takes now.
+    fn usage(&self, owner: &Installation) -> Result<Usage, StoreError>;
+    /// Removes everything of `owner`.
+    fn forget(&mut self, owner: &Installation) -> Result<(), StoreError>;
+    /// Keeps what waits to be kept (at the host's tick).
+    fn flush(&mut self) -> Result<(), StoreError>;
+    /// The problems since the last call, for the application to show.
+    fn problems(&mut self) -> Vec<StoreError>;
+}
+
+/// One installation's values and what they take.
 #[derive(Debug, Default)]
-struct Store {
+struct Kept {
     values: BTreeMap<String, Json>,
     bytes: usize,
 }
 
-fn over() -> ReplyError {
-    ReplyError::BudgetExceeded(Budget::Storage)
+/// The values in memory, for the host's run: nothing to load, flush or report.
+#[derive(Debug, Default)]
+pub struct MemoryStore {
+    kept: BTreeMap<Installation, Kept>,
+}
+
+impl MemoryStore {
+    /// An empty store.
+    pub fn new() -> MemoryStore {
+        MemoryStore::default()
+    }
 }
 
 /// What an entry takes of the quota: its key's bytes and its value as the host writes it.
@@ -39,9 +89,113 @@ fn size(key: &str, value: &Json) -> usize {
     key.len().saturating_add(value.encoded_len())
 }
 
+impl DataStore for MemoryStore {
+    fn load(&mut self, _owner: &Installation) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn value(&self, owner: &Installation, key: &str) -> Result<Option<Json>, StoreError> {
+        Ok(self
+            .kept
+            .get(owner)
+            .and_then(|kept| kept.values.get(key))
+            .cloned())
+    }
+
+    fn put(&mut self, owner: &Installation, key: &str, value: Json) -> Result<(), StoreError> {
+        let kept = self.kept.entry(owner.clone()).or_default();
+        let added = size(key, &value);
+        let old = kept.values.insert(key.to_owned(), value);
+        kept.bytes = kept
+            .bytes
+            .saturating_sub(old.map_or(0, |old| size(key, &old)))
+            .saturating_add(added);
+        Ok(())
+    }
+
+    fn remove(&mut self, owner: &Installation, key: &str) -> Result<(), StoreError> {
+        if let Some(kept) = self.kept.get_mut(owner)
+            && let Some(old) = kept.values.remove(key)
+        {
+            kept.bytes = kept.bytes.saturating_sub(size(key, &old));
+        }
+        Ok(())
+    }
+
+    fn keys(&self, owner: &Installation) -> Result<Vec<String>, StoreError> {
+        Ok(self
+            .kept
+            .get(owner)
+            .map(|kept| kept.values.keys().cloned().collect())
+            .unwrap_or_default())
+    }
+
+    fn usage(&self, owner: &Installation) -> Result<Usage, StoreError> {
+        Ok(self.kept.get(owner).map_or(Usage::default(), |kept| Usage {
+            keys: kept.values.len(),
+            bytes: kept.bytes,
+        }))
+    }
+
+    fn forget(&mut self, owner: &Installation) -> Result<(), StoreError> {
+        self.kept.remove(owner);
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn problems(&mut self) -> Vec<StoreError> {
+        Vec::new()
+    }
+}
+
+/// Every installation's own data, within its budget, in the store the broker was given.
+#[derive(Debug)]
+pub(crate) struct Storage {
+    store: Box<dyn DataStore>,
+    /// Failures of loading, flushing and forgetting, for the application to show.
+    problems: Vec<StoreError>,
+}
+
+/// The most problems kept unread.
+const PROBLEMS: usize = 64;
+
+fn over() -> ReplyError {
+    ReplyError::BudgetExceeded(Budget::Storage)
+}
+
+fn failed(_: StoreError) -> ReplyError {
+    ReplyError::Failed(Failure::Host(HostFailure::Storage))
+}
+
 impl Storage {
+    /// The data kept in `store`.
+    pub(crate) fn new(store: Box<dyn DataStore>) -> Storage {
+        Storage {
+            store,
+            problems: Vec::new(),
+        }
+    }
+
+    fn note(&mut self, outcome: Result<(), StoreError>) {
+        if let Err(error) = outcome
+            && self.problems.len() < PROBLEMS
+        {
+            self.problems.push(error);
+        }
+    }
+
+    /// Prepares `installation`'s data as an instance of it starts.
+    pub(crate) fn load(&mut self, installation: &Installation) {
+        let loaded = self.store.load(installation);
+        self.note(loaded);
+    }
+
     /// Whether `installation` may set `key` to `value`: the value within its limit, the store
-    /// within its keys and bytes once the value replaces the one it may have.
+    /// within its keys and bytes, as the store counts them, once the value replaces the one it
+    /// may have.
     pub(crate) fn fits(
         &self,
         installation: &Installation,
@@ -51,12 +205,15 @@ impl Storage {
         if value.encoded_len() > limits::STORAGE_VALUE_BYTES {
             return Err(over());
         }
-        let store = self.stores.get(installation);
-        let (count, bytes) = store.map_or((0, 0), |s| (s.values.len(), s.bytes));
-        let old = store.and_then(|s| s.values.get(key.as_str()));
-        let count = count + usize::from(old.is_none());
-        let bytes = bytes
-            .saturating_sub(old.map_or(0, |old| size(key.as_str(), old)))
+        let usage = self.store.usage(installation).map_err(failed)?;
+        let old = self
+            .store
+            .value(installation, key.as_str())
+            .map_err(failed)?;
+        let count = usage.keys.saturating_add(usize::from(old.is_none()));
+        let bytes = usage
+            .bytes
+            .saturating_sub(old.map_or(0, |old| size(key.as_str(), &old)))
             .saturating_add(size(key.as_str(), value));
         let keys = usize::try_from(DEFAULTS.storage_keys()).unwrap_or(usize::MAX);
         let quota = usize::try_from(DEFAULTS.storage_bytes()).unwrap_or(usize::MAX);
@@ -69,12 +226,11 @@ impl Storage {
     /// The value of `key`, or `null`.
     pub(crate) fn get(&self, permit: Permit, key: &StorageKey) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Storage)?;
-        Ok(self
-            .stores
-            .get(&installation)
-            .and_then(|store| store.values.get(key.as_str()))
-            .cloned()
-            .unwrap_or_else(Json::null))
+        let value = self
+            .store
+            .value(&installation, key.as_str())
+            .map_err(failed)?;
+        Ok(value.unwrap_or_else(Json::null))
     }
 
     /// Sets `key` to `value`, within the budget ([`Storage::fits`]).
@@ -86,46 +242,52 @@ impl Storage {
     ) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Storage)?;
         self.fits(&installation, &key, &value)?;
-        let store = self.stores.entry(installation).or_default();
-        let added = size(key.as_str(), &value);
-        if let Some(old) = store.values.insert(key.as_str().to_owned(), value) {
-            store.bytes = store.bytes.saturating_sub(size(key.as_str(), &old));
-        }
-        store.bytes = store.bytes.saturating_add(added);
+        self.store
+            .put(&installation, key.as_str(), value)
+            .map_err(failed)?;
         Ok(Json::null())
     }
 
     /// Deletes `key`, also when absent.
     pub(crate) fn delete(&mut self, permit: Permit, key: &StorageKey) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Storage)?;
-        if let Some(store) = self.stores.get_mut(&installation)
-            && let Some(old) = store.values.remove(key.as_str())
-        {
-            store.bytes = store.bytes.saturating_sub(size(key.as_str(), &old));
-        }
+        self.store
+            .remove(&installation, key.as_str())
+            .map_err(failed)?;
         Ok(Json::null())
-    }
-
-    /// Forgets `installation`'s data: its plugin's identity changed.
-    pub(crate) fn forget(&mut self, installation: &Installation) {
-        self.stores.remove(installation);
     }
 
     /// Every key, sorted by their UTF-8 bytes.
     pub(crate) fn keys(&self, permit: Permit) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Storage)?;
         let keys: Vec<serde_json::Value> = self
-            .stores
-            .get(&installation)
-            .map(|store| {
-                store
-                    .values
-                    .keys()
-                    .map(|key| serde_json::Value::String(key.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
+            .store
+            .keys(&installation)
+            .map_err(failed)?
+            .into_iter()
+            .map(serde_json::Value::String)
+            .collect();
         Json::from_host_value(serde_json::Value::Array(keys))
             .map_err(|_| ReplyError::Failed(Failure::Host(HostFailure::Storage)))
+    }
+
+    /// Removes `installation`'s data: the person asked for it as they uninstalled its plugin,
+    /// or its plugin's identity changed.
+    pub(crate) fn forget(&mut self, installation: &Installation) {
+        let forgotten = self.store.forget(installation);
+        self.note(forgotten);
+    }
+
+    /// Keeps what waits to be kept (at the host's tick).
+    pub(crate) fn flush(&mut self) {
+        let flushed = self.store.flush();
+        self.note(flushed);
+    }
+
+    /// The store's problems since the last call.
+    pub(crate) fn problems(&mut self) -> Vec<StoreError> {
+        let mut problems = std::mem::take(&mut self.problems);
+        problems.extend(self.store.problems());
+        problems
     }
 }

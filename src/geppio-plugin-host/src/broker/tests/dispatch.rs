@@ -47,7 +47,7 @@ fn a_failed_start_ends_the_instance_and_keeps_its_text_as_the_plugins() {
     let mut w = world(false);
     let id = w
         .broker
-        .start(
+        .activate(
             w.reader,
             geppio_plugin_api::protocol::StartReason::Startup,
             now(),
@@ -361,7 +361,7 @@ fn own_data_outlives_its_instance() {
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let id = reader.request(&mut w.broker, set("kept", json!([1, 2])));
     assert!(reader.reply(&mut w.broker, id).is_ok());
-    w.broker.stop(reader.id).unwrap();
+    w.broker.stop(w.reader, now()).unwrap();
     let mut again = Guest::start(&mut w.broker, w.reader);
     assert!(again.id != reader.id, "a new instance");
     let id = again.request(&mut w.broker, get("kept"));

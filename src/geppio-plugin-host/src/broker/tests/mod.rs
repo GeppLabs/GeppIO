@@ -2,23 +2,31 @@
 //! frames a plugin would send (encoded as the prelude does) and reading the frames the broker
 //! hands them. Every time comes from the test.
 
+mod budgets;
 mod calls;
+mod caps;
 mod chains;
+mod data;
 mod dispatch;
 mod events;
 mod host;
+mod lab;
+mod lifecycle;
 mod only;
+mod order;
+mod sequences;
 
 use std::time::Duration;
 
 use geppio_fs::Disk;
+pub(super) use geppio_fs::disk::memory::MemoryDisk;
 use geppio_plugin_api::protocol::{CallId, MethodCall, RequestId, StartReason, ToGuest, ToHost};
 use geppio_plugin_api::{
     CallKind, EndpointKind, EndpointVersion, Json, Locale, Manifest, Name, StorageKey,
 };
 use serde_json::{Value, json};
 
-use super::{Broker, Dispatched, Give, InstanceId, Setup};
+use super::{Broker, DataChoice, Dispatched, Give, InstanceId, Setup};
 use crate::authority::{Policy, Trust};
 use crate::fixtures::*;
 use crate::grant::{GrantStore, Lifetime};
@@ -37,6 +45,7 @@ pub(super) fn setup<D: Disk>(policy: Policy) -> Setup<D> {
         trust: Trust::NotTrusted,
         locale: Locale::En,
         save_bound: Duration::from_secs(30),
+        data: Box::new(crate::MemoryStore::new()),
     }
 }
 
@@ -79,7 +88,7 @@ impl Guest {
     /// Starts an instance of `installation`, takes its `init` and answers `started`.
     pub(super) fn start<D: Disk>(broker: &mut Broker<D>, installation: InstallationId) -> Guest {
         let id = broker
-            .start(installation, StartReason::Demand, now())
+            .activate(installation, StartReason::Demand, now())
             .unwrap();
         let guest = Guest { id, next: 0 };
         let init = guest.frames(broker);
@@ -128,7 +137,6 @@ impl Guest {
         let mut frames = Vec::new();
         while let Some(bytes) = broker.next_frame(self.id, now()) {
             frames.push(ToGuest::decode(&bytes).unwrap());
-            broker.turn_ended(self.id);
         }
         frames
     }
@@ -215,13 +223,13 @@ impl<D: Disk> World<D> {
             installation(OTHER, 3),
         );
         broker
-            .install(store.clone(), store_manifest(), now())
+            .install(store.clone(), store_manifest(), Vec::new(), now())
             .unwrap();
         broker
-            .install(reader.clone(), reader_manifest(), now())
+            .install(reader.clone(), reader_manifest(), Vec::new(), now())
             .unwrap();
         broker
-            .install(other.clone(), other_manifest(put), now())
+            .install(other.clone(), other_manifest(put), Vec::new(), now())
             .unwrap();
         World {
             broker,
@@ -248,6 +256,6 @@ impl<D: Disk> World<D> {
     }
 }
 
-pub(super) fn world(put: bool) -> World<geppio_fs::RealDisk> {
+pub(super) fn world(put: bool) -> World<MemoryDisk> {
     World::with(setup(Policy::open()), put)
 }

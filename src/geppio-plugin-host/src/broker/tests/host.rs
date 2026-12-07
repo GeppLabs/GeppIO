@@ -11,9 +11,9 @@ use geppio_plugin_api::{CallKind, Capability, EndpointKind};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::broker::{EndCause, Saved};
+use crate::broker::{EndCause, RETRY_FIRST_MS, RETRY_MAX_MS, Saved};
 use crate::error::HostError;
-use crate::grants_file::{FileProblem, GrantsFile, decode, encode};
+use crate::grants_file::{FileProblem, GrantsFile, Reported, decode, encode};
 
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 
@@ -66,7 +66,7 @@ fn edges_on_disk(disk: &MemoryDisk, tag: &str) -> usize {
 #[test]
 fn the_policy_is_kept_when_grants_and_modes_are_given() {
     let mut w = World::with(
-        setup::<geppio_fs::RealDisk>(Policy::open().denying(Capability::BudgetMemory)),
+        setup::<MemoryDisk>(Policy::open().denying(Capability::BudgetMemory)),
         false,
     );
     w.broker.set_advanced(w.reader, true, now()).unwrap();
@@ -87,7 +87,7 @@ fn the_policy_is_kept_when_grants_and_modes_are_given() {
     assert!(w.broker.give(w.reader, time, now()).is_ok());
 
     let mut w = World::with(
-        setup::<geppio_fs::RealDisk>(Policy::open().without_advanced()),
+        setup::<MemoryDisk>(Policy::open().without_advanced()),
         false,
     );
     assert_eq!(
@@ -96,10 +96,7 @@ fn the_policy_is_kept_when_grants_and_modes_are_given() {
     );
     assert!(!w.broker.grants().advanced(&installation(READER, 1)));
 
-    let mut w = World::with(
-        setup::<geppio_fs::RealDisk>(Policy::open().without_edges()),
-        false,
-    );
+    let mut w = World::with(setup::<MemoryDisk>(Policy::open().without_edges()), false);
     let edge = Give::Edge {
         provider: w.store,
         key: store_get(),
@@ -174,9 +171,90 @@ fn a_save_that_fails_is_answered_and_reported() {
     assert!(
         reported
             .iter()
-            .any(|p| matches!(p, FileProblem::NotSaved(_))),
+            .any(|p| matches!(p.problem, FileProblem::NotSaved(_))),
         "{reported:?}"
     );
+}
+
+/// A world on a disk whose writes of the grants file go through the writer.
+fn on_writer(tag: &str) -> (MemoryDisk, Writer<MemoryDisk>, World<MemoryDisk>) {
+    let (disk, writer, file) = on_disk(tag, None);
+    let grants = file.load(&installed(), now()).unwrap();
+    let w = World::with(
+        Setup {
+            grants,
+            file: Some(file),
+            ..setup(Policy::open())
+        },
+        false,
+    );
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    disk.revive();
+    (disk, writer, w)
+}
+
+#[test]
+fn a_queued_save_that_failed_is_written_again_with_a_growing_delay() {
+    let tag = "retry";
+    let (disk, writer, mut w) = on_writer(tag);
+    let problems = w.broker.file.as_ref().unwrap().problems();
+    // The first write and the first attempt again fail (a failure of the system).
+    disk.fail(Step::Create, 1);
+    disk.fail(Step::Create, 2);
+    w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    let retry = |w: &World<MemoryDisk>| w.broker.file.as_ref().unwrap().needs_retry();
+    assert!(retry(&w));
+    let on_disk_now = |disk: &MemoryDisk| {
+        disk.file(&path(tag))
+            .map_or(0, |_| edges_on_disk(disk, tag))
+    };
+    assert_eq!(on_disk_now(&disk), 0);
+    // Seen at the tick: the first attempt is a second later.
+    assert_eq!(w.broker.tick(now()), Saved::Unchanged);
+    assert_eq!(
+        w.broker.tick(now().after(RETRY_FIRST_MS - 1)),
+        Saved::Unchanged
+    );
+    assert_eq!(w.broker.tick(now().after(RETRY_FIRST_MS)), Saved::Queued);
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert!(retry(&w), "it failed again");
+    // The next, twice as far.
+    let second = RETRY_FIRST_MS + 2 * RETRY_FIRST_MS;
+    assert_eq!(w.broker.tick(now().after(second - 1)), Saved::Unchanged);
+    assert_eq!(w.broker.tick(now().after(second)), Saved::Queued);
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert_eq!(on_disk_now(&disk), 1);
+    assert!(!retry(&w));
+    assert_eq!(
+        w.broker.tick(now().after(second + RETRY_MAX_MS)),
+        Saved::Unchanged
+    );
+    let reported = problems.take();
+    assert_eq!(
+        reported.len(),
+        1,
+        "two identical failures, one problem: {reported:?}"
+    );
+    assert_eq!(reported[0].times, 2);
+}
+
+#[test]
+fn a_failed_save_that_cannot_pass_by_itself_is_not_tried_again() {
+    let tag = "stuck";
+    let (disk, writer, mut w) = on_writer(tag);
+    // The system refuses to replace the file.
+    disk.fail(Step::Replace, 1);
+    w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert!(!w.broker.file.as_ref().unwrap().needs_retry());
+    for at in [0, RETRY_FIRST_MS, RETRY_MAX_MS, 10 * RETRY_MAX_MS] {
+        assert_eq!(w.broker.tick(now().after(at)), Saved::Unchanged);
+    }
+    // The next change writes again.
+    w.grant(w.reader, w.store, EndpointKind::Command, "store.put");
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert_eq!(edges_on_disk(&disk, tag), 2);
 }
 
 #[test]
@@ -187,7 +265,10 @@ fn a_grants_file_that_cannot_be_read_is_reported_and_never_written() {
     assert!(file.load(&installed(), now()).is_err());
     assert!(matches!(
         problems.take().as_slice(),
-        [FileProblem::Unreadable(_)]
+        [Reported {
+            problem: FileProblem::Unreadable(_),
+            times: 1
+        }]
     ));
     let mut w = World::with(
         Setup {
@@ -207,7 +288,10 @@ fn a_grants_file_that_cannot_be_read_is_reported_and_never_written() {
     );
     assert_eq!(
         problems.take(),
-        vec![FileProblem::NotSaved(HostError::NotLoaded)]
+        vec![Reported {
+            problem: FileProblem::NotSaved(HostError::NotLoaded),
+            times: 1
+        }]
     );
     assert_eq!(
         disk.file(&path(tag)).unwrap(),
@@ -256,7 +340,13 @@ fn an_uninstall_or_an_update_ends_the_running_instance() {
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let store = Guest::start(&mut w.broker, w.store);
     w.broker
-        .update(w.store, installation(STORE, 2), store_manifest(), now())
+        .update(
+            w.store,
+            installation(STORE, 2),
+            store_manifest(),
+            Vec::new(),
+            now(),
+        )
         .unwrap();
     assert_eq!(
         w.broker.ends(w.store).last().unwrap().cause,
@@ -275,7 +365,9 @@ fn an_uninstall_or_an_update_ends_the_running_instance() {
         call(STORE, CallKind::Service, "store.get", json!({})),
     );
     let (call_id, _) = store.call(&mut w.broker);
-    w.broker.uninstall(w.store, now()).unwrap();
+    w.broker
+        .uninstall(w.store, DataChoice::Remove, now())
+        .unwrap();
     assert_eq!(
         reader.reply(&mut w.broker, id),
         Err(ReplyError::Unavailable),
@@ -284,16 +376,17 @@ fn an_uninstall_or_an_update_ends_the_running_instance() {
     assert_eq!(w.broker.grants().grants().count(), 0);
     let _ = call_id;
     assert_eq!(
-        w.broker.start(
+        w.broker.activate(
             w.store,
             geppio_plugin_api::protocol::StartReason::Demand,
             now()
         ),
-        Err(HostError::Unknown)
+        None,
+        "no plugin to start"
     );
 }
 
-fn signed(id: &str, n: u8) -> crate::identity::Installation {
+pub(super) fn signed(id: &str, n: u8) -> crate::identity::Installation {
     let fingerprint = "0f".repeat(32);
     crate::identity::Installation::new(
         geppio_plugin_api::PluginRef {
@@ -304,7 +397,7 @@ fn signed(id: &str, n: u8) -> crate::identity::Installation {
     )
 }
 
-fn keep(guest: &mut Guest, broker: &mut Broker, key: &str, value: Value) {
+pub(super) fn keep(guest: &mut Guest, broker: &mut Broker<MemoryDisk>, key: &str, value: Value) {
     let set = geppio_plugin_api::protocol::MethodCall::StorageSet {
         key: skey(key),
         value: json(value),
@@ -313,7 +406,7 @@ fn keep(guest: &mut Guest, broker: &mut Broker, key: &str, value: Value) {
     assert!(guest.reply(broker, id).is_ok());
 }
 
-fn kept(guest: &mut Guest, broker: &mut Broker, key: &str) -> Value {
+pub(super) fn kept(guest: &mut Guest, broker: &mut Broker<MemoryDisk>, key: &str) -> Value {
     let id = guest.request(
         broker,
         geppio_plugin_api::protocol::MethodCall::StorageGet { key: skey(key) },
@@ -335,37 +428,29 @@ fn another_publisher_finds_none_of_the_plugins_data_or_log() {
     assert_eq!(w.broker.log(w.reader).count(), 1);
     // The same plugin, updated: its data stays.
     w.broker
-        .update(w.reader, installation(READER, 1), reader_manifest(), now())
+        .update(
+            w.reader,
+            installation(READER, 1),
+            reader_manifest(),
+            Vec::new(),
+            now(),
+        )
         .unwrap();
     let mut reader = Guest::start(&mut w.broker, w.reader);
     assert_eq!(kept(&mut reader, &mut w.broker, "note"), json!(1));
     // Another publisher: another plugin, which finds nothing.
     w.broker
-        .update(w.reader, signed(READER, 1), reader_manifest(), now())
+        .update(
+            w.reader,
+            signed(READER, 1),
+            reader_manifest(),
+            Vec::new(),
+            now(),
+        )
         .unwrap();
     let mut reader = Guest::start(&mut w.broker, w.reader);
     assert_eq!(kept(&mut reader, &mut w.broker, "note"), json!(null));
     assert_eq!(w.broker.log(w.reader).count(), 0);
-}
-
-#[test]
-fn an_installation_id_given_to_another_plugin_is_refused() {
-    let mut w = world(false);
-    let mut other = Guest::start(&mut w.broker, w.other);
-    keep(&mut other, &mut w.broker, "mine", json!("other's"));
-    w.broker.uninstall(w.other, now()).unwrap();
-    let fourth = manifest("acme.fourth", json!([]), json!([]), json!([]));
-    let recycled = installation("acme.fourth", 3);
-    assert_eq!(
-        w.broker.install(recycled, fourth, now()),
-        Err(HostError::Installed)
-    );
-    // The same plugin installed again with its id finds its data.
-    w.broker
-        .install(installation(OTHER, 3), other_manifest(false), now())
-        .unwrap();
-    let mut other = Guest::start(&mut w.broker, w.other);
-    assert_eq!(kept(&mut other, &mut w.broker, "mine"), json!("other's"));
 }
 
 #[test]
@@ -383,12 +468,19 @@ fn an_update_or_an_uninstall_drops_queued_events_and_timers() {
     assert!(reader.reply(&mut w.broker, id).is_ok());
     let id = store.request(&mut w.broker, timer);
     assert!(store.reply(&mut w.broker, id).is_ok());
-    w.broker.stop(reader.id).unwrap();
+    w.broker.stop(w.reader, now()).unwrap();
     for n in 0..3 {
         store.request(&mut w.broker, emit("store.changed", json!(n)));
     }
+    w.broker.tick(now());
     w.broker
-        .update(w.reader, installation(READER, 1), reader_manifest(), now())
+        .update(
+            w.reader,
+            installation(READER, 1),
+            reader_manifest(),
+            Vec::new(),
+            now(),
+        )
         .unwrap();
     assert_eq!(w.broker.timers.of(&installation(READER, 1)).count(), 0);
     let reader = Guest::start(&mut w.broker, w.reader);
@@ -396,9 +488,11 @@ fn an_update_or_an_uninstall_drops_queued_events_and_timers() {
         reader.frames(&mut w.broker).is_empty(),
         "the events waiting for the reader are gone"
     );
-    w.broker.stop(reader.id).unwrap();
+    w.broker.stop(w.reader, now()).unwrap();
     store.request(&mut w.broker, emit("store.changed", json!(9)));
-    w.broker.uninstall(w.store, now()).unwrap();
+    w.broker
+        .uninstall(w.store, DataChoice::Remove, now())
+        .unwrap();
     assert_eq!(w.broker.timers.of(&installation(STORE, 2)).count(), 0);
     let reader = Guest::start(&mut w.broker, w.reader);
     assert!(
@@ -411,12 +505,12 @@ fn an_update_or_an_uninstall_drops_queued_events_and_timers() {
 fn each_installation_keeps_its_own_ends_and_instance_ids_are_never_given_twice() {
     let mut w = world(false);
     let reader = Guest::start(&mut w.broker, w.reader);
-    w.broker.stop(reader.id).unwrap();
+    w.broker.stop(w.reader, now()).unwrap();
     let mut ids = vec![reader.id];
     for _ in 0..20 {
         let store = Guest::start(&mut w.broker, w.store);
         ids.push(store.id);
-        w.broker.stop(store.id).unwrap();
+        w.broker.stop(w.store, now()).unwrap();
     }
     assert_eq!(
         w.broker.ends(w.reader).count(),
@@ -429,11 +523,12 @@ fn each_installation_keeps_its_own_ends_and_instance_ids_are_never_given_twice()
     assert_eq!(ids.len(), 21);
     w.broker.next_instance = u64::MAX;
     assert_eq!(
-        w.broker.start(
+        w.broker.activate(
             w.other,
             geppio_plugin_api::protocol::StartReason::Demand,
             now()
         ),
-        Err(HostError::Exhausted)
+        None,
+        "every instance id was given"
     );
 }

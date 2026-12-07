@@ -18,8 +18,14 @@
 //! [`GrantsFile::save_waited`] runs the same write as a job its caller waits for, at most a
 //! bound, so a revocation the person asked for is on disk before the call returns, or the
 //! caller learns it is not. Every problem (a file that could not be read, a save that did not
-//! reach the disk, from either thread) is also reported through [`Problems`].
+//! reach the disk, from either thread) is also reported through [`Problems`]. A queued save
+//! that failed on the writer's thread in a way that may pass by itself (a failure of the
+//! system, an outcome that could not be confirmed) marks the file to be saved again
+//! ([`GrantsFile::needs_retry`]): the broker writes it once more, with a delay that grows.
+//! One that cannot pass by itself (another program's content in the file, a refusal of the
+//! system, a file never read) is not tried again until the next change.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -42,6 +48,8 @@ pub struct GrantsFile<D: Disk = RealDisk> {
     writer: Option<Writer<D>>,
     seen: Arc<Mutex<Seen>>,
     problems: Problems,
+    /// A queued save failed in a way that may pass: it is to be written again.
+    retry: Arc<AtomicBool>,
 }
 
 /// What the writes expect of the file, shared with the jobs on the writer's thread.
@@ -66,7 +74,14 @@ impl<D: Disk> GrantsFile<D> {
             writer,
             seen: Arc::default(),
             problems: Problems::default(),
+            retry: Arc::default(),
         }
+    }
+
+    /// Whether a queued save failed, in a way that may pass by itself, since the last save
+    /// that succeeded.
+    pub fn needs_retry(&self) -> bool {
+        self.retry.load(Ordering::Acquire)
     }
 
     /// The problems of this file, for the application to show.
@@ -119,14 +134,23 @@ impl<D: Disk> GrantsFile<D> {
         let bytes = self.checked(store)?;
         let seen = Arc::clone(&self.seen);
         let Some(writer) = &self.writer else {
-            return self.in_place(move |profile: &Profile<D>| write(profile, &seen, &bytes));
+            let written = self.in_place(move |profile: &Profile<D>| write(profile, &seen, &bytes));
+            if written.is_ok() {
+                self.retry.store(false, Ordering::Release);
+            }
+            return written;
         };
-        // On the writer's thread a failure is reported here and through the writer's own.
-        let problems = self.problems.clone();
+        // On the writer's thread a failure is reported here and through the writer's own, and
+        // marks the file to be saved again.
+        let (problems, retry) = (self.problems.clone(), Arc::clone(&self.retry));
         let job = move |profile: &Profile<D>| {
             let written = write(profile, &seen, &bytes);
-            if let Err(error) = written {
-                problems.push(FileProblem::NotSaved(HostError::Disk(error)));
+            match written {
+                Ok(()) => retry.store(false, Ordering::Release),
+                Err(error) => {
+                    retry.store(may_pass(error), Ordering::Release);
+                    problems.push(FileProblem::NotSaved(HostError::Disk(error)));
+                }
             }
             written
         };
@@ -150,13 +174,17 @@ impl<D: Disk> GrantsFile<D> {
         let bytes = self.checked(store)?;
         let seen = Arc::clone(&self.seen);
         let job = move |profile: &Profile<D>| write(profile, &seen, &bytes);
-        match &self.writer {
+        let written = match &self.writer {
             Some(writer) => match writer.run_within(FILE, bound, job) {
                 Ok(written) => written.map_err(HostError::Disk),
                 Err(error) => Err(HostError::Disk(error)),
             },
             None => self.in_place(job),
+        };
+        if written.is_ok() {
+            self.retry.store(false, Ordering::Release);
         }
+        written
     }
 
     /// The bytes of `store`, once its own reader reads them and the file was read.
@@ -188,6 +216,13 @@ impl<D: Disk> GrantsFile<D> {
         }
         saved
     }
+}
+
+/// Whether a write that failed so may succeed if tried again without anything else changing:
+/// a failure of the system, or an outcome that could not be confirmed. Another program's
+/// content, a refusal, a file never read, a link and the like stay as they are.
+fn may_pass(error: FsError) -> bool {
+    matches!(error, FsError::Io | FsError::Unconfirmed)
 }
 
 /// The write, on the writer's thread: over the file last read or written.

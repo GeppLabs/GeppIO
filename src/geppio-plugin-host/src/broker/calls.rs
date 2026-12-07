@@ -19,26 +19,46 @@
 //! caller's edge (for a call made with a grant for once, every step but the grant itself,
 //! which the call spent, and the call also ends when any grant of the caller for that edge
 //! ends) and, for a protected endpoint, every plugin of its chain. A call that no longer
-//! counts ends with `revoked`; its provider gets `cancel` and a late reply is dropped.
+//! counts ends with `revoked`; its provider gets `cancel` and a late reply is dropped. A call
+//! that, decided again, only a grant for once allows (the person replaced a lasting grant
+//! with one for once) takes that grant, as a call made now would, and is held as such a call
+//! from then on.
 
 use geppio_fs::Disk;
 use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::protocol::{
-    Call, CallId, DenyReason, Failure, ReplyError, RequestId, ToGuest,
+    CallId, DenyReason, Failure, ReplyError, RequestId, StartReason, ToGuest,
 };
 use geppio_plugin_api::{Budget, CallKind, EndpointKey, Json, PluginRef};
 
+use super::Broker;
 use super::chain;
-use super::instance::{Inbound, Instance, InstanceId, Outbound, Ticket, Undelivered, Waiting};
-use super::{Broker, EndCause};
+use super::instance::{
+    Inbound, Instance, InstanceId, Outbound, REPLY_TAKE_MS, Slice, Ticket, Undelivered,
+};
+use super::registry::Run;
+use super::tick::QUEUED_BYTES;
 use crate::activity::About;
 use crate::authority::{Need, Permit, Provider, Question, counts_without_grant, decide};
-use crate::grant::{Ended, Subject};
+use crate::grant::{Ended, GrantId, Lifetime, Subject};
 use crate::time::Time;
 
 /// The most calls a provider's instance serves or has waiting at once; the next caller gets
 /// `unavailable`.
 pub const PROVIDER_CALLS: usize = 64;
+
+/// The most bytes of call inputs one caller has waiting for one provider: past it, that
+/// caller's next call to it is refused `budgetExceeded`/`pendingCalls`, so one caller cannot
+/// fill what a provider may have waiting ([`QUEUED_BYTES`]) and make it unavailable to others.
+pub const CALLER_BYTES: usize = 1_048_576;
+
+/// Whether a call in flight still counts.
+enum Counts {
+    No,
+    Yes,
+    /// Only through this grant for once, not spent yet.
+    Through(GrantId),
+}
 
 /// A call a consumer asked for.
 #[derive(Debug)]
@@ -52,6 +72,15 @@ pub(super) struct Outgoing {
 
 fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// What the answer to `outbound` is handled under: the chain it was made under and what its
+/// caller was handling.
+fn slice_of(outbound: Outbound) -> Slice {
+    Slice {
+        chain: outbound.chain,
+        origin: outbound.origin,
+    }
 }
 
 impl<D: Disk> Broker<D> {
@@ -73,9 +102,10 @@ impl<D: Disk> Broker<D> {
             key: outgoing.key.clone(),
         };
         let (provider, key) = (outgoing.provider.clone(), outgoing.key.clone());
+        let size = outgoing.input.encoded_len();
         let permit = self.gate(instance, need, about, now, |broker| {
             broker
-                .call_checks(instance, &provider, &key, now)
+                .call_checks(instance, &provider, &key, size, now)
                 .map(|_| ())
         });
         match permit.and_then(|permit| self.open(instance, id, permit, outgoing, now)) {
@@ -84,16 +114,19 @@ impl<D: Disk> Broker<D> {
         }
     }
 
-    /// The checks after authority for a call: the chain, the caller's pending budgets, then a
-    /// provider instance that runs and is not busy. The grants of the chain's plugins the
-    /// call rests on.
+    /// The checks after authority for a call: the chain, the caller's pending budgets (its
+    /// calls, and its bytes waiting for this provider, [`CALLER_BYTES`]), then a provider that
+    /// may run (an instance is started for it when it runs none) and is not busy, with room
+    /// for `size` bytes more waiting for it. The grants of the chain's plugins the call rests
+    /// on.
     fn call_checks(
         &self,
         instance: InstanceId,
         provider: &PluginRef,
         key: &EndpointKey,
+        size: usize,
         now: Time,
-    ) -> Result<Vec<crate::grant::GrantId>, ReplyError> {
+    ) -> Result<Vec<GrantId>, ReplyError> {
         let caller = self
             .instances
             .get(&instance)
@@ -128,7 +161,23 @@ impl<D: Disk> Broker<D> {
             return Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
         }
         let running = target.instance.and_then(|id| self.instances.get(&id));
-        if running.is_none_or(|p| p.load() >= PROVIDER_CALLS) {
+        let mine: usize = running.map_or(0, |provider| {
+            provider
+                .undelivered
+                .values()
+                .filter(|waiting| waiting.inbound.caller == instance)
+                .map(|waiting| waiting.input.len())
+                .sum()
+        });
+        if mine.saturating_add(size) > CALLER_BYTES {
+            return Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
+        }
+        let full = self
+            .queued_bytes(target.installation.id())
+            .saturating_add(size)
+            > QUEUED_BYTES;
+        if target.run != Run::Enabled || running.is_some_and(|p| p.load() >= PROVIDER_CALLS) || full
+        {
             return Err(ReplyError::Unavailable);
         }
         Ok(members)
@@ -147,18 +196,26 @@ impl<D: Disk> Broker<D> {
         let Need::Edge { provider, key } = permit.need() else {
             return Err(ReplyError::Denied(DenyReason::NotDeclared));
         };
-        let members = self.call_checks(instance, provider, key, now)?;
+        let members =
+            self.call_checks(instance, provider, key, outgoing.input.encoded_len(), now)?;
         let target = self
             .registry
             .by_ref(provider)
             .ok_or(ReplyError::Unavailable)?;
         let provider_installation = target.installation.clone();
-        let provider_id = target.instance.ok_or(ReplyError::Unavailable)?;
+        let provider_id = match target.instance {
+            Some(running) => running,
+            None => self
+                .activate(provider_installation.id(), StartReason::Demand, now)
+                .ok_or(ReplyError::Unavailable)?,
+        };
         let caller = self
             .instances
             .get(&instance)
             .ok_or(ReplyError::Unavailable)?;
         let caller_ref = caller.installation.plugin().clone();
+        let from = caller.installation.id();
+        let origin = caller.slice.as_ref().and_then(|slice| slice.origin);
         let checked = chain::of(caller);
         let mut carried = checked.clone();
         carried.insert(caller.installation.clone());
@@ -175,6 +232,9 @@ impl<D: Disk> Broker<D> {
         for grant in members {
             let _ = self.grants.spend(grant, now);
         }
+        let limit = DEFAULTS.call_timeout_ms();
+        let timeout = outgoing.timeout_ms.unwrap_or(limit).min(limit);
+        let deadline = now.after(timeout);
         let target = self
             .instances
             .get_mut(&provider_id)
@@ -182,6 +242,8 @@ impl<D: Disk> Broker<D> {
         let inbound = Inbound {
             ticket,
             caller: instance,
+            from,
+            deadline,
             request: id,
             kind: outgoing.kind,
             chain: carried,
@@ -191,12 +253,9 @@ impl<D: Disk> Broker<D> {
             name: key.name.clone(),
             version: key.version,
             caller: caller_ref,
-            input: outgoing.input,
+            input: outgoing.input.encode(),
         };
-        target.undelivered.insert(ticket, undelivered);
-        target.outbox.push_back(Waiting::Call(ticket));
-        let limit = DEFAULTS.call_timeout_ms();
-        let timeout = outgoing.timeout_ms.unwrap_or(limit).min(limit);
+        target.queue_call(ticket, undelivered);
         let outbound = Outbound {
             provider: provider_id,
             provider_installation,
@@ -204,35 +263,17 @@ impl<D: Disk> Broker<D> {
             key: key.clone(),
             once,
             chain: checked,
-            deadline: now.after(timeout),
+            origin,
+            deadline,
         };
         if let Some(caller) = self.instances.get_mut(&instance) {
+            // A module that waits for this answer to start has until it can take it.
+            if !caller.channel.started() {
+                caller.start_by = caller.start_by.max(deadline.after(REPLY_TAKE_MS));
+            }
             caller.requests.insert(id, outbound);
         }
         Ok(())
-    }
-
-    /// `instance` takes the call `ticket`: its channel gives it an id now. `None` when the
-    /// call was withdrawn, or the channel has no id left (the instance then ends).
-    pub(super) fn deliver_call(&mut self, instance: InstanceId, ticket: Ticket) -> Option<ToGuest> {
-        let current = self.instances.get_mut(&instance)?;
-        let undelivered = current.undelivered.remove(&ticket)?;
-        let Some(id) = current.channel.next_call_id() else {
-            current.undelivered.insert(ticket, undelivered);
-            self.end(instance, EndCause::Exhausted);
-            return None;
-        };
-        let inbound = undelivered.inbound;
-        let kind = inbound.kind;
-        current.serving.insert(id, inbound);
-        Some(ToGuest::Call(Call {
-            id,
-            kind,
-            name: undelivered.name,
-            version: undelivered.version,
-            caller: undelivered.caller,
-            input: undelivered.input,
-        }))
     }
 
     /// The provider `instance` answered its call `call` (or its answer was too large): the
@@ -279,12 +320,13 @@ impl<D: Disk> Broker<D> {
             .requests
             .get(&request)
             .is_some_and(|o| o.ticket == ticket)
+            && let Some(outbound) = current.requests.remove(&request)
         {
-            current.requests.remove(&request);
-            current.send(ToGuest::Reply {
+            let reply = ToGuest::Reply {
                 id: request,
                 outcome,
-            });
+            };
+            current.answer(&reply, slice_of(outbound));
         }
     }
 
@@ -307,7 +349,7 @@ impl<D: Disk> Broker<D> {
             return;
         };
         if let Some(call) = target.abandon(ticket) {
-            target.send(ToGuest::Cancel(call));
+            target.send(&ToGuest::Cancel(call));
         }
     }
 
@@ -327,10 +369,11 @@ impl<D: Disk> Broker<D> {
         };
         self.withdraw(outbound.provider, outbound.ticket);
         if let Some(current) = self.instances.get_mut(&caller) {
-            current.send(ToGuest::Reply {
+            let reply = ToGuest::Reply {
                 id: request,
                 outcome,
-            });
+            };
+            current.answer(&reply, slice_of(outbound));
         }
     }
 
@@ -355,40 +398,55 @@ impl<D: Disk> Broker<D> {
     /// Decides every call in flight and every subscription again after a change that ended
     /// `ended` (see the module documentation): what no longer counts ends.
     pub(super) fn recheck(&mut self, now: Time, ended: &[Ended]) {
-        let revoked: Vec<(InstanceId, RequestId)> = self
-            .instances
-            .iter()
-            .flat_map(|(id, instance)| {
-                instance
-                    .requests
-                    .iter()
-                    .filter(|(_, outbound)| !self.still_counts(instance, outbound, ended, now))
-                    .map(|(request, _)| (*id, *request))
-            })
-            .collect();
+        let mut revoked = Vec::new();
+        let mut carried = Vec::new();
+        for (id, instance) in &self.instances {
+            for (request, outbound) in &instance.requests {
+                match self.still_counts(instance, outbound, ended, now) {
+                    Counts::No => revoked.push((*id, *request)),
+                    Counts::Through(grant) => carried.push((*id, *request, grant)),
+                    Counts::Yes => {}
+                }
+            }
+        }
+        // A call in flight that only a grant for once still allows takes it, as a call made
+        // now would, and is held as such a call from then on; once it is taken, the next
+        // call it would have carried no longer counts.
+        for (caller, request, grant) in carried {
+            let spent = self.grants.spend(grant, now).is_ok();
+            let outbound = self
+                .instances
+                .get_mut(&caller)
+                .and_then(|current| current.requests.get_mut(&request));
+            match outbound {
+                Some(outbound) if spent => outbound.once = true,
+                _ => revoked.push((caller, request)),
+            }
+        }
         for (caller, request) in revoked {
             self.end_call(caller, request, Err(ReplyError::Revoked));
         }
         self.recheck_subscriptions(now);
+        self.recheck_budgets(now, ended);
     }
 
-    /// Whether the call `outbound` of `caller` would still be allowed now.
+    /// Whether the call `outbound` of `caller` would still be allowed now, and through what.
     fn still_counts(
         &self,
         caller: &Instance,
         outbound: &Outbound,
         ended: &[Ended],
         now: Time,
-    ) -> bool {
+    ) -> Counts {
         let Some(plugin) = self.registry.get(caller.installation.id()) else {
-            return false;
+            return Counts::No;
         };
         let Some(target) = self
             .registry
             .get(outbound.provider_installation.id())
             .filter(|t| t.installation == outbound.provider_installation)
         else {
-            return false;
+            return Counts::No;
         };
         let provider = Provider {
             installation: &target.installation,
@@ -405,6 +463,7 @@ impl<D: Disk> Broker<D> {
             provider: Some(provider),
         };
         let conditions = self.conditions(now);
+        let mut through = None;
         let allowed = if outbound.once {
             let edge_ended = ended.iter().any(|end| {
                 end.holder == caller.installation
@@ -413,24 +472,33 @@ impl<D: Disk> Broker<D> {
             });
             !edge_ended && counts_without_grant(&question, &conditions)
         } else {
-            decide(&self.grants, &question, &conditions)
-                .allowed()
-                .is_some()
+            let decision = decide(&self.grants, &question, &conditions);
+            let grant = decision.allowed().and_then(|allowed| allowed.grant());
+            through = grant.filter(|id| {
+                self.grants
+                    .grants()
+                    .any(|g| g.id() == *id && g.lifetime() == Lifetime::Once)
+            });
+            decision.allowed().is_some()
         };
         let protected = target
             .manifest
             .exposure(&outbound.key)
             .is_some_and(|e| e.protected());
-        allowed
-            && chain::check(
-                &outbound.chain,
-                provider,
-                &outbound.key,
-                protected,
-                &self.grants,
-                &self.registry,
-                &conditions,
-            )
-            .is_some()
+        let chained = chain::check(
+            &outbound.chain,
+            provider,
+            &outbound.key,
+            protected,
+            &self.grants,
+            &self.registry,
+            &conditions,
+        )
+        .is_some();
+        match (allowed && chained, through) {
+            (false, _) => Counts::No,
+            (true, Some(grant)) => Counts::Through(grant),
+            (true, None) => Counts::Yes,
+        }
     }
 }

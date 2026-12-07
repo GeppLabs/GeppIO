@@ -52,7 +52,7 @@ fn permit_for(
 fn a_service_acts_only_for_its_permits_caller_and_need() {
     let mut grants = GrantStore::new();
     let (reader, store) = (installation(READER, 1), installation(STORE, 2));
-    let mut storage = Storage::default();
+    let mut storage = Storage::new(Box::new(crate::MemoryStore::new()));
     let wrong = permit_for(&mut grants, &reader, Capability::Timer);
     assert_eq!(
         storage.get(wrong, &skey("a")),
@@ -166,7 +166,7 @@ fn no_protocol_message_changes_a_grant_or_a_mode() {
         lifetime: Lifetime::UntilRevoked,
     };
     w.broker.give(w.reader, memory, now()).unwrap();
-    let snapshot = |broker: &Broker| {
+    let snapshot = |broker: &Broker<MemoryDisk>| {
         let modes: Vec<_> = broker.grants().advanced_modes().cloned().collect();
         (
             encode(broker.grants()).unwrap(),

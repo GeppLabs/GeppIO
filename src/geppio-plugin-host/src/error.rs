@@ -51,6 +51,8 @@ pub enum HostError {
     Installed,
     /// Every id of a kind was given (instance ids are never given twice).
     Exhausted,
+    /// A plugin's code larger than a bundle may be.
+    TooLarge,
     /// An update between two installations.
     OtherInstallation,
     /// The grants file holds something its version does not allow.
@@ -116,6 +118,7 @@ impl fmt::Display for HostError {
             HostError::Unknown => "no such installation or instance",
             HostError::Installed => "installed already",
             HostError::Exhausted => "every id was given",
+            HostError::TooLarge => "the code is larger than a bundle may be",
             HostError::OtherInstallation => "another installation",
             HostError::Invalid(_) => "the grants file is invalid",
             HostError::Format(error) => return write!(f, "the grants file: {}", error.message()),

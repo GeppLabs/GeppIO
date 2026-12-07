@@ -28,7 +28,9 @@ fn a_call_without_a_grant_is_denied_and_never_reaches_the_provider() {
         "unseen by the provider"
     );
     // The same answer when the provider is not installed at all.
-    w.broker.uninstall(w.store, now()).unwrap();
+    w.broker
+        .uninstall(w.store, DataChoice::Remove, now())
+        .unwrap();
     let id = reader.request(
         &mut w.broker,
         call(STORE, CallKind::Service, "store.get", json!({})),
@@ -241,14 +243,33 @@ fn a_provider_that_ends_while_serving_answers_its_callers_unavailable() {
         reader.reply(&mut w.broker, id),
         Err(ReplyError::Unavailable)
     );
-    let id = reader.request(
+    // The next call starts a new instance of the store, which gets it once it started.
+    reader.request(
         &mut w.broker,
-        call(STORE, CallKind::Service, "store.get", json!({})),
+        call(STORE, CallKind::Service, "store.get", json!(2)),
     );
+    assert!(reader.frames(&mut w.broker).is_empty(), "no answer yet");
+    let restarted = w.broker.instance_of(w.store).unwrap();
+    assert!(restarted != store.id);
+    let first = w.broker.next_frame(restarted, now()).unwrap();
+    assert!(matches!(ToGuest::decode(&first).unwrap(), ToGuest::Init(_)));
+    assert!(
+        w.broker.next_frame(restarted, now()).is_none(),
+        "the call waits for started"
+    );
+    // A paused provider starts for nobody: its callers get `unavailable`.
+    w.broker.pause(w.store, now()).unwrap();
+    let paused = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Service, "store.get", json!(3)),
+    );
+    let replies = reader.frames(&mut w.broker);
     assert_eq!(
-        reader.reply(&mut w.broker, id),
-        Err(ReplyError::Unavailable),
-        "not running"
+        replies.last(),
+        Some(&ToGuest::Reply {
+            id: paused,
+            outcome: Err(ReplyError::Unavailable)
+        })
     );
 }
 
@@ -293,7 +314,7 @@ fn pending_calls_and_a_busy_provider_are_budgets() {
         )]),
     );
     w.broker
-        .install(third.clone(), third_manifest, now())
+        .install(third.clone(), third_manifest, Vec::new(), now())
         .unwrap();
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     w.grant(w.other, w.store, EndpointKind::Command, "store.put");
@@ -465,5 +486,63 @@ fn a_command_returns_nothing_in_either_direction() {
         reader.reply(&mut w.broker, id),
         Err(ReplyError::Failed(Failure::Provider { message: None })),
         "the caller learns only that it failed"
+    );
+}
+
+#[test]
+fn a_call_in_flight_that_only_a_new_grant_for_once_allows_takes_it() {
+    let mut w = world(false);
+    w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
+    w.broker
+        .activate(
+            w.store,
+            geppio_plugin_api::protocol::StartReason::Demand,
+            now(),
+        )
+        .unwrap();
+    let mut reader = Guest::start(&mut w.broker, w.reader);
+    let first = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Service, "store.get", json!(1)),
+    );
+    let second = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Service, "store.get", json!(2)),
+    );
+    assert!(
+        reader.frames(&mut w.broker).is_empty(),
+        "both wait for the store"
+    );
+    // The person replaces the lasting grant with one for once: it allows one of the two.
+    let give = Give::Edge {
+        provider: w.store,
+        key: crate::fixtures::store_get(),
+        lifetime: Lifetime::Once,
+    };
+    w.broker.give(w.reader, give, now()).unwrap();
+    assert_eq!(
+        reader.frames(&mut w.broker),
+        vec![ToGuest::Reply {
+            id: second,
+            outcome: Err(ReplyError::Revoked)
+        }]
+    );
+    assert_eq!(
+        w.broker.grants().grants().count(),
+        0,
+        "the grant for once was taken"
+    );
+    let outbound = &w.broker.instances[&reader.id].requests;
+    assert!(
+        outbound.get(&first).is_some_and(|o| o.once),
+        "held as a call for once"
+    );
+    let third = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Service, "store.get", json!(3)),
+    );
+    assert_eq!(
+        reader.reply(&mut w.broker, third),
+        Err(ReplyError::Denied(DenyReason::NoGrant))
     );
 }

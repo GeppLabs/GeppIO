@@ -1,6 +1,8 @@
 //! A plugin's own log: the lines it sent, per installation, in a ring of [`LINES`]. A line is
 //! the plugin's text, never the host's: it is kept as written for structured storage
-//! ([`LogRecord::raw`]) and shown to a person only escaped ([`LogRecord::escaped`]).
+//! ([`LogRecord::raw`]) and shown to a person only escaped ([`LogRecord::escaped`]). Lines are
+//! one way and never a request: past their drop limit (a burst of 100, then 20 a second) they
+//! are dropped and counted, never a failure.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -9,6 +11,7 @@ use geppio_plugin_api::{Capability, PluginText};
 
 use super::caller_of;
 use crate::authority::Permit;
+use crate::broker::rate::Bucket;
 use crate::identity::Installation;
 use crate::time::Time;
 
@@ -45,10 +48,18 @@ impl LogRecord {
     }
 }
 
+/// One installation's lines, its drop limit and what it dropped.
+#[derive(Debug)]
+struct Lines {
+    records: VecDeque<LogRecord>,
+    limit: Bucket,
+    dropped: u64,
+}
+
 /// Every installation's log.
 #[derive(Debug, Default)]
 pub(crate) struct Logs {
-    lines: BTreeMap<Installation, VecDeque<LogRecord>>,
+    lines: BTreeMap<Installation, Lines>,
 }
 
 impl Logs {
@@ -61,11 +72,19 @@ impl Logs {
         now: Time,
     ) -> Result<(), ReplyError> {
         let installation = caller_of(&permit, Capability::Log)?;
-        let lines = self.lines.entry(installation).or_default();
-        if lines.len() >= LINES {
-            lines.pop_front();
+        let lines = self.lines.entry(installation).or_insert_with(|| Lines {
+            records: VecDeque::new(),
+            limit: Bucket::logs(now),
+            dropped: 0,
+        });
+        if !lines.limit.take(now) {
+            lines.dropped = lines.dropped.saturating_add(1);
+            return Ok(());
         }
-        lines.push_back(LogRecord {
+        if lines.records.len() >= LINES {
+            lines.records.pop_front();
+        }
+        lines.records.push_back(LogRecord {
             at: now,
             level,
             text,
@@ -73,9 +92,37 @@ impl Logs {
         Ok(())
     }
 
+    /// Counts `n` lines of `installation` dropped before they reached the host (a turn past
+    /// its log lines, `runtime::TURN_LOG_LINES`), as its drop limit counts its own.
+    pub(crate) fn dropped_more(&mut self, installation: &Installation, n: u64) {
+        if let Some(lines) = self.lines.get_mut(installation) {
+            lines.dropped = lines.dropped.saturating_add(n);
+            return;
+        }
+        // No line kept yet: the count waits with an empty log, whose limit starts full.
+        self.lines.insert(
+            installation.clone(),
+            Lines {
+                records: VecDeque::new(),
+                limit: Bucket::logs(crate::time::Time::EPOCH),
+                dropped: n,
+            },
+        );
+    }
+
+    /// How many of `installation`'s lines its drop limit dropped.
+    pub(crate) fn dropped(&self, installation: &Installation) -> u64 {
+        self.lines
+            .get(installation)
+            .map_or(0, |lines| lines.dropped)
+    }
+
     /// `installation`'s lines, the oldest first.
     pub(crate) fn of(&self, installation: &Installation) -> impl Iterator<Item = &LogRecord> {
-        self.lines.get(installation).into_iter().flatten()
+        self.lines
+            .get(installation)
+            .into_iter()
+            .flat_map(|lines| lines.records.iter())
     }
 
     /// Forgets `installation`'s log: its plugin's identity changed.

@@ -1,39 +1,75 @@
-//! What the host sends an instance: the frames waiting in its outbox, taken one at a time by
-//! the runtime, then the events queued for it.
+//! What the host sends an instance: the frames waiting in its outbox (encoded), taken one at a
+//! time by the runtime's driver, then the events queued for it, its providers in turn. A call,
+//! a timer's event and an endpoint event are each authorized again as they are taken.
+//!
+//! **A frame's slice** (a call's caller and the caller's chain, an endpoint event's provider and
+//! the provider's chain, or for a reply, the chain of the request it answers) opens when the
+//! frame is taken and closes only when the next frame is taken for that instance: whatever the
+//! instance sends in between, in that turn, carries it, whether or not it already answered the
+//! call, whatever order the code that drives the runtime calls things in.
+//!
+//! What idle counts from moves with every frame taken except those about the instance's own
+//! timers (a timer's event, and the answers to requests made while handling one).
 
 use geppio_fs::Disk;
-use geppio_plugin_api::protocol::{Event, ToGuest};
+use geppio_plugin_api::Capability;
+use geppio_plugin_api::protocol::{Call, Event, ReplyError, ToGuest};
 
-use super::Broker;
 use super::chain::Chain;
-use super::instance::{InstanceId, Waiting};
+use super::encoded;
+use super::instance::{Handling, InstanceId, Slice, Ticket, Waiting};
+use super::{Broker, EndCause};
 use crate::time::Time;
 
 impl<D: Disk> Broker<D> {
-    /// The next frame for `instance`, encoded, or `None` when nothing waits. Before the
-    /// instance started, only its `init` and replies are taken; then calls (each given its id
-    /// as it is taken) and cancels in order, then the events queued for it, each authorized
-    /// as it is taken. Taking an endpoint event opens its delivery, which
-    /// [`Broker::turn_ended`] closes: the requests the instance makes meanwhile carry the
-    /// event's chain.
-    pub fn next_frame(&mut self, instance: InstanceId, now: Time) -> Option<Vec<u8>> {
+    /// The next frame for `instance`, encoded, or `None` when nothing waits or its deliveries
+    /// wait for its time share. Before the instance started, only its `init` and replies are
+    /// taken; then calls (each given its id as it is taken) and cancels in order, then the
+    /// events queued for it, each authorized as it is taken.
+    pub(crate) fn next_frame(&mut self, instance: InstanceId, now: Time) -> Option<Vec<u8>> {
+        let current = self.instances.get_mut(&instance)?;
+        if current.throttled(now) {
+            return None;
+        }
         loop {
             let current = self.instances.get_mut(&instance)?;
-            current.event = None;
             let started = current.channel.started();
             let position = current.outbox.iter().position(|waiting| {
-                started
-                    || matches!(waiting, Waiting::Frame(frame)
-                        if matches!(**frame, ToGuest::Init(_) | ToGuest::Reply { .. }))
+                started || matches!(waiting, Waiting::Frame { early: true, .. })
             });
             let Some(position) = position else {
                 break;
             };
-            match current.outbox.remove(position)? {
-                Waiting::Frame(frame) => return Some(frame.encode().into_bytes()),
+            let installation = current.installation.id();
+            match current.take(position)? {
+                Waiting::Frame { bytes, carried, .. } => {
+                    let timer = carried
+                        .as_ref()
+                        .is_some_and(|slice| slice.origin == Some(Handling::Timer));
+                    if !timer {
+                        current.active = now;
+                    }
+                    current.slice = carried;
+                    return Some(bytes);
+                }
                 Waiting::Call(ticket) => {
-                    if let Some(frame) = self.deliver_call(instance, ticket) {
+                    if let Some(frame) = self.deliver_call(instance, ticket, now) {
                         return Some(frame.encode().into_bytes());
+                    }
+                }
+                // Authorized again as it is taken: a timer the policy now refuses is dropped.
+                Waiting::Timer(name) => {
+                    if self
+                        .permit_for(installation, Capability::Timer, now)
+                        .is_ok()
+                    {
+                        if let Some(current) = self.instances.get_mut(&instance) {
+                            current.slice = Some(Slice {
+                                chain: Chain::new(),
+                                origin: Some(Handling::Timer),
+                            });
+                        }
+                        return Some(ToGuest::Event(Event::Timer { name }).encode().into_bytes());
                     }
                 }
             }
@@ -41,21 +77,60 @@ impl<D: Disk> Broker<D> {
         if !self.instances.get(&instance)?.channel.started() {
             return None;
         }
-        let (event, chain) = self.next_event(instance, now)?;
+        let (event, chain, provider) = self.next_event(instance, now)?;
         let current = self.instances.get_mut(&instance)?;
-        current.event = Some(chain);
+        current.slice = Some(Slice {
+            chain,
+            origin: Some(Handling::Event { provider }),
+        });
+        current.active = now;
         Some(ToGuest::Event(event).encode().into_bytes())
     }
 
-    /// The delivery `instance` was handling ended: its requests no longer carry its chain.
-    pub fn turn_ended(&mut self, instance: InstanceId) {
-        if let Some(current) = self.instances.get_mut(&instance) {
-            current.event = None;
-        }
+    /// `instance` takes the call `ticket`: its channel gives it an id now. `None` when the
+    /// call was withdrawn, or the channel has no id left (the instance then ends).
+    fn deliver_call(&mut self, instance: InstanceId, ticket: Ticket, now: Time) -> Option<ToGuest> {
+        let current = self.instances.get_mut(&instance)?;
+        let undelivered = current.take_call(ticket)?;
+        let inbound = undelivered.inbound;
+        // The input was written by the host itself: it always reads back.
+        let Some(input) = encoded::json(&undelivered.input) else {
+            let unavailable = Err(ReplyError::Unavailable);
+            self.answer(inbound.caller, inbound.request, inbound.ticket, unavailable);
+            return None;
+        };
+        let Some(id) = current.channel.next_call_id() else {
+            let unavailable = Err(ReplyError::Unavailable);
+            self.answer(inbound.caller, inbound.request, inbound.ticket, unavailable);
+            self.end(instance, EndCause::Exhausted, now);
+            return None;
+        };
+        let kind = inbound.kind;
+        current.slice = Some(Slice {
+            chain: inbound.chain.clone(),
+            origin: Some(Handling::Call {
+                caller: inbound.from,
+            }),
+        });
+        current.active = now;
+        current.serving.insert(id, inbound);
+        Some(ToGuest::Call(Call {
+            id,
+            kind,
+            name: undelivered.name,
+            version: undelivered.version,
+            caller: undelivered.caller,
+            input,
+        }))
     }
 
-    /// The next event for `instance`'s installation that it may still receive.
-    fn next_event(&mut self, instance: InstanceId, now: Time) -> Option<(Event, Chain)> {
+    /// The next event for `instance`'s installation that it may still receive, authorized as
+    /// it is taken; a route it may no longer receive ends.
+    fn next_event(
+        &mut self,
+        instance: InstanceId,
+        now: Time,
+    ) -> Option<(Event, Chain, crate::identity::InstallationId)> {
         let consumer = self.instances.get(&instance)?.installation.clone();
         for route in self.events.routes(consumer.id()) {
             if !self.deliver_to(&consumer, &route.provider, &route.key, now) {
@@ -65,14 +140,17 @@ impl<D: Disk> Broker<D> {
             let Some((queued, dropped)) = self.events.take(&route) else {
                 continue;
             };
+            let Some(payload) = encoded::json(&queued.payload) else {
+                continue;
+            };
             let event = Event::Endpoint {
                 provider: route.provider.plugin().clone(),
                 name: route.key.name.clone(),
                 version: route.key.version,
-                payload: queued.payload,
+                payload,
                 dropped,
             };
-            return Some((event, queued.chain));
+            return Some((event, queued.chain, route.provider.id()));
         }
         None
     }

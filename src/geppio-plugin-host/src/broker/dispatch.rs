@@ -41,16 +41,18 @@ impl<D: Disk> Broker<D> {
     /// frame the shipped prelude never sends ends the instance ([`Dispatched::Ended`]), with
     /// no effect. `Unknown` for an instance this broker does not hold.
     ///
-    /// It takes bytes, never a typed frame, so nothing reaches the host around the channel:
+    /// It takes bytes, never a typed frame, so nothing reaches the host around the channel,
+    /// and only the runtime's driver ([`PluginHost`](crate::PluginHost)) calls it, with the
+    /// instance it delivered to: neither a runtime nor the code that embeds the host can hand
+    /// it a frame as some instance's:
     ///
     /// ```compile_fail
-    /// fn around(broker: &mut geppio_plugin_host::broker::Broker,
-    ///           instance: geppio_plugin_host::broker::InstanceId,
-    ///           frame: geppio_plugin_api::protocol::ToHost) {
-    ///     let _ = broker.dispatch(instance, frame, geppio_plugin_host::Time::EPOCH);
+    /// fn around<D: geppio_fs::Disk>(broker: &mut geppio_plugin_host::broker::Broker<D>,
+    ///                               instance: geppio_plugin_host::broker::InstanceId) {
+    ///     let _ = broker.dispatch(instance, b"{}", geppio_plugin_host::Time::EPOCH);
     /// }
     /// ```
-    pub fn dispatch(
+    pub(crate) fn dispatch(
         &mut self,
         instance: InstanceId,
         bytes: &[u8],
@@ -63,7 +65,7 @@ impl<D: Disk> Broker<D> {
         let received = current.channel.receive(bytes);
         match received {
             Err(problem) => {
-                self.end(instance, EndCause::Frame(problem));
+                self.end(instance, EndCause::Frame(problem), now);
                 Ok(Dispatched::Ended)
             }
             Ok(Received::Refused { id, error }) => {
@@ -99,12 +101,22 @@ impl<D: Disk> Broker<D> {
     fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Time) -> Dispatched {
         match frame {
             ToHost::Request { id, call } => {
-                if self.within_rate(instance, now) {
-                    self.request(instance, id, call, now);
+                // The rate first; then an instance with more waiting for it than it may have
+                // asks nothing more until it took some, so its answers stay bounded.
+                let refused = if !self.within_rate(instance, now) {
+                    Some(Budget::Rate)
+                } else if self.over_queued(instance) {
+                    Some(Budget::MessageSize)
                 } else {
-                    let error = ReplyError::BudgetExceeded(Budget::Rate);
-                    self.decided(instance, About::Request, verdict_of(&error), now);
-                    self.reply(instance, id, Err(error));
+                    None
+                };
+                match refused {
+                    None => self.request(instance, id, call, now),
+                    Some(budget) => {
+                        let error = ReplyError::BudgetExceeded(budget);
+                        self.decided(instance, About::Request, verdict_of(&error), now);
+                        self.reply(instance, id, Err(error));
+                    }
                 }
             }
             ToHost::Reply { id, outcome } => {
@@ -120,7 +132,7 @@ impl<D: Disk> Broker<D> {
             ToHost::Log { level, message } => self.log_line(instance, level, message, now),
             ToHost::Started => {}
             ToHost::StartFailed(text) => {
-                self.end(instance, EndCause::StartFailed(text));
+                self.end(instance, EndCause::StartFailed(text), now);
                 return Dispatched::Ended;
             }
         }
@@ -238,7 +250,8 @@ impl<D: Disk> Broker<D> {
         outcome: Result<Json, ReplyError>,
     ) {
         if let Some(current) = self.instances.get_mut(&instance) {
-            current.send(ToGuest::Reply { id, outcome });
+            let slice = current.slice_now();
+            current.answer(&ToGuest::Reply { id, outcome }, slice);
         }
     }
 
@@ -284,6 +297,7 @@ impl<D: Disk> Broker<D> {
         now: Time,
         more: impl FnOnce(&Self) -> Result<(), ReplyError>,
     ) -> Result<Permit, ReplyError> {
+        self.worked();
         let caller = self
             .instances
             .get(&instance)

@@ -1,14 +1,21 @@
 //! The broker: the one door between plugin instances and the host (`docs/architecture/plugins.md`).
 //!
 //! A runtime moves bytes. What an instance sends reaches the host only through
-//! [`Broker::dispatch`], which reads it with that instance's own channel (the contract's strict
+//! `Broker::dispatch` (private to the crate), which reads it with that instance's own channel (the contract's strict
 //! reader, so only a frame the channel accepted, a `GuestFrame`, is ever acted on), resolves
 //! the caller from the instance the broker created (never from the frame), and for a request
 //! checks, in the order the design fixes: the rate budget; the channel's own refusals; the
 //! effective authority ([`authorize`](crate::authority::authorize)); for a call, the chain;
 //! the other budgets; whether the target is available. Only then does a service act, on the
 //! [`Permit`](crate::authority::Permit) the authorization gave. What the host sends an
-//! instance waits in its outbox until the runtime takes it ([`Broker::next_frame`]).
+//! instance waits in its outbox, encoded, until the runtime's driver takes it.
+//!
+//! Frames move only through the runtime's driver ([`PluginHost`](crate::PluginHost)), which
+//! holds the binding between each instance and its runtime handle: the broker's frame-level
+//! methods are private to the crate, so neither a runtime nor the code that embeds the host
+//! can hand the broker a frame as another instance's, or out of its turn. Instances start,
+//! wait and end as `lifecycle.rs` says; the host's tick ([`Broker::tick`]) fires timers, hands
+//! emits to their consumers and suspends idle instances.
 //!
 //! The host's own API (installing, granting, revoking, advanced mode, the policy) is
 //! [`host`]'s; no frame reaches it. Every change it makes is checked against the calls and
@@ -19,14 +26,17 @@
 mod calls;
 mod chain;
 mod dispatch;
+mod encoded;
 mod events;
 pub mod host;
 mod instance;
 mod lifecycle;
 mod outbox;
-mod rate;
+pub(crate) mod rate;
 mod registry;
 mod sharing;
+mod tick;
+mod turns;
 
 #[cfg(test)]
 mod tests;
@@ -34,19 +44,24 @@ mod tests;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
-use geppio_fs::{Disk, RealDisk};
+use geppio_fs::Disk;
 use geppio_plugin_api::{FrameProblem, Locale, PluginRef, PluginText};
 
+pub use calls::{CALLER_BYTES, PROVIDER_CALLS};
 pub use chain::MAX_CHAIN;
-pub use events::QUEUE;
-pub use host::{Give, Saved};
-pub use instance::InstanceId;
+pub use events::{PENDING_EMITS, QUEUE, ROUTE_BYTES};
+pub use host::{DataChoice, Give, Saved};
+pub use instance::{Handling, InstanceId, ORPHANS, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
+pub use lifecycle::{FAILURE_SPAN, FAILURES};
+pub use rate::{LOG_BURST, LOG_PER_SECOND};
+pub use registry::Run;
+pub use tick::{IDLE_MS, QUEUED_BYTES};
 
 use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
 use crate::grants_file::GrantsFile;
 use crate::identity::InstallationId;
-use crate::service::{LogRecord, Logs, Storage, Timers};
+use crate::service::{DataStore, LogRecord, Logs, Storage, StoreError, Timers};
 use crate::time::Time;
 use events::Events;
 use instance::Instance;
@@ -55,9 +70,51 @@ use registry::Registry;
 /// The most ended instances [`Broker::ends`] keeps per installation.
 pub const ENDS_KEPT: usize = 16;
 
+/// The first delay before a failed queued save of the grants is written again, in ms.
+pub const RETRY_FIRST_MS: u64 = 1_000;
+/// The longest delay between two attempts, in ms.
+pub const RETRY_MAX_MS: u64 = 60_000;
+
+/// When a failed queued save is written again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Backoff {
+    /// The next attempt, once the failure was seen.
+    next: Option<Time>,
+    /// The delay after the next attempt.
+    delay: u64,
+}
+
+impl Default for Backoff {
+    fn default() -> Backoff {
+        Backoff {
+            next: None,
+            delay: RETRY_FIRST_MS,
+        }
+    }
+}
+
+impl Backoff {
+    /// Whether an attempt is due at `now`; the first call only sets the first attempt, and
+    /// each attempt sets the next one, twice as far.
+    fn due(&mut self, now: Time) -> bool {
+        match self.next {
+            None => {
+                self.next = Some(now.after(self.delay));
+                false
+            }
+            Some(at) if now < at => false,
+            Some(_) => {
+                self.delay = self.delay.saturating_mul(2).min(RETRY_MAX_MS);
+                self.next = Some(now.after(self.delay));
+                true
+            }
+        }
+    }
+}
+
 /// What the broker starts from.
 #[derive(Debug)]
-pub struct Setup<D: Disk = RealDisk> {
+pub struct Setup<D: Disk> {
     /// The grants, as the grants file was loaded (or an empty store).
     pub grants: GrantStore,
     /// The grants file, to save changes to; `None` keeps them for the run only.
@@ -70,6 +127,8 @@ pub struct Setup<D: Disk = RealDisk> {
     pub locale: Locale,
     /// How long a save the person asked for waits for the disk.
     pub save_bound: Duration,
+    /// Where plugins' own data is kept ([`MemoryStore`](crate::MemoryStore) for the run only).
+    pub data: Box<dyn DataStore>,
 }
 
 /// What a frame did to its instance.
@@ -84,16 +143,48 @@ pub enum Dispatched {
 /// Why an instance ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EndCause {
-    /// It sent a frame the shipped prelude never would: nothing in it took effect.
+    /// It sent a frame the shipped prelude never would: nothing in it took effect. A failure.
     Frame(FrameProblem),
-    /// Its module failed to start, with the plugin's text (shown only escaped).
+    /// Its module failed to start, with the plugin's text (shown only escaped). A failure.
     StartFailed(PluginText),
-    /// The host stopped it.
+    /// It did not start within [`START_MS`]. A failure.
+    StartTimeout,
+    /// It broke a budget only the runtime holds, or trapped. A failure.
+    Breach(crate::runtime::Breach),
+    /// One turn reached its bound
+    /// ([`MAX_TURN_FRAMES`](crate::runtime::MAX_TURN_FRAMES), [`TURN_BYTES`](crate::runtime::TURN_BYTES)):
+    /// none of its frames was read. A failure.
+    Flood,
+    /// The host stopped it (Stop): its timers are cleared.
     Stopped,
+    /// The person paused its plugin.
+    Paused,
+    /// The person disabled its plugin.
+    Disabled,
+    /// Its plugin's failures suspended it.
+    Suspended,
+    /// It had no pending work for [`IDLE_MS`] and may not stay alive.
+    Idle,
+    /// A raised budget it ran with was taken away.
+    Narrowed,
     /// Its plugin was updated or uninstalled.
     Replaced,
     /// It received every call id a channel can give.
     Exhausted,
+}
+
+impl EndCause {
+    /// Whether it counts as one of its plugin's failures.
+    pub fn failure(&self) -> bool {
+        matches!(
+            self,
+            EndCause::Frame(_)
+                | EndCause::StartFailed(_)
+                | EndCause::StartTimeout
+                | EndCause::Breach(_)
+                | EndCause::Flood
+        )
+    }
 }
 
 /// An ended instance.
@@ -105,11 +196,13 @@ pub struct InstanceEnd {
     pub installation: InstallationId,
     /// Why it ended.
     pub cause: EndCause,
+    /// What it was handling when it ended: who brought the delivery it was on, if anyone.
+    pub handling: Option<Handling>,
 }
 
 /// The broker (see the module documentation).
 #[derive(Debug)]
-pub struct Broker<D: Disk = RealDisk> {
+pub struct Broker<D: Disk> {
     registry: Registry,
     /// Every installation id this broker was given, with the plugin it was given for.
     known: BTreeMap<InstallationId, PluginRef>,
@@ -128,6 +221,11 @@ pub struct Broker<D: Disk = RealDisk> {
     timers: Timers,
     logs: Logs,
     ends: BTreeMap<InstallationId, VecDeque<InstanceEnd>>,
+    backoff: Backoff,
+    /// The work done per installed plugin (a plugin examined, a decision, a queue, a start),
+    /// counted for the tests that hold what an emit costs its emitter.
+    #[cfg(test)]
+    work: std::cell::Cell<u64>,
 }
 
 impl<D: Disk> Broker<D> {
@@ -150,10 +248,13 @@ impl<D: Disk> Broker<D> {
             locale: setup.locale,
             save_bound: setup.save_bound,
             events: Events::default(),
-            storage: Storage::default(),
+            storage: Storage::new(setup.data),
             timers: Timers::default(),
             logs: Logs::default(),
             ends: BTreeMap::new(),
+            backoff: Backoff::default(),
+            #[cfg(test)]
+            work: std::cell::Cell::new(0),
         }
     }
 
@@ -170,10 +271,23 @@ impl<D: Disk> Broker<D> {
             .flat_map(|plugin| self.logs.of(&plugin.installation))
     }
 
+    /// How many of `installation`'s log lines its drop limit dropped.
+    pub fn log_dropped(&self, installation: InstallationId) -> u64 {
+        self.registry
+            .get(installation)
+            .map_or(0, |plugin| self.logs.dropped(&plugin.installation))
+    }
+
     /// `installation`'s instances that ended lately, the oldest first (at most [`ENDS_KEPT`]
     /// per installation, so one plugin's ends never push out another's).
     pub fn ends(&self, installation: InstallationId) -> impl Iterator<Item = &InstanceEnd> {
         self.ends.get(&installation).into_iter().flatten()
+    }
+
+    /// The problems of the store of plugins' own data since the last call, for the
+    /// application to show.
+    pub fn data_problems(&mut self) -> Vec<StoreError> {
+        self.storage.problems()
     }
 
     /// `installation`'s running instance.
@@ -181,6 +295,12 @@ impl<D: Disk> Broker<D> {
         self.registry
             .get(installation)
             .and_then(|plugin| plugin.instance)
+    }
+
+    /// Counts one unit of work (tests only).
+    fn worked(&self) {
+        #[cfg(test)]
+        self.work.set(self.work.get().saturating_add(1));
     }
 
     fn conditions(&self, now: Time) -> Conditions<'_> {
@@ -191,9 +311,16 @@ impl<D: Disk> Broker<D> {
         }
     }
 
-    /// Writes the grants when they changed since the last save: waited for when `waited`.
-    fn save(&mut self, waited: bool) -> Saved {
-        if self.grants.revision() == self.saved {
+    /// Writes the grants when they changed since the last save, waited for when `waited`;
+    /// or, when nothing changed but a queued save failed in a way that may pass, once its
+    /// delay is over: 1 s after the failure is seen, then twice as long each time, at most a
+    /// minute.
+    fn save(&mut self, waited: bool, now: Time) -> Saved {
+        let retry = self.file.as_ref().is_some_and(GrantsFile::needs_retry);
+        if !retry {
+            self.backoff = Backoff::default();
+        }
+        if self.grants.revision() == self.saved && (!retry || !self.backoff.due(now)) {
             return Saved::Unchanged;
         }
         let Some(file) = &self.file else {

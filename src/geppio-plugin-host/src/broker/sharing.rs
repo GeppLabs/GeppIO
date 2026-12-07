@@ -1,25 +1,31 @@
 //! Own events emitted to their consumers (see `events.rs`): an emit is checked against the
-//! provider's own declaration only, answered `null` whoever receives it, and queued for each
-//! installed consumer that may receive it now. Delivering one to a consumer is authorized
-//! then, as any effect is, so a consumer's grant for once lets one event through; a consumer
-//! that may no longer receive loses its queue. Under a policy that refuses edges, an emit
-//! succeeds and reaches nobody.
+//! provider's own declaration only, answered `null` whoever receives it, and handed at the
+//! next event tick to each installed consumer that may receive it then. Delivering one to a
+//! consumer is authorized when its instance takes it, as any effect is, so a consumer's grant
+//! for once lets one event through; a consumer that may no longer receive loses its queue.
+//! Under a policy that refuses edges, an emit succeeds and reaches nobody.
+
+use std::sync::Arc;
 
 use geppio_fs::Disk;
-use geppio_plugin_api::protocol::ReplyError;
+use geppio_plugin_api::protocol::{ReplyError, StartReason};
 use geppio_plugin_api::{EndpointKey, Json};
 
 use super::Broker;
 use super::chain;
-use super::events::{Queued, Route};
+use super::events::{Emitted, Queued, Route};
 use super::instance::InstanceId;
+use super::registry::Run;
+use super::tick::QUEUED_BYTES;
 use crate::activity::About;
 use crate::authority::{Need, Provider, Question, authorize, decide};
 use crate::identity::Installation;
 use crate::time::Time;
 
 impl<D: Disk> Broker<D> {
-    /// `endpoints.emit` from `instance` (see the module documentation).
+    /// `endpoints.emit` from `instance`: checked against its own declaration, answered `null`
+    /// at once, its payload encoded once and kept for the event tick ([`Broker::fan_out`]).
+    /// Nothing here depends on how many plugins will receive it.
     pub(super) fn emit(
         &mut self,
         instance: InstanceId,
@@ -36,33 +42,56 @@ impl<D: Disk> Broker<D> {
             .map(chain::of)
             .unwrap_or_default();
         carried.insert(provider.clone());
-        let consumers: Vec<Installation> = self
-            .registry
-            .all()
-            .filter(|plugin| plugin.installation != provider)
-            .filter(|plugin| {
-                plugin
-                    .manifest
-                    .consumption(provider.plugin(), &key)
-                    .is_some()
-            })
-            .map(|plugin| plugin.installation.clone())
-            .collect();
-        for consumer in consumers {
-            if self.receives(&consumer, &provider, &key, now) {
+        let queued = Queued {
+            payload: Arc::from(payload.encode()),
+            chain: carried,
+        };
+        self.events.emitted(Emitted {
+            provider,
+            key,
+            queued,
+        });
+        Ok(Json::null())
+    }
+
+    /// The event tick: each emit since the last one goes to every installed, enabled plugin
+    /// that consumes its endpoint and may receive it now, sharing its one payload (dropped
+    /// and counted for a consumer without room, [`QUEUED_BYTES`]); a consumer that runs no
+    /// instance starts one.
+    pub(super) fn fan_out(&mut self, now: Time) {
+        for emitted in self.events.take_emits() {
+            let consumers: Vec<Installation> = self
+                .registry
+                .all()
+                .filter(|plugin| {
+                    plugin.installation != emitted.provider && plugin.run == Run::Enabled
+                })
+                .filter(|plugin| {
+                    plugin
+                        .manifest
+                        .consumption(emitted.provider.plugin(), &emitted.key)
+                        .is_some()
+                })
+                .map(|plugin| plugin.installation.clone())
+                .collect();
+            for consumer in consumers {
+                self.worked();
+                if !self.receives(&consumer, &emitted.provider, &emitted.key, now) {
+                    continue;
+                }
                 let route = Route {
                     consumer: consumer.id(),
-                    provider: provider.clone(),
-                    key: key.clone(),
+                    provider: emitted.provider.clone(),
+                    key: emitted.key.clone(),
                 };
-                let queued = Queued {
-                    payload: payload.clone(),
-                    chain: carried.clone(),
-                };
-                self.events.push(route, queued);
+                let room = QUEUED_BYTES.saturating_sub(self.queued_bytes(consumer.id()));
+                self.worked();
+                self.events.push(route, emitted.queued.clone(), room);
+                if self.events.waiting(consumer.id()) {
+                    self.activate(consumer.id(), StartReason::Demand, now);
+                }
             }
         }
-        Ok(Json::null())
     }
 
     /// The question whether `consumer` may receive `key` of `provider`, both installed as
@@ -106,6 +135,7 @@ impl<D: Disk> Broker<D> {
         key: &EndpointKey,
         now: Time,
     ) -> bool {
+        self.worked();
         let conditions = self.conditions(now);
         self.edge_question(consumer, provider, key, |question| {
             decide(&self.grants, question, &conditions)
@@ -124,6 +154,7 @@ impl<D: Disk> Broker<D> {
         key: &EndpointKey,
         now: Time,
     ) -> bool {
+        self.worked();
         let Some(plugin) = self
             .registry
             .get(consumer.id())

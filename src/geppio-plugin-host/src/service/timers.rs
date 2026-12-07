@@ -1,6 +1,7 @@
 //! A plugin's named timers: at most `budget::DEFAULTS.timers()` (16) per installation; one
 //! more is refused `budgetExceeded`/`timers`, and setting a name already set replaces it.
-//! Firing them belongs to the lifecycle; this table only holds when each is due.
+//! The broker fires them at its tick, through the caller's clock: a timer is authorized when
+//! it fires, and fires again no sooner than the minimum interval (`DEFAULTS.timer_min_ms()`).
 
 use std::collections::BTreeMap;
 
@@ -73,6 +74,44 @@ impl Timers {
     /// Clears every timer of `installation`.
     pub(crate) fn forget(&mut self, installation: &Installation) {
         self.tables.remove(installation);
+    }
+
+    /// The names of `installation`'s timers due at `now`.
+    pub(crate) fn due(&self, installation: &Installation, now: Time) -> Vec<Name> {
+        self.tables
+            .get(installation)
+            .into_iter()
+            .flatten()
+            .filter(|(_, timer)| timer.due <= now)
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    /// The timer `name` fired at `now`: one that repeats is due again after its period, never
+    /// sooner than the minimum interval from now; any other is gone.
+    pub(crate) fn fired(&mut self, installation: &Installation, name: &Name, now: Time) {
+        let Some(table) = self.tables.get_mut(installation) else {
+            return;
+        };
+        match table.get(name).copied() {
+            Some(Timer {
+                due,
+                every: Some(every),
+            }) => {
+                let next = due.after(every).max(now.after(DEFAULTS.timer_min_ms()));
+                table.insert(
+                    name.clone(),
+                    Timer {
+                        due: next,
+                        every: Some(every),
+                    },
+                );
+            }
+            Some(_) => {
+                table.remove(name);
+            }
+            None => {}
+        }
     }
 
     /// `installation`'s timers.

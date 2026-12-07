@@ -36,7 +36,7 @@ use geppio_plugin_api::{
 use serde::{Deserialize, Serialize};
 
 pub use disk::GrantsFile;
-pub use problems::{FileProblem, Problems};
+pub use problems::{FileProblem, Problems, Reported};
 
 use crate::error::{HostError, Invalid};
 use crate::grant::{Edge, Grant, GrantId, GrantStore, Lifetime, MAX_ADVANCED, MAX_GRANTS};

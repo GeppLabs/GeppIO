@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.38
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin host crate.
+- The plugin host runs the life of plugin instances behind a seam that whatever runs plugin code will fill: it starts an instance when something needs it (a call, an event, a timer it set) or with GeppIO when its manifest asks, tells it its budgets as it starts, suspends it quietly after 30 seconds with no other work than its own timers unless it may stay in the background, and starts a new one on the next event with its data and timers intact. Stop ends a plugin at once and clears its timers; Pause and Disable also keep it from starting until it is resumed.
+- A plugin that sends what the plugin contract never would, fails to start or does not start in time (5 seconds, or until it could take the answer to a call it waits for), uses more memory or computes longer than its budget, floods the host, or whose runtime fails, ends; three such failures within ten minutes suspend the plugin until the person resumes it, and how each instance ended keeps who brought what it was handling. A refused request only refuses that request, so no plugin can get another suspended. A plugin that computed 15 seconds within a minute waits for the rest of that minute; log lines past their limit are dropped and counted, never a failure, however many a plugin sends at once.
+- A plugin's events reach the plugins that may receive them at GeppIO's next tick, from one shared copy, so emitting costs the same whatever the number of receivers; a plugin that consumes several plugins' events takes them in turn. What waits for one plugin is held at most 4 MiB, at most a quarter of it from one caller or one event route, and a plugin with more waiting asks nothing more until it took some. Timers fire by GeppIO's clock, no more often than their minimum interval and with at most one event waiting, and are checked again when they fire and when they are delivered.
+- What a plugin does while it handles another plugin's call or event, after answering it or after awaiting a request of its own, counts as done for that plugin when a protected feature is reached. A call in flight that a grant for once alone still allows takes that grant.
+- Uninstalling a plugin drops its log and keeps its own data unless the person asks to remove it; only the same plugin installed again with the same installation id finds it. A failure of the store of plugins' data answers the plugin with the host's storage code. A save of the grants that failed in the background in a way that may pass is written again after 1 second, then with twice the delay each time up to a minute; identical problems are reported once with a count, and the first report that the grants file could not be read is never lost.
+- The repository checks keep the plugin host from reading a clock or reaching the environment, a process, the network or a standard stream, and let only its grants file reach the disk.
+
 ## 0.2.0-beta.37
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin host crate.

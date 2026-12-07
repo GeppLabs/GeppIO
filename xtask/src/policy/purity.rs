@@ -70,7 +70,7 @@ const MACROS: [&str; 10] = [
     "option_env",
 ];
 /// Methods of `Path` that touch the disk.
-const DISK_METHODS: [&str; 10] = [
+pub(super) const DISK_METHODS: [&str; 10] = [
     "exists",
     "try_exists",
     "metadata",
@@ -155,7 +155,7 @@ pub fn check_pure(path: &str, source: &str) -> Vec<Violation> {
 
 /// `Some` when the attribute starting at `tokens[0]` (`#`, an optional `!`, then `[`) holds a
 /// `path = ...` item, directly or inside `cfg_attr`.
-fn path_attribute(tokens: &[(usize, &str)]) -> Option<String> {
+pub(super) fn path_attribute(tokens: &[(usize, &str)]) -> Option<String> {
     let open = match tokens.get(1).map(|t| t.1) {
         Some("[") => 1,
         Some("!") if tokens.get(2).map(|t| t.1) == Some("[") => 2,

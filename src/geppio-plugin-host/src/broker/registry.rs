@@ -1,21 +1,41 @@
-//! The installed plugins the broker knows: each installation with its manifest and its
-//! running instance, if any. One installation per plugin (publisher and id) and per
-//! installation id; a plugin finds another only through an edge it declared, never by
-//! listing (no method lists plugins).
+//! The installed plugins the broker knows: each installation with its manifest, its code,
+//! whether it may run, its recent failures and its running instance, if any. One installation
+//! per plugin (publisher and id) and per installation id; a plugin finds another only through
+//! an edge it declared, never by listing (no method lists plugins).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 use geppio_plugin_api::{Manifest, PluginRef};
 
 use super::instance::InstanceId;
 use crate::error::HostError;
 use crate::identity::{Installation, InstallationId};
+use crate::time::Time;
+
+/// Whether an installed plugin may run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Run {
+    /// It runs when something needs it (or at start-up, when its manifest says so).
+    Enabled,
+    /// The person paused it for this run of the host: nothing starts it until resumed.
+    Paused,
+    /// The person disabled it: nothing starts it until enabled again.
+    Disabled,
+    /// Three failures within ten minutes suspended it until the person resumes it.
+    Suspended,
+}
 
 /// An installed plugin.
 #[derive(Debug)]
 pub(crate) struct Plugin {
     pub(crate) installation: Installation,
     pub(crate) manifest: Manifest,
+    /// Its entry file's bytes, read once by the host.
+    pub(crate) code: Arc<[u8]>,
+    pub(crate) run: Run,
+    /// When it failed lately, the oldest first.
+    pub(crate) failures: VecDeque<Time>,
     /// Its running instance.
     pub(crate) instance: Option<InstanceId>,
 }
@@ -33,6 +53,7 @@ impl Registry {
         &mut self,
         installation: Installation,
         manifest: Manifest,
+        code: Arc<[u8]>,
     ) -> Result<(), HostError> {
         if manifest.id() != &installation.plugin().id {
             return Err(HostError::OtherPlugin);
@@ -45,6 +66,9 @@ impl Registry {
         let plugin = Plugin {
             installation: installation.clone(),
             manifest,
+            code,
+            run: Run::Enabled,
+            failures: VecDeque::new(),
             instance: None,
         };
         self.plugins.insert(installation.id(), plugin);
@@ -73,5 +97,10 @@ impl Registry {
     /// Every installed plugin.
     pub(crate) fn all(&self) -> impl Iterator<Item = &Plugin> {
         self.plugins.values()
+    }
+
+    /// Every installation id.
+    pub(crate) fn ids(&self) -> Vec<InstallationId> {
+        self.plugins.keys().copied().collect()
     }
 }

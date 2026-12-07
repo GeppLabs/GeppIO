@@ -1,7 +1,7 @@
 //! The host's API on the broker: installing, updating and uninstalling plugins, the person's
-//! choices on grants and advanced modes, the hosting app's policy and workspace trust, and the
-//! host's tick. No frame reaches any of it: [`Broker::dispatch`](super::Broker::dispatch)
-//! only spends grants.
+//! choices on grants and advanced modes, the hosting app's policy and workspace trust (the
+//! person's controls over running plugins are `lifecycle.rs`'s, the tick `tick.rs`'s). No frame
+//! reaches any of it: `Broker::dispatch` only spends grants.
 //!
 //! Every change is followed at once by a check of the calls and subscriptions in flight (what
 //! no longer counts ends with `revoked`), then by a save of the grants file. The saves the
@@ -11,8 +11,10 @@
 //! ([`Saved::NotSaved`], also reported through the file's
 //! [`Problems`](crate::grants_file::Problems)); the others are queued on the writer.
 
+use std::sync::Arc;
+
 use geppio_fs::Disk;
-use geppio_plugin_api::{Capability, EndpointKey, Manifest, Scope};
+use geppio_plugin_api::{Capability, EndpointKey, Manifest, Scope, limits};
 
 use super::{Broker, EndCause};
 use crate::authority::{Policy, Trust};
@@ -34,6 +36,17 @@ pub enum Saved {
     Memory,
     /// Not on disk: in effect for this run only.
     NotSaved(HostError),
+}
+
+/// What becomes of a plugin's own data when it is uninstalled. Its grants and advanced mode
+/// never come back, whatever the choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DataChoice {
+    /// Kept (the default): the same plugin (publisher and id) installed again with the same
+    /// installation id finds it; no other plugin ever does.
+    Keep,
+    /// Removed, as the person asked.
+    Remove,
 }
 
 /// What the person grants, through a host-drawn screen.
@@ -60,16 +73,21 @@ pub enum Give {
 }
 
 impl<D: Disk> Broker<D> {
-    /// Installs a plugin; the grants it holds or provides that its manifest no longer matches
-    /// wait for the person ([`GrantStore::reconcile`](crate::GrantStore::reconcile)). Refused
-    /// when its installation id was given to another plugin (an installation id given again
-    /// to the same plugin finds its data again).
+    /// Installs a plugin with its code (its entry file's bytes, at most
+    /// [`limits::BUNDLE_BYTES`]); the grants it holds
+    /// or provides that its manifest no longer matches wait for the person
+    /// ([`GrantStore::reconcile`](crate::GrantStore::reconcile)). Refused when its installation
+    /// id was given to another plugin.
     pub fn install(
         &mut self,
         installation: Installation,
         manifest: Manifest,
+        code: Vec<u8>,
         now: Time,
     ) -> Result<Saved, HostError> {
+        if code.len() > limits::BUNDLE_BYTES {
+            return Err(HostError::TooLarge);
+        }
         if self
             .known
             .get(&installation.id())
@@ -77,7 +95,8 @@ impl<D: Disk> Broker<D> {
         {
             return Err(HostError::Installed);
         }
-        self.registry.install(installation.clone(), manifest)?;
+        self.registry
+            .install(installation.clone(), manifest, Arc::from(code))?;
         self.known
             .insert(installation.id(), installation.plugin().clone());
         let ended = match self.registry.get(installation.id()) {
@@ -87,7 +106,7 @@ impl<D: Disk> Broker<D> {
             None => Vec::new(),
         };
         self.recheck(now, &ended);
-        Ok(self.save(false))
+        Ok(self.save(false, now))
     }
 
     /// Updates the installed plugin `installation` to `after` (the same installation id; the
@@ -99,8 +118,12 @@ impl<D: Disk> Broker<D> {
         installation: InstallationId,
         after: Installation,
         manifest: Manifest,
+        code: Vec<u8>,
         now: Time,
     ) -> Result<Saved, HostError> {
+        if code.len() > limits::BUNDLE_BYTES {
+            return Err(HostError::TooLarge);
+        }
         let plugin = self.registry.get(installation).ok_or(HostError::Unknown)?;
         if after.plugin() != plugin.installation.plugin()
             && self.registry.by_ref(after.plugin()).is_some()
@@ -116,7 +139,7 @@ impl<D: Disk> Broker<D> {
         let ended = self.grants.update(&update, now)?;
         let before = plugin.installation.clone();
         if let Some(running) = plugin.instance {
-            self.end(running, EndCause::Replaced);
+            self.end(running, EndCause::Replaced, now);
         }
         self.events.forget(installation);
         self.timers.forget(&before);
@@ -128,17 +151,20 @@ impl<D: Disk> Broker<D> {
         if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.installation = after;
             plugin.manifest = manifest;
+            plugin.code = Arc::from(code);
             plugin.instance = None;
         }
         self.recheck(now, &ended);
-        Ok(self.save(!ended.is_empty()))
+        Ok(self.save(!ended.is_empty(), now))
     }
 
     /// Uninstalls `installation`: its instance ends, every grant it holds or provides ends,
-    /// with its advanced mode ([`GrantStore::uninstall`](crate::GrantStore::uninstall)).
+    /// with its advanced mode ([`GrantStore::uninstall`](crate::GrantStore::uninstall)); its
+    /// log, timers and events are dropped, and its own data is kept or removed as `data` says.
     pub fn uninstall(
         &mut self,
         installation: InstallationId,
+        data: DataChoice,
         now: Time,
     ) -> Result<Saved, HostError> {
         let instance = self
@@ -147,7 +173,7 @@ impl<D: Disk> Broker<D> {
             .ok_or(HostError::Unknown)?
             .instance;
         if let Some(running) = instance {
-            self.end(running, EndCause::Replaced);
+            self.end(running, EndCause::Replaced, now);
         }
         let plugin = self
             .registry
@@ -156,8 +182,12 @@ impl<D: Disk> Broker<D> {
         let ended = self.grants.uninstall(&plugin.installation, now);
         self.events.forget(installation);
         self.timers.forget(&plugin.installation);
+        if data == DataChoice::Remove {
+            self.storage.forget(&plugin.installation);
+        }
+        self.logs.forget(&plugin.installation);
         self.recheck(now, &ended);
-        Ok(self.save(true))
+        Ok(self.save(true, now))
     }
 
     /// Gives `holder` the grant the person chose; refused, with nothing changed, for anything
@@ -198,7 +228,7 @@ impl<D: Disk> Broker<D> {
             .grants
             .give(&plugin.installation, &plugin.manifest, ask, now)?;
         self.recheck(now, &ended);
-        Ok(self.save(false))
+        Ok(self.save(false, now))
     }
 
     /// Revokes `holder`'s grant for `subject`: what it allowed in flight ends with `revoked`.
@@ -211,7 +241,7 @@ impl<D: Disk> Broker<D> {
         let installation = self.installation(holder)?;
         let ended = self.grants.revoke(&installation, subject, now)?;
         self.recheck(now, &ended);
-        Ok(self.save(true))
+        Ok(self.save(true, now))
     }
 
     /// Confirms `holder`'s grant for `subject` that waits, with what the manifests hold now.
@@ -240,7 +270,7 @@ impl<D: Disk> Broker<D> {
             now,
         )?;
         self.recheck(now, &[]);
-        Ok(self.save(false))
+        Ok(self.save(false, now))
     }
 
     /// Declines `holder`'s grant for `subject` that waits: it ends.
@@ -253,7 +283,7 @@ impl<D: Disk> Broker<D> {
         let installation = self.installation(holder)?;
         let ended = self.grants.decline(&installation, subject, now)?;
         self.recheck(now, &ended);
-        Ok(self.save(true))
+        Ok(self.save(true, now))
     }
 
     /// Turns `installation`'s advanced mode on (refused under a policy that forbids it) or
@@ -267,7 +297,7 @@ impl<D: Disk> Broker<D> {
         let installation = self.installation(installation)?;
         let ended = self.grants.set_advanced(&installation, on, now)?;
         self.recheck(now, &ended);
-        Ok(self.save(!on))
+        Ok(self.save(!on, now))
     }
 
     /// Sets the hosting app's policy: what it now forbids stops counting at once.
@@ -282,17 +312,6 @@ impl<D: Disk> Broker<D> {
     pub fn set_trust(&mut self, trust: Trust, now: Time) {
         self.trust = trust;
         self.recheck(now, &[]);
-    }
-
-    /// The host's tick at `now`: calls past their deadline are answered `timeout`, unused
-    /// grants expire (what they allowed in flight ends), and a change is queued for the disk.
-    pub fn tick(&mut self, now: Time) -> Saved {
-        self.timeouts(now);
-        let ended = self.grants.expire(now);
-        if !ended.is_empty() {
-            self.recheck(now, &ended);
-        }
-        self.save(false)
     }
 
     fn installation(&self, id: InstallationId) -> Result<Installation, HostError> {

@@ -40,11 +40,13 @@
 //! the other budgets after them: they belong to the broker, which asks this module first.
 
 mod counts;
+#[cfg(test)]
+mod oracle_tests;
 mod policy;
 #[cfg(test)]
 mod scope_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use geppio_plugin_api::protocol::DenyReason;
 use geppio_plugin_api::{Capability, EndpointKey, EndpointKind, Manifest, PluginRef, Scope, Tier};

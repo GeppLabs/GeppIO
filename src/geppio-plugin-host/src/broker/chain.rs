@@ -1,13 +1,17 @@
 //! Call chains (the plugin API's design, §5.3, decision D5): computed by the host from each
-//! instance's unanswered inbound calls and the event delivery it is handling; nothing a plugin
-//! sends takes part, and no plugin ever sees a chain.
+//! instance's unanswered inbound calls and the delivery it is handling; nothing a plugin sends
+//! takes part, and no plugin ever sees a chain.
 //!
 //! - The chain of a request R from instance B is the union, over the calls B took and has not
 //!   answered itself (its caller still waiting or not: a caller that cancels, times out, ends
 //!   or loses its grant does not leave the chain of a plugin still working for it), of each
-//!   call's caller and that caller's own chain when it called, and, while B handles an
-//!   endpoint event, of the event's provider and the provider's chain when it emitted. B
-//!   itself is not in its chain.
+//!   call's caller and that caller's own chain when it called; and of what the frame B is
+//!   handling carries, from its delivery until the next delivery to B: for a call, its caller
+//!   and the caller's chain (so answering the call first does not take the caller out of
+//!   what B does in that turn); for an endpoint event, its provider and the provider's chain
+//!   when it emitted; for the reply to one of B's own requests, that request's chain. So what
+//!   B does after awaiting something it asked for while serving a call or handling an event
+//!   still carries that call's or that event's chain. B itself is not in its chain.
 //! - **Cycles and depth**, for every call: refused (`denied`/`chain`) when the provider is in
 //!   the chain, or when the chain holds 8 plugins or more.
 //! - **Protected exposures:** a call to one is delivered only when every plugin of the chain
@@ -17,10 +21,11 @@
 //!
 //! The rule is conservative: while B serves any call, all its requests carry that call's
 //! chain, even one a timer started. It is exact for a plugin that forwards inside its
-//! handler. **Residual risk, stated:** a plugin that has already answered a call and calls
-//! later, or keeps data it received, is not caught: when it calls, the call it answered is no
-//! longer in its chain. The consent screen for a protected exposure says so (R-07), and data
-//! already delivered cannot be recalled.
+//! handler, awaits included. **Residual risk, stated:** a plugin that keeps data it received
+//! and acts on it on a later, unrelated delivery (a timer, another plugin's call or event)
+//! after it answered the call or handled the event is not caught: neither is in its chain
+//! any more. The consent screen for a protected exposure says so (R-07), and data already
+//! delivered cannot be recalled.
 
 use std::collections::BTreeSet;
 
@@ -47,11 +52,11 @@ pub(crate) fn of(instance: &Instance) -> Chain {
         chain.extend(inbound.chain.iter().cloned());
     }
     for orphan in instance.orphans.values() {
-        chain.extend(orphan.iter().cloned());
+        chain.extend(orphan.chain.iter().cloned());
     }
     chain.extend(instance.sticky.iter().cloned());
-    if let Some(event) = &instance.event {
-        chain.extend(event.iter().cloned());
+    if let Some(slice) = &instance.slice {
+        chain.extend(slice.chain.iter().cloned());
     }
     chain.remove(&instance.installation);
     chain

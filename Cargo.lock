@@ -1696,7 +1696,7 @@ dependencies = [
 
 [[package]]
 name = "geppio"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "alacritty_terminal",
  "geppio-core",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-core"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppio-core",
  "geppio-format",
@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-format"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "serde",
  "serde_json",
@@ -1736,25 +1736,25 @@ dependencies = [
 
 [[package]]
 name = "geppio-fs"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppio-platform",
 ]
 
 [[package]]
 name = "geppio-i18n"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "geppio-platform"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 
 [[package]]
 name = "geppio-plugin-api"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppio-format",
  "serde",
@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-plugin-host"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppio-format",
  "geppio-fs",
@@ -1774,14 +1774,14 @@ dependencies = [
 
 [[package]]
 name = "geppio-uitest"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "geppui"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "gpui",
  "regex",
@@ -1789,11 +1789,11 @@ dependencies = [
 
 [[package]]
 name = "geppui-board"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 
 [[package]]
 name = "geppui-board-view"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppui",
  "geppui-board",
@@ -6292,7 +6292,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.0-beta.37"
+version = "0.2.0-beta.38"
 dependencies = [
  "geppio-core",
  "geppio-plugin-api",

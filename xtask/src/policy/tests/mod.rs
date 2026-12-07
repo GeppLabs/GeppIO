@@ -1,4 +1,5 @@
 mod directions;
+mod host;
 mod libraries;
 mod lockfiles;
 mod manifests;

@@ -1,9 +1,11 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
-//! no I/O or clock, record types that hold no value type of the JSON library, libraries that
+//! no I/O or clock, a plugin host that reads no clock and reaches the file system only through
+//! its grants file, record types that hold no value type of the JSON library, libraries that
 //! name no product, and the absence of cargo configuration directories.
 
 mod directions;
+mod host;
 mod libraries;
 mod lockfiles;
 mod manifests;
@@ -79,6 +81,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_terminal_modules(path, text));
         violations.extend(sources::check_model_disk(path, text));
         violations.extend(purity::check_pure(path, text));
+        violations.extend(host::check_host(path, text));
         violations.extend(records::check_records(path, text));
     }
     violations.extend(purity::check_roots(inputs.rust_sources));

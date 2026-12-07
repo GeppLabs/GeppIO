@@ -1,0 +1,156 @@
+//! The host's tick ([`Broker::tick`]), driven by the caller's clock: calls past their
+//! deadline, grants unused past their span, instances that did not start in time, idle
+//! instances, timers due (after the idle ones were suspended, so a timer starts a new
+//! instance), the emits since the last tick, what the plugins' data store keeps waiting, and a
+//! save of the grants when they changed or, with a growing delay, when a queued save failed in
+//! a way that may pass.
+
+use geppio_fs::Disk;
+use geppio_plugin_api::Capability;
+use geppio_plugin_api::protocol::StartReason;
+
+use super::Broker;
+use super::EndCause;
+use super::host::Saved;
+use super::instance::InstanceId;
+use super::registry::Run;
+use crate::grant::{Ended, Subject};
+use crate::time::{SECOND, Time};
+
+/// How long an instance with no pending work lives before it is suspended, unless it may stay
+/// alive.
+pub const IDLE_MS: u64 = 30 * SECOND;
+
+/// The most bytes waiting for one installation, in its instance's outbox (frames, call inputs
+/// and replies, encoded) and its event queues together: a call that would pass it is answered
+/// `unavailable`, an event is dropped and counted, and while more waits than this the
+/// instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure),
+/// so the replies it can be owed stay bounded too. One caller toward one provider
+/// ([`CALLER_BYTES`](super::CALLER_BYTES)) and one event route
+/// ([`ROUTE_BYTES`](super::ROUTE_BYTES)) each take at most a quarter of it.
+pub const QUEUED_BYTES: usize = 4 * 1_048_576;
+
+impl<D: Disk> Broker<D> {
+    /// The host's tick at `now` (see the module documentation).
+    pub fn tick(&mut self, now: Time) -> Saved {
+        self.timeouts(now);
+        let ended = self.grants.expire(now);
+        if !ended.is_empty() {
+            self.recheck(now, &ended);
+        }
+        self.unstarted(now);
+        self.suspend_idle(now);
+        self.fire_timers(now);
+        self.fan_out(now);
+        self.storage.flush();
+        self.save(false, now)
+    }
+
+    /// The bytes waiting for `installation` (see [`QUEUED_BYTES`]).
+    pub(super) fn queued_bytes(&self, installation: crate::identity::InstallationId) -> usize {
+        let outbox = self
+            .registry
+            .get(installation)
+            .and_then(|plugin| plugin.instance)
+            .and_then(|id| self.instances.get(&id))
+            .map_or(0, |instance| instance.waiting_bytes);
+        outbox.saturating_add(self.events.bytes(installation))
+    }
+
+    /// Ends every instance that has not started by its deadline
+    /// ([`START_MS`](super::START_MS), later while it waits for an answer of its own).
+    fn unstarted(&mut self, now: Time) {
+        let late: Vec<InstanceId> = self
+            .instances
+            .iter()
+            .filter(|(_, instance)| !instance.channel.started() && now >= instance.start_by)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in late {
+            self.end(id, EndCause::StartTimeout, now);
+        }
+    }
+
+    /// Whether more waits for `instance`'s installation than [`QUEUED_BYTES`]: its new
+    /// requests are refused until it took some.
+    pub(super) fn over_queued(&self, instance: InstanceId) -> bool {
+        self.instances
+            .get(&instance)
+            .is_some_and(|current| self.queued_bytes(current.installation.id()) > QUEUED_BYTES)
+    }
+
+    /// Fires every timer due at `now` of an enabled plugin, authorized as it fires (a plugin
+    /// the policy refuses timers gets none), starting its instance when it runs none.
+    fn fire_timers(&mut self, now: Time) {
+        for installation in self.registry.ids() {
+            let Some(plugin) = self.registry.get(installation) else {
+                continue;
+            };
+            if plugin.run != Run::Enabled {
+                continue;
+            }
+            let owner = plugin.installation.clone();
+            for name in self.timers.due(&owner, now) {
+                let fires = self
+                    .permit_for(installation, Capability::Timer, now)
+                    .is_ok();
+                let instance = if fires {
+                    self.activate(installation, StartReason::Demand, now)
+                } else {
+                    None
+                };
+                if let Some(current) = instance.and_then(|id| self.instances.get_mut(&id)) {
+                    current.queue_timer(name.clone());
+                }
+                self.timers.fired(&owner, &name, now);
+            }
+        }
+    }
+
+    /// Suspends every instance with no pending work for [`IDLE_MS`] that may not stay alive.
+    fn suspend_idle(&mut self, now: Time) {
+        let idle: Vec<InstanceId> = self
+            .instances
+            .iter()
+            .filter(|(_, instance)| {
+                !instance.persistent
+                    && !instance.busy(now)
+                    && !self.events.waiting(instance.installation.id())
+                    && now.since(instance.active) >= IDLE_MS
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in idle {
+            self.end(id, EndCause::Idle, now);
+        }
+    }
+
+    /// After a change that ended `ended`: an instance whose raised budgets or persistence
+    /// rested on what ended, on advanced mode or on what the policy now refuses, ends, as an
+    /// idle one would (its next instance starts with what it may have then).
+    pub(super) fn recheck_budgets(&mut self, now: Time, ended: &[Ended]) {
+        let defaults = geppio_plugin_api::budget::DEFAULTS;
+        let mut narrowed = Vec::new();
+        for (id, instance) in &self.instances {
+            let holder = &instance.installation;
+            let lost = |capability: Capability| {
+                !self.policy.allows(capability)
+                    || !self.grants.advanced(holder)
+                    || ended.iter().any(|end| {
+                        end.holder == *holder && end.subject == Subject::Capability(capability)
+                    })
+            };
+            let persistent = instance.persistent && lost(Capability::BackgroundPersistent);
+            let memory = instance.budgets.memory_mib() > defaults.memory_mib()
+                && lost(Capability::BudgetMemory);
+            let time =
+                instance.budgets.event_ms() > defaults.event_ms() && lost(Capability::BudgetTime);
+            if persistent || memory || time {
+                narrowed.push(*id);
+            }
+        }
+        for id in narrowed {
+            self.end(id, EndCause::Narrowed, now);
+        }
+    }
+}

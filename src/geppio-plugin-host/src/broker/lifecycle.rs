@@ -1,38 +1,77 @@
-//! Starting and ending instances (what the lifecycle needs now; starting on demand,
-//! suspension, Pause and Disable come with the runtime).
+//! Instances live and end (the plugin API's design, §3.6 and §6.9):
+//!
+//! - **Activation:** an instance starts when something needs it (a call or an event for a
+//!   provider or consumer that runs no instance, a timer it set) and, for a plugin whose
+//!   manifest says `startup`, when the host starts ([`Broker::start_up`]). Only a plugin that
+//!   is [`Run::Enabled`] starts, and only for a call or an event its authority and chain
+//!   allow. Its `init` carries its effective budgets and whether it may stay alive while
+//!   idle, authorized as it starts (a grant for once serves one instance).
+//! - **Failures:** an instance that sends a frame the prelude never would, fails to start or
+//!   does not start in time ([`START_MS`](super::START_MS), later while it waits for the
+//!   answer to a call of its own), breaks a budget only the runtime holds (memory, the
+//!   computation of one delivery, a trap) or floods its turn ends, and that is one of its
+//!   plugin's failures. A refused request (`rate`, `pendingRequests`, `pendingCalls`,
+//!   `messageSize`, `storage`, `timers`) only refuses that request and is recorded in the
+//!   activity log: it never counts, so one plugin cannot get another suspended by driving it
+//!   into refusals. Three failures within ten minutes suspend the plugin ([`Run::Suspended`])
+//!   until the person resumes it, as Pause does: its queued events are dropped and its timers
+//!   cleared. How an instance ended keeps what it was handling ([`Handling`](super::Handling)).
+//! - **Idle:** an instance with no pending work for 30 s is suspended quietly unless it may
+//!   stay alive (`background.persistent`); its own timers are not pending work, and a call
+//!   whose caller stopped waiting is only until its deadline. The next event (a timer
+//!   included) starts a new one, with its data and timers intact. An instance whose raised
+//!   budgets or persistence are taken away ends the same way.
+//! - **The person's controls:** Stop ends the running instance and clears its timers; Pause
+//!   and Disable also keep the plugin from starting until it is resumed or enabled.
 
 use geppio_fs::Disk;
-use geppio_plugin_api::Channel;
 use geppio_plugin_api::budget::DEFAULTS;
-use geppio_plugin_api::protocol::{Consumed, Init, ReplyError, StartReason, ToGuest};
+use geppio_plugin_api::manifest::Activation;
+use geppio_plugin_api::protocol::{Consumed, DenyReason, Init, ReplyError, StartReason, ToGuest};
+use geppio_plugin_api::scope::ScopeView;
+use geppio_plugin_api::{Budgets, Capability, Channel};
 
 use super::instance::{Instance, InstanceId};
+use super::registry::Run;
 use super::{Broker, ENDS_KEPT, EndCause, InstanceEnd};
+use crate::authority::{Conditions, Need, Permit, Question, authorize, decide};
 use crate::error::HostError;
 use crate::identity::InstallationId;
-use crate::time::Time;
+use crate::time::{MINUTE, Time};
+
+/// How many failures suspend a plugin, within [`FAILURE_SPAN`].
+pub const FAILURES: usize = 3;
+/// The span within which [`FAILURES`] failures suspend a plugin: ten minutes.
+pub const FAILURE_SPAN: u64 = 10 * MINUTE;
 
 impl<D: Disk> Broker<D> {
-    /// Creates an instance of the installed plugin `installation`, or answers its running one.
-    /// Its first frame, `init`, waits in its outbox. Instance ids are never given twice.
-    pub fn start(
+    /// Starts an instance of `installation` when it may run, or answers its running one;
+    /// `None` when it may not run (or every instance id was given).
+    pub(crate) fn activate(
         &mut self,
         installation: InstallationId,
         reason: StartReason,
         now: Time,
-    ) -> Result<InstanceId, HostError> {
-        let plugin = self.registry.get(installation).ok_or(HostError::Unknown)?;
+    ) -> Option<InstanceId> {
+        let plugin = self.registry.get(installation)?;
         if let Some(running) = plugin.instance {
-            return Ok(running);
+            return Some(running);
         }
+        if plugin.run != Run::Enabled {
+            return None;
+        }
+        self.worked();
+        let next = self.next_instance.checked_add(1)?;
+        let (budgets, persistent) = self.starting(installation, now);
+        let plugin = self.registry.get(installation)?;
         let manifest = &plugin.manifest;
         let init = Init {
             api: manifest.level(),
             plugin: plugin.installation.plugin().clone(),
             reason,
             locale: self.locale,
-            persistent: false,
-            budgets: DEFAULTS,
+            persistent,
+            budgets,
             exposes: manifest
                 .exposures()
                 .iter()
@@ -47,38 +86,142 @@ impl<D: Disk> Broker<D> {
                 })
                 .collect(),
         };
-        let next = self
-            .next_instance
-            .checked_add(1)
-            .ok_or(HostError::Exhausted)?;
         self.next_instance = next;
+        let owner = plugin.installation.clone();
         let id = InstanceId(next);
         let channel = Channel::new(manifest.level());
         let instance = Instance::new(
             plugin.installation.clone(),
             channel,
             ToGuest::Init(init),
+            budgets,
+            persistent,
             now,
         );
         self.instances.insert(id, instance);
         if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.instance = Some(id);
         }
-        Ok(id)
+        self.storage.load(&owner);
+        Some(id)
     }
 
-    /// Stops `instance` at once: its callers are answered `unavailable`, its own calls are
-    /// cancelled at their providers.
-    pub fn stop(&mut self, instance: InstanceId) -> Result<(), HostError> {
-        if !self.instances.contains_key(&instance) {
-            return Err(HostError::Unknown);
+    /// Starts every enabled plugin whose manifest asks to start with the host.
+    pub fn start_up(&mut self, now: Time) {
+        for id in self.registry.ids() {
+            let startup = self
+                .registry
+                .get(id)
+                .is_some_and(|p| p.manifest.activation() == Activation::Startup);
+            if startup {
+                self.activate(id, StartReason::Startup, now);
+            }
         }
-        self.end(instance, EndCause::Stopped);
-        Ok(())
     }
 
-    /// Ends `instance` for `cause` (see [`Broker::stop`]).
-    pub(super) fn end(&mut self, id: InstanceId, cause: EndCause) {
+    /// The effective budgets and persistence of an instance of `installation` starting now:
+    /// each raise and `background.persistent` authorized (spent) as a request of it would be.
+    fn starting(&mut self, installation: InstallationId, now: Time) -> (Budgets, bool) {
+        let raise = |permit: Result<Permit, DenyReason>| match permit {
+            Ok(permit) => match permit.allowed().scope().map(|scope| scope.view()) {
+                Some(ScopeView::Memory(n) | ScopeView::Time(n)) => Some(u64::from(n)),
+                _ => None,
+            },
+            Err(_) => None,
+        };
+        let memory = raise(self.permit_for(installation, Capability::BudgetMemory, now));
+        let time = raise(self.permit_for(installation, Capability::BudgetTime, now));
+        let persistent = self
+            .permit_for(installation, Capability::BackgroundPersistent, now)
+            .is_ok();
+        let budgets = Budgets::new(
+            memory.unwrap_or(DEFAULTS.memory_mib()),
+            time.unwrap_or(DEFAULTS.event_ms()),
+        )
+        .unwrap_or(DEFAULTS);
+        (budgets, persistent)
+    }
+
+    /// The effective budgets an instance of `installation` would have now, and whether it may
+    /// stay alive while idle, decided (nothing spent): for the host's screens.
+    pub fn effective_budgets(&self, installation: InstallationId, now: Time) -> (Budgets, bool) {
+        let memory = self
+            .may_use(installation, Capability::BudgetMemory, now)
+            .flatten();
+        let time = self
+            .may_use(installation, Capability::BudgetTime, now)
+            .flatten();
+        let persistent = self
+            .may_use(installation, Capability::BackgroundPersistent, now)
+            .is_some();
+        let budgets = Budgets::new(
+            memory.unwrap_or(DEFAULTS.memory_mib()),
+            time.unwrap_or(DEFAULTS.event_ms()),
+        )
+        .unwrap_or(DEFAULTS);
+        (budgets, persistent)
+    }
+
+    /// Whether `installation` may use `capability` now (decided, nothing spent): `Some` with
+    /// the budget its scope raises to, when it has one.
+    fn may_use(
+        &self,
+        installation: InstallationId,
+        capability: Capability,
+        now: Time,
+    ) -> Option<Option<u64>> {
+        let plugin = self.registry.get(installation)?;
+        let need = Need::Capability {
+            capability,
+            scope: None,
+        };
+        let question = Question {
+            caller: &plugin.installation,
+            manifest: &plugin.manifest,
+            need: &need,
+            provider: None,
+        };
+        let decision = decide(&self.grants, &question, &self.conditions(now));
+        let allowed = decision.allowed()?;
+        Some(match allowed.scope().map(|scope| scope.view()) {
+            Some(ScopeView::Memory(n) | ScopeView::Time(n)) => Some(u64::from(n)),
+            _ => None,
+        })
+    }
+
+    /// A permit for `capability` of `installation` now, authorized as a request of it would be.
+    pub(super) fn permit_for(
+        &mut self,
+        installation: InstallationId,
+        capability: Capability,
+        now: Time,
+    ) -> Result<Permit, DenyReason> {
+        self.worked();
+        let plugin = self
+            .registry
+            .get(installation)
+            .ok_or(DenyReason::NotDeclared)?;
+        let need = Need::Capability {
+            capability,
+            scope: None,
+        };
+        let question = Question {
+            caller: &plugin.installation,
+            manifest: &plugin.manifest,
+            need: &need,
+            provider: None,
+        };
+        let conditions = Conditions {
+            trust: self.trust,
+            policy: &self.policy,
+            now,
+        };
+        authorize(&mut self.grants, &question, &conditions)
+    }
+
+    /// Ends `instance` for `cause`: its callers are answered `unavailable`, its own calls are
+    /// withdrawn from their providers; a cause that is a failure counts as one.
+    pub(super) fn end(&mut self, id: InstanceId, cause: EndCause, now: Time) {
         let Some(instance) = self.instances.remove(&id) else {
             return;
         };
@@ -101,6 +244,7 @@ impl<D: Disk> Broker<D> {
             let unavailable = Err(ReplyError::Unavailable);
             self.answer(inbound.caller, inbound.request, inbound.ticket, unavailable);
         }
+        let failure = cause.failure();
         let ends = self.ends.entry(installation).or_default();
         if ends.len() >= ENDS_KEPT {
             ends.pop_front();
@@ -109,6 +253,99 @@ impl<D: Disk> Broker<D> {
             instance: id,
             installation,
             cause,
+            handling: instance.slice.as_ref().and_then(|slice| slice.origin),
         });
+        if failure {
+            self.failed(installation, now);
+        }
+    }
+
+    /// Counts a failure of `installation` at `now`; the third within [`FAILURE_SPAN`]
+    /// suspends it, ending its instance.
+    pub(super) fn failed(&mut self, installation: InstallationId, now: Time) {
+        let Some(plugin) = self.registry.get_mut(installation) else {
+            return;
+        };
+        plugin.failures.push_back(now);
+        while plugin
+            .failures
+            .front()
+            .is_some_and(|at| now.since(*at) > FAILURE_SPAN)
+        {
+            plugin.failures.pop_front();
+        }
+        if plugin.failures.len() < FAILURES {
+            return;
+        }
+        plugin.run = Run::Suspended;
+        let (owner, running) = (plugin.installation.clone(), plugin.instance);
+        self.events.drop_for(installation);
+        self.timers.forget(&owner);
+        if let Some(running) = running {
+            self.end(running, EndCause::Suspended, now);
+        }
+    }
+
+    /// Whether `installation` may run, and how.
+    pub fn run_state(&self, installation: InstallationId) -> Option<Run> {
+        self.registry.get(installation).map(|plugin| plugin.run)
+    }
+
+    /// Stops `installation`'s running instance at once and clears its timers; the next event
+    /// starts a new one.
+    pub fn stop(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+        self.halt(installation, None, now)
+    }
+
+    /// Stops `installation` and keeps it from starting until [`Broker::resume`].
+    pub fn pause(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+        self.halt(installation, Some(Run::Paused), now)
+    }
+
+    /// Stops `installation` and keeps it from starting until [`Broker::resume`].
+    pub fn disable(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+        self.halt(installation, Some(Run::Disabled), now)
+    }
+
+    /// Lets `installation` run again (paused, disabled or suspended by failures), its failures
+    /// forgotten.
+    pub fn resume(&mut self, installation: InstallationId) -> Result<(), HostError> {
+        let plugin = self
+            .registry
+            .get_mut(installation)
+            .ok_or(HostError::Unknown)?;
+        plugin.run = Run::Enabled;
+        plugin.failures.clear();
+        Ok(())
+    }
+
+    fn halt(
+        &mut self,
+        installation: InstallationId,
+        run: Option<Run>,
+        now: Time,
+    ) -> Result<(), HostError> {
+        let plugin = self
+            .registry
+            .get_mut(installation)
+            .ok_or(HostError::Unknown)?;
+        let cause = match run {
+            Some(run) => {
+                plugin.run = run;
+                self.events.drop_for(installation);
+                if run == Run::Disabled {
+                    EndCause::Disabled
+                } else {
+                    EndCause::Paused
+                }
+            }
+            None => EndCause::Stopped,
+        };
+        let owner = plugin.installation.clone();
+        if let Some(running) = plugin.instance {
+            self.end(running, cause, now);
+        }
+        self.timers.forget(&owner);
+        Ok(())
     }
 }

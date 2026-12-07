@@ -1,7 +1,7 @@
 //! Call chains: a protected endpoint reached through an intermediary, the residual of a
 //! plugin that answers first and calls later, cycles, depth, and an event's chain.
 
-use geppio_plugin_api::protocol::{DenyReason, ReplyError, ToGuest};
+use geppio_plugin_api::protocol::{DenyReason, Event, ReplyError, ToGuest};
 use geppio_plugin_api::{CallKind, EndpointKind};
 use serde_json::json;
 
@@ -10,7 +10,7 @@ use crate::broker::MAX_CHAIN;
 
 /// The other plugin calls the reader's `reader.list`; the reader, while serving it, calls the
 /// store's protected `store.put`.
-fn forwarded(put_granted: bool) -> (World<geppio_fs::RealDisk>, Guest, Guest, Guest) {
+fn forwarded(put_granted: bool) -> (World<MemoryDisk>, Guest, Guest, Guest) {
     let mut w = world(true);
     w.grant(w.reader, w.store, EndpointKind::Command, "store.put");
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
@@ -71,18 +71,44 @@ fn a_chained_call_to_a_protected_endpoint_needs_every_plugins_own_grant() {
     );
 }
 
-/// The stated residual risk: a plugin that answers its caller first and calls later is not
-/// caught, since the call it served is no longer in its chain.
+/// Answering the call first does not take its caller out of what the deputy does in that
+/// turn: a call's slice holds until the next delivery. The stated residual risk is a plugin
+/// that acts later, on an unrelated delivery (here its own timer).
 #[test]
-fn answering_first_and_calling_later_is_the_stated_residual() {
+fn answering_first_is_caught_in_the_same_turn_and_a_later_unrelated_delivery_is_the_residual() {
     let (mut w, mut reader, store, mut other) = forwarded(false);
+    let timer = geppio_plugin_api::protocol::MethodCall::TimerSet {
+        name: geppio_plugin_api::Name::parse("tick.later").unwrap(),
+        after_ms: 1_000,
+        every_ms: None,
+    };
+    let set = reader.request(&mut w.broker, timer);
+    assert!(reader.reply(&mut w.broker, set).is_ok());
     let asked = other.request(
         &mut w.broker,
         call(READER, CallKind::Service, "reader.list", json!({})),
     );
     let (served, _) = reader.call(&mut w.broker);
+    // In the call's turn: the answer, then the protected call with the caller's input.
     reader.answer(&mut w.broker, served, json!([]));
+    let put = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Command, "store.put", json!(1)),
+    );
     assert!(other.reply(&mut w.broker, asked).is_ok());
+    assert_eq!(
+        reader.reply(&mut w.broker, put),
+        Err(ReplyError::Denied(DenyReason::Chain)),
+        "the call it answered is still what it handles"
+    );
+    assert!(store.frames(&mut w.broker).is_empty());
+    // Later, on its own timer: the residual, as documented.
+    w.broker.tick(now().after(1_000));
+    let frames = reader.frames(&mut w.broker);
+    assert!(matches!(
+        frames.as_slice(),
+        [ToGuest::Event(Event::Timer { .. })]
+    ));
     reader.request(
         &mut w.broker,
         call(STORE, CallKind::Command, "store.put", json!(1)),
@@ -90,14 +116,40 @@ fn answering_first_and_calling_later_is_the_stated_residual() {
     assert_eq!(
         store.frames(&mut w.broker).len(),
         1,
-        "delivered: the residual, as documented"
+        "delivered: the residual"
     );
+}
+
+#[test]
+fn what_a_deputy_does_once_a_request_made_while_serving_is_answered_carries_the_caller() {
+    let (mut w, mut reader, store, mut other) = forwarded(false);
+    let asked = other.request(
+        &mut w.broker,
+        call(READER, CallKind::Service, "reader.list", json!({})),
+    );
+    let (served, _) = reader.call(&mut w.broker);
+    let read = geppio_plugin_api::protocol::MethodCall::StorageGet { key: skey("k") };
+    let read = reader.request(&mut w.broker, read);
+    reader.answer(&mut w.broker, served, json!([]));
+    assert!(other.reply(&mut w.broker, asked).is_ok());
+    // The reply to `read` carries the chain it was made under: the other plugin's.
+    let next = w.broker.next_frame(reader.id, now()).unwrap();
+    assert!(matches!(ToGuest::decode(&next).unwrap(), ToGuest::Reply { id, .. } if id == read));
+    let put = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Command, "store.put", json!(1)),
+    );
+    assert_eq!(
+        reader.reply(&mut w.broker, put),
+        Err(ReplyError::Denied(DenyReason::Chain))
+    );
+    assert!(store.frames(&mut w.broker).is_empty());
 }
 
 /// Plugins `acme.p0` … `acme.p<n-1>`, each consuming `link.next` of the next one, every edge
 /// granted, all started.
-fn line(n: usize, back: bool) -> (Broker, Vec<Guest>) {
-    let mut broker: Broker = Broker::new(setup(Policy::open()));
+fn line(n: usize, back: bool) -> (Broker<MemoryDisk>, Vec<Guest>) {
+    let mut broker: Broker<MemoryDisk> = Broker::new(setup(Policy::open()));
     let name = |i: usize| format!("acme.p{i}");
     for i in 0..n {
         let mut consumes = vec![];
@@ -133,7 +185,12 @@ fn line(n: usize, back: bool) -> (Broker, Vec<Guest>) {
             serde_json::Value::Array(consumes),
         );
         broker
-            .install(installation(&name(i), 10 + i as u8), made, now())
+            .install(
+                installation(&name(i), 10 + i as u8),
+                made,
+                Vec::new(),
+                now(),
+            )
             .unwrap();
     }
     let id = |i: usize| installation(&name(i), 10 + i as u8).id();
@@ -201,21 +258,29 @@ fn a_chain_of_eight_plugins_goes_no_further() {
 }
 
 #[test]
-fn an_event_being_handled_is_part_of_the_chain_until_its_turn_ends() {
+fn an_event_being_handled_is_part_of_the_chain_until_the_next_delivery_and_its_replies_carry_it() {
     let mut w = world(false);
     w.grant(w.reader, w.store, EndpointKind::Event, "store.changed");
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let mut store = Guest::start(&mut w.broker, w.store);
+    let timer = geppio_plugin_api::protocol::MethodCall::TimerSet {
+        name: geppio_plugin_api::Name::parse("tick.later").unwrap(),
+        after_ms: 1_000,
+        every_ms: None,
+    };
+    let set = reader.request(&mut w.broker, timer);
+    assert!(reader.reply(&mut w.broker, set).is_ok());
     let emitted = store.request(&mut w.broker, emit("store.changed", json!({"n": 1})));
     assert!(store.reply(&mut w.broker, emitted).is_ok());
+    w.broker.tick(now());
     let bytes = w.broker.next_frame(reader.id, now()).unwrap();
     assert!(matches!(
         ToGuest::decode(&bytes).unwrap(),
         ToGuest::Event(_)
     ));
-    // While handling the store's event, calling the store again is a cycle, for as long as
-    // the turn lasts: nothing but `turn_ended` closes it here (no frame is taken between).
+    // While handling the store's event, calling the store again is a cycle, until the next
+    // frame is taken for the reader: nothing else closes it.
     let first = reader.request(
         &mut w.broker,
         call(STORE, CallKind::Service, "store.get", json!(1)),
@@ -224,26 +289,48 @@ fn an_event_being_handled_is_part_of_the_chain_until_its_turn_ends() {
         &mut w.broker,
         call(STORE, CallKind::Service, "store.get", json!(2)),
     );
-    w.broker.turn_ended(reader.id);
+    let chain = Err(ReplyError::Denied(DenyReason::Chain));
+    let next = w.broker.next_frame(reader.id, now()).unwrap();
+    assert_eq!(
+        ToGuest::decode(&next).unwrap(),
+        ToGuest::Reply {
+            id: first,
+            outcome: chain.clone()
+        }
+    );
+    // The reply to a request made while handling the event carries the event's chain: what
+    // the reader does once it awaited it is still part of the event.
     let third = reader.request(
         &mut w.broker,
         call(STORE, CallKind::Service, "store.get", json!(3)),
     );
-    let replies = reader.frames(&mut w.broker);
-    let chain = Err(ReplyError::Denied(DenyReason::Chain));
     assert_eq!(
-        replies,
+        reader.frames(&mut w.broker),
         vec![
             ToGuest::Reply {
-                id: first,
+                id: second,
                 outcome: chain.clone()
             },
             ToGuest::Reply {
-                id: second,
+                id: third,
                 outcome: chain
             },
-        ],
-        "{third:?} went out once the turn ended"
+        ]
+    );
+    // A delivery that carries no chain closes it: the timer set before the event.
+    w.broker.tick(now().after(1_000));
+    let bytes = w.broker.next_frame(reader.id, now()).unwrap();
+    assert!(matches!(
+        ToGuest::decode(&bytes).unwrap(),
+        ToGuest::Event(Event::Timer { .. })
+    ));
+    let fourth = reader.request(
+        &mut w.broker,
+        call(STORE, CallKind::Service, "store.get", json!(4)),
+    );
+    assert!(
+        reader.frames(&mut w.broker).is_empty(),
+        "{fourth:?} went out"
     );
     assert_eq!(store.frames(&mut w.broker).len(), 1);
 }
@@ -264,6 +351,13 @@ enum Gone {
 fn a_caller_that_stops_waiting_stays_in_the_deputys_chain_until_the_deputy_answers() {
     for gone in [Gone::Cancelled, Gone::TimedOut, Gone::Ended, Gone::Revoked] {
         let (mut w, mut reader, store, mut other) = forwarded(false);
+        let timer = geppio_plugin_api::protocol::MethodCall::TimerSet {
+            name: geppio_plugin_api::Name::parse("tick.later").unwrap(),
+            after_ms: 1_000,
+            every_ms: None,
+        };
+        let set = reader.request(&mut w.broker, timer);
+        assert!(reader.reply(&mut w.broker, set).is_ok());
         let mut asked = call(READER, CallKind::Service, "reader.list", json!({}));
         if let geppio_plugin_api::protocol::MethodCall::EndpointsCall { timeout_ms, .. } =
             &mut asked
@@ -315,8 +409,15 @@ fn a_caller_that_stops_waiting_stays_in_the_deputys_chain_until_the_deputy_answe
             "{gone:?}: still in the chain"
         );
         assert!(store.frames(&mut w.broker).is_empty());
-        // The reader answers the call itself: only now does it leave the chain.
+        // The reader answers the call itself: it leaves the chain at its next, unrelated
+        // delivery (the refusal it just took still carries the call).
         reader.answer(&mut w.broker, served, json!([]));
+        w.broker.tick(now().after(1_000));
+        let frames = reader.frames(&mut w.broker);
+        assert!(
+            matches!(frames.as_slice(), [ToGuest::Event(Event::Timer { .. })]),
+            "{gone:?}"
+        );
         reader.request(
             &mut w.broker,
             call(STORE, CallKind::Command, "store.put", json!(2)),
@@ -328,9 +429,9 @@ fn a_caller_that_stops_waiting_stays_in_the_deputys_chain_until_the_deputy_answe
 
 #[test]
 fn a_middle_plugin_without_its_own_grant_stops_a_longer_chain() {
-    let mut broker: Broker = Broker::new(setup(Policy::open()));
+    let mut broker: Broker<MemoryDisk> = Broker::new(setup(Policy::open()));
     broker
-        .install(installation(STORE, 2), store_manifest(), now())
+        .install(installation(STORE, 2), store_manifest(), Vec::new(), now())
         .unwrap();
     let name = |i: usize| format!("acme.p{i}");
     for i in 0..3 {
@@ -364,7 +465,12 @@ fn a_middle_plugin_without_its_own_grant_stops_a_longer_chain() {
             serde_json::Value::Array(consumes),
         );
         broker
-            .install(installation(&name(i), 10 + i as u8), made, now())
+            .install(
+                installation(&name(i), 10 + i as u8),
+                made,
+                Vec::new(),
+                now(),
+            )
             .unwrap();
     }
     let id = |i: usize| installation(&name(i), 10 + i as u8).id();

@@ -1,0 +1,738 @@
+//! Generated sequences of turns and host changes, against the pure decision and an independent
+//! model of chains: grants given and revoked, advanced modes, policies and trust changed,
+//! plugins stopped, paused, resumed and reinstalled, time moving, and four plugins taking what
+//! waits for them in turns, as the runtime's driver hands them over (`Broker::turn`), each turn
+//! sending requests, answers and `started`, computing for a generated time, sometimes breaking
+//! a budget or sending a frame the prelude never would, so throttles, failures and
+//! suspensions are generated too. After every step:
+//!
+//! - a request the decision or the chain model refuses when it is dispatched is answered with
+//!   an error, and a call or an emit it refused reaches nobody;
+//! - a call, an endpoint event or a timer's event reaches an instance only when the decision
+//!   at that moment allows it (a call that spent a grant for once, when every other step still
+//!   allows it);
+//! - no plugin receives another plugin's data: a value read from storage is its own, a call
+//!   names its true caller, an event its true provider, a reply answers its own request;
+//! - nothing panics.
+//!
+//! Each run counts the states worth reaching and holds a minimum of each.
+
+mod model;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use geppio_plugin_api::protocol::{
+    CallId, Event, MethodCall, ReplyError, RequestId, StartReason, ToGuest, ToHost,
+};
+use geppio_plugin_api::{CallKind, Capability, EndpointKey, EndpointKind, Name};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::authority::tests::Lcg;
+use crate::authority::{Need, Trust};
+use crate::broker::Run as Running;
+use crate::grant::Subject;
+use crate::runtime::{Breach, Frames, Turn, TurnEnd};
+use model::{Chains, Made, allowed, chain_refuses, need_of, without_grant};
+
+const THIRD: &str = "acme.third";
+
+/// What an instance asked, by request id.
+#[derive(Clone, Debug)]
+enum Asked {
+    Read,
+    Write,
+    Timer,
+    Call { tag: u64, command: bool },
+    Emit,
+}
+
+#[derive(Default)]
+struct Side {
+    next: u64,
+    asked: BTreeMap<u64, (Asked, bool)>,
+    calls: Vec<(CallId, Value)>,
+}
+
+/// The states a run should reach, counted.
+#[derive(Clone, Copy, Debug, Default)]
+struct Seen {
+    calls: usize,
+    events: usize,
+    timers: usize,
+    refusals: usize,
+    reads: usize,
+    chain_refusals: usize,
+    protected_through_a_chain: usize,
+    revoked_in_flight: usize,
+    restarts: usize,
+    throttled: usize,
+    suspended: usize,
+}
+
+struct Run {
+    broker: Broker<MemoryDisk>,
+    now: Time,
+    third: InstallationId,
+    next_installation: u8,
+    sides: BTreeMap<InstanceId, Side>,
+    chains: Chains,
+    tags: u64,
+    /// Calls and emits the decision or the chain refused: they must reach nobody.
+    refused: BTreeSet<u64>,
+    /// Calls made with a grant for once.
+    once: BTreeSet<u64>,
+    /// Each call's instance and request id, by its tag.
+    calls: BTreeMap<u64, (InstanceId, u64)>,
+    /// The instances each installation ran.
+    started: BTreeMap<InstallationId, BTreeSet<InstanceId>>,
+    suspended: BTreeSet<InstallationId>,
+    seen: Seen,
+}
+
+fn third_manifest() -> geppio_plugin_api::Manifest {
+    manifest(
+        THIRD,
+        json!([]),
+        json!([]),
+        json!([consumption(
+            STORE,
+            "event",
+            "store.changed",
+            1,
+            "Follows notes."
+        )]),
+    )
+}
+
+fn name_of(broker: &Broker<MemoryDisk>, installation: InstallationId) -> String {
+    broker
+        .registry
+        .get(installation)
+        .map_or_else(String::new, |p| {
+            p.installation.plugin().id.as_str().to_owned()
+        })
+}
+
+/// The frames of one turn, the instance's request ids taken from its side.
+struct Building {
+    frames: Vec<Vec<u8>>,
+}
+
+impl Run {
+    fn new() -> Run {
+        let mut w = world(true);
+        let third = installation(THIRD, 4);
+        w.broker
+            .install(third.clone(), third_manifest(), Vec::new(), now())
+            .unwrap();
+        Run {
+            broker: w.broker,
+            now: now(),
+            third: third.id(),
+            next_installation: 10,
+            sides: BTreeMap::new(),
+            chains: Chains::default(),
+            tags: 0,
+            refused: BTreeSet::new(),
+            once: BTreeSet::new(),
+            calls: BTreeMap::new(),
+            started: BTreeMap::new(),
+            suspended: BTreeSet::new(),
+            seen: Seen::default(),
+        }
+    }
+
+    fn plugins(&self) -> Vec<InstallationId> {
+        self.broker.registry.ids()
+    }
+
+    fn pick_plugin(&self, rng: &mut Lcg) -> InstallationId {
+        let all = self.plugins();
+        all[rng.below(all.len())]
+    }
+
+    /// One host change.
+    fn change(&mut self, rng: &mut Lcg) {
+        let (reader, store, other, third) = (
+            installation(READER, 1).id(),
+            installation(STORE, 2).id(),
+            installation(OTHER, 3).id(),
+            self.third,
+        );
+        let edges = [
+            (reader, store, EndpointKind::Service, "store.get"),
+            (reader, store, EndpointKind::Command, "store.put"),
+            (reader, store, EndpointKind::Event, "store.changed"),
+            (other, reader, EndpointKind::Service, "reader.list"),
+            (other, store, EndpointKind::Command, "store.put"),
+            (third, store, EndpointKind::Event, "store.changed"),
+        ];
+        let lifetimes = [
+            Lifetime::Once,
+            Lifetime::Session,
+            Lifetime::UntilRevoked,
+            Lifetime::UntilRevoked,
+        ];
+        let now = self.now;
+        match rng.below(13) {
+            0..=3 => {
+                let (holder, provider, kind, name) = edges[rng.below(edges.len())];
+                let give = Give::Edge {
+                    provider,
+                    key: crate::fixtures::key(kind, name, 1),
+                    lifetime: lifetimes[rng.below(lifetimes.len())],
+                };
+                let _ = self.broker.give(holder, give, now);
+            }
+            4 => {
+                let grants: Vec<(InstallationId, Subject)> = self
+                    .broker
+                    .grants
+                    .grants()
+                    .map(|g| (g.holder().id(), g.subject().clone()))
+                    .collect();
+                if !grants.is_empty() {
+                    let (holder, subject) = grants[rng.below(grants.len())].clone();
+                    let _ = self.broker.revoke(holder, &subject, now);
+                }
+            }
+            5 => {
+                let _ = self.broker.set_advanced(reader, rng.below(2) == 0, now);
+                let give = Give::Capability {
+                    capability: Capability::BudgetMemory,
+                    scope: None,
+                    lifetime: lifetimes[rng.below(lifetimes.len())],
+                };
+                let _ = self.broker.give(reader, give, now);
+            }
+            6 => {
+                let policies = [
+                    Policy::open(),
+                    Policy::open(),
+                    Policy::open(),
+                    Policy::open().without_edges(),
+                    Policy::open().denying(Capability::Storage),
+                    Policy::open().denying(Capability::Timer),
+                    Policy::open().without_advanced(),
+                ];
+                self.broker
+                    .set_policy(policies[rng.below(policies.len())].clone(), now);
+            }
+            7 => {
+                let trust = [Trust::Trusted, Trust::NotTrusted][rng.below(2)];
+                self.broker.set_trust(trust, now);
+            }
+            8 => {
+                let target = self.pick_plugin(rng);
+                let _ = match rng.below(8) {
+                    0 => self.broker.stop(target, now),
+                    1 => self.broker.pause(target, now),
+                    2 => self.broker.disable(target, now),
+                    _ => self.broker.resume(target),
+                };
+            }
+            9..=11 => {
+                self.now = self.now.after(rng.next() % 6_000);
+                self.broker.tick(self.now);
+            }
+            _ => {
+                // The third plugin uninstalled and installed again under a new installation id.
+                if self.next_installation < 250
+                    && self
+                        .broker
+                        .uninstall(self.third, DataChoice::Remove, now)
+                        .is_ok()
+                {
+                    self.next_installation += 1;
+                    let again = installation(THIRD, self.next_installation);
+                    if self
+                        .broker
+                        .install(again.clone(), third_manifest(), Vec::new(), now)
+                        .is_ok()
+                    {
+                        self.third = again.id();
+                    }
+                }
+            }
+        }
+        self.settle();
+    }
+
+    /// Forgets the instances that ended and counts the plugins newly suspended.
+    fn settle(&mut self) {
+        let live: BTreeSet<InstanceId> = self.broker.live().into_iter().collect();
+        self.sides.retain(|id, _| live.contains(id));
+        self.chains.forget(&live);
+        for plugin in self.plugins() {
+            let suspended = self.broker.run_state(plugin) == Some(Running::Suspended);
+            if suspended && self.suspended.insert(plugin) {
+                self.seen.suspended += 1;
+            } else if !suspended {
+                self.suspended.remove(&plugin);
+            }
+        }
+    }
+
+    /// Starts an instance of a random plugin, as a call or an event would.
+    fn wake(&mut self, rng: &mut Lcg) {
+        let plugin = self.pick_plugin(rng);
+        let _ = self.broker.activate(plugin, StartReason::Demand, self.now);
+        self.settle();
+    }
+
+    /// A request `id` (of `holder`, named `me`) makes in the turn being built.
+    fn request(
+        &mut self,
+        id: InstanceId,
+        holder: InstallationId,
+        me: &str,
+        turn: &mut Building,
+        rng: &mut Lcg,
+        handling_call: bool,
+    ) {
+        self.tags += 1;
+        let tag = self.tags;
+        // Mostly what its manifest consumes, sometimes what it does not.
+        let targets: &[(&str, CallKind, &str)] = match me {
+            READER => &[
+                (STORE, CallKind::Service, "store.get"),
+                (STORE, CallKind::Command, "store.put"),
+                (STORE, CallKind::Service, "store.list"),
+            ],
+            OTHER => &[
+                (READER, CallKind::Service, "reader.list"),
+                (READER, CallKind::Service, "reader.list"),
+                (STORE, CallKind::Command, "store.put"),
+            ],
+            _ => &[
+                (STORE, CallKind::Service, "store.get"),
+                (THIRD, CallKind::Service, "third.none"),
+            ],
+        };
+        // A plugin handling a call often calls the protected `store.put` on.
+        let pick = if handling_call && rng.below(2) == 0 {
+            2
+        } else {
+            [0, 1, 2, 2, 2, 2, 3, 3, 4, 0][rng.below(10)]
+        };
+        let (call, asked) = match pick {
+            0 => (MethodCall::StorageGet { key: skey("k") }, Asked::Read),
+            1 => (
+                MethodCall::StorageSet {
+                    key: skey("k"),
+                    value: json(json!({ "owner": me })),
+                },
+                Asked::Write,
+            ),
+            2 => {
+                let (provider, kind, name) = if handling_call {
+                    (STORE, CallKind::Command, "store.put")
+                } else {
+                    targets[rng.below(targets.len())]
+                };
+                let call = super::call(provider, kind, name, json!({ "from": me, "n": tag }));
+                let asked = Asked::Call {
+                    tag,
+                    command: kind == CallKind::Command,
+                };
+                (call, asked)
+            }
+            3 => {
+                let name = ["store.changed", "store.changed", "reader.list"][rng.below(3)];
+                (emit(name, json!({ "from": me, "n": tag })), Asked::Emit)
+            }
+            _ => (
+                MethodCall::TimerSet {
+                    name: Name::parse("tick.t").unwrap(),
+                    after_ms: 1_000,
+                    every_ms: Some(1_000 + rng.next() % 2_000),
+                },
+                Asked::Timer,
+            ),
+        };
+        let need = need_of(&call);
+        let mut refused = !allowed(&self.broker, holder, &need, self.now);
+        let next = self.sides.get(&id).map_or(1, |side| side.next + 1);
+        let made = match asked {
+            Asked::Call { tag, .. } => Made::Call(tag),
+            Asked::Emit => Made::Emit(tag),
+            _ => Made::Other,
+        };
+        let upstream = self.chains.made(id, holder, next, made);
+        if let Need::Edge { provider, key } = &need {
+            let caller = self
+                .broker
+                .registry
+                .get(holder)
+                .map(|p| p.installation.clone());
+            let target = self
+                .broker
+                .registry
+                .by_ref(provider)
+                .map(|p| p.installation.clone());
+            if let (Some(caller), Some(target)) = (caller, target) {
+                let once = self
+                    .broker
+                    .grants
+                    .find_edge(&caller, &target, key)
+                    .is_some_and(|g| g.lifetime() == Lifetime::Once);
+                if once {
+                    self.once.insert(tag);
+                }
+                if !refused && chain_refuses(&self.broker, target.id(), &need, &upstream, self.now)
+                {
+                    refused = true;
+                    self.seen.chain_refusals += 1;
+                }
+            }
+        }
+        if refused && matches!(asked, Asked::Call { .. } | Asked::Emit) {
+            self.refused.insert(tag);
+        }
+        if matches!(asked, Asked::Call { .. }) {
+            self.calls.insert(tag, (id, next));
+        }
+        let side = self.sides.entry(id).or_default();
+        side.next = next;
+        side.asked.insert(next, (asked, refused));
+        let frame = ToHost::Request {
+            id: RequestId::new(next).unwrap(),
+            call,
+        };
+        turn.frames.push(frame.encode().into_bytes());
+    }
+
+    /// A random instance takes what waits for it, one frame at a time, each in its own turn.
+    fn deliver(&mut self, rng: &mut Lcg) {
+        let live = self.broker.live();
+        if live.is_empty() {
+            return;
+        }
+        let id = live[rng.below(live.len())];
+        for _ in 0..1 + rng.below(4) {
+            if !self.broker.is_live(id) {
+                break;
+            }
+            self.take_one(id, rng);
+        }
+        self.settle();
+    }
+
+    fn take_one(&mut self, id: InstanceId, rng: &mut Lcg) {
+        let Some(holder) = self.broker.instances.get(&id).map(|i| i.installation.id()) else {
+            return;
+        };
+        let me = name_of(&self.broker, holder);
+        // What the decision allows now, before the frame is taken: `holder` receiving
+        // another plugin's events, and other plugins calling `holder`.
+        let mut events = BTreeMap::new();
+        let mut callers = BTreeMap::new();
+        for other in self.plugins().into_iter().filter(|p| *p != holder) {
+            let Some(plugin) = self.broker.registry.get(other) else {
+                continue;
+            };
+            let (provider, manifest) = (
+                plugin.installation.plugin().clone(),
+                plugin.manifest.clone(),
+            );
+            for exposure in manifest.exposures() {
+                let need = Need::Edge {
+                    provider: provider.clone(),
+                    key: exposure.key().clone(),
+                };
+                events.insert(
+                    (other, exposure.key().clone()),
+                    allowed(&self.broker, holder, &need, self.now),
+                );
+            }
+        }
+        if let Some(plugin) = self.broker.registry.get(holder) {
+            let (provider, manifest) = (
+                plugin.installation.plugin().clone(),
+                plugin.manifest.clone(),
+            );
+            for caller in self.plugins().into_iter().filter(|c| *c != holder) {
+                for exposure in manifest.exposures() {
+                    let need = Need::Edge {
+                        provider: provider.clone(),
+                        key: exposure.key().clone(),
+                    };
+                    let yes = allowed(&self.broker, caller, &need, self.now);
+                    let spent = without_grant(&self.broker, caller, &need, self.now);
+                    callers.insert(
+                        (name_of(&self.broker, caller), exposure.key().clone()),
+                        (yes, spent),
+                    );
+                }
+            }
+        }
+        let timers = self.broker.policy.allows(Capability::Timer);
+        if self
+            .broker
+            .instances
+            .get_mut(&id)
+            .is_some_and(|i| i.throttled(self.now))
+        {
+            self.seen.throttled += 1;
+        }
+        let Some(bytes) = self.broker.next_frame(id, self.now) else {
+            return;
+        };
+        let frame = ToGuest::decode(&bytes).unwrap();
+        let mut turn = Building { frames: Vec::new() };
+        let mut handling_call = false;
+        match frame {
+            ToGuest::Init(_) => {
+                self.chains.took_other(id);
+                let runs = self.started.entry(holder).or_default();
+                if runs.insert(id) && runs.len() > 1 {
+                    self.seen.restarts += 1;
+                }
+                for _ in 0..rng.below(3) {
+                    self.request(id, holder, &me, &mut turn, rng, false);
+                }
+                turn.frames.push(ToHost::Started.encode().into_bytes());
+            }
+            ToGuest::Event(Event::Timer { .. }) => {
+                assert!(timers, "a timer the policy refuses");
+                self.chains.took_other(id);
+                self.seen.timers += 1;
+            }
+            ToGuest::Event(Event::Endpoint {
+                provider,
+                name,
+                version,
+                payload,
+                ..
+            }) => {
+                let from = payload.value()["from"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                assert_eq!(
+                    from,
+                    provider.id.as_str(),
+                    "an event names its true provider"
+                );
+                let n = payload.value()["n"].as_u64().unwrap_or_default();
+                assert!(!self.refused.contains(&n), "a refused emit was delivered");
+                let source = self
+                    .broker
+                    .registry
+                    .by_ref(&provider)
+                    .map(|p| p.installation.id());
+                let key = EndpointKey {
+                    kind: EndpointKind::Event,
+                    name,
+                    version,
+                };
+                let ok = source.is_some_and(|s| events.get(&(s, key)).copied().unwrap_or(false));
+                assert!(ok, "an event {me} may not receive now");
+                self.chains.took_event(id, n);
+                self.seen.events += 1;
+            }
+            ToGuest::Call(call) => {
+                let input = call.input.value().clone();
+                let from = input["from"].as_str().unwrap_or_default().to_owned();
+                assert_eq!(
+                    from,
+                    call.caller.id.as_str(),
+                    "a call names its true caller"
+                );
+                let n = input["n"].as_u64().unwrap_or_default();
+                assert!(!self.refused.contains(&n), "a refused call was delivered");
+                let key = model::edge(
+                    call.caller.clone(),
+                    call.kind,
+                    EndpointKey {
+                        kind: EndpointKind::Service,
+                        name: call.name.clone(),
+                        version: call.version,
+                    },
+                );
+                let Need::Edge { key, .. } = key else {
+                    return;
+                };
+                let (yes, spent) = callers
+                    .get(&(from, key.clone()))
+                    .copied()
+                    .unwrap_or((false, false));
+                // A call made with a grant for once, or that took one when it was decided
+                // again (the broker marks it), is held to every step but the grant.
+                let marked = self.calls.get(&n).is_some_and(|(caller, request)| {
+                    self.broker
+                        .instances
+                        .get(caller)
+                        .and_then(|i| i.requests.get(&RequestId::new(*request).unwrap()))
+                        .is_some_and(|o| o.once)
+                });
+                assert!(
+                    yes || ((self.once.contains(&n) || marked) && spent),
+                    "a call {me} may not receive now: tag {n}"
+                );
+                let upstream = self.chains.took_call(id, call.id, n);
+                if key.name.as_str() == "store.put" && upstream.len() > 1 {
+                    self.seen.protected_through_a_chain += 1;
+                }
+                handling_call = true;
+                self.sides
+                    .entry(id)
+                    .or_default()
+                    .calls
+                    .push((call.id, input));
+                self.seen.calls += 1;
+            }
+            ToGuest::Cancel(call) => {
+                self.chains.took_other(id);
+                if let Some(side) = self.sides.get_mut(&id) {
+                    side.calls.retain(|(c, _)| *c != call);
+                }
+            }
+            ToGuest::Reply {
+                id: request,
+                outcome,
+            } => {
+                self.chains.took_reply(id, request.get());
+                self.answered(id, &me, request.get(), outcome);
+            }
+        }
+        // Answer a call it holds, sometimes, then ask for more.
+        if rng.below(2) == 0
+            && let Some(side) = self.sides.get_mut(&id)
+            && let Some((call, input)) = side.calls.pop()
+        {
+            let reply = ToHost::Reply {
+                id: call,
+                outcome: Ok(super::json(json!({ "by": me, "for": input }))),
+            };
+            turn.frames.push(reply.encode().into_bytes());
+            self.chains.answered(id, call);
+        }
+        for _ in 0..rng.below(3) {
+            self.request(id, holder, &me, &mut turn, rng, handling_call);
+        }
+        self.end_turn(id, turn, rng);
+    }
+
+    /// Checks the answer to `request` of `id`.
+    fn answered(
+        &mut self,
+        id: InstanceId,
+        me: &str,
+        request: u64,
+        outcome: Result<geppio_plugin_api::Json, ReplyError>,
+    ) {
+        let asked = self
+            .sides
+            .get(&id)
+            .and_then(|s| s.asked.get(&request))
+            .cloned();
+        let Some((asked, refused)) = asked else {
+            return;
+        };
+        if refused {
+            assert!(outcome.is_err(), "{me}: a refused request was allowed");
+            self.seen.refusals += 1;
+        }
+        match outcome {
+            Ok(value) => {
+                let value = value.value().clone();
+                match asked {
+                    Asked::Read => {
+                        assert!(
+                            value.is_null() || value["owner"] == json!(me),
+                            "{me} read another plugin's data: {value}"
+                        );
+                        self.seen.reads += usize::from(!value.is_null());
+                    }
+                    Asked::Call {
+                        tag,
+                        command: false,
+                    } => {
+                        assert_eq!(value["for"]["from"], json!(me));
+                        assert_eq!(value["for"]["n"], json!(tag));
+                    }
+                    Asked::Call { command: true, .. }
+                    | Asked::Write
+                    | Asked::Timer
+                    | Asked::Emit => {
+                        assert!(value.is_null());
+                    }
+                }
+            }
+            Err(ReplyError::Revoked) if matches!(asked, Asked::Call { .. }) => {
+                self.seen.revoked_in_flight += 1;
+            }
+            Err(_) => {}
+        }
+    }
+
+    /// Hands the turn to the broker as the runtime's driver would: a generated computation,
+    /// sometimes a breach or a frame the prelude never sends.
+    fn end_turn(&mut self, id: InstanceId, turn: Building, rng: &mut Lcg) {
+        let mut frames = Frames::new();
+        for frame in turn.frames {
+            assert!(frames.push(frame).is_ok());
+        }
+        let end = match rng.below(200) {
+            0 => TurnEnd::Breach(Breach::Time),
+            1 => {
+                let _ = frames.push(br#"{"type":"bogus"}"#.to_vec());
+                TurnEnd::Settled { used_ms: 0 }
+            }
+            2..=5 => TurnEnd::Settled {
+                used_ms: 1_500 + rng.next() % 500,
+            },
+            _ => TurnEnd::Settled {
+                used_ms: rng.next() % 20,
+            },
+        };
+        self.broker.turn(id, Turn::new(frames, end), self.now);
+    }
+}
+
+#[test]
+fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
+    let mut total = Seen::default();
+    for seed in 0..64u64 {
+        let mut rng = Lcg(seed);
+        let mut run = Run::new();
+        for _ in 0..800 {
+            match rng.below(10) {
+                0..=2 => run.change(&mut rng),
+                3 => run.wake(&mut rng),
+                _ => run.deliver(&mut rng),
+            }
+        }
+        let seen = run.seen;
+        // Every sequence reaches the common states.
+        assert!(
+            seen.timers > 0 && seen.refusals > 0 && seen.restarts > 0,
+            "seed {seed}: {seen:?}"
+        );
+        total.calls += seen.calls;
+        total.events += seen.events;
+        total.timers += seen.timers;
+        total.refusals += seen.refusals;
+        total.reads += seen.reads;
+        total.chain_refusals += seen.chain_refusals;
+        total.protected_through_a_chain += seen.protected_through_a_chain;
+        total.revoked_in_flight += seen.revoked_in_flight;
+        total.restarts += seen.restarts;
+        total.throttled += seen.throttled;
+        total.suspended += seen.suspended;
+    }
+    // And the run reaches the rarer ones, each many times.
+    let rare = [
+        total.calls,
+        total.events,
+        total.reads,
+        total.chain_refusals,
+        total.protected_through_a_chain,
+        total.revoked_in_flight,
+        total.throttled,
+        total.suspended,
+    ];
+    assert!(rare.iter().all(|n| *n >= 10), "{total:?}");
+}
