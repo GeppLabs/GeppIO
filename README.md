@@ -36,6 +36,7 @@ cargo deny --locked check -W unmaintained
 | `src/geppui-board-view` | The Board component: draws a board of widgets and runs its drag, resize, guide and transfer gestures over the layout engine. |
 | `src/geppio-platform` | The operating-system services behind safe, typed functions: the only crate with `unsafe` code. No dependencies. |
 | `src/geppio-fs` | The path authority: file names, paths, size limits, the data folder and the atomic file every stored file is written with. |
+| `src/geppio-format` | The strict reading rules every stored and exchanged JSON file follows: size, unique keys, depth, kind and version, typed records. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
 | `src/geppio` | The desktop application. |

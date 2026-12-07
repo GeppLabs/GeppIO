@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.34
+
+- What the application shows does not change, and every stored file the application writes is read and written as before.
+- The rules every stored and exchanged file is read by (its size, unique keys, depth, kind and version, then exactly the fields of its version) live in a crate of their own, `geppio-format`, the one implementation the plugin contract will also read its manifests and messages with.
+- The value a file is read into is built by the same pass over the text that checks it. The JSON library's private raw-value key is therefore an ordinary key in every build: a strict format refuses it as a field it does not know; the preferences ignore it at their top level and are set aside as unrecognised when it appears inside one of their values. Before, in the application's own build, an object whose first key was that one was read as the JSON text inside its string, whose repeated keys and nesting the checks never saw.
+- The repository checks refuse any use of files, the network, processes, the environment, threads or the clock in the crate of the reading rules.
+- The size the release job reports for the executable is recorded (23,796,224 bytes), and the rules for the executable's size and for the waiting time of the checks are written down: the executable stays as small as possible without costing function, speed or robustness, and a delivery should wait at most 15 minutes for its checks.
+
 ## 0.2.0-beta.33
 
 - What the application shows does not change.

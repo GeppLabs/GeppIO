@@ -15,10 +15,10 @@ This page is the reference of every file the application stores or exchanges. Ea
 
 ## Common rules
 
-Every file, or the header of a binary file, is one JSON object in UTF-8 with the fields `kind`, the name of its format, and `version`, an integer; a writer puts them first. A reader (`src/geppio-core/src/stored.rs`) checks, in order:
+Every file, or the header of a binary file, is one JSON object in UTF-8 with the fields `kind`, the name of its format, and `version`, an integer; a writer puts them first. A reader (the crate `geppio-format`, which the model names `stored`) checks, in order:
 
 1. the size, against the format's limit;
-2. the syntax: one JSON value, no object repeating a key (`"a"` and `"\u0061"` are the same key), at most 64 levels of arrays and objects;
+2. the syntax: one JSON value, no object repeating a key (`"a"` and `"\u0061"` are the same key), at most 64 levels of arrays and objects. The value read is built by the same walk of the text that checks it, so every key is an ordinary key: none has a meaning of its own in the JSON library, and nothing deeper than the limit is ever parsed;
 3. the envelope: another `kind` is "another kind of file"; a `version` other than the one this build reads, or none, is "unsupported version";
 4. the record of that version: a missing field, a field it does not know, a value of another type, or a value in another form than the one the record writes (an array for an object) is "malformed".
 

@@ -1,6 +1,7 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
-//! shape and pins, lockfile sources, the location of `unsafe` and FFI, libraries that name
-//! no product, and the absence of cargo configuration directories.
+//! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
+//! no I/O or clock, libraries that name no product, and the absence of cargo configuration
+//! directories.
 
 mod directions;
 mod libraries;
@@ -75,6 +76,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_unsafe(path, text));
         violations.extend(sources::check_terminal_modules(path, text));
         violations.extend(sources::check_model_disk(path, text));
+        violations.extend(sources::check_pure(path, text));
     }
     let protocol = inputs
         .rust_sources

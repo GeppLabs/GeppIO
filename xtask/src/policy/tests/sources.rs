@@ -179,6 +179,60 @@ fn the_model_names_only_the_pure_rules_of_the_path_authority() {
 }
 
 #[test]
+fn a_pure_crate_names_no_file_network_process_environment_thread_or_clock() {
+    let allowed = [
+        "use std::cell::Cell;",
+        "use std::{collections::BTreeMap, fmt};",
+        "use std::time::Duration;",
+        "let d = std::time::{Duration};",
+        "// std::fs::read",
+        r#"let s = "std::process::Command";"#,
+        "let stdfs = my::std_fs;",
+    ]
+    .join("\n");
+    assert!(check_pure("src/geppio-format/src/lib.rs", &allowed).is_empty());
+    let source = [
+        "use std::fs;",
+        "let t = std :: time::Instant::now();",
+        "use std::{env, net::TcpStream};",
+        "use std::time::{Duration, SystemTime};",
+        "use std::time;",
+        "std::thread::spawn(f);",
+        "use std::{collections::{BTreeMap}, process::{Command}};",
+        "use std::*;",
+        "use std::time::*;",
+    ]
+    .join("\n");
+    let named = [
+        (1, "fs"),
+        (2, "time::Instant"),
+        (3, "env"),
+        (3, "net"),
+        (4, "time::SystemTime"),
+        (5, "time"),
+        (6, "thread"),
+        (7, "process"),
+        (8, "*"),
+        (9, "time::*"),
+    ];
+    assert_eq!(
+        messages(&check_pure("src/geppio-format/src/shape.rs", &source)),
+        named
+            .iter()
+            .map(|(line, name)| format!(
+                "src/geppio-format/src/shape.rs: line {line}: a pure crate names `std::{name}`; \
+                 it reaches no file, network, process, environment, thread or clock \
+                 (docs/architecture/crates.md)"
+            ))
+            .collect::<Vec<_>>()
+    );
+    // Only the pure crates' own sources: elsewhere the rule does not apply.
+    assert!(check_pure("src/geppio-core/src/a.rs", &source).is_empty());
+    assert!(check_pure("src/geppio-format/tests/a.rs", &source).is_empty());
+    assert!(PURE_SOURCES.iter().all(|folder| folder.ends_with("/src/")));
+}
+
+#[test]
 fn a_cargo_configuration_directory_anywhere_fails() {
     let entries = vec![
         Entry::new(".cargo", Kind::Directory),

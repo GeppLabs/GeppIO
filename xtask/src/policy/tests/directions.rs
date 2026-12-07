@@ -135,6 +135,26 @@ fn forbidden_reachability_fails_even_through_other_packages() {
     );
 }
 
+/// The strict reading rules are model code: they never reach the UI framework either.
+#[test]
+fn the_reading_rules_never_reach_the_ui_framework() {
+    let metadata = metadata(
+        &[("geppio-format", &[]), ("serde_json", &[]), ("gpui", &[])],
+        &["geppio-format"],
+        &[
+            ("geppio-format", &["serde_json"]),
+            ("serde_json", &["gpui"]),
+        ],
+    );
+    assert_eq!(
+        messages(&check_reachability(&metadata)),
+        vec![
+            "src/geppio-format/Cargo.toml: `geppio-format` reaches `gpui` in the resolved \
+             graph (docs/architecture/crates.md)"
+        ]
+    );
+}
+
 /// The platform crate is a leaf: it declares nothing and reaches nothing, not even another
 /// workspace crate.
 #[test]

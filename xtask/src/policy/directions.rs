@@ -13,12 +13,14 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppio-i18n", &["serde_json"]),
     ("geppio-platform", &[]),
     ("geppio-fs", &["geppio-platform"]),
+    ("geppio-format", &["serde", "serde_json"]),
     (
         "geppio-core",
         &[
             "geppui-board",
             "geppio-i18n",
             "geppio-fs",
+            "geppio-format",
             "regex",
             "serde",
             "serde_json",
@@ -54,8 +56,8 @@ const CRATES_DOC: &str = "docs/architecture/crates.md";
 /// The members that reach no other package: the pure layout engine and the platform crate,
 /// which holds the workspace's only `unsafe` code and depends on `std` alone.
 const LEAVES: [&str; 2] = ["geppui-board", "geppio-platform"];
-/// The product model, which never reaches the UI framework.
-const MODEL: &str = "geppio-core";
+/// The model's crates, which never reach the UI framework.
+const MODEL: [&str; 2] = ["geppio-format", "geppio-core"];
 const UI_FRAMEWORK: &str = "gpui";
 const LIBRARY_PREFIX: &str = "geppui";
 const PRODUCT_PREFIX: &str = "geppio";
@@ -123,7 +125,7 @@ pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
         if LEAVES.contains(&package.name.as_str()) {
             forbidden.extend(reached.iter().map(String::as_str));
         }
-        if package.name == MODEL && reached.contains(UI_FRAMEWORK) {
+        if MODEL.contains(&package.name.as_str()) && reached.contains(UI_FRAMEWORK) {
             forbidden.push(UI_FRAMEWORK);
         }
         if package.name.starts_with(LIBRARY_PREFIX) {

@@ -98,7 +98,7 @@ Rules:
 | Command | Checks |
 | --- | --- |
 | `cargo run --locked -p xtask -- check` | all five below |
-| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, the libraries (`src/geppui*/`) never naming the product (the owner and name of the root manifest's `repository` URL), no `.cargo` directory |
+| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, the pure crates (`geppio-format`) naming no file, network, process, environment, thread or clock of `std`, the libraries (`src/geppui*/`) never naming the product (the owner and name of the root manifest's `repository` URL), no `.cargo` directory |
 | `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
 | `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used; no pt-BR text of the catalogs in the libraries' Rust files |
@@ -110,6 +110,8 @@ Rules:
 | `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |
 
 ### Release executable size
+
+The executable stays as small as possible: (1) reduce it whenever the only cost is the time of the checks; (2) removing code that is not used is always fine; (3) a reduction that would cost function, speed or robustness is brought to the owner to decide before anything changes (aborting on panic was refused under this rule: it would turn a failed background write into the end of the application).
 
 `xtask/release-size.txt` records the size in bytes of `target/release/geppio.exe` as the release job in CI builds it. `check release-binary` compares the executable with it, with a margin of 64 KiB either way, and prints one line:
 
@@ -247,6 +249,6 @@ With `--captures`, each `snapshot` also writes an image to `.local/ui/<run>/<cas
 | Secrets | a whitespace check and a secret scan of the whole history |
 | Required | succeeds only when every job above succeeded; this is the check to require |
 
-The three Windows jobs run in parallel, one per compile profile. Each restores a cache of dependency artefacts whose key (`scripts/ci/deps-key.sh`) covers the toolchain, the dependency part of the lockfiles and the build profiles of the root manifest only, so a version change of the workspace does not invalidate it and a change to a profile, which recompiles every dependency, does. Caches are saved from `main`, after `scripts/ci/prune-target.sh` removes the workspace's own artefacts. The target is six minutes with a warm cache; the release job takes longer, because the release build optimises the whole program when it links it ([local](local.md)).
+The three Windows jobs run in parallel, one per compile profile. Each restores a cache of dependency artefacts whose key (`scripts/ci/deps-key.sh`) covers the toolchain, the dependency part of the lockfiles and the build profiles of the root manifest only, so a version change of the workspace does not invalidate it and a change to a profile, which recompiles every dependency, does. Caches are saved from `main`, after `scripts/ci/prune-target.sh` removes the workspace's own artefacts. What matters for the checks is the time a person waits for a delivery, not the machine minutes: up to 15 minutes is good; between 15 and 20 is tolerable and to be avoided; above 20 is a problem. Size is never traded for time: shorten the wait only where it costs nothing in size (a job in parallel, a repeated compilation removed, a cache that was being lost). A wait near 20 minutes goes to the owner as a proposal before anything is implemented. The release job is the slowest, because the release build optimises the whole program when it links it ([local](local.md)).
 
 Run the same commands locally before a commit; the workflow adds nothing a local run cannot do.

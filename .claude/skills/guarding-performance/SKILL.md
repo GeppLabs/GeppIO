@@ -16,7 +16,8 @@ The application must be light, efficient and never freeze.
 | One keystroke in a 1 MiB document | 4 ms or less of UI-thread work |
 | One frame while dragging a widget | 8 ms or less |
 | Memory | no growth above 10% of the recorded baseline without an Issue |
-| Executable size | the release job's size is recorded in `xtask/release-size.txt`; `check release-binary` warns (never fails) when it grows by more than 64 KiB. Growth is explained in the delivery that causes it, and the record is then set on purpose from the number the release job reports. The owner wants the executable as small as possible without giving up function or speed: unwinding stays, optimisation stays at the speed level, compression is ruled out |
+| Executable size | as small as possible, by the owner's rules: reduce whenever the only cost is the time of the checks; removing unused code is always fine; a reduction that would cost function, speed or robustness goes to the owner first (unwinding stays, optimisation stays at the speed level, compression is ruled out). The release job's size is recorded in `xtask/release-size.txt`; `check release-binary` warns (never fails) when it grows by more than 64 KiB; growth is explained in the delivery that causes it and the record is then set on purpose from the number the release job reports |
+| Waiting time of the checks | up to 15 minutes per delivery is good, 15 to 20 tolerable, above 20 a problem; never trade size for time; shorten the wait only where it costs no size; near 20 minutes, propose to the owner before implementing |
 
 ## Rules
 

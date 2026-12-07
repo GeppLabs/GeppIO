@@ -1,0 +1,20 @@
+[package]
+name = "geppio-format"
+description = "GeppIO's strict reading rules for stored and exchanged JSON: size, syntax, unique keys, depth and value count, the kind and version envelope, typed records and their canonical writing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# A pure leaf of the model: no I/O, no clock, no randomness (`xtask check policy`).
+[dependencies]
+# The typed records of each format and their derives.
+serde.workspace = true
+# The JSON syntax. The values are built by this crate's own walk of the text, never by the
+# library's `Value` deserializer (see `shape.rs`).
+serde_json.workspace = true
+
+[lints]
+workspace = true

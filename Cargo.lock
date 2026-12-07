@@ -1696,7 +1696,7 @@ dependencies = [
 
 [[package]]
 name = "geppio"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "alacritty_terminal",
  "geppio-core",
@@ -1713,9 +1713,10 @@ dependencies = [
 
 [[package]]
 name = "geppio-core"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "geppio-core",
+ "geppio-format",
  "geppio-fs",
  "geppio-i18n",
  "geppui-board",
@@ -1726,33 +1727,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "geppio-format"
+version = "0.2.0-beta.34"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "geppio-fs"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "geppio-platform",
 ]
 
 [[package]]
 name = "geppio-i18n"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "geppio-platform"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 
 [[package]]
 name = "geppio-uitest"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "geppui"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "gpui",
  "regex",
@@ -1760,11 +1769,11 @@ dependencies = [
 
 [[package]]
 name = "geppui-board"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 
 [[package]]
 name = "geppui-board-view"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "geppui",
  "geppui-board",
@@ -6263,7 +6272,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.0-beta.33"
+version = "0.2.0-beta.34"
 dependencies = [
  "geppio-core",
  "serde",
