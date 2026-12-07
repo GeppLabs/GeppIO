@@ -473,9 +473,9 @@ fn an_own_event_needs_its_exposure() {
         denied(DenyReason::NotDeclared),
         "a service is not emitted"
     );
-    assert_eq!(
-        ask(changed, &Policy::open().without_edges()),
-        denied(DenyReason::Policy)
+    assert!(
+        allowed(&ask(changed, &Policy::open().without_edges())),
+        "an own event is allowed under a policy without edges; it reaches nobody"
     );
 }
 

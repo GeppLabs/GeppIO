@@ -28,7 +28,13 @@
 //!
 //! [`decide`] changes nothing: it answers for display. Whatever has an effect asks
 //! [`authorize`], which decides and, in the same call, spends the grant used (a grant for once
-//! is gone, any other records its use), so a grant for once allows exactly one request.
+//! is gone, any other records its use), so a grant for once allows exactly one request. It
+//! answers with a [`Permit`], the only value the host's services act on: nothing but
+//! `authorize` makes one, and it cannot be copied.
+//!
+//! An own event ([`Need::Emit`]) is checked against its declaration only: under a policy that
+//! refuses edges it is still allowed, and reaches nobody, since each consumer's delivery is an
+//! edge the policy refuses.
 //!
 //! The rate budget and the reading of a request come before these steps, the call chain and
 //! the other budgets after them: they belong to the broker, which asks this module first.
@@ -202,23 +208,89 @@ pub fn decide(
     }
 }
 
-/// [`decide`], and when it allows through a grant, that grant spent in the same call: a grant
-/// for once is gone, any other records its use at `conditions.now`. The one way a request
-/// with an effect is allowed.
+/// The proof that one request was authorized: who asked, what it needs and what was
+/// allowed. Only [`authorize`] makes one; the host's services act only on one and take it by
+/// value, so it serves one effect. It cannot be built or copied elsewhere:
+///
+/// ```compile_fail
+/// fn forge(caller: geppio_plugin_host::Installation, need: geppio_plugin_host::authority::Need,
+///          allowed: geppio_plugin_host::authority::Allowed) -> geppio_plugin_host::authority::Permit {
+///     geppio_plugin_host::authority::Permit { caller, need, allowed }
+/// }
+/// ```
+///
+/// ```compile_fail
+/// fn copy(p: &geppio_plugin_host::authority::Permit) -> geppio_plugin_host::authority::Permit {
+///     p.clone()
+/// }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+pub struct Permit {
+    caller: Installation,
+    need: Need,
+    allowed: Allowed,
+}
+
+impl Permit {
+    /// Who asked: the installation of the instance the request came from.
+    pub fn caller(&self) -> &Installation {
+        &self.caller
+    }
+
+    /// What the request needs.
+    pub fn need(&self) -> &Need {
+        &self.need
+    }
+
+    /// What was allowed.
+    pub fn allowed(&self) -> &Allowed {
+        &self.allowed
+    }
+}
+
+/// [`decide`], and when it allows, the grant it rests on spent in the same call (a grant for
+/// once is gone, any other records its use at `conditions.now`), with the [`Permit`] for the
+/// one effect. The one way a request with an effect is allowed.
 pub fn authorize(
     store: &mut GrantStore,
     question: &Question<'_>,
     conditions: &Conditions<'_>,
-) -> Decision {
-    let decision = decide(store, question, conditions);
-    if let Some(id) = decision.allowed().and_then(Allowed::grant)
+) -> Result<Permit, DenyReason> {
+    let allowed = steps(store, question, conditions)?;
+    if let Some(id) = allowed.grant
         && store.spend(id, conditions.now).is_err()
     {
-        // `decide` allowed it through a live grant, so spending it cannot fail; if it ever
+        // The steps allowed it through a live grant, so spending it cannot fail; if it ever
         // did, the request is refused rather than allowed without its grant.
-        return Decision::Denied(DenyReason::NoGrant);
+        return Err(DenyReason::NoGrant);
     }
-    decision
+    Ok(Permit {
+        caller: question.caller.clone(),
+        need: question.need.clone(),
+        allowed,
+    })
+}
+
+/// Whether an edge's decision would allow `question` but for the grant lookup: the caller's
+/// own manifest, its declaration of the edge, the provider installed and still exposing the
+/// endpoint, trust and the policy. For a call made with a grant for once, which the call
+/// itself spent: every other step still holds it to the conditions of a call made now.
+pub(crate) fn counts_without_grant(question: &Question<'_>, conditions: &Conditions<'_>) -> bool {
+    let Need::Edge { provider, key } = question.need else {
+        return false;
+    };
+    if question.manifest.id() != &question.caller.plugin().id
+        || question.manifest.consumption(provider, key).is_none()
+    {
+        return false;
+    }
+    let exposed = question
+        .provider
+        .filter(|p| p.installation.plugin() == provider && p.manifest.id() == &provider.id)
+        .is_some_and(|p| p.manifest.exposure(key).is_some());
+    exposed
+        && trusted(trust_need(question.need), conditions.trust).is_ok()
+        && conditions.policy.allows_edges()
 }
 
 fn steps(
@@ -265,9 +337,6 @@ fn steps(
                 .filter(|_| key.kind == EndpointKind::Event)
                 .ok_or(DenyReason::NotDeclared)?;
             trusted(trust_need(question.need), conditions.trust)?;
-            if !conditions.policy.allows_edges() {
-                return Err(DenyReason::Policy);
-            }
             Ok(Allowed {
                 grant: None,
                 protected: exposure.protected(),

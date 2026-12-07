@@ -133,10 +133,11 @@ fn deciding_spends_nothing_and_authorizing_spends_a_grant_for_once() {
             manifest: &s.provider_manifest,
         }),
     };
-    let first = authorize(&mut s.store, &question, &conditions(&OPEN, t(1)));
-    assert!(allowed(&first));
+    let first = authorize(&mut s.store, &question, &conditions(&OPEN, t(1))).unwrap();
+    assert_eq!((first.caller(), first.need()), (&s.reader, &need));
+    assert!(first.allowed().grant().is_some());
     let second = authorize(&mut s.store, &question, &conditions(&OPEN, t(2)));
-    assert_eq!(second, denied(DenyReason::NoGrant), "once is once");
+    assert_eq!(second.map(|_| ()), Err(DenyReason::NoGrant), "once is once");
 }
 
 #[test]
@@ -155,18 +156,15 @@ fn authorizing_records_the_use_and_never_revives_an_expired_grant() {
                 manifest: &s.provider_manifest,
             }),
         };
-        assert!(allowed(&authorize(
-            &mut s.store,
-            &question,
-            &conditions(&OPEN, t(5))
-        )));
+        assert!(authorize(&mut s.store, &question, &conditions(&OPEN, t(5))).is_ok());
         assert_eq!(
             authorize(
                 &mut s.store,
                 &question,
                 &conditions(&OPEN, t(5).after(crate::grant::SENSITIVE_UNUSED + 1))
-            ),
-            denied(DenyReason::NoGrant)
+            )
+            .map(|_| ()),
+            Err(DenyReason::NoGrant)
         );
     }
     let grant = s

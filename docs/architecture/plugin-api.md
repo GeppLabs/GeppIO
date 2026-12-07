@@ -70,7 +70,7 @@ Scopes are strict JSON objects, the same in a manifest, a grant and the activity
 
 ## Sharing between plugins
 
-An edge from a consumer to a provider's endpoint exists only when the provider exposes it, the consumer consumes it naming the provider's publisher and id, and the person granted that directed pair. Endpoint kinds are `command` (no data flows back), `service` and `event`; `slot` is reserved. Versions go from 1 to 255 and match exactly. A protected exposure is reached through an intermediary only when every plugin of the call's chain holds its own grant; the chain is the host's, never sent by a plugin.
+An edge from a consumer to a provider's endpoint exists only when the provider exposes it, the consumer consumes it naming the provider's publisher and id, and the person granted that directed pair. Endpoint kinds are `command` (no data flows back, in either direction: its caller gets `null`, or `failed` without the provider's message), `service` and `event`; `slot` is reserved. Versions go from 1 to 255 and match exactly. A protected exposure is reached through an intermediary only when every plugin of the call's chain holds its own grant, for the session or until revoked; the chain is the host's, never sent by a plugin.
 
 ## Protocol
 

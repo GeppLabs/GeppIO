@@ -20,11 +20,12 @@ geppio-format.workspace = true
 geppio-fs.workspace = true
 # The grants file's typed record.
 serde.workspace = true
+# The values the host's services build for a plugin (the list of its storage keys).
+serde_json.workspace = true
 
 # The in-memory disk with fault injection, and the JSON of test manifests. Tests only.
 [dev-dependencies]
 geppio-fs = { workspace = true, features = ["test-support"] }
-serde_json.workspace = true
 
 [lints]
 workspace = true

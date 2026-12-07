@@ -30,7 +30,7 @@ use geppio_plugin_api::manifest::{self, Item};
 
 use super::store::about;
 use super::{EndReason, Ended, Grant, GrantStore, Subject};
-use crate::activity::Event;
+use crate::activity::Change;
 use crate::error::HostError;
 use crate::identity::Installation;
 use crate::time::Time;
@@ -158,7 +158,7 @@ impl GrantStore {
             self.changed();
         }
         for each in &ended {
-            self.record(each.holder.id(), about(&each.subject), Event::Waiting, now);
+            self.record_change(each.holder.id(), about(&each.subject), Change::Waiting, now);
         }
         ended
     }

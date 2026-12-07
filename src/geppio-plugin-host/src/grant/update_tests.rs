@@ -4,7 +4,7 @@ use geppio_plugin_api::{Capability, EndpointKind, Manifest, PluginId, PluginRef,
 use serde_json::json;
 
 use super::*;
-use crate::activity::Event;
+use crate::activity::Change;
 use crate::error::HostError;
 use crate::fixtures::*;
 use crate::time::Time;
@@ -158,11 +158,11 @@ fn a_changed_purpose_waits_for_the_person_alone() {
         .store
         .activity(s.reader.id())
         .unwrap()
-        .entries()
+        .changes()
         .last()
         .unwrap()
         .clone();
-    assert_eq!(last.event, Event::Waiting);
+    assert_eq!(last.change, Change::Waiting);
 
     assert_eq!(
         s.store.confirm(
@@ -304,11 +304,15 @@ fn an_exposure_whose_purpose_changed_holds_its_consumers_grants() {
         .store
         .activity(s.other.id())
         .unwrap()
-        .entries()
+        .changes()
         .last()
         .unwrap()
         .clone();
-    assert_eq!(last.event, Event::Waiting, "recorded in the consumer's log");
+    assert_eq!(
+        last.change,
+        Change::Waiting,
+        "recorded in the consumer's log"
+    );
     let subject = ended[0].subject.clone();
     s.store
         .confirm(&s.reader, &s.reader_manifest, &subject, Some(&new), t(2))

@@ -12,14 +12,15 @@
 use geppio_plugin_api::Tier;
 
 use super::{EndReason, Ended, GrantStore, MAX_ADVANCED, Subject};
-use crate::activity::{About, Event};
+use crate::activity::{About, Change};
 use crate::error::HostError;
 use crate::identity::Installation;
 use crate::time::Time;
 
 impl GrantStore {
-    /// Turns `installation`'s advanced mode on or off. On grants nothing by itself; off ends
-    /// every advanced (tier 3) grant it holds.
+    /// Turns `installation`'s advanced mode on or off. On grants nothing by itself, and is
+    /// refused while the hosting app's policy forbids advanced capabilities
+    /// ([`HostError::Policy`]); off ends every advanced (tier 3) grant it holds.
     pub fn set_advanced(
         &mut self,
         installation: &Installation,
@@ -27,6 +28,9 @@ impl GrantStore {
         now: Time,
     ) -> Result<Vec<Ended>, HostError> {
         if on {
+            if !self.policy().allows_advanced() {
+                return Err(HostError::Policy);
+            }
             if self.advanced(installation) {
                 return Ok(Vec::new());
             }
@@ -35,7 +39,7 @@ impl GrantStore {
             }
             self.advanced.insert(installation.clone());
             self.changed();
-            self.record(installation.id(), About::AdvancedMode, Event::On, now);
+            self.record_change(installation.id(), About::AdvancedMode, Change::On, now);
             return Ok(Vec::new());
         }
         Ok(self.advanced_off(installation, EndReason::AdvancedOff, now))
@@ -55,7 +59,7 @@ impl GrantStore {
         );
         if self.advanced.remove(installation) {
             self.changed();
-            self.record(installation.id(), About::AdvancedMode, Event::Off, now);
+            self.record_change(installation.id(), About::AdvancedMode, Change::Off, now);
         }
         ended
     }

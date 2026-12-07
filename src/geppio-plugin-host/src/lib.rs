@@ -10,7 +10,11 @@
 //!   declarations ∩ grants ∩ advanced mode ∩ workspace trust ∩ the hosting app's policy, in
 //!   the order the contract fixes, with the scope it allows; [`authority::authorize`] decides
 //!   and spends the grant used in one step.
-//! - [`activity`]: each installation's activity log, a bounded ring with no contents.
+//! - [`activity`]: each installation's activity log, two bounded rings (host changes and
+//!   decisions) with no contents.
+//! - [`broker`]: the one door: [`Broker::dispatch`](broker::Broker::dispatch) reads what an
+//!   instance sends with its own channel and acts on it only through the authorization; calls
+//!   between plugins with host-computed chains, events, revocation, and the host's API.
 //! - [`grants_file`]: the stored grants, `plugin-grants.json` in the data folder, read
 //!   strictly and written through the writer and the atomic file ([`GrantsFile`]).
 //! - [`time`]: moments as the caller's injected clock gives them.
@@ -22,16 +26,19 @@
 
 pub mod activity;
 pub mod authority;
+pub mod broker;
 mod error;
 pub mod grant;
 pub mod grants_file;
 pub mod identity;
+mod service;
 pub mod time;
 
 pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;
 pub use identity::{Installation, InstallationId};
+pub use service::LogRecord;
 pub use time::Time;
 
 #[cfg(test)]

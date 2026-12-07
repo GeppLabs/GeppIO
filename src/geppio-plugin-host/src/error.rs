@@ -42,6 +42,15 @@ pub enum HostError {
     NotWaiting,
     /// More grants than the grants file holds.
     TooMany,
+    /// The hosting app's policy forbids it.
+    Policy,
+    /// No such plugin installation, or no such instance.
+    Unknown,
+    /// A plugin with this publisher and id, or this installation id, is installed already,
+    /// or the installation id was given to another plugin.
+    Installed,
+    /// Every id of a kind was given (instance ids are never given twice).
+    Exhausted,
     /// An update between two installations.
     OtherInstallation,
     /// The grants file holds something its version does not allow.
@@ -103,6 +112,10 @@ impl fmt::Display for HostError {
             HostError::Expired => "the grant expired",
             HostError::NotWaiting => "the grant waits for nothing",
             HostError::TooMany => "too many grants",
+            HostError::Policy => "the hosting app's policy forbids it",
+            HostError::Unknown => "no such installation or instance",
+            HostError::Installed => "installed already",
+            HostError::Exhausted => "every id was given",
             HostError::OtherInstallation => "another installation",
             HostError::Invalid(_) => "the grants file is invalid",
             HostError::Format(error) => return write!(f, "the grants file: {}", error.message()),

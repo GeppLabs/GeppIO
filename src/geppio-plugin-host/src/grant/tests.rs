@@ -2,7 +2,7 @@ use geppio_plugin_api::{Capability, EndpointKind};
 use serde_json::json;
 
 use super::*;
-use crate::activity::{About, Event};
+use crate::activity::{About, Change};
 use crate::error::HostError;
 use crate::fixtures::*;
 use crate::identity::InstallationId;
@@ -81,11 +81,11 @@ fn a_grant_remembers_what_the_person_saw() {
     let log: Vec<_> = store
         .activity(reader.id())
         .unwrap()
-        .entries()
+        .changes()
         .cloned()
         .collect();
     assert_eq!(log.len(), 3, "the mode and two grants");
-    assert_eq!(log[1].event, Event::Given(Lifetime::UntilRevoked));
+    assert_eq!(log[1].change, Change::Given(Lifetime::UntilRevoked));
     assert_eq!(log[1].about, About::Capability(Capability::BudgetMemory));
 }
 
@@ -283,13 +283,13 @@ fn revoking_ends_a_grant_and_logs_it() {
     let last = store
         .activity(reader.id())
         .unwrap()
-        .entries()
+        .changes()
         .last()
         .unwrap()
         .clone();
     assert_eq!(
-        (last.at, last.event),
-        (t(2), Event::Ended(EndReason::Revoked))
+        (last.at, last.change),
+        (t(2), Change::Ended(EndReason::Revoked))
     );
 }
 
@@ -520,11 +520,14 @@ fn advanced_mode_grants_nothing_and_off_ends_every_advanced_grant() {
     let last = store
         .activity(reader.id())
         .unwrap()
-        .entries()
+        .changes()
         .last()
         .unwrap()
         .clone();
-    assert_eq!((last.about, last.event), (About::AdvancedMode, Event::Off));
+    assert_eq!(
+        (last.about, last.change),
+        (About::AdvancedMode, Change::Off)
+    );
     assert!(store.set_advanced(&reader, false, t(3)).unwrap().is_empty());
 }
 

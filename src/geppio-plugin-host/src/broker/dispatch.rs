@@ -1,0 +1,336 @@
+//! [`Broker::dispatch`]: one frame of one instance, read by that instance's channel and acted
+//! on (see the broker's documentation for the order of the checks).
+
+use geppio_fs::Disk;
+use geppio_plugin_api::protocol::{
+    Failure, GuestError, LogLevel, MethodCall, Received, ReplyError, RequestId, ToGuest, ToHost,
+};
+use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText};
+
+use super::calls::Outgoing;
+use super::instance::InstanceId;
+use super::{Broker, Dispatched, EndCause};
+use crate::activity::{About, Verdict};
+use crate::authority::{Conditions, Need, Permit, Provider, Question, authorize, decide};
+use crate::error::HostError;
+use crate::time::Time;
+
+/// What the activity log records for a refusal.
+fn verdict_of(error: &ReplyError) -> Verdict {
+    match error {
+        ReplyError::Denied(reason) => Verdict::Denied(*reason),
+        ReplyError::BudgetExceeded(budget) => Verdict::Refused(*budget),
+        ReplyError::Invalid { .. } => Verdict::Invalid,
+        _ => Verdict::Unavailable,
+    }
+}
+
+/// A capability need without a scope.
+fn capability(capability: Capability) -> Need {
+    Need::Capability {
+        capability,
+        scope: None,
+    }
+}
+
+impl<D: Disk> Broker<D> {
+    /// Reads one frame `bytes` that `instance` sent and acts on it, at `now`: the one way
+    /// anything an instance sends reaches the host. The frame is read by the instance's own
+    /// channel, so only a frame that channel accepted is acted on, in that instance's
+    /// sequence; the caller is the instance's installation, never anything in the frame. A
+    /// frame the shipped prelude never sends ends the instance ([`Dispatched::Ended`]), with
+    /// no effect. `Unknown` for an instance this broker does not hold.
+    ///
+    /// It takes bytes, never a typed frame, so nothing reaches the host around the channel:
+    ///
+    /// ```compile_fail
+    /// fn around(broker: &mut geppio_plugin_host::broker::Broker,
+    ///           instance: geppio_plugin_host::broker::InstanceId,
+    ///           frame: geppio_plugin_api::protocol::ToHost) {
+    ///     let _ = broker.dispatch(instance, frame, geppio_plugin_host::Time::EPOCH);
+    /// }
+    /// ```
+    pub fn dispatch(
+        &mut self,
+        instance: InstanceId,
+        bytes: &[u8],
+        now: Time,
+    ) -> Result<Dispatched, HostError> {
+        let current = self
+            .instances
+            .get_mut(&instance)
+            .ok_or(HostError::Unknown)?;
+        let received = current.channel.receive(bytes);
+        match received {
+            Err(problem) => {
+                self.end(instance, EndCause::Frame(problem));
+                Ok(Dispatched::Ended)
+            }
+            Ok(Received::Refused { id, error }) => {
+                let error = if self.within_rate(instance, now) {
+                    error
+                } else {
+                    ReplyError::BudgetExceeded(Budget::Rate)
+                };
+                self.decided(instance, About::Request, verdict_of(&error), now);
+                self.reply(instance, id, Err(error));
+                Ok(Dispatched::Read)
+            }
+            Ok(Received::ReplyTooLarge { id }) => {
+                self.served(
+                    instance,
+                    id,
+                    Err(ReplyError::BudgetExceeded(Budget::MessageSize)),
+                );
+                Ok(Dispatched::Read)
+            }
+            Ok(Received::Frame(frame)) => Ok(self.frame(instance, frame.into_frame(), now)),
+        }
+    }
+
+    /// Whether `instance`'s next request is within its rate: every request takes one, a
+    /// refused one included, and the rate is answered before any other refusal.
+    fn within_rate(&mut self, instance: InstanceId, now: Time) -> bool {
+        self.instances
+            .get_mut(&instance)
+            .is_some_and(|current| current.rate.take(now))
+    }
+
+    fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Time) -> Dispatched {
+        match frame {
+            ToHost::Request { id, call } => {
+                if self.within_rate(instance, now) {
+                    self.request(instance, id, call, now);
+                } else {
+                    let error = ReplyError::BudgetExceeded(Budget::Rate);
+                    self.decided(instance, About::Request, verdict_of(&error), now);
+                    self.reply(instance, id, Err(error));
+                }
+            }
+            ToHost::Reply { id, outcome } => {
+                let outcome = outcome.map_err(|error| match error {
+                    GuestError::Failed { message } => {
+                        ReplyError::Failed(Failure::Provider { message })
+                    }
+                    GuestError::Unavailable => ReplyError::Unavailable,
+                });
+                self.served(instance, id, outcome);
+            }
+            ToHost::Cancel(id) => self.cancel(instance, id),
+            ToHost::Log { level, message } => self.log_line(instance, level, message, now),
+            ToHost::Started => {}
+            ToHost::StartFailed(text) => {
+                self.end(instance, EndCause::StartFailed(text));
+                return Dispatched::Ended;
+            }
+        }
+        Dispatched::Read
+    }
+
+    /// One request within the rate. Every method of the API is here, and none gives, changes
+    /// or confirms a grant or a mode: the host's own methods are not reachable from a frame.
+    fn request(&mut self, instance: InstanceId, id: RequestId, call: MethodCall, now: Time) {
+        let Some(caller) = self
+            .instances
+            .get(&instance)
+            .map(|i| i.installation.clone())
+        else {
+            return;
+        };
+        let storage = || {
+            (
+                capability(Capability::Storage),
+                About::Capability(Capability::Storage),
+            )
+        };
+        let timer = || {
+            (
+                capability(Capability::Timer),
+                About::Capability(Capability::Timer),
+            )
+        };
+        let outcome = match call {
+            MethodCall::StorageGet { key } => {
+                let (need, about) = storage();
+                self.gate(instance, need, about, now, |_| Ok(()))
+                    .and_then(|permit| self.storage.get(permit, &key))
+            }
+            MethodCall::StorageSet { key, value } => {
+                let (need, about) = storage();
+                let permit = self.gate(instance, need, about, now, |broker| {
+                    broker.storage.fits(&caller, &key, &value)
+                });
+                permit.and_then(|permit| self.storage.set(permit, key, value))
+            }
+            MethodCall::StorageDelete { key } => {
+                let (need, about) = storage();
+                self.gate(instance, need, about, now, |_| Ok(()))
+                    .and_then(|permit| self.storage.delete(permit, &key))
+            }
+            MethodCall::StorageKeys => {
+                let (need, about) = storage();
+                self.gate(instance, need, about, now, |_| Ok(()))
+                    .and_then(|permit| self.storage.keys(permit))
+            }
+            MethodCall::TimerSet {
+                name,
+                after_ms,
+                every_ms,
+            } => {
+                let (need, about) = timer();
+                let permit = self.gate(instance, need, about, now, |broker| {
+                    broker.timers.fits(&caller, &name)
+                });
+                permit.and_then(|permit| self.timers.set(permit, name, after_ms, every_ms, now))
+            }
+            MethodCall::TimerClear { name } => {
+                let (need, about) = timer();
+                self.gate(instance, need, about, now, |_| Ok(()))
+                    .and_then(|permit| self.timers.clear(permit, &name))
+            }
+            MethodCall::EndpointsCall {
+                provider,
+                kind,
+                name,
+                version,
+                input,
+                timeout_ms,
+            } => {
+                let key = EndpointKey {
+                    kind: kind.kind(),
+                    name,
+                    version,
+                };
+                let outgoing = Outgoing {
+                    provider,
+                    kind,
+                    key,
+                    input,
+                    timeout_ms,
+                };
+                match self.call(instance, id, outgoing, now) {
+                    Some(outcome) => outcome,
+                    // Accepted: the provider's answer, a timeout or a revocation replies later.
+                    None => return,
+                }
+            }
+            MethodCall::EndpointsEmit {
+                name,
+                version,
+                payload,
+            } => {
+                let key = EndpointKey {
+                    kind: EndpointKind::Event,
+                    name,
+                    version,
+                };
+                self.emit(instance, key, payload, now)
+            }
+        };
+        self.reply(instance, id, outcome);
+    }
+
+    /// Answers `instance`'s request `id`.
+    pub(super) fn reply(
+        &mut self,
+        instance: InstanceId,
+        id: RequestId,
+        outcome: Result<Json, ReplyError>,
+    ) {
+        if let Some(current) = self.instances.get_mut(&instance) {
+            current.send(ToGuest::Reply { id, outcome });
+        }
+    }
+
+    /// Records a decision about `instance`'s request in its installation's activity log.
+    pub(super) fn decided(
+        &mut self,
+        instance: InstanceId,
+        about: About,
+        verdict: Verdict,
+        now: Time,
+    ) {
+        if let Some(caller) = self.instances.get(&instance).map(|i| i.installation.id()) {
+            self.grants.record_decision(caller, about, verdict, now);
+        }
+    }
+
+    /// The gate every request with an effect passes: the effective authority for `need`
+    /// (decided first, so a refusal spends nothing), then `more` (the checks the design puts
+    /// after authority: the chain, the budgets, whether the target is available), then
+    /// [`authorize`], whose [`Permit`] is the only value the services act on. The decision
+    /// is recorded about `about`.
+    pub(super) fn gate(
+        &mut self,
+        instance: InstanceId,
+        need: Need,
+        about: About,
+        now: Time,
+        more: impl FnOnce(&Self) -> Result<(), ReplyError>,
+    ) -> Result<Permit, ReplyError> {
+        let permit = self.permit(instance, &need, now, more);
+        let verdict = match &permit {
+            Ok(_) => Verdict::Allowed,
+            Err(error) => verdict_of(error),
+        };
+        self.decided(instance, about, verdict, now);
+        permit
+    }
+
+    fn permit(
+        &mut self,
+        instance: InstanceId,
+        need: &Need,
+        now: Time,
+        more: impl FnOnce(&Self) -> Result<(), ReplyError>,
+    ) -> Result<Permit, ReplyError> {
+        let caller = self
+            .instances
+            .get(&instance)
+            .ok_or(ReplyError::Unavailable)?
+            .installation
+            .clone();
+        let plugin = self
+            .registry
+            .get(caller.id())
+            .ok_or(ReplyError::Unavailable)?;
+        let provider = match need {
+            Need::Edge { provider, .. } => self.registry.by_ref(provider).map(|p| Provider {
+                installation: &p.installation,
+                manifest: &p.manifest,
+            }),
+            _ => None,
+        };
+        let question = Question {
+            caller: &caller,
+            manifest: &plugin.manifest,
+            need,
+            provider,
+        };
+        let conditions = Conditions {
+            trust: self.trust,
+            policy: &self.policy,
+            now,
+        };
+        if let Some(reason) = decide(&self.grants, &question, &conditions).denied() {
+            return Err(ReplyError::Denied(reason));
+        }
+        more(self)?;
+        authorize(&mut self.grants, &question, &conditions).map_err(ReplyError::Denied)
+    }
+
+    /// A log line: one way, never counted in the rate. The plugin's text is kept as it wrote
+    /// it in its log (shown only escaped). Under a policy that refuses `log` it is dropped,
+    /// and that refusal recorded.
+    fn log_line(&mut self, instance: InstanceId, level: LogLevel, text: PluginText, now: Time) {
+        match self.permit(instance, &capability(Capability::Log), now, |_| Ok(())) {
+            Ok(permit) => {
+                let _ = self.logs.append(permit, level, text, now);
+            }
+            Err(error) => {
+                let about = About::Capability(Capability::Log);
+                self.decided(instance, about, verdict_of(&error), now);
+            }
+        }
+    }
+}

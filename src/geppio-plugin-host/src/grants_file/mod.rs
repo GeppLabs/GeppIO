@@ -23,6 +23,7 @@
 //! reads its own bytes first).
 
 mod disk;
+mod problems;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -35,6 +36,7 @@ use geppio_plugin_api::{
 use serde::{Deserialize, Serialize};
 
 pub use disk::GrantsFile;
+pub use problems::{FileProblem, Problems};
 
 use crate::error::{HostError, Invalid};
 use crate::grant::{Edge, Grant, GrantId, GrantStore, Lifetime, MAX_ADVANCED, MAX_GRANTS};

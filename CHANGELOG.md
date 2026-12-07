@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.37
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin host crate.
+- The plugin host has its broker: everything a plugin instance sends passes one door, which reads it with that instance's own reader and takes the caller from the instance the host created, never from the message. A request is checked in a fixed order: its rate (a refused request counts too, and the rate is answered first), what the reader refused, the plugin's authority, the chain of plugins it acts for, its budgets, then whether the target runs. The plugin's own data, log and timers act only on the proof one request was authorized; a refused request spends no grant.
+- Plugins call one another's commands and services: the provider sees the true caller and numbers only the calls it received, a command returns nothing in either direction (not even the provider's failure message), a provider's answer too large for its caller fails the call, and an answer after the call ended (answered, cancelled, past its deadline, revoked, or its provider gone) is dropped. A protected feature is reached through another plugin only when every plugin on the way holds its own lasting grant (a grant for once never serves through another plugin); a caller that stops waiting stays on the way until the plugin working for it answers; cycles and chains of eight plugins are refused.
+- Plugins emit events to the plugins that consume them and may receive them, at most 16 waiting per consumer and event, the oldest dropped and counted. Under a policy without sharing, an event reaches nobody.
+- A revocation, a declined change, advanced mode turned off, a changed policy or an uninstall ends at once the calls and event subscriptions that no longer count, a call made with a grant for once included; the saves that take authority away wait for the disk, and a save that fails, or a grants file that cannot be read, is reported for the application to show.
+- A plugin's own data and log belong to its whole identity: a plugin of another publisher never finds them, and an installation id is never given to a second plugin. Updating or uninstalling a plugin drops its waiting events and its timers.
+- A grant or advanced mode the hosting app's policy forbids is refused when it is given. Each plugin's activity log keeps its grant history apart from the decisions on its requests, which it records every one of, identical ones counted together.
+
 ## 0.2.0-beta.36
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the new plugin host crate.

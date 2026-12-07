@@ -14,7 +14,8 @@ use geppio_plugin_api::scope::ScopeKind;
 use geppio_plugin_api::{Capability, EndpointKey, LocalText, Manifest, Scope, Tier};
 
 use super::{EndReason, Ended, Grant, GrantId, Lifetime, Source, Subject};
-use crate::activity::{About, Activity, ActivityLog, Entry, Event};
+use crate::activity::{About, Activity, ActivityLog, Change, ChangeEntry, Verdict};
+use crate::authority::Policy;
 use crate::error::HostError;
 use crate::identity::{Installation, InstallationId};
 use crate::time::Time;
@@ -63,6 +64,7 @@ pub struct GrantStore {
     pub(super) grants: Vec<Grant>,
     pub(super) advanced: BTreeSet<Installation>,
     activity: Activity,
+    policy: Policy,
     next: u64,
     revision: u64,
 }
@@ -162,16 +164,39 @@ impl GrantStore {
         self.activity.log(installation)
     }
 
-    /// Records `event` about `about` in `installation`'s activity log.
-    pub(crate) fn record(
+    /// Records a host change about `about` in `installation`'s activity log.
+    pub(crate) fn record_change(
         &mut self,
         installation: InstallationId,
         about: About,
-        event: Event,
+        change: Change,
         at: Time,
     ) {
         self.activity
-            .record(installation, Entry { at, about, event });
+            .change(installation, ChangeEntry { at, about, change });
+    }
+
+    /// Records the broker's decision about a request in `installation`'s activity log.
+    pub(crate) fn record_decision(
+        &mut self,
+        installation: InstallationId,
+        about: About,
+        verdict: Verdict,
+        at: Time,
+    ) {
+        self.activity.decision(installation, at, about, verdict);
+    }
+
+    /// The hosting app's policy, which [`GrantStore::give`] and
+    /// [`GrantStore::set_advanced`] keep to: nothing it forbids is given or turned on.
+    pub fn policy(&self) -> &Policy {
+        &self.policy
+    }
+
+    /// Sets the hosting app's policy. Grants already given that it now forbids stay stored
+    /// and count for nothing while it forbids them (the decision checks the policy too).
+    pub fn set_policy(&mut self, policy: Policy) {
+        self.policy = policy;
     }
 
     pub(super) fn forget_activity(&mut self, installation: InstallationId) {
@@ -181,7 +206,8 @@ impl GrantStore {
     /// Gives the grant the person chose to `holder`, whose manifest is `manifest`; it replaces
     /// a grant `holder` had for the same subject. Refused before any change when the item is
     /// not declared (an edge: on both sides), is built in, has a scope outside the declared
-    /// one, is advanced while the mode is off, or would not fit the grants file.
+    /// one, is advanced while the mode is off, is something the hosting app's policy forbids
+    /// ([`HostError::Policy`]), or would not fit the grants file.
     pub fn give(
         &mut self,
         holder: &Installation,
@@ -196,6 +222,13 @@ impl GrantStore {
             Ask::Capability { lifetime, .. } | Ask::Edge { lifetime, .. } => *lifetime,
         };
         let (subject, scope, current) = self.seen(holder, manifest, ask)?;
+        let forbidden = match &subject {
+            Subject::Capability(capability) => !self.policy.allows(*capability),
+            Subject::Edge(_) => !self.policy.allows_edges(),
+        };
+        if forbidden {
+            return Err(HostError::Policy);
+        }
         let replaced = self.position(holder, &subject);
         let replaces_stored = replaced
             .and_then(|index| self.grants.get(index))
@@ -239,7 +272,7 @@ impl GrantStore {
         if lifetime.stored() || replaces_stored {
             self.changed();
         }
-        self.record(holder.id(), about, Event::Given(lifetime), now);
+        self.record_change(holder.id(), about, Change::Given(lifetime), now);
         Ok((id, ended))
     }
 
@@ -343,7 +376,7 @@ impl GrantStore {
         if stored {
             self.changed();
         }
-        self.record(holder.id(), about(subject), Event::Confirmed, now);
+        self.record_change(holder.id(), about(subject), Change::Confirmed, now);
         Ok(())
     }
 
@@ -413,10 +446,10 @@ impl GrantStore {
         }
         let mut ended = Vec::with_capacity(gone.len());
         for grant in gone {
-            self.record(
+            self.record_change(
                 grant.holder.id(),
                 about(&grant.subject),
-                Event::Ended(why),
+                Change::Ended(why),
                 now,
             );
             ended.push(Ended {

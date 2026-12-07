@@ -65,7 +65,8 @@ impl Policy {
         self
     }
 
-    /// This policy, also refusing every edge between plugins and every event emitted.
+    /// This policy, also refusing every edge between plugins: no call between plugins and no
+    /// event delivered to a consumer (an own event is still emitted, and reaches nobody).
     pub fn without_edges(mut self) -> Policy {
         self.edges = false;
         self
@@ -81,7 +82,7 @@ impl Policy {
         self.advanced
     }
 
-    /// Whether it lets plugins share endpoints.
+    /// Whether it lets plugins call one another's endpoints and receive one another's events.
     pub fn allows_edges(&self) -> bool {
         self.edges
     }

@@ -14,11 +14,18 @@
 //! store's own (an attribute another program set, a write whose outcome was not confirmed),
 //! the write goes on over it; a file that is gone is written again; another content is never
 //! written over, and that write fails through the writer's failures.
+//!
+//! [`GrantsFile::save_waited`] runs the same write as a job its caller waits for, at most a
+//! bound, so a revocation the person asked for is on disk before the call returns, or the
+//! caller learns it is not. Every problem (a file that could not be read, a save that did not
+//! reach the disk, from either thread) is also reported through [`Problems`].
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Witness, Writer};
 
+use super::problems::{FileProblem, Problems};
 use super::{FORMAT, decode, encode, read};
 use crate::error::HostError;
 use crate::grant::GrantStore;
@@ -34,6 +41,7 @@ pub struct GrantsFile<D: Disk = RealDisk> {
     profile: Profile<D>,
     writer: Option<Writer<D>>,
     seen: Arc<Mutex<Seen>>,
+    problems: Problems,
 }
 
 /// What the writes expect of the file, shared with the jobs on the writer's thread.
@@ -57,7 +65,13 @@ impl<D: Disk> GrantsFile<D> {
             profile,
             writer,
             seen: Arc::default(),
+            problems: Problems::default(),
         }
+    }
+
+    /// The problems of this file, for the application to show.
+    pub fn problems(&self) -> Problems {
+        self.problems.clone()
     }
 
     /// Reads the file at `now`: the store it holds, or an empty one when there is none. Its
@@ -66,6 +80,14 @@ impl<D: Disk> GrantsFile<D> {
     /// advanced modes never come back with a plugin installed again. On an error the file is
     /// kept as it is and [`GrantsFile::save`] refuses to write until a later load reads it.
     pub fn load(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
+        let loaded = self.read_file(installed, now);
+        if let Err(error) = &loaded {
+            self.problems.push(FileProblem::Unreadable(error.clone()));
+        }
+        loaded
+    }
+
+    fn read_file(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
         let mut seen = lock(&self.seen);
         *seen = Seen::default();
         match self.profile.read(FILE, FORMAT.max_bytes) {
@@ -89,24 +111,82 @@ impl<D: Disk> GrantsFile<D> {
     /// returns once the job is queued, and a failure comes back through the writer's
     /// failures; without one the write runs at once and its outcome is returned.
     pub fn save(&self, store: &GrantStore) -> Result<(), HostError> {
+        let saved = self.queue(store);
+        self.report(saved)
+    }
+
+    fn queue(&self, store: &GrantStore) -> Result<(), HostError> {
+        let bytes = self.checked(store)?;
+        let seen = Arc::clone(&self.seen);
+        let Some(writer) = &self.writer else {
+            return self.in_place(move |profile: &Profile<D>| write(profile, &seen, &bytes));
+        };
+        // On the writer's thread a failure is reported here and through the writer's own.
+        let problems = self.problems.clone();
+        let job = move |profile: &Profile<D>| {
+            let written = write(profile, &seen, &bytes);
+            if let Err(error) = written {
+                problems.push(FileProblem::NotSaved(HostError::Disk(error)));
+            }
+            written
+        };
+        if writer.submit(FILE, job) {
+            Ok(())
+        } else {
+            Err(HostError::Disk(FsError::Io))
+        }
+    }
+
+    /// Writes what `store` keeps until revoked and waits for the outcome, at most `bound`
+    /// (`geppio_fs::Writer::run_within`): `Ok` once the file holds it. Past the bound the
+    /// outcome is `Disk(Unconfirmed)`: a write that had not started never runs, one that had
+    /// runs to its end.
+    pub fn save_waited(&self, store: &GrantStore, bound: Duration) -> Result<(), HostError> {
+        let saved = self.wait(store, bound);
+        self.report(saved)
+    }
+
+    fn wait(&self, store: &GrantStore, bound: Duration) -> Result<(), HostError> {
+        let bytes = self.checked(store)?;
+        let seen = Arc::clone(&self.seen);
+        let job = move |profile: &Profile<D>| write(profile, &seen, &bytes);
+        match &self.writer {
+            Some(writer) => match writer.run_within(FILE, bound, job) {
+                Ok(written) => written.map_err(HostError::Disk),
+                Err(error) => Err(HostError::Disk(error)),
+            },
+            None => self.in_place(job),
+        }
+    }
+
+    /// The bytes of `store`, once its own reader reads them and the file was read.
+    fn checked(&self, store: &GrantStore) -> Result<Vec<u8>, HostError> {
         let bytes = encode(store)?.into_bytes();
         read(&bytes)?;
         if lock(&self.seen).expect.is_none() {
             return Err(HostError::NotLoaded);
         }
-        let seen = Arc::clone(&self.seen);
-        let job = move |profile: &Profile<D>| write(profile, &seen, &bytes);
-        match &self.writer {
-            Some(writer) => {
-                if writer.submit(FILE, job) {
-                    Ok(())
-                } else {
-                    Err(HostError::Disk(FsError::Io))
-                }
-            }
-            None if self.profile.may_write() => job(&self.profile).map_err(HostError::Disk),
-            None => Err(HostError::Disk(FsError::Refused)),
+        Ok(bytes)
+    }
+
+    /// Runs a write without a writer: only through a profile written from any thread.
+    fn in_place(
+        &self,
+        job: impl FnOnce(&Profile<D>) -> Result<(), FsError>,
+    ) -> Result<(), HostError> {
+        if self.profile.may_write() {
+            job(&self.profile).map_err(HostError::Disk)
+        } else {
+            Err(HostError::Disk(FsError::Refused))
         }
+    }
+
+    /// Reports a save that did not reach the disk, and returns its outcome.
+    fn report(&self, saved: Result<(), HostError>) -> Result<(), HostError> {
+        if let Err(error) = &saved {
+            self.problems.push(FileProblem::NotSaved(error.clone()));
+        }
+        saved
     }
 }
 
