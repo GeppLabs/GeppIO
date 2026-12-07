@@ -1,0 +1,717 @@
+{
+  "shared": {
+    "get": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"notes/today\"}}",
+    "set": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.set\",\"params\":{\"key\":\"k\",\"value\":VALUE}}",
+    "call": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.call\",\"params\":{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"input\":{\"word\":\"rust\"},\"timeoutMs\":2000}}",
+    "timer": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.set\",\"params\":{\"name\":\"tick\",\"afterMs\":1000,\"everyMs\":60000}}",
+    "emit": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.emit\",\"params\":{\"name\":\"notes.changed\",\"version\":1,\"payload\":VALUE}}",
+    "bigReply": "{\"type\":\"reply\",\"id\":1,\"result\":VALUE}",
+    "init": "{\"type\":\"init\",\"protocol\":1,\"api\":\"1.0\",\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"reason\":\"demand\",\"locale\":\"pt-BR\",\"persistent\":false,\"budgets\":{\"memoryMiB\":32,\"eventMs\":2000,\"shareMs\":15000,\"callsPerSecond\":60,\"callBurst\":120,\"messageBytes\":262144,\"valueBytes\":253952,\"storageBytes\":1048576,\"storageKeys\":1024,\"timers\":16,\"timerMinMs\":1000,\"pendingRequests\":64,\"pendingCalls\":32,\"callTimeoutMs\":5000},\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1}]}",
+    "hostCall": "{\"type\":\"call\",\"id\":1,\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"caller\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"input\":{\"word\":\"rust\"}}",
+    "endpointEvent": "{\"type\":\"event\",\"source\":\"endpoint\",\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7},\"dropped\":0}"
+  },
+  "request": [
+    {"name": "storage-get", "base": "get"},
+    {
+      "name": "storage-set-object-written-in-key-order",
+      "base": "set",
+      "replace": [["VALUE", "{\"b\":1,\"a\":[true,null,-0,1e308,0.5],\"é\":\"x\"}"]]
+    },
+    {
+      "name": "storage-set-identity-and-prototype-keys-are-data",
+      "base": "set",
+      "replace": [
+        [
+          "VALUE",
+          "{\"caller\":{\"publisher\":\"local\",\"id\":\"geppio.host\"},\"__proto__\":{\"x\":1}}"
+        ]
+      ]
+    },
+    {
+      "name": "storage-set-raw-value-marker-is-data",
+      "base": "set",
+      "replace": [
+        [
+          "VALUE",
+          "{\"$serde_json::private::RawValue\":\"{{U+005C}\"a{U+005C}\":1,{U+005C}\"a{U+005C}\":2}\"}"
+        ]
+      ]
+    },
+    {"name": "storage-set-null-refused", "base": "set", "replace": [["VALUE", "null"]]},
+    {
+      "name": "storage-set-value-of-32-levels",
+      "base": "set",
+      "replace": [["VALUE", "OPEN1CLOSE"]],
+      "fill": [["OPEN", "[", 32], ["CLOSE", "]", 32]]
+    },
+    {
+      "name": "storage-set-value-of-33-levels",
+      "base": "set",
+      "replace": [["VALUE", "OPEN1CLOSE"]],
+      "fill": [["OPEN", "[", 33], ["CLOSE", "]", 33]]
+    },
+    {
+      "name": "storage-set-value-at-its-size",
+      "base": "set",
+      "replace": [["VALUE", "\"TEXT\""]],
+      "fill": [["TEXT", "a", 253950]]
+    },
+    {
+      "name": "storage-set-value-past-its-size",
+      "base": "set",
+      "replace": [["VALUE", "\"TEXT\""]],
+      "fill": [["TEXT", "a", 253951]]
+    },
+    {
+      "name": "storage-set-value-at-its-size-as-encoded",
+      "base": "set",
+      "replace": [["VALUE", "{\"b\":\"TEXT\",   \"a\" : 1}"]],
+      "fill": [["TEXT", "a", 253938]]
+    },
+    {
+      "name": "storage-set-value-past-its-size-as-encoded",
+      "base": "set",
+      "replace": [["VALUE", "{\"b\":\"TEXT\",   \"a\" : 1}"]],
+      "fill": [["TEXT", "a", 253939]]
+    },
+    {
+      "name": "storage-set-value-at-its-size-with-a-float-written-longer",
+      "base": "set",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253929]]
+    },
+    {
+      "name": "storage-set-value-past-its-size-with-a-float-written-longer",
+      "base": "set",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253930]]
+    },
+    {
+      "name": "endpoints-call-input-at-its-size-with-a-float-written-longer",
+      "base": "call",
+      "replace": [["{\"word\":\"rust\"}", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253929]]
+    },
+    {
+      "name": "endpoints-call-input-past-its-size-with-a-float-written-longer",
+      "base": "call",
+      "replace": [["{\"word\":\"rust\"}", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253930]]
+    },
+    {
+      "name": "endpoints-call-input-at-its-size-with-an-integer-past-2-to-the-64",
+      "base": "call",
+      "replace": [["{\"word\":\"rust\"}", "[18446744073709552000,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253925]]
+    },
+    {
+      "name": "endpoints-call-input-past-its-size-with-an-integer-past-2-to-the-64",
+      "base": "call",
+      "replace": [["{\"word\":\"rust\"}", "[18446744073709552000,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253926]]
+    },
+    {
+      "name": "endpoints-emit-payload-at-its-size-with-a-float-written-longer",
+      "base": "emit",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253929]]
+    },
+    {
+      "name": "endpoints-emit-payload-past-its-size-with-a-float-written-longer",
+      "base": "emit",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253930]]
+    },
+    {
+      "name": "endpoints-emit-payload-of-short-floats-past-its-size",
+      "base": "emit",
+      "replace": [["VALUE", "[NUMBERS]"], ["NUMBERS", "1e15", 13366]]
+    },
+    {
+      "name": "storage-delete",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.delete\",\"params\":{\"key\":\"notes/today\"}}"
+    },
+    {
+      "name": "storage-keys",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}"
+    },
+    {"name": "storage-key-empty", "base": "get", "replace": [["\"notes/today\"", "\"\""]]},
+    {
+      "name": "storage-key-with-a-control",
+      "base": "get",
+      "replace": [["\"notes/today\"", "\"a{U+005C}u0007b\""]]
+    },
+    {"name": "storage-key-of-128-bytes", "base": "get", "fill": [["notes/today", "k", 128]]},
+    {"name": "storage-key-of-129-bytes", "base": "get", "fill": [["notes/today", "k", 129]]},
+    {
+      "name": "storage-key-of-32-astral-characters",
+      "base": "get",
+      "fill": [["notes/today", "{U+1F600}", 32]]
+    },
+    {"name": "timer-set", "base": "timer"},
+    {"name": "timer-set-at-the-limits", "base": "timer", "replace": [["60000", "86400000"]]},
+    {
+      "name": "timer-set-below-a-second",
+      "base": "timer",
+      "replace": [["\"afterMs\":1000", "\"afterMs\":999"]]
+    },
+    {"name": "timer-set-above-a-day", "base": "timer", "replace": [["60000", "86400001"]]},
+    {"name": "timer-set-interval-as-a-float", "base": "timer", "replace": [["60000", "60000.0"]]},
+    {
+      "name": "timer-set-without-an-interval",
+      "base": "timer",
+      "replace": [[",\"everyMs\":60000", ""]]
+    },
+    {
+      "name": "timer-clear-name-of-the-host-allowed",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.clear\",\"params\":{\"name\":\"geppio.tick\"}}"
+    },
+    {"name": "endpoints-call", "base": "call"},
+    {
+      "name": "endpoints-call-without-a-timeout",
+      "base": "call",
+      "replace": [[",\"timeoutMs\":2000", ""]]
+    },
+    {"name": "endpoints-call-timeout-at-5000", "base": "call", "replace": [["2000", "5000"]]},
+    {"name": "endpoints-call-timeout-0", "base": "call", "replace": [["2000", "0"]]},
+    {"name": "endpoints-call-timeout-5001", "base": "call", "replace": [["2000", "5001"]]},
+    {"name": "endpoints-call-an-event", "base": "call", "replace": [["\"service\"", "\"event\""]]},
+    {
+      "name": "endpoints-call-without-input",
+      "base": "call",
+      "replace": [[",\"input\":{\"word\":\"rust\"}", ""]]
+    },
+    {
+      "name": "endpoints-call-provider-with-a-forged-field",
+      "base": "call",
+      "replace": [["\"id\":\"acme.notes\"}", "\"id\":\"acme.notes\",\"installation\":7}"]]
+    },
+    {
+      "name": "endpoints-call-official-publisher",
+      "base": "call",
+      "replace": [["\"publisher\":\"local\"", "\"publisher\":\"official\""]]
+    },
+    {
+      "name": "endpoints-call-official-id",
+      "base": "call",
+      "replace": [["\"acme.notes\"", "\"gepplabs.notes\""]]
+    },
+    {
+      "name": "endpoints-call-host-endpoint",
+      "base": "call",
+      "replace": [["\"notes.search\"", "\"geppio.search\""]]
+    },
+    {
+      "name": "endpoints-call-version-256",
+      "base": "call",
+      "replace": [["\"version\":1", "\"version\":256"]]
+    },
+    {
+      "name": "endpoints-emit",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.emit\",\"params\":{\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7}}}"
+    },
+    {"name": "method-in-another-case", "base": "get", "replace": [["storage.get", "Storage.get"]]},
+    {"name": "method-unknown", "base": "get", "replace": [["storage.get", "storage.list"]]},
+    {"name": "method-of-the-never-list", "base": "get", "replace": [["storage.get", "process.run"]]},
+    {
+      "name": "params-with-an-unknown-member",
+      "base": "get",
+      "replace": [["{\"key\":\"notes/today\"}", "{\"key\":\"notes/today\",\"caller\":\"x\"}"]]
+    },
+    {
+      "name": "params-not-an-object",
+      "base": "get",
+      "replace": [["{\"key\":\"notes/today\"}", "[\"notes/today\"]"]]
+    },
+    {"name": "method-not-a-string", "base": "get", "replace": [["\"storage.get\"", "7"]]},
+    {"name": "id-0", "base": "get", "replace": [["\"id\":1", "\"id\":0"]]},
+    {"name": "id-as-a-float", "base": "get", "replace": [["\"id\":1", "\"id\":1.0"]]},
+    {"name": "id-as-a-string", "base": "get", "replace": [["\"id\":1", "\"id\":\"1\""]]},
+    {"name": "id-2-to-the-53", "base": "get", "replace": [["\"id\":1", "\"id\":9007199254740992"]]},
+    {
+      "name": "id-not-the-first",
+      "base": "get",
+      "replace": [["\"id\":1", "\"id\":9007199254740991"]]
+    },
+    {
+      "name": "identity-field-caller",
+      "base": "get",
+      "replace": [
+        [
+          "\"type\":\"request\"",
+          "\"type\":\"request\",\"caller\":{\"publisher\":\"local\",\"id\":\"acme.notes\"}"
+        ]
+      ]
+    },
+    {
+      "name": "identity-field-plugin",
+      "base": "get",
+      "replace": [["\"type\":\"request\"", "\"type\":\"request\",\"plugin\":\"acme.notes\""]]
+    },
+    {
+      "name": "identity-field-publisher",
+      "base": "get",
+      "replace": [["\"type\":\"request\"", "\"type\":\"request\",\"publisher\":\"local\""]]
+    },
+    {
+      "name": "chain-field",
+      "base": "get",
+      "replace": [["\"type\":\"request\"", "\"type\":\"request\",\"chain\":[]"]]
+    },
+    {
+      "name": "handle-field",
+      "base": "get",
+      "replace": [["\"type\":\"request\"", "\"type\":\"request\",\"handle\":3"]]
+    },
+    {
+      "name": "raw-value-marker-as-a-field",
+      "base": "get",
+      "replace": [
+        ["\"type\":\"request\"", "\"type\":\"request\",\"$serde_json::private::RawValue\":\"{}\""]
+      ]
+    },
+    {"name": "type-in-another-case", "base": "get", "replace": [["\"request\"", "\"Request\""]]},
+    {"name": "type-missing", "base": "get", "replace": [["\"type\":\"request\",", ""]]},
+    {
+      "name": "type-twice-escaped",
+      "base": "get",
+      "replace": [["\"type\":\"request\"", "\"type\":\"request\",\"{U+005C}u0074ype\":\"request\""]]
+    },
+    {
+      "name": "key-twice-escaped-in-params",
+      "base": "get",
+      "replace": [["{\"key\":\"notes/today\"}", "{\"key\":\"a\",\"k{U+005C}u0065y\":\"b\"}"]]
+    },
+    {"name": "byte-order-mark", "base": "get", "prefix": "efbbbf"},
+    {"name": "not-utf8", "base": "get", "prefix": "ff"},
+    {"name": "overlong-utf8", "base": "get", "prefix": "c0af"},
+    {"name": "lone-surrogate", "base": "get", "replace": [["notes/today", "{U+005C}ud800"]]},
+    {"name": "number-out-of-range", "base": "set", "replace": [["VALUE", "1e400"]]},
+    {"name": "trailing-text", "base": "get", "replace": [["}}", "}} {}"]]},
+    {"name": "not-an-object", "text": "[\"request\"]"},
+    {
+      "name": "frame-of-40-levels",
+      "base": "set",
+      "replace": [["VALUE", "OPEN1CLOSE"]],
+      "fill": [["OPEN", "[", 38], ["CLOSE", "]", 38]]
+    },
+    {
+      "name": "frame-of-41-levels",
+      "base": "set",
+      "replace": [["VALUE", "OPEN1CLOSE"]],
+      "fill": [["OPEN", "[", 39], ["CLOSE", "]", 39]]
+    },
+    {
+      "name": "values-at-the-limit",
+      "base": "set",
+      "replace": [["VALUE", "[ZEROS]"], ["ZEROS", "0", 65529]]
+    },
+    {
+      "name": "values-past-the-limit",
+      "base": "set",
+      "replace": [["VALUE", "[ZEROS]"], ["ZEROS", "0", 65530]]
+    },
+    {
+      "name": "frame-at-its-size",
+      "base": "get",
+      "replace": [["}}", "}}PAD"]],
+      "fill": [["PAD", " ", 262065]]
+    },
+    {
+      "name": "frame-past-its-size",
+      "base": "get",
+      "replace": [["}}", "}}PAD"]],
+      "fill": [["PAD", " ", 262066]]
+    }
+  ],
+  "reply": [
+    {
+      "name": "result",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"result\":{\"notes\":[\"b\",\"a\"]}}"
+    },
+    {
+      "name": "result-null",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"result\":null}"
+    },
+    {
+      "name": "failed-with-a-message",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"TypeError: x is undefined\"}}"
+    },
+    {
+      "name": "failed",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\"}}"
+    },
+    {
+      "name": "unavailable",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"unavailable\"}}"
+    },
+    {
+      "name": "provider-forges-denied",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}"
+    },
+    {
+      "name": "provider-forges-revoked",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"revoked\"}}"
+    },
+    {
+      "name": "error-with-a-caller",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"caller\":{\"publisher\":\"local\",\"id\":\"acme.notes\"}}}"
+    },
+    {
+      "name": "result-and-error",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"result\":1,\"error\":{\"code\":\"failed\"}}"
+    },
+    {
+      "name": "neither",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1}"
+    },
+    {
+      "name": "call-never-issued",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":2,\"result\":null}"
+    },
+    {"name": "before-started", "calls": 1, "text": "{\"type\":\"reply\",\"id\":1,\"result\":null}"},
+    {
+      "name": "result-of-32-levels",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"result\":OPEN1CLOSE}",
+      "fill": [["OPEN", "[", 32], ["CLOSE", "]", 32]]
+    },
+    {
+      "name": "result-of-33-levels",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"result\":OPEN1CLOSE}",
+      "fill": [["OPEN", "[", 33], ["CLOSE", "]", 33]]
+    },
+    {
+      "name": "message-of-1000-units",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"MESSAGE\"}}",
+      "fill": [["MESSAGE", "m", 1000]]
+    },
+    {
+      "name": "message-of-1001-units",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"MESSAGE\"}}",
+      "fill": [["MESSAGE", "m", 1001]]
+    },
+    {
+      "name": "message-of-500-astral-characters",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"MESSAGE\"}}",
+      "fill": [["MESSAGE", "{U+1F600}", 500]]
+    },
+    {
+      "name": "message-of-501-astral-characters",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"MESSAGE\"}}",
+      "fill": [["MESSAGE", "{U+1F600}", 501]]
+    },
+    {
+      "name": "result-at-its-size",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "\"TEXT\""]],
+      "fill": [["TEXT", "a", 253950]]
+    },
+    {
+      "name": "result-past-its-size",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "\"TEXT\""]],
+      "fill": [["TEXT", "a", 253951]]
+    },
+    {
+      "name": "result-at-its-size-with-a-float-written-longer",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253929]]
+    },
+    {
+      "name": "result-past-its-size-with-a-float-written-longer",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[1e15,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253930]]
+    },
+    {
+      "name": "result-at-its-size-with-an-integer-past-2-to-the-64",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[18446744073709552000,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253925]]
+    },
+    {
+      "name": "result-past-its-size-with-an-integer-past-2-to-the-64",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[18446744073709552000,\"TEXT\"]"]],
+      "fill": [["TEXT", "a", 253926]]
+    },
+    {
+      "name": "result-of-short-floats-past-its-size",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[NUMBERS]"], ["NUMBERS", "1e15", 13366]]
+    }
+  ],
+  "cancel": [
+    {
+      "name": "a-request-sent",
+      "before": ["{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}"],
+      "text": "{\"type\":\"cancel\",\"id\":1}"
+    },
+    {"name": "a-request-never-sent", "text": "{\"type\":\"cancel\",\"id\":1}"},
+    {"name": "id-as-a-string", "text": "{\"type\":\"cancel\",\"id\":\"1\"}"},
+    {
+      "name": "with-a-reason",
+      "before": ["{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}"],
+      "text": "{\"type\":\"cancel\",\"id\":1,\"reason\":\"x\"}"
+    }
+  ],
+  "log": [
+    {"name": "debug", "text": "{\"type\":\"log\",\"level\":\"debug\",\"message\":\"starting\"}"},
+    {"name": "info", "text": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"7 notes\"}"},
+    {"name": "warn", "text": "{\"type\":\"log\",\"level\":\"warn\",\"message\":\"slow\"}"},
+    {
+      "name": "error-with-lines",
+      "text": "{\"type\":\"log\",\"level\":\"error\",\"message\":\"a{U+005C}nb\"}"
+    },
+    {
+      "name": "with-a-direction-override-is-data",
+      "text": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"a{U+202E}b{U+005C}u001b[2J\"}"
+    },
+    {"name": "level-unknown", "text": "{\"type\":\"log\",\"level\":\"trace\",\"message\":\"x\"}"},
+    {
+      "name": "message-of-2000-units",
+      "text": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"MESSAGE\"}",
+      "fill": [["MESSAGE", "m", 2000]]
+    },
+    {
+      "name": "message-of-2001-units",
+      "text": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"MESSAGE\"}",
+      "fill": [["MESSAGE", "m", 2001]]
+    }
+  ],
+  "started": [
+    {"name": "started", "text": "{\"type\":\"started\"}"},
+    {"name": "with-a-field", "text": "{\"type\":\"started\",\"plugin\":\"acme.notes\"}"},
+    {"name": "twice", "before": ["{\"type\":\"started\"}"], "text": "{\"type\":\"started\"}"}
+  ],
+  "startFailed": [
+    {
+      "name": "with-the-exception",
+      "text": "{\"type\":\"startFailed\",\"message\":\"SyntaxError: unexpected token\"}"
+    },
+    {
+      "name": "after-started",
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"startFailed\",\"message\":\"x\"}"
+    },
+    {"name": "without-a-message", "text": "{\"type\":\"startFailed\"}"}
+  ],
+  "init": [
+    {"name": "init", "base": "init"},
+    {"name": "another-protocol", "base": "init", "replace": [["\"protocol\":1", "\"protocol\":2"]]},
+    {"name": "a-budget-missing", "base": "init", "replace": [[",\"callTimeoutMs\":5000", ""]]},
+    {
+      "name": "a-budget-raised",
+      "base": "init",
+      "replace": [["\"memoryMiB\":32", "\"memoryMiB\":128"]]
+    },
+    {
+      "name": "a-budget-below-its-default",
+      "base": "init",
+      "replace": [["\"memoryMiB\":32", "\"memoryMiB\":31"]]
+    },
+    {
+      "name": "a-budget-above-its-cap",
+      "base": "init",
+      "replace": [["\"eventMs\":2000", "\"eventMs\":10001"]]
+    },
+    {
+      "name": "a-fixed-budget-changed",
+      "base": "init",
+      "replace": [["\"valueBytes\":253952", "\"valueBytes\":253953"]]
+    },
+    {
+      "name": "a-budget-twice-escaped",
+      "base": "init",
+      "replace": [
+        [",\"callTimeoutMs\":5000", ",\"callTimeoutMs\":5000,\"callTimeoutM{U+005C}u0073\":1"]
+      ]
+    }
+  ],
+  "hostReply": [
+    {"name": "result", "text": "{\"type\":\"reply\",\"id\":3,\"result\":[\"a\",\"b\"]}"},
+    {
+      "name": "denied",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}"
+    },
+    {"name": "revoked", "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"revoked\"}}"},
+    {
+      "name": "budget-exceeded",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"pendingCalls\"}}"
+    },
+    {
+      "name": "invalid-params",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"params\",\"field\":\"/key\"}}"
+    },
+    {
+      "name": "invalid-method",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"method\"}}"
+    },
+    {
+      "name": "unavailable",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"unavailable\"}}"
+    },
+    {"name": "timeout", "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"timeout\"}}"},
+    {
+      "name": "failed",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"message\":\"disk full\"}}"
+    },
+    {
+      "name": "failed-in-the-hosts-storage",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"failure\":\"storage\"}}"
+    },
+    {
+      "name": "failed-with-a-message-and-a-failure",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"message\":\"x\",\"failure\":\"storage\"}}"
+    },
+    {
+      "name": "failed-with-an-unknown-failure",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"failure\":\"disk\"}}"
+    },
+    {
+      "name": "cancelled-is-never-on-the-wire",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"cancelled\"}}"
+    }
+  ],
+  "call": [
+    {"name": "service", "base": "hostCall"},
+    {"name": "command", "base": "hostCall", "replace": [["\"service\"", "\"command\""]]},
+    {
+      "name": "an-event-is-not-called",
+      "base": "hostCall",
+      "replace": [["\"service\"", "\"event\""]]
+    }
+  ],
+  "event": [
+    {"name": "timer", "text": "{\"type\":\"event\",\"source\":\"timer\",\"name\":\"tick\"}"},
+    {"name": "endpoint", "base": "endpointEvent"},
+    {
+      "name": "endpoint-with-drops",
+      "base": "endpointEvent",
+      "replace": [["\"dropped\":0", "\"dropped\":9007199254740991"]]
+    },
+    {
+      "name": "endpoint-drops-past-the-limit",
+      "base": "endpointEvent",
+      "replace": [["\"dropped\":0", "\"dropped\":9007199254740992"]]
+    }
+  ],
+  "hostCancel": [
+    {"name": "cancel", "text": "{\"type\":\"cancel\",\"id\":7}"},
+    {"name": "a-guest-frame-type", "text": "{\"type\":\"started\"}"}
+  ],
+  "sequence": [
+    {
+      "name": "request-ids-follow-one-another",
+      "frames": [
+        "{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"request\",\"id\":2,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"request\",\"id\":2,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"started\"}"
+      ]
+    },
+    {
+      "name": "a-refused-request-takes-its-id",
+      "frames": [
+        "{\"type\":\"request\",\"id\":1,\"method\":\"files.raw\",\"params\":{}}",
+        "{\"type\":\"request\",\"id\":2,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"cancel\",\"id\":2}",
+        "{\"type\":\"cancel\",\"id\":3}"
+      ]
+    },
+    {
+      "name": "requests-before-started-replies-after",
+      "calls": 1,
+      "frames": [
+        "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"state\"}}",
+        "{\"type\":\"log\",\"level\":\"info\",\"message\":\"loaded\"}",
+        "{\"type\":\"started\"}",
+        "{\"type\":\"reply\",\"id\":1,\"result\":null}"
+      ]
+    },
+    {
+      "name": "a-reply-before-started-is-out-of-order",
+      "calls": 1,
+      "frames": ["{\"type\":\"reply\",\"id\":1,\"result\":null}", "{\"type\":\"started\"}"]
+    },
+    {
+      "name": "replies-to-issued-calls",
+      "calls": 2,
+      "frames": [
+        "{\"type\":\"started\"}",
+        "{\"type\":\"reply\",\"id\":2,\"result\":null}",
+        "{\"type\":\"reply\",\"id\":1,\"result\":null}",
+        "{\"type\":\"reply\",\"id\":1,\"result\":null}",
+        "{\"type\":\"reply\",\"id\":3,\"result\":null}"
+      ]
+    },
+    {
+      "name": "nothing-is-read-after-a-frame-that-ends-the-instance",
+      "calls": 1,
+      "frames": [
+        "{\"type\":\"started\"}",
+        "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}",
+        "{\"type\":\"reply\",\"id\":1,\"result\":null}",
+        "{\"type\":\"log\",\"level\":\"info\",\"message\":\"x\"}"
+      ]
+    },
+    {
+      "name": "nothing-after-a-failed-start",
+      "frames": [
+        "{\"type\":\"log\",\"level\":\"info\",\"message\":\"loading\"}",
+        "{\"type\":\"startFailed\",\"message\":\"x\"}",
+        "{\"type\":\"log\",\"level\":\"info\",\"message\":\"y\"}",
+        "{\"type\":\"started\"}"
+      ]
+    }
+  ]
+}

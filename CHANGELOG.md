@@ -2,6 +2,18 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.35
+
+- What the application shows does not change, and every stored file is read and written as before.
+- The plugin contract exists: the crate `geppio-plugin-api` defines what a plugin declares in its manifest (`geppio-plugin.json`, version 1, API level 1.0), the closed vocabulary of capabilities with their tiers and scopes, what plugins share with one another, the messages between a plugin and the host with their error codes and budgets, and a declaration file for plugin authors, `sdk/geppio-plugin.d.ts`, generated from the crate. Nothing runs plugins yet.
+- The contract reads a manifest or a plugin's message strictly before anything could act on it: one spelling per manifest, every refusal a typed problem at its place in the file and never a quotation of it; identity, chain and handle fields in a plugin's messages end that plugin, and nothing more is read from it; a plugin's name and purposes cannot hold controls, separators, direction overrides, format, invisible or private-use characters, the quotation marks GeppIO puts around a plugin's text, or more than three combining marks in a row, and a plugin's name never contains GeppIO or GeppLabs.
+- Every value a plugin sends is measured as GeppIO writes it, which can be longer than the plugin wrote it; a provider's answer that is too large fails its caller's request instead of reaching it. The texts a plugin sends (its log, a failure's message) stay its data, shown only escaped; a failure of GeppIO's own reaches a plugin as a code, never as text. Storage keys hold no `"` or `\`, so the list of keys always fits one answer.
+- The names of later capabilities are reserved, among them those of the engines GeppIO will offer to plugins (documents and the editor, the Explorer tree, Git, the terminal, search, the interface's panels and apps); official publisher names are reserved; a plugin's manifest can never claim a distribution level (refused at every level) or the internal class of plugins shipped with GeppIO.
+- New texts, in English and pt-BR, for the consent and plugin screens to come: the names of the first six capabilities and of a shared feature, the sentence of each grant, the notice of a protected feature, the provenance of a plugin loaded from a folder and the quotation of a plugin's purpose. No screen shows them yet.
+- The reading rules of stored files are stricter in their own code: a record is read only from a value that passed every check unchanged, a strict format cannot be read leniently by mistake, any JSON a record holds is read by the same checked pass, a number that is not finite is refused instead of written as `null`, and the description of a malformed file is cut and escaped so no text of the file reaches a diagnostic as it was.
+- The repository checks hold the reading rules and the plugin contract to `no_std` outside their tests, refuse printing, build-time file reading, disk access and a build script in them, refuse the JSON library's value types in any record type (by any name or alias) and its renaming anywhere, check the contract's texts against both catalogs, and refuse a declaration file that differs from what the contract renders.
+- The checks no longer pack and save a cache that was restored unchanged, which took about two minutes of every delivery's wait.
+
 ## 0.2.0-beta.34
 
 - What the application shows does not change, and every stored file the application writes is read and written as before.

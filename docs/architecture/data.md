@@ -12,6 +12,9 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
+| `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 16 KiB |
+
+The plugin manifest is the plugin contract's file, documented field by field in [plugin API](plugin-api.md); it adds `api`, the API level, to the envelope.
 
 ## Common rules
 
@@ -22,7 +25,9 @@ Every file, or the header of a binary file, is one JSON object in UTF-8 with the
 3. the envelope: another `kind` is "another kind of file"; a `version` other than the one this build reads, or none, is "unsupported version";
 4. the record of that version: a missing field, a field it does not know, a value of another type, or a value in another form than the one the record writes (an array for an object) is "malformed".
 
-Then the format checks its own ranges and cross-references, listed below. Integral values are integers; geometry is in CSS pixels, written as JSON numbers that read back to the same value. A file is written as compact JSON, fields in a fixed order, so writing what was read gives the same bytes.
+A record is read only from a document that passed the first three steps, as it passed them: the reader's document types cannot be built or changed elsewhere. A record never holds a value type of the JSON library, whose own value deserializer would parse text again on its own terms; a record that holds any JSON holds a `Plain`, read by the same walk and written with object members sorted by their keys. Whether a format is read strictly or leniently belongs to its definition (`Format` or `LenientFormat`), not to the call. A description of a malformed file can quote it (a field's name, a value): it is cut to 160 bytes and every character outside printable ASCII is escaped, and the application shows a fixed message instead.
+
+Then the format checks its own ranges and cross-references, listed below. Integral values are integers; geometry is in CSS pixels, written as JSON numbers that read back to the same value. A file is written as compact JSON, fields in a fixed order, so writing what was read gives the same bytes; a number that is not finite is never written.
 
 A file the application cannot read is kept untouched and reported; it is never replaced by an empty one. A link, junction or hard link in place of a stored file is never read or written through. Writes go to a staging file created new in the same folder, are flushed and read back, renamed over the target through the staging file's own handle and read back again (`src/geppio-fs/src/atomic/`), so a crash leaves the old or the new file. A file whose witness (identity, attributes, change time, size) differs from the one read blocks the write; the check comes just before the rename, not with it, and it relies on the change time and the size, so a change in that gap or a same-size rewrite within one tick of the change time goes unnoticed. The layout and the remembered project are not blocked by a change of the witness alone when the content is still the one read.
 

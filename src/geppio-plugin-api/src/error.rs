@@ -1,0 +1,319 @@
+//! The crate's one error, [`ApiError`], its problem enums and [`Pointer`].
+//!
+//! No error holds text from the input: a problem is a fixed name, a pointer names only the
+//! contract's own members and positions, and numbers are the contract's limits. Nothing a
+//! plugin wrote reaches a log or a report through them.
+
+use alloc::string::String;
+use core::fmt::{self, Write as _};
+
+/// A JSON pointer (RFC 6901) into a document: `""` is the whole document, `/capabilities/0`
+/// the first item of the member `capabilities`. Built only from the contract's own member
+/// names and from positions.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct Pointer(String);
+
+impl Pointer {
+    /// The whole document.
+    pub fn root() -> Pointer {
+        Pointer(String::new())
+    }
+
+    /// The member `key` of the value this pointer names (`~` written `~0`, `/` written `~1`).
+    pub fn key(&self, key: &str) -> Pointer {
+        let mut out = self.0.clone();
+        out.push('/');
+        for character in key.chars() {
+            match character {
+                '~' => out.push_str("~0"),
+                '/' => out.push_str("~1"),
+                other => out.push(other),
+            }
+        }
+        Pointer(out)
+    }
+
+    /// The item at `index` of the array this pointer names.
+    pub fn index(&self, index: usize) -> Pointer {
+        let mut out = self.0.clone();
+        // Writing to a `String` cannot fail.
+        let _ = write!(out, "/{index}");
+        Pointer(out)
+    }
+
+    /// The pointer's text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// A pointer the host wrote, read back (`""` or starting with `/`).
+    pub(crate) fn from_text(text: &str) -> Pointer {
+        Pointer(String::from(text))
+    }
+
+    /// This pointer with `relative` (a pointer from the value this one names) appended.
+    pub fn join(&self, relative: &Pointer) -> Pointer {
+        let mut out = self.0.clone();
+        out.push_str(&relative.0);
+        Pointer(out)
+    }
+}
+
+impl fmt::Display for Pointer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Why something a plugin wrote was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ApiError {
+    /// A manifest, or a scope read alone (its pointer then relative to the scope), with the
+    /// first problem found and where.
+    Manifest {
+        /// Where, in the document read.
+        path: Pointer,
+        /// What.
+        problem: ManifestProblem,
+    },
+    /// A frame from a plugin instance that the shipped prelude would never send: the instance
+    /// ends and nothing in the frame takes effect.
+    Frame(FrameProblem),
+    /// An identifier, version, name or value outside its grammar, read alone.
+    Grammar(GrammarProblem),
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ApiError::Manifest { path, problem } => {
+                write!(f, "manifest: {} at \"{path}\"", problem.name())
+            }
+            ApiError::Frame(problem) => write!(f, "frame: {}", problem.name()),
+            ApiError::Grammar(problem) => write!(f, "grammar: {}", problem.name()),
+        }
+    }
+}
+
+impl core::error::Error for ApiError {}
+
+/// Why a manifest was refused (`docs/architecture/plugin-api.md`, "Manifest").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ManifestProblem {
+    /// Larger than the manifest's limit.
+    TooLarge,
+    /// An object repeats a key (after its escapes are decoded).
+    DuplicateKey,
+    /// Nested deeper than the limit.
+    TooDeep,
+    /// `kind` is not `geppio-plugin`.
+    WrongKind,
+    /// A `version`, or the major of `api`, this build does not read.
+    UnsupportedVersion,
+    /// Not UTF-8, not JSON, not the record of its version (a field missing, unknown or of
+    /// another type, `null` where none is allowed), or not a scope's object.
+    Malformed,
+    /// `api` needs a newer minor than this build's.
+    ApiTooNew {
+        /// The minor the manifest declares.
+        required: u16,
+        /// This build's highest minor.
+        supported: u16,
+    },
+    /// An item introduced in a later minor than the one the manifest declares.
+    NotInApi {
+        /// The minor that introduced it.
+        since: u16,
+    },
+    /// A name, field or value reserved for the host or for a later minor; a plugin's name
+    /// that names the host.
+    Reserved,
+    /// A capability on the never-list, or a field no plugin manifest may ever hold (a
+    /// distribution level, which belongs to the assembly).
+    Never,
+    /// A name or value the vocabulary does not have.
+    Unknown,
+    /// A built-in capability, granted to every plugin, which is never declared.
+    Implicit,
+    /// Outside its grammar.
+    Grammar,
+    /// A number outside its range, or a list shorter than its minimum.
+    Range,
+    /// A display text breaks its rules.
+    Text(TextProblem),
+    /// A list longer than its limit.
+    TooMany {
+        /// The limit.
+        max: usize,
+    },
+    /// The same item twice.
+    Duplicate,
+    /// One endpoint name with two kinds.
+    Conflict,
+    /// A capability with a scope grammar declared without its scope.
+    ScopeMissing,
+    /// A scope on a capability that has none.
+    ScopeNotAllowed,
+    /// A plugin consuming one of its own endpoints.
+    SelfReference,
+}
+
+impl ManifestProblem {
+    /// The problem's name, as the recorded results write it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ManifestProblem::TooLarge => "TooLarge",
+            ManifestProblem::DuplicateKey => "DuplicateKey",
+            ManifestProblem::TooDeep => "TooDeep",
+            ManifestProblem::WrongKind => "WrongKind",
+            ManifestProblem::UnsupportedVersion => "UnsupportedVersion",
+            ManifestProblem::Malformed => "Malformed",
+            ManifestProblem::ApiTooNew { .. } => "ApiTooNew",
+            ManifestProblem::NotInApi { .. } => "NotInApi",
+            ManifestProblem::Reserved => "Reserved",
+            ManifestProblem::Never => "Never",
+            ManifestProblem::Unknown => "Unknown",
+            ManifestProblem::Implicit => "Implicit",
+            ManifestProblem::Grammar => "Grammar",
+            ManifestProblem::Range => "Range",
+            ManifestProblem::Text(_) => "Text",
+            ManifestProblem::TooMany { .. } => "TooMany",
+            ManifestProblem::Duplicate => "Duplicate",
+            ManifestProblem::Conflict => "Conflict",
+            ManifestProblem::ScopeMissing => "ScopeMissing",
+            ManifestProblem::ScopeNotAllowed => "ScopeNotAllowed",
+            ManifestProblem::SelfReference => "SelfReference",
+        }
+    }
+}
+
+impl From<GrammarProblem> for ManifestProblem {
+    fn from(problem: GrammarProblem) -> ManifestProblem {
+        match problem {
+            GrammarProblem::Reserved => ManifestProblem::Reserved,
+            GrammarProblem::Range => ManifestProblem::Range,
+            GrammarProblem::TooDeep => ManifestProblem::TooDeep,
+            GrammarProblem::Form => ManifestProblem::Grammar,
+        }
+    }
+}
+
+/// Why a display text was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TextProblem {
+    /// No text.
+    Empty,
+    /// More UTF-16 units than the field allows.
+    TooLong,
+    /// A space character at its start or end.
+    Edge,
+    /// A refused character: a control, separator, direction mark, format, invisible,
+    /// private-use or replacement character, a noncharacter, or a quotation mark of the host's
+    /// templates.
+    Character,
+    /// More combining marks in a row than a text may hold.
+    Marks,
+}
+
+impl TextProblem {
+    /// The problem's name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            TextProblem::Empty => "Empty",
+            TextProblem::TooLong => "TooLong",
+            TextProblem::Edge => "Edge",
+            TextProblem::Character => "Character",
+            TextProblem::Marks => "Marks",
+        }
+    }
+}
+
+/// Why a frame from a plugin instance ends the instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FrameProblem {
+    /// Larger than the frame limit (it should not have been admitted).
+    TooLarge,
+    /// Not UTF-8.
+    NotUtf8,
+    /// Not one JSON value (a byte-order mark, a lone surrogate, a number out of range,
+    /// something after the value).
+    Syntax,
+    /// An object repeats a key.
+    DuplicateKey,
+    /// Nested deeper than the frame's limit, or a plugin value deeper than its own.
+    TooDeep,
+    /// More values than the frame's limit.
+    TooManyValues,
+    /// Not a JSON object.
+    NotObject,
+    /// A `type` this side does not send.
+    UnknownType,
+    /// Not exactly the fields of its type, with their types: an identity, chain or handle
+    /// field, a missing field, an id that is not an integer from 1 to 2^53 - 1, an error a
+    /// provider may not send.
+    Shape,
+    /// An id out of sequence: a request id that does not follow the last, a reply to a call
+    /// never issued, a cancel of a request never sent.
+    Sequence,
+    /// A text longer than its limit.
+    Text,
+    /// A frame its instance may not send now: `started` or `startFailed` a second time, a
+    /// reply before `started`, anything after `startFailed`.
+    Order,
+}
+
+impl FrameProblem {
+    /// The problem's name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            FrameProblem::TooLarge => "TooLarge",
+            FrameProblem::NotUtf8 => "NotUtf8",
+            FrameProblem::Syntax => "Syntax",
+            FrameProblem::DuplicateKey => "DuplicateKey",
+            FrameProblem::TooDeep => "TooDeep",
+            FrameProblem::TooManyValues => "TooManyValues",
+            FrameProblem::NotObject => "NotObject",
+            FrameProblem::UnknownType => "UnknownType",
+            FrameProblem::Shape => "Shape",
+            FrameProblem::Sequence => "Sequence",
+            FrameProblem::Text => "Text",
+            FrameProblem::Order => "Order",
+        }
+    }
+}
+
+/// Why an identifier, version or value read alone was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum GrammarProblem {
+    /// Not the form its grammar allows (a character, a separator, a length).
+    Form,
+    /// A form the grammar allows, reserved for the host or a later minor.
+    Reserved,
+    /// A number outside its range.
+    Range,
+    /// A value nested deeper than its limit.
+    TooDeep,
+}
+
+impl GrammarProblem {
+    /// The problem's name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            GrammarProblem::Form => "Form",
+            GrammarProblem::Reserved => "Reserved",
+            GrammarProblem::Range => "Range",
+            GrammarProblem::TooDeep => "TooDeep",
+        }
+    }
+}
+
+impl From<GrammarProblem> for ApiError {
+    fn from(problem: GrammarProblem) -> ApiError {
+        ApiError::Grammar(problem)
+    }
+}

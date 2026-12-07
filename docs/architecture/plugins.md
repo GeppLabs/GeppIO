@@ -1,6 +1,6 @@
 # Plugins: security model
 
-Status: this is the approved design. The broker and the plugin API are being built; until they land, the application holds no plugin code, reads no plugin manifest and keeps no plugin inventory, and the Plugins panel says that plugins arrive in a future version.
+Status: this is the approved design. The contract between plugins and the host exists, as the crate `geppio-plugin-api` ([plugin API](plugin-api.md)): the manifest, the capability vocabulary and the protocol. The broker is being built; until it lands, the application runs no plugin code, reads no plugin manifest and keeps no plugin inventory, and the Plugins panel says that plugins arrive in a future version.
 
 ## Guarantees
 
@@ -63,7 +63,7 @@ Exceeding a budget ends that event with an error for that plugin only; three fai
 
 ## Structure
 
-- `geppio-plugin-api`: manifest, capability names and scopes, protocol messages, error codes. Versioned and stable from `0.2.0-beta.1`.
+- `geppio-plugin-api`: manifest, capability names and scopes, protocol messages, error codes, budgets and the declaration file for authors ([plugin API](plugin-api.md)). A public contract from the first published beta.
 - `geppio-plugin-host`: broker, grants store, activity log, lifecycle, budgets and call chains, behind a runtime trait.
 - One choke point: `Broker::dispatch(instance, request)` resolves the caller and checks declaration, grant, mode, trust, budget and chain before any host service or other instance is called. No host service is reachable from a runtime any other way.
 - Requests, replies and events are plain messages, so a runtime can live in the application's process or in a separate one.

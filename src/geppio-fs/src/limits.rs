@@ -23,6 +23,11 @@ pub const DRAFT_RECOVERY_HEADER: usize = 16 * KIB;
 pub const DRAFT_COPIES: usize = 8 * DOCUMENT;
 /// `draft-recovery`: its 4-byte header length, the header and the copies.
 pub const DRAFT_RECOVERY: usize = 4 + DRAFT_RECOVERY_HEADER + DRAFT_COPIES;
+/// A plugin's manifest, `geppio-plugin.json`, a byte-order mark included. The plugin contract
+/// (`geppio-plugin-api`) holds the same limit; the first crate that sees both checks they agree.
+pub const PLUGIN_MANIFEST: usize = 16 * KIB;
+/// A plugin's entry file, its bundle.
+pub const PLUGIN_BUNDLE: usize = 2 * MIB;
 
 #[cfg(test)]
 mod tests {
@@ -38,5 +43,7 @@ mod tests {
         assert_eq!(DOCUMENT, 1_048_576);
         assert_eq!(DRAFT_RECOVERY_HEADER, 16_384);
         assert_eq!(DRAFT_RECOVERY, 8 * 1_048_576 + 16_384 + 4);
+        assert_eq!(PLUGIN_MANIFEST, 16_384);
+        assert_eq!(PLUGIN_BUNDLE, 2_097_152);
     }
 }

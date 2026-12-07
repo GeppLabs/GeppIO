@@ -1,11 +1,12 @@
-//! `check golden` and `bless`: the model's recorded results.
+//! `check golden` and `bless`: the recorded results of the model and of the plugin contract.
 //!
-//! Every `src/geppio-core/tests/cases/<file>.json` has a `golden/<file>.json` beside it and
-//! the reverse. Both are in the stable layout ([`layout`]). In a case file every key except
-//! `shared` is a section, a list of cases; the golden file has exactly those sections, each a
-//! list of `{"case": <id>, "result": <value>}` with the ids of the section's cases in order
-//! (a case's `name`, or else its index). `bless` reruns the recorded-result tests with
-//! [`BLESS_VARIABLE`] set, which rewrites the golden files from the model.
+//! In each crate of [`RECORDED`], every `tests/cases/<file>.json` has a `golden/<file>.json`
+//! beside it and the reverse. Both are in the stable layout ([`layout`]). In a case file every
+//! key except `shared` is a section, a list of cases; the golden file has exactly those
+//! sections, each a list of `{"case": <id>, "result": <value>}` with the ids of the section's
+//! cases in order (a case's `name`, or else its index). `bless` reruns the recorded-result
+//! tests with [`BLESS_VARIABLE`] set, which rewrites the golden files from the crates (and
+//! the plugin contract's declaration file, `sdk/geppio-plugin.d.ts`).
 
 mod layout;
 mod value;
@@ -16,16 +17,33 @@ use value::Json;
 
 use crate::report::Violation;
 
-pub const CASES: &str = "src/geppio-core/tests/cases";
-pub const GOLDEN: &str = "src/geppio-core/tests/golden";
+/// The folders of cases and of their recorded results, crate by crate.
+pub const RECORDED: [(&str, &str); 2] = [
+    (
+        "src/geppio-core/tests/cases",
+        "src/geppio-core/tests/golden",
+    ),
+    (
+        "src/geppio-plugin-api/tests/cases",
+        "src/geppio-plugin-api/tests/golden",
+    ),
+];
+/// What `bless` may rewrite, for the list of changed files it prints.
+pub const BLESSED: [&str; 3] = [
+    "src/geppio-core/tests/golden",
+    "src/geppio-plugin-api/tests/golden",
+    "sdk/geppio-plugin.d.ts",
+];
 /// The environment variable that turns the recorded-result tests into rewriting.
 pub const BLESS_VARIABLE: &str = "GEPPIO_BLESS";
 /// The arguments of the cargo command `bless` runs.
-pub const BLESS_ARGS: [&str; 6] = [
+pub const BLESS_ARGS: [&str; 8] = [
     "test",
     "--locked",
     "-p",
     "geppio-core",
+    "-p",
+    "geppio-plugin-api",
     "--test",
     "recorded",
 ];
@@ -33,43 +51,54 @@ pub const BLESS_ARGS: [&str; 6] = [
 const SHARED: &str = "shared";
 const TESTING_DOC: &str = "docs/development/testing.md";
 
+/// The file name of `path` when it is a JSON file directly inside `folder`.
+fn inside<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    path.strip_prefix(folder)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|name| !name.contains('/') && name.ends_with(".json"))
+}
+
 /// Whether `path` is a case or golden file.
 pub fn is_recorded(path: &str) -> bool {
-    [CASES, GOLDEN].iter().any(|folder| {
-        path.strip_prefix(folder)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|name| !name.contains('/') && name.ends_with(".json"))
-    })
+    RECORDED
+        .iter()
+        .any(|(cases, golden)| inside(path, cases).or(inside(path, golden)).is_some())
 }
 
 /// The violations of `files`: `(path, text)` of every [`is_recorded`] file.
 pub fn check(files: &[(String, String)]) -> Vec<Violation> {
     let mut violations = Vec::new();
-    let mut cases = BTreeMap::new();
-    let mut golden = BTreeMap::new();
-    for (path, text) in files {
-        let (folder, sort) = if path.starts_with(GOLDEN) {
-            (&mut golden, true)
-        } else {
-            (&mut cases, false)
-        };
-        let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-        if let Some(value) = parsed(path, text, sort, &mut violations) {
-            folder.insert(name, value);
+    for (cases_folder, golden_folder) in RECORDED {
+        let mut cases = BTreeMap::new();
+        let mut golden = BTreeMap::new();
+        for (path, text) in files {
+            let (folder, sort, name) =
+                match (inside(path, cases_folder), inside(path, golden_folder)) {
+                    (Some(name), _) => (&mut cases, false, name),
+                    (_, Some(name)) => (&mut golden, true, name),
+                    _ => continue,
+                };
+            if let Some(value) = parsed(path, text, sort, &mut violations) {
+                folder.insert(name.to_owned(), value);
+            }
         }
-    }
-    let names: Vec<&String> = cases.keys().chain(golden.keys()).collect();
-    for name in names.into_iter().collect::<std::collections::BTreeSet<_>>() {
-        match (cases.get(name), golden.get(name)) {
-            (Some(c), Some(g)) => violations.extend(paired(name, c, g)),
-            (Some(_), None) => violations.push(Violation::new(
-                format!("{CASES}/{name}"),
-                format!("no {GOLDEN}/{name}: run `cargo run --locked -p xtask -- bless`"),
-            )),
-            (None, _) => violations.push(Violation::new(
-                format!("{GOLDEN}/{name}"),
-                format!("no {CASES}/{name}: a golden file belongs to a case file"),
-            )),
+        let names: Vec<&String> = cases.keys().chain(golden.keys()).collect();
+        for name in names.into_iter().collect::<std::collections::BTreeSet<_>>() {
+            let (case_path, golden_path) = (
+                format!("{cases_folder}/{name}"),
+                format!("{golden_folder}/{name}"),
+            );
+            match (cases.get(name), golden.get(name)) {
+                (Some(c), Some(g)) => violations.extend(paired(&case_path, &golden_path, c, g)),
+                (Some(_), None) => violations.push(Violation::new(
+                    case_path,
+                    format!("no {golden_path}: run `cargo run --locked -p xtask -- bless`"),
+                )),
+                (None, _) => violations.push(Violation::new(
+                    golden_path,
+                    format!("no {case_path}: a golden file belongs to a case file"),
+                )),
+            }
         }
     }
     violations
@@ -122,8 +151,7 @@ fn label(id: &Json) -> String {
 }
 
 /// The section pairing of one case file and its golden file.
-fn paired(name: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
-    let (case_path, golden_path) = (format!("{CASES}/{name}"), format!("{GOLDEN}/{name}"));
+fn paired(case_path: &str, golden_path: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
     let mut violations = Vec::new();
     let sections = |value: &Json| -> Vec<String> {
         value
@@ -140,14 +168,14 @@ fn paired(name: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
     let in_cases = sections(cases);
     for section in sections(golden).iter().filter(|s| !in_cases.contains(s)) {
         violations.push(Violation::new(
-            &golden_path,
+            golden_path,
             format!("section `{section}` has no cases"),
         ));
     }
     for section in &in_cases {
         let Some(list) = cases.get(section).and_then(Json::as_array) else {
             violations.push(Violation::new(
-                &case_path,
+                case_path,
                 format!("section `{section}` is not a list of cases"),
             ));
             continue;
@@ -159,12 +187,12 @@ fn paired(name: &str, cases: &Json, golden: &Json) -> Vec<Violation> {
             .collect();
         let Some(entries) = golden.get(section).and_then(Json::as_array) else {
             violations.push(Violation::new(
-                &golden_path,
+                golden_path,
                 format!("no section `{section}`: run `cargo run --locked -p xtask -- bless`"),
             ));
             continue;
         };
-        violations.extend(entries_against(&golden_path, section, &ids, entries));
+        violations.extend(entries_against(golden_path, section, &ids, entries));
     }
     violations
 }

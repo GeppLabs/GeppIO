@@ -6,6 +6,7 @@
 | Stored data and its versioning | [architecture/data.md](architecture/data.md) |
 | Security boundaries | [architecture/security.md](architecture/security.md) |
 | Plugins: security model and structure | [architecture/plugins.md](architecture/plugins.md) |
+| Plugin API: manifest, vocabulary, protocol, stability | [architecture/plugin-api.md](architecture/plugin-api.md) |
 | Module size and shape rules | [development/modules.md](development/modules.md) |
 | Building and running locally | [development/local.md](development/local.md) |
 | Testing and the test hooks | [development/testing.md](development/testing.md) |
@@ -15,4 +16,4 @@
 | Product vocabulary in code and in the interface | [product/glossary.md](product/glossary.md) |
 | Third-party notices | [legal/README.md](legal/README.md) |
 
-Code map: `src/geppui-board`, `src/geppui` and `src/geppui-board-view` are the reusable libraries; `src/geppio-platform` holds the operating-system calls and `src/geppio-fs` the path authority; `src/geppio-i18n` holds the interface text; `src/geppio-format` holds the strict reading rules of stored and exchanged files; `src/geppio-core` is the product model; `src/geppio` is the application.
+Code map: `src/geppui-board`, `src/geppui` and `src/geppui-board-view` are the reusable libraries; `src/geppio-platform` holds the operating-system calls and `src/geppio-fs` the path authority; `src/geppio-i18n` holds the interface text; `src/geppio-format` holds the strict reading rules of stored and exchanged files; `src/geppio-plugin-api` is the plugin contract (its declaration file for authors is `sdk/geppio-plugin.d.ts`); `src/geppio-core` is the product model; `src/geppio` is the application.

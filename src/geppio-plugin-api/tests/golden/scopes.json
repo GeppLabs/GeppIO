@@ -1,0 +1,113 @@
+{
+  "parse": [
+    {"case": "memory-lowest", "result": {"scope": {"memoryMiB": 33}}},
+    {"case": "memory-highest", "result": {"scope": {"memoryMiB": 128}}},
+    {"case": "memory-default-is-not-a-raise", "result": {"path": "/memoryMiB", "problem": "Range"}},
+    {"case": "memory-past-the-cap", "result": {"path": "/memoryMiB", "problem": "Range"}},
+    {"case": "memory-negative", "result": {"path": "/memoryMiB", "problem": "Range"}},
+    {"case": "memory-float", "result": {"path": "/memoryMiB", "problem": "Malformed"}},
+    {"case": "memory-huge", "result": {"path": "/memoryMiB", "problem": "Range"}},
+    {"case": "memory-another-member", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "memory-wrong-member", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "time-lowest", "result": {"scope": {"eventMs": 2001}}},
+    {"case": "time-highest", "result": {"scope": {"eventMs": 10000}}},
+    {"case": "time-default-is-not-a-raise", "result": {"path": "/eventMs", "problem": "Range"}},
+    {"case": "time-past-the-cap", "result": {"path": "/eventMs", "problem": "Range"}},
+    {"case": "storage-lowest", "result": {"scope": {"storageMiB": 2}}},
+    {"case": "storage-highest", "result": {"scope": {"storageMiB": 64}}},
+    {"case": "storage-past-the-cap", "result": {"path": "/storageMiB", "problem": "Range"}},
+    {"case": "none-takes-no-scope", "result": {"path": "", "problem": "ScopeNotAllowed"}},
+    {"case": "access-read", "result": {"scope": {"access": "read"}}},
+    {"case": "access-write", "result": {"scope": {"access": "write"}}},
+    {"case": "access-other", "result": {"path": "/access", "problem": "Unknown"}},
+    {"case": "origin", "result": {"scope": {"origins": ["https://api.example.com"]}}},
+    {
+      "case": "origin-with-a-port",
+      "result": {"scope": {"origins": ["https://api.example.com:8443"]}}
+    },
+    {
+      "case": "origin-port-443-is-refused-not-folded",
+      "result": {"path": "/origins/0", "problem": "Grammar"}
+    },
+    {"case": "origin-port-0", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {
+      "case": "origin-port-65535",
+      "result": {"scope": {"origins": ["https://api.example.com:65535"]}}
+    },
+    {"case": "origin-port-65536", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {
+      "case": "origin-port-with-a-leading-zero",
+      "result": {"path": "/origins/0", "problem": "Grammar"}
+    },
+    {
+      "case": "origin-a-label-in-its-written-form",
+      "result": {"scope": {"origins": ["https://xn--bcher-kva.example"]}}
+    },
+    {
+      "case": "origin-internationalized-top-label",
+      "result": {"scope": {"origins": ["https://example.xn--p1ai"]}}
+    },
+    {"case": "origin-unicode-label", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-trailing-dot", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-uppercase", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-http", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-with-a-path", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-with-a-user", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-ipv4", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-ipv6", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-single-label", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {"case": "origin-localhost", "result": {"path": "/origins/0", "problem": "Reserved"}},
+    {"case": "origin-onion", "result": {"path": "/origins/0", "problem": "Reserved"}},
+    {"case": "origin-arpa", "result": {"path": "/origins/0", "problem": "Reserved"}},
+    {"case": "origin-wildcard", "result": {"path": "/origins/0", "problem": "Grammar"}},
+    {
+      "case": "origin-hyphens-at-three-and-four",
+      "result": {"path": "/origins/0", "problem": "Grammar"}
+    },
+    {"case": "origins-none", "result": {"path": "/origins", "problem": "Range"}},
+    {"case": "origins-twice", "result": {"path": "/origins/1", "problem": "Duplicate"}},
+    {
+      "case": "origins-differing-by-port",
+      "result": {"scope": {"origins": ["https://a.example.com", "https://a.example.com:8443"]}}
+    },
+    {"case": "prefix-whole-project", "result": {"scope": {"paths": ["."]}}},
+    {"case": "prefix-folders", "result": {"scope": {"paths": ["src", "docs/notes"]}}},
+    {"case": "prefix-under-another", "result": {"path": "/paths/1", "problem": "Conflict"}},
+    {
+      "case": "prefix-under-the-whole-project",
+      "result": {"path": "/paths/1", "problem": "Conflict"}
+    },
+    {"case": "prefix-twice", "result": {"path": "/paths/1", "problem": "Duplicate"}},
+    {"case": "prefix-two-cases-are-two-prefixes", "result": {"scope": {"paths": ["src", "Src"]}}},
+    {"case": "prefix-parent", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefix-trailing-dot", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefix-trailing-space", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefix-backslash", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefix-drive", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefix-absolute", "result": {"path": "/paths/0", "problem": "Grammar"}},
+    {"case": "prefixes-none", "result": {"path": "/paths", "problem": "Range"}}
+  ],
+  "within": [
+    {"case": "memory-equal", "result": true},
+    {"case": "memory-smaller", "result": true},
+    {"case": "memory-larger", "result": false},
+    {"case": "time-smaller", "result": true},
+    {"case": "origin-in-the-list", "result": true},
+    {"case": "origin-not-in-the-list", "result": false},
+    {"case": "origin-subdomain-is-not-within", "result": false},
+    {"case": "origin-other-port-is-not-within", "result": false},
+    {"case": "origin-default-port-is-not-within-another", "result": false},
+    {"case": "origins-all-in-the-list", "result": true},
+    {"case": "origins-one-missing", "result": false},
+    {"case": "prefix-below", "result": true},
+    {"case": "prefix-equal", "result": true},
+    {"case": "prefix-above", "result": false},
+    {"case": "prefix-sibling-with-the-same-start", "result": false},
+    {"case": "prefix-other-case-is-not-within", "result": false},
+    {"case": "prefix-anything-within-the-whole-project", "result": true},
+    {"case": "prefix-whole-project-not-within-a-folder", "result": false},
+    {"case": "prefixes-each-under-one", "result": true},
+    {"case": "access-read-within-write", "result": true},
+    {"case": "access-write-not-within-read", "result": false}
+  ]
+}

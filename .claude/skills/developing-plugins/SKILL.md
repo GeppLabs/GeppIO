@@ -7,7 +7,9 @@ description: Explains GeppIO's plugin model and how to work on the plugin API, t
 
 Read first: `docs/architecture/plugins.md`. It is the model; this skill is how to keep to it.
 
-Until the plugin API Issue lands, no plugin code, manifest handling or plugin inventory exists in the tree: the Plugins panel (`src/geppio/src/plugins_panel.rs`) only says that plugins arrive in a future version. Build the API, the broker and the plugin manager new, from the model.
+The contract exists: `geppio-plugin-api` (identifiers, the manifest reader, the capability vocabulary with its tiers, reserved and never names, scopes and `within`, endpoints, budgets, the protocol frames and their `Channel`, the generated declaration file `sdk/geppio-plugin.d.ts`), read with the strict rules of `geppio-format`; its description is `docs/architecture/plugin-api.md`. Nothing in the application starts a plugin yet: the Plugins panel (`src/geppio/src/plugins_panel.rs`) only says that plugins arrive in a future version. Build the broker and the plugin manager new, from the model and on the contract's types.
+
+Rules the contract already enforces, to keep when extending it: every vocabulary item carries the API minor that introduced it; a name on the never-list is never anything else; the distribution level is never a manifest field (the assembly decides it); a plugin's text reaches a person only through `PluginText::escaped()` or as an isolated, clipped run of its own, never concatenated into host text; a value is sized as the host writes it; a guest frame with an identity field ends the instance; nothing untrusted goes through the JSON library's own value type (`Plain` and the checked documents of `geppio-format` instead); the project rule: a plugin is never on the path of a keystroke, a frame or scrolling.
 
 ## Invariants (never trade these away)
 

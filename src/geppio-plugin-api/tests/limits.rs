@@ -1,0 +1,293 @@
+//! Limits at their value and one past it, where the recorded results do not already hold the
+//! pair: list lengths of a manifest, the nesting of a manifest, a call's shortest timeout, the
+//! largest protocol id; the size of every plugin value as the host encodes it, and what that
+//! bounds: the largest host frames and the answer to `storage.keys`. The bundle's size is the
+//! host's to check when it reads the bundle (`limits::BUNDLE_BYTES`).
+// The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
+#![cfg(test)]
+
+use geppio_format::Plain;
+use geppio_plugin_api::endpoint::CallKind;
+use geppio_plugin_api::id::{Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey};
+use geppio_plugin_api::level::EndpointVersion;
+use geppio_plugin_api::protocol::{Call, CallId, Channel, Event, Json, RequestId, ToGuest};
+use geppio_plugin_api::{
+    ApiError, ApiLevel, Budget, FrameProblem, ManifestProblem, Received, ReplyError, limits,
+    manifest,
+};
+
+/// The length of `text`'s value as the host encodes it.
+fn encoded(text: &str) -> usize {
+    serde_json::from_str::<Plain>(text).unwrap().to_json().len()
+}
+
+/// A started channel that issued one call.
+fn provider() -> Channel {
+    let mut channel = Channel::new(ApiLevel::CURRENT);
+    assert_eq!(channel.next_call_id(), CallId::new(1));
+    assert!(channel.receive(br#"{"type":"started"}"#).is_ok());
+    channel
+}
+
+/// Each request that carries a plugin value, with `value` in it.
+fn carrying(value: &str) -> [String; 3] {
+    let request = |method: &str, params: String| {
+        format!(r#"{{"type":"request","id":1,"method":"{method}","params":{params}}}"#)
+    };
+    [
+        request("storage.set", format!(r#"{{"key":"k","value":{value}}}"#)),
+        request(
+            "endpoints.call",
+            format!(
+                r#"{{"provider":{{"publisher":"local","id":"acme.notes"}},"kind":"service","name":"n","version":1,"input":{value}}}"#
+            ),
+        ),
+        request(
+            "endpoints.emit",
+            format!(r#"{{"name":"e","version":1,"payload":{value}}}"#),
+        ),
+    ]
+}
+
+fn reply(value: &str) -> String {
+    format!(r#"{{"type":"reply","id":1,"result":{value}}}"#)
+}
+
+/// A number the host writes longer than JSON may: a float in fixed notation gains `.0`, an
+/// integer beyond 2^64 becomes a float in exponent notation.
+const EXPANDING: [&str; 2] = ["1e15", "18446744073709552000"];
+
+#[test]
+fn every_plugin_value_is_sized_as_the_host_encodes_it() {
+    let too_large = Err::<(), _>(ReplyError::BudgetExceeded(Budget::MessageSize));
+    let refusal = |read: Result<Received, FrameProblem>| match read {
+        Ok(Received::Frame(_)) => Ok(()),
+        Ok(Received::Refused { error, .. }) => Err(error),
+        other => panic!("{other:?}"),
+    };
+    for number in EXPANDING {
+        assert!(encoded(number) > number.len(), "{number}");
+        let fill = limits::VALUE_BYTES - encoded(&format!(r#"[{number},""]"#));
+        let value = |len: usize| format!(r#"[{number},"{}"]"#, "a".repeat(len));
+        assert_eq!(encoded(&value(fill)), limits::VALUE_BYTES);
+        // One byte past as the host encodes it, while the plugin wrote fewer than the limit.
+        assert_eq!(encoded(&value(fill + 1)), limits::VALUE_BYTES + 1);
+        assert!(value(fill + 1).len() < limits::VALUE_BYTES);
+        let mut channel = provider();
+        assert!(matches!(
+            channel.receive(reply(&value(fill)).as_bytes()),
+            Ok(Received::Frame(_))
+        ));
+        assert_eq!(
+            channel.receive(reply(&value(fill + 1)).as_bytes()),
+            Ok(Received::ReplyTooLarge {
+                id: CallId::new(1).unwrap()
+            })
+        );
+        // Not fatal: the instance continues.
+        assert!(matches!(
+            channel.receive(reply("null").as_bytes()),
+            Ok(Received::Frame(_))
+        ));
+        for (at, past) in carrying(&value(fill))
+            .iter()
+            .zip(carrying(&value(fill + 1)).iter())
+        {
+            let read = |frame: &String| Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+            assert_eq!(refusal(read(at)), Ok(()), "{number}");
+            assert_eq!(refusal(read(past)), too_large, "{number}");
+        }
+    }
+    // Many short numbers: written in about a quarter of the limit, encoded past it.
+    let numbers = format!("[{}]", vec!["1e15"; 13_366].join(","));
+    assert!(numbers.len() < limits::VALUE_BYTES / 3);
+    assert!(encoded(&numbers) > limits::VALUE_BYTES);
+    assert_eq!(
+        provider().receive(reply(&numbers).as_bytes()),
+        Ok(Received::ReplyTooLarge {
+            id: CallId::new(1).unwrap()
+        })
+    );
+    for frame in carrying(&numbers) {
+        let read = Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+        assert_eq!(refusal(read), too_large);
+    }
+}
+
+/// The longest names the grammars allow.
+fn longest_ref() -> PluginRef {
+    let id = format!("{}.{}", "a".repeat(31), "b".repeat(32));
+    PluginRef {
+        publisher: Publisher::Key(Fingerprint::parse(&"f".repeat(64)).unwrap()),
+        id: PluginId::parse(&id).unwrap(),
+    }
+}
+
+fn longest_name() -> Name {
+    Name::parse_endpoint(&format!("{}.{}", "a".repeat(31), "b".repeat(32))).unwrap()
+}
+
+#[test]
+fn the_largest_host_frames_fit_a_frame() {
+    let value = Json::from_host_value(serde_json::Value::String(
+        "a".repeat(limits::VALUE_BYTES - 2),
+    ))
+    .unwrap();
+    assert_eq!(value.encoded_len(), limits::VALUE_BYTES);
+    let version = EndpointVersion::new(255).unwrap();
+    let frames = [
+        ToGuest::Call(Call {
+            id: CallId::new(limits::ID_MAX).unwrap(),
+            kind: CallKind::Service,
+            name: longest_name(),
+            version,
+            caller: longest_ref(),
+            input: value.clone(),
+        }),
+        ToGuest::Event(Event::Endpoint {
+            provider: longest_ref(),
+            name: longest_name(),
+            version,
+            payload: value.clone(),
+            dropped: limits::DROPPED_MAX,
+        }),
+        ToGuest::Reply {
+            id: RequestId::new(limits::ID_MAX).unwrap(),
+            outcome: Ok(value),
+        },
+    ];
+    for frame in frames {
+        let bytes = frame.encode();
+        assert!(bytes.len() <= limits::FRAME_BYTES, "{}", bytes.len());
+        assert_eq!(
+            ToGuest::decode(bytes.as_bytes()).map(|f| f.encode()),
+            Ok(bytes)
+        );
+    }
+}
+
+#[test]
+fn the_answer_to_storage_keys_fits_a_value() {
+    // 1,024 keys of 128 bytes; no character of a key is escaped, so each is written as its
+    // bytes and two quotes: 2 + 1,024 x 128 + 3 x 1,024 - 1 = 134,145 bytes.
+    let keys: Vec<StorageKey> = (0..limits::STORAGE_KEYS)
+        .map(|i| {
+            let key = if i % 2 == 0 {
+                format!("{i:04}{}", "~".repeat(124))
+            } else {
+                format!("{i:04}{}", "\u{e9}".repeat(62))
+            };
+            StorageKey::parse(&key).unwrap()
+        })
+        .collect();
+    assert!(keys.iter().all(|key| key.as_str().len() == 128));
+    let answer = serde_json::Value::Array(
+        keys.iter()
+            .map(|key| serde_json::Value::String(key.as_str().into()))
+            .collect(),
+    );
+    let answer = Json::from_host_value(answer).unwrap();
+    let sum: usize = keys.iter().map(StorageKey::encoded_len).sum();
+    assert_eq!(answer.encoded_len(), 2 + sum + keys.len() - 1);
+    assert_eq!(answer.encoded_len(), 134_145);
+    assert!(answer.encoded_len() <= limits::VALUE_BYTES);
+    // The characters a JSON string escapes are not in a key.
+    for refused in ["a\"b", "a\\b", "a\u{1}b", "a\u{7f}b", "a\u{9f}b"] {
+        assert!(StorageKey::parse(refused).is_err(), "{refused:?}");
+    }
+}
+
+fn manifest_with(exposes: &str, consumes: &str) -> String {
+    format!(
+        r#"{{"kind":"geppio-plugin","version":1,"api":"1.0","id":"acme.hello","name":{{"en":"Hello"}},"pluginVersion":"0.1.0","entry":"main.js","activation":"onDemand","capabilities":[],"exposes":[{exposes}],"consumes":[{consumes}]}}"#
+    )
+}
+
+fn exposures(n: usize) -> String {
+    (0..n)
+        .map(|i| {
+            format!(r#"{{"kind":"event","name":"e{i}","version":1,"protected":false,"purpose":{{"en":"x"}}}}"#)
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn consumptions(n: usize) -> String {
+    (0..n)
+        .map(|i| {
+            format!(r#"{{"provider":{{"publisher":"local","id":"acme.p{i}"}},"kind":"event","name":"e","version":1,"purpose":{{"en":"x"}}}}"#)
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn problem(text: &str) -> Option<(String, ManifestProblem)> {
+    match manifest::parse(text.as_bytes()) {
+        Ok(_) => None,
+        Err(ApiError::Manifest { path, problem }) => Some((path.as_str().into(), problem)),
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_manifest_holds_32_exposures_and_32_consumptions() {
+    assert_eq!(limits::EXPOSURES, 32);
+    assert_eq!(limits::CONSUMPTIONS, 32);
+    assert_eq!(problem(&manifest_with(&exposures(32), "")), None);
+    assert_eq!(
+        problem(&manifest_with(&exposures(33), "")),
+        Some(("/exposes".into(), ManifestProblem::TooMany { max: 32 }))
+    );
+    assert_eq!(problem(&manifest_with("", &consumptions(32))), None);
+    assert_eq!(
+        problem(&manifest_with("", &consumptions(33))),
+        Some(("/consumes".into(), ManifestProblem::TooMany { max: 32 }))
+    );
+}
+
+#[test]
+fn a_manifest_nests_64_levels() {
+    // The manifest's object is the first level and an unknown field holds the others: the
+    // syntax step, before the record, lets 64 levels through (the record then refuses the
+    // field) and refuses 65.
+    let nested = |levels: usize| {
+        let inner = format!("{}{}", "[".repeat(levels - 1), "]".repeat(levels - 1));
+        manifest_with("", "").replace("\"entry\"", &format!("\"later\":{inner},\"entry\""))
+    };
+    assert_eq!(
+        problem(&nested(64)),
+        Some((String::new(), ManifestProblem::Malformed))
+    );
+    assert_eq!(
+        problem(&nested(65)),
+        Some((String::new(), ManifestProblem::TooDeep))
+    );
+}
+
+#[test]
+fn a_call_waits_1_to_5000_ms_and_ids_end_at_2_to_the_53_less_1() {
+    let call = |timeout: u64| {
+        format!(
+            r#"{{"type":"request","id":1,"method":"endpoints.call","params":{{"provider":{{"publisher":"local","id":"acme.notes"}},"kind":"command","name":"n","version":1,"input":null,"timeoutMs":{timeout}}}}}"#
+        )
+    };
+    for (timeout, accepted) in [(0, false), (1, true), (5_000, true), (5_001, false)] {
+        let read = Channel::new(ApiLevel::CURRENT).receive(call(timeout).as_bytes());
+        assert_eq!(
+            matches!(read, Ok(Received::Frame(_))),
+            accepted,
+            "{timeout}"
+        );
+    }
+    let cancel = |id: u64| format!(r#"{{"type":"cancel","id":{id}}}"#);
+    let mut channel = Channel::new(ApiLevel::CURRENT);
+    assert_eq!(
+        channel.receive(cancel(limits::ID_MAX).as_bytes()),
+        Err(FrameProblem::Sequence)
+    );
+    let mut channel = Channel::new(ApiLevel::CURRENT);
+    assert_eq!(
+        channel.receive(cancel(limits::ID_MAX + 1).as_bytes()),
+        Err(FrameProblem::Shape)
+    );
+}

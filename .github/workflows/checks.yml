@@ -17,8 +17,9 @@ env:
 # Three Windows jobs run in parallel, one per compile profile, so the wall time is the slowest
 # job and not their sum. Each restores a cache of dependency artefacts keyed on the toolchain,
 # the dependency part of the lockfiles and the build profiles of the root manifest only: a
-# version bump of the workspace does not change the key. Caches are saved from main only, after
-# the workspace's own artefacts are removed, so they stay small and reusable.
+# version bump of the workspace does not change the key. Caches are saved from main only, and only
+# when the exact key was not restored (packing an unchanged cache again cost about two minutes
+# per job), after the workspace's own artefacts are removed, so they stay small and reusable.
 jobs:
   lint:
     name: Lint and policy
@@ -33,6 +34,7 @@ jobs:
         shell: bash
         run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index
@@ -59,11 +61,11 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Keep only dependency artefacts
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: ./scripts/ci/prune-target.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry/index
@@ -84,6 +86,7 @@ jobs:
         shell: bash
         run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index
@@ -97,11 +100,11 @@ jobs:
       - name: Tests
         run: cargo test --locked --workspace --no-fail-fast
       - name: Keep only dependency artefacts
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: ./scripts/ci/prune-target.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry/index
@@ -122,6 +125,7 @@ jobs:
         shell: bash
         run: ./scripts/ci/deps-key.sh >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index
@@ -143,11 +147,11 @@ jobs:
         working-directory: examples/geppui-consumer
         run: cargo build --locked --target-dir ../../target
       - name: Keep only dependency artefacts
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: ./scripts/ci/prune-target.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry/index

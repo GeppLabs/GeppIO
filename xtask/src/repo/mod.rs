@@ -1,6 +1,6 @@
 //! `check repo`: required files, the licence text, the changelog against the workspace
-//! version, relative Markdown links, symbolic links, absolute machine paths and the Git
-//! authority paragraph.
+//! version, relative Markdown links, symbolic links, absolute machine paths, the Git
+//! authority paragraph and the plugin contract's declaration file against the crate.
 
 mod changelog;
 mod files;
@@ -29,6 +29,10 @@ pub struct Inputs<'a> {
     pub rust_sources: &'a [(String, String)],
     /// The name of the account running the check, when the system gives one.
     pub user: Option<&'a str>,
+    /// The tracked declaration file for plugin authors, when it exists.
+    pub declaration: Option<&'a str>,
+    /// What the plugin contract renders for it.
+    pub rendered_declaration: &'a str,
 }
 
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
@@ -57,6 +61,10 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     if let Some(agents) = inputs.agents {
         violations.extend(files::check_git_authority(agents));
     }
+    violations.extend(files::check_declaration(
+        inputs.declaration,
+        inputs.rendered_declaration,
+    ));
     violations
 }
 

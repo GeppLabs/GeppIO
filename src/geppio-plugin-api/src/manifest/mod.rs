@@ -1,0 +1,291 @@
+//! The manifest, `geppio-plugin.json`, version 1. Read in this order, stopping at the first
+//! problem, each at a JSON pointer:
+//!
+//! 1. at most [`MANIFEST_BYTES`](crate::limits::MANIFEST_BYTES) (`TooLarge`); one leading
+//!    byte-order mark skipped; UTF-8 (`Malformed`);
+//! 2. the syntax: one JSON object, no repeated key (escapes decoded), at most 64 levels
+//!    (`DuplicateKey`, `TooDeep`, `Malformed`);
+//! 3. the envelope: `kind` is `geppio-plugin` (`WrongKind`), `version` is 1
+//!    (`UnsupportedVersion`);
+//! 4. `api`: its grammar (`Grammar`), its major equal to `version` (`UnsupportedVersion`), its
+//!    minor at most the host's (`ApiTooNew`), before the record, so an older host always
+//!    reports `ApiTooNew`;
+//! 5. the top-level fields no plugin may write ([`NEVER_FIELDS`], `Never`) or a later minor
+//!    will define ([`RESERVED_FIELDS`], `Reserved`), at the field (the first of them in the
+//!    bytes' order of their names), then a field newer than the declared minor (`NotInApi`);
+//! 6. the typed record: exactly its fields, each of its type, read back to the same value
+//!    (`Malformed`);
+//! 7. each field in a fixed order (`id`, `name` (its display rules, then no text naming the
+//!    host: `Reserved`), `pluginVersion`, `entry`, `activation`, `capabilities`, `exposes`,
+//!    `consumes`), a list's length before its items; then the
+//!    checks across items: one declaration per capability, one exposure per endpoint, one
+//!    kind per exposed name, no consumption of the plugin's own id, one consumption per
+//!    endpoint and one kind per consumed name.
+//!
+//! Every field is required (there are no defaults, so a manifest has one spelling), and no
+//! check depends on the order of an object's members.
+//!
+//! The size and depth limits of steps 1 and 2 belong to the major version, not to a minor:
+//! they are checked before the API level is read, so a later minor cannot raise them; only a
+//! new major (a new manifest `version`) can.
+
+mod check;
+mod diff;
+mod record;
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+pub use diff::{Diff, Item, diff};
+
+use crate::MANIFEST_FORMAT;
+use crate::capability::Capability;
+use crate::endpoint::{Consumption, EndpointKey, Exposure};
+use crate::error::{ApiError, ManifestProblem, Pointer};
+use crate::id::{EntryPath, PluginId, PluginRef};
+use crate::level::{ApiLevel, PluginVersion};
+use crate::limits;
+use crate::scope::Scope;
+use crate::text::LocalText;
+use record::{Canonical, CanonicalConsumption, CanonicalDeclaration, CanonicalExposure};
+
+/// Top-level fields a later minor will define, refused as `Reserved`: a plugin's
+/// contributions, description, icon, settings and apps, its texts (the interface minor), and
+/// the marker of the internal API class.
+pub const RESERVED_FIELDS: &[&str] = &[
+    "apps",
+    "contributes",
+    "description",
+    "icon",
+    "internal",
+    "settings",
+    "texts",
+];
+
+/// Top-level fields no plugin manifest may ever hold, refused as `Never`: every spelling of a
+/// distribution level, which the assembly decides and a plugin never claims.
+pub const NEVER_FIELDS: &[&str] = &[
+    "essential",
+    "included",
+    "installable",
+    "level",
+    "uninstallable",
+];
+
+/// The fields of version 1, each with the minor that introduced it.
+pub const FIELDS: &[(&str, u16)] = &[
+    ("kind", 0),
+    ("version", 0),
+    ("api", 0),
+    ("id", 0),
+    ("name", 0),
+    ("pluginVersion", 0),
+    ("entry", 0),
+    ("activation", 0),
+    ("capabilities", 0),
+    ("exposes", 0),
+    ("consumes", 0),
+];
+
+/// When the host creates an instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Activation {
+    /// `onDemand`: when something targets it (a call, an event it consumes, a timer it set).
+    OnDemand,
+    /// `startup`: also when the application starts with the plugin enabled.
+    Startup,
+}
+
+impl Activation {
+    /// Its name in a manifest.
+    pub fn name(self) -> &'static str {
+        match self {
+            Activation::OnDemand => "onDemand",
+            Activation::Startup => "startup",
+        }
+    }
+}
+
+/// A capability a manifest declares: with its scope when the capability has one, and why the
+/// plugin needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Declaration {
+    pub(crate) capability: Capability,
+    pub(crate) scope: Option<Scope>,
+    pub(crate) purpose: LocalText,
+}
+
+impl Declaration {
+    /// The capability.
+    pub fn capability(&self) -> Capability {
+        self.capability
+    }
+
+    /// Its scope, for a capability with a scope grammar.
+    pub fn scope(&self) -> Option<&Scope> {
+        self.scope.as_ref()
+    }
+
+    /// Why the plugin needs it.
+    pub fn purpose(&self) -> &LocalText {
+        &self.purpose
+    }
+}
+
+/// A checked manifest. Only [`parse`] and [`parse_at`] build one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Manifest {
+    pub(crate) level: ApiLevel,
+    pub(crate) id: PluginId,
+    pub(crate) name: LocalText,
+    pub(crate) version: PluginVersion,
+    pub(crate) entry: EntryPath,
+    pub(crate) activation: Activation,
+    pub(crate) declarations: Vec<Declaration>,
+    pub(crate) exposures: Vec<Exposure>,
+    pub(crate) consumptions: Vec<Consumption>,
+}
+
+impl Manifest {
+    /// The plugin's id.
+    pub fn id(&self) -> &PluginId {
+        &self.id
+    }
+
+    /// The API level it is written for.
+    pub fn level(&self) -> ApiLevel {
+        self.level
+    }
+
+    /// Its name.
+    pub fn name(&self) -> &LocalText {
+        &self.name
+    }
+
+    /// Its version.
+    pub fn plugin_version(&self) -> PluginVersion {
+        self.version
+    }
+
+    /// Its entry file.
+    pub fn entry(&self) -> &EntryPath {
+        &self.entry
+    }
+
+    /// When the host creates an instance.
+    pub fn activation(&self) -> Activation {
+        self.activation
+    }
+
+    /// The capabilities it declares, in its order.
+    pub fn declarations(&self) -> &[Declaration] {
+        &self.declarations
+    }
+
+    /// The endpoints it offers, in its order.
+    pub fn exposures(&self) -> &[Exposure] {
+        &self.exposures
+    }
+
+    /// The endpoints of other plugins it uses, in its order.
+    pub fn consumptions(&self) -> &[Consumption] {
+        &self.consumptions
+    }
+
+    /// The declaration of `capability`, if it declares it.
+    pub fn declaration(&self, capability: Capability) -> Option<&Declaration> {
+        self.declarations
+            .iter()
+            .find(|declaration| declaration.capability == capability)
+    }
+
+    /// The exposure of `key`, if it offers it.
+    pub fn exposure(&self, key: &EndpointKey) -> Option<&Exposure> {
+        self.exposures.iter().find(|exposure| exposure.key == *key)
+    }
+
+    /// The consumption of `key` of `provider`, if it declares it.
+    pub fn consumption(&self, provider: &PluginRef, key: &EndpointKey) -> Option<&Consumption> {
+        self.consumptions
+            .iter()
+            .find(|c| c.provider == *provider && c.key == *key)
+    }
+
+    /// Its canonical text: the fields in the record's order, compact, the texts and scopes as
+    /// checked. Reading it gives an equal manifest. The recorded results and an installation
+    /// record's hash take it.
+    pub fn canonical_json(&self) -> String {
+        let canonical = Canonical {
+            kind: MANIFEST_FORMAT.kind,
+            version: MANIFEST_FORMAT.version,
+            api: self.level,
+            id: &self.id,
+            name: &self.name,
+            plugin_version: self.version,
+            entry: &self.entry,
+            activation: self.activation.name(),
+            capabilities: self
+                .declarations
+                .iter()
+                .map(|d| CanonicalDeclaration {
+                    name: d.capability.name(),
+                    scope: d.scope.as_ref(),
+                    purpose: &d.purpose,
+                })
+                .collect(),
+            exposes: self.exposures.iter().map(CanonicalExposure::of).collect(),
+            consumes: self
+                .consumptions
+                .iter()
+                .map(|c| CanonicalConsumption {
+                    provider: &c.provider,
+                    kind: c.key.kind,
+                    name: c.key.name.as_str(),
+                    version: c.key.version,
+                    purpose: &c.purpose,
+                })
+                .collect(),
+        };
+        // A manifest holds no number that is not finite, so writing it cannot fail.
+        geppio_format::write(&canonical).unwrap_or_default()
+    }
+}
+
+/// Reads a manifest at the level this build implements.
+pub fn parse(bytes: &[u8]) -> Result<Manifest, ApiError> {
+    parse_at(bytes, ApiLevel::CURRENT)
+}
+
+fn at_root(problem: ManifestProblem) -> ApiError {
+    ApiError::Manifest {
+        path: Pointer::root(),
+        problem,
+    }
+}
+
+/// Reads a manifest for a host that implements `host` (a level of major 1).
+pub fn parse_at(bytes: &[u8], host: ApiLevel) -> Result<Manifest, ApiError> {
+    if bytes.len() > limits::MANIFEST_BYTES {
+        return Err(at_root(ManifestProblem::TooLarge));
+    }
+    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
+    let text = core::str::from_utf8(bytes).map_err(|_| at_root(ManifestProblem::Malformed))?;
+    let file = geppio_format::read_value(text, &MANIFEST_FORMAT).map_err(|error| {
+        at_root(match error {
+            geppio_format::FormatError::TooLarge => ManifestProblem::TooLarge,
+            geppio_format::FormatError::DuplicateKey => ManifestProblem::DuplicateKey,
+            geppio_format::FormatError::TooDeep => ManifestProblem::TooDeep,
+            geppio_format::FormatError::WrongKind => ManifestProblem::WrongKind,
+            geppio_format::FormatError::UnsupportedVersion => ManifestProblem::UnsupportedVersion,
+            _ => ManifestProblem::Malformed,
+        })
+    })?;
+    let level = check::level(file.value(), host)?;
+    check::fields_present(file.value(), level)?;
+    let record =
+        geppio_format::read_record(&file).map_err(|_| at_root(ManifestProblem::Malformed))?;
+    check::manifest(record, level)
+}
+
+#[cfg(test)]
+mod tests;

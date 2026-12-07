@@ -1,12 +1,14 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
-//! no I/O or clock, libraries that name no product, and the absence of cargo configuration
-//! directories.
+//! no I/O or clock, record types that hold no value type of the JSON library, libraries that
+//! name no product, and the absence of cargo configuration directories.
 
 mod directions;
 mod libraries;
 mod lockfiles;
 mod manifests;
+mod purity;
+mod records;
 mod sources;
 
 pub use libraries::LIBRARY_FOLDERS;
@@ -76,8 +78,14 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_unsafe(path, text));
         violations.extend(sources::check_terminal_modules(path, text));
         violations.extend(sources::check_model_disk(path, text));
-        violations.extend(sources::check_pure(path, text));
+        violations.extend(purity::check_pure(path, text));
+        violations.extend(records::check_records(path, text));
     }
+    violations.extend(purity::check_roots(inputs.rust_sources));
+    violations.extend(purity::check_build_scripts(
+        inputs.entries,
+        inputs.member_manifests,
+    ));
     let protocol = inputs
         .rust_sources
         .iter()

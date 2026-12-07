@@ -1,6 +1,8 @@
 //! `check i18n`: the two text catalogs of `geppio-i18n` are in canonical form, define no id
 //! twice and hold the same ids, and every id is used: its `Msg` variant appears in the
-//! non-test Rust source under `src/`. That source holds no lookup of a text by its pt-BR
+//! non-test Rust source under `src/`, or the plugin contract names it among its message ids
+//! (`geppio_plugin_api::messages`, which cannot name `Msg`: each of those ids must then be in
+//! both catalogs). That source holds no lookup of a text by its pt-BR
 //! sentence and no string literal with a non-ASCII letter outside the allowlist
 //! ([`literals`]): user-facing text lives in the catalogs. The libraries hold no pt-BR text
 //! of the catalogs at all ([`libraries`]).
@@ -31,7 +33,12 @@ pub struct Inputs<'a> {
     pub rust_sources: &'a [(String, String)],
     /// The text of [`ALLOWLIST`]; `None` when the file does not exist.
     pub allowlist: Option<&'a str>,
+    /// The message ids the plugin contract names.
+    pub contract: &'a [&'a str],
 }
+
+/// Where the plugin contract's message ids are defined.
+pub const CONTRACT_MESSAGES: &str = "src/geppio-plugin-api/src/messages.rs";
 
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     let mut violations = literals::check(inputs.rust_sources, inputs.allowlist);
@@ -53,7 +60,20 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
             format!("id `{id}` is missing (it is in {PT_BR})"),
         ));
     }
-    let used = variants_used(inputs.rust_sources);
+    for id in inputs.contract {
+        for (path, catalog) in [(EN, &en), (PT_BR, &pt_br)] {
+            if !catalog.contains_key(*id) {
+                violations.push(Violation::new(
+                    path,
+                    format!(
+                        "id `{id}` is missing: the plugin contract names it ({CONTRACT_MESSAGES})"
+                    ),
+                ));
+            }
+        }
+    }
+    let mut used = variants_used(inputs.rust_sources);
+    used.extend(inputs.contract.iter().map(|id| variant(id)));
     for id in en.keys() {
         if !used.contains(&variant(id)) {
             violations.push(Violation::new(

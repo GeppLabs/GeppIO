@@ -63,7 +63,7 @@ Stored data holds ids, never display text: the remembered project stores a docum
 3. Use `Msg::…` where the text is produced.
 4. Run `cargo run --locked -p xtask -- check i18n`.
 
-The build fails, naming the file and the id, when the catalogs differ in their ids or in the placeholders of an id, when an id breaks the grammar, a text is empty, or a catalog is not in canonical form. `xtask check i18n` also refuses an id defined twice, an id no non-test source names as `Msg::…`, any lookup of a text by its pt-BR sentence, and a string literal holding a non-ASCII letter in non-test code under `src/` unless `xtask/i18n-allowlist.txt` lists it (path, the literal as a JSON string and the reason, separated by tabs): such a literal is not interface text, such as a test hook's sample or a protocol word.
+The build fails, naming the file and the id, when the catalogs differ in their ids or in the placeholders of an id, when an id breaks the grammar, a text is empty, or a catalog is not in canonical form. `xtask check i18n` also refuses an id defined twice, an id no non-test source names as `Msg::…` (the plugin contract, which links no text crate, names its owner-visible texts by id in `geppio_plugin_api::messages`: those count as used, and each must be in both catalogs), any lookup of a text by its pt-BR sentence, and a string literal holding a non-ASCII letter in non-test code under `src/` unless `xtask/i18n-allowlist.txt` lists it (path, the literal as a JSON string and the reason, separated by tabs): such a literal is not interface text, such as a test hook's sample or a protocol word.
 
 ## Rules for new and changed text
 

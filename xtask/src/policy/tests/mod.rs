@@ -2,6 +2,8 @@ mod directions;
 mod libraries;
 mod lockfiles;
 mod manifests;
+mod purity;
+mod records;
 mod sources;
 
 use super::*;
@@ -55,6 +57,12 @@ fn missing_files_are_violations() {
             "src/a/Cargo.toml: file not found",
             "examples/geppui-consumer/Cargo.toml: file not found",
             "Cargo.lock: file not found",
+            "src/geppio-format/src/lib.rs: the root of a pure crate must hold \
+             `#![cfg_attr(not(test), no_std)]`; it reaches no file, network, process, \
+             environment, thread, clock or standard stream (docs/architecture/crates.md)",
+            "src/geppio-plugin-api/src/lib.rs: the root of a pure crate must hold \
+             `#![cfg_attr(not(test), no_std)]`; it reaches no file, network, process, \
+             environment, thread, clock or standard stream (docs/architecture/crates.md)",
             "src/geppio/src/channel/protocol.rs: file not found",
             "src/geppio-core/src/workbench/samples.rs: file not found",
         ]

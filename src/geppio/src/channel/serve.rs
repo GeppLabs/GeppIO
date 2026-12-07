@@ -84,7 +84,9 @@ pub fn start(profile: PathBuf, window: WindowHandle<Workbench>, cx: &mut App) {
                     let quit = command == Command::Quit;
                     let reply = match run(command, &profile, window, cx).await {
                         Ok(result) => protocol::ok(id, result),
-                        Err((message, details)) => protocol::error(Some(id), &message, details),
+                        Err(Failure(message, details)) => {
+                            protocol::error(Some(id), &message, details)
+                        }
                     };
                     (reply, quit)
                 }
@@ -103,10 +105,10 @@ pub fn start(profile: PathBuf, window: WindowHandle<Workbench>, cx: &mut App) {
 }
 
 /// A failed command: its message and optional details for the error object.
-type Failure = (String, Option<Value>);
+struct Failure(String, Option<Value>);
 
 fn fail(message: impl Into<String>) -> Failure {
-    (message.into(), None)
+    Failure(message.into(), None)
 }
 
 async fn run(
@@ -273,9 +275,12 @@ fn locate(target: &str, window: &gpui::Window) -> Result<Bounds<Pixels>, Failure
     };
     match matches.as_slice() {
         [bounds] if viewport.contains(&bounds.center()) && !bounds.is_empty() => Ok(*bounds),
-        [_] => Err((format!("`{target}` is outside the window"), ids())),
-        [] => Err((format!("no element `{target}` on screen"), ids())),
-        _ => Err((format!("`{target}` is on screen more than once"), ids())),
+        [_] => Err(Failure(format!("`{target}` is outside the window"), ids())),
+        [] => Err(Failure(format!("no element `{target}` on screen"), ids())),
+        _ => Err(Failure(
+            format!("`{target}` is on screen more than once"),
+            ids(),
+        )),
     }
 }
 
@@ -309,7 +314,7 @@ async fn wait_idle(
             return Ok(json!({ "frames": frames }));
         }
         if Instant::now() >= deadline {
-            return Err((
+            return Err(Failure(
                 format!("not idle after {timeout_ms} ms"),
                 Some(json!({ "busy": reasons })),
             ));

@@ -8,13 +8,21 @@ publish.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
-# A pure leaf of the model: no I/O, no clock, no randomness (`xtask check policy`).
+# A pure leaf of the model: `no_std` outside its tests, no I/O, no clock, no randomness
+# (`xtask check policy`).
 [dependencies]
 # The typed records of each format and their derives.
 serde.workspace = true
 # The JSON syntax. The values are built by this crate's own walk of the text, never by the
 # library's `Value` deserializer (see `shape.rs`).
 serde_json.workspace = true
+
+# The tests turn on the two features of the JSON library that change how its own value type
+# reads and orders objects (the raw-value marker, insertion order), so they prove in every
+# test build that this crate depends on neither. A dev-dependency only: a build of the
+# application takes nothing from it.
+[dev-dependencies]
+serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
 
 [lints]
 workspace = true

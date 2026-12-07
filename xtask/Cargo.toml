@@ -10,6 +10,9 @@ repository.workspace = true
 
 [dependencies]
 geppio-core.workspace = true
+# The plugin contract's message ids (checked against the catalogs) and its declaration file
+# (checked against the tracked one).
+geppio-plugin-api.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

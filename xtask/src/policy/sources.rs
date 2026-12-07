@@ -1,8 +1,7 @@
 //! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform crate, the
 //! terminal emulator crate's process and event-loop modules never named, the model naming
-//! only the size limits and file names of the path authority, the pure crates naming no file,
-//! network, process, environment, thread or clock of `std`, and no cargo configuration
-//! directory.
+//! only the size limits and file names of the path authority, and no cargo configuration
+//! directory. The pure crates' rules are in `purity`, the record types' in `records`.
 
 use crate::report::Violation;
 use crate::rust_source::{self, find_word, is_identifier_char, line_of};
@@ -46,26 +45,6 @@ const MODEL_MAY_NAME: [&str; 10] = [
 ];
 /// The modules of the path authority the model may reach only in part ([`MODEL_MAY_NAME`]).
 const PARTLY_NAMED: [&str; 1] = ["path"];
-
-/// The sources of the pure crates, which reach no file, network, process, environment, thread
-/// or clock: the strict reading rules.
-pub const PURE_SOURCES: [&str; 1] = ["src/geppio-format/src/"];
-/// What a pure crate never names in `std`: these modules whole, and the clocks of `time`
-/// (`time` named alone or through a glob reaches them too; `time::Duration` passes).
-const IMPURE: [&str; 10] = [
-    "*",
-    "fs",
-    "net",
-    "process",
-    "env",
-    "thread",
-    "time",
-    "time::*",
-    "time::Instant",
-    "time::SystemTime",
-];
-/// The modules of `std` a pure crate may reach only in part ([`IMPURE`]).
-const PARTLY_PURE: [&str; 1] = ["time"];
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
 /// that allows, warns or expects `unsafe_code`, outside the platform crate.
@@ -224,40 +203,11 @@ pub fn check_model_disk(path: &str, source: &str) -> Vec<Violation> {
     violations
 }
 
-/// The sources of the pure crates name none of [`IMPURE`] in `std`.
-pub fn check_pure(path: &str, source: &str) -> Vec<Violation> {
-    if !PURE_SOURCES.iter().any(|folder| path.starts_with(folder)) {
-        return Vec::new();
-    }
-    let code = rust_source::strip(source);
-    let tokens = tokens(&code);
-    let mut violations = Vec::new();
-    for (index, (offset, token)) in tokens.iter().enumerate() {
-        if *token != "std" || tokens.get(index + 1).map(|(_, t)| *t) != Some("::") {
-            continue;
-        }
-        for name in named_paths(&tokens[index + 2..], &PARTLY_PURE)
-            .into_iter()
-            .filter(|name| IMPURE.contains(&name.as_str()))
-        {
-            violations.push(Violation::at(
-                path,
-                line_of(&code, *offset),
-                format!(
-                    "a pure crate names `std::{name}`; it reaches no file, network, process, \
-                     environment, thread or clock (docs/architecture/crates.md)"
-                ),
-            ));
-        }
-    }
-    violations
-}
-
-/// What a path names, spelled as [`MODEL_MAY_NAME`] and [`IMPURE`] spell it: the first
+/// What a path names, spelled as [`MODEL_MAY_NAME`] and the purity rule spell it: the first
 /// segment of the item (or of each item in a `{ ... }` group), with its second segment for a
 /// module of `partly`, which is reached only in part. Such a module named alone reaches
 /// everything in it and stays as it is.
-fn named_paths(tokens: &[(usize, &str)], partly: &[&str]) -> Vec<String> {
+pub(super) fn named_paths(tokens: &[(usize, &str)], partly: &[&str]) -> Vec<String> {
     match tokens.first().map(|(_, token)| *token) {
         Some("{") => item_starts(tokens)
             .into_iter()
@@ -343,7 +293,7 @@ fn first_segments<'a>(tokens: &[(usize, &'a str)]) -> Vec<&'a str> {
 }
 
 /// Identifiers, `::` and single punctuation characters, with their byte offsets.
-fn tokens(code: &str) -> Vec<(usize, &str)> {
+pub(super) fn tokens(code: &str) -> Vec<(usize, &str)> {
     let mut tokens = Vec::new();
     let mut characters = code.char_indices().peekable();
     while let Some((start, character)) = characters.next() {

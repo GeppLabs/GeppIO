@@ -1,0 +1,314 @@
+//! [`Channel`]: the strict reader of one instance's frames. A new instance is a new channel:
+//! ids restart at 1.
+//!
+//! A frame is read in this order, stopping at the first failure; steps 1 to 6 end the
+//! instance ([`FrameProblem`]), steps 7 to 10 refuse the request with a reply
+//! ([`Received::Refused`]), step 11 fails the call a reply answers
+//! ([`Received::ReplyTooLarge`]):
+//!
+//! 1. at most [`limits::FRAME_BYTES`] ([`Channel::admit`] before reading it);
+//! 2. UTF-8, no byte-order mark, one JSON object and nothing after it;
+//! 3. no repeated key (escapes decoded) at any depth, at most 40 levels and 65,536 values;
+//! 4. strings of Unicode scalar values (an escaped lone surrogate is refused), finite numbers;
+//! 5. a `type` an instance sends, exactly that frame's members with their types, ids integers
+//!    from 1 to 2^53 - 1 written as integers, texts within their lengths, a reply's value
+//!    within the depth of a plugin value and its error only `failed` or `unavailable`;
+//! 6. the sequence: request ids follow one another from 1, a reply names a call the host
+//!    issued, a cancel names a request sent, `started` or `startFailed` once, before any reply,
+//!    nothing after `startFailed`;
+//! 7. a request's method, known at the plugin's level (`invalid`/`method`);
+//! 8. its params, exactly the method's record (`invalid`/`params` and the member);
+//! 9. each plugin value within [`limits::VALUE_DEPTH`] levels (`invalid`/`params`);
+//! 10. each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]
+//!     (`budgetExceeded`/`messageSize`);
+//! 11. a reply's value, as the host encodes it, within [`limits::VALUE_BYTES`].
+//!
+//! The host never relies on the prelude's own checks: everything is enforced on the frame.
+//!
+//! **Order with the broker's checks.** Every request read here counts toward the instance's
+//! `rate` budget, a refused one included, and the broker checks `rate` before anything else:
+//! a request over the rate is answered `budgetExceeded`/`rate` even when this channel refused
+//! it, so a refusal never tells more than the rate already did (design §4.4).
+
+use alloc::string::String;
+
+use serde_json::{Map, Value};
+
+use super::decode::json;
+use super::fields::{exactly, id, member, object, string, text};
+use super::method::{self, Method};
+use super::reply::{GuestError, InvalidReason, ReplyError};
+use super::{CallId, FRAME_LIMITS, LogLevel, RequestId, ToHost, frame_problem};
+use crate::error::FrameProblem;
+use crate::level::ApiLevel;
+use crate::limits;
+
+/// Whether a frame of a length may be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    /// Read it with [`Channel::receive`].
+    Accepted,
+    /// Not read: the prelude rejects the request with `budgetExceeded`/`messageSize`.
+    TooLarge,
+}
+
+/// A frame a [`Channel`] read and accepted: the only form in which a frame of an instance
+/// reaches the broker. Only the channel builds one.
+#[derive(Debug, PartialEq)]
+pub struct GuestFrame(ToHost);
+
+impl GuestFrame {
+    /// The frame.
+    pub fn frame(&self) -> &ToHost {
+        &self.0
+    }
+
+    /// The frame, taken out.
+    pub fn into_frame(self) -> ToHost {
+        self.0
+    }
+}
+
+/// What a frame from an instance is.
+#[derive(Debug, PartialEq)]
+pub enum Received {
+    /// A frame to act on.
+    Frame(GuestFrame),
+    /// A request refused before any effect: the host replies with `error`.
+    Refused {
+        /// The request's id.
+        id: RequestId,
+        /// The error to reply with.
+        error: ReplyError,
+    },
+    /// A provider's reply whose value is larger, as the host encodes it, than
+    /// [`limits::VALUE_BYTES`]. Not an error of the instance: it continues.
+    ///
+    /// - The caller's request is answered `budgetExceeded`/`messageSize`, exactly as if its
+    ///   own value had been too large; it never receives any part of the value.
+    /// - The provider's call `id` is answered, as after any reply: it is no longer pending
+    ///   and a later reply to it is the broker's to drop. The provider observes nothing, since
+    ///   no frame acknowledges a reply; for the broker and the plugin's own log the call
+    ///   failed, as if the provider had answered `failed` without a message.
+    ReplyTooLarge {
+        /// The call answered.
+        id: CallId,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Start {
+    Waiting,
+    Started,
+    Failed,
+}
+
+/// The reader of one instance's frames: its level, the last request id it received, the last
+/// call id the host issued, whether its module started, and whether it ended. Not `Clone`: one
+/// instance has one sequence. After any [`FrameProblem`] the channel is dead: every later
+/// [`Channel::receive`] is [`FrameProblem::Order`] and [`Channel::next_call_id`] is `None`.
+#[derive(Debug)]
+pub struct Channel {
+    level: ApiLevel,
+    last_request: u64,
+    pub(super) last_call: u64,
+    start: Start,
+    dead: bool,
+}
+
+impl Channel {
+    /// A new instance's channel, for a plugin at `level`.
+    pub fn new(level: ApiLevel) -> Channel {
+        Channel {
+            level,
+            last_request: 0,
+            last_call: 0,
+            start: Start::Waiting,
+            dead: false,
+        }
+    }
+
+    /// The plugin's level.
+    pub fn level(&self) -> ApiLevel {
+        self.level
+    }
+
+    /// Whether the instance sent `started`.
+    pub fn started(&self) -> bool {
+        self.start == Start::Started
+    }
+
+    /// Whether a frame ended the instance: nothing more is read on this channel.
+    pub fn dead(&self) -> bool {
+        self.dead
+    }
+
+    /// Whether a frame of `len` bytes may be read.
+    pub fn admit(&self, len: usize) -> Admission {
+        if len <= limits::FRAME_BYTES {
+            Admission::Accepted
+        } else {
+            Admission::TooLarge
+        }
+    }
+
+    /// The id of the next call the host delivers to this instance; `None` once 2^53 - 1 calls
+    /// were issued (the broker then ends the instance) or once the channel is dead.
+    pub fn next_call_id(&mut self) -> Option<CallId> {
+        if self.dead {
+            return None;
+        }
+        let next = CallId::new(self.last_call + 1)?;
+        self.last_call = next.get();
+        Some(next)
+    }
+
+    /// Reads one frame the instance sent. `Err` ends the instance: nothing in the frame takes
+    /// effect, and the channel is dead.
+    pub fn receive(&mut self, bytes: &[u8]) -> Result<Received, FrameProblem> {
+        if self.dead {
+            return Err(FrameProblem::Order);
+        }
+        let received = self.read(bytes);
+        if received.is_err() {
+            self.dead = true;
+        }
+        received
+    }
+
+    fn read(&mut self, bytes: &[u8]) -> Result<Received, FrameProblem> {
+        if self.start == Start::Failed {
+            return Err(FrameProblem::Order);
+        }
+        if bytes.len() > limits::FRAME_BYTES {
+            return Err(FrameProblem::TooLarge);
+        }
+        let source = core::str::from_utf8(bytes).map_err(|_| FrameProblem::NotUtf8)?;
+        if source.starts_with('\u{feff}') {
+            return Err(FrameProblem::Syntax);
+        }
+        let document = geppio_format::parse_with(source, FRAME_LIMITS).map_err(frame_problem)?;
+        let frame = document
+            .value()
+            .as_object()
+            .ok_or(FrameProblem::NotObject)?;
+        let kind = frame
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or(FrameProblem::Shape)?;
+        let accepted = |frame: ToHost| Ok(Received::Frame(GuestFrame(frame)));
+        match kind {
+            "request" => self.request(frame),
+            "reply" => self.reply(frame),
+            "cancel" => {
+                exactly(frame, &["type", "id"], &[])?;
+                let id = id(member(frame, "id")?)?;
+                if id > self.last_request {
+                    return Err(FrameProblem::Sequence);
+                }
+                accepted(ToHost::Cancel(RequestId(id)))
+            }
+            "log" => {
+                exactly(frame, &["type", "level", "message"], &[])?;
+                let level =
+                    LogLevel::parse(string(member(frame, "level")?)?).ok_or(FrameProblem::Shape)?;
+                let message = text(member(frame, "message")?, limits::LOG_UNITS)?;
+                accepted(ToHost::Log { level, message })
+            }
+            "started" => {
+                exactly(frame, &["type"], &[])?;
+                self.begin(Start::Started)?;
+                accepted(ToHost::Started)
+            }
+            "startFailed" => {
+                exactly(frame, &["type", "message"], &[])?;
+                let message = text(member(frame, "message")?, limits::START_FAILED_UNITS)?;
+                self.begin(Start::Failed)?;
+                accepted(ToHost::StartFailed(message))
+            }
+            _ => Err(FrameProblem::UnknownType),
+        }
+    }
+
+    fn begin(&mut self, start: Start) -> Result<(), FrameProblem> {
+        if self.start != Start::Waiting {
+            return Err(FrameProblem::Order);
+        }
+        self.start = start;
+        Ok(())
+    }
+
+    fn request(&mut self, frame: &Map<String, Value>) -> Result<Received, FrameProblem> {
+        exactly(frame, &["type", "id", "method", "params"], &[])?;
+        let id = id(member(frame, "id")?)?;
+        let name = string(member(frame, "method")?)?;
+        let params = object(member(frame, "params")?)?;
+        if id != self.last_request + 1 {
+            return Err(FrameProblem::Sequence);
+        }
+        self.last_request = id;
+        let id = RequestId(id);
+        let Some(method) = Method::lookup(name, self.level) else {
+            let error = ReplyError::Invalid {
+                reason: InvalidReason::Method,
+                field: None,
+            };
+            return Ok(Received::Refused { id, error });
+        };
+        Ok(match method::read(method, params, self.level) {
+            Ok(call) => Received::Frame(GuestFrame(ToHost::Request { id, call })),
+            Err(error) => Received::Refused { id, error },
+        })
+    }
+
+    fn reply(&mut self, frame: &Map<String, Value>) -> Result<Received, FrameProblem> {
+        let outcome = match (frame.get("result"), frame.get("error")) {
+            (Some(result), None) => {
+                exactly(frame, &["type", "id", "result"], &[])?;
+                let id = id(member(frame, "id")?)?;
+                (id, Ok(json(result)?))
+            }
+            (None, Some(error)) => {
+                exactly(frame, &["type", "id", "error"], &[])?;
+                let id = id(member(frame, "id")?)?;
+                (id, Err(guest_error(error)?))
+            }
+            _ => return Err(FrameProblem::Shape),
+        };
+        if self.start != Start::Started {
+            return Err(FrameProblem::Order);
+        }
+        let (id, outcome) = outcome;
+        if id > self.last_call {
+            return Err(FrameProblem::Sequence);
+        }
+        let id = CallId(id);
+        if let Ok(value) = &outcome
+            && value.encoded_len() > limits::VALUE_BYTES
+        {
+            return Ok(Received::ReplyTooLarge { id });
+        }
+        Ok(Received::Frame(GuestFrame(ToHost::Reply { id, outcome })))
+    }
+}
+
+/// A provider's error: `{"code": "failed"}` with an optional message, or
+/// `{"code": "unavailable"}`. Any other code (a decision of the host) ends the instance.
+fn guest_error(value: &Value) -> Result<GuestError, FrameProblem> {
+    let error = object(value)?;
+    match string(member(error, "code")?)? {
+        "failed" => {
+            exactly(error, &["code"], &["message"])?;
+            let message = match error.get("message") {
+                Some(message) => Some(text(message, limits::FAILED_UNITS)?),
+                None => None,
+            };
+            Ok(GuestError::Failed { message })
+        }
+        "unavailable" => {
+            exactly(error, &["code"], &[])?;
+            Ok(GuestError::Unavailable)
+        }
+        _ => Err(FrameProblem::Shape),
+    }
+}

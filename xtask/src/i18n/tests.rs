@@ -22,12 +22,23 @@ fn run_with(
     files: &[(&str, &str)],
     allowlist: Option<&str>,
 ) -> Vec<String> {
+    run_contract(en, pt_br, files, allowlist, &[])
+}
+
+fn run_contract(
+    en: Option<&str>,
+    pt_br: Option<&str>,
+    files: &[(&str, &str)],
+    allowlist: Option<&str>,
+    contract: &[&str],
+) -> Vec<String> {
     let sources = sources(files);
     check(&Inputs {
         en,
         pt_br,
         rust_sources: &sources,
         allowlist,
+        contract,
     })
     .iter()
     .map(Violation::to_string)
@@ -39,6 +50,32 @@ fn used_canonical_catalogs_pass() {
     assert_eq!(
         run(Some(EN_TEXT), Some(PT_TEXT), &[("src/a/src/lib.rs", USES)]),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_id_the_plugin_contract_names_is_used_and_must_exist() {
+    // The contract names `edit.saved` by its id; no source names its variant.
+    let one_use = "fn f(tr: Tr) { tr.t(Msg::CommonClose); }\n";
+    let files = [("src/a/src/lib.rs", one_use)];
+    assert_eq!(
+        run_contract(Some(EN_TEXT), Some(PT_TEXT), &files, None, &["edit.saved"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        run_contract(
+            Some(EN_TEXT),
+            Some(PT_TEXT),
+            &files,
+            None,
+            &["edit.saved", "plugins.x"]
+        ),
+        vec![
+            "src/geppio-i18n/locales/en.json: id `plugins.x` is missing: the plugin contract \
+             names it (src/geppio-plugin-api/src/messages.rs)",
+            "src/geppio-i18n/locales/pt-BR.json: id `plugins.x` is missing: the plugin contract \
+             names it (src/geppio-plugin-api/src/messages.rs)",
+        ]
     );
 }
 

@@ -9,6 +9,7 @@ members = [
     "src/geppio-platform",
     "src/geppio-fs",
     "src/geppio-format",
+    "src/geppio-plugin-api",
     "src/geppio-core",
     "src/geppio",
     "xtask",
@@ -17,7 +18,7 @@ members = [
 exclude = ["examples/geppui-consumer"]
 
 [workspace.package]
-version = "0.2.0-beta.34"
+version = "0.2.0-beta.35"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -44,6 +45,7 @@ geppui = { path = "src/geppui" }
 geppui-board-view = { path = "src/geppui-board-view" }
 geppio-core = { path = "src/geppio-core" }
 geppio-format = { path = "src/geppio-format" }
+geppio-plugin-api = { path = "src/geppio-plugin-api" }
 geppio-i18n = { path = "src/geppio-i18n" }
 geppio-platform = { path = "src/geppio-platform" }
 geppio-fs = { path = "src/geppio-fs" }

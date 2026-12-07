@@ -66,6 +66,32 @@ pub fn check_git_authority(agents: &str) -> Vec<Violation> {
     )]
 }
 
+/// The declaration file for plugin authors, as the repository tracks it.
+pub const DECLARATION: &str = geppio_plugin_api::dts::PATH;
+
+/// The tracked declaration file is what the plugin contract renders (its first line names the
+/// API level): a change to the contract's tables changes it, and `bless` writes it.
+pub fn check_declaration(tracked: Option<&str>, rendered: &str) -> Vec<Violation> {
+    match tracked {
+        None => vec![Violation::new(DECLARATION, "required file not found")],
+        Some(text) if text == rendered => Vec::new(),
+        Some(text) => {
+            let line = text
+                .lines()
+                .zip(rendered.lines())
+                .position(|(a, b)| a != b)
+                .unwrap_or_else(|| text.lines().count().min(rendered.lines().count()))
+                + 1;
+            vec![Violation::at(
+                DECLARATION,
+                line,
+                "not what the plugin contract renders (geppio_plugin_api::dts::render); run \
+                 `cargo run --locked -p xtask -- bless`",
+            )]
+        }
+    }
+}
+
 pub fn check_links_absent(entries: &[Entry]) -> Vec<Violation> {
     entries
         .iter()

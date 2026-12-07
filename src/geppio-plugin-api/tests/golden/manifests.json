@@ -1,0 +1,823 @@
+{
+  "invalid": [
+    {"case": "01-too-large", "result": {"path": "", "problem": "TooLarge"}},
+    {"case": "01-too-large-with-bom", "result": {"path": "", "problem": "TooLarge"}},
+    {"case": "02-id-twice", "result": {"path": "", "problem": "DuplicateKey"}},
+    {"case": "03-name-en-twice-escaped", "result": {"path": "", "problem": "DuplicateKey"}},
+    {"case": "03-escaped-key-twice-at-depth", "result": {"path": "", "problem": "DuplicateKey"}},
+    {"case": "04-another-kind", "result": {"path": "", "problem": "WrongKind"}},
+    {"case": "04-no-kind", "result": {"path": "", "problem": "WrongKind"}},
+    {"case": "05-version-2", "result": {"path": "", "problem": "UnsupportedVersion"}},
+    {"case": "05-version-as-a-float", "result": {"path": "", "problem": "UnsupportedVersion"}},
+    {"case": "05-version-as-a-string", "result": {"path": "", "problem": "UnsupportedVersion"}},
+    {
+      "case": "06-api-too-new",
+      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 0}
+    },
+    {
+      "case": "06-api-too-new-for-a-later-host",
+      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 3}
+    },
+    {
+      "case": "06-api-too-new-before-an-unknown-field",
+      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 0}
+    },
+    {"case": "07-api-of-another-major", "result": {"path": "/api", "problem": "UnsupportedVersion"}},
+    {"case": "07-api-grammar", "result": {"path": "/api", "problem": "Grammar"}},
+    {"case": "07-api-missing", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "07-api-as-a-number", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "08-unknown-field", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "08-publisher-in-the-manifest", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "08-raw-value-marker-as-a-field", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "09-contributes-reserved", "result": {"path": "/contributes", "problem": "Reserved"}},
+    {"case": "09-description-reserved", "result": {"path": "/description", "problem": "Reserved"}},
+    {"case": "09-icon-reserved", "result": {"path": "/icon", "problem": "Reserved"}},
+    {"case": "09-settings-reserved", "result": {"path": "/settings", "problem": "Reserved"}},
+    {"case": "09-apps-reserved", "result": {"path": "/apps", "problem": "Reserved"}},
+    {"case": "09-texts-reserved", "result": {"path": "/texts", "problem": "Reserved"}},
+    {"case": "09-internal-class-reserved", "result": {"path": "/internal", "problem": "Reserved"}},
+    {"case": "09-level-never", "result": {"path": "/level", "problem": "Never"}},
+    {"case": "09-essential-never", "result": {"path": "/essential", "problem": "Never"}},
+    {"case": "09-included-never", "result": {"path": "/included", "problem": "Never"}},
+    {"case": "09-installable-never", "result": {"path": "/installable", "problem": "Never"}},
+    {"case": "09-uninstallable-never", "result": {"path": "/uninstallable", "problem": "Never"}},
+    {"case": "09-never-before-the-record", "result": {"path": "/level", "problem": "Never"}},
+    {
+      "case": "09-reserved-before-the-record",
+      "result": {"path": "/internal", "problem": "Reserved"}
+    },
+    {
+      "case": "09-the-first-name-of-never-and-reserved",
+      "result": {"path": "/included", "problem": "Never"}
+    },
+    {"case": "09-never-even-for-a-later-minor", "result": {"path": "/level", "problem": "Never"}},
+    {"case": "10-entry-parent", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "10-entry-backslash", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "10-entry-absolute", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "10-entry-device", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "10-entry-module-extension", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "10-entry-uppercase", "result": {"path": "/entry", "problem": "Grammar"}},
+    {"case": "11-id-uppercase", "result": {"path": "/id", "problem": "Grammar"}},
+    {"case": "11-id-one-segment", "result": {"path": "/id", "problem": "Grammar"}},
+    {"case": "11-id-empty-segment", "result": {"path": "/id", "problem": "Grammar"}},
+    {"case": "11-id-trailing-hyphen", "result": {"path": "/id", "problem": "Grammar"}},
+    {"case": "11-id-look-alike-letter", "result": {"path": "/id", "problem": "Grammar"}},
+    {"case": "12-id-of-the-host", "result": {"path": "/id", "problem": "Reserved"}},
+    {"case": "12-id-of-an-official-publisher", "result": {"path": "/id", "problem": "Reserved"}},
+    {
+      "case": "13-storage-is-implicit",
+      "result": {"path": "/capabilities/0/name", "problem": "Implicit"}
+    },
+    {
+      "case": "13-log-is-implicit",
+      "result": {"path": "/capabilities/0/name", "problem": "Implicit"}
+    },
+    {
+      "case": "13-timer-is-implicit",
+      "result": {"path": "/capabilities/0/name", "problem": "Implicit"}
+    },
+    {
+      "case": "14-network-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "14-terminal-session-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "14-documents-write-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "14-explorer-tree-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {"case": "14-git-reserved", "result": {"path": "/capabilities/0/name", "problem": "Reserved"}},
+    {
+      "case": "14-search-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "14-interface-panel-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "15-clipboard-read-never",
+      "result": {"path": "/capabilities/0/name", "problem": "Never"}
+    },
+    {"case": "15-process-never", "result": {"path": "/capabilities/0/name", "problem": "Never"}},
+    {
+      "case": "16-misspelt-capability",
+      "result": {"path": "/capabilities/0/name", "problem": "Unknown"}
+    },
+    {
+      "case": "16-capability-in-uppercase",
+      "result": {"path": "/capabilities/0/name", "problem": "Unknown"}
+    },
+    {
+      "case": "16-engine-family-name-not-reserved",
+      "result": {"path": "/capabilities/0/name", "problem": "Unknown"}
+    },
+    {
+      "case": "17-memory-above-its-range",
+      "result": {"path": "/capabilities/0/scope/memoryMiB", "problem": "Range"}
+    },
+    {
+      "case": "17-memory-below-its-range",
+      "result": {"path": "/capabilities/0/scope/memoryMiB", "problem": "Range"}
+    },
+    {
+      "case": "17-memory-as-a-float",
+      "result": {"path": "/capabilities/0/scope/memoryMiB", "problem": "Malformed"}
+    },
+    {
+      "case": "17-scope-with-another-member",
+      "result": {"path": "/capabilities/0/scope", "problem": "Malformed"}
+    },
+    {"case": "17-scope-null", "result": {"path": "/capabilities/0/scope", "problem": "Malformed"}},
+    {
+      "case": "17-scope-missing",
+      "result": {"path": "/capabilities/0/scope", "problem": "ScopeMissing"}
+    },
+    {
+      "case": "17-raw-value-marker-in-a-scope",
+      "result": {"path": "/capabilities/0/scope", "problem": "Malformed"}
+    },
+    {
+      "case": "18-scope-not-allowed",
+      "result": {"path": "/capabilities/0/scope", "problem": "ScopeNotAllowed"}
+    },
+    {
+      "case": "19-purpose-with-a-direction-override",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-an-escaped-direction-override",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-an-isolate",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-a-zero-width-space",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-a-private-use-glyph",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-a-curly-quotation-mark",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-a-corner-bracket",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-an-arabic-number-sign",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "19-purpose-with-four-combining-marks",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Marks"}
+    },
+    {
+      "case": "19-purpose-too-long",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "TooLong"}
+    },
+    {
+      "case": "19-purpose-at-the-edge",
+      "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Edge"}
+    },
+    {
+      "case": "20-name-with-a-line-feed",
+      "result": {"path": "/name/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "20-name-with-a-raw-line-separator",
+      "result": {"path": "/name/en", "problem": "Text", "text": "Character"}
+    },
+    {"case": "20-name-empty", "result": {"path": "/name/en", "problem": "Text", "text": "Empty"}},
+    {"case": "20-name-of-the-host", "result": {"path": "/name/en", "problem": "Reserved"}},
+    {
+      "case": "20-name-with-the-host-in-another-case",
+      "result": {"path": "/name/en", "problem": "Reserved"}
+    },
+    {
+      "case": "20-name-with-the-publisher-in-pt-br",
+      "result": {"path": "/name/pt-BR", "problem": "Reserved"}
+    },
+    {"case": "20-name-with-the-host-escaped", "result": {"path": "/name/en", "problem": "Reserved"}},
+    {
+      "case": "20-name-with-guillemets",
+      "result": {"path": "/name/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "20-name-with-a-fullwidth-quotation-mark",
+      "result": {"path": "/name/en", "problem": "Text", "text": "Character"}
+    },
+    {
+      "case": "20-name-at-41-units",
+      "result": {"path": "/name/en", "problem": "Text", "text": "TooLong"}
+    },
+    {
+      "case": "20-name-with-a-leading-space",
+      "result": {"path": "/name/en", "problem": "Text", "text": "Edge"}
+    },
+    {
+      "case": "20-name-pt-br-with-a-soft-hyphen",
+      "result": {"path": "/name/pt-BR", "problem": "Text", "text": "Character"}
+    },
+    {"case": "20-name-pt-br-null", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "20-name-without-english", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "20-name-in-another-locale", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "21-exposure-version-0", "result": {"path": "/exposes/0/version", "problem": "Range"}},
+    {
+      "case": "21-exposure-version-256",
+      "result": {"path": "/exposes/0/version", "problem": "Range"}
+    },
+    {"case": "21-exposure-version-as-a-float", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "22-slot-reserved", "result": {"path": "/exposes/0/kind", "problem": "Reserved"}},
+    {"case": "22-kind-unknown", "result": {"path": "/exposes/0/kind", "problem": "Unknown"}},
+    {
+      "case": "22-endpoint-name-of-the-host",
+      "result": {"path": "/exposes/0/name", "problem": "Reserved"}
+    },
+    {"case": "23-one-name-two-kinds", "result": {"path": "/exposes/1/kind", "problem": "Conflict"}},
+    {"case": "23-exposure-twice", "result": {"path": "/exposes/1", "problem": "Duplicate"}},
+    {
+      "case": "24-consumes-itself",
+      "result": {"path": "/consumes/0/provider/id", "problem": "SelfReference"}
+    },
+    {
+      "case": "24-consumes-itself-from-another-publisher",
+      "result": {"path": "/consumes/0/provider/id", "problem": "SelfReference"}
+    },
+    {"case": "24-consumption-twice", "result": {"path": "/consumes/1", "problem": "Duplicate"}},
+    {
+      "case": "24-consumed-name-two-kinds",
+      "result": {"path": "/consumes/1/kind", "problem": "Conflict"}
+    },
+    {
+      "case": "24-provider-of-an-official-publisher",
+      "result": {"path": "/consumes/0/provider/publisher", "problem": "Reserved"}
+    },
+    {
+      "case": "24-provider-with-an-official-id",
+      "result": {"path": "/consumes/0/provider/id", "problem": "Reserved"}
+    },
+    {
+      "case": "24-provider-key-in-uppercase",
+      "result": {"path": "/consumes/0/provider/publisher", "problem": "Grammar"}
+    },
+    {"case": "24-provider-with-a-caller-field", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "25-protected-as-a-string", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "25-protected-missing", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "26-activation-background", "result": {"path": "/activation", "problem": "Unknown"}},
+    {"case": "26-activation-case", "result": {"path": "/activation", "problem": "Unknown"}},
+    {
+      "case": "27-plugin-version-leading-zero",
+      "result": {"path": "/pluginVersion", "problem": "Grammar"}
+    },
+    {
+      "case": "27-plugin-version-pre-release",
+      "result": {"path": "/pluginVersion", "problem": "Grammar"}
+    },
+    {
+      "case": "28-thirty-three-declarations",
+      "result": {"max": 32, "path": "/capabilities", "problem": "TooMany"}
+    },
+    {
+      "case": "28-thirty-two-declarations-reach-their-items",
+      "result": {"path": "/capabilities/1/name", "problem": "Duplicate"}
+    },
+    {
+      "case": "28-thirty-three-exposures",
+      "result": {"max": 32, "path": "/exposes", "problem": "TooMany"}
+    },
+    {
+      "case": "28-thirty-three-consumptions",
+      "result": {"max": 32, "path": "/consumes", "problem": "TooMany"}
+    },
+    {
+      "case": "29-capability-twice",
+      "result": {"path": "/capabilities/1/name", "problem": "Duplicate"}
+    },
+    {
+      "case": "29-field-errors-before-checks-across-items",
+      "result": {"path": "/entry", "problem": "Grammar"}
+    },
+    {"case": "30-not-utf8", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-overlong-utf8", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-byte-order-mark-twice", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-not-an-object", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-trailing-text", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-lone-surrogate-in-a-name", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-huge-number", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "30-nested-too-deeply", "result": {"path": "", "problem": "TooDeep"}},
+    {"case": "30-capabilities-not-a-list", "result": {"path": "", "problem": "Malformed"}},
+    {
+      "case": "30-duplicate-key-in-a-reserved-field",
+      "result": {"path": "", "problem": "DuplicateKey"}
+    }
+  ],
+  "valid": [
+    {
+      "case": "minimal",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "provider-notes",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "dist/notes.js",
+        "exposes": [
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "protected": true,
+            "purpose": {
+              "en": "Finds notes that contain a word.",
+              "pt-BR": "Encontra notas que contêm uma palavra."
+            },
+            "version": 1
+          },
+          {
+            "kind": "event",
+            "name": "notes.changed",
+            "protected": false,
+            "purpose": {"en": "Tells when a note changes.", "pt-BR": "Avisa quando uma nota muda."},
+            "version": 1
+          }
+        ],
+        "id": "acme.notes",
+        "kind": "geppio-plugin",
+        "name": {"en": "Notes", "pt-BR": "Notas"},
+        "pluginVersion": "1.2.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "consumer-digest",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "provider": {"id": "acme.notes", "publisher": "local"},
+            "purpose": {
+              "en": "Collects today's notes for the digest.",
+              "pt-BR": "Reúne as notas de hoje para o resumo."
+            },
+            "version": 1
+          },
+          {
+            "kind": "event",
+            "name": "notes.changed",
+            "provider": {"id": "acme.notes", "publisher": "local"},
+            "purpose": {
+              "en": "Updates the digest when a note changes.",
+              "pt-BR": "Atualiza o resumo quando uma nota muda."
+            },
+            "version": 1
+          }
+        ],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.digest",
+        "kind": "geppio-plugin",
+        "name": {"en": "Daily digest", "pt-BR": "Resumo diário"},
+        "pluginVersion": "0.3.1",
+        "version": 1
+      }
+    },
+    {
+      "case": "background-ticker",
+      "result": {
+        "activation": "startup",
+        "api": "1.0",
+        "capabilities": [
+          {
+            "name": "background.persistent",
+            "purpose": {
+              "en": "Counts minutes without stopping.",
+              "pt-BR": "Conta os minutos sem parar."
+            }
+          },
+          {
+            "name": "budget.memory",
+            "purpose": {
+              "en": "Keeps a day of samples in memory.",
+              "pt-BR": "Mantém um dia de amostras na memória."
+            },
+            "scope": {"memoryMiB": 64}
+          }
+        ],
+        "consumes": [],
+        "entry": "ticker.js",
+        "exposes": [],
+        "id": "acme.ticker",
+        "kind": "geppio-plugin",
+        "name": {"en": "Ticker", "pt-BR": "Contador"},
+        "pluginVersion": "2.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "byte-order-mark-skipped",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "at-the-size-limit",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "bom-and-size-limit",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "members-in-any-order",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "whitespace-around",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "budgets-at-their-lowest",
+      "result": {
+        "activation": "startup",
+        "api": "1.0",
+        "capabilities": [
+          {"name": "budget.memory", "purpose": {"en": "Keeps samples."}, "scope": {"memoryMiB": 33}},
+          {"name": "budget.time", "purpose": {"en": "Sorts."}, "scope": {"eventMs": 2001}}
+        ],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.ticker",
+        "kind": "geppio-plugin",
+        "name": {"en": "Ticker"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "budgets-at-their-highest",
+      "result": {
+        "activation": "startup",
+        "api": "1.0",
+        "capabilities": [
+          {
+            "name": "budget.memory",
+            "purpose": {"en": "Keeps samples."},
+            "scope": {"memoryMiB": 128}
+          },
+          {"name": "budget.time", "purpose": {"en": "Sorts."}, "scope": {"eventMs": 10000}}
+        ],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.ticker",
+        "kind": "geppio-plugin",
+        "name": {"en": "Ticker"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "name-at-40-units",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "name-of-astral-characters-at-40-units",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "name-with-look-alike-letters-is-attributed-not-refused",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Nоtes"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "name-with-escaped-letters",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "purpose-naming-the-host-is-attributed-not-refused",
+      "result": {
+        "activation": "startup",
+        "api": "1.0",
+        "capabilities": [
+          {"name": "background.persistent", "purpose": {"en": "Counts minutes for GeppIO."}}
+        ],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.ticker",
+        "kind": "geppio-plugin",
+        "name": {"en": "Ticker"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "name-with-an-apostrophe-and-three-combining-marks",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Today’s né̂̃ws"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "inner-space-is-fine",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello world"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "later-host-reads-its-own-minor",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.3",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "later-host-reads-an-older-minor",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "storage-key-like-entry-depth",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "a/b/c/main.min.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "consumer-of-a-key-publisher",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "provider": {
+              "id": "acme.notes",
+              "publisher": "key:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "purpose": {"en": "Collects notes."},
+            "version": 1
+          }
+        ],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.digest",
+        "kind": "geppio-plugin",
+        "name": {"en": "Digest"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "same-endpoint-name-two-versions",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "protected": true,
+            "purpose": {"en": "Finds notes."},
+            "version": 1
+          },
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "protected": false,
+            "purpose": {"en": "Finds notes, faster."},
+            "version": 2
+          }
+        ],
+        "id": "acme.notes",
+        "kind": "geppio-plugin",
+        "name": {"en": "Notes"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "same-id-other-publisher-is-another-provider",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "provider": {"id": "acme.notes", "publisher": "local"},
+            "purpose": {"en": "Collects notes."},
+            "version": 1
+          },
+          {
+            "kind": "service",
+            "name": "notes.search",
+            "provider": {
+              "id": "acme.notes",
+              "publisher": "key:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            },
+            "purpose": {"en": "Collects signed notes."},
+            "version": 1
+          }
+        ],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.digest",
+        "kind": "geppio-plugin",
+        "name": {"en": "Digest"},
+        "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    }
+  ]
+}

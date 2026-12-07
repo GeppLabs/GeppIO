@@ -1,0 +1,260 @@
+{
+  "parse": [
+    {"name": "memory-lowest", "kind": "memory", "value": {"memoryMiB": 33}},
+    {"name": "memory-highest", "kind": "memory", "value": {"memoryMiB": 128}},
+    {"name": "memory-default-is-not-a-raise", "kind": "memory", "value": {"memoryMiB": 32}},
+    {"name": "memory-past-the-cap", "kind": "memory", "value": {"memoryMiB": 129}},
+    {"name": "memory-negative", "kind": "memory", "value": {"memoryMiB": -64}},
+    {"name": "memory-float", "kind": "memory", "value": {"memoryMiB": 64.5}},
+    {"name": "memory-huge", "kind": "memory", "value": {"memoryMiB": 18446744073709551615}},
+    {"name": "memory-another-member", "kind": "memory", "value": {"memoryMiB": 64, "eventMs": 3000}},
+    {"name": "memory-wrong-member", "kind": "memory", "value": {"memoryMib": 64}},
+    {"name": "time-lowest", "kind": "time", "value": {"eventMs": 2001}},
+    {"name": "time-highest", "kind": "time", "value": {"eventMs": 10000}},
+    {"name": "time-default-is-not-a-raise", "kind": "time", "value": {"eventMs": 2000}},
+    {"name": "time-past-the-cap", "kind": "time", "value": {"eventMs": 10001}},
+    {"name": "storage-lowest", "kind": "storage", "value": {"storageMiB": 2}},
+    {"name": "storage-highest", "kind": "storage", "value": {"storageMiB": 64}},
+    {"name": "storage-past-the-cap", "kind": "storage", "value": {"storageMiB": 65}},
+    {"name": "none-takes-no-scope", "kind": "none", "value": {}},
+    {"name": "access-read", "kind": "access", "value": {"access": "read"}},
+    {"name": "access-write", "kind": "access", "value": {"access": "write"}},
+    {"name": "access-other", "kind": "access", "value": {"access": "Read"}},
+    {"name": "origin", "kind": "origins", "value": {"origins": ["https://api.example.com"]}},
+    {
+      "name": "origin-with-a-port",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:8443"]}
+    },
+    {
+      "name": "origin-port-443-is-refused-not-folded",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:443"]}
+    },
+    {
+      "name": "origin-port-0",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:0"]}
+    },
+    {
+      "name": "origin-port-65535",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:65535"]}
+    },
+    {
+      "name": "origin-port-65536",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:65536"]}
+    },
+    {
+      "name": "origin-port-with-a-leading-zero",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com:08443"]}
+    },
+    {
+      "name": "origin-a-label-in-its-written-form",
+      "kind": "origins",
+      "value": {"origins": ["https://xn--bcher-kva.example"]}
+    },
+    {
+      "name": "origin-internationalized-top-label",
+      "kind": "origins",
+      "value": {"origins": ["https://example.xn--p1ai"]}
+    },
+    {
+      "name": "origin-unicode-label",
+      "kind": "origins",
+      "value": {"origins": ["https://bücher.example"]}
+    },
+    {
+      "name": "origin-trailing-dot",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com."]}
+    },
+    {
+      "name": "origin-uppercase",
+      "kind": "origins",
+      "value": {"origins": ["https://API.example.com"]}
+    },
+    {"name": "origin-http", "kind": "origins", "value": {"origins": ["http://api.example.com"]}},
+    {
+      "name": "origin-with-a-path",
+      "kind": "origins",
+      "value": {"origins": ["https://api.example.com/"]}
+    },
+    {
+      "name": "origin-with-a-user",
+      "kind": "origins",
+      "value": {"origins": ["https://me@api.example.com"]}
+    },
+    {"name": "origin-ipv4", "kind": "origins", "value": {"origins": ["https://127.0.0.1"]}},
+    {"name": "origin-ipv6", "kind": "origins", "value": {"origins": ["https://[::1]"]}},
+    {"name": "origin-single-label", "kind": "origins", "value": {"origins": ["https://intranet"]}},
+    {"name": "origin-localhost", "kind": "origins", "value": {"origins": ["https://app.localhost"]}},
+    {"name": "origin-onion", "kind": "origins", "value": {"origins": ["https://abcdef.onion"]}},
+    {
+      "name": "origin-arpa",
+      "kind": "origins",
+      "value": {"origins": ["https://1.0.0.127.in-addr.arpa"]}
+    },
+    {"name": "origin-wildcard", "kind": "origins", "value": {"origins": ["https://*.example.com"]}},
+    {
+      "name": "origin-hyphens-at-three-and-four",
+      "kind": "origins",
+      "value": {"origins": ["https://ab--cd.example.com"]}
+    },
+    {"name": "origins-none", "kind": "origins", "value": {"origins": []}},
+    {
+      "name": "origins-twice",
+      "kind": "origins",
+      "value": {"origins": ["https://a.example.com", "https://a.example.com"]}
+    },
+    {
+      "name": "origins-differing-by-port",
+      "kind": "origins",
+      "value": {"origins": ["https://a.example.com", "https://a.example.com:8443"]}
+    },
+    {"name": "prefix-whole-project", "kind": "prefixes", "value": {"paths": ["."]}},
+    {"name": "prefix-folders", "kind": "prefixes", "value": {"paths": ["src", "docs/notes"]}},
+    {"name": "prefix-under-another", "kind": "prefixes", "value": {"paths": ["src", "src/a"]}},
+    {"name": "prefix-under-the-whole-project", "kind": "prefixes", "value": {"paths": ["src", "."]}},
+    {"name": "prefix-twice", "kind": "prefixes", "value": {"paths": ["src", "src"]}},
+    {
+      "name": "prefix-two-cases-are-two-prefixes",
+      "kind": "prefixes",
+      "value": {"paths": ["src", "Src"]}
+    },
+    {"name": "prefix-parent", "kind": "prefixes", "value": {"paths": ["src/.."]}},
+    {"name": "prefix-trailing-dot", "kind": "prefixes", "value": {"paths": ["src."]}},
+    {"name": "prefix-trailing-space", "kind": "prefixes", "value": {"paths": ["src "]}},
+    {"name": "prefix-backslash", "kind": "prefixes", "value": {"paths": ["src\\a"]}},
+    {"name": "prefix-drive", "kind": "prefixes", "value": {"paths": ["c:"]}},
+    {"name": "prefix-absolute", "kind": "prefixes", "value": {"paths": ["/src"]}},
+    {"name": "prefixes-none", "kind": "prefixes", "value": {"paths": []}}
+  ],
+  "within": [
+    {
+      "name": "memory-equal",
+      "kind": "memory",
+      "self": {"memoryMiB": 64},
+      "wider": {"memoryMiB": 64}
+    },
+    {
+      "name": "memory-smaller",
+      "kind": "memory",
+      "self": {"memoryMiB": 48},
+      "wider": {"memoryMiB": 64}
+    },
+    {
+      "name": "memory-larger",
+      "kind": "memory",
+      "self": {"memoryMiB": 96},
+      "wider": {"memoryMiB": 64}
+    },
+    {"name": "time-smaller", "kind": "time", "self": {"eventMs": 3000}, "wider": {"eventMs": 9000}},
+    {
+      "name": "origin-in-the-list",
+      "kind": "origins",
+      "self": {"origins": ["https://a.example.com"]},
+      "wider": {"origins": ["https://b.example.com", "https://a.example.com"]}
+    },
+    {
+      "name": "origin-not-in-the-list",
+      "kind": "origins",
+      "self": {"origins": ["https://c.example.com"]},
+      "wider": {"origins": ["https://a.example.com"]}
+    },
+    {
+      "name": "origin-subdomain-is-not-within",
+      "kind": "origins",
+      "self": {"origins": ["https://api.example.com"]},
+      "wider": {"origins": ["https://example.com"]}
+    },
+    {
+      "name": "origin-other-port-is-not-within",
+      "kind": "origins",
+      "self": {"origins": ["https://a.example.com:8443"]},
+      "wider": {"origins": ["https://a.example.com"]}
+    },
+    {
+      "name": "origin-default-port-is-not-within-another",
+      "kind": "origins",
+      "self": {"origins": ["https://a.example.com"]},
+      "wider": {"origins": ["https://a.example.com:8443"]}
+    },
+    {
+      "name": "origins-all-in-the-list",
+      "kind": "origins",
+      "self": {"origins": ["https://a.example.com", "https://b.example.com"]},
+      "wider": {
+        "origins": ["https://b.example.com", "https://a.example.com", "https://c.example.com"]
+      }
+    },
+    {
+      "name": "origins-one-missing",
+      "kind": "origins",
+      "self": {"origins": ["https://a.example.com", "https://d.example.com"]},
+      "wider": {"origins": ["https://a.example.com", "https://c.example.com"]}
+    },
+    {
+      "name": "prefix-below",
+      "kind": "prefixes",
+      "self": {"paths": ["src/a/b"]},
+      "wider": {"paths": ["src"]}
+    },
+    {
+      "name": "prefix-equal",
+      "kind": "prefixes",
+      "self": {"paths": ["src"]},
+      "wider": {"paths": ["src"]}
+    },
+    {
+      "name": "prefix-above",
+      "kind": "prefixes",
+      "self": {"paths": ["src"]},
+      "wider": {"paths": ["src/a"]}
+    },
+    {
+      "name": "prefix-sibling-with-the-same-start",
+      "kind": "prefixes",
+      "self": {"paths": ["srcx"]},
+      "wider": {"paths": ["src"]}
+    },
+    {
+      "name": "prefix-other-case-is-not-within",
+      "kind": "prefixes",
+      "self": {"paths": ["Src/a"]},
+      "wider": {"paths": ["src"]}
+    },
+    {
+      "name": "prefix-anything-within-the-whole-project",
+      "kind": "prefixes",
+      "self": {"paths": ["docs", "src/a"]},
+      "wider": {"paths": ["."]}
+    },
+    {
+      "name": "prefix-whole-project-not-within-a-folder",
+      "kind": "prefixes",
+      "self": {"paths": ["."]},
+      "wider": {"paths": ["src"]}
+    },
+    {
+      "name": "prefixes-each-under-one",
+      "kind": "prefixes",
+      "self": {"paths": ["src/a", "docs/b"]},
+      "wider": {"paths": ["docs", "src"]}
+    },
+    {
+      "name": "access-read-within-write",
+      "kind": "access",
+      "self": {"access": "read"},
+      "wider": {"access": "write"}
+    },
+    {
+      "name": "access-write-not-within-read",
+      "kind": "access",
+      "self": {"access": "write"},
+      "wider": {"access": "read"}
+    }
+  ]
+}

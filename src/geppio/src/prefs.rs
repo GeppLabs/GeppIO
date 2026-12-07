@@ -13,13 +13,13 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_core::apps::{self, pins};
-use geppio_core::stored::{self, Format};
+use geppio_core::stored::{self, LenientFormat};
 use geppio_fs::{Disk, Expect, FileName, FsError, Profile, ProfileFile, Writer, limits};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
-/// The preferences file's format.
-pub const FORMAT: Format = Format {
+/// The preferences file's format, read leniently within its version.
+pub const FORMAT: LenientFormat = LenientFormat {
     kind: "geppio-preferences",
     version: 1,
     max_bytes: limits::PREFERENCES,

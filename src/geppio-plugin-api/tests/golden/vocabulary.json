@@ -1,0 +1,246 @@
+{
+  "capabilities": [
+    {
+      "case": "storage",
+      "result": {
+        "display": "plugins.capability_storage",
+        "grant": "plugins.capability_storage_grant",
+        "implicit": true,
+        "lookup": "known",
+        "scope": "none",
+        "since": 0,
+        "tier": 0
+      }
+    },
+    {
+      "case": "log",
+      "result": {
+        "display": "plugins.capability_log",
+        "grant": "plugins.capability_log_grant",
+        "implicit": true,
+        "lookup": "known",
+        "scope": "none",
+        "since": 0,
+        "tier": 0
+      }
+    },
+    {
+      "case": "timer",
+      "result": {
+        "display": "plugins.capability_timer",
+        "grant": "plugins.capability_timer_grant",
+        "implicit": true,
+        "lookup": "known",
+        "scope": "none",
+        "since": 0,
+        "tier": 0
+      }
+    },
+    {
+      "case": "background.persistent",
+      "result": {
+        "display": "plugins.capability_background",
+        "grant": "plugins.capability_background_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "none",
+        "since": 0,
+        "tier": 3
+      }
+    },
+    {
+      "case": "budget.memory",
+      "result": {
+        "display": "plugins.capability_memory",
+        "grant": "plugins.capability_memory_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "memory",
+        "since": 0,
+        "tier": 3
+      }
+    },
+    {
+      "case": "budget.time",
+      "result": {
+        "display": "plugins.capability_time",
+        "grant": "plugins.capability_time_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "time",
+        "since": 0,
+        "tier": 3
+      }
+    },
+    {"case": "budget.storage", "result": {"lookup": "reserved"}},
+    {"case": "notifications", "result": {"lookup": "reserved"}},
+    {"case": "status.item", "result": {"lookup": "reserved"}},
+    {"case": "clipboard.write", "result": {"lookup": "reserved"}},
+    {"case": "theme.read", "result": {"lookup": "reserved"}},
+    {"case": "ui.surface", "result": {"lookup": "reserved"}},
+    {"case": "ui.widget", "result": {"lookup": "reserved"}},
+    {"case": "ui.command", "result": {"lookup": "reserved"}},
+    {"case": "ui.template", "result": {"lookup": "reserved"}},
+    {"case": "ui.panel", "result": {"lookup": "reserved"}},
+    {"case": "ui.app", "result": {"lookup": "reserved"}},
+    {"case": "files.pick", "result": {"lookup": "reserved"}},
+    {"case": "project.read", "result": {"lookup": "reserved"}},
+    {"case": "project.write", "result": {"lookup": "reserved"}},
+    {"case": "project.open", "result": {"lookup": "reserved"}},
+    {"case": "project.list", "result": {"lookup": "reserved"}},
+    {"case": "net.fetch", "result": {"lookup": "reserved"}},
+    {"case": "net.fetch.unlisted", "result": {"lookup": "reserved"}},
+    {"case": "secrets.own", "result": {"lookup": "reserved"}},
+    {"case": "folders.read", "result": {"lookup": "reserved"}},
+    {"case": "folders.write", "result": {"lookup": "reserved"}},
+    {"case": "documents.view", "result": {"lookup": "reserved"}},
+    {"case": "documents.read", "result": {"lookup": "reserved"}},
+    {"case": "documents.write", "result": {"lookup": "reserved"}},
+    {"case": "git.read", "result": {"lookup": "reserved"}},
+    {"case": "git.write", "result": {"lookup": "reserved"}},
+    {"case": "terminal.session", "result": {"lookup": "reserved"}},
+    {"case": "search.project", "result": {"lookup": "reserved"}},
+    {"case": "search.replace", "result": {"lookup": "reserved"}},
+    {"case": "reports.read", "result": {"lookup": "reserved"}},
+    {"case": "viewer.open", "result": {"lookup": "reserved"}},
+    {"case": "clipboard.read", "result": {"lookup": "never"}},
+    {"case": "process.run", "result": {"lookup": "never"}},
+    {"case": "shell.run", "result": {"lookup": "never"}},
+    {"case": "files.raw", "result": {"lookup": "never"}},
+    {"case": "net.socket", "result": {"lookup": "never"}},
+    {"case": "native.load", "result": {"lookup": "never"}},
+    {"case": "input.synthesize", "result": {"lookup": "never"}},
+    {"case": "ui.overlay", "result": {"lookup": "never"}},
+    {"case": "plugins.list", "result": {"lookup": "never"}},
+    {"case": "plugins.data", "result": {"lookup": "never"}},
+    {"case": "grants.change", "result": {"lookup": "never"}},
+    {"case": "mode.change", "result": {"lookup": "never"}},
+    {"case": "profile.read", "result": {"lookup": "never"}},
+    {"case": "self.update", "result": {"lookup": "never"}},
+    {"case": "background.persistant", "result": {"lookup": "unknown"}},
+    {"case": "Storage", "result": {"lookup": "unknown"}},
+    {"case": "storage ", "result": {"lookup": "unknown"}},
+    {"case": "terminal.input", "result": {"lookup": "unknown"}},
+    {"case": "terminal.output", "result": {"lookup": "unknown"}},
+    {"case": "editor.surface", "result": {"lookup": "unknown"}},
+    {"case": "git.run", "result": {"lookup": "unknown"}},
+    {"case": "documents", "result": {"lookup": "unknown"}},
+    {"case": "net", "result": {"lookup": "unknown"}},
+    {"case": "budget", "result": {"lookup": "unknown"}},
+    {"case": "a.b.c.d", "result": {"lookup": "unknown"}},
+    {"case": "", "result": {"lookup": "unknown"}}
+  ],
+  "fields": [
+    {"case": "kind", "result": {"field": "known", "since": 0}},
+    {"case": "version", "result": {"field": "known", "since": 0}},
+    {"case": "api", "result": {"field": "known", "since": 0}},
+    {"case": "id", "result": {"field": "known", "since": 0}},
+    {"case": "name", "result": {"field": "known", "since": 0}},
+    {"case": "pluginVersion", "result": {"field": "known", "since": 0}},
+    {"case": "entry", "result": {"field": "known", "since": 0}},
+    {"case": "activation", "result": {"field": "known", "since": 0}},
+    {"case": "capabilities", "result": {"field": "known", "since": 0}},
+    {"case": "exposes", "result": {"field": "known", "since": 0}},
+    {"case": "consumes", "result": {"field": "known", "since": 0}},
+    {"case": "contributes", "result": {"field": "reserved"}},
+    {"case": "description", "result": {"field": "reserved"}},
+    {"case": "icon", "result": {"field": "reserved"}},
+    {"case": "settings", "result": {"field": "reserved"}},
+    {"case": "apps", "result": {"field": "reserved"}},
+    {"case": "texts", "result": {"field": "reserved"}},
+    {"case": "internal", "result": {"field": "reserved"}},
+    {"case": "level", "result": {"field": "never"}},
+    {"case": "essential", "result": {"field": "never"}},
+    {"case": "included", "result": {"field": "never"}},
+    {"case": "installable", "result": {"field": "never"}},
+    {"case": "uninstallable", "result": {"field": "never"}},
+    {"case": "publisher", "result": {"field": "unknown"}},
+    {"case": "homepage", "result": {"field": "unknown"}}
+  ],
+  "methods": [
+    {
+      "case": "storage.get",
+      "result": {
+        "authority": {"capability": "storage"},
+        "params": [{"name": "key", "required": true, "since": 0}],
+        "since": 0
+      }
+    },
+    {
+      "case": "storage.set",
+      "result": {
+        "authority": {"capability": "storage"},
+        "params": [
+          {"name": "key", "required": true, "since": 0},
+          {"name": "value", "required": true, "since": 0}
+        ],
+        "since": 0
+      }
+    },
+    {
+      "case": "storage.delete",
+      "result": {
+        "authority": {"capability": "storage"},
+        "params": [{"name": "key", "required": true, "since": 0}],
+        "since": 0
+      }
+    },
+    {
+      "case": "storage.keys",
+      "result": {"authority": {"capability": "storage"}, "params": [], "since": 0}
+    },
+    {
+      "case": "timer.set",
+      "result": {
+        "authority": {"capability": "timer"},
+        "params": [
+          {"name": "name", "required": true, "since": 0},
+          {"name": "afterMs", "required": true, "since": 0},
+          {"name": "everyMs", "required": false, "since": 0}
+        ],
+        "since": 0
+      }
+    },
+    {
+      "case": "timer.clear",
+      "result": {
+        "authority": {"capability": "timer"},
+        "params": [{"name": "name", "required": true, "since": 0}],
+        "since": 0
+      }
+    },
+    {
+      "case": "endpoints.call",
+      "result": {
+        "authority": "edge",
+        "params": [
+          {"name": "provider", "required": true, "since": 0},
+          {"name": "kind", "required": true, "since": 0},
+          {"name": "name", "required": true, "since": 0},
+          {"name": "version", "required": true, "since": 0},
+          {"name": "input", "required": true, "since": 0},
+          {"name": "timeoutMs", "required": false, "since": 0}
+        ],
+        "since": 0
+      }
+    },
+    {
+      "case": "endpoints.emit",
+      "result": {
+        "authority": "ownExposure",
+        "params": [
+          {"name": "name", "required": true, "since": 0},
+          {"name": "version", "required": true, "since": 0},
+          {"name": "payload", "required": true, "since": 0}
+        ],
+        "since": 0
+      }
+    },
+    {"case": "Storage.get", "result": "unknown"},
+    {"case": "storage.list", "result": "unknown"},
+    {"case": "log.info", "result": "unknown"},
+    {"case": "timer.on", "result": "unknown"},
+    {"case": "endpoints.handle", "result": "unknown"},
+    {"case": "plugins.list", "result": "unknown"}
+  ]
+}

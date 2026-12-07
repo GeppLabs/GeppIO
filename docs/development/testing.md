@@ -3,7 +3,7 @@
 | Tier | What it covers | How it runs |
 | --- | --- | --- |
 | Unit | Pure functions and models in each crate | `cargo test --locked --workspace` |
-| Recorded results | The model's cases (layout, alignment, projection, registry, codec, commands, history, session, compositions, presentations, Explorer, remembered project, documents, editor groups, recovery) replayed and compared with what the model produced for them | part of the workspace tests ([Recorded results](#recorded-results)) |
+| Recorded results | The model's cases (layout, alignment, projection, registry, codec, commands, history, session, compositions, presentations, Explorer, remembered project, documents, editor groups, recovery) and the plugin contract's (manifests, frames, scopes, display texts, vocabulary) replayed and compared with what the crate produced for them | part of the workspace tests ([Recorded results](#recorded-results)) |
 | Invariants | What must hold for any input, over the recorded cases and generated ones | part of the workspace tests ([Invariants](#invariants)) |
 | View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id | part of the workspace tests ([View tests](#view-tests)) |
 | Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `scripts/uitest.sh run` ([Application cases](#application-cases)) |
@@ -28,7 +28,7 @@ No other build holds them: `check release-binary` refuses an executable with the
 
 ## Recorded results
 
-`src/geppio-core/tests/recorded/` is one test binary with a module per area of the model. Each area replays the cases of `src/geppio-core/tests/cases/<file>.json` and compares what the model produces with `src/geppio-core/tests/golden/<file>.json`.
+`src/geppio-core/tests/recorded/` is one test binary with a module per area of the model. Each area replays the cases of `src/geppio-core/tests/cases/<file>.json` and compares what the model produces with `src/geppio-core/tests/golden/<file>.json`. The plugin contract keeps its own the same way in `src/geppio-plugin-api/tests/{recorded,cases,golden}/`, through the model's values and layout writer (`tests/recorded/common/`, taken by path): every example and refusal of the manifest with its problem and JSON pointer, one case per frame kind and the sequences (a frame longer than 1 KiB is recorded by its length and digest), each scope grammar and `within`, the display rules, the vocabulary; its `declaration` test holds `sdk/geppio-plugin.d.ts` to what the crate renders. A case's bytes are its `text` or a shared `base`, changed by `replace` and `fill` and given a `prefix` or `padTo`, and `{U+XXXX}` names a character the case file does not hold itself.
 
 - **Cases** are inputs only. Every key of a case file except `shared` is a section, a list of cases; `shared` holds tables the cases refer to by name (scenes, documents, the test widget types of `cases/registry.json`, which host tab groups and offer presentations).
 - **Goldens** hold the results: the same sections, each a list of `{"case": <id>, "result": <value>}` in case order, where the id is the case's `name`, or else its index. A diff stays inside the case that changed.
@@ -39,11 +39,11 @@ No other build holds them: `check release-binary` refuses an executable with the
 When a change to the model changes a result on purpose:
 
 ```sh
-cargo run --locked -p xtask -- bless      # the recorded-result tests with GEPPIO_BLESS=1
-git diff -- src/geppio-core/tests/golden  # review it like code
+cargo run --locked -p xtask -- bless      # the recorded-result tests of both crates with GEPPIO_BLESS=1
+git diff -- src/geppio-core/tests/golden src/geppio-plugin-api/tests/golden sdk  # review it like code
 ```
 
-`bless` rewrites each golden section from the model, keeping every recorded value the model still matches within its rules, then lists the golden files that differ from Git. A blessed diff is reviewed like code and explained in the Issue. A new case is added to its case file and blessed; `check golden` fails while a case has no golden entry or a golden entry no case.
+`bless` rewrites each golden section (and the declaration file) from the crates, keeping every recorded value the model still matches within its rules, then lists the golden files that differ from Git. A blessed diff is reviewed like code and explained in the Issue. A new case is added to its case file and blessed; `check golden` fails while a case has no golden entry or a golden entry no case.
 
 ## Invariants
 
@@ -53,6 +53,8 @@ Tests with no recorded result check what must hold for any input:
 | --- | --- |
 | `src/geppui-board/tests/invariants.rs` | over generated areas, widgets and gestures: a solved layout keeps the area's gap, the area's bounds (or its documented expansion) and the widgets' sizes; a settled layout reflows to itself; undo then redo returns to the same state; a transfer between areas keeps every widget |
 | `src/geppio-core/tests/recorded/invariants/` | the same layout invariants over every layout case input and generated regions; over generated edit sessions, the view after each committed gesture, undo then redo and transfers between regions; the codec's round trips (write then read gives the same document, read then write the same bytes) over every stored document of the case files, every committed draft and the initial workbench |
+| `src/geppio-plugin-api/tests/generated.rs` | over generated scopes: `within(a, b)` holds exactly when every concrete path, origin, amount or access `a` reaches in a finite universe, `b` reaches (an independent model over near names such as `src`, `src2`, `sr` and near origins: other ports, a trailing dot, the default port written), never across kinds; over mutations of every valid manifest and frame (bytes flipped, cut, repeated, nested) and over arbitrary bytes: reading never panics, and what is read round-trips |
+| `src/geppio-plugin-api/tests/hostile.rs`, `limits.rs` | the JSON library's raw-value marker (with the precondition that the library reinterprets it in the test build), nesting far past every limit, numbers out of range, identity fields in frames, look-alike and direction characters; each limit at its value and one past it, every plugin value sized as the host encodes it (numbers the host writes longer included), the largest host frames within a frame, the answer to `storage.keys` within a value |
 
 Generated inputs come from a seeded linear congruential generator in the test code, so every run checks the same inputs and a failure names its seed. An invariant the model does not keep today is listed as a known gap with its smallest reproducing input, which the test asserts still fails; closing the gap means removing it from the list.
 
@@ -98,15 +100,15 @@ Rules:
 | Command | Checks |
 | --- | --- |
 | `cargo run --locked -p xtask -- check` | all five below |
-| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, the pure crates (`geppio-format`) naming no file, network, process, environment, thread or clock of `std`, the libraries (`src/geppui*/`) never naming the product (the owner and name of the root manifest's `repository` URL), no `.cargo` directory |
-| `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph |
+| `cargo run --locked -p xtask -- check policy` | crate directions (and `geppio-i18n` linking only `std` at run time; a member may dev-depend on itself to turn on its own features for its tests), manifest tables and pins (one extra profile, `uitest`, inheriting `dev`), test support enabled only by `test-support`, `automation` and `samples` features, lockfile sources, `unsafe`, FFI and any lowering of the `unsafe_code` lint only in `geppio-platform` (which depends on nothing), the model naming only the size limits (`limits`) and file names (`ProfileFile`) of `geppio-fs`, the pure crates (`geppio-format`, `geppio-plugin-api`) `no_std` outside their tests, without a build script and reaching no file, network, process, environment, thread, clock or standard stream ([crates](../architecture/crates.md)), record types holding no value type of the JSON library (and the library never renamed, its `value` module never imported, no `type` alias naming it), the libraries (`src/geppui*/`) never naming the product (the owner and name of the root manifest's `repository` URL), no `.cargo` directory |
+| `cargo run --locked -p xtask -- check repo` | required files, the licence text, the changelog against the workspace version, relative Markdown links, symbolic links, absolute machine paths, the Git authority paragraph, the plugin contract's declaration file (`sdk/geppio-plugin.d.ts`) against what the crate renders |
 | `cargo run --locked -p xtask -- check size` | lines of code per file against the [module rules](modules.md) and `xtask/size-allowances.txt` |
-| `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used; no pt-BR text of the catalogs in the libraries' Rust files |
-| `cargo run --locked -p xtask -- check golden` | the [recorded results](#recorded-results): a golden file per case file and the reverse, a golden entry per case in order, both files in the stable layout |
+| `cargo run --locked -p xtask -- check i18n` | the [text catalogs](text.md): canonical form, the same ids in both, no id defined twice, every id used (by a `Msg` variant, or named by the plugin contract and then present in both catalogs); no pt-BR text of the catalogs in the libraries' Rust files |
+| `cargo run --locked -p xtask -- check golden` | the [recorded results](#recorded-results) of the model and of the plugin contract: a golden file per case file and the reverse, a golden entry per case in order, both files in the stable layout |
 | `cargo run --locked -p xtask -- check release-binary <path>` | the executable contains neither the automation channel's protocol name (`geppio-automation-v…`) nor the sample widgets' description; then its [size](#release-executable-size) against `xtask/release-size.txt`, which warns and never fails |
 | `cargo run --locked -p xtask -- release-binary --record <bytes>` | sets the recorded size of the release executable |
 | `cargo run --locked -p xtask -- size --update` | lowers the allowances after a file shrank; never raises or adds one |
-| `cargo run --locked -p xtask -- bless` | rewrites the golden files from the model, then lists those that differ from Git |
+| `cargo run --locked -p xtask -- bless` | rewrites the golden files of the model and of the plugin contract, and the declaration file, then lists those that differ from Git |
 | `cargo run --locked -p xtask -- deps-hash` | prints a SHA-256 of the lockfile entries that are not workspace members |
 
 ### Release executable size

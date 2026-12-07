@@ -24,12 +24,47 @@ fn paired_files_in_the_stable_layout_pass() {
 }
 
 #[test]
-fn only_the_two_folders_hold_recorded_files() {
+fn only_the_recorded_folders_hold_recorded_files() {
     assert!(is_recorded("src/geppio-core/tests/cases/layout.json"));
     assert!(is_recorded("src/geppio-core/tests/golden/layout.json"));
+    assert!(is_recorded("src/geppio-plugin-api/tests/cases/frames.json"));
+    assert!(is_recorded(
+        "src/geppio-plugin-api/tests/golden/frames.json"
+    ));
     assert!(!is_recorded("src/geppio-core/tests/golden/a/layout.json"));
     assert!(!is_recorded("src/geppio-core/tests/golden/notes.md"));
     assert!(!is_recorded("src/geppio-core/tests/cases-old/layout.json"));
+    assert!(!is_recorded("src/geppio-fs/tests/cases/layout.json"));
+}
+
+#[test]
+fn each_crate_pairs_its_own_files() {
+    // A case file of one crate is not paired with a golden file of the other.
+    assert_eq!(
+        run(&[
+            ("src/geppio-core/tests/cases/layout.json", CASES_TEXT),
+            (
+                "src/geppio-plugin-api/tests/golden/layout.json",
+                GOLDEN_TEXT
+            ),
+        ]),
+        [
+            "src/geppio-core/tests/cases/layout.json: no src/geppio-core/tests/golden/layout.json: \
+             run `cargo run --locked -p xtask -- bless`",
+            "src/geppio-plugin-api/tests/golden/layout.json: no \
+             src/geppio-plugin-api/tests/cases/layout.json: a golden file belongs to a case file",
+        ]
+    );
+    assert_eq!(
+        run(&[
+            ("src/geppio-plugin-api/tests/cases/layout.json", CASES_TEXT),
+            (
+                "src/geppio-plugin-api/tests/golden/layout.json",
+                GOLDEN_TEXT
+            ),
+        ]),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -173,7 +208,10 @@ fn the_layout_splits_only_what_does_not_fit() {
 fn bless_runs_the_recorded_results_once() {
     assert_eq!(
         BLESS_ARGS.join(" "),
-        "test --locked -p geppio-core --test recorded"
+        "test --locked -p geppio-core -p geppio-plugin-api --test recorded"
     );
     assert_eq!(BLESS_VARIABLE, "GEPPIO_BLESS");
+    for (cases, golden) in RECORDED {
+        assert!(BLESSED.contains(&golden), "{cases}");
+    }
 }

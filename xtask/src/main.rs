@@ -201,6 +201,7 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
     let markdown = read_selected(root, entries, repo::reads_links)?;
     let text_files = read_selected(root, entries, repo::reads_machine_paths)?;
     let rust_sources = read_selected(root, entries, is_rust_source)?;
+    let declaration = read_text(root, geppio_plugin_api::dts::PATH)?;
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
         .ok();
@@ -214,6 +215,8 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         text_files: &text_files,
         rust_sources: &rust_sources,
         user: user.as_deref(),
+        declaration: declaration.as_deref(),
+        rendered_declaration: &geppio_plugin_api::dts::render(),
     }))
 }
 
@@ -229,6 +232,7 @@ fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         pt_br: pt_br.as_deref(),
         rust_sources: &rust_sources,
         allowlist: allowlist.as_deref(),
+        contract: geppio_plugin_api::messages::ALL,
     }))
 }
 
@@ -286,8 +290,9 @@ fn size_init(root: &Path) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// Reruns the model's recorded-result tests with the bless variable set, which rewrites the
-/// golden files from the model, then lists the golden files that changed.
+/// Reruns the recorded-result tests of the model and of the plugin contract with the bless
+/// variable set, which rewrites the golden files (and the declaration file) from the crates,
+/// then lists the files that changed.
 fn bless(root: &Path) -> Result<bool, Error> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = std::process::Command::new(cargo)
@@ -304,7 +309,8 @@ fn bless(root: &Path) -> Result<bool, Error> {
         return Ok(false);
     }
     let output = std::process::Command::new("git")
-        .args(["status", "--short", "--", golden::GOLDEN])
+        .args(["status", "--short", "--"])
+        .args(golden::BLESSED)
         .current_dir(root)
         .output()
         .map_err(|source| Error::Spawn {
@@ -318,7 +324,7 @@ fn bless(root: &Path) -> Result<bool, Error> {
         println!(
             "bless: the golden files that differ from Git (`git status --short`); review \
              `git diff -- {}` like code and explain an intended change in the Issue:",
-            golden::GOLDEN
+            golden::BLESSED.join(" ")
         );
         for line in changed.lines() {
             println!("{}", report::ascii(line));

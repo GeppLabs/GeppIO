@@ -1,0 +1,613 @@
+{
+  "call": [
+    {
+      "case": "service",
+      "result": {
+        "frame": "{\"type\":\"call\",\"id\":1,\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"caller\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"input\":{\"word\":\"rust\"}}"
+      }
+    },
+    {
+      "case": "command",
+      "result": {
+        "frame": "{\"type\":\"call\",\"id\":1,\"kind\":\"command\",\"name\":\"notes.search\",\"version\":1,\"caller\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"input\":{\"word\":\"rust\"}}"
+      }
+    },
+    {"case": "an-event-is-not-called", "result": {"fatal": "Shape"}}
+  ],
+  "cancel": [
+    {"case": "a-request-sent", "result": {"frame": "{\"type\":\"cancel\",\"id\":1}"}},
+    {"case": "a-request-never-sent", "result": {"fatal": "Sequence"}},
+    {"case": "id-as-a-string", "result": {"fatal": "Shape"}},
+    {"case": "with-a-reason", "result": {"fatal": "Shape"}}
+  ],
+  "event": [
+    {
+      "case": "timer",
+      "result": {"frame": "{\"type\":\"event\",\"source\":\"timer\",\"name\":\"tick\"}"}
+    },
+    {
+      "case": "endpoint",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"endpoint\",\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7},\"dropped\":0}"
+      }
+    },
+    {
+      "case": "endpoint-with-drops",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"endpoint\",\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7},\"dropped\":9007199254740991}"
+      }
+    },
+    {"case": "endpoint-drops-past-the-limit", "result": {"fatal": "Shape"}}
+  ],
+  "hostCancel": [
+    {"case": "cancel", "result": {"frame": "{\"type\":\"cancel\",\"id\":7}"}},
+    {"case": "a-guest-frame-type", "result": {"fatal": "UnknownType"}}
+  ],
+  "hostReply": [
+    {
+      "case": "result",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":3,\"result\":[\"a\",\"b\"]}"}
+    },
+    {
+      "case": "denied",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}"
+      }
+    },
+    {
+      "case": "revoked",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"revoked\"}}"}
+    },
+    {
+      "case": "budget-exceeded",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"pendingCalls\"}}"
+      }
+    },
+    {
+      "case": "invalid-params",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"params\",\"field\":\"/key\"}}"
+      }
+    },
+    {
+      "case": "invalid-method",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"method\"}}"
+      }
+    },
+    {
+      "case": "unavailable",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"unavailable\"}}"}
+    },
+    {
+      "case": "timeout",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"timeout\"}}"}
+    },
+    {
+      "case": "failed",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"message\":\"disk full\"}}"
+      }
+    },
+    {
+      "case": "failed-in-the-hosts-storage",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"failed\",\"failure\":\"storage\"}}"
+      }
+    },
+    {"case": "failed-with-a-message-and-a-failure", "result": {"fatal": "Shape"}},
+    {"case": "failed-with-an-unknown-failure", "result": {"fatal": "Shape"}},
+    {"case": "cancelled-is-never-on-the-wire", "result": {"fatal": "Shape"}}
+  ],
+  "init": [
+    {
+      "case": "init",
+      "result": {
+        "frame": "{\"type\":\"init\",\"protocol\":1,\"api\":\"1.0\",\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"reason\":\"demand\",\"locale\":\"pt-BR\",\"persistent\":false,\"budgets\":{\"memoryMiB\":32,\"eventMs\":2000,\"shareMs\":15000,\"callsPerSecond\":60,\"callBurst\":120,\"messageBytes\":262144,\"valueBytes\":253952,\"storageBytes\":1048576,\"storageKeys\":1024,\"timers\":16,\"timerMinMs\":1000,\"pendingRequests\":64,\"pendingCalls\":32,\"callTimeoutMs\":5000},\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1}]}"
+      }
+    },
+    {"case": "another-protocol", "result": {"fatal": "Shape"}},
+    {"case": "a-budget-missing", "result": {"fatal": "Shape"}},
+    {
+      "case": "a-budget-raised",
+      "result": {
+        "frame": "{\"type\":\"init\",\"protocol\":1,\"api\":\"1.0\",\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"reason\":\"demand\",\"locale\":\"pt-BR\",\"persistent\":false,\"budgets\":{\"memoryMiB\":128,\"eventMs\":2000,\"shareMs\":15000,\"callsPerSecond\":60,\"callBurst\":120,\"messageBytes\":262144,\"valueBytes\":253952,\"storageBytes\":1048576,\"storageKeys\":1024,\"timers\":16,\"timerMinMs\":1000,\"pendingRequests\":64,\"pendingCalls\":32,\"callTimeoutMs\":5000},\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1}]}"
+      }
+    },
+    {"case": "a-budget-below-its-default", "result": {"fatal": "Shape"}},
+    {"case": "a-budget-above-its-cap", "result": {"fatal": "Shape"}},
+    {"case": "a-fixed-budget-changed", "result": {"fatal": "Shape"}},
+    {"case": "a-budget-twice-escaped", "result": {"fatal": "DuplicateKey"}}
+  ],
+  "log": [
+    {
+      "case": "debug",
+      "result": {"frame": "{\"type\":\"log\",\"level\":\"debug\",\"message\":\"starting\"}"}
+    },
+    {
+      "case": "info",
+      "result": {"frame": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"7 notes\"}"}
+    },
+    {
+      "case": "warn",
+      "result": {"frame": "{\"type\":\"log\",\"level\":\"warn\",\"message\":\"slow\"}"}
+    },
+    {
+      "case": "error-with-lines",
+      "result": {"frame": "{\"type\":\"log\",\"level\":\"error\",\"message\":\"a\\nb\"}"}
+    },
+    {
+      "case": "with-a-direction-override-is-data",
+      "result": {"frame": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"a‮b\\u001b[2J\"}"}
+    },
+    {"case": "level-unknown", "result": {"fatal": "Shape"}},
+    {"case": "message-of-2000-units", "result": {"frameBytes": 2042, "frameFnv1a": "b8ed5aca"}},
+    {"case": "message-of-2001-units", "result": {"fatal": "Text"}}
+  ],
+  "reply": [
+    {
+      "case": "result",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":1,\"result\":{\"notes\":[\"b\",\"a\"]}}"}
+    },
+    {"case": "result-null", "result": {"frame": "{\"type\":\"reply\",\"id\":1,\"result\":null}"}},
+    {
+      "case": "failed-with-a-message",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\",\"message\":\"TypeError: x is undefined\"}}"
+      }
+    },
+    {
+      "case": "failed",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"failed\"}}"}
+    },
+    {
+      "case": "unavailable",
+      "result": {"frame": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"unavailable\"}}"}
+    },
+    {"case": "provider-forges-denied", "result": {"fatal": "Shape"}},
+    {"case": "provider-forges-revoked", "result": {"fatal": "Shape"}},
+    {"case": "error-with-a-caller", "result": {"fatal": "Shape"}},
+    {"case": "result-and-error", "result": {"fatal": "Shape"}},
+    {"case": "neither", "result": {"fatal": "Shape"}},
+    {"case": "call-never-issued", "result": {"fatal": "Sequence"}},
+    {"case": "before-started", "result": {"fatal": "Order"}},
+    {
+      "case": "result-of-32-levels",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":1,\"result\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      }
+    },
+    {"case": "result-of-33-levels", "result": {"fatal": "TooDeep"}},
+    {"case": "message-of-1000-units", "result": {"frameBytes": 1062, "frameFnv1a": "fdb55f70"}},
+    {"case": "message-of-1001-units", "result": {"fatal": "Text"}},
+    {
+      "case": "message-of-500-astral-characters",
+      "result": {"frameBytes": 2062, "frameFnv1a": "bdabd798"}
+    },
+    {"case": "message-of-501-astral-characters", "result": {"fatal": "Text"}},
+    {"case": "result-at-its-size", "result": {"frameBytes": 253985, "frameFnv1a": "5b30c222"}},
+    {"case": "result-past-its-size", "result": {"replyTooLarge": {"id": 1}}},
+    {
+      "case": "result-at-its-size-with-a-float-written-longer",
+      "result": {"frameBytes": 253985, "frameFnv1a": "1e847b1a"}
+    },
+    {
+      "case": "result-past-its-size-with-a-float-written-longer",
+      "result": {"replyTooLarge": {"id": 1}}
+    },
+    {
+      "case": "result-at-its-size-with-an-integer-past-2-to-the-64",
+      "result": {"frameBytes": 253985, "frameFnv1a": "45ef48c5"}
+    },
+    {
+      "case": "result-past-its-size-with-an-integer-past-2-to-the-64",
+      "result": {"replyTooLarge": {"id": 1}}
+    },
+    {"case": "result-of-short-floats-past-its-size", "result": {"replyTooLarge": {"id": 1}}}
+  ],
+  "request": [
+    {
+      "case": "storage-get",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"notes/today\"}}"
+      }
+    },
+    {
+      "case": "storage-set-object-written-in-key-order",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.set\",\"params\":{\"key\":\"k\",\"value\":{\"a\":[true,null,-0.0,1e+308,0.5],\"b\":1,\"é\":\"x\"}}}"
+      }
+    },
+    {
+      "case": "storage-set-identity-and-prototype-keys-are-data",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.set\",\"params\":{\"key\":\"k\",\"value\":{\"__proto__\":{\"x\":1},\"caller\":{\"id\":\"geppio.host\",\"publisher\":\"local\"}}}}"
+      }
+    },
+    {
+      "case": "storage-set-raw-value-marker-is-data",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.set\",\"params\":{\"key\":\"k\",\"value\":{\"$serde_json::private::RawValue\":\"{\\\"a\\\":1,\\\"a\\\":2}\"}}}"
+      }
+    },
+    {
+      "case": "storage-set-null-refused",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/value", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "storage-set-value-of-32-levels",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.set\",\"params\":{\"key\":\"k\",\"value\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}"
+      }
+    },
+    {
+      "case": "storage-set-value-of-33-levels",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/value", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "storage-set-value-at-its-size",
+      "result": {"frameBytes": 254030, "frameFnv1a": "aa033459"}
+    },
+    {
+      "case": "storage-set-value-past-its-size",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "storage-set-value-at-its-size-as-encoded",
+      "result": {"frameBytes": 254030, "frameFnv1a": "040eecb5"}
+    },
+    {
+      "case": "storage-set-value-past-its-size-as-encoded",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "storage-set-value-at-its-size-with-a-float-written-longer",
+      "result": {"frameBytes": 254030, "frameFnv1a": "62982959"}
+    },
+    {
+      "case": "storage-set-value-past-its-size-with-a-float-written-longer",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "endpoints-call-input-at-its-size-with-a-float-written-longer",
+      "result": {"frameBytes": 254142, "frameFnv1a": "e4f6b11e"}
+    },
+    {
+      "case": "endpoints-call-input-past-its-size-with-a-float-written-longer",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "endpoints-call-input-at-its-size-with-an-integer-past-2-to-the-64",
+      "result": {"frameBytes": 254142, "frameFnv1a": "0f33c655"}
+    },
+    {
+      "case": "endpoints-call-input-past-its-size-with-an-integer-past-2-to-the-64",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "endpoints-emit-payload-at-its-size-with-a-float-written-longer",
+      "result": {"frameBytes": 254060, "frameFnv1a": "a8d83f7b"}
+    },
+    {
+      "case": "endpoints-emit-payload-past-its-size-with-a-float-written-longer",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "endpoints-emit-payload-of-short-floats-past-its-size",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "storage-delete",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.delete\",\"params\":{\"key\":\"notes/today\"}}"
+      }
+    },
+    {
+      "case": "storage-keys",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}"
+      }
+    },
+    {
+      "case": "storage-key-empty",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/key", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "storage-key-with-a-control",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/key", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "storage-key-of-128-bytes",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\"}}"
+      }
+    },
+    {
+      "case": "storage-key-of-129-bytes",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/key", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "storage-key-of-32-astral-characters",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}"
+      }
+    },
+    {
+      "case": "timer-set",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.set\",\"params\":{\"name\":\"tick\",\"afterMs\":1000,\"everyMs\":60000}}"
+      }
+    },
+    {
+      "case": "timer-set-at-the-limits",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.set\",\"params\":{\"name\":\"tick\",\"afterMs\":1000,\"everyMs\":86400000}}"
+      }
+    },
+    {
+      "case": "timer-set-below-a-second",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/afterMs", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "timer-set-above-a-day",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/everyMs", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "timer-set-interval-as-a-float",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/everyMs", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "timer-set-without-an-interval",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.set\",\"params\":{\"name\":\"tick\",\"afterMs\":1000}}"
+      }
+    },
+    {
+      "case": "timer-clear-name-of-the-host-allowed",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"timer.clear\",\"params\":{\"name\":\"geppio.tick\"}}"
+      }
+    },
+    {
+      "case": "endpoints-call",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.call\",\"params\":{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"input\":{\"word\":\"rust\"},\"timeoutMs\":2000}}"
+      }
+    },
+    {
+      "case": "endpoints-call-without-a-timeout",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.call\",\"params\":{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"input\":{\"word\":\"rust\"}}}"
+      }
+    },
+    {
+      "case": "endpoints-call-timeout-at-5000",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.call\",\"params\":{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"input\":{\"word\":\"rust\"},\"timeoutMs\":5000}}"
+      }
+    },
+    {
+      "case": "endpoints-call-timeout-0",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/timeoutMs", "reason": "params"},
+          "id": 1
+        }
+      }
+    },
+    {
+      "case": "endpoints-call-timeout-5001",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/timeoutMs", "reason": "params"},
+          "id": 1
+        }
+      }
+    },
+    {
+      "case": "endpoints-call-an-event",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/kind", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "endpoints-call-without-input",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/input", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "endpoints-call-provider-with-a-forged-field",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/provider", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "endpoints-call-official-publisher",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/provider/publisher", "reason": "params"},
+          "id": 1
+        }
+      }
+    },
+    {
+      "case": "endpoints-call-official-id",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/provider/id", "reason": "params"},
+          "id": 1
+        }
+      }
+    },
+    {
+      "case": "endpoints-call-host-endpoint",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/name", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "endpoints-call-version-256",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/version", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "endpoints-emit",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"endpoints.emit\",\"params\":{\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7}}}"
+      }
+    },
+    {
+      "case": "method-in-another-case",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "method"}, "id": 1}}
+    },
+    {
+      "case": "method-unknown",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "method"}, "id": 1}}
+    },
+    {
+      "case": "method-of-the-never-list",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "method"}, "id": 1}}
+    },
+    {
+      "case": "params-with-an-unknown-member",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "params"}, "id": 1}}
+    },
+    {"case": "params-not-an-object", "result": {"fatal": "Shape"}},
+    {"case": "method-not-a-string", "result": {"fatal": "Shape"}},
+    {"case": "id-0", "result": {"fatal": "Shape"}},
+    {"case": "id-as-a-float", "result": {"fatal": "Shape"}},
+    {"case": "id-as-a-string", "result": {"fatal": "Shape"}},
+    {"case": "id-2-to-the-53", "result": {"fatal": "Shape"}},
+    {"case": "id-not-the-first", "result": {"fatal": "Sequence"}},
+    {"case": "identity-field-caller", "result": {"fatal": "Shape"}},
+    {"case": "identity-field-plugin", "result": {"fatal": "Shape"}},
+    {"case": "identity-field-publisher", "result": {"fatal": "Shape"}},
+    {"case": "chain-field", "result": {"fatal": "Shape"}},
+    {"case": "handle-field", "result": {"fatal": "Shape"}},
+    {"case": "raw-value-marker-as-a-field", "result": {"fatal": "Shape"}},
+    {"case": "type-in-another-case", "result": {"fatal": "UnknownType"}},
+    {"case": "type-missing", "result": {"fatal": "Shape"}},
+    {"case": "type-twice-escaped", "result": {"fatal": "DuplicateKey"}},
+    {"case": "key-twice-escaped-in-params", "result": {"fatal": "DuplicateKey"}},
+    {"case": "byte-order-mark", "result": {"fatal": "Syntax"}},
+    {"case": "not-utf8", "result": {"fatal": "NotUtf8"}},
+    {"case": "overlong-utf8", "result": {"fatal": "NotUtf8"}},
+    {"case": "lone-surrogate", "result": {"fatal": "Syntax"}},
+    {"case": "number-out-of-range", "result": {"fatal": "Syntax"}},
+    {"case": "trailing-text", "result": {"fatal": "Syntax"}},
+    {"case": "not-an-object", "result": {"fatal": "NotObject"}},
+    {
+      "case": "frame-of-40-levels",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/value", "reason": "params"}, "id": 1}
+      }
+    },
+    {"case": "frame-of-41-levels", "result": {"fatal": "TooDeep"}},
+    {"case": "values-at-the-limit", "result": {"frameBytes": 131137, "frameFnv1a": "20eafd47"}},
+    {"case": "values-past-the-limit", "result": {"fatal": "TooManyValues"}},
+    {
+      "case": "frame-at-its-size",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"notes/today\"}}"
+      }
+    },
+    {"case": "frame-past-its-size", "result": {"fatal": "TooLarge"}}
+  ],
+  "sequence": [
+    {
+      "case": "request-ids-follow-one-another",
+      "result": [
+        {"frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.keys\",\"params\":{}}"},
+        {"frame": "{\"type\":\"request\",\"id\":2,\"method\":\"storage.keys\",\"params\":{}}"},
+        {"fatal": "Sequence"},
+        {"fatal": "Order"}
+      ]
+    },
+    {
+      "case": "a-refused-request-takes-its-id",
+      "result": [
+        {"refused": {"error": {"code": "invalid", "reason": "method"}, "id": 1}},
+        {"frame": "{\"type\":\"request\",\"id\":2,\"method\":\"storage.keys\",\"params\":{}}"},
+        {"frame": "{\"type\":\"cancel\",\"id\":2}"},
+        {"fatal": "Sequence"}
+      ]
+    },
+    {
+      "case": "requests-before-started-replies-after",
+      "result": [
+        {
+          "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"state\"}}"
+        },
+        {"frame": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"loaded\"}"},
+        {"frame": "{\"type\":\"started\"}"},
+        {"frame": "{\"type\":\"reply\",\"id\":1,\"result\":null}"}
+      ]
+    },
+    {
+      "case": "a-reply-before-started-is-out-of-order",
+      "result": [{"fatal": "Order"}, {"fatal": "Order"}]
+    },
+    {
+      "case": "replies-to-issued-calls",
+      "result": [
+        {"frame": "{\"type\":\"started\"}"},
+        {"frame": "{\"type\":\"reply\",\"id\":2,\"result\":null}"},
+        {"frame": "{\"type\":\"reply\",\"id\":1,\"result\":null}"},
+        {"frame": "{\"type\":\"reply\",\"id\":1,\"result\":null}"},
+        {"fatal": "Sequence"}
+      ]
+    },
+    {
+      "case": "nothing-is-read-after-a-frame-that-ends-the-instance",
+      "result": [
+        {"frame": "{\"type\":\"started\"}"},
+        {"fatal": "Shape"},
+        {"fatal": "Order"},
+        {"fatal": "Order"}
+      ]
+    },
+    {
+      "case": "nothing-after-a-failed-start",
+      "result": [
+        {"frame": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"loading\"}"},
+        {"frame": "{\"type\":\"startFailed\",\"message\":\"x\"}"},
+        {"fatal": "Order"},
+        {"fatal": "Order"}
+      ]
+    }
+  ],
+  "startFailed": [
+    {
+      "case": "with-the-exception",
+      "result": {
+        "frame": "{\"type\":\"startFailed\",\"message\":\"SyntaxError: unexpected token\"}"
+      }
+    },
+    {"case": "after-started", "result": {"fatal": "Order"}},
+    {"case": "without-a-message", "result": {"fatal": "Shape"}}
+  ],
+  "started": [
+    {"case": "started", "result": {"frame": "{\"type\":\"started\"}"}},
+    {"case": "with-a-field", "result": {"fatal": "Shape"}},
+    {"case": "twice", "result": {"fatal": "Order"}}
+  ]
+}

@@ -15,6 +15,10 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppio-fs", &["geppio-platform"]),
     ("geppio-format", &["serde", "serde_json"]),
     (
+        "geppio-plugin-api",
+        &["geppio-format", "serde", "serde_json"],
+    ),
+    (
         "geppio-core",
         &[
             "geppui-board",
@@ -43,7 +47,10 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "alacritty_terminal",
         ],
     ),
-    ("xtask", &["serde", "serde_json", "geppio-core"]),
+    (
+        "xtask",
+        &["serde", "serde_json", "geppio-core", "geppio-plugin-api"],
+    ),
     ("geppio-uitest", &["serde_json"]),
 ];
 
@@ -57,7 +64,7 @@ const CRATES_DOC: &str = "docs/architecture/crates.md";
 /// which holds the workspace's only `unsafe` code and depends on `std` alone.
 const LEAVES: [&str; 2] = ["geppui-board", "geppio-platform"];
 /// The model's crates, which never reach the UI framework.
-const MODEL: [&str; 2] = ["geppio-format", "geppio-core"];
+const MODEL: [&str; 3] = ["geppio-format", "geppio-plugin-api", "geppio-core"];
 const UI_FRAMEWORK: &str = "gpui";
 const LIBRARY_PREFIX: &str = "geppui";
 const PRODUCT_PREFIX: &str = "geppio";

@@ -1,0 +1,26 @@
+[package]
+name = "geppio-plugin-api"
+description = "The GeppIO plugin contract: identifiers, the plugin manifest, the capability vocabulary and scopes, sharing between plugins, the broker protocol, budgets and the authors' declaration file."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# Pure: `no_std` outside its tests, no I/O, no clock, no randomness (`xtask check policy`).
+[dependencies]
+# Manifests and frames are read by the strict reading rules, never by a reader of its own.
+geppio-format.workspace = true
+# The manifest's typed record and its derives.
+serde.workspace = true
+# The JSON values of frames, scopes and plugin data.
+serde_json.workspace = true
+
+# The tests turn on the JSON library's raw-value marker and insertion order, so the hostile
+# cases prove in every test build that the contract depends on neither. Tests only.
+[dev-dependencies]
+serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
+
+[lints]
+workspace = true

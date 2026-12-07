@@ -1,9 +1,9 @@
 //! The syntax step: one walk of a JSON text that checks it and builds its value.
 //!
-//! Every object's keys must be distinct after their escapes are decoded, containers nest at
-//! most the limit's depth and the document holds at most the limit's count of values. The
-//! walk refuses at the first breach, before it descends any further, so the depth limit bounds
-//! the recursion of the walk itself.
+//! The size comes first, before any byte is parsed. Then every object's keys must be distinct
+//! after their escapes are decoded, containers nest at most the limit's depth and the document
+//! holds at most the limit's count of values. The walk refuses at the first breach, before it
+//! descends any further, so the depth limit bounds the recursion of the walk itself.
 //!
 //! The value is built here, not by the JSON library's own `Value` deserializer: that one gives
 //! a meaning to some keys (an object whose first key is the library's private raw-value marker
@@ -11,17 +11,23 @@
 //! this walk checked, holding repeated keys or nesting the walk never saw. Here every key is an
 //! ordinary key and every string an ordinary string.
 
-use std::cell::Cell;
-use std::fmt;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::cell::Cell;
+use core::fmt;
 
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
 
-use crate::{FormatError, MAX_DEPTH};
+use crate::document::Document;
+use crate::{FormatError, MAX_DEPTH, malformed};
 
-/// How deep and how large a document may be.
+/// How large, how deep and how full a document may be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShapeLimits {
+    /// The most bytes of text, checked before anything else.
+    pub bytes: usize,
     /// The deepest nesting of arrays and objects: `[]` nests one level, `[[]]` two. Above 127
     /// the JSON parser's own limit refuses first, as [`FormatError::Malformed`].
     pub depth: usize,
@@ -31,12 +37,15 @@ pub struct ShapeLimits {
 }
 
 impl ShapeLimits {
-    /// The limits of stored and exchanged files: [`MAX_DEPTH`] levels, values counted by the
-    /// size limit alone.
-    pub const STORED: ShapeLimits = ShapeLimits {
-        depth: MAX_DEPTH,
-        values: usize::MAX,
-    };
+    /// The limits of a stored or exchanged file of at most `max_bytes`: [`MAX_DEPTH`] levels,
+    /// values bounded by the size alone.
+    pub const fn file(max_bytes: usize) -> ShapeLimits {
+        ShapeLimits {
+            bytes: max_bytes,
+            depth: MAX_DEPTH,
+            values: usize::MAX,
+        }
+    }
 }
 
 /// What the walk found: the values counted so far and the reason of a refusal, which the
@@ -153,39 +162,41 @@ impl<'de> Visitor<'de> for Walk<'_> {
     }
 }
 
-/// Reads `text` as one JSON value within `limits`: distinct keys in every object, at most
-/// `limits.depth` levels and `limits.values` values, nothing after it but whitespace. The
-/// value read, built by the same walk that checked it.
-pub fn parse_with(text: &str, limits: ShapeLimits) -> Result<Value, FormatError> {
+/// Walks whatever `deserializer` holds within `depth` and `values` (the size is the caller's).
+/// The value, or the deserializer's error and the walk's own reason when it refused.
+pub(crate) fn walk<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    limits: ShapeLimits,
+) -> Result<Value, (D::Error, Option<FormatError>)> {
     let state = State {
         limits,
         values: Cell::new(0),
         found: Cell::new(None),
     };
-    let mut deserializer = serde_json::Deserializer::from_str(text);
     let walk = Walk {
         depth: 0,
         state: &state,
     };
-    let parsed = walk
-        .deserialize(&mut deserializer)
-        .and_then(|value| deserializer.end().map(|()| value));
-    match parsed {
-        Ok(value) => Ok(value),
-        Err(error) => Err(state
-            .found
-            .take()
-            .unwrap_or_else(|| FormatError::Malformed(error.to_string()))),
+    walk.deserialize(deserializer)
+        .map_err(|error| (error, state.found.take()))
+}
+
+/// Reads `text` as one JSON value within `limits`: at most `limits.bytes` bytes (checked
+/// first), distinct keys in every object, at most `limits.depth` levels and `limits.values`
+/// values, nothing after it but whitespace. The document read, built by the same walk that
+/// checked it.
+pub fn parse_with(text: &str, limits: ShapeLimits) -> Result<Document, FormatError> {
+    if text.len() > limits.bytes {
+        return Err(FormatError::TooLarge);
     }
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    let value = walk(&mut deserializer, limits)
+        .map_err(|(error, found)| found.unwrap_or_else(|| malformed(&error)))?;
+    deserializer.end().map_err(|error| malformed(&error))?;
+    Ok(Document::new(value))
 }
 
 /// Checks the syntax of `text` within `limits` ([`parse_with`]) without keeping the value.
 pub fn check_shape_with(text: &str, limits: ShapeLimits) -> Result<(), FormatError> {
     parse_with(text, limits).map(drop)
-}
-
-/// Checks the syntax of `text`: one JSON value, distinct keys in every object and at most
-/// [`MAX_DEPTH`] levels.
-pub fn check_shape(text: &str) -> Result<(), FormatError> {
-    check_shape_with(text, ShapeLimits::STORED)
 }

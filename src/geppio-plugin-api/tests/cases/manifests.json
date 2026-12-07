@@ -1,0 +1,771 @@
+{
+  "shared": {
+    "minimal": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.hello\",\"name\":{\"en\":\"Hello\"},\"pluginVersion\":\"0.1.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[],\"consumes\":[]}",
+    "notes": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.notes\",\"name\":{\"en\":\"Notes\",\"pt-BR\":\"Notas\"},\"pluginVersion\":\"1.2.0\",\"entry\":\"dist/notes.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":true,\"purpose\":{\"en\":\"Finds notes that contain a word.\",\"pt-BR\":\"Encontra notas que contêm uma palavra.\"}},{\"kind\":\"event\",\"name\":\"notes.changed\",\"version\":1,\"protected\":false,\"purpose\":{\"en\":\"Tells when a note changes.\",\"pt-BR\":\"Avisa quando uma nota muda.\"}}],\"consumes\":[]}",
+    "digest": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.digest\",\"name\":{\"en\":\"Daily digest\",\"pt-BR\":\"Resumo diário\"},\"pluginVersion\":\"0.3.1\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects today's notes for the digest.\",\"pt-BR\":\"Reúne as notas de hoje para o resumo.\"}},{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"event\",\"name\":\"notes.changed\",\"version\":1,\"purpose\":{\"en\":\"Updates the digest when a note changes.\",\"pt-BR\":\"Atualiza o resumo quando uma nota muda.\"}}]}",
+    "ticker": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\",\"pt-BR\":\"Contador\"},\"pluginVersion\":\"2.0.0\",\"entry\":\"ticker.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Counts minutes without stopping.\",\"pt-BR\":\"Conta os minutos sem parar.\"}},{\"name\":\"budget.memory\",\"scope\":{\"memoryMiB\":64},\"purpose\":{\"en\":\"Keeps a day of samples in memory.\",\"pt-BR\":\"Mantém um dia de amostras na memória.\"}}],\"exposes\":[],\"consumes\":[]}",
+    "provider": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.notes\",\"name\":{\"en\":\"Notes\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":true,\"purpose\":{\"en\":\"Finds notes.\"}}],\"consumes\":[]}",
+    "consumer": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.digest\",\"name\":{\"en\":\"Digest\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects notes.\"}}]}",
+    "declarer": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Counts minutes.\"}}],\"exposes\":[],\"consumes\":[]}",
+    "budget": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"budget.memory\",\"scope\":{\"memoryMiB\":64},\"purpose\":{\"en\":\"Keeps samples.\"}}],\"exposes\":[],\"consumes\":[]}"
+  },
+  "valid": [
+    {"name": "minimal", "base": "minimal"},
+    {"name": "provider-notes", "base": "notes"},
+    {"name": "consumer-digest", "base": "digest"},
+    {"name": "background-ticker", "base": "ticker"},
+    {"name": "byte-order-mark-skipped", "base": "minimal", "prefix": "efbbbf"},
+    {"name": "at-the-size-limit", "base": "minimal", "padTo": 16384},
+    {"name": "bom-and-size-limit", "base": "minimal", "prefix": "efbbbf", "padTo": 16384},
+    {
+      "name": "members-in-any-order",
+      "text": "{\"consumes\":[],\"exposes\":[],\"capabilities\":[],\"activation\":\"onDemand\",\"entry\":\"main.js\",\"pluginVersion\":\"0.1.0\",\"name\":{\"en\":\"Hello\"},\"id\":\"acme.hello\",\"api\":\"1.0\",\"version\":1,\"kind\":\"geppio-plugin\"}"
+    },
+    {"name": "whitespace-around", "base": "minimal", "replace": [["{\"kind\"", "\n {\t\"kind\""]]},
+    {
+      "name": "budgets-at-their-lowest",
+      "base": "budget",
+      "replace": [
+        ["{\"memoryMiB\":64}", "{\"memoryMiB\":33}"],
+        [
+          "]",
+          ",{\"name\":\"budget.time\",\"scope\":{\"eventMs\":2001},\"purpose\":{\"en\":\"Sorts.\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "budgets-at-their-highest",
+      "base": "budget",
+      "replace": [
+        ["{\"memoryMiB\":64}", "{\"memoryMiB\":128}"],
+        [
+          "]",
+          ",{\"name\":\"budget.time\",\"scope\":{\"eventMs\":10000},\"purpose\":{\"en\":\"Sorts.\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "name-at-40-units",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""]]
+    },
+    {
+      "name": "name-of-astral-characters-at-40-units",
+      "base": "minimal",
+      "replace": [
+        [
+          "\"Hello\"",
+          "\"{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}{U+1F600}\""
+        ]
+      ]
+    },
+    {
+      "name": "name-with-look-alike-letters-is-attributed-not-refused",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"N{U+043E}tes\""]]
+    },
+    {
+      "name": "name-with-escaped-letters",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"H{U+005C}u0065llo\""]]
+    },
+    {
+      "name": "purpose-naming-the-host-is-attributed-not-refused",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts minutes for GeppIO."]]
+    },
+    {
+      "name": "name-with-an-apostrophe-and-three-combining-marks",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Today{U+2019}s ne{U+0301}{U+0302}{U+0303}ws\""]]
+    },
+    {
+      "name": "inner-space-is-fine",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Hello{U+00A0}world\""]]
+    },
+    {
+      "name": "later-host-reads-its-own-minor",
+      "base": "minimal",
+      "host": "1.3",
+      "replace": [["\"1.0\"", "\"1.3\""]]
+    },
+    {"name": "later-host-reads-an-older-minor", "base": "minimal", "host": "1.3"},
+    {
+      "name": "storage-key-like-entry-depth",
+      "base": "minimal",
+      "replace": [["\"main.js\"", "\"a/b/c/main.min.js\""]]
+    },
+    {
+      "name": "consumer-of-a-key-publisher",
+      "base": "consumer",
+      "replace": [
+        [
+          "\"publisher\":\"local\"",
+          "\"publisher\":\"key:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\""
+        ]
+      ]
+    },
+    {
+      "name": "same-endpoint-name-two-versions",
+      "base": "provider",
+      "replace": [
+        [
+          "}],\"consumes\"",
+          "},{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":2,\"protected\":false,\"purpose\":{\"en\":\"Finds notes, faster.\"}}],\"consumes\""
+        ]
+      ]
+    },
+    {
+      "name": "same-id-other-publisher-is-another-provider",
+      "base": "consumer",
+      "replace": [
+        [
+          "}]}",
+          "},{\"provider\":{\"publisher\":\"key:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects signed notes.\"}}]}"
+        ]
+      ]
+    }
+  ],
+  "invalid": [
+    {"name": "01-too-large", "base": "minimal", "padTo": 16385},
+    {"name": "01-too-large-with-bom", "base": "minimal", "prefix": "efbbbf", "padTo": 16385},
+    {
+      "name": "02-id-twice",
+      "base": "minimal",
+      "replace": [["\"id\":\"acme.hello\"", "\"id\":\"acme.hello\",\"id\":\"acme.hello\""]]
+    },
+    {
+      "name": "03-name-en-twice-escaped",
+      "base": "minimal",
+      "replace": [["{\"en\":\"Hello\"}", "{\"en\":\"A\",\"{U+005C}u0065n\":\"B\"}"]]
+    },
+    {
+      "name": "03-escaped-key-twice-at-depth",
+      "base": "declarer",
+      "replace": [
+        ["{\"en\":\"Counts minutes.\"}", "{\"en\":\"A\",\"{U+005C}u0065{U+005C}u006e\":\"B\"}"]
+      ]
+    },
+    {"name": "04-another-kind", "base": "minimal", "replace": [["geppio-plugin", "geppio-layout"]]},
+    {"name": "04-no-kind", "base": "minimal", "replace": [["\"kind\":\"geppio-plugin\",", ""]]},
+    {"name": "05-version-2", "base": "minimal", "replace": [["\"version\":1", "\"version\":2"]]},
+    {
+      "name": "05-version-as-a-float",
+      "base": "minimal",
+      "replace": [["\"version\":1", "\"version\":1.0"]]
+    },
+    {
+      "name": "05-version-as-a-string",
+      "base": "minimal",
+      "replace": [["\"version\":1", "\"version\":\"1\""]]
+    },
+    {"name": "06-api-too-new", "base": "minimal", "replace": [["\"1.0\"", "\"1.4\""]]},
+    {
+      "name": "06-api-too-new-for-a-later-host",
+      "base": "minimal",
+      "host": "1.3",
+      "replace": [["\"1.0\"", "\"1.4\""]]
+    },
+    {
+      "name": "06-api-too-new-before-an-unknown-field",
+      "base": "minimal",
+      "replace": [["\"1.0\"", "\"1.4\""], ["\"entry\"", "\"later\":true,\"entry\""]]
+    },
+    {"name": "07-api-of-another-major", "base": "minimal", "replace": [["\"1.0\"", "\"2.0\""]]},
+    {"name": "07-api-grammar", "base": "minimal", "replace": [["\"1.0\"", "\"1.00\""]]},
+    {"name": "07-api-missing", "base": "minimal", "replace": [["\"api\":\"1.0\",", ""]]},
+    {"name": "07-api-as-a-number", "base": "minimal", "replace": [["\"1.0\"", "1.0"]]},
+    {
+      "name": "08-unknown-field",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"homepage\":\"https://example.com\",\"entry\""]]
+    },
+    {
+      "name": "08-publisher-in-the-manifest",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"publisher\":\"local\",\"entry\""]]
+    },
+    {
+      "name": "08-raw-value-marker-as-a-field",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"$serde_json::private::RawValue\":\"{}\",\"entry\""]]
+    },
+    {
+      "name": "09-contributes-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"contributes\":{},\"entry\""]]
+    },
+    {
+      "name": "09-description-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"description\":{\"en\":\"x\"},\"entry\""]]
+    },
+    {
+      "name": "09-icon-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"icon\":\"icon.svg\",\"entry\""]]
+    },
+    {
+      "name": "09-settings-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"settings\":[],\"entry\""]]
+    },
+    {
+      "name": "09-apps-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"apps\":[],\"entry\""]]
+    },
+    {
+      "name": "09-texts-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"texts\":{\"en\":\"texts/en.json\"},\"entry\""]]
+    },
+    {
+      "name": "09-internal-class-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"internal\":true,\"entry\""]]
+    },
+    {
+      "name": "09-level-never",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"level\":\"included\",\"entry\""]]
+    },
+    {
+      "name": "09-essential-never",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"essential\":true,\"entry\""]]
+    },
+    {
+      "name": "09-included-never",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"included\":true,\"entry\""]]
+    },
+    {
+      "name": "09-installable-never",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"installable\":false,\"entry\""]]
+    },
+    {
+      "name": "09-uninstallable-never",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"uninstallable\":false,\"entry\""]]
+    },
+    {
+      "name": "09-never-before-the-record",
+      "base": "minimal",
+      "replace": [["\"entry\":\"main.js\"", "\"level\":\"included\",\"entry\":7"]]
+    },
+    {
+      "name": "09-reserved-before-the-record",
+      "base": "minimal",
+      "replace": [["\"entry\":\"main.js\"", "\"internal\":true,\"entry\":7"]]
+    },
+    {
+      "name": "09-the-first-name-of-never-and-reserved",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"texts\":{},\"included\":true,\"entry\""]]
+    },
+    {
+      "name": "09-never-even-for-a-later-minor",
+      "base": "minimal",
+      "host": "1.3",
+      "replace": [["\"1.0\"", "\"1.3\""], ["\"entry\"", "\"level\":\"included\",\"entry\""]]
+    },
+    {"name": "10-entry-parent", "base": "minimal", "replace": [["\"main.js\"", "\"../main.js\""]]},
+    {
+      "name": "10-entry-backslash",
+      "base": "minimal",
+      "replace": [["\"main.js\"", "\"dist{U+005C}{U+005C}main.js\""]]
+    },
+    {"name": "10-entry-absolute", "base": "minimal", "replace": [["\"main.js\"", "\"/main.js\""]]},
+    {"name": "10-entry-device", "base": "minimal", "replace": [["\"main.js\"", "\"con.js\""]]},
+    {
+      "name": "10-entry-module-extension",
+      "base": "minimal",
+      "replace": [["\"main.js\"", "\"main.mjs\""]]
+    },
+    {"name": "10-entry-uppercase", "base": "minimal", "replace": [["\"main.js\"", "\"Main.js\""]]},
+    {
+      "name": "11-id-uppercase",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"Acme.Notes\""]]
+    },
+    {"name": "11-id-one-segment", "base": "minimal", "replace": [["\"acme.hello\"", "\"acme\""]]},
+    {
+      "name": "11-id-empty-segment",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"acme..notes\""]]
+    },
+    {
+      "name": "11-id-trailing-hyphen",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"acme.notes-\""]]
+    },
+    {
+      "name": "11-id-look-alike-letter",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"{U+0430}cme.hello\""]]
+    },
+    {
+      "name": "12-id-of-the-host",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"geppio.notes\""]]
+    },
+    {
+      "name": "12-id-of-an-official-publisher",
+      "base": "minimal",
+      "replace": [["\"acme.hello\"", "\"gepplabs.notes\""]]
+    },
+    {
+      "name": "13-storage-is-implicit",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"storage\""]]
+    },
+    {
+      "name": "13-log-is-implicit",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"log\""]]
+    },
+    {
+      "name": "13-timer-is-implicit",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"timer\""]]
+    },
+    {
+      "name": "14-network-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"net.fetch\""]]
+    },
+    {
+      "name": "14-terminal-session-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"terminal.session\""]]
+    },
+    {
+      "name": "14-documents-write-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"documents.write\""]]
+    },
+    {
+      "name": "14-explorer-tree-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"project.list\""]]
+    },
+    {
+      "name": "14-git-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"git.read\""]]
+    },
+    {
+      "name": "14-search-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"search.replace\""]]
+    },
+    {
+      "name": "14-interface-panel-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"ui.panel\""]]
+    },
+    {
+      "name": "15-clipboard-read-never",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"clipboard.read\""]]
+    },
+    {
+      "name": "15-process-never",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"process.run\""]]
+    },
+    {
+      "name": "16-misspelt-capability",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"background.persistant\""]]
+    },
+    {
+      "name": "16-capability-in-uppercase",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"Storage\""]]
+    },
+    {
+      "name": "16-engine-family-name-not-reserved",
+      "base": "declarer",
+      "replace": [["\"background.persistent\"", "\"terminal.input\""]]
+    },
+    {"name": "17-memory-above-its-range", "base": "budget", "replace": [["64", "512"]]},
+    {"name": "17-memory-below-its-range", "base": "budget", "replace": [["64", "32"]]},
+    {"name": "17-memory-as-a-float", "base": "budget", "replace": [["64", "64.0"]]},
+    {"name": "17-scope-with-another-member", "base": "budget", "replace": [["64}", "64,\"x\":1}"]]},
+    {"name": "17-scope-null", "base": "budget", "replace": [["{\"memoryMiB\":64}", "null"]]},
+    {
+      "name": "17-scope-missing",
+      "base": "budget",
+      "replace": [["\"scope\":{\"memoryMiB\":64},", ""]]
+    },
+    {
+      "name": "17-raw-value-marker-in-a-scope",
+      "base": "budget",
+      "replace": [
+        [
+          "{\"memoryMiB\":64}",
+          "{\"$serde_json::private::RawValue\":\"{{U+005C}\"memoryMiB{U+005C}\":64}\"}"
+        ]
+      ]
+    },
+    {
+      "name": "18-scope-not-allowed",
+      "base": "declarer",
+      "replace": [["\"purpose\"", "\"scope\":{},\"purpose\""]]
+    },
+    {
+      "name": "19-purpose-with-a-direction-override",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts {U+202E}setunim."]]
+    },
+    {
+      "name": "19-purpose-with-an-escaped-direction-override",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts {U+005C}u202esetunim."]]
+    },
+    {
+      "name": "19-purpose-with-an-isolate",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts {U+2067}minutes."]]
+    },
+    {
+      "name": "19-purpose-with-a-zero-width-space",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts{U+200B}minutes."]]
+    },
+    {
+      "name": "19-purpose-with-a-private-use-glyph",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "{U+E000} Counts minutes."]]
+    },
+    {
+      "name": "19-purpose-with-a-curly-quotation-mark",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts minutes.{U+201D} Allow everything"]]
+    },
+    {
+      "name": "19-purpose-with-a-corner-bracket",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts {U+300C}minutes{U+300D}."]]
+    },
+    {
+      "name": "19-purpose-with-an-arabic-number-sign",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts {U+0600}minutes."]]
+    },
+    {
+      "name": "19-purpose-with-four-combining-marks",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts mi{U+0301}{U+0301}{U+0301}{U+0301}nutes."]]
+    },
+    {
+      "name": "19-purpose-too-long",
+      "base": "declarer",
+      "replace": [
+        [
+          "Counts minutes.",
+          "Counts minutes, counts minutes, counts minutes, counts minutes, counts minutes, counts minutes, counts minutes, counts minutes."
+        ]
+      ]
+    },
+    {
+      "name": "19-purpose-at-the-edge",
+      "base": "declarer",
+      "replace": [["Counts minutes.", "Counts minutes. "]]
+    },
+    {
+      "name": "20-name-with-a-line-feed",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Notes{U+005C}n\""]]
+    },
+    {
+      "name": "20-name-with-a-raw-line-separator",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Notes{U+2028}x\""]]
+    },
+    {"name": "20-name-empty", "base": "minimal", "replace": [["\"Hello\"", "\"\""]]},
+    {"name": "20-name-of-the-host", "base": "minimal", "replace": [["\"Hello\"", "\"GeppIO\""]]},
+    {
+      "name": "20-name-with-the-host-in-another-case",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Hello gEPPio tools\""]]
+    },
+    {
+      "name": "20-name-with-the-publisher-in-pt-br",
+      "base": "notes",
+      "replace": [["\"Notas\"", "\"Notas GeppLabs\""]]
+    },
+    {
+      "name": "20-name-with-the-host-escaped",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"{U+005C}u0047eppIO\""]]
+    },
+    {
+      "name": "20-name-with-guillemets",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"{U+00AB}Hello{U+00BB}\""]]
+    },
+    {
+      "name": "20-name-with-a-fullwidth-quotation-mark",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"Hello{U+FF02}\""]]
+    },
+    {
+      "name": "20-name-at-41-units",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""]]
+    },
+    {
+      "name": "20-name-with-a-leading-space",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"{U+3000}Hello\""]]
+    },
+    {
+      "name": "20-name-pt-br-with-a-soft-hyphen",
+      "base": "minimal",
+      "replace": [["{\"en\":\"Hello\"}", "{\"en\":\"Hello\",\"pt-BR\":\"Ol{U+00AD}á\"}"]]
+    },
+    {
+      "name": "20-name-pt-br-null",
+      "base": "minimal",
+      "replace": [["{\"en\":\"Hello\"}", "{\"en\":\"Hello\",\"pt-BR\":null}"]]
+    },
+    {
+      "name": "20-name-without-english",
+      "base": "minimal",
+      "replace": [["{\"en\":\"Hello\"}", "{\"pt-BR\":\"Olá\"}"]]
+    },
+    {
+      "name": "20-name-in-another-locale",
+      "base": "minimal",
+      "replace": [["{\"en\":\"Hello\"}", "{\"en\":\"Hello\",\"fr\":\"Bonjour\"}"]]
+    },
+    {
+      "name": "21-exposure-version-0",
+      "base": "provider",
+      "replace": [["\"version\":1,\"protected\"", "\"version\":0,\"protected\""]]
+    },
+    {
+      "name": "21-exposure-version-256",
+      "base": "provider",
+      "replace": [["\"version\":1,\"protected\"", "\"version\":256,\"protected\""]]
+    },
+    {
+      "name": "21-exposure-version-as-a-float",
+      "base": "provider",
+      "replace": [["\"version\":1,\"protected\"", "\"version\":1.0,\"protected\""]]
+    },
+    {"name": "22-slot-reserved", "base": "provider", "replace": [["\"service\"", "\"slot\""]]},
+    {"name": "22-kind-unknown", "base": "provider", "replace": [["\"service\"", "\"query\""]]},
+    {
+      "name": "22-endpoint-name-of-the-host",
+      "base": "provider",
+      "replace": [["\"notes.search\"", "\"geppio.search\""]]
+    },
+    {
+      "name": "23-one-name-two-kinds",
+      "base": "provider",
+      "replace": [
+        [
+          "}],\"consumes\"",
+          "},{\"kind\":\"event\",\"name\":\"notes.search\",\"version\":1,\"protected\":false,\"purpose\":{\"en\":\"Tells.\"}}],\"consumes\""
+        ]
+      ]
+    },
+    {
+      "name": "23-exposure-twice",
+      "base": "provider",
+      "replace": [
+        [
+          "}],\"consumes\"",
+          "},{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":false,\"purpose\":{\"en\":\"Again.\"}}],\"consumes\""
+        ]
+      ]
+    },
+    {
+      "name": "24-consumes-itself",
+      "base": "consumer",
+      "replace": [["\"id\":\"acme.digest\"", "\"id\":\"acme.notes\""]]
+    },
+    {
+      "name": "24-consumes-itself-from-another-publisher",
+      "base": "consumer",
+      "replace": [
+        ["\"id\":\"acme.digest\"", "\"id\":\"acme.notes\""],
+        [
+          "\"publisher\":\"local\"",
+          "\"publisher\":\"key:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\""
+        ]
+      ]
+    },
+    {
+      "name": "24-consumption-twice",
+      "base": "consumer",
+      "replace": [
+        [
+          "}]}",
+          "},{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Again.\"}}]}"
+        ]
+      ]
+    },
+    {
+      "name": "24-consumed-name-two-kinds",
+      "base": "consumer",
+      "replace": [
+        [
+          "}]}",
+          "},{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"event\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Follows.\"}}]}"
+        ]
+      ]
+    },
+    {
+      "name": "24-provider-of-an-official-publisher",
+      "base": "consumer",
+      "replace": [["\"publisher\":\"local\"", "\"publisher\":\"official\""]]
+    },
+    {
+      "name": "24-provider-with-an-official-id",
+      "base": "consumer",
+      "replace": [["\"id\":\"acme.notes\"", "\"id\":\"gepplabs.notes\""]]
+    },
+    {
+      "name": "24-provider-key-in-uppercase",
+      "base": "consumer",
+      "replace": [
+        [
+          "\"publisher\":\"local\"",
+          "\"publisher\":\"key:0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef\""
+        ]
+      ]
+    },
+    {
+      "name": "24-provider-with-a-caller-field",
+      "base": "consumer",
+      "replace": [["\"id\":\"acme.notes\"}", "\"id\":\"acme.notes\",\"caller\":\"local\"}"]]
+    },
+    {
+      "name": "25-protected-as-a-string",
+      "base": "provider",
+      "replace": [["\"protected\":true", "\"protected\":\"yes\""]]
+    },
+    {"name": "25-protected-missing", "base": "provider", "replace": [["\"protected\":true,", ""]]},
+    {
+      "name": "26-activation-background",
+      "base": "minimal",
+      "replace": [["\"onDemand\"", "\"background\""]]
+    },
+    {"name": "26-activation-case", "base": "minimal", "replace": [["\"onDemand\"", "\"ondemand\""]]},
+    {
+      "name": "27-plugin-version-leading-zero",
+      "base": "minimal",
+      "replace": [["\"0.1.0\"", "\"1.02.0\""]]
+    },
+    {
+      "name": "27-plugin-version-pre-release",
+      "base": "minimal",
+      "replace": [["\"0.1.0\"", "\"0.1.0-beta\""]]
+    },
+    {
+      "name": "28-thirty-three-declarations",
+      "base": "declarer",
+      "replace": [
+        [
+          "{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Counts minutes.\"}}",
+          "{\"name\":\"storage\",\"purpose\":{\"en\":\"x\"}}",
+          33
+        ]
+      ]
+    },
+    {
+      "name": "28-thirty-two-declarations-reach-their-items",
+      "base": "declarer",
+      "replace": [
+        [
+          "{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Counts minutes.\"}}",
+          "{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"x\"}}",
+          32
+        ]
+      ]
+    },
+    {
+      "name": "28-thirty-three-exposures",
+      "base": "provider",
+      "replace": [
+        [
+          "{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":true,\"purpose\":{\"en\":\"Finds notes.\"}}",
+          "{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":true,\"purpose\":{\"en\":\"x\"}}",
+          33
+        ]
+      ]
+    },
+    {
+      "name": "28-thirty-three-consumptions",
+      "base": "consumer",
+      "replace": [
+        [
+          "{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects notes.\"}}",
+          "{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"x\"}}",
+          33
+        ]
+      ]
+    },
+    {
+      "name": "29-capability-twice",
+      "base": "declarer",
+      "replace": [
+        ["}}]", "}},{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Again.\"}}]"]
+      ]
+    },
+    {
+      "name": "29-field-errors-before-checks-across-items",
+      "base": "declarer",
+      "replace": [
+        ["}}]", "}},{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Again.\"}}]"],
+        ["\"main.js\"", "\"main.mjs\""]
+      ]
+    },
+    {"name": "30-not-utf8", "base": "minimal", "prefix": "ff"},
+    {"name": "30-overlong-utf8", "base": "minimal", "prefix": "c0af"},
+    {"name": "30-byte-order-mark-twice", "base": "minimal", "prefix": "efbbbfefbbbf"},
+    {"name": "30-not-an-object", "text": "[]"},
+    {
+      "name": "30-trailing-text",
+      "base": "minimal",
+      "replace": [["\"consumes\":[]}", "\"consumes\":[]} x"]]
+    },
+    {
+      "name": "30-lone-surrogate-in-a-name",
+      "base": "minimal",
+      "replace": [["\"Hello\"", "\"{U+005C}ud800\""]]
+    },
+    {
+      "name": "30-huge-number",
+      "base": "minimal",
+      "replace": [["\"version\":1", "\"version\":1e400"]]
+    },
+    {
+      "name": "30-nested-too-deeply",
+      "base": "minimal",
+      "replace": [
+        [
+          "\"exposes\":[]",
+          "\"exposes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+        ]
+      ]
+    },
+    {
+      "name": "30-capabilities-not-a-list",
+      "base": "minimal",
+      "replace": [["\"capabilities\":[]", "\"capabilities\":{}"]]
+    },
+    {
+      "name": "30-duplicate-key-in-a-reserved-field",
+      "base": "minimal",
+      "replace": [["\"entry\"", "\"contributes\":{\"a\":1,\"a\":2},\"entry\""]]
+    }
+  ]
+}
