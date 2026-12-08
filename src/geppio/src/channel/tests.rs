@@ -10,7 +10,8 @@ use serde_json::json;
 use super::lines::{self, Line, read_lines};
 use super::png::{adler32, crc32, encode_rgba};
 use super::protocol::{
-    self, Command, DEFAULT_WAIT_MS, Held, MAX_LINE, PROTOCOL, Request, capture_path, parse,
+    self, Command, DEFAULT_WAIT_MS, Held, MAX_LINE, MAX_STEPS, PROTOCOL, Repeated, Request,
+    capture_path, parse,
 };
 use crate::options::Options;
 
@@ -151,6 +152,302 @@ fn limits_bound_every_argument() {
     assert!(parse(&json!({"id":1,"cmd":"type","text":text}).to_string()).is_err());
     let target = "a".repeat(129);
     assert!(parse(&json!({"id":1,"cmd":"click","target":target}).to_string()).is_err());
+}
+
+#[test]
+fn the_measuring_commands_parse_with_their_arguments_and_defaults() {
+    assert_eq!(command(r#"{"id":1,"cmd":"stats"}"#), Command::Stats);
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"measure","keys":"ctrl-z shift-tab"}"#),
+        Command::Measure {
+            input: Repeated::Keys("ctrl-z shift-tab".into()),
+            repeat: 1
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"measure","text":"é","repeat":55}"#),
+        Command::Measure {
+            input: Repeated::Text("é".into()),
+            repeat: 55
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"wheel","target":"explorer-tree","dy":-600}"#),
+        Command::Wheel {
+            target: "explorer-tree".into(),
+            delta: (0, -600),
+            steps: 1,
+            timed: false
+        }
+    );
+    assert_eq!(
+        command(
+            r#"{"id":1,"cmd":"wheel","target":"explorer-tree","dx":40,"dy":0,"steps":10,"timed":true}"#
+        ),
+        Command::Wheel {
+            target: "explorer-tree".into(),
+            delta: (40, 0),
+            steps: 10,
+            timed: true
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"drag","target":"frame-a","path":[[10,0],[20,-5]]}"#),
+        Command::Drag {
+            target: "frame-a".into(),
+            path: vec![(10, 0), (20, -5)],
+            timed: false
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"drag","target":"frame-a","path":[[0,0]],"timed":true}"#),
+        Command::Drag {
+            target: "frame-a".into(),
+            path: vec![(0, 0)],
+            timed: true
+        }
+    );
+}
+
+/// Every refusal of the measuring commands, with the argument its message names. A refused
+/// request has no effect: it never becomes a command.
+#[test]
+fn the_measuring_commands_refuse_what_is_missing_unexpected_or_out_of_bounds() {
+    for (line, names) in [
+        (r#"{"id":3,"cmd":"stats","since":1}"#, "no argument `since`"),
+        (r#"{"id":3,"cmd":"measure"}"#, "either `keys` or `text`"),
+        (
+            r#"{"id":3,"cmd":"measure","repeat":5}"#,
+            "either `keys` or `text`",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","text":"a"}"#,
+            "either `keys` or `text`",
+        ),
+        (r#"{"id":3,"cmd":"measure","keys":""}"#, "`keys`"),
+        (r#"{"id":3,"cmd":"measure","keys":"a\tb"}"#, "`keys`"),
+        (r#"{"id":3,"cmd":"measure","keys":["a"]}"#, "`keys`"),
+        (r#"{"id":3,"cmd":"measure","text":""}"#, "`text`"),
+        (r#"{"id":3,"cmd":"measure","text":"line\nbreak"}"#, "`text`"),
+        (r#"{"id":3,"cmd":"measure","text":7}"#, "`text`"),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":0}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":501}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":-1}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":1.5}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":"5"}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","repeat":18446744073709551616}"#,
+            "`repeat` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","timed":true}"#,
+            "no argument `timed`",
+        ),
+        (
+            r#"{"id":3,"cmd":"measure","keys":"a","target":"edit-layout"}"#,
+            "no argument `target`",
+        ),
+        (r#"{"id":3,"cmd":"wheel","dy":-1}"#, "`target`"),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"Edit_Layout","dy":-1}"#,
+            "`target`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree"}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dx":0,"dy":0}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":10001}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dx":-10001}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1.5}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":"-600"}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":1e300}"#,
+            "`dx` and `dy`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"steps":0}"#,
+            "`steps` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"steps":501}"#,
+            "`steps` must be 1 to 500",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"timed":"yes"}"#,
+            "`timed`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"timed":1}"#,
+            "`timed`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"x":10}"#,
+            "no argument `x`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"repeat":2}"#,
+            "no argument `repeat`",
+        ),
+        (r#"{"id":3,"cmd":"drag","path":[[1,1]]}"#, "`target`"),
+        (
+            r#"{"id":3,"cmd":"drag","target":"a::close","path":[[1,1]]}"#,
+            "`target`",
+        ),
+        (r#"{"id":3,"cmd":"drag","target":"frame-a"}"#, "`path`"),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":"10,0"}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[10,0]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[10]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[10,0,0]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[10,"0"]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[1.5,0]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[0,0],[10001,0]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[0,-10001]]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[{"x":1,"y":1}]}"#,
+            "`path`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[1,1]],"timed":null}"#,
+            "`timed`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[1,1]],"modifiers":"ctrl"}"#,
+            "no argument `modifiers`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[1,1]],"steps":2}"#,
+            "no argument `steps`",
+        ),
+    ] {
+        let refusal = parse(line).expect_err(line);
+        assert_eq!(refusal.id, Some(3), "{line}");
+        assert!(
+            refusal.message.contains(names),
+            "{line}: {}",
+            refusal.message
+        );
+    }
+}
+
+#[test]
+fn limits_bound_every_argument_of_the_measuring_commands() {
+    let request = |fields: serde_json::Value| parse(&fields.to_string());
+    let most = MAX_STEPS;
+    assert_eq!(most, 500);
+    for (repeat, fits) in [(1, true), (most, true), (most + 1, false)] {
+        let measured = request(json!({"id":1,"cmd":"measure","text":"a","repeat":repeat}));
+        assert_eq!(measured.is_ok(), fits, "repeat {repeat}");
+        let scrolled = request(json!({"id":1,"cmd":"wheel","target":"a","dy":1,"steps":repeat}));
+        assert_eq!(scrolled.is_ok(), fits, "steps {repeat}");
+        let path = vec![[1, 1]; repeat as usize];
+        let dragged = request(json!({"id":1,"cmd":"drag","target":"a","path":path}));
+        assert_eq!(dragged.is_ok(), fits, "a path of {repeat}");
+    }
+    // One repetition types at most 64 characters, counted as characters.
+    for (length, fits) in [(64, true), (65, false)] {
+        let text = "é".repeat(length);
+        let measured = request(json!({"id":1,"cmd":"measure","text":text}));
+        assert_eq!(measured.is_ok(), fits, "{length} characters");
+    }
+    // And at most 32 keystrokes, as `press`.
+    for (strokes, fits) in [(32, true), (33, false)] {
+        let keys = vec!["a"; strokes].join(" ");
+        let measured = request(json!({"id":1,"cmd":"measure","keys":keys}));
+        assert_eq!(measured.is_ok(), fits, "{strokes} keystrokes");
+    }
+    for (pixels, fits) in [
+        (10_000, true),
+        (-10_000, true),
+        (10_001, false),
+        (-10_001, false),
+    ] {
+        let scrolled = request(json!({"id":1,"cmd":"wheel","target":"a","dx":pixels}));
+        assert_eq!(scrolled.is_ok(), fits, "a delta of {pixels}");
+        let dragged = request(json!({"id":1,"cmd":"drag","target":"a","path":[[0, pixels]]}));
+        assert_eq!(dragged.is_ok(), fits, "an offset of {pixels}");
+    }
+    // The longest request that fits is far below the line limit.
+    let path = vec![[-10_000, -10_000]; most as usize];
+    let longest = json!({"id":1,"cmd":"drag","target":"a".repeat(128),"path":path,"timed":true});
+    assert!(longest.to_string().len() < MAX_LINE / 4);
+}
+
+/// A refusal quotes nothing of the request but an argument's name, clipped: no value comes
+/// back.
+#[test]
+fn refusals_of_the_measuring_commands_echo_no_value() {
+    for line in [
+        r#"{"id":3,"cmd":"measure","text":"<secret>\u0007"}"#,
+        r#"{"id":3,"cmd":"wheel","target":"<secret>","dy":1}"#,
+        r#"{"id":3,"cmd":"wheel","target":"a","dy":"<secret>"}"#,
+        r#"{"id":3,"cmd":"drag","target":"a","path":[["<secret>",0]]}"#,
+        r#"{"id":3,"cmd":"drag","target":"a","path":[[0,0]],"timed":"<secret>"}"#,
+        r#"{"id":3,"cmd":"stats","since":"<secret>"}"#,
+    ] {
+        let refusal = parse(line).expect_err(line);
+        assert!(!refusal.message.contains("secret"), "{}", refusal.message);
+    }
+    let long = format!(r#"{{"id":3,"cmd":"stats","{}":1}}"#, "x".repeat(500));
+    assert!(parse(&long).expect_err("an unknown argument").message.len() < 80);
 }
 
 #[test]

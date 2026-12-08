@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.46
+
+- Nothing changes in the application people run: no screen, text or stored file differs, and the released executable holds none of what follows.
+- The test build of the application can also be built optimised (`--profile perf`, into `target/perf/`): the released build's code with debug assertions and the test-only automation channel, for timed measurements only. The repository checks admit this profile and the existing test profile as the only extra ones, allow nothing else in either, keep debug assertions out of the released and development profiles, and refuse either test build as a release.
+- The automation channel can measure: it times a keystroke, typed text, a scroll step or a step of a pointer drag together with one draw of the window, reports how many frames the window painted, how long the application took from its start to its first paint, and how much memory its process uses. Every count and distance in a request is bounded, a measurement stops after 60 seconds, and a measurement that succeeds answers with numbers only.
+
 ## 0.2.0-beta.45
 
 - GeppIO no longer wakes up twice a second for every text field and every open editor while nothing needs it. It used to keep one timer for each of them, focused or not, eighteen in a window with nothing open; now one timer blinks every caret, and it runs only while a text field or an editor with the focus shows a blinking caret.

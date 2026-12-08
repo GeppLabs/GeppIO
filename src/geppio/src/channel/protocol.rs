@@ -29,6 +29,14 @@ const MAX_NAME: usize = 64;
 /// The default and the longest wait of `wait_idle`, in milliseconds.
 pub const DEFAULT_WAIT_MS: u64 = 10_000;
 const MAX_WAIT_MS: u64 = 60_000;
+/// The most repetitions of `measure`, steps of `wheel` and moves of `drag`: also the most
+/// samples one reply carries.
+pub const MAX_STEPS: u32 = 500;
+/// The longest text one repetition of `measure` types, in characters.
+const MAX_MEASURED_TEXT: usize = 64;
+/// The largest scroll delta of one `wheel` step and the farthest a `drag` moves from its
+/// element's centre, per axis, in logical pixels.
+const MAX_DISTANCE: i64 = 10_000;
 
 /// A parsed request.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,8 +64,39 @@ pub enum Command {
     WaitIdle { timeout_ms: u64 },
     /// A capture of the current frame, written as PNG to a path inside the test profile.
     Capture(String),
+    /// One input repeated `repeat` times, each repetition timed: its dispatch and one draw
+    /// of the window.
+    Measure { input: Repeated, repeat: u32 },
+    /// `steps` scroll steps of `delta` logical pixels (x, y) over the centre of an element,
+    /// each timed like a repetition of `measure` when `timed`.
+    Wheel {
+        target: String,
+        delta: (i32, i32),
+        steps: u32,
+        timed: bool,
+    },
+    /// A drag with the primary button from the centre of an element through each offset of
+    /// `path` (logical pixels from that centre), released at the last; each move timed like a
+    /// repetition of `measure` when `timed`.
+    Drag {
+        target: String,
+        path: Vec<(i32, i32)>,
+        timed: bool,
+    },
+    /// The time from the start of the application to its first paint, the frames painted
+    /// since then and the memory of the process.
+    Stats,
     /// Closes the application.
     Quit,
+}
+
+/// The input `measure` repeats: what `press` or `type` takes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Repeated {
+    /// Space-separated keystrokes, each pressed and released.
+    Keys(String),
+    /// Text typed into the focused element, one keystroke per character.
+    Text(String),
 }
 
 /// The modifier keys held during a click (`"modifiers": "ctrl"`, `"ctrl-shift"`).
@@ -124,6 +163,31 @@ pub fn parse(line: &str) -> Result<Request, Refusal> {
             &["timeout_ms"],
         ),
         "capture" => (Command::Capture(path(&fields).map_err(refuse)?), &["path"]),
+        "stats" => (Command::Stats, &[]),
+        "measure" => (
+            Command::Measure {
+                input: repeated(&fields).map_err(refuse)?,
+                repeat: count(&fields, "repeat").map_err(refuse)?,
+            },
+            &["keys", "text", "repeat"],
+        ),
+        "wheel" => (
+            Command::Wheel {
+                target: target(&fields).map_err(refuse)?,
+                delta: delta(&fields).map_err(refuse)?,
+                steps: count(&fields, "steps").map_err(refuse)?,
+                timed: timed(&fields).map_err(refuse)?,
+            },
+            &["target", "dx", "dy", "steps", "timed"],
+        ),
+        "drag" => (
+            Command::Drag {
+                target: target(&fields).map_err(refuse)?,
+                path: offsets(&fields).map_err(refuse)?,
+                timed: timed(&fields).map_err(refuse)?,
+            },
+            &["target", "path", "timed"],
+        ),
         other => return Err(refuse(format!("unknown command `{}`", clip(other)))),
     };
     if let Some(extra) = fields
@@ -212,6 +276,96 @@ fn timeout(fields: &Map<String, Value>) -> Result<u64, String> {
             .filter(|ms| (1..=MAX_WAIT_MS).contains(ms))
             .ok_or_else(|| format!("`timeout_ms` must be 1 to {MAX_WAIT_MS}")),
     }
+}
+
+/// The one input of `measure`: either `keys`, as `press` takes them, or `text`, as `type`
+/// takes it, at most [`MAX_MEASURED_TEXT`] characters.
+fn repeated(fields: &Map<String, Value>) -> Result<Repeated, String> {
+    match (fields.contains_key("keys"), fields.contains_key("text")) {
+        (true, false) => keys(fields).map(Repeated::Keys),
+        (false, true) => {
+            let text = text(fields)?;
+            if text.chars().count() > MAX_MEASURED_TEXT {
+                return Err(format!(
+                    "`text` of `measure` must be 1 to {MAX_MEASURED_TEXT} characters"
+                ));
+            }
+            Ok(Repeated::Text(text))
+        }
+        _ => Err("`measure` takes either `keys` or `text`".into()),
+    }
+}
+
+/// The optional count `key` (`repeat`, `steps`): 1 when absent, at most [`MAX_STEPS`].
+fn count(fields: &Map<String, Value>, key: &str) -> Result<u32, String> {
+    match fields.get(key) {
+        None => Ok(1),
+        Some(value) => value
+            .as_u64()
+            .filter(|count| (1..=u64::from(MAX_STEPS)).contains(count))
+            .and_then(|count| u32::try_from(count).ok())
+            .ok_or_else(|| format!("`{key}` must be 1 to {MAX_STEPS}")),
+    }
+}
+
+/// The optional `timed` of `wheel` and `drag`: `false` when absent.
+fn timed(fields: &Map<String, Value>) -> Result<bool, String> {
+    match fields.get("timed") {
+        None => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| "`timed` must be `true` or `false`".to_owned()),
+    }
+}
+
+/// A whole number of logical pixels within [`MAX_DISTANCE`] either way.
+fn distance(value: &Value) -> Option<i32> {
+    value
+        .as_i64()
+        .filter(|pixels| (-MAX_DISTANCE..=MAX_DISTANCE).contains(pixels))
+        .and_then(|pixels| i32::try_from(pixels).ok())
+}
+
+/// The scroll delta of one `wheel` step: the optional `dx` and `dy`, 0 when absent, not
+/// both 0.
+fn delta(fields: &Map<String, Value>) -> Result<(i32, i32), String> {
+    let refuse = || {
+        format!(
+            "`dx` and `dy` must be whole numbers from -{MAX_DISTANCE} to {MAX_DISTANCE}, \
+             not both 0"
+        )
+    };
+    let axis = |key: &str| match fields.get(key) {
+        None => Ok(0),
+        Some(value) => distance(value).ok_or_else(refuse),
+    };
+    match (axis("dx")?, axis("dy")?) {
+        (0, 0) => Err(refuse()),
+        delta => Ok(delta),
+    }
+}
+
+/// The `path` of a `drag`: 1 to [`MAX_STEPS`] offsets `[x, y]` from the element's centre.
+fn offsets(fields: &Map<String, Value>) -> Result<Vec<(i32, i32)>, String> {
+    let refuse = || {
+        format!(
+            "`path` must be 1 to {MAX_STEPS} offsets `[x, y]` of whole numbers from \
+             -{MAX_DISTANCE} to {MAX_DISTANCE}"
+        )
+    };
+    let steps = fields
+        .get("path")
+        .and_then(Value::as_array)
+        .filter(|steps| !steps.is_empty() && steps.len() <= MAX_STEPS as usize)
+        .ok_or_else(refuse)?;
+    steps
+        .iter()
+        .map(|step| match step.as_array().map(Vec::as_slice) {
+            Some([x, y]) => distance(x).zip(distance(y)),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(refuse)
 }
 
 fn path(fields: &Map<String, Value>) -> Result<String, String> {

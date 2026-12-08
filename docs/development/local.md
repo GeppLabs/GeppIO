@@ -18,6 +18,8 @@ Enable the commit check once per clone: `git config core.hooksPath scripts/hooks
 
 The release build (`cargo build --locked --release -p geppio`) optimises the whole program when it links it (`[profile.release]` in the root `Cargo.toml`), so it takes longer than the others: on a 4-core machine about 8 minutes from scratch and about 5.5 after a change to the workspace alone. It writes `geppio.pdb` beside the executable, from which a crash report's backtrace takes function names and lines. The `dev` and `uitest` builds are not affected. `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe` then reports the executable's [size](testing.md#release-executable-size).
 
+The optimised test build (`cargo build --locked --profile perf -p geppio --features automation`, into `target/perf/`) is the release build with debug assertions and the [automation channel](testing.md#automation-channel), for timed measurements only. It shares nothing with `target/release/`, so it compiles every dependency again and takes as long as the release build from scratch; it is never shipped, and `check release-binary` fails on it.
+
 Run one cargo command at a time, and do not build while the application is running. Keep a single `target/` folder; the example builds into it with `--target-dir ../../target`.
 
 ## The plugin engine's module

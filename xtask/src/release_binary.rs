@@ -2,8 +2,9 @@
 //! neither the automation channel nor the sample widgets. The channel's protocol name
 //! (`geppio-automation-v<n>`) is compiled only into builds with the application's `automation`
 //! feature, and the samples' description only into builds with the model's `samples` feature,
-//! so finding either means a test-only part is in the build. `check policy` keeps both
-//! declarations and these markers in step.
+//! so finding either means a test-only part is in the build: the check passes on
+//! `target/release/` and fails on the two test builds, `target/uitest/` and the optimised
+//! `target/perf/`. `check policy` keeps both declarations and these markers in step.
 
 use crate::report::Violation;
 
@@ -111,13 +112,14 @@ mod tests {
         let mut with = vec![0u8; 4096];
         with.extend_from_slice(MARKER.as_bytes());
         with.extend_from_slice(&[0; 16]);
-        let found = check("target/uitest/geppio.exe", &with);
-        assert_eq!(found.len(), 1);
-        assert!(
-            found[0]
-                .to_string()
-                .contains("the automation channel is built in")
-        );
+        // Either test build: the unoptimised one and the optimised one.
+        for path in ["target/uitest/geppio.exe", "target/perf/geppio.exe"] {
+            let found = check(path, &with);
+            assert_eq!(found.len(), 1);
+            let message = found[0].to_string();
+            assert!(message.starts_with(path), "{message}");
+            assert!(message.contains("the automation channel is built in"));
+        }
         assert!(check("target/release/geppio.exe", &[0u8; 8192]).is_empty());
     }
 

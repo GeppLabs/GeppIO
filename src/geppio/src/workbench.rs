@@ -2199,6 +2199,6 @@ impl Render for Workbench {
                     }
                 }),
             )
-            .children(layers)
+            .children(self.automation.marked(layers))
     }
 }

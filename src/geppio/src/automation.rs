@@ -78,6 +78,10 @@ pub struct Automation {
     /// only).
     pub replace_hold: Option<std::time::Duration>,
     pub trace: Option<Trace>,
+    /// The frames the window painted, for the automation channel's `stats` and its timed
+    /// commands (test builds only).
+    #[cfg(any(test, feature = "automation"))]
+    pub paints: crate::channel::paint::Paints,
     freeze: Option<(Freeze, f64)>,
     script: Option<Script>,
 }
@@ -98,6 +102,8 @@ impl Automation {
                     file,
                     last_state: None,
                 }),
+            #[cfg(any(test, feature = "automation"))]
+            paints: crate::channel::paint::Paints::default(),
             freeze: options.freeze,
             script: options.script,
         }
@@ -120,6 +126,19 @@ impl Automation {
     pub fn rendered(&mut self, animating: bool) {
         self.animating = animating;
         self.renders = self.renders.wrapping_add(1);
+    }
+
+    /// The Workbench's children for one frame: `layers` as they are, followed in test builds
+    /// by the paint marker, which draws nothing and takes no space (`channel::paint`). Any
+    /// other build holds no marker.
+    pub fn marked(&self, layers: Vec<gpui::AnyElement>) -> Vec<gpui::AnyElement> {
+        #[cfg(any(test, feature = "automation"))]
+        let layers = {
+            let mut layers = layers;
+            layers.push(self.paints.marker());
+            layers
+        };
+        layers
     }
 
     pub fn start(&mut self, regions: &mut crate::regions::Regions, cx: &mut Context<Workbench>) {

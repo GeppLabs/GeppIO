@@ -18,11 +18,12 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 | Change | Minimum |
 | --- | --- |
 | Any Rust change | `cargo fmt --all --check`, then `cargo test --locked -p <crate>` for each touched crate |
-| Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo test --locked --workspace`; `cargo run --locked -p xtask -- check` |
+| Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings` (the checks on GitHub run it too); `cargo test --locked --workspace`; `cargo run --locked -p xtask -- check` |
 | Manifest or lockfile | also `cargo deny --locked check -W unmaintained`, in the folder of each lockfile that changed (the root, `examples/geppui-consumer`, `src/geppio-plugin-engine/module`; a version change touches the three) |
 | A `geppui` library's public API | also build `examples/geppui-consumer` (`cargo build --locked --target-dir ../../target`) |
 | Screens or interaction | also the `testing-ui` skill |
 | A security boundary | also the `reviewing-security` skill |
+| The automation channel or anything timed with it | also `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings`; the optimised test build is `cargo build --locked --profile perf -p geppio --features automation` (as slow as the release build, into `target/perf/`), and `check release-binary` must refuse it |
 | Release-only risk (assets, window, startup), or anything that can change the executable's size | also `cargo build --locked --release -p geppio` (whole-program optimisation: about 8 minutes from scratch, about 5.5 after a workspace change) and `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which also reports the size against the recorded one |
 
 Run focused tests while iterating and the full set once on the final candidate.

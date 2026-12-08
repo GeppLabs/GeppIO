@@ -21,7 +21,7 @@ members = [
 exclude = ["examples/geppui-consumer", "src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.45"
+version = "0.2.0-beta.46"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -92,3 +92,11 @@ codegen-units = 1
 # folder, `target/uitest/`, so it never overwrites the normal executable.
 [profile.uitest]
 inherits = "dev"
+
+# The optimised test build of the application (`--features automation`), for timed
+# measurements only and never shipped: the release profile with debug assertions, which the
+# application's compile guard asks of every build with that feature, in its own folder,
+# `target/perf/`. `xtask check policy` keeps it to exactly these two entries.
+[profile.perf]
+inherits = "release"
+debug-assertions = true

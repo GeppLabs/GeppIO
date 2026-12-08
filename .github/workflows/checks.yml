@@ -61,6 +61,8 @@ jobs:
         run: cargo deny --locked check -W unmaintained
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Lint the application's test-only automation build
+        run: cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings
       - name: Keep only dependency artefacts
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash

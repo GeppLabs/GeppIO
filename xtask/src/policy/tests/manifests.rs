@@ -246,6 +246,38 @@ fn the_consumer_keeps_both_framework_crates_and_its_tables() {
     assert_eq!(found.len(), 2, "{found:#?}");
 }
 
+/// The compile guard of the `automation` feature takes debug assertions as the sign of a test
+/// build: the profiles of the builds without the feature never set them, and never reach a
+/// per-package or build-script setting through a dotted key.
+#[test]
+fn the_plain_profiles_set_no_debug_assertions_and_no_dotted_key() {
+    let ok = root(
+        "",
+        "[profile.dev]\ndebug = 0\n\n[profile.release]\ndebug = \"line-tables-only\"\n\
+         lto = \"fat\"\ncodegen-units = 1\n",
+    );
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &ok).0),
+        Vec::<String>::new()
+    );
+    for (profile, entry) in [
+        ("release", "debug-assertions = true"),
+        ("release", "debug-assertions = false"),
+        ("release", "package.geppio.debug-assertions = true"),
+        ("release", "build-override.opt-level = 0"),
+        ("dev", "debug-assertions = false"),
+        ("dev", "package.geppio.opt-level = 3"),
+    ] {
+        let text = root("", &format!("[profile.{profile}]\n{entry}\n"));
+        let found = messages(&check_root("Cargo.toml", &text).0);
+        assert_eq!(found.len(), 1, "{entry}: {found:#?}");
+        assert!(
+            found[0].contains(&format!("is not allowed in `[profile.{profile}]`")),
+            "{found:#?}"
+        );
+    }
+}
+
 #[test]
 fn the_uitest_profile_must_inherit_dev() {
     let ok = root("", "[profile.uitest]\ninherits = \"dev\"\n");
@@ -253,12 +285,18 @@ fn the_uitest_profile_must_inherit_dev() {
         messages(&check_root("Cargo.toml", &ok).0),
         Vec::<String>::new()
     );
-    for body in ["inherits = \"release\"\n", "debug = 0\n", ""] {
+    for body in [
+        "inherits = \"release\"\n",
+        "debug = 0\n",
+        "",
+        "inherits = \"dev\"\nopt-level = 3\n",
+        "inherits = \"dev\"\ndebug-assertions = false\n",
+    ] {
         let text = root("", &format!("[profile.uitest]\n{body}"));
         let found = messages(&check_root("Cargo.toml", &text).0);
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
-            found[0].contains("must contain `inherits = \"dev\"`"),
+            found[0].contains("must contain exactly `inherits = \"dev\"`"),
             "{found:#?}"
         );
     }
@@ -268,6 +306,69 @@ fn the_uitest_profile_must_inherit_dev() {
         found[0].contains("`[profile.bench]` is not allowed"),
         "{found:#?}"
     );
+}
+
+/// The optimised test build is the release profile with debug assertions and nothing else,
+/// and no third profile is admitted beside it and `uitest`.
+#[test]
+fn the_perf_profile_must_be_release_with_debug_assertions_only() {
+    let ok = root(
+        "",
+        "[profile.release]\nlto = \"fat\"\n\n[profile.uitest]\ninherits = \"dev\"\n\n\
+         # The optimised test build.\n[profile.perf]\ninherits = \"release\"\n\
+         debug-assertions = true # the compile guard\n",
+    );
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &ok).0),
+        Vec::<String>::new()
+    );
+    for body in [
+        "",
+        "inherits = \"release\"\n",
+        "debug-assertions = true\n",
+        "inherits = \"dev\"\ndebug-assertions = true\n",
+        "inherits = \"uitest\"\ndebug-assertions = true\n",
+        "inherits = \"release\"\ndebug-assertions = false\n",
+        "inherits = \"release\"\ndebug-assertions = \"true\"\n",
+        "inherits = \"release\"\ndebug-assertions = true\nlto = \"off\"\n",
+        "inherits = \"release\"\ndebug-assertions = true\nopt-level = 0\n",
+        "inherits = \"release\"\ndebug-assertions = true\ndebug-assertions = true\n",
+    ] {
+        let text = root("", &format!("[profile.perf]\n{body}"));
+        let found = messages(&check_root("Cargo.toml", &text).0);
+        assert_eq!(found.len(), 1, "{body:?}: {found:#?}");
+        assert!(
+            found[0].contains(
+                "`[profile.perf]` must contain exactly `inherits = \"release\"` and \
+                 `debug-assertions = true`"
+            ),
+            "{found:#?}"
+        );
+    }
+    // A table under the profile, another optimised profile or the same settings under another
+    // name are not this profile.
+    for other in [
+        "[profile.perf]\ninherits = \"release\"\ndebug-assertions = true\n\
+         [profile.perf.package.geppio]\nopt-level = 0\n",
+        "[profile.perf]\ninherits = \"release\"\ndebug-assertions = true\n\
+         [profile.perf.build-override]\nopt-level = 0\n",
+        "[profile.timed]\ninherits = \"release\"\ndebug-assertions = true\n",
+        "[profile.bench]\ndebug-assertions = true\n",
+    ] {
+        let found = messages(&check_root("Cargo.toml", &root("", other)).0);
+        assert_eq!(found.len(), 1, "{other:?}: {found:#?}");
+        assert!(found[0].contains("is not allowed"), "{found:#?}");
+    }
+    // The example outside the workspace has neither extra profile.
+    let consumer = consumer(PIN, "[profile.perf]\ninherits = \"release\"\n");
+    let found = messages(&check_consumer(
+        "c/Cargo.toml",
+        "examples/consumer",
+        &consumer,
+        Some(PIN),
+    ));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].contains("`[profile.perf]` is not allowed"));
 }
 
 #[test]

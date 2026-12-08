@@ -2,23 +2,32 @@
 //! standard input and output, through which a test runner reads what is on screen and the
 //! application state, injects input in-process and captures frames.
 //!
-//! It exists only in builds with the `automation` feature (`target/uitest/`), and starts only
-//! with a validated test profile and `GEPPIO_TEST_AUTOMATION=1` ([`profile_for`]). A reader
-//! thread reads request lines, bounded by [`protocol::MAX_LINE`], into a queue the UI task
-//! awaits; the UI task runs each request on the UI thread and hands the reply to a writer
-//! thread. Input goes through the window's own event dispatch, never to the operating system;
-//! captures are written only inside the test profile. When the input ends, the application
-//! quits. `docs/development/testing.md` documents the protocol; `docs/architecture/security.md`
-//! its boundary.
-#[cfg(feature = "automation")]
+//! It exists only in builds with the `automation` feature, which compiles only with debug
+//! assertions (the test builds: `target/uitest/` and the optimised `target/perf/`), and
+//! starts only with a validated test profile and
+//! `GEPPIO_TEST_AUTOMATION=1` ([`profile_for`]). A reader thread reads request lines, bounded
+//! by [`protocol::MAX_LINE`], into a queue the UI task awaits; the UI task runs each request
+//! on the UI thread and hands the reply to a writer thread. Input goes through the window's
+//! own event dispatch, never to the operating system; captures are written only inside the
+//! test profile. The measuring commands ([`measure`]) time an input and one draw of the
+//! window and report numbers about the own process; wall-clock time is read only there, in
+//! the channel's bounded waits and for the first paint ([`paint`]). When the input ends, the
+//! application quits. `docs/development/testing.md` documents the protocol;
+//! `docs/architecture/security.md` its boundary.
 mod input;
 pub mod lines;
+#[cfg(feature = "automation")]
+mod measure;
+pub mod paint;
 pub mod png;
 pub mod protocol;
 #[cfg(feature = "automation")]
 mod serve;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_input;
+mod timing;
 
 use std::path::PathBuf;
 

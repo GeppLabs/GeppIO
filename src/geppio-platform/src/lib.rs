@@ -21,6 +21,8 @@
 //! - [`random`]: random numbers from the system's cryptographic generator.
 //! - [`clock`]: the monotonic clock and the processor time of the current thread, which the
 //!   plugin host schedules and measures by.
+//! - [`memory`]: the private bytes and the working set of the own process, read-only, for
+//!   the test-only automation channel.
 //! - [`engine`]: the plugin engine's shared configuration, the SHA-256 of its one trusted
 //!   precompiled module, and (with the `engine` feature) loading that module and nothing
 //!   else.
@@ -46,6 +48,7 @@ pub mod digest;
 pub mod engine;
 pub mod files;
 pub mod identity;
+pub mod memory;
 pub mod pin;
 pub mod process;
 pub mod pty;
@@ -64,6 +67,7 @@ pub use identity::{
     DIRECTORY, Identity, NOT_LOCAL, QueryFailed, REPARSE_POINT, Stamp, Status, file_identity,
     file_stamp, file_status, handle_identity, handle_stamp, handle_status, name_surrogate,
 };
+pub use memory::{MemoryError, ProcessMemory, process_memory};
 pub use pin::{
     ChildError, CreateOutcome, FolderPin, PinnedFile, RemoveOutcome, RenameOutcome, create_in,
     open_read_in, pin_child, pin_folder, remove_in, rename_no_replace, rename_replace, status_in,

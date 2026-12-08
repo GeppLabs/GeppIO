@@ -14,10 +14,25 @@ const ROOT_TABLES: &[&str] = &[
     "profile.dev",
     "profile.release",
     UITEST_PROFILE,
+    PERF_PROFILE,
 ];
-/// The one extra build profile: the test-only automation build of the application, which
-/// lands in `target/uitest/` and never overwrites the normal executable.
+/// The two extra build profiles, for the two builds of the application with its `automation`
+/// feature; each lands in its own folder and never overwrites the normal executable. This
+/// one is the test-only automation build, in `target/uitest/`.
 const UITEST_PROFILE: &str = "profile.uitest";
+/// The optimised test build, in `target/perf/`: the release profile with debug assertions,
+/// which the application's compile guard asks of every build with the `automation` feature,
+/// and nothing else, so what it measures is the shipped build's code with those assertions.
+const PERF_PROFILE: &str = "profile.perf";
+/// Exactly the entries of `[profile.perf]`, as raw values.
+const PERF_ENTRIES: [(&str, &str); 2] = [("inherits", "\"release\""), ("debug-assertions", "true")];
+/// Exactly the entries of `[profile.uitest]`, as raw values.
+const UITEST_ENTRIES: [(&str, &str); 1] = [("inherits", "\"dev\"")];
+/// The profiles of the builds without the `automation` feature. Neither may set debug
+/// assertions (the application's compile guard takes them as the sign of a test build, so the
+/// shipped profile must never have them and the development profile keeps cargo's default)
+/// nor reach a setting through a dotted key (`package.<name>.…`, `build-override.…`).
+const PLAIN_PROFILES: [&str; 2] = ["profile.dev", "profile.release"];
 /// Member features that may enable test support (the UI framework's or GeppUI's, the model's
 /// sample widgets): the test-only builds. A shipped build enables none of them.
 const TEST_ONLY_FEATURES: [&str; 3] = ["test-support", "automation", "samples"];
@@ -96,14 +111,54 @@ pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
         }
     }
     let pin = framework_pin(path, &revisions, &mut violations);
-    if let Some(table) = manifest.table(UITEST_PROFILE)
-        && table.get("inherits").and_then(manifest::string).as_deref() != Some("dev")
-    {
-        violations.push(Violation::at(
-            path,
-            table.line,
-            "`[profile.uitest]` must contain `inherits = \"dev\"`",
-        ));
+    if let Some(table) = manifest.table(UITEST_PROFILE) {
+        let exact = table.entries.len() == UITEST_ENTRIES.len()
+            && UITEST_ENTRIES
+                .iter()
+                .all(|(key, value)| table.get(key) == Some(*value));
+        if !exact {
+            violations.push(Violation::at(
+                path,
+                table.line,
+                "`[profile.uitest]` must contain exactly `inherits = \"dev\"`",
+            ));
+        }
+    }
+    for profile in PLAIN_PROFILES {
+        // Every table of that name: a second one must not hide an entry from the rule.
+        let entries = manifest
+            .tables
+            .iter()
+            .filter(|table| table.name == profile)
+            .flat_map(|table| &table.entries);
+        for entry in entries {
+            if entry.key == "debug-assertions" || entry.key.contains('.') {
+                violations.push(Violation::at(
+                    path,
+                    entry.line,
+                    format!(
+                        "`{}` is not allowed in `[{profile}]`: debug assertions and \
+                         per-package settings belong to no build without the `automation` \
+                         feature",
+                        entry.key
+                    ),
+                ));
+            }
+        }
+    }
+    if let Some(table) = manifest.table(PERF_PROFILE) {
+        let exact = table.entries.len() == PERF_ENTRIES.len()
+            && PERF_ENTRIES
+                .iter()
+                .all(|(key, value)| table.get(key) == Some(*value));
+        if !exact {
+            violations.push(Violation::at(
+                path,
+                table.line,
+                "`[profile.perf]` must contain exactly `inherits = \"release\"` and \
+                 `debug-assertions = true`",
+            ));
+        }
     }
     (violations, pin)
 }

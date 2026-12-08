@@ -9,10 +9,14 @@ mod catalog;
 mod catalog_category;
 #[cfg(any(test, feature = "automation"))]
 mod channel;
-// The automation channel is test-only: it builds only into the `uitest` profile, which keeps
-// debug assertions, and never into an optimised (shipped) build.
+// The automation channel is test-only: it builds only with debug assertions, which the shipped
+// build never has. Its two builds keep them: `uitest`, and `perf`, the optimised test build,
+// which `xtask check policy` holds to the release profile with debug assertions and nothing
+// else; `check release-binary` refuses an executable that holds the channel.
 #[cfg(all(feature = "automation", not(debug_assertions)))]
-compile_error!("the `automation` feature is test-only: build it with `--profile uitest`");
+compile_error!(
+    "the `automation` feature is test-only: build it with `--profile uitest` or `--profile perf`"
+);
 mod code_view;
 mod compositions_controls;
 mod compositions_fs;
@@ -116,6 +120,9 @@ impl AssetSource for Assets {
 }
 
 fn main() {
+    // The start of the application, for the channel's `stats` (automation builds only).
+    #[cfg(feature = "automation")]
+    channel::paint::started();
     let options = Options::from_env(
         |key| std::env::var(key).ok(),
         &std::env::temp_dir(),

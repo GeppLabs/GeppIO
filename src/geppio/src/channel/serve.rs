@@ -14,9 +14,9 @@ use std::{
 use gpui::{App, AppContext as _, AsyncApp, Bounds, FutureExt as _, Pixels, WindowHandle};
 use serde_json::{Value, json};
 
-use super::input;
 use super::lines::{self, Line};
 use super::protocol::{self, Command, MAX_LINE, Request};
+use super::{input, measure};
 use crate::workbench::Workbench;
 
 /// Consecutive idle frames `wait_idle` asks for.
@@ -105,9 +105,9 @@ pub fn start(profile: PathBuf, window: WindowHandle<Workbench>, cx: &mut App) {
 }
 
 /// A failed command: its message and optional details for the error object.
-struct Failure(String, Option<Value>);
+pub(super) struct Failure(pub(super) String, pub(super) Option<Value>);
 
-fn fail(message: impl Into<String>) -> Failure {
+pub(super) fn fail(message: impl Into<String>) -> Failure {
     Failure(message.into(), None)
 }
 
@@ -153,6 +153,19 @@ async fn run(
         }
         Command::WaitIdle { timeout_ms } => wait_idle(window, timeout_ms, cx).await,
         Command::Capture(relative) => capture(profile, &relative, window, cx).await,
+        Command::Measure { input, repeat } => measure::measure(input, repeat, window, cx).await,
+        Command::Wheel {
+            target,
+            delta,
+            steps,
+            timed,
+        } => measure::wheel(&target, delta, steps, timed, window, cx).await,
+        Command::Drag {
+            target,
+            path,
+            timed,
+        } => measure::drag(&target, &path, timed, window, cx).await,
+        Command::Stats => measure::stats(window, cx),
         Command::Quit => Ok(json!({})),
     }
 }
@@ -178,15 +191,22 @@ fn pointer(
 /// Replies once the window drew a frame after the input: hover and other per-frame effects
 /// of the input are then applied.
 async fn drawn(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<Value, Failure> {
-    next_frame(window, cx).await?;
+    next_frame(window, true, cx).await?;
     Ok(json!({}))
 }
 
-/// Draws a frame and waits until it is drawn, for at most [`FRAME_LIMIT`]. A frame that does
-/// not come is reported with what the window did meanwhile, which tells its causes apart: a
-/// window not shown (minimised or hidden), a thread that answered late (blocked), or frames
-/// drawn without this request's (a lost request).
-async fn next_frame(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<(), Failure> {
+/// Waits for the window's next frame, for at most [`FRAME_LIMIT`]. With `redraw` the window
+/// is marked for redrawing, so the frame is drawn anew; without it the frame only presents
+/// what is already drawn (a timed step of the measuring commands drew it) and draws again
+/// only if something else changed. A frame that does not come is reported with what the
+/// window did meanwhile, which tells its causes apart: a window not shown (minimised or
+/// hidden), a thread that answered late (blocked), or frames drawn without this request's (a
+/// lost request).
+pub(super) async fn next_frame(
+    window: WindowHandle<Workbench>,
+    redraw: bool,
+    cx: &mut AsyncApp,
+) -> Result<(), Failure> {
     let drawn = FrameDrawn::default();
     let signal = drawn.clone();
     let asked = Instant::now();
@@ -195,7 +215,9 @@ async fn next_frame(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Resul
         .map_err(|_| fail("the window is closed"))?;
     on_window(window, cx, |window, _| {
         window.on_next_frame(move |_, _| signal.set());
-        window.refresh();
+        if redraw {
+            window.refresh();
+        }
     })?;
     let executor = cx.background_executor().clone();
     if drawn.with_timeout(FRAME_LIMIT, &executor).await.is_ok() {
@@ -227,7 +249,7 @@ async fn next_frame(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Resul
 
 /// Runs `f` on the window without holding its root view: the input `f` dispatches reaches
 /// the view's own handlers, which update it.
-fn on_window<R>(
+pub(super) fn on_window<R>(
     window: WindowHandle<Workbench>,
     cx: &mut AsyncApp,
     f: impl FnOnce(&mut gpui::Window, &mut App) -> R,
@@ -259,7 +281,7 @@ fn tree(window: &gpui::Window) -> Value {
 }
 
 /// The bounds of the one element `target` on screen, inside the window.
-fn locate(target: &str, window: &gpui::Window) -> Result<Bounds<Pixels>, Failure> {
+pub(super) fn locate(target: &str, window: &gpui::Window) -> Result<Bounds<Pixels>, Failure> {
     let shown = geppui::automation::elements(window);
     let matches: Vec<Bounds<Pixels>> = shown
         .iter()
@@ -295,7 +317,7 @@ async fn wait_idle(
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let (mut quiet, mut frames) = (0, 0u32);
     loop {
-        next_frame(window, cx).await?;
+        next_frame(window, true, cx).await?;
         frames += 1;
         let reasons = window
             .update(cx, |workbench, window, cx| {

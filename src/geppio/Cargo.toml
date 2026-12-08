@@ -33,9 +33,9 @@ geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
 
 [features]
-# The test-only automation channel and sample widgets (docs/development/testing.md): built
-# only into `target/uitest/`, never into a shipped executable. Frame captures need the UI
-# framework's test support.
+# The test-only automation channel and sample widgets (docs/development/testing.md): it
+# compiles only with debug assertions, for the test builds `target/uitest/` and the
+# optimised `target/perf/`, never into a shipped executable. Frame captures need the UI framework's test support.
 automation = [
     "geppui/automation",
     "gpui/test-support",
