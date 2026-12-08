@@ -1,0 +1,28 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.consumer",
+  "name": {
+    "en": "Consumer"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": [
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.provider"
+      },
+      "kind": "service",
+      "name": "whoami",
+      "version": 1,
+      "purpose": {
+        "en": "Asks who it is."
+      }
+    }
+  ]
+}

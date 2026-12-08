@@ -13,7 +13,7 @@ use super::{Broker, Dispatched, EndCause};
 use crate::activity::{About, Verdict};
 use crate::authority::{Conditions, Need, Permit, Provider, Question, authorize, decide};
 use crate::error::HostError;
-use crate::time::Time;
+use crate::time::Now;
 
 /// What the activity log records for a refusal.
 fn verdict_of(error: &ReplyError) -> Verdict {
@@ -47,16 +47,18 @@ impl<D: Disk> Broker<D> {
     /// it a frame as some instance's:
     ///
     /// ```compile_fail
+    /// use geppio_plugin_host::{Monotonic, Now, Time};
     /// fn around<D: geppio_fs::Disk>(broker: &mut geppio_plugin_host::broker::Broker<D>,
     ///                               instance: geppio_plugin_host::broker::InstanceId) {
-    ///     let _ = broker.dispatch(instance, b"{}", geppio_plugin_host::Time::EPOCH);
+    ///     let now = Now { monotonic: Monotonic::ORIGIN, wall: Time::EPOCH };
+    ///     let _ = broker.dispatch(instance, b"{}", now);
     /// }
     /// ```
     pub(crate) fn dispatch(
         &mut self,
         instance: InstanceId,
         bytes: &[u8],
-        now: Time,
+        now: Now,
     ) -> Result<Dispatched, HostError> {
         let current = self
             .instances
@@ -92,13 +94,13 @@ impl<D: Disk> Broker<D> {
 
     /// Whether `instance`'s next request is within its rate: every request takes one, a
     /// refused one included, and the rate is answered before any other refusal.
-    fn within_rate(&mut self, instance: InstanceId, now: Time) -> bool {
+    fn within_rate(&mut self, instance: InstanceId, now: Now) -> bool {
         self.instances
             .get_mut(&instance)
-            .is_some_and(|current| current.rate.take(now))
+            .is_some_and(|current| current.rate.take(now.monotonic))
     }
 
-    fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Time) -> Dispatched {
+    fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Now) -> Dispatched {
         match frame {
             ToHost::Request { id, call } => {
                 // The rate first; then an instance with more waiting for it than it may have
@@ -141,7 +143,7 @@ impl<D: Disk> Broker<D> {
 
     /// One request within the rate. Every method of the API is here, and none gives, changes
     /// or confirms a grant or a mode: the host's own methods are not reachable from a frame.
-    fn request(&mut self, instance: InstanceId, id: RequestId, call: MethodCall, now: Time) {
+    fn request(&mut self, instance: InstanceId, id: RequestId, call: MethodCall, now: Now) {
         let Some(caller) = self
             .instances
             .get(&instance)
@@ -193,7 +195,10 @@ impl<D: Disk> Broker<D> {
                 let permit = self.gate(instance, need, about, now, |broker| {
                     broker.timers.fits(&caller, &name)
                 });
-                permit.and_then(|permit| self.timers.set(permit, name, after_ms, every_ms, now))
+                permit.and_then(|permit| {
+                    self.timers
+                        .set(permit, name, after_ms, every_ms, now.monotonic)
+                })
             }
             MethodCall::TimerClear { name } => {
                 let (need, about) = timer();
@@ -261,10 +266,11 @@ impl<D: Disk> Broker<D> {
         instance: InstanceId,
         about: About,
         verdict: Verdict,
-        now: Time,
+        now: Now,
     ) {
         if let Some(caller) = self.instances.get(&instance).map(|i| i.installation.id()) {
-            self.grants.record_decision(caller, about, verdict, now);
+            self.grants
+                .record_decision(caller, about, verdict, now.wall);
         }
     }
 
@@ -278,7 +284,7 @@ impl<D: Disk> Broker<D> {
         instance: InstanceId,
         need: Need,
         about: About,
-        now: Time,
+        now: Now,
         more: impl FnOnce(&Self) -> Result<(), ReplyError>,
     ) -> Result<Permit, ReplyError> {
         let permit = self.permit(instance, &need, now, more);
@@ -294,7 +300,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         instance: InstanceId,
         need: &Need,
-        now: Time,
+        now: Now,
         more: impl FnOnce(&Self) -> Result<(), ReplyError>,
     ) -> Result<Permit, ReplyError> {
         self.worked();
@@ -324,7 +330,7 @@ impl<D: Disk> Broker<D> {
         let conditions = Conditions {
             trust: self.trust,
             policy: &self.policy,
-            now,
+            now: now.wall,
         };
         if let Some(reason) = decide(&self.grants, &question, &conditions).denied() {
             return Err(ReplyError::Denied(reason));
@@ -336,7 +342,7 @@ impl<D: Disk> Broker<D> {
     /// A log line: one way, never counted in the rate. The plugin's text is kept as it wrote
     /// it in its log (shown only escaped). Under a policy that refuses `log` it is dropped,
     /// and that refusal recorded.
-    fn log_line(&mut self, instance: InstanceId, level: LogLevel, text: PluginText, now: Time) {
+    fn log_line(&mut self, instance: InstanceId, level: LogLevel, text: PluginText, now: Now) {
         match self.permit(instance, &capability(Capability::Log), now, |_| Ok(())) {
             Ok(permit) => {
                 let _ = self.logs.append(permit, level, text, now);

@@ -14,7 +14,25 @@ use super::*;
 use crate::broker::EndCause;
 use crate::plugin_host::PluginHost;
 use crate::runtime::{Breach, Frames, Launch, PluginRuntime, Turn};
-use crate::testing::{self, MemoryInstance, MemoryRuntime};
+use crate::testing::{self, ManualClock, MemoryInstance, MemoryRuntime};
+
+/// The clock of a host of these tests: it reads `now()` until a test moves it.
+fn clock() -> ManualClock {
+    ManualClock::new(now())
+}
+
+/// The host's tick at `at` on `clock`, then its pumps until nothing waits.
+fn ticked<R: PluginRuntime>(host: &mut PluginHost<R, MemoryDisk>, clock: &ManualClock, at: Now) {
+    clock.set(at);
+    host.tick();
+    drain(host);
+}
+
+/// The host's pumps at `at` on `clock` until nothing waits.
+fn pumped<R: PluginRuntime>(host: &mut PluginHost<R, MemoryDisk>, clock: &ManualClock, at: Now) {
+    clock.set(at);
+    drain(host);
+}
 
 const RELAY: &str = "acme.relay";
 const VAULT: &str = "acme.vault";
@@ -111,17 +129,20 @@ struct LateInstance {
 impl PluginRuntime for Late {
     type Instance = LateInstance;
 
-    fn start(&mut self, launch: Launch<'_>) -> Result<LateInstance, Breach> {
+    fn start(&mut self, launch: Launch<'_>, wall: Time) -> Result<LateInstance, Breach> {
         Ok(LateInstance {
             plugin: launch.manifest.id().as_str().to_owned(),
-            inner: self.inner.start(launch)?,
+            inner: self.inner.start(launch, wall)?,
             held: Frames::new(),
             turns: 0,
         })
     }
 
-    fn deliver(&mut self, instance: &mut LateInstance, frame: &[u8]) -> Turn {
-        let (mut frames, end) = self.inner.deliver(&mut instance.inner, frame).into_parts();
+    fn deliver(&mut self, instance: &mut LateInstance, frame: &[u8], wall: Time) -> Turn {
+        let (mut frames, end) = self
+            .inner
+            .deliver(&mut instance.inner, frame, wall)
+            .into_parts();
         instance.turns += 1;
         let first = instance.turns == 1;
         // Frames move only through the host's bounded builder, a runtime's own included.
@@ -154,6 +175,7 @@ fn late(
     hold: Hold,
 ) -> (
     PluginHost<Late, MemoryDisk>,
+    ManualClock,
     InstallationId,
     InstallationId,
     InstallationId,
@@ -166,7 +188,9 @@ fn late(
         hold,
         shared: Frames::new(),
     };
-    (PluginHost::new(w.broker, runtime), w.store, relay, vault)
+    let clock = clock();
+    let host = PluginHost::new(w.broker, runtime, clock.boxed());
+    (host, clock, w.store, relay, vault)
 }
 
 fn denied_chain(received: &[(String, ToGuest)]) -> usize {
@@ -195,7 +219,8 @@ fn vault_calls(received: &[(String, ToGuest)]) -> usize {
 #[test]
 fn a_call_made_while_handling_an_event_carries_the_events_provider() {
     let (w, relay, _) = relayed();
-    let mut host: Host = PluginHost::new(w.broker, MemoryRuntime::new());
+    let clock = clock();
+    let mut host: Host = PluginHost::new(w.broker, MemoryRuntime::new(), clock.boxed());
     scripts(host.runtime());
     host.broker_mut().activate(
         w.store,
@@ -203,8 +228,8 @@ fn a_call_made_while_handling_an_event_carries_the_events_provider() {
         now(),
     );
     // The store emits as it starts; the next tick fans its events out to the relay.
-    host.tick(now());
-    host.tick(now());
+    ticked(&mut host, &clock, now());
+    ticked(&mut host, &clock, now());
     let received = host.runtime().take_received();
     assert_eq!(
         denied_chain(&received),
@@ -217,7 +242,7 @@ fn a_call_made_while_handling_an_event_carries_the_events_provider() {
 
 #[test]
 fn a_runtime_that_hands_frames_back_late_gains_nothing() {
-    let (mut host, store, relay, _) = late(Hold::Own);
+    let (mut host, clock, store, relay, _) = late(Hold::Own);
     host.broker_mut().activate(
         store,
         geppio_plugin_api::protocol::StartReason::Demand,
@@ -225,7 +250,7 @@ fn a_runtime_that_hands_frames_back_late_gains_nothing() {
     );
     // The store emits as it starts; the next tick fans its events out to the relay.
     for _ in 0..3 {
-        host.tick(now());
+        ticked(&mut host, &clock, now());
     }
     let received = host.runtime().inner.take_received();
     assert!(host.broker().instance_of(relay).is_some());
@@ -237,18 +262,18 @@ fn a_runtime_that_hands_frames_back_late_gains_nothing() {
 
 #[test]
 fn a_runtime_that_hands_frames_back_through_another_instance_speaks_for_that_one() {
-    let (mut host, store, relay, vault) = late(Hold::ToStore);
+    let (mut host, clock, store, relay, vault) = late(Hold::ToStore);
     host.broker_mut().activate(
         store,
         geppio_plugin_api::protocol::StartReason::Demand,
         now(),
     );
-    host.tick(now());
-    host.tick(now());
+    ticked(&mut host, &clock, now());
+    ticked(&mut host, &clock, now());
     assert!(host.broker().ends(store).next().is_none());
     // The store's timer: its turn hands back the relay's two calls, read as the store's. Its
     // channel had used request ids 1 to 3, so the relay's id 1 is one it never would send.
-    host.tick(at(1_000));
+    ticked(&mut host, &clock, at(1_000));
     let received = host.runtime().inner.take_received();
     assert_eq!(vault_calls(&received), 0);
     assert!(
@@ -273,15 +298,15 @@ struct Panicky {
 impl PluginRuntime for Panicky {
     type Instance = MemoryInstance;
 
-    fn start(&mut self, launch: Launch<'_>) -> Result<MemoryInstance, Breach> {
+    fn start(&mut self, launch: Launch<'_>, wall: Time) -> Result<MemoryInstance, Breach> {
         if self.start && launch.manifest.id().as_str() == STORE {
             panic!("the runtime failed to start the store");
         }
-        self.inner.start(launch)
+        self.inner.start(launch, wall)
     }
 
-    fn deliver(&mut self, instance: &mut MemoryInstance, frame: &[u8]) -> Turn {
-        self.inner.deliver(instance, frame)
+    fn deliver(&mut self, instance: &mut MemoryInstance, frame: &[u8], wall: Time) -> Turn {
+        self.inner.deliver(instance, frame, wall)
     }
 
     fn stop(&mut self, instance: MemoryInstance) {
@@ -292,7 +317,7 @@ impl PluginRuntime for Panicky {
     }
 }
 
-fn panicky(start: bool, stop: bool) -> PluginHost<Panicky, MemoryDisk> {
+fn panicky(start: bool, stop: bool) -> (PluginHost<Panicky, MemoryDisk>, ManualClock) {
     let mut w = world(false);
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     let inner = MemoryRuntime::new();
@@ -312,20 +337,22 @@ fn panicky(start: bool, stop: bool) -> PluginHost<Panicky, MemoryDisk> {
             }
         })
     });
-    PluginHost::new(w.broker, Panicky { inner, start, stop })
+    let clock = clock();
+    let host = PluginHost::new(w.broker, Panicky { inner, start, stop }, clock.boxed());
+    (host, clock)
 }
 
 #[test]
 fn a_runtime_that_panics_is_a_trap_for_that_instance_and_the_host_goes_on() {
     for (start, stop) in [(false, false), (true, false), (false, true)] {
-        let mut host = panicky(start, stop);
+        let (mut host, clock) = panicky(start, stop);
         let (reader, store) = (installation(READER, 1).id(), installation(STORE, 2).id());
         host.broker_mut().activate(
             reader,
             geppio_plugin_api::protocol::StartReason::Demand,
             now(),
         );
-        host.pump(now());
+        pumped(&mut host, &clock, now());
         let received = host.runtime().inner.take_received();
         let answered = received.iter().any(|(plugin, frame)| {
             plugin == READER
@@ -348,10 +375,10 @@ fn a_runtime_that_panics_is_a_trap_for_that_instance_and_the_host_goes_on() {
         );
         // The host goes on: the reader runs, and a Stop that panics in the runtime too.
         assert!(host.broker().instance_of(reader).is_some());
-        host.control().stop(reader, now()).unwrap();
-        host.pump(now());
+        host.control().stop(reader).unwrap();
+        pumped(&mut host, &clock, now());
         assert!(host.broker().instance_of(reader).is_none());
-        host.tick(now().after(1_000));
+        ticked(&mut host, &clock, now().after(1_000));
     }
 }
 
@@ -372,14 +399,15 @@ fn a_runtime_cannot_hand_the_host_an_unbounded_turn() {
             |_, _| {},
         )
     });
-    let mut host: Host = PluginHost::new(w.broker, inner);
+    let clock = clock();
+    let mut host: Host = PluginHost::new(w.broker, inner, clock.boxed());
     let reader = installation(READER, 1).id();
     host.broker_mut().activate(
         reader,
         geppio_plugin_api::protocol::StartReason::Demand,
         now(),
     );
-    host.pump(now());
+    pumped(&mut host, &clock, now());
     assert_eq!(
         host.broker()
             .ends(reader)

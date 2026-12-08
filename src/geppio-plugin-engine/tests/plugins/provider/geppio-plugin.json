@@ -1,0 +1,34 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.provider",
+  "name": {
+    "en": "Provider"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "capabilities": [],
+  "exposes": [
+    {
+      "kind": "service",
+      "name": "whoami",
+      "version": 1,
+      "protected": false,
+      "purpose": {
+        "en": "Tells a caller who it is."
+      }
+    },
+    {
+      "kind": "command",
+      "name": "note",
+      "version": 1,
+      "protected": false,
+      "purpose": {
+        "en": "Keeps a note."
+      }
+    }
+  ],
+  "consumes": []
+}

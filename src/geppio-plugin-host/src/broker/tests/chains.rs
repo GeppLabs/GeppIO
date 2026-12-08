@@ -581,6 +581,10 @@ fn a_chain_members_grant_for_once_does_not_count_and_a_lasting_one_is_used() {
         .grants()
         .find_edge(&other_installation, &store_installation, &put_key)
         .unwrap();
-    assert_eq!(grant.used(), later, "a use of the chain member's grant");
+    assert_eq!(
+        grant.used(),
+        later.wall,
+        "a use of the chain member's grant"
+    );
     reader.answer(&mut w.broker, served, json!([]));
 }

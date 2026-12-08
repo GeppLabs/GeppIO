@@ -14,7 +14,9 @@ mod lab;
 mod lifecycle;
 mod only;
 mod order;
+mod pump;
 mod sequences;
+mod starting;
 
 use std::time::Duration;
 
@@ -31,10 +33,15 @@ use crate::authority::{Policy, Trust};
 use crate::fixtures::*;
 use crate::grant::{GrantStore, Lifetime};
 use crate::identity::InstallationId;
-use crate::time::Time;
+use crate::time::{Monotonic, Now, Time};
 
-pub(super) fn now() -> Time {
-    Time::from_millis(1_765_000_000_000)
+/// The moment every test starts from: the two clocks far apart, so a test that reads the
+/// wrong one fails.
+pub(super) fn now() -> Now {
+    Now {
+        monotonic: Monotonic::from_millis(5_000_000),
+        wall: Time::from_millis(1_765_000_000_000),
+    }
 }
 
 pub(super) fn setup<D: Disk>(policy: Policy) -> Setup<D> {
@@ -112,7 +119,7 @@ impl Guest {
         &mut self,
         broker: &mut Broker<D>,
         call: MethodCall,
-        at: Time,
+        at: Now,
     ) -> RequestId {
         self.next += 1;
         let id = RequestId::new(self.next).unwrap();

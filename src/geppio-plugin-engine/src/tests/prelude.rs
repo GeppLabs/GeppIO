@@ -57,7 +57,9 @@ fn a_request_and_its_reply() {
     );
     // The host's frame, as it writes it.
     let reply = br#"{"type":"reply","id":1,"result":{"n":3}}"#;
-    let turn = started.runtime.deliver(&mut started.instance, reply);
+    let turn = started
+        .runtime
+        .deliver(&mut started.instance, reply, wall());
     assert!(matches!(turn.end(), TurnEnd::Settled { .. }));
     let frames: Vec<ToHost> = turn
         .frames()
@@ -87,7 +89,7 @@ fn a_host_error_rejects_with_a_geppio_error() {
     };
     let turn = started
         .runtime
-        .deliver(&mut started.instance, reply.encode().as_bytes());
+        .deliver(&mut started.instance, reply.encode().as_bytes(), wall());
     let frames: Vec<ToHost> = turn
         .frames()
         .iter()
@@ -284,7 +286,7 @@ fn a_handler_that_breaks_the_promise_machinery_fails_its_call() {
     });
     let turn = started
         .runtime
-        .deliver(&mut started.instance, call.encode().as_bytes());
+        .deliver(&mut started.instance, call.encode().as_bytes(), wall());
     assert!(matches!(turn.end(), TurnEnd::Settled { .. }));
     let frames: Vec<ToHost> = turn
         .frames()

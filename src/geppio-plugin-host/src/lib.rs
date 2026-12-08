@@ -20,9 +20,11 @@
 //!   strictly and written through the writer and the atomic file ([`GrantsFile`]).
 //! - [`runtime`]: the seam to whatever runs plugin code ([`PluginRuntime`]), and
 //!   [`PluginHost`], the broker and a runtime driven together, the only code that moves frames
-//!   between them; with the `test-support` feature, `testing` holds an in-memory runtime of
-//!   scripted plugins.
-//! - [`time`]: moments as the caller's injected clock gives them.
+//!   between them and the only one that runs plugin code, in its bounded pump; with the
+//!   `test-support` feature, `testing` holds an in-memory runtime of scripted plugins and a
+//!   clock set by hand.
+//! - [`time`]: the two clocks the caller injects ([`Clock`]): the monotonic one everything
+//!   scheduled counts on, and the wall clock of grant expiry and the time of day.
 //!
 //! Model code: no clock, no randomness and no disk of its own; the data folder and its writer
 //! come from the caller (`geppio-fs`), on any disk, and only [`grants_file`] reaches them
@@ -48,10 +50,10 @@ pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;
 pub use identity::{Installation, InstallationId};
-pub use plugin_host::{Control, PluginHost};
+pub use plugin_host::{Control, PER_ROUND, PUMP_TURNS, PluginHost, Pumped};
 pub use runtime::{Bound, Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};
 pub use service::{DataStore, LogRecord, MemoryStore, StoreError, Usage};
-pub use time::Time;
+pub use time::{Clock, Monotonic, Now, Time};
 
 #[cfg(test)]
 mod fixtures;

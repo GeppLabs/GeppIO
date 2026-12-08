@@ -11,13 +11,19 @@
 //! - [`EngineRuntime`]: the broker's runtime seam (`geppio_plugin_host::PluginRuntime`) over
 //!   the engine: instances with their memory cap and event deadline, frames through the host's
 //!   bounded `Frames`, breaches decided by the host.
+//! - [`SystemClock`]: the machine's clocks as the plugin host takes them, and [`host_thread`],
+//!   the one thread the host and its plugins run on, with the stack they need.
 //!
 //! The module's sources are in `module/` (a workspace of its own, built for
 //! `wasm32-unknown-unknown` only), the prelude that gives a plugin its `geppio` global among
 //! them; `scripts/engine.sh` builds and precompiles it, and its check reproduces the embedded
 //! artefact byte for byte. The build script refuses an artefact that is not the pinned one.
 //!
-//! Code runs only on a thread with [`REQUIRED_STACK`] left (the engine refuses it on another).
+//! Code runs only on a thread with [`REQUIRED_STACK`] left (the engine refuses it on another),
+//! from one engine per process ([`Engine::load`] refuses a second while one lives). The rules
+//! of that thread: plugin code runs only in the host's pump; an import never calls back into
+//! the code (it appends a frame or reads the clock, and returns); every entry checks the
+//! stack; no fibers or asynchronous stacks.
 //! The application does not link this crate until it runs plugins, so its executable does not
 //! grow before then. This crate's tests load the embedded module through the platform crate's
 //! loader with exactly the runtime features the application will have: no member of the
@@ -26,14 +32,19 @@
 #![forbid(unsafe_code)]
 
 mod bytecode;
+mod clock;
 mod engine;
 mod instance;
 mod runtime;
 mod ticker;
 
 pub use bytecode::Bytecode;
-pub use engine::{CompileError, Engine, EngineError, Limits, REQUIRED_STACK, stack_for};
-pub use runtime::{EngineInstance, EngineRuntime, WallClock};
+pub use clock::SystemClock;
+pub use engine::{
+    CompileError, Engine, EngineError, HOST_THREAD_STACK, Limits, REQUIRED_STACK, host_thread,
+    stack_for,
+};
+pub use runtime::{EngineInstance, EngineRuntime};
 
 #[cfg(test)]
 mod tests;

@@ -26,9 +26,11 @@ geppio-plugin-api.workspace = true
 [build-dependencies]
 geppio-platform.workspace = true
 
-# The broker the integration tests drive the engine with runs on the in-memory disk.
+# The broker the integration tests drive the engine with runs on the in-memory disk, on a
+# clock the tests set by hand.
 [dev-dependencies]
 geppio-fs = { workspace = true, features = ["test-support"] }
+geppio-plugin-host = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

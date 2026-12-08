@@ -2,6 +2,9 @@
 //! and the prelude as bytecode; it compiles a plugin's source to [`Bytecode`] in a
 //! compile-only instance.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
 use geppio_platform::engine::{self as platform, LoadError, MAX_WASM_STACK};
 use geppio_plugin_host::Breach;
 use wasmtime::InstancePre;
@@ -51,6 +54,9 @@ pub enum EngineError {
     Ticker,
     /// This thread has less stack than [`REQUIRED_STACK`].
     Stack,
+    /// An engine is loaded in this process already: there is one per process, with one
+    /// ticker.
+    Loaded,
     /// The prelude did not compile.
     Prelude,
 }
@@ -62,6 +68,7 @@ impl std::fmt::Display for EngineError {
             EngineError::Link => f.write_str("the engine module's imports are not the engine's"),
             EngineError::Ticker => f.write_str("the engine's ticker could not be started"),
             EngineError::Stack => f.write_str("the thread has too little stack for the engine"),
+            EngineError::Loaded => f.write_str("an engine is loaded in this process already"),
             EngineError::Prelude => f.write_str("the engine's prelude did not compile"),
         }
     }
@@ -102,6 +109,55 @@ pub const fn stack_for(used: usize) -> usize {
     STACK_GUARD + REQUIRED_STACK + used
 }
 
+/// The stack of the host's frames above the engine on the plugins' thread: the code that
+/// embeds the host, the host's pump and the broker, which reads a frame up to 40 levels deep
+/// after the turn returned.
+const HOST_THREAD_FRAMES: usize = 512 * 1_024;
+
+/// The stack the plugins' thread is made with ([`host_thread`]).
+pub const HOST_THREAD_STACK: usize = stack_for(HOST_THREAD_FRAMES);
+
+/// The builder of the one thread the plugin host runs on (`docs/architecture/plugins.md`): named,
+/// with [`HOST_THREAD_STACK`] of stack, so every run of plugin code on it has
+/// [`REQUIRED_STACK`] left.
+pub fn host_thread() -> std::thread::Builder {
+    std::thread::Builder::new()
+        .name("geppio-plugins".to_owned())
+        .stack_size(HOST_THREAD_STACK)
+}
+
+/// Whether an engine is loaded in this process: there is one, so one ticker.
+static LOADED: AtomicBool = AtomicBool::new(false);
+
+/// The claim of the one engine of the process ([`LOADED`]): made as a load begins, it lets
+/// another load go on only once it is dropped, which happens when the load fails (a panic
+/// included) or, for a loaded engine, after its ticker's thread was stopped and joined.
+#[derive(Debug)]
+struct Claim;
+
+impl Claim {
+    /// The claim, unless an engine of this process holds it.
+    fn take() -> Option<Claim> {
+        (!LOADED.swap(true, Ordering::SeqCst)).then_some(Claim)
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        LOADED.store(false, Ordering::SeqCst);
+    }
+}
+
+/// What is left of `budget_ms` since `started`, in whole milliseconds; a time breach when
+/// nothing is.
+pub(crate) fn left(started: Instant, budget_ms: u64) -> Result<u64, Breach> {
+    let used = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    match budget_ms.checked_sub(used) {
+        Some(left) if left > 0 => Ok(left),
+        _ => Err(Breach::Time),
+    }
+}
+
 /// The runtime and the pinned module, linked to the engine's imports, with its ticker and the
 /// prelude's bytecode. Loading it checks the module's SHA-256 (a few milliseconds over a few
 /// megabytes) and copies the module once, so it is made once and shared; never on the UI
@@ -109,8 +165,10 @@ pub const fn stack_for(used: usize) -> usize {
 pub struct Engine {
     pre: InstancePre<State>,
     prelude: Bytecode,
-    // Dropped last: it stops the ticker's thread.
+    // Dropped after the instances' code: it stops and joins the ticker's thread.
     ticker: Ticker,
+    // Dropped last, once the ticker is gone: another engine may then be loaded.
+    _claim: Claim,
 }
 
 impl std::fmt::Debug for Engine {
@@ -121,11 +179,18 @@ impl std::fmt::Debug for Engine {
 
 impl Engine {
     /// Loads the embedded module with the shared configuration, starts the ticker and
-    /// compiles the prelude; on a thread with [`REQUIRED_STACK`].
+    /// compiles the prelude; on a thread with [`REQUIRED_STACK`]. One engine per process:
+    /// another load while it lives is refused ([`EngineError::Loaded`]).
     pub fn load() -> Result<Engine, EngineError> {
         if !stack_enough() {
             return Err(EngineError::Stack);
         }
+        let claim = Claim::take().ok_or(EngineError::Loaded)?;
+        Engine::load_with(claim)
+    }
+
+    /// Loads the engine under `claim`, which a failure (or a panic) drops.
+    fn load_with(claim: Claim) -> Result<Engine, EngineError> {
         let (engine, module) = platform::load(MODULE).map_err(EngineError::Module)?;
         let linker = instance::linker(&engine).map_err(|_| EngineError::Link)?;
         let pre = linker
@@ -147,6 +212,7 @@ impl Engine {
             pre,
             prelude: Bytecode::new(bytes, [0; 32]),
             ticker,
+            _claim: claim,
         })
     }
 
@@ -169,8 +235,10 @@ impl Engine {
         if !stack_enough() {
             return Err(CompileError::Breach(Breach::Trap));
         }
+        let started = Instant::now();
         let digest =
             geppio_platform::digest::sha256(source).ok_or(CompileError::Breach(Breach::Trap))?;
+        // Setting up the compile-only instance and compiling share one budget.
         let mut compiler = Instance::start(
             &self.pre,
             &self.ticker,
@@ -179,7 +247,8 @@ impl Engine {
             limits.time_ms,
         )
         .map_err(CompileError::Breach)?;
-        match compiler.run(&self.ticker, limits.time_ms, |c| c.compile(source)) {
+        let time_ms = left(started, limits.time_ms).map_err(CompileError::Breach)?;
+        match compiler.run(&self.ticker, time_ms, |c| c.compile(source)) {
             Ok(bytes) => Ok(Bytecode::new(bytes, digest)),
             Err(Failure::Exception) => Err(CompileError::Rejected),
             Err(Failure::Breach(breach)) => Err(CompileError::Breach(breach)),

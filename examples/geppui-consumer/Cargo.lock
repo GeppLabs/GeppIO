@@ -1416,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "geppui"
-version = "0.2.0-beta.40"
+version = "0.2.0-beta.41"
 dependencies = [
  "gpui",
  "regex",
@@ -1424,11 +1424,11 @@ dependencies = [
 
 [[package]]
 name = "geppui-board"
-version = "0.2.0-beta.40"
+version = "0.2.0-beta.41"
 
 [[package]]
 name = "geppui-board-view"
-version = "0.2.0-beta.40"
+version = "0.2.0-beta.41"
 dependencies = [
  "geppui",
  "geppui-board",

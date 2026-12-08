@@ -37,7 +37,7 @@ use super::{Broker, ENDS_KEPT, EndCause, InstanceEnd};
 use crate::authority::{Conditions, Need, Permit, Question, authorize, decide};
 use crate::error::HostError;
 use crate::identity::InstallationId;
-use crate::time::{MINUTE, Time};
+use crate::time::{MINUTE, Now};
 
 /// How many failures suspend a plugin, within [`FAILURE_SPAN`].
 pub const FAILURES: usize = 3;
@@ -51,7 +51,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: InstallationId,
         reason: StartReason,
-        now: Time,
+        now: Now,
     ) -> Option<InstanceId> {
         let plugin = self.registry.get(installation)?;
         if let Some(running) = plugin.instance {
@@ -96,7 +96,7 @@ impl<D: Disk> Broker<D> {
             ToGuest::Init(init),
             budgets,
             persistent,
-            now,
+            now.monotonic,
         );
         self.instances.insert(id, instance);
         if let Some(plugin) = self.registry.get_mut(installation) {
@@ -107,7 +107,7 @@ impl<D: Disk> Broker<D> {
     }
 
     /// Starts every enabled plugin whose manifest asks to start with the host.
-    pub fn start_up(&mut self, now: Time) {
+    pub fn start_up(&mut self, now: Now) {
         for id in self.registry.ids() {
             let startup = self
                 .registry
@@ -121,7 +121,7 @@ impl<D: Disk> Broker<D> {
 
     /// The effective budgets and persistence of an instance of `installation` starting now:
     /// each raise and `background.persistent` authorized (spent) as a request of it would be.
-    fn starting(&mut self, installation: InstallationId, now: Time) -> (Budgets, bool) {
+    fn starting(&mut self, installation: InstallationId, now: Now) -> (Budgets, bool) {
         let raise = |permit: Result<Permit, DenyReason>| match permit {
             Ok(permit) => match permit.allowed().scope().map(|scope| scope.view()) {
                 Some(ScopeView::Memory(n) | ScopeView::Time(n)) => Some(u64::from(n)),
@@ -144,7 +144,7 @@ impl<D: Disk> Broker<D> {
 
     /// The effective budgets an instance of `installation` would have now, and whether it may
     /// stay alive while idle, decided (nothing spent): for the host's screens.
-    pub fn effective_budgets(&self, installation: InstallationId, now: Time) -> (Budgets, bool) {
+    pub fn effective_budgets(&self, installation: InstallationId, now: Now) -> (Budgets, bool) {
         let memory = self
             .may_use(installation, Capability::BudgetMemory, now)
             .flatten();
@@ -168,7 +168,7 @@ impl<D: Disk> Broker<D> {
         &self,
         installation: InstallationId,
         capability: Capability,
-        now: Time,
+        now: Now,
     ) -> Option<Option<u64>> {
         let plugin = self.registry.get(installation)?;
         let need = Need::Capability {
@@ -194,7 +194,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: InstallationId,
         capability: Capability,
-        now: Time,
+        now: Now,
     ) -> Result<Permit, DenyReason> {
         self.worked();
         let plugin = self
@@ -214,14 +214,14 @@ impl<D: Disk> Broker<D> {
         let conditions = Conditions {
             trust: self.trust,
             policy: &self.policy,
-            now,
+            now: now.wall,
         };
         authorize(&mut self.grants, &question, &conditions)
     }
 
     /// Ends `instance` for `cause`: its callers are answered `unavailable`, its own calls are
     /// withdrawn from their providers; a cause that is a failure counts as one.
-    pub(super) fn end(&mut self, id: InstanceId, cause: EndCause, now: Time) {
+    pub(super) fn end(&mut self, id: InstanceId, cause: EndCause, now: Now) {
         let Some(instance) = self.instances.remove(&id) else {
             return;
         };
@@ -262,15 +262,15 @@ impl<D: Disk> Broker<D> {
 
     /// Counts a failure of `installation` at `now`; the third within [`FAILURE_SPAN`]
     /// suspends it, ending its instance.
-    pub(super) fn failed(&mut self, installation: InstallationId, now: Time) {
+    pub(super) fn failed(&mut self, installation: InstallationId, now: Now) {
         let Some(plugin) = self.registry.get_mut(installation) else {
             return;
         };
-        plugin.failures.push_back(now);
+        plugin.failures.push_back(now.monotonic);
         while plugin
             .failures
             .front()
-            .is_some_and(|at| now.since(*at) > FAILURE_SPAN)
+            .is_some_and(|at| now.monotonic.since(*at) > FAILURE_SPAN)
         {
             plugin.failures.pop_front();
         }
@@ -293,17 +293,17 @@ impl<D: Disk> Broker<D> {
 
     /// Stops `installation`'s running instance at once and clears its timers; the next event
     /// starts a new one.
-    pub fn stop(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+    pub fn stop(&mut self, installation: InstallationId, now: Now) -> Result<(), HostError> {
         self.halt(installation, None, now)
     }
 
     /// Stops `installation` and keeps it from starting until [`Broker::resume`].
-    pub fn pause(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+    pub fn pause(&mut self, installation: InstallationId, now: Now) -> Result<(), HostError> {
         self.halt(installation, Some(Run::Paused), now)
     }
 
     /// Stops `installation` and keeps it from starting until [`Broker::resume`].
-    pub fn disable(&mut self, installation: InstallationId, now: Time) -> Result<(), HostError> {
+    pub fn disable(&mut self, installation: InstallationId, now: Now) -> Result<(), HostError> {
         self.halt(installation, Some(Run::Disabled), now)
     }
 
@@ -323,7 +323,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: InstallationId,
         run: Option<Run>,
-        now: Time,
+        now: Now,
     ) -> Result<(), HostError> {
         let plugin = self
             .registry

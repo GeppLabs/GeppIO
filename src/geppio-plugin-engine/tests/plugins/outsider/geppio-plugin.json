@@ -1,0 +1,40 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.outsider",
+  "name": {
+    "en": "Outsider"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": [
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.deputy"
+      },
+      "kind": "service",
+      "name": "relay",
+      "version": 1,
+      "purpose": {
+        "en": "Asks through the deputy."
+      }
+    },
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.vault"
+      },
+      "kind": "service",
+      "name": "vault.read",
+      "version": 1,
+      "purpose": {
+        "en": "Reads the vault."
+      }
+    }
+  ]
+}

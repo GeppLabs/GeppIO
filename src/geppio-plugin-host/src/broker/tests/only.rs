@@ -43,7 +43,7 @@ fn permit_for(
     let conditions = Conditions {
         trust: Trust::NotTrusted,
         policy: &policy,
-        now: now(),
+        now: now().wall,
     };
     authorize(store, &question, &conditions).unwrap()
 }

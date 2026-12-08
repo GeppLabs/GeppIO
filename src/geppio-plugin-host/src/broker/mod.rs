@@ -21,7 +21,9 @@
 //! [`host`]'s; no frame reaches it. Every change it makes is checked against the calls and
 //! subscriptions in flight at once: what no longer counts ends with `revoked`.
 //!
-//! Time is the caller's: every method that depends on it takes the moment.
+//! Time is the caller's: every method that depends on it takes the moment, read from both
+//! clocks ([`Now`]): the monotonic one for everything scheduled, the wall clock for grants and
+//! the times shown to the person.
 
 mod calls;
 mod chain;
@@ -56,13 +58,15 @@ pub use lifecycle::{FAILURE_SPAN, FAILURES};
 pub use rate::{LOG_BURST, LOG_PER_SECOND};
 pub use registry::Run;
 pub use tick::{IDLE_MS, QUEUED_BYTES};
+pub use turns::COMPUTED_PERCENT;
+pub(crate) use turns::Measure;
 
 use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
 use crate::grants_file::GrantsFile;
 use crate::identity::InstallationId;
 use crate::service::{DataStore, LogRecord, Logs, Storage, StoreError, Timers};
-use crate::time::Time;
+use crate::time::{Monotonic, Now};
 use events::Events;
 use instance::Instance;
 use registry::Registry;
@@ -79,7 +83,7 @@ pub const RETRY_MAX_MS: u64 = 60_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Backoff {
     /// The next attempt, once the failure was seen.
-    next: Option<Time>,
+    next: Option<Monotonic>,
     /// The delay after the next attempt.
     delay: u64,
 }
@@ -96,7 +100,7 @@ impl Default for Backoff {
 impl Backoff {
     /// Whether an attempt is due at `now`; the first call only sets the first attempt, and
     /// each attempt sets the next one, twice as far.
-    fn due(&mut self, now: Time) -> bool {
+    fn due(&mut self, now: Monotonic) -> bool {
         match self.next {
             None => {
                 self.next = Some(now.after(self.delay));
@@ -151,6 +155,11 @@ pub enum EndCause {
     StartTimeout,
     /// It broke a budget only the runtime holds, or trapped. A failure.
     Breach(crate::runtime::Breach),
+    /// A delivery (or its start) ran past its time budget while its thread computed less than
+    /// [`COMPUTED_PERCENT`] of that budget: the machine was busy or asleep, not the plugin.
+    /// What it was handling ends as for any end, and the next event starts a new instance.
+    /// Not a failure.
+    Slow,
     /// One turn reached its bound
     /// ([`MAX_TURN_FRAMES`](crate::runtime::MAX_TURN_FRAMES), [`TURN_BYTES`](crate::runtime::TURN_BYTES)):
     /// none of its frames was read. A failure.
@@ -303,11 +312,11 @@ impl<D: Disk> Broker<D> {
         self.work.set(self.work.get().saturating_add(1));
     }
 
-    fn conditions(&self, now: Time) -> Conditions<'_> {
+    fn conditions(&self, now: Now) -> Conditions<'_> {
         Conditions {
             trust: self.trust,
             policy: &self.policy,
-            now,
+            now: now.wall,
         }
     }
 
@@ -315,12 +324,12 @@ impl<D: Disk> Broker<D> {
     /// or, when nothing changed but a queued save failed in a way that may pass, once its
     /// delay is over: 1 s after the failure is seen, then twice as long each time, at most a
     /// minute.
-    fn save(&mut self, waited: bool, now: Time) -> Saved {
+    fn save(&mut self, waited: bool, now: Now) -> Saved {
         let retry = self.file.as_ref().is_some_and(GrantsFile::needs_retry);
         if !retry {
             self.backoff = Backoff::default();
         }
-        if self.grants.revision() == self.saved && (!retry || !self.backoff.due(now)) {
+        if self.grants.revision() == self.saved && (!retry || !self.backoff.due(now.monotonic)) {
             return Saved::Unchanged;
         }
         let Some(file) = &self.file else {

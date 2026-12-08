@@ -3,8 +3,8 @@
 //!
 //! - **start** compiles the launch's code to bytecode (through the cache, keyed by the pinned
 //!   module and the source's SHA-256), instantiates the module with the launch's memory
-//!   budget as its cap and sets up the prelude; a failure is a breach, a source that does not
-//!   compile a trap (a failed start);
+//!   budget as its cap and sets up the prelude, all within one event-time budget in real time;
+//!   a failure is a breach, a source that does not compile a trap (a failed start);
 //! - **deliver** hands the prelude one host frame and runs it, the microtasks it leads to and,
 //!   after the first frame (`init`), the plugin's module, with the launch's event-time budget
 //!   as a deadline in real time; the frames the instance sent go to the host's bounded
@@ -13,30 +13,27 @@
 //!   failure a trap, and the instance is disposed;
 //! - **stop** drops the instance's store.
 //!
-//! Nothing is shared between instances but the module's code; nothing is buffered across
-//! turns. The runtime runs code only on a thread with [`REQUIRED_STACK`](crate::REQUIRED_STACK)
-//! left: on another it refuses (a trap), never overflows.
+//! The only time the code sees is the time of day the host passes with each start and
+//! delivery (its pump's, in whole milliseconds). Nothing is shared between instances but the
+//! module's code; nothing is buffered across turns. The runtime runs code only on a thread
+//! with [`REQUIRED_STACK`](crate::REQUIRED_STACK) left: on another it refuses (a trap), never
+//! overflows.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use geppio_platform::engine::MODULE_SHA256;
 use geppio_plugin_api::limits;
-use geppio_plugin_host::{Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};
+use geppio_plugin_host::{Breach, Frames, Launch, PluginRuntime, Time, Turn, TurnEnd};
 
 use crate::bytecode::{Bytecode, Cache};
-use crate::engine::{CompileError, Engine, Limits, stack_enough};
+use crate::engine::{CompileError, Engine, Limits, left, stack_enough};
 use crate::instance::{Failure, Instance, Mode};
-
-/// The time of day the engine gives its code: milliseconds since 1970, read at the start of
-/// each turn (the code sees it in whole milliseconds and frozen during the turn).
-pub type WallClock = fn() -> u64;
 
 /// The runtime (see the module documentation).
 pub struct EngineRuntime {
     engine: Arc<Engine>,
     cache: Cache,
-    clock: WallClock,
 }
 
 impl std::fmt::Debug for EngineRuntime {
@@ -67,19 +64,17 @@ impl EngineInstance {
     }
 }
 
-/// Whole milliseconds, rounded up.
-fn millis(started: Instant) -> u64 {
-    let micros = started.elapsed().as_micros();
-    u64::try_from(micros.div_ceil(1_000)).unwrap_or(u64::MAX)
+/// Microseconds since `started`.
+fn micros(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
 impl EngineRuntime {
-    /// A runtime over `engine`, its code reading the time of day from `clock`.
-    pub fn new(engine: Arc<Engine>, clock: WallClock) -> EngineRuntime {
+    /// A runtime over `engine`.
+    pub fn new(engine: Arc<Engine>) -> EngineRuntime {
         EngineRuntime {
             engine,
             cache: Cache::default(),
-            clock,
         }
     }
 
@@ -108,7 +103,8 @@ impl EngineRuntime {
 impl PluginRuntime for EngineRuntime {
     type Instance = EngineInstance;
 
-    fn start(&mut self, launch: Launch<'_>) -> Result<EngineInstance, Breach> {
+    fn start(&mut self, launch: Launch<'_>, wall: Time) -> Result<EngineInstance, Breach> {
+        let started = Instant::now();
         if !stack_enough() || launch.code.len() > limits::BUNDLE_BYTES {
             return Err(Breach::Trap);
         }
@@ -117,9 +113,10 @@ impl PluginRuntime for EngineRuntime {
             .and_then(|mib| mib.checked_mul(1_048_576))
             .ok_or(Breach::Memory)?;
         let event_ms = launch.budgets.event_ms();
+        // Compiling, instantiating and setting up the prelude share one budget.
         let limits = Limits {
             memory_bytes: memory_cap,
-            time_ms: event_ms,
+            time_ms: left(started, event_ms)?,
         };
         let module = self.bytecode(launch.code, limits)?;
         let engine = &self.engine;
@@ -128,12 +125,14 @@ impl PluginRuntime for EngineRuntime {
             engine.ticker(),
             Mode::Plugin,
             memory_cap,
-            event_ms,
+            left(started, event_ms)?,
         )?;
-        instance.set_clock((self.clock)());
+        instance.set_clock(wall.millis());
         let prelude = engine.prelude().bytes();
         instance
-            .run(engine.ticker(), event_ms, |i| i.load_prelude(prelude))
+            .run(engine.ticker(), left(started, event_ms)?, |i| {
+                i.load_prelude(prelude)
+            })
             .map_err(|failure| match failure {
                 Failure::Breach(breach) => breach,
                 Failure::Exception => Breach::Trap,
@@ -147,7 +146,7 @@ impl PluginRuntime for EngineRuntime {
         })
     }
 
-    fn deliver(&mut self, handle: &mut EngineInstance, frame: &[u8]) -> Turn {
+    fn deliver(&mut self, handle: &mut EngineInstance, frame: &[u8], wall: Time) -> Turn {
         let started = Instant::now();
         let Some(instance) = handle.instance.as_mut() else {
             return Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap));
@@ -156,7 +155,7 @@ impl PluginRuntime for EngineRuntime {
             handle.instance = None;
             return Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap));
         }
-        instance.set_clock((self.clock)());
+        instance.set_clock(wall.millis());
         let module = handle.module.take();
         let ticker = self.engine.ticker();
         let result = instance.run(ticker, handle.event_ms, |i| {
@@ -169,7 +168,7 @@ impl PluginRuntime for EngineRuntime {
         let frames = instance.take_frames();
         let end = match result {
             Ok(()) => TurnEnd::Settled {
-                used_ms: millis(started),
+                used_us: micros(started),
             },
             Err(Failure::Breach(breach)) => TurnEnd::Breach(breach),
             // The prelude threw: it was broken, by a fault of the host or by the plugin.

@@ -1,0 +1,15 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.hog-storage",
+  "name": {
+    "en": "Storage hog"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": []
+}

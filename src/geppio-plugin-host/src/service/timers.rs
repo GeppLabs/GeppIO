@@ -1,7 +1,8 @@
 //! A plugin's named timers: at most `budget::DEFAULTS.timers()` (16) per installation; one
 //! more is refused `budgetExceeded`/`timers`, and setting a name already set replaces it.
-//! The broker fires them at its tick, through the caller's clock: a timer is authorized when
-//! it fires, and fires again no sooner than the minimum interval (`DEFAULTS.timer_min_ms()`).
+//! The broker fires them at its tick, by the monotonic clock (a change of the time of day moves
+//! none): a timer is authorized when it fires, and fires again no sooner than the minimum
+//! interval (`DEFAULTS.timer_min_ms()`).
 
 use std::collections::BTreeMap;
 
@@ -12,12 +13,12 @@ use geppio_plugin_api::{Budget, Capability, Json, Name};
 use super::caller_of;
 use crate::authority::Permit;
 use crate::identity::Installation;
-use crate::time::Time;
+use crate::time::Monotonic;
 
 /// One timer: when it is due next, and its period if it repeats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Timer {
-    pub(crate) due: Time,
+    pub(crate) due: Monotonic,
     pub(crate) every: Option<u64>,
 }
 
@@ -47,7 +48,7 @@ impl Timers {
         name: Name,
         after_ms: u64,
         every_ms: Option<u64>,
-        now: Time,
+        now: Monotonic,
     ) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Timer)?;
         self.fits(&installation, &name)?;
@@ -77,7 +78,7 @@ impl Timers {
     }
 
     /// The names of `installation`'s timers due at `now`.
-    pub(crate) fn due(&self, installation: &Installation, now: Time) -> Vec<Name> {
+    pub(crate) fn due(&self, installation: &Installation, now: Monotonic) -> Vec<Name> {
         self.tables
             .get(installation)
             .into_iter()
@@ -89,7 +90,7 @@ impl Timers {
 
     /// The timer `name` fired at `now`: one that repeats is due again after its period, never
     /// sooner than the minimum interval from now; any other is gone.
-    pub(crate) fn fired(&mut self, installation: &Installation, name: &Name, now: Time) {
+    pub(crate) fn fired(&mut self, installation: &Installation, name: &Name, now: Monotonic) {
         let Some(table) = self.tables.get_mut(installation) else {
             return;
         };

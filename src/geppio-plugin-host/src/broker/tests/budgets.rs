@@ -116,7 +116,7 @@ fn the_time_share_holds_deliveries_back_for_the_rest_of_the_minute() {
         })
     });
     lab.wake(lab.store, now());
-    lab.host.tick(now());
+    lab.tick(now());
     let events = |frames: Vec<ToGuest>| {
         frames
             .iter()
@@ -124,13 +124,13 @@ fn the_time_share_holds_deliveries_back_for_the_rest_of_the_minute() {
             .count()
     };
     assert_eq!(events(lab.seen(READER)), 10);
-    lab.host.tick(at(59_999));
+    lab.tick(at(59_999));
     assert_eq!(events(lab.seen(READER)), 0, "the rest of the minute");
     assert!(
         lab.host.broker().instance_of(lab.reader).is_some(),
         "not idle"
     );
-    lab.host.tick(at(60_000));
+    lab.tick(at(60_000));
     assert_eq!(events(lab.seen(READER)), 1);
     assert_eq!(failures(&lab, lab.reader), 0, "a throttle, never a failure");
 }
@@ -160,7 +160,7 @@ fn log_lines_past_their_limit_are_dropped_and_counted_never_a_failure() {
     lab.wake(lab.reader, now());
     assert_eq!(lab.host.broker().log(lab.reader).count(), burst);
     assert_eq!(lab.host.broker().log_dropped(lab.reader), 1);
-    lab.host.tick(at(1_000));
+    lab.tick(at(1_000));
     assert_eq!(
         lab.host.broker().log(lab.reader).count(),
         burst + per_second
@@ -318,7 +318,7 @@ fn an_event_provider_driving_a_consumer_into_rate_refusals_gets_nobody_suspended
         })
     });
     lab.wake(lab.store, now());
-    lab.host.tick(now());
+    lab.tick(now());
     assert!(
         refused(&lab.seen(READER), Budget::Rate) > 3,
         "refused in many turns"
@@ -350,7 +350,7 @@ fn a_silent_provider_making_a_caller_hit_its_pending_calls_gets_nobody_suspended
     lab.wake(lab.reader, now());
     let mut refusals = 0;
     for second in 1..=3 {
-        lab.host.tick(at(second * 1_000));
+        lab.tick(at(second * 1_000));
         refusals += refused(&lab.seen(READER), Budget::PendingCalls);
     }
     assert!(refusals >= 3, "{refusals}");

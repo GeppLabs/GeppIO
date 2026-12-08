@@ -1,0 +1,25 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.slowpoke",
+  "name": {
+    "en": "Slowpoke"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "capabilities": [],
+  "exposes": [
+    {
+      "kind": "service",
+      "name": "slow",
+      "version": 1,
+      "protected": false,
+      "purpose": {
+        "en": "Answers after a while."
+      }
+    }
+  ],
+  "consumes": []
+}

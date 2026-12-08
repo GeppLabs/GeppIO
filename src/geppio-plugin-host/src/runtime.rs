@@ -22,14 +22,19 @@
 //!   says so, so the runtime can end the turn, and the host ends the instance (a failure)
 //!   without reading any of its frames. So no runtime can hand the host an unbounded turn;
 //!   everything else about a frame is read by the host's strict reader;
-//! - the budgets it enforces come with [`Launch`]; it reports how long each turn computed, so
-//!   the host can hold the time share. A turn cut short by a breach hands back only the frames
-//!   sent before it, which the host reads before it ends the instance;
+//! - the budgets it enforces come with [`Launch`]; it reports how long each turn computed (the
+//!   host also measures each turn itself, and charges the larger to the time share). A turn
+//!   cut short by a breach hands back only the frames sent before it, which the host reads
+//!   before it ends the instance;
+//! - the only time it gives the instance is the time of day the host passes with each start
+//!   and delivery, the same through one pump;
 //! - a runtime that panics is a trap for the instance it was running: the host discards that
 //!   handle and goes on.
 
 use geppio_format::{ShapeLimits, parse_with};
 use geppio_plugin_api::{Budgets, Manifest, limits};
+
+use crate::time::Time;
 
 /// The most frames other than log lines one turn hands back.
 pub const MAX_TURN_FRAMES: usize = 1_024;
@@ -169,10 +174,10 @@ pub enum Breach {
 /// How a turn ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TurnEnd {
-    /// It settled, having computed for `used_ms`.
+    /// It settled, having computed for `used_us`.
     Settled {
-        /// The computation the turn took, in ms.
-        used_ms: u64,
+        /// The computation the turn took, in µs, not rounded up.
+        used_us: u64,
     },
     /// A breach ended it: the instance is gone in the runtime.
     Breach(Breach),
@@ -214,11 +219,13 @@ pub trait PluginRuntime {
     type Instance;
 
     /// Starts an instance; a start that breaks a budget or traps is refused with its breach.
-    fn start(&mut self, launch: Launch<'_>) -> Result<Self::Instance, Breach>;
+    /// `wall` is the time of day the instance sees, its pump's.
+    fn start(&mut self, launch: Launch<'_>, wall: Time) -> Result<Self::Instance, Breach>;
 
     /// Delivers one host frame and runs the instance until the turn settles: the frames it
-    /// sent meanwhile, and how the turn ended.
-    fn deliver(&mut self, instance: &mut Self::Instance, frame: &[u8]) -> Turn;
+    /// sent meanwhile, and how the turn ended. `wall` is the time of day the instance sees:
+    /// the host reads it once per pump, so every delivery of a pump gives the same.
+    fn deliver(&mut self, instance: &mut Self::Instance, frame: &[u8], wall: Time) -> Turn;
 
     /// Stops an instance at once and frees what it holds.
     fn stop(&mut self, instance: Self::Instance);

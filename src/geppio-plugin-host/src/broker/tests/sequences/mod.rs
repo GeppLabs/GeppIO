@@ -1,6 +1,7 @@
 //! Generated sequences of turns and host changes, against the pure decision and an independent
 //! model of chains: grants given and revoked, advanced modes, policies and trust changed,
-//! plugins stopped, paused, resumed and reinstalled, time moving, and four plugins taking what
+//! plugins stopped, paused, resumed and reinstalled, time moving (the time of day also set
+//! forward and back on its own), and four plugins taking what
 //! waits for them in turns, as the runtime's driver hands them over (`Broker::turn`), each turn
 //! sending requests, answers and `started`, computing for a generated time, sometimes breaking
 //! a budget or sending a frame the prelude never would, so throttles, failures and
@@ -30,9 +31,11 @@ use serde_json::{Value, json};
 use super::*;
 use crate::authority::tests::Lcg;
 use crate::authority::{Need, Trust};
+use crate::broker::Measure;
 use crate::broker::Run as Running;
 use crate::grant::Subject;
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
+use crate::time::DAY;
 use model::{Chains, Made, allowed, chain_refuses, need_of, without_grant};
 
 const THIRD: &str = "acme.third";
@@ -72,7 +75,7 @@ struct Seen {
 
 struct Run {
     broker: Broker<MemoryDisk>,
-    now: Time,
+    now: Now,
     third: InstallationId,
     next_installation: u8,
     sides: BTreeMap<InstanceId, Side>,
@@ -234,6 +237,14 @@ impl Run {
             }
             9..=11 => {
                 self.now = self.now.after(rng.next() % 6_000);
+                // Now and then the time of day is set forward or back on its own, by up to a
+                // day: grants count by it, nothing scheduled does.
+                let wall = self.now.wall.millis();
+                match rng.below(8) {
+                    0 => self.now.wall = Time::from_millis(wall + rng.next() % DAY),
+                    1 => self.now.wall = Time::from_millis(wall.saturating_sub(rng.next() % DAY)),
+                    _ => {}
+                }
                 self.broker.tick(self.now);
             }
             _ => {
@@ -468,12 +479,7 @@ impl Run {
             }
         }
         let timers = self.broker.policy.allows(Capability::Timer);
-        if self
-            .broker
-            .instances
-            .get_mut(&id)
-            .is_some_and(|i| i.throttled(self.now))
-        {
+        if self.broker.throttled(id, self.now) {
             self.seen.throttled += 1;
         }
         let Some(bytes) = self.broker.next_frame(id, self.now) else {
@@ -679,16 +685,17 @@ impl Run {
             0 => TurnEnd::Breach(Breach::Time),
             1 => {
                 let _ = frames.push(br#"{"type":"bogus"}"#.to_vec());
-                TurnEnd::Settled { used_ms: 0 }
+                TurnEnd::Settled { used_us: 0 }
             }
             2..=5 => TurnEnd::Settled {
-                used_ms: 1_500 + rng.next() % 500,
+                used_us: (1_500 + rng.next() % 500) * 1_000,
             },
             _ => TurnEnd::Settled {
-                used_ms: rng.next() % 20,
+                used_us: rng.next() % 20_000,
             },
         };
-        self.broker.turn(id, Turn::new(frames, end), self.now);
+        self.broker
+            .turn(id, Turn::new(frames, end), Measure::default(), self.now);
     }
 }
 

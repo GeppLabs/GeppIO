@@ -125,7 +125,7 @@ fn a_turn_past_its_frames_is_a_flood() {
     assert!(started.instance.memory_bytes().is_none(), "disposed");
     let turn = started
         .runtime
-        .deliver(&mut started.instance, &init(DEFAULTS));
+        .deliver(&mut started.instance, &init(DEFAULTS), wall());
     assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap));
 }
 
@@ -139,8 +139,8 @@ fn a_flooded_turn_says_so() {
         code: b"for (let i = 0; i < 1100; i++) geppio.storage.keys();",
         budgets: DEFAULTS,
     };
-    let mut instance = runtime.start(launch).expect("starts");
-    let turn = runtime.deliver(&mut instance, &init(DEFAULTS));
+    let mut instance = runtime.start(launch, wall()).expect("starts");
+    let turn = runtime.deliver(&mut instance, &init(DEFAULTS), wall());
     assert!(turn.frames().flooded());
 }
 
@@ -149,7 +149,9 @@ fn a_flooded_turn_says_so() {
 fn a_host_frame_too_large_disposes_the_instance() {
     let mut started = start("geppio.log.info('ready');");
     let frame = vec![b' '; limits::FRAME_BYTES + 1];
-    let turn = started.runtime.deliver(&mut started.instance, &frame);
+    let turn = started
+        .runtime
+        .deliver(&mut started.instance, &frame, wall());
     assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap));
     assert!(started.instance.memory_bytes().is_none(), "disposed");
 }

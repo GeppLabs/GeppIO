@@ -40,7 +40,7 @@ pub(super) fn decision(
     b: &Broker<MemoryDisk>,
     holder: InstallationId,
     need: &Need,
-    now: Time,
+    now: Now,
 ) -> Option<Decision> {
     let question = question(b, holder, need)?;
     Some(decide(&b.grants, &question, &b.conditions(now)))
@@ -51,7 +51,7 @@ pub(super) fn allowed(
     b: &Broker<MemoryDisk>,
     holder: InstallationId,
     need: &Need,
-    now: Time,
+    now: Now,
 ) -> bool {
     decision(b, holder, need, now).is_some_and(|d| d.allowed().is_some())
 }
@@ -62,7 +62,7 @@ pub(super) fn without_grant(
     b: &Broker<MemoryDisk>,
     holder: InstallationId,
     need: &Need,
-    now: Time,
+    now: Now,
 ) -> bool {
     let Some(question) = question(b, holder, need) else {
         return false;
@@ -72,7 +72,7 @@ pub(super) fn without_grant(
 }
 
 /// Whether `holder` holds a lasting grant (for the session or until revoked) allowing `need`.
-fn lasting(b: &Broker<MemoryDisk>, holder: InstallationId, need: &Need, now: Time) -> bool {
+fn lasting(b: &Broker<MemoryDisk>, holder: InstallationId, need: &Need, now: Now) -> bool {
     let grant = decision(b, holder, need, now).and_then(|d| d.allowed().and_then(|a| a.grant()));
     grant.is_some_and(|id| {
         b.grants
@@ -249,7 +249,7 @@ pub(super) fn chain_refuses(
     target: InstallationId,
     need: &Need,
     upstream: &Upstream,
-    now: Time,
+    now: Now,
 ) -> bool {
     let Need::Edge { key, .. } = need else {
         return false;

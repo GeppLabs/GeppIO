@@ -2,8 +2,10 @@
   "kind": "geppio-plugin",
   "version": 1,
   "api": "1.0",
-  "id": "acme.trivial",
-  "name": { "en": "Trivial" },
+  "id": "acme.hog-flood",
+  "name": {
+    "en": "Flood hog"
+  },
   "pluginVersion": "1.0.0",
   "entry": "main.js",
   "activation": "startup",

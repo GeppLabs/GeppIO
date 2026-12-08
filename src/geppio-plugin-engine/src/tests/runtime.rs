@@ -9,7 +9,7 @@ use wasmtime::ExternType;
 
 use super::*;
 use crate::instance::{Failure, Instance, Mode};
-use crate::{CompileError, Limits};
+use crate::{CompileError, Limits, stack_for};
 
 fn limits() -> Limits {
     Limits {
@@ -101,14 +101,14 @@ fn a_rejected_source_fails_the_start_and_sources_are_compiled_once() {
         code: b"export const = ;",
         budgets: DEFAULTS,
     };
-    assert!(matches!(runtime.start(bad), Err(Breach::Trap)));
+    assert!(matches!(runtime.start(bad, wall()), Err(Breach::Trap)));
     let good = Launch {
         manifest: &manifest,
         code: b"export {};",
         budgets: DEFAULTS,
     };
-    let first = runtime.start(good).expect("starts");
-    let second = runtime.start(good).expect("starts");
+    let first = runtime.start(good, wall()).expect("starts");
+    let second = runtime.start(good, wall()).expect("starts");
     assert_eq!(runtime.cached(), 1);
     runtime.stop(first);
     runtime.stop(second);
@@ -129,7 +129,7 @@ fn a_growth_past_the_cap_is_a_memory_breach_even_if_caught() {
     assert!(started.instance.memory_bytes().is_none(), "disposed");
     let turn = started
         .runtime
-        .deliver(&mut started.instance, &init(DEFAULTS));
+        .deliver(&mut started.instance, &init(DEFAULTS), wall());
     assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap));
     assert!(turn.frames().is_empty());
 }
@@ -179,6 +179,25 @@ fn a_thread_with_too_little_stack_runs_no_code() {
         .join()
         .expect("joined");
     assert_eq!(refused, Err(CompileError::Breach(Breach::Trap)));
+}
+
+/// One engine per process, so one ticker: a second load while one lives is refused. The
+/// plugins' thread has the stack an instance needs.
+#[test]
+fn one_engine_per_process_on_a_thread_with_its_stack() {
+    let _held = engine();
+    assert_eq!(Engine::load().err(), Some(crate::EngineError::Loaded));
+    let ran = crate::host_thread()
+        .spawn(|| {
+            start("geppio.log.info('on the plugins thread');")
+                .frames
+                .len()
+        })
+        .expect("the plugins' thread")
+        .join()
+        .expect("joined");
+    assert_eq!(ran, 2, "its log line and `started`");
+    assert_eq!(crate::HOST_THREAD_STACK, stack_for(512 * 1_024));
 }
 
 /// The first turn runs the plugin's module after `init`; `started` comes when its evaluation
@@ -256,7 +275,7 @@ fn a_plugin_module_imports_nothing() {
             budgets: DEFAULTS,
         };
         assert!(
-            matches!(runtime.start(launch), Err(Breach::Trap)),
+            matches!(runtime.start(launch, wall()), Err(Breach::Trap)),
             "{source}"
         );
     }

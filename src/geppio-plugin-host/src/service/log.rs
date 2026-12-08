@@ -13,7 +13,7 @@ use super::caller_of;
 use crate::authority::Permit;
 use crate::broker::rate::Bucket;
 use crate::identity::Installation;
-use crate::time::Time;
+use crate::time::{Monotonic, Now, Time};
 
 /// The most lines one installation's log keeps; an older one is dropped.
 pub const LINES: usize = 256;
@@ -27,7 +27,7 @@ pub struct LogRecord {
 }
 
 impl LogRecord {
-    /// When the host received it.
+    /// When the host received it, on the wall clock.
     pub fn at(&self) -> Time {
         self.at
     }
@@ -69,15 +69,15 @@ impl Logs {
         permit: Permit,
         level: LogLevel,
         text: PluginText,
-        now: Time,
+        now: Now,
     ) -> Result<(), ReplyError> {
         let installation = caller_of(&permit, Capability::Log)?;
         let lines = self.lines.entry(installation).or_insert_with(|| Lines {
             records: VecDeque::new(),
-            limit: Bucket::logs(now),
+            limit: Bucket::logs(now.monotonic),
             dropped: 0,
         });
-        if !lines.limit.take(now) {
+        if !lines.limit.take(now.monotonic) {
             lines.dropped = lines.dropped.saturating_add(1);
             return Ok(());
         }
@@ -85,7 +85,7 @@ impl Logs {
             lines.records.pop_front();
         }
         lines.records.push_back(LogRecord {
-            at: now,
+            at: now.wall,
             level,
             text,
         });
@@ -104,7 +104,7 @@ impl Logs {
             installation.clone(),
             Lines {
                 records: VecDeque::new(),
-                limit: Bucket::logs(crate::time::Time::EPOCH),
+                limit: Bucket::logs(Monotonic::ORIGIN),
                 dropped: n,
             },
         );

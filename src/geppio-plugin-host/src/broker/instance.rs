@@ -27,15 +27,19 @@ use geppio_plugin_api::{
 use super::chain::Chain;
 use super::rate::Bucket;
 use crate::identity::{Installation, InstallationId};
-use crate::time::{SECOND, Time};
+use crate::time::{Monotonic, SECOND};
 
 /// The most calls an instance keeps in its chain individually after their callers stopped
 /// waiting; beyond, their chains join a union kept until the instance ends.
 pub const ORPHANS: usize = 64;
 
-/// How long an instance has to start (to send `started`) after it was created, in ms; one
-/// that has not is ended, a failure. While it waits for the answer to a call of its own, it
-/// has until that call's deadline and [`REPLY_TAKE_MS`] more, if that is later.
+/// How long an instance has to start (to send `started`), in ms, counting only the time in
+/// which the host owed it nothing: from each frame it takes before it started (its `init`, a
+/// reply), and never while one waits for it (its installation used its time share, the pump
+/// was serving others, or none came yet). One that has not started by then is ended, a
+/// failure. While it waits for the answer to a call of its own, it has until that call's
+/// deadline and [`REPLY_TAKE_MS`] more, if that is later; the answer then waits for it. While it waits for the answer to a call of its
+/// own, it has until that call's deadline and [`REPLY_TAKE_MS`] more, if that is later.
 pub const START_MS: u64 = 5_000;
 
 /// The time a starting instance has to take the answer to a call it waits for (a `timeout`
@@ -74,11 +78,12 @@ pub(crate) struct Slice {
 #[derive(Clone, Debug)]
 pub(crate) struct Orphan {
     pub(crate) chain: Chain,
-    pub(crate) deadline: Time,
+    pub(crate) deadline: Monotonic,
 }
 
-/// The window of the time share, in whole seconds: the computation of an instance's turns in
-/// the last [`SHARE_SECONDS`] seconds (the current one included) is held to
+/// The window of the time share, in whole seconds of the monotonic clock: the computation of
+/// an installation's turns and starts in the last [`SHARE_SECONDS`] seconds (the current one
+/// included), whichever of its instances ran them, counted in µs, is held to
 /// `Budgets::share_ms` (15,000 ms); past it, its deliveries wait (a throttle, never a
 /// failure).
 pub const SHARE_SECONDS: u64 = 60;
@@ -131,7 +136,7 @@ pub(crate) struct Outbound {
     /// What the caller was handling when it called: its answer is handled under it too.
     pub(crate) origin: Option<Handling>,
     /// When the caller is answered `timeout`.
-    pub(crate) deadline: Time,
+    pub(crate) deadline: Monotonic,
 }
 
 /// A call for this instance as a provider.
@@ -144,7 +149,7 @@ pub(crate) struct Inbound {
     /// The caller's installation.
     pub(crate) from: InstallationId,
     /// When its caller stops waiting for it.
-    pub(crate) deadline: Time,
+    pub(crate) deadline: Monotonic,
     /// The request it answers, in the caller's channel.
     pub(crate) request: RequestId,
     /// A command (answered `null`) or a service.
@@ -190,13 +195,10 @@ pub(crate) struct Instance {
     pub(crate) budgets: Budgets,
     /// Whether it may stay alive while idle (`background.persistent`), as at its start.
     pub(crate) persistent: bool,
-    /// When it is ended unless it sent `started` ([`START_MS`]).
-    pub(crate) start_by: Time,
+    /// When it is ended unless it sent `started` or a frame waits for it ([`START_MS`]).
+    pub(crate) start_by: Monotonic,
     /// When it last took a frame that was not about its own timers: what idle counts from.
-    pub(crate) active: Time,
-    /// The computation of its turns in the time share's window, per second: which second
-    /// (since the epoch), and how long. At most [`SHARE_SECONDS`] entries.
-    pub(crate) share: VecDeque<(u64, u64)>,
+    pub(crate) active: Monotonic,
 }
 
 impl Instance {
@@ -207,7 +209,7 @@ impl Instance {
         init: ToGuest,
         budgets: Budgets,
         persistent: bool,
-        now: Time,
+        now: Monotonic,
     ) -> Instance {
         let mut instance = Instance {
             installation,
@@ -225,7 +227,6 @@ impl Instance {
             persistent,
             start_by: now.after(START_MS),
             active: now,
-            share: VecDeque::new(),
         };
         instance.send(&init);
         instance
@@ -328,6 +329,14 @@ impl Instance {
         Some(call)
     }
 
+    /// Whether a frame it may take before it started (its `init`, a reply) waits for it: the
+    /// host owes it something, so its start cannot be late.
+    pub(crate) fn owed(&self) -> bool {
+        self.outbox
+            .iter()
+            .any(|waiting| matches!(waiting, Waiting::Frame { early: true, .. }))
+    }
+
     /// How many calls it is working on or has waiting: what makes it busy.
     pub(crate) fn load(&self) -> usize {
         self.serving.len() + self.undelivered.len()
@@ -337,7 +346,7 @@ impl Instance {
     /// answer, a call whose caller stopped waiting until that call's deadline, or a request
     /// waiting for an answer. Its own timers never keep it alive: it is suspended without
     /// other work and started again when one fires.
-    pub(crate) fn busy(&self, now: Time) -> bool {
+    pub(crate) fn busy(&self, now: Monotonic) -> bool {
         self.outbox
             .iter()
             .any(|waiting| !matches!(waiting, Waiting::Timer(_)))
@@ -346,36 +355,45 @@ impl Instance {
             || self.orphans.values().any(|orphan| now < orphan.deadline)
             || !self.undelivered.is_empty()
     }
+}
 
-    /// Records a turn's computation at `now`.
-    pub(crate) fn account(&mut self, used_ms: u64, now: Time) {
+/// The time share of one installation: the computation of its instances' turns and starts in
+/// the window, per second of the monotonic clock: which second, and how long in µs. At most
+/// [`SHARE_SECONDS`] entries. It belongs to the installation, so a new instance starts with
+/// what the ended ones computed.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Share {
+    seconds: VecDeque<(u64, u64)>,
+}
+
+impl Share {
+    /// Records `used_us` of computation at `now`.
+    pub(crate) fn charge(&mut self, used_us: u64, now: Monotonic) {
         let second = now.millis() / SECOND;
-        self.forget_share(second);
-        match self.share.back_mut() {
-            Some((at, ms)) if *at >= second => *ms = ms.saturating_add(used_ms),
-            _ => self.share.push_back((second, used_ms)),
+        self.forget(second);
+        match self.seconds.back_mut() {
+            Some((at, us)) if *at >= second => *us = us.saturating_add(used_us),
+            _ => self.seconds.push_back((second, used_us)),
         }
     }
 
-    /// Whether its deliveries wait at `now`: its turns of the time share's window computed
-    /// its share or more.
-    pub(crate) fn throttled(&mut self, now: Time) -> bool {
-        self.forget_share(now.millis() / SECOND);
-        let used = self
-            .share
+    /// The computation recorded in the window that ends at `now`, in µs.
+    pub(crate) fn used(&self, now: Monotonic) -> u64 {
+        let second = now.millis() / SECOND;
+        self.seconds
             .iter()
-            .fold(0u64, |sum, (_, ms)| sum.saturating_add(*ms));
-        used >= self.budgets.share_ms()
+            .filter(|(at, _)| second.saturating_sub(*at) < SHARE_SECONDS)
+            .fold(0u64, |sum, (_, us)| sum.saturating_add(*us))
     }
 
-    /// Forgets the seconds of the time share that left the window by `second`.
-    fn forget_share(&mut self, second: u64) {
+    /// Forgets the seconds that left the window by `second`.
+    fn forget(&mut self, second: u64) {
         while self
-            .share
+            .seconds
             .front()
             .is_some_and(|(at, _)| second.saturating_sub(*at) >= SHARE_SECONDS)
         {
-            self.share.pop_front();
+            self.seconds.pop_front();
         }
     }
 }

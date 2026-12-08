@@ -8,14 +8,28 @@ use geppio_plugin_api::{Name, PluginText};
 use serde_json::Value;
 
 use super::*;
-use crate::plugin_host::PluginHost;
-use crate::testing::{self, MemoryRuntime, Script};
+use crate::plugin_host::{Control, PluginHost, Pumped};
+use crate::testing::{self, ManualClock, MemoryRuntime, Script};
 
 pub(super) type Host = PluginHost<MemoryRuntime, MemoryDisk>;
 
-/// `now()` plus `ms`.
-pub(super) fn at(ms: u64) -> Time {
+/// `now()` plus `ms`, on both clocks.
+pub(super) fn at(ms: u64) -> Now {
     now().after(ms)
+}
+
+/// The bound of a pump in the lab: far past anything a test does.
+pub(super) const PUMP_MS: u64 = 60_000;
+
+/// Pumps `host` until nothing waits, as a host thread does between its messages; a test
+/// fails instead of looping.
+pub(super) fn drain<R: crate::PluginRuntime, D: geppio_fs::Disk>(host: &mut PluginHost<R, D>) {
+    for _ in 0..1_000 {
+        if host.pump(PUMP_MS) == Pumped::Done {
+            return;
+        }
+    }
+    panic!("the pumps never ran out of work");
 }
 
 /// A script that sends what `first` sends, then `started`, when its instance starts, and
@@ -94,9 +108,10 @@ pub(super) fn timer_events(frames: &[ToGuest], name: &str) -> usize {
         .count()
 }
 
-/// The usual three plugins, driven by a host.
+/// The usual three plugins, driven by a host on a clock the test sets.
 pub(super) struct Lab {
     pub(super) host: Host,
+    pub(super) clock: ManualClock,
     pub(super) reader: InstallationId,
     pub(super) store: InstallationId,
     seen: Vec<(String, ToGuest)>,
@@ -104,12 +119,58 @@ pub(super) struct Lab {
 
 impl Lab {
     pub(super) fn new(w: World<MemoryDisk>) -> Lab {
+        let clock = ManualClock::new(now());
         Lab {
-            host: PluginHost::new(w.broker, MemoryRuntime::new()),
+            host: PluginHost::new(w.broker, MemoryRuntime::new(), clock.boxed()),
+            clock,
             reader: w.reader,
             store: w.store,
             seen: Vec::new(),
         }
+    }
+
+    /// The usual plugins on a runtime that moves the clock by what each turn takes, the
+    /// thread's processor time known.
+    pub(super) fn timed(w: World<MemoryDisk>) -> Lab {
+        let clock = ManualClock::new(now());
+        clock.track_processor();
+        Lab {
+            host: PluginHost::new(
+                w.broker,
+                MemoryRuntime::with_clock(clock.clone()),
+                clock.boxed(),
+            ),
+            clock,
+            reader: w.reader,
+            store: w.store,
+            seen: Vec::new(),
+        }
+    }
+
+    /// The host's tick at `at`, then pumps until nothing waits.
+    pub(super) fn tick(&mut self, at: Now) {
+        self.clock.set(at);
+        self.host.tick();
+        drain(&mut self.host);
+    }
+
+    /// Pumps at `at` until nothing waits.
+    pub(super) fn pump(&mut self, at: Now) {
+        self.clock.set(at);
+        drain(&mut self.host);
+    }
+
+    /// Start-up at `at`, then pumps until nothing waits.
+    pub(super) fn start_up(&mut self, at: Now) {
+        self.clock.set(at);
+        self.host.start_up();
+        drain(&mut self.host);
+    }
+
+    /// The host's API at `at`.
+    pub(super) fn control(&mut self, at: Now) -> Control<'_, MemoryDisk> {
+        self.clock.set(at);
+        self.host.control()
     }
 
     /// Every instance of `plugin` runs a script `make` makes.
@@ -118,13 +179,13 @@ impl Lab {
     }
 
     /// Starts an instance of `installation` on demand at `at`, and runs what waits.
-    pub(super) fn wake(&mut self, installation: InstallationId, at: Time) -> InstanceId {
+    pub(super) fn wake(&mut self, installation: InstallationId, at: Now) -> InstanceId {
         let id = self
             .host
             .broker_mut()
             .activate(installation, StartReason::Demand, at)
             .unwrap();
-        self.host.pump(at);
+        self.pump(at);
         id
     }
 

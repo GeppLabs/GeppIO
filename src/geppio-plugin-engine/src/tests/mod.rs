@@ -15,7 +15,7 @@ use geppio_plugin_api::{
     ApiLevel, Budgets, Channel, EndpointKey, Locale, Manifest, PluginId, PluginRef, Publisher,
     Received, ToGuest, manifest,
 };
-use geppio_plugin_host::{Launch, PluginRuntime, TurnEnd};
+use geppio_plugin_host::{Launch, PluginRuntime, Time, TurnEnd};
 
 use crate::{Engine, EngineInstance, EngineRuntime};
 
@@ -28,12 +28,13 @@ pub(crate) fn engine() -> Arc<Engine> {
 /// The time of day the tests' plugins see.
 pub(crate) const NOW_MS: u64 = 1_765_000_000_000;
 
-pub(crate) fn clock() -> u64 {
-    NOW_MS
+/// [`NOW_MS`], as the host passes it.
+pub(crate) fn wall() -> Time {
+    Time::from_millis(NOW_MS)
 }
 
 pub(crate) fn runtime() -> EngineRuntime {
-    EngineRuntime::new(engine(), clock)
+    EngineRuntime::new(engine())
 }
 
 pub(crate) fn test_manifest() -> Manifest {
@@ -105,8 +106,8 @@ pub(crate) fn start_exposing(source: &str, budgets: Budgets, exposes: Vec<Endpoi
         code: source.as_bytes(),
         budgets,
     };
-    let mut instance = runtime.start(launch).expect("the instance starts");
-    let turn = runtime.deliver(&mut instance, &init_exposing(budgets, exposes));
+    let mut instance = runtime.start(launch, wall()).expect("the instance starts");
+    let turn = runtime.deliver(&mut instance, &init_exposing(budgets, exposes), wall());
     let mut channel = Channel::new(manifest.level());
     let (frames, end) = turn.into_parts();
     let frames = frames

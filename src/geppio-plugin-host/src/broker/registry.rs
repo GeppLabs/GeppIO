@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use geppio_plugin_api::{Manifest, PluginRef};
 
-use super::instance::InstanceId;
+use super::instance::{InstanceId, Share};
 use crate::error::HostError;
 use crate::identity::{Installation, InstallationId};
-use crate::time::Time;
+use crate::time::Monotonic;
 
 /// Whether an installed plugin may run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -35,9 +35,11 @@ pub(crate) struct Plugin {
     pub(crate) code: Arc<[u8]>,
     pub(crate) run: Run,
     /// When it failed lately, the oldest first.
-    pub(crate) failures: VecDeque<Time>,
+    pub(crate) failures: VecDeque<Monotonic>,
     /// Its running instance.
     pub(crate) instance: Option<InstanceId>,
+    /// The computation of its instances in the time share's window.
+    pub(crate) share: Share,
 }
 
 /// The installed plugins, by installation id.
@@ -70,6 +72,7 @@ impl Registry {
             run: Run::Enabled,
             failures: VecDeque::new(),
             instance: None,
+            share: Share::default(),
         };
         self.plugins.insert(installation.id(), plugin);
         Ok(())

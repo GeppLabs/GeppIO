@@ -1,0 +1,25 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.vault",
+  "name": {
+    "en": "Vault"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "capabilities": [],
+  "exposes": [
+    {
+      "kind": "service",
+      "name": "vault.read",
+      "version": 1,
+      "protected": true,
+      "purpose": {
+        "en": "Reads what the vault keeps."
+      }
+    }
+  ],
+  "consumes": []
+}

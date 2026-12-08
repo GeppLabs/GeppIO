@@ -41,7 +41,7 @@ use super::tick::QUEUED_BYTES;
 use crate::activity::About;
 use crate::authority::{Need, Permit, Provider, Question, counts_without_grant, decide};
 use crate::grant::{Ended, GrantId, Lifetime, Subject};
-use crate::time::Time;
+use crate::time::Now;
 
 /// The most calls a provider's instance serves or has waiting at once; the next caller gets
 /// `unavailable`.
@@ -91,7 +91,7 @@ impl<D: Disk> Broker<D> {
         instance: InstanceId,
         id: RequestId,
         outgoing: Outgoing,
-        now: Time,
+        now: Now,
     ) -> Option<Result<Json, ReplyError>> {
         let need = Need::Edge {
             provider: outgoing.provider.clone(),
@@ -125,7 +125,7 @@ impl<D: Disk> Broker<D> {
         provider: &PluginRef,
         key: &EndpointKey,
         size: usize,
-        now: Time,
+        now: Now,
     ) -> Result<Vec<GrantId>, ReplyError> {
         let caller = self
             .instances
@@ -191,7 +191,7 @@ impl<D: Disk> Broker<D> {
         id: RequestId,
         permit: Permit,
         outgoing: Outgoing,
-        now: Time,
+        now: Now,
     ) -> Result<(), ReplyError> {
         let Need::Edge { provider, key } = permit.need() else {
             return Err(ReplyError::Denied(DenyReason::NotDeclared));
@@ -230,11 +230,11 @@ impl<D: Disk> Broker<D> {
             .ok_or(ReplyError::Unavailable)?;
         let ticket = Ticket(self.next_ticket);
         for grant in members {
-            let _ = self.grants.spend(grant, now);
+            let _ = self.grants.spend(grant, now.wall);
         }
         let limit = DEFAULTS.call_timeout_ms();
         let timeout = outgoing.timeout_ms.unwrap_or(limit).min(limit);
-        let deadline = now.after(timeout);
+        let deadline = now.monotonic.after(timeout);
         let target = self
             .instances
             .get_mut(&provider_id)
@@ -378,7 +378,7 @@ impl<D: Disk> Broker<D> {
     }
 
     /// Answers `timeout` to every call whose deadline passed at `now`.
-    pub(super) fn timeouts(&mut self, now: Time) {
+    pub(super) fn timeouts(&mut self, now: Now) {
         let due: Vec<(InstanceId, RequestId)> = self
             .instances
             .iter()
@@ -386,7 +386,7 @@ impl<D: Disk> Broker<D> {
                 instance
                     .requests
                     .iter()
-                    .filter(|(_, outbound)| outbound.deadline <= now)
+                    .filter(|(_, outbound)| outbound.deadline <= now.monotonic)
                     .map(|(request, _)| (*id, *request))
             })
             .collect();
@@ -397,7 +397,7 @@ impl<D: Disk> Broker<D> {
 
     /// Decides every call in flight and every subscription again after a change that ended
     /// `ended` (see the module documentation): what no longer counts ends.
-    pub(super) fn recheck(&mut self, now: Time, ended: &[Ended]) {
+    pub(super) fn recheck(&mut self, now: Now, ended: &[Ended]) {
         let mut revoked = Vec::new();
         let mut carried = Vec::new();
         for (id, instance) in &self.instances {
@@ -413,7 +413,7 @@ impl<D: Disk> Broker<D> {
         // now would, and is held as such a call from then on; once it is taken, the next
         // call it would have carried no longer counts.
         for (caller, request, grant) in carried {
-            let spent = self.grants.spend(grant, now).is_ok();
+            let spent = self.grants.spend(grant, now.wall).is_ok();
             let outbound = self
                 .instances
                 .get_mut(&caller)
@@ -436,7 +436,7 @@ impl<D: Disk> Broker<D> {
         caller: &Instance,
         outbound: &Outbound,
         ended: &[Ended],
-        now: Time,
+        now: Now,
     ) -> Counts {
         let Some(plugin) = self.registry.get(caller.installation.id()) else {
             return Counts::No;

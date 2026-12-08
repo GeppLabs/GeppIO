@@ -19,6 +19,8 @@
 //! - [`pty`]: the terminal's pseudoconsole and its shell.
 //! - [`digest`]: the SHA-256 of a byte string, by the system's cryptography library.
 //! - [`random`]: random numbers from the system's cryptographic generator.
+//! - [`clock`]: the monotonic clock and the processor time of the current thread, which the
+//!   plugin host schedules and measures by.
 //! - [`engine`]: the plugin engine's shared configuration, the SHA-256 of its one trusted
 //!   precompiled module, and (with the `engine` feature) loading that module and nothing
 //!   else.
@@ -38,6 +40,7 @@
 #![allow(unsafe_code)]
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+pub mod clock;
 pub mod dialogs;
 pub mod digest;
 pub mod engine;

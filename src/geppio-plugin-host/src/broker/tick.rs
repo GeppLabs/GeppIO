@@ -15,7 +15,7 @@ use super::host::Saved;
 use super::instance::InstanceId;
 use super::registry::Run;
 use crate::grant::{Ended, Subject};
-use crate::time::{SECOND, Time};
+use crate::time::{Now, SECOND};
 
 /// How long an instance with no pending work lives before it is suspended, unless it may stay
 /// alive.
@@ -32,9 +32,9 @@ pub const QUEUED_BYTES: usize = 4 * 1_048_576;
 
 impl<D: Disk> Broker<D> {
     /// The host's tick at `now` (see the module documentation).
-    pub fn tick(&mut self, now: Time) -> Saved {
+    pub fn tick(&mut self, now: Now) -> Saved {
         self.timeouts(now);
-        let ended = self.grants.expire(now);
+        let ended = self.grants.expire(now.wall);
         if !ended.is_empty() {
             self.recheck(now, &ended);
         }
@@ -57,13 +57,20 @@ impl<D: Disk> Broker<D> {
         outbox.saturating_add(self.events.bytes(installation))
     }
 
-    /// Ends every instance that has not started by its deadline
-    /// ([`START_MS`](super::START_MS), later while it waits for an answer of its own).
-    fn unstarted(&mut self, now: Time) {
+    /// Ends every instance that has not sent `started` by its deadline
+    /// ([`START_MS`](super::START_MS) from the last frame it took, later while it waits for an
+    /// answer of its own). One for which a frame waits is never late: the host owes it that
+    /// frame (its installation used its time share, the pump was serving others, or none came
+    /// yet).
+    fn unstarted(&mut self, now: Now) {
         let late: Vec<InstanceId> = self
             .instances
             .iter()
-            .filter(|(_, instance)| !instance.channel.started() && now >= instance.start_by)
+            .filter(|(_, instance)| {
+                !instance.channel.started()
+                    && !instance.owed()
+                    && now.monotonic >= instance.start_by
+            })
             .map(|(id, _)| *id)
             .collect();
         for id in late {
@@ -81,7 +88,7 @@ impl<D: Disk> Broker<D> {
 
     /// Fires every timer due at `now` of an enabled plugin, authorized as it fires (a plugin
     /// the policy refuses timers gets none), starting its instance when it runs none.
-    fn fire_timers(&mut self, now: Time) {
+    fn fire_timers(&mut self, now: Now) {
         for installation in self.registry.ids() {
             let Some(plugin) = self.registry.get(installation) else {
                 continue;
@@ -90,7 +97,7 @@ impl<D: Disk> Broker<D> {
                 continue;
             }
             let owner = plugin.installation.clone();
-            for name in self.timers.due(&owner, now) {
+            for name in self.timers.due(&owner, now.monotonic) {
                 let fires = self
                     .permit_for(installation, Capability::Timer, now)
                     .is_ok();
@@ -102,21 +109,21 @@ impl<D: Disk> Broker<D> {
                 if let Some(current) = instance.and_then(|id| self.instances.get_mut(&id)) {
                     current.queue_timer(name.clone());
                 }
-                self.timers.fired(&owner, &name, now);
+                self.timers.fired(&owner, &name, now.monotonic);
             }
         }
     }
 
     /// Suspends every instance with no pending work for [`IDLE_MS`] that may not stay alive.
-    fn suspend_idle(&mut self, now: Time) {
+    fn suspend_idle(&mut self, now: Now) {
         let idle: Vec<InstanceId> = self
             .instances
             .iter()
             .filter(|(_, instance)| {
                 !instance.persistent
-                    && !instance.busy(now)
+                    && !instance.busy(now.monotonic)
                     && !self.events.waiting(instance.installation.id())
-                    && now.since(instance.active) >= IDLE_MS
+                    && now.monotonic.since(instance.active) >= IDLE_MS
             })
             .map(|(id, _)| *id)
             .collect();
@@ -128,7 +135,7 @@ impl<D: Disk> Broker<D> {
     /// After a change that ended `ended`: an instance whose raised budgets or persistence
     /// rested on what ended, on advanced mode or on what the policy now refuses, ends, as an
     /// idle one would (its next instance starts with what it may have then).
-    pub(super) fn recheck_budgets(&mut self, now: Time, ended: &[Ended]) {
+    pub(super) fn recheck_budgets(&mut self, now: Now, ended: &[Ended]) {
         let defaults = geppio_plugin_api::budget::DEFAULTS;
         let mut narrowed = Vec::new();
         for (id, instance) in &self.instances {

@@ -17,18 +17,17 @@ use geppio_plugin_api::protocol::{Call, Event, ReplyError, ToGuest};
 
 use super::chain::Chain;
 use super::encoded;
-use super::instance::{Handling, InstanceId, Slice, Ticket, Waiting};
+use super::instance::{Handling, InstanceId, START_MS, Slice, Ticket, Waiting};
 use super::{Broker, EndCause};
-use crate::time::Time;
+use crate::time::Now;
 
 impl<D: Disk> Broker<D> {
     /// The next frame for `instance`, encoded, or `None` when nothing waits or its deliveries
     /// wait for its time share. Before the instance started, only its `init` and replies are
     /// taken; then calls (each given its id as it is taken) and cancels in order, then the
     /// events queued for it, each authorized as it is taken.
-    pub(crate) fn next_frame(&mut self, instance: InstanceId, now: Time) -> Option<Vec<u8>> {
-        let current = self.instances.get_mut(&instance)?;
-        if current.throttled(now) {
+    pub(crate) fn next_frame(&mut self, instance: InstanceId, now: Now) -> Option<Vec<u8>> {
+        if self.throttled(instance, now) {
             return None;
         }
         loop {
@@ -47,7 +46,11 @@ impl<D: Disk> Broker<D> {
                         .as_ref()
                         .is_some_and(|slice| slice.origin == Some(Handling::Timer));
                     if !timer {
-                        current.active = now;
+                        current.active = now.monotonic;
+                    }
+                    // Before it started, its start deadline counts from each frame it takes.
+                    if !started {
+                        current.start_by = current.start_by.max(now.monotonic.after(START_MS));
                     }
                     current.slice = carried;
                     return Some(bytes);
@@ -83,13 +86,29 @@ impl<D: Disk> Broker<D> {
             chain,
             origin: Some(Handling::Event { provider }),
         });
-        current.active = now;
+        current.active = now.monotonic;
         Some(ToGuest::Event(event).encode().into_bytes())
+    }
+
+    /// Whether `instance` has a frame it could take now, its time share aside: a frame waiting
+    /// in its outbox it may take (before it started, only its `init` and replies), or, once it
+    /// started, an event queued for it. A waiting item the broker drops as it is taken (a timer
+    /// the policy now refuses) counts, once.
+    pub(crate) fn has_work(&self, instance: InstanceId) -> bool {
+        let Some(current) = self.instances.get(&instance) else {
+            return false;
+        };
+        let started = current.channel.started();
+        current
+            .outbox
+            .iter()
+            .any(|waiting| started || matches!(waiting, Waiting::Frame { early: true, .. }))
+            || (started && self.events.waiting(current.installation.id()))
     }
 
     /// `instance` takes the call `ticket`: its channel gives it an id now. `None` when the
     /// call was withdrawn, or the channel has no id left (the instance then ends).
-    fn deliver_call(&mut self, instance: InstanceId, ticket: Ticket, now: Time) -> Option<ToGuest> {
+    fn deliver_call(&mut self, instance: InstanceId, ticket: Ticket, now: Now) -> Option<ToGuest> {
         let current = self.instances.get_mut(&instance)?;
         let undelivered = current.take_call(ticket)?;
         let inbound = undelivered.inbound;
@@ -112,7 +131,7 @@ impl<D: Disk> Broker<D> {
                 caller: inbound.from,
             }),
         });
-        current.active = now;
+        current.active = now.monotonic;
         current.serving.insert(id, inbound);
         Some(ToGuest::Call(Call {
             id,
@@ -129,7 +148,7 @@ impl<D: Disk> Broker<D> {
     fn next_event(
         &mut self,
         instance: InstanceId,
-        now: Time,
+        now: Now,
     ) -> Option<(Event, Chain, crate::identity::InstallationId)> {
         let consumer = self.instances.get(&instance)?.installation.clone();
         for route in self.events.routes(consumer.id()) {

@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.41
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin engine.
+- The plugin host keeps two clocks: one that only moves forward, for everything it schedules (timers, deadlines, idle time, rates, the time share), and the time of day, only for when grants expire and for what a plugin and the person see. Setting the computer's clock forward or back suspends no plugin and fires no timer in a burst.
+- Plugin code runs only in the host's pump, which returns at a deadline and gives each plugin a limited number of turns, so no plugin can hold the host past one event's budget. Every plugin sees the same time of day through one pump.
+- The host measures each plugin's work itself, to the microsecond, starting a plugin included, and keeps the time share per plugin, so restarting a plugin does not give it a fresh share and many short calls cost a plugin only what they took. A plugin whose event ran past its budget while the computer was busy or asleep, without computing for at least half of it, ends that event without counting as a failure.
+- A plugin's 5 seconds to start count only the time in which GeppIO owed it nothing, so a plugin waiting for its time share, or behind other plugins' work, is never failed for the wait.
+- Test plugins written in plain JavaScript now prove the plugin model end to end through the real host and engine: background timers and own data, sharing only with both declarations and the person's grant, chains of calls to protected features, revocation in the middle of a call, the four kinds of excess, updates, and a hostile plugin that never gets on the path of the host's frame.
+
 ## 0.2.0-beta.40
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin engine.

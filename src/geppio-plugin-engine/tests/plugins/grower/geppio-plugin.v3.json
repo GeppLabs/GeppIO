@@ -1,0 +1,40 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.grower",
+  "name": {
+    "en": "Grower"
+  },
+  "pluginVersion": "3.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": [
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.provider"
+      },
+      "kind": "service",
+      "name": "whoami",
+      "version": 1,
+      "purpose": {
+        "en": "Asks who it is, twice."
+      }
+    },
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.provider"
+      },
+      "kind": "command",
+      "name": "note",
+      "version": 1,
+      "purpose": {
+        "en": "Leaves a note."
+      }
+    }
+  ]
+}

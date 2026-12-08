@@ -63,15 +63,15 @@ fn a_plugin_that_says_startup_starts_with_the_host_and_no_other() {
         .broker_mut()
         .install(ticker.clone(), made, Vec::new(), now())
         .unwrap();
-    lab.host.start_up(now());
+    lab.start_up(now());
     assert_eq!(init(&lab.seen("acme.ticker")).reason, StartReason::Startup);
     for plugin in [READER, STORE, OTHER] {
         assert!(lab.seen(plugin).is_empty(), "{plugin} waits for demand");
     }
     // A paused plugin does not start with the host.
-    lab.host.control().stop(ticker.id(), now()).unwrap();
-    lab.host.control().pause(ticker.id(), now()).unwrap();
-    lab.host.start_up(now());
+    lab.control(now()).stop(ticker.id()).unwrap();
+    lab.control(now()).pause(ticker.id()).unwrap();
+    lab.start_up(now());
     assert!(lab.seen("acme.ticker").is_empty());
 }
 
@@ -90,18 +90,18 @@ fn an_idle_instance_is_suspended_and_the_next_event_starts_one_with_its_data_and
     });
     let first = lab.wake(lab.reader, now());
     assert_eq!(reply_to(&lab.seen(READER), 1), Some(Ok(json!(null))));
-    lab.host.tick(at(IDLE_MS - 1));
+    lab.tick(at(IDLE_MS - 1));
     assert_eq!(
         lab.host.broker().instance_of(lab.reader),
         Some(first),
         "not yet"
     );
-    lab.host.tick(at(IDLE_MS));
+    lab.tick(at(IDLE_MS));
     assert_eq!(lab.host.broker().instance_of(lab.reader), None);
     assert_eq!(lab.ended(lab.reader), Some(EndCause::Idle));
     assert!(!EndCause::Idle.failure());
     // The timer it set starts the next instance, which finds its data.
-    lab.host.tick(at(60_000));
+    lab.tick(at(60_000));
     let second = lab.host.broker().instance_of(lab.reader).unwrap();
     assert!(second != first);
     let frames = lab.seen(READER);
@@ -125,7 +125,7 @@ fn a_call_its_caller_stopped_waiting_for_keeps_its_provider_only_until_its_deadl
     lab.wake(lab.reader, now());
     let store = lab.host.broker().instance_of(lab.store).unwrap();
     let deadline = DEFAULTS.call_timeout_ms();
-    lab.host.tick(at(deadline));
+    lab.tick(at(deadline));
     assert_eq!(
         reply_to(&lab.seen(READER), 1),
         Some(Err(ReplyError::Timeout)),
@@ -134,12 +134,12 @@ fn a_call_its_caller_stopped_waiting_for_keeps_its_provider_only_until_its_deadl
     // The call stays in the store's chain, but it is pending work only until its deadline.
     let held = &lab.host.broker().instances[&store];
     assert_eq!(held.orphans.len(), 1);
-    assert!(held.busy(at(deadline - 1)));
-    assert!(!held.busy(at(deadline)));
+    assert!(held.busy(at(deadline - 1).monotonic));
+    assert!(!held.busy(at(deadline).monotonic));
     // Its last delivery was the `cancel` of that call, at the deadline.
-    lab.host.tick(at(deadline + IDLE_MS - 1));
+    lab.tick(at(deadline + IDLE_MS - 1));
     assert_eq!(lab.host.broker().instance_of(lab.store), Some(store));
-    lab.host.tick(at(deadline + IDLE_MS));
+    lab.tick(at(deadline + IDLE_MS));
     assert_eq!(lab.host.broker().instance_of(lab.store), None);
     assert_eq!(lab.ended(lab.store), Some(EndCause::Idle));
 }
@@ -162,14 +162,14 @@ fn its_own_timers_never_keep_an_instance_alive() {
     });
     let first = lab.wake(lab.reader, now());
     for second in 1..IDLE_MS / 1_000 {
-        lab.host.tick(at(second * 1_000));
+        lab.tick(at(second * 1_000));
     }
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 29);
-    lab.host.tick(at(IDLE_MS - 1));
+    lab.tick(at(IDLE_MS - 1));
     assert_eq!(lab.host.broker().instance_of(lab.reader), Some(first));
     // Thirty seconds after it last took something other than its timers': suspended, and
     // the timer due then starts a new instance, as any event would.
-    lab.host.tick(at(IDLE_MS));
+    lab.tick(at(IDLE_MS));
     assert_eq!(lab.ended(lab.reader), Some(EndCause::Idle));
     let second = lab.host.broker().instance_of(lab.reader).unwrap();
     assert!(second != first);
@@ -213,12 +213,12 @@ fn a_start_that_waits_for_a_silent_callee_gets_its_timeout_and_goes_on() {
     let id = lab.wake(lab.reader, now());
     let deadline = DEFAULTS.call_timeout_ms();
     assert_eq!(deadline, START_MS, "the call's deadline is the start's");
-    lab.host.tick(at(deadline));
+    lab.tick(at(deadline));
     assert_eq!(
         reply_to(&lab.seen(READER), 1),
         Some(Err(ReplyError::Timeout))
     );
-    lab.host.tick(at(deadline + REPLY_TAKE_MS));
+    lab.tick(at(deadline + REPLY_TAKE_MS));
     assert_eq!(
         lab.host.broker().instance_of(lab.reader),
         Some(id),
@@ -226,7 +226,8 @@ fn a_start_that_waits_for_a_silent_callee_gets_its_timeout_and_goes_on() {
     );
     assert!(lab.ended(lab.reader).is_none());
 
-    // One that never starts still ends, once it could have taken its answer.
+    // One that never starts still ends: its start deadline counts again from the answer it
+    // took, the timeout, delivered at the call's deadline.
     let mut w = world(false);
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     let mut lab = Lab::new(w);
@@ -239,9 +240,10 @@ fn a_start_that_waits_for_a_silent_callee_gets_its_timeout_and_goes_on() {
     });
     lab.script(STORE, testing::quiet);
     lab.wake(lab.reader, now());
-    lab.host.tick(at(deadline + REPLY_TAKE_MS - 1));
+    lab.tick(at(deadline));
+    lab.tick(at(deadline + START_MS - 1));
     assert!(lab.ended(lab.reader).is_none());
-    lab.host.tick(at(deadline + REPLY_TAKE_MS));
+    lab.tick(at(deadline + START_MS));
     assert_eq!(lab.ended(lab.reader), Some(EndCause::StartTimeout));
 }
 
@@ -280,9 +282,10 @@ fn how_an_instance_ended_says_what_it_was_handling() {
             }
         })
     });
-    lab.host.control().stop(lab.reader, now()).unwrap();
+    let id = lab.reader;
+    lab.control(now()).stop(id).unwrap();
     lab.wake(lab.store, now());
-    lab.host.tick(now());
+    lab.tick(now());
     let end = lab.host.broker().ends(lab.reader).last().cloned().unwrap();
     assert_eq!(end.cause, EndCause::Breach(Breach::Memory));
     assert_eq!(
@@ -366,7 +369,7 @@ fn a_plugin_that_may_stay_alive_is_not_suspended_until_that_is_taken_away() {
     let mut lab = Lab::new(w);
     let id = lab.wake(lab.reader, now());
     assert!(init(&lab.seen(READER)).persistent);
-    lab.host.tick(at(10 * IDLE_MS));
+    lab.tick(at(10 * IDLE_MS));
     assert_eq!(lab.host.broker().instance_of(lab.reader), Some(id));
     let subject = Subject::Capability(Capability::BackgroundPersistent);
     lab.host
@@ -379,7 +382,7 @@ fn a_plugin_that_may_stay_alive_is_not_suspended_until_that_is_taken_away() {
         "it ends at once"
     );
     assert_eq!(lab.ended(lab.reader), Some(EndCause::Narrowed));
-    lab.host.pump(at(10 * IDLE_MS));
+    lab.pump(at(10 * IDLE_MS));
     assert_eq!(
         lab.host.runtime().stops(),
         1,
@@ -403,12 +406,13 @@ fn stop_ends_the_instance_and_its_timers_at_once() {
     lab.wake(lab.reader, now());
     let owner = installation(READER, 1);
     assert_eq!(lab.host.broker().timers.of(&owner).count(), 1);
-    lab.host.control().stop(lab.reader, now()).unwrap();
+    let id = lab.reader;
+    lab.control(now()).stop(id).unwrap();
     assert_eq!(lab.host.broker().instance_of(lab.reader), None);
     assert_eq!(lab.ended(lab.reader), Some(EndCause::Stopped));
     assert_eq!(lab.host.broker().timers.of(&owner).count(), 0, "at once");
     let _ = lab.seen(READER);
-    lab.host.tick(at(5_000));
+    lab.tick(at(5_000));
     assert!(
         lab.seen(READER).is_empty(),
         "no timer fires, nothing starts"
@@ -430,7 +434,8 @@ fn pause_and_disable_keep_a_plugin_from_starting_until_it_is_resumed() {
     let mut lab = Lab::new(w);
     lab.script(READER, calling(json!(1)));
     lab.script(STORE, echo);
-    lab.host.control().pause(lab.store, now()).unwrap();
+    let id = lab.store;
+    lab.control(now()).pause(id).unwrap();
     assert_eq!(lab.host.broker().run_state(lab.store), Some(Run::Paused));
     lab.wake(lab.reader, now());
     assert_eq!(
@@ -441,7 +446,8 @@ fn pause_and_disable_keep_a_plugin_from_starting_until_it_is_resumed() {
         lab.seen(STORE).is_empty(),
         "a paused provider does not start"
     );
-    lab.host.control().disable(lab.store, now()).unwrap();
+    let id = lab.store;
+    lab.control(now()).disable(id).unwrap();
     assert_eq!(lab.host.broker().run_state(lab.store), Some(Run::Disabled));
     assert!(
         lab.host
@@ -449,8 +455,10 @@ fn pause_and_disable_keep_a_plugin_from_starting_until_it_is_resumed() {
             .activate(lab.store, StartReason::Demand, now())
             .is_none()
     );
-    lab.host.control().resume(lab.store).unwrap();
-    lab.host.control().stop(lab.reader, now()).unwrap();
+    let id = lab.store;
+    lab.control(now()).resume(id).unwrap();
+    let id = lab.reader;
+    lab.control(now()).stop(id).unwrap();
     lab.wake(lab.reader, now());
     assert_eq!(reply_to(&lab.seen(READER), 1), Some(Ok(json!(1))));
 }
@@ -472,7 +480,8 @@ fn three_failures_within_ten_minutes_suspend_a_plugin_until_it_is_resumed() {
             .activate(lab.store, StartReason::Demand, at(FAILURE_SPAN))
             .is_none()
     );
-    lab.host.control().resume(lab.store).unwrap();
+    let id = lab.store;
+    lab.control(now()).resume(id).unwrap();
     assert_eq!(lab.host.broker().run_state(lab.store), Some(Run::Enabled));
     // One past: the first failure is forgotten 10 min and 1 ms later.
     let mut lab = Lab::new(world(false));
@@ -501,7 +510,7 @@ fn a_suspended_plugin_gets_no_events_and_no_timers() {
     lab.wake(lab.reader, now());
     // Each timer event makes it send a frame the prelude never would: three failures.
     for second in 1..=3 {
-        lab.host.tick(at(second * 1_000));
+        lab.tick(at(second * 1_000));
     }
     assert_eq!(
         lab.host.broker().run_state(lab.reader),
@@ -516,7 +525,7 @@ fn a_suspended_plugin_gets_no_events_and_no_timers() {
         0
     );
     let _ = lab.seen(READER);
-    lab.host.tick(at(10_000));
+    lab.tick(at(10_000));
     assert!(lab.seen(READER).is_empty());
     assert_eq!(lab.host.broker().instance_of(lab.reader), None);
 }
@@ -526,9 +535,9 @@ fn an_instance_that_does_not_start_in_time_ends_a_failure() {
     let mut lab = Lab::new(world(false));
     lab.script(STORE, || Box::new(|_, _| {}));
     let id = lab.wake(lab.store, now());
-    lab.host.tick(at(START_MS - 1));
+    lab.tick(at(START_MS - 1));
     assert_eq!(lab.host.broker().instance_of(lab.store), Some(id));
-    lab.host.tick(at(START_MS));
+    lab.tick(at(START_MS));
     assert_eq!(lab.host.broker().instance_of(lab.store), None);
     assert_eq!(lab.ended(lab.store), Some(EndCause::StartTimeout));
     assert!(EndCause::StartTimeout.failure());
@@ -546,17 +555,17 @@ fn a_timer_fires_by_the_clock_no_sooner_than_the_minimum_interval() {
         )
     });
     lab.wake(lab.reader, now());
-    lab.host.tick(at(999));
+    lab.tick(at(999));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 0);
-    lab.host.tick(at(1_000));
+    lab.tick(at(1_000));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 1);
     // A late tick fires it once, and the next is a whole minimum interval later.
-    lab.host.tick(at(5_000));
+    lab.tick(at(5_000));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 1);
     let next = 5_000 + DEFAULTS.timer_min_ms();
-    lab.host.tick(at(next - 1));
+    lab.tick(at(next - 1));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 0);
-    lab.host.tick(at(next));
+    lab.tick(at(next));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 1);
 }
 
@@ -575,10 +584,10 @@ fn a_timer_is_authorized_when_it_fires() {
     lab.host
         .broker_mut()
         .set_policy(Policy::open().denying(Capability::Timer), now());
-    lab.host.tick(at(1_000));
+    lab.tick(at(1_000));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 0, "refused");
-    lab.host.control().set_policy(Policy::open(), at(1_000));
-    lab.host.tick(at(2_000));
+    lab.control(at(1_000)).set_policy(Policy::open());
+    lab.tick(at(2_000));
     assert_eq!(timer_events(&lab.seen(READER), "tick.every"), 1);
 }
 
@@ -588,7 +597,8 @@ fn init_carries_the_effective_budgets_and_the_runtime_holds_them() {
     lab.wake(lab.reader, now());
     let defaults = init(&lab.seen(READER)).budgets;
     assert_eq!(defaults, DEFAULTS);
-    lab.host.control().stop(lab.reader, now()).unwrap();
+    let id = lab.reader;
+    lab.control(now()).stop(id).unwrap();
 
     let mut w = world(false);
     w.broker.set_advanced(w.reader, true, now()).unwrap();

@@ -59,7 +59,7 @@ fn installed() -> Vec<crate::identity::Installation> {
 
 fn edges_on_disk(disk: &MemoryDisk, tag: &str) -> usize {
     let bytes = disk.file(&path(tag)).unwrap();
-    let store = decode(&bytes, now()).unwrap();
+    let store = decode(&bytes, now().wall).unwrap();
     store.grants().count()
 }
 
@@ -110,7 +110,7 @@ fn the_policy_is_kept_when_grants_and_modes_are_given() {
 fn a_revocation_is_on_disk_before_the_call_returns() {
     let tag = "waited";
     let (disk, writer, file) = on_disk(tag, None);
-    let grants = file.load(&installed(), now()).unwrap();
+    let grants = file.load(&installed(), now().wall).unwrap();
     let mut w = World::with(
         Setup {
             grants,
@@ -145,7 +145,7 @@ fn a_save_that_fails_is_answered_and_reported() {
     let tag = "failing";
     let (disk, writer, file) = on_disk(tag, None);
     let problems = file.problems();
-    let grants = file.load(&installed(), now()).unwrap();
+    let grants = file.load(&installed(), now().wall).unwrap();
     let mut w = World::with(
         Setup {
             grants,
@@ -179,7 +179,7 @@ fn a_save_that_fails_is_answered_and_reported() {
 /// A world on a disk whose writes of the grants file go through the writer.
 fn on_writer(tag: &str) -> (MemoryDisk, Writer<MemoryDisk>, World<MemoryDisk>) {
     let (disk, writer, file) = on_disk(tag, None);
-    let grants = file.load(&installed(), now()).unwrap();
+    let grants = file.load(&installed(), now().wall).unwrap();
     let w = World::with(
         Setup {
             grants,
@@ -262,7 +262,7 @@ fn a_grants_file_that_cannot_be_read_is_reported_and_never_written() {
     let tag = "unreadable";
     let (disk, _writer, file) = on_disk(tag, Some(b"{\"kind\":"));
     let problems = file.problems();
-    assert!(file.load(&installed(), now()).is_err());
+    assert!(file.load(&installed(), now().wall).is_err());
     assert!(matches!(
         problems.take().as_slice(),
         [Reported {
@@ -310,7 +310,7 @@ fn an_undeclared_edge_is_denied_even_with_a_forged_grant_record_on_disk() {
         json!({"publisher": "local", "id": OTHER, "installation": "03".repeat(16)});
     let tag = "forged";
     let (_disk, _writer, file) = on_disk(tag, Some(value.to_string().as_bytes()));
-    let grants = file.load(&installed(), now()).unwrap();
+    let grants = file.load(&installed(), now().wall).unwrap();
     assert_eq!(grants.grants().count(), 1, "the forged record was read");
     let mut w = World::with(
         Setup {

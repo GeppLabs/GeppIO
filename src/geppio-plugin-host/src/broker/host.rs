@@ -21,7 +21,7 @@ use crate::authority::{Policy, Trust};
 use crate::error::HostError;
 use crate::grant::{Ask, Lifetime, Subject, Update};
 use crate::identity::{Installation, InstallationId};
-use crate::time::Time;
+use crate::time::Now;
 
 /// What became of a change on disk.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,7 +83,7 @@ impl<D: Disk> Broker<D> {
         installation: Installation,
         manifest: Manifest,
         code: Vec<u8>,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         if code.len() > limits::BUNDLE_BYTES {
             return Err(HostError::TooLarge);
@@ -102,7 +102,7 @@ impl<D: Disk> Broker<D> {
         let ended = match self.registry.get(installation.id()) {
             Some(plugin) => self
                 .grants
-                .reconcile(&plugin.installation, &plugin.manifest, now),
+                .reconcile(&plugin.installation, &plugin.manifest, now.wall),
             None => Vec::new(),
         };
         self.recheck(now, &ended);
@@ -119,7 +119,7 @@ impl<D: Disk> Broker<D> {
         after: Installation,
         manifest: Manifest,
         code: Vec<u8>,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         if code.len() > limits::BUNDLE_BYTES {
             return Err(HostError::TooLarge);
@@ -136,7 +136,7 @@ impl<D: Disk> Broker<D> {
             old: &plugin.manifest,
             new: &manifest,
         };
-        let ended = self.grants.update(&update, now)?;
+        let ended = self.grants.update(&update, now.wall)?;
         let before = plugin.installation.clone();
         if let Some(running) = plugin.instance {
             self.end(running, EndCause::Replaced, now);
@@ -165,7 +165,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: InstallationId,
         data: DataChoice,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let instance = self
             .registry
@@ -179,7 +179,7 @@ impl<D: Disk> Broker<D> {
             .registry
             .remove(installation)
             .ok_or(HostError::Unknown)?;
-        let ended = self.grants.uninstall(&plugin.installation, now);
+        let ended = self.grants.uninstall(&plugin.installation, now.wall);
         self.events.forget(installation);
         self.timers.forget(&plugin.installation);
         if data == DataChoice::Remove {
@@ -197,7 +197,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         holder: InstallationId,
         give: Give,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let plugin = self.registry.get(holder).ok_or(HostError::Unknown)?;
         let ask = match give {
@@ -226,7 +226,7 @@ impl<D: Disk> Broker<D> {
         };
         let (_, ended) = self
             .grants
-            .give(&plugin.installation, &plugin.manifest, ask, now)?;
+            .give(&plugin.installation, &plugin.manifest, ask, now.wall)?;
         self.recheck(now, &ended);
         Ok(self.save(false, now))
     }
@@ -236,10 +236,10 @@ impl<D: Disk> Broker<D> {
         &mut self,
         holder: InstallationId,
         subject: &Subject,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let installation = self.installation(holder)?;
-        let ended = self.grants.revoke(&installation, subject, now)?;
+        let ended = self.grants.revoke(&installation, subject, now.wall)?;
         self.recheck(now, &ended);
         Ok(self.save(true, now))
     }
@@ -249,7 +249,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         holder: InstallationId,
         subject: &Subject,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let plugin = self.registry.get(holder).ok_or(HostError::Unknown)?;
         let provider = match subject {
@@ -267,7 +267,7 @@ impl<D: Disk> Broker<D> {
             &plugin.manifest,
             subject,
             provider,
-            now,
+            now.wall,
         )?;
         self.recheck(now, &[]);
         Ok(self.save(false, now))
@@ -278,10 +278,10 @@ impl<D: Disk> Broker<D> {
         &mut self,
         holder: InstallationId,
         subject: &Subject,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let installation = self.installation(holder)?;
-        let ended = self.grants.decline(&installation, subject, now)?;
+        let ended = self.grants.decline(&installation, subject, now.wall)?;
         self.recheck(now, &ended);
         Ok(self.save(true, now))
     }
@@ -292,16 +292,16 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: InstallationId,
         on: bool,
-        now: Time,
+        now: Now,
     ) -> Result<Saved, HostError> {
         let installation = self.installation(installation)?;
-        let ended = self.grants.set_advanced(&installation, on, now)?;
+        let ended = self.grants.set_advanced(&installation, on, now.wall)?;
         self.recheck(now, &ended);
         Ok(self.save(!on, now))
     }
 
     /// Sets the hosting app's policy: what it now forbids stops counting at once.
-    pub fn set_policy(&mut self, policy: Policy, now: Time) {
+    pub fn set_policy(&mut self, policy: Policy, now: Now) {
         self.grants.set_policy(policy.clone());
         self.policy = policy;
         self.recheck(now, &[]);
@@ -309,7 +309,7 @@ impl<D: Disk> Broker<D> {
 
     /// Sets whether the workspace is trusted: what needs trust stops counting at once when it
     /// is not.
-    pub fn set_trust(&mut self, trust: Trust, now: Time) {
+    pub fn set_trust(&mut self, trust: Trust, now: Now) {
         self.trust = trust;
         self.recheck(now, &[]);
     }

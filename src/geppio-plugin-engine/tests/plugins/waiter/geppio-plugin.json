@@ -1,0 +1,28 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.waiter",
+  "name": {
+    "en": "Waiter"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": [
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.slowpoke"
+      },
+      "kind": "service",
+      "name": "slow",
+      "version": 1,
+      "purpose": {
+        "en": "Waits for an answer."
+      }
+    }
+  ]
+}

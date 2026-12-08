@@ -20,7 +20,7 @@ use super::tick::QUEUED_BYTES;
 use crate::activity::About;
 use crate::authority::{Need, Provider, Question, authorize, decide};
 use crate::identity::Installation;
-use crate::time::Time;
+use crate::time::Now;
 
 impl<D: Disk> Broker<D> {
     /// `endpoints.emit` from `instance`: checked against its own declaration, answered `null`
@@ -31,7 +31,7 @@ impl<D: Disk> Broker<D> {
         instance: InstanceId,
         key: EndpointKey,
         payload: Json,
-        now: Time,
+        now: Now,
     ) -> Result<Json, ReplyError> {
         let need = Need::Emit { key: key.clone() };
         let permit = self.gate(instance, need, About::Emit(key.clone()), now, |_| Ok(()))?;
@@ -58,7 +58,7 @@ impl<D: Disk> Broker<D> {
     /// that consumes its endpoint and may receive it now, sharing its one payload (dropped
     /// and counted for a consumer without room, [`QUEUED_BYTES`]); a consumer that runs no
     /// instance starts one.
-    pub(super) fn fan_out(&mut self, now: Time) {
+    pub(super) fn fan_out(&mut self, now: Now) {
         for emitted in self.events.take_emits() {
             let consumers: Vec<Installation> = self
                 .registry
@@ -133,7 +133,7 @@ impl<D: Disk> Broker<D> {
         consumer: &Installation,
         provider: &Installation,
         key: &EndpointKey,
-        now: Time,
+        now: Now,
     ) -> bool {
         self.worked();
         let conditions = self.conditions(now);
@@ -152,7 +152,7 @@ impl<D: Disk> Broker<D> {
         consumer: &Installation,
         provider: &Installation,
         key: &EndpointKey,
-        now: Time,
+        now: Now,
     ) -> bool {
         self.worked();
         let Some(plugin) = self
@@ -185,13 +185,13 @@ impl<D: Disk> Broker<D> {
         let conditions = crate::authority::Conditions {
             trust: self.trust,
             policy: &self.policy,
-            now,
+            now: now.wall,
         };
         authorize(&mut self.grants, &question, &conditions).is_ok()
     }
 
     /// Ends every subscription whose consumer may no longer receive its events.
-    pub(super) fn recheck_subscriptions(&mut self, now: Time) {
+    pub(super) fn recheck_subscriptions(&mut self, now: Now) {
         for route in self.events.all() {
             let keep = self
                 .registry

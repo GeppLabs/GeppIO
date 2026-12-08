@@ -1,0 +1,44 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.asker",
+  "name": {
+    "en": "Asker"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [
+    {
+      "name": "budget.memory",
+      "scope": {
+        "memoryMiB": 64
+      },
+      "purpose": {
+        "en": "Keeps more in memory."
+      }
+    },
+    {
+      "name": "background.persistent",
+      "purpose": {
+        "en": "Stays in the background."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": [
+    {
+      "provider": {
+        "publisher": "local",
+        "id": "acme.provider"
+      },
+      "kind": "service",
+      "name": "whoami",
+      "version": 1,
+      "purpose": {
+        "en": "Asks who it is."
+      }
+    }
+  ]
+}
