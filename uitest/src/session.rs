@@ -23,7 +23,7 @@ pub const PROTOCOL: &str = "geppio-automation-v1";
 const STARTUP: Duration = Duration::from_secs(60);
 /// How long a request may take, beyond its own wait.
 const REPLY: Duration = Duration::from_secs(30);
-/// How long `wait_for` waits for its condition.
+/// How long `wait_for` waits for its condition, and a click or a hover for its target.
 const CONDITION: Duration = Duration::from_secs(15);
 /// How long the application may take to quit.
 const QUIT: Duration = Duration::from_secs(10);
@@ -210,11 +210,12 @@ impl Session {
         ))
     }
 
-    /// Waits, as a person would, while element `id` is on screen but disabled, for at most
-    /// 15 s: a click on a disabled element does nothing, and would only show as a later step
-    /// that never comes. An element that is not on screen is left to the click, which names
-    /// the ids that are.
-    fn enabled(&mut self, id: &str) -> Result<(), Failure> {
+    /// Waits, as a person would, until element `id` is on screen and, for a click, enabled,
+    /// for at most 15 s. The elements are those of the last frame drawn, which can be one
+    /// frame behind the state a step has just waited for; and a click on a disabled element
+    /// does nothing, and would only show as a later step that never comes. An element that
+    /// never comes is left to the command, which names the ids that are on screen.
+    fn on_screen(&mut self, id: &str, click: bool) -> Result<(), Failure> {
         let deadline = Instant::now() + CONDITION;
         loop {
             let tree = self.request(json!({"cmd": "tree"}), Duration::ZERO)?;
@@ -223,38 +224,40 @@ impl Session {
                 .into_iter()
                 .flatten()
                 .find(|element| element["id"] == id)
-                .is_some_and(|element| {
+                .map(|element| {
                     element["states"]
                         .as_array()
                         .is_some_and(|states| states.iter().any(|state| state == "disabled"))
                 });
-            if !disabled {
-                return Ok(());
+            match disabled {
+                Some(false) => return Ok(()),
+                Some(true) if !click => return Ok(()),
+                Some(true) if Instant::now() >= deadline => {
+                    return Err(Failure::new(format!(
+                        "`{id}` stayed disabled for {} s",
+                        CONDITION.as_secs()
+                    )));
+                }
+                None if Instant::now() >= deadline => return Ok(()),
+                Some(true) | None => self.idle()?,
             }
-            if Instant::now() >= deadline {
-                return Err(Failure::new(format!(
-                    "`{id}` stayed disabled for {} s",
-                    CONDITION.as_secs()
-                )));
-            }
-            self.idle()?;
         }
     }
 
-    /// Clicks the centre of element `id`, once it is enabled.
+    /// Clicks the centre of element `id`, once it is on screen and enabled.
     pub fn click(&mut self, id: &str) -> Result<(), Failure> {
         self.step(format!("click {id}"), |s| {
-            s.enabled(id)?;
+            s.on_screen(id, true)?;
             s.request(json!({"cmd": "click", "target": id}), Duration::ZERO)
                 .map(drop)
         })
     }
 
-    /// Clicks the centre of element `id`, once it is enabled, with modifier keys held
-    /// (`ctrl`, `shift`, `alt`, joined by `-`).
+    /// Clicks the centre of element `id`, once it is on screen and enabled, with modifier
+    /// keys held (`ctrl`, `shift`, `alt`, joined by `-`).
     pub fn click_with(&mut self, id: &str, modifiers: &str) -> Result<(), Failure> {
         self.step(format!("click {id} with {modifiers}"), |s| {
-            s.enabled(id)?;
+            s.on_screen(id, true)?;
             s.request(
                 json!({"cmd": "click", "target": id, "modifiers": modifiers}),
                 Duration::ZERO,
@@ -263,9 +266,10 @@ impl Session {
         })
     }
 
-    /// Moves the pointer over the centre of element `id`.
+    /// Moves the pointer over the centre of element `id`, once it is on screen.
     pub fn hover(&mut self, id: &str) -> Result<(), Failure> {
         self.step(format!("hover {id}"), |s| {
+            s.on_screen(id, false)?;
             s.request(json!({"cmd": "hover", "target": id}), Duration::ZERO)
                 .map(drop)
         })

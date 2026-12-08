@@ -12,7 +12,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 - **Address elements by id, never by coordinates.** Every interactive element carries a stable, language-independent automation id such as `rail-home` or `edit-undo`. Ids are kebab-case names unique per window.
 - **Wait on conditions, never sleep.** In view tests `advance` moves time: the executor's timers and GeppUI's motion clock together. In application cases `wait_for` re-reads the state after each idle frame and `wait_idle` follows the frames.
 - **View tests install the default keymap** (`ViewTest::open_with_keymap` for another one): a component's keys are keymap actions, so a test without a keymap presses keys that do nothing.
-- **A click waits while its target is disabled** (application cases): do not add a wait for "enabled" by hand, and do not click a disabled element on purpose.
+- **A click waits until its target is on screen and enabled** (application cases; a hover waits for it to be on screen): do not add a wait for "shown" or "enabled" by hand, and do not click a disabled element on purpose.
 - **Never minimize or maximize the window in a view test**: the test platform implements neither.
 - **Disposable profile always:** a `geppio-test-*` folder directly under the system temp folder (`GEPPIO_TEST_PROFILE` for the built application, `testkit::Profile` in view tests). Never the owner's data folder. Remove the folder afterwards.
 - One application instance at a time, and no cargo command while it runs.

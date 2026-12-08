@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.43
+
+- Nothing changes in the application.
+- The runner of the application cases waits for the target of a click or a hover to be on screen, for at most 15 seconds, as it already waited for a disabled target: a step could look for an element one frame before the window drew it, and fail a case that was right.
+
 ## 0.2.0-beta.42
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin host or the plugin engine.
