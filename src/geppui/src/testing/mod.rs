@@ -30,8 +30,10 @@
 //! [`ViewTest::frames_requested`] counts the frames a view asks for,
 //! [`ViewTest::fire_timers`] the timers it armed, [`ViewTest::shaped_lines`] the lines the
 //! text system really shaped (in an application made by [`counted`]) and a [`RenderProbe`]
-//! what a view bumps it for: renders, rows built. A counted budget is an exact number with
-//! no margin, and reads no clock.
+//! what a view bumps it for: renders, rows built. A view that keeps a timer the test names
+//! is held to [`ViewTest::assert_quiet_except_timers`], and [`ViewTest::elapse`] moves time
+//! without a redraw, to see what a view draws by itself. A counted budget is an exact
+//! number with no margin, and reads no clock.
 //!
 //! Built for this crate's tests and, with the `test-support` feature, for other crates'
 //! tests; never part of a shipped build. Elements are found through the bounds the framework

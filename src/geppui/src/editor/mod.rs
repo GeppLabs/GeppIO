@@ -108,3 +108,5 @@ pub use view::{CodeEditor, CodeEditorEvent};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_blink;

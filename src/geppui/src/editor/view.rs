@@ -63,8 +63,6 @@ mod keys;
 use crate::{Accessible, AutomationId, Metrics, appearance, metrics};
 use find_widget::FindState;
 
-/// Caret blink phase, as the GeppUI text field.
-const BLINK_MS: f64 = 500.0;
 /// Lines longer than this many bytes are shaped only around the visible columns.
 pub const LONG_LINE: usize = 4096;
 /// Columns shaped beyond each side of the viewport on a long line.
@@ -397,8 +395,12 @@ pub struct CodeEditor {
     drag: Option<Drag>,
     /// The last pointer position while dragging a selection (for edge autoscroll).
     pointer: Option<Point<Pixels>>,
+    /// The clock time the carets' blink restarted at.
     blink_from: f64,
     focused: bool,
+    /// How many carets the last frame drew.
+    #[cfg(test)]
+    carets_shown: usize,
     /// A whole line this editor copied, for platforms without clipboard metadata.
     line_clip: Option<String>,
     /// The parts of this editor's last multi-cursor copy, with their joined text.
@@ -487,23 +489,6 @@ impl CodeEditor {
     }
 
     fn with_model(id: SharedString, model: Rc<RefCell<Shared>>, cx: &mut Context<Self>) -> Self {
-        // A cheap 2Hz repaint while focused keeps the caret blinking.
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(BLINK_MS as u64))
-                    .await;
-                let alive = this.update(cx, |editor, cx| {
-                    if editor.focused && !appearance(cx).reduced_motion {
-                        cx.notify();
-                    }
-                });
-                if alive.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
         let version = model.borrow().doc.version();
         Self {
             id,
@@ -519,6 +504,8 @@ impl CodeEditor {
             pointer: None,
             blink_from: 0.0,
             focused: false,
+            #[cfg(test)]
+            carets_shown: 0,
             line_clip: None,
             multi_clip: None,
             cursor_undo: Vec::new(),
@@ -765,6 +752,12 @@ impl CodeEditor {
     }
     pub fn is_focused(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
+    }
+
+    /// How many carets the last frame drew.
+    #[cfg(test)]
+    pub(crate) fn carets_shown(&self) -> usize {
+        self.carets_shown
     }
 
     // ---- plumbing ---------------------------------------------------------------------------
@@ -2714,8 +2707,11 @@ impl Element for EditorElement {
             .as_ref()
             .is_some_and(|msg| msg.opacity > 0.0 && msg.opacity < 1.0);
 
-        let blink_on =
-            reduced || (((now - editor.blink_from).max(0.0) / BLINK_MS) as u64).is_multiple_of(2);
+        // The carets on screen blink while the view has the focus; reduced motion keeps them
+        // steady, and so does a frozen clock.
+        let blinking =
+            (focused && !reduced && !frozen && !carets.is_empty()).then_some(editor.blink_from);
+        let blink_on = reduced || crate::blink::shows(editor.blink_from, now);
         if !(focused && blink_on) {
             carets.clear();
         }
@@ -2778,7 +2774,12 @@ impl Element for EditorElement {
             if autoscrolled && let Some(pointer) = pointer {
                 e.select_to(&frame, pointer, cx);
             }
+            #[cfg(test)]
+            {
+                e.carets_shown = carets.len();
+            }
         });
+        crate::blink::keep(&self.editor, blinking, now, cx);
         Prepared {
             frame,
             colors,

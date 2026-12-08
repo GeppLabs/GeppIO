@@ -14,6 +14,7 @@ pub mod anchor;
 mod appearance;
 pub mod assets;
 pub mod automation;
+mod blink;
 pub mod button;
 pub mod controls;
 pub mod dialog;

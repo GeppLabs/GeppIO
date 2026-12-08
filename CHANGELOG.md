@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.45
+
+- GeppIO no longer wakes up twice a second for every text field and every open editor while nothing needs it. It used to keep one timer for each of them, focused or not, eighteen in a window with nothing open; now one timer blinks every caret, and it runs only while a text field or an editor with the focus shows a blinking caret.
+- Nothing else changes on screen. One timing does: a caret hides and shows 500 ms after the focus arrives, an edit or a caret move, on time; before, that change could reach the screen up to half a second late.
+- A view test can hold a view to "at rest but for the timers it names", by their due times, and can let time pass without redrawing the window, to see what a view draws by itself. The application's tests now check that the Workbench and GeppIO Code with a project and two documents arm nothing at rest but the project memory's tick.
+
 ## 0.2.0-beta.44
 
 - Nothing changes in the application.

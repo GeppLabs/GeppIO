@@ -20,7 +20,7 @@ Check:
 5. **Isolation** - a disposable profile or an in-memory store; never the owner's data folder; folders created are removed.
 6. **Honest assertions** - the test asserts the behaviour, not the implementation; no assertion weakened or deleted to pass; no test that cannot fail.
 7. **Recorded results** - a changed golden file under `src/geppio-core/tests/golden/` or a semantic baseline under `tests/ui/baselines/` was blessed, not edited by hand, and is explained as an intended behaviour change; a case file holds inputs only; an invariant's known gaps keep their smallest input asserted; an application case waits with `wait_for` or `wait_idle`, never a sleep, and passes twice in a row.
-8. **Counted work** - a test of what a view costs asserts an exact count with no margin and reads no clock (`docs/development/testing.md`, "Counted work"); a timer that is allowed is asserted by both counts of `fire_timers`; a shaped-line count uses lines that do not repeat.
+8. **Counted work** - a test of what a view costs asserts an exact count with no margin and reads no clock (`docs/development/testing.md`, "Counted work"); a timer that is allowed is asserted by both counts of `fire_timers` or named by its due time in `assert_quiet_except_timers`; a view that must repaint itself is driven with `elapse`, not `advance`; a shaped-line count uses lines that do not repeat.
 9. **Cost** - tests stay fast and small; cases are as small as the proof allows.
 10. **Names** - say what is proven, in the project's own terms.
 

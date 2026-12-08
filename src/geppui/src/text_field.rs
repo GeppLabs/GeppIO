@@ -1,5 +1,6 @@
 //! Single-line text field (`input[type=text|search]`). It covers:
-//! - a blinking caret (500ms phases, reset by every edit or caret move);
+//! - a blinking caret (500ms phases, restarted by the focus arriving and by every edit or
+//!   caret move; one clock of the library repaints every field and editor);
 //! - selection by pointer (drag, shift-click, double-click word) and by keyboard (arrows,
 //!   Ctrl for words, Home/End, Ctrl+A);
 //! - clipboard (Ctrl+C/X/V) and IME composition through GPUI's platform input handler;
@@ -11,7 +12,7 @@
 //! The host draws the box (border, radius, icon, focus ring) around [`TextField`]'s line and
 //! subscribes to [`TextFieldEvent`]. Text never leaves the process except through the
 //! clipboard on an explicit copy or cut.
-use std::{ops::Range, time::Duration};
+use std::ops::Range;
 
 use gpui::{
     App, Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
@@ -28,10 +29,6 @@ use crate::field_words::next_boundary;
 
 pub use crate::field_words::{word_end, word_start};
 use crate::{Accessible, AutomationId, appearance, metrics};
-
-/// Caret blink phase (the Windows system caret blink time is 530ms by default; this
-/// uses about 500ms).
-const BLINK_MS: f64 = 500.0;
 
 /// What a field reports to its owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,8 +61,12 @@ pub struct TextField {
     bounds: Option<Bounds<Pixels>>,
     scroll: Pixels,
     selecting: bool,
+    /// The clock time the caret's blink restarted at.
     blink_from: f64,
     focused: bool,
+    /// Whether the last frame drew the caret.
+    #[cfg(test)]
+    caret_shown: bool,
     /// The field's own undo and redo (`<input>` history): Ctrl+Z inside a field never
     /// reaches the host's shortcuts.
     undo: Vec<(String, Range<usize>)>,
@@ -145,23 +146,6 @@ pub fn clamp_insert(rest: &str, insert: &str, max: Option<usize>) -> String {
 impl TextField {
     /// An empty field whose automation id is `id`.
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        // A cheap 2Hz repaint while focused keeps the caret blinking.
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(BLINK_MS as u64))
-                    .await;
-                let alive = this.update(cx, |field, cx| {
-                    if field.focused {
-                        cx.notify();
-                    }
-                });
-                if alive.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
         Self {
             id: id.into(),
             focus: cx.focus_handle(),
@@ -181,6 +165,8 @@ impl TextField {
             selecting: false,
             blink_from: 0.0,
             focused: false,
+            #[cfg(test)]
+            caret_shown: false,
             undo: Vec::new(),
             redo: Vec::new(),
             typing: false,
@@ -263,6 +249,12 @@ impl TextField {
     /// The automation id the field was created with.
     pub fn id(&self) -> &SharedString {
         &self.id
+    }
+
+    /// Whether the last frame drew the caret.
+    #[cfg(test)]
+    pub(crate) fn caret_shown(&self) -> bool {
+        self.caret_shown
     }
 
     /// Clears the text as an edit: one undo step and [`TextFieldEvent::Changed`]. An empty
@@ -720,14 +712,22 @@ impl Element for TextLine {
                 point(origin.x + end, bounds.bottom()),
             )
         });
-        let visible = field.focused
-            && field.selection.is_empty()
-            && (((now - field.blink_from).max(0.0) / BLINK_MS) as u64).is_multiple_of(2);
+        let has_caret = field.focused && field.selection.is_empty();
+        let visible = has_caret && crate::blink::shows(field.blink_from, now);
+        // The caret blinks whatever the reduced-motion setting says; a frozen clock holds it.
+        let blinking = (has_caret && !appearance(cx).clock.frozen()).then_some(field.blink_from);
         let caret = visible.then(|| Bounds {
             origin: point(origin.x + caret_x, bounds.top()),
             size: size(m.px(1.0).max(px(1.0)), bounds.size.height),
         });
-        self.field.update(cx, |f, _| f.scroll = scroll);
+        self.field.update(cx, |f, _| {
+            f.scroll = scroll;
+            #[cfg(test)]
+            {
+                f.caret_shown = visible;
+            }
+        });
+        crate::blink::keep(&self.field, blinking, now, cx);
         Prepared {
             line,
             origin,
@@ -777,6 +777,9 @@ impl Element for TextLine {
         });
     }
 }
+
+#[cfg(test)]
+mod tests_blink;
 
 #[cfg(test)]
 mod tests {

@@ -1,5 +1,6 @@
 //! Work a view still has outstanding once it settled: frames asked for, tasks queued and
-//! timers armed. A view at rest has none ([`ViewTest::assert_quiet`]).
+//! timers armed. A view at rest has none ([`ViewTest::assert_quiet`]), or none but the
+//! timers its test names ([`ViewTest::assert_quiet_except_timers`]).
 //!
 //! Everything here is counted on the test executor and the test window; nothing reads a
 //! clock of the machine. The UI framework's diagnostic state and its test scheduler are
@@ -109,11 +110,18 @@ impl<V: 'static> ViewTest<V> {
     /// nothing moves. The timers are those of the test's executor, as for
     /// [`ViewTest::assert_quiet`].
     #[track_caller]
+    pub fn fire_timers(&mut self) -> FiredTimers {
+        self.fire().0
+    }
+
+    /// [`ViewTest::fire_timers`], and each due time it stepped through (from the call) with
+    /// the number of tasks woken there.
+    #[track_caller]
     #[expect(
         clippy::panic,
         reason = "test support: a scheduler that no longer steps as the count needs fails the test"
     )]
-    pub fn fire_timers(&mut self) -> FiredTimers {
+    fn fire(&mut self) -> (FiredTimers, Vec<(Duration, usize)>) {
         self.settle();
         let scheduler = self.cx.dispatcher.scheduler().clone();
         let queued = || {
@@ -122,20 +130,20 @@ impl<V: 'static> ViewTest<V> {
         };
         let start = self.cx.executor().now();
         let mut fired = FiredTimers::default();
-        let mut due_times = 0;
+        let mut due_times = Vec::new();
         while scheduler.advance_clock_to_next_timer() {
             let before = queued();
             // With a timer due, one step of the scheduler only lets the due timers go: it
             // runs no task, so what is queued afterwards is what they woke.
             scheduler.tick();
             let after = queued();
-            due_times += 1;
-            if after < before || due_times > DUE_TIMES {
+            if after < before || due_times.len() >= DUE_TIMES {
                 panic!(
                     "the test scheduler ran tasks while timers came due, so the timers cannot \
                      be counted this way: adapt `geppui::testing::work`"
                 );
             }
+            due_times.push((self.cx.executor().now() - start, after - before));
             match after - before {
                 0 => fired.unawaited += 1,
                 woken => fired.awaited += woken,
@@ -151,7 +159,77 @@ impl<V: 'static> ViewTest<V> {
             });
             self.settle();
         }
-        fired
+        (fired, due_times)
+    }
+
+    /// Settles, then fails unless the view is at rest but for the timers the test names by
+    /// their due times: no task queued, no frame asked for, and the timers armed now are
+    /// exactly one for each entry of `due`, due that long from now and with its task still
+    /// held (an entry twice is two timers due at one instant).
+    ///
+    /// For a view that keeps a known timer which is not this test's business to remove: the
+    /// test names it in one place by when it comes due, and any other timer fails the
+    /// check, whether or not something still waits for it. The timers are counted by firing
+    /// them ([`ViewTest::fire_timers`]): time moves to the last of them, the tasks they woke
+    /// run, and a timer one of those tasks arms is for the next call to check. What
+    /// [`ViewTest::assert_quiet`] does not see, this does not see either, nor a timer nothing
+    /// waits for that is due at the very instant of a named one (the scheduler does not
+    /// count its timers, [`FiredTimers::unawaited`]).
+    #[track_caller]
+    #[expect(
+        clippy::panic,
+        reason = "test support: a view with other work outstanding fails the test with what was found"
+    )]
+    pub fn assert_quiet_except_timers(&mut self, due: &[Duration]) {
+        self.settle();
+        let frames = self.frames_waiting();
+        let (foreground, background) = self.cx.dispatcher.scheduler().pending_task_counts();
+        let (_, due_times) = self.fire();
+        let mut expected = due.to_vec();
+        expected.sort();
+        // In due order already: one entry for each task a due time woke.
+        let awaited: Vec<Duration> = due_times
+            .iter()
+            .flat_map(|(at, woken)| std::iter::repeat_n(*at, *woken))
+            .collect();
+        let unawaited: Vec<Duration> = due_times
+            .iter()
+            .filter(|(_, woken)| *woken == 0)
+            .map(|(at, _)| *at)
+            .collect();
+        if frames == 0
+            && foreground + background == 0
+            && unawaited.is_empty()
+            && awaited == expected
+        {
+            return;
+        }
+        panic!(
+            "the view is not at rest but for timers due {expected:?} from now: timers due \
+             {awaited:?} have a task waiting, nothing waits at the due times {unawaited:?}, {} \
+             queued, {} waiting",
+            count_of(foreground + background, "task"),
+            count_of(frames, "frame callback"),
+        )
+    }
+
+    /// Moves time forward by `by` as [`ViewTest::advance`] does (GeppUI's motion clock, then
+    /// the executor's clock, which fires the timers due by then) and settles, without asking
+    /// for a redraw. What the window shows afterwards is what the views drew of their own
+    /// accord: a test tells a view that repaints itself when its time comes from one that
+    /// only looks right once something else redraws it.
+    ///
+    /// As in [`ViewTest::advance`], GeppUI's clock reaches the end of the step before the
+    /// executor's timers inside it fire: a timer that reads GeppUI's clock sees the end of
+    /// the step, so step to the moments a test asserts and do not count timers across a
+    /// longer step.
+    pub fn elapse(&mut self, by: Duration) {
+        self.cx.update(|_, cx| {
+            let clock = &mut cx.global_mut::<Appearance>().clock;
+            clock.drive(clock.now() + by.as_nanos() as f64 / 1_000_000.0);
+        });
+        self.cx.executor().advance_clock(by);
+        self.settle();
     }
 
     /// The frame callbacks the window holds for its next frame, from the framework's

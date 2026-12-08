@@ -9,6 +9,7 @@
 //! The test application context takes no asset source, so the application's icons and
 //! images are laid out but not drawn.
 mod tests;
+mod tests_rest;
 
 use std::{
     path::PathBuf,
