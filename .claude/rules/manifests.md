@@ -12,4 +12,4 @@ paths:
 - A new dependency, feature, tool or CI action needs the owner's approval first: use the `adopting-dependencies` skill.
 - Members take dependencies from `[workspace.dependencies]`; registry versions are exact; no `[patch]`; one pinned git source.
 - The workspace version lives in the root `Cargo.toml` and matches the top of `CHANGELOG.md`.
-- After a manifest change run `cargo deny --locked check -W unmaintained`.
+- After a manifest change run `cargo deny --locked check -W unmaintained` in the folder of each lockfile that changed.

@@ -31,8 +31,9 @@ The application must be light, efficient and never freeze.
 
 ## Working on a hot path
 
-1. Measure before and after on a release build (`cargo build --locked --release -p geppio`), with a disposable profile.
-2. State the numbers in the Issue.
-3. Ask the `performance-reviewer` agent to check the diff.
+1. Guard what can be counted with a view test that counts it (`docs/development/testing.md`, "Counted work"): a view at rest passes `assert_quiet`; rows built, renders, timers and shaped lines are exact numbers, with no margin and no clock.
+2. Measure before and after on a release build (`cargo build --locked --release -p geppio`), with a disposable profile.
+3. State the numbers in the Issue.
+4. Ask the `performance-reviewer` agent to check the diff.
 
 A behaviour limit the user can hit (file size, tab count, entries) is a visible decision: propose the number in the Issue before changing it.

@@ -5,7 +5,7 @@ description: Explains how GeppIO's screens and interactions are tested by elemen
 
 # Testing the interface
 
-Read first: `docs/development/testing.md`, sections "View tests", "Automation channel", "Application cases" and "Visual comparison".
+Read first: `docs/development/testing.md`, sections "View tests", "Counted work", "Automation channel", "Application cases" and "Visual comparison".
 
 ## Rules
 
@@ -13,6 +13,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 - **Wait on conditions, never sleep.** In view tests `advance` moves time: the executor's timers and GeppUI's motion clock together. In application cases `wait_for` re-reads the state after each idle frame and `wait_idle` follows the frames.
 - **View tests install the default keymap** (`ViewTest::open_with_keymap` for another one): a component's keys are keymap actions, so a test without a keymap presses keys that do nothing.
 - **A click waits until its target is on screen and enabled** (application cases; a hover waits for it to be on screen): do not add a wait for "shown" or "enabled" by hand, and do not click a disabled element on purpose.
+- **Count work, never time it** (view tests): a view at rest passes `assert_quiet`; frames, timers, shaped lines, renders and rows built are exact numbers with no margin and no clock (`frames_requested`, `fire_timers`, `shaped_lines` in an application made by `testing::counted`, `RenderProbe`).
 - **Never minimize or maximize the window in a view test**: the test platform implements neither.
 - **Disposable profile always:** a `geppio-test-*` folder directly under the system temp folder (`GEPPIO_TEST_PROFILE` for the built application, `testkit::Profile` in view tests). Never the owner's data folder. Remove the folder afterwards.
 - One application instance at a time, and no cargo command while it runs.
@@ -28,7 +29,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Automation ch
 
 | Tier | Use it for | Where |
 | --- | --- | --- |
-| View tests | behaviour of a view: keys, pointer, focus, time, state | `geppui::testing::ViewTest` (`click`, `press`, `press_held` for a held key, `drag` along a path, `advance` for time): GeppUI components beside each component, the Board in `src/geppui-board-view/src/tests.rs`, the Workbench through `src/geppio/src/testkit/`; no OS window, no GPU |
+| View tests | behaviour of a view: keys, pointer, focus, time, state | `geppui::testing::ViewTest` (`click`, `press`, `press_held` for a held key, `drag` along a path, `advance` for time, `assert_quiet` and the counts of "Counted work"): GeppUI components beside each component, the Board in `src/geppui-board-view/src/tests.rs`, the Workbench through `src/geppio/src/testkit/`; no OS window, no GPU |
 | Application cases | flows across features on the automation build | `uitest/src/cases/`, run by `scripts/uitest.sh run` (on a separate desktop that is never shown) after `cargo build --locked --profile uitest -p geppio --features automation` and `cargo build --locked -p geppio-uitest` |
 | Semantic baselines | ids, bounds, roles, names, states and kept state fields of known states | tracked in `tests/ui/baselines/<case>/<name>.json` (English launches in `<case>@en/`); `bless` rewrites them |
 | Captures | a PNG of each snapshot, for visual review | `.local/ui/<run>/<case>/<name>.png`, never tracked |

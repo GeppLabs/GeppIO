@@ -29,6 +29,6 @@ Measure outside the repository or in ignored `.local/`; do not touch a tracked m
 
 - Add it to `[workspace.dependencies]` with an exact version (`=x.y.z`) and the minimal feature set; members reference it with `workspace = true`.
 - No `[patch]`, no git source other than the pinned UI framework, no `.cargo` configuration.
-- Run `cargo deny --locked check -W unmaintained`.
+- Run `cargo deny --locked check -W unmaintained` in the folder of each lockfile that changed (the root, `examples/geppui-consumer`, `src/geppio-plugin-engine/module`).
 - The UI framework is one unit pinned by full commit; it moves only from one stable upstream release to another, in its own Issue, with the example program and the interface tests re-run.
 - Name the dependency only where it is technically or legally required (manifests, lockfiles, licence notices, dependency policy). Add its notice under `docs/legal/` when it ships in the application.

@@ -19,6 +19,6 @@ Check:
 7. **Growth** - caches, registries, histories, logs or buffers with no limit or no forgetting.
 8. **Threads and processes** - an owner, a stop signal, handled failure, nothing leaked on close.
 9. **Startup** - work before the first frame that could wait.
-10. **Evidence** - for a change that claims a gain, the measurements are in the Issue.
+10. **Evidence** - for a change that claims a gain, the measurements are in the Issue; what can be counted (a view at rest, rows built, renders, timers, shaped lines) is guarded by a view test with an exact count (`docs/development/testing.md`, "Counted work"), not only measured once.
 
 Report findings most costly first, each with path and symbol, why it costs, the input that makes it visible, and a fix direction. Mark each as certain or suspected. Then list what you checked and found sound.

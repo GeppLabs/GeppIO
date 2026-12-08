@@ -19,7 +19,7 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 | --- | --- |
 | Any Rust change | `cargo fmt --all --check`, then `cargo test --locked -p <crate>` for each touched crate |
 | Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo test --locked --workspace`; `cargo run --locked -p xtask -- check` |
-| Manifest or lockfile | also `cargo deny --locked check -W unmaintained` |
+| Manifest or lockfile | also `cargo deny --locked check -W unmaintained`, in the folder of each lockfile that changed (the root, `examples/geppui-consumer`, `src/geppio-plugin-engine/module`; a version change touches the three) |
 | A `geppui` library's public API | also build `examples/geppui-consumer` (`cargo build --locked --target-dir ../../target`) |
 | Screens or interaction | also the `testing-ui` skill |
 | A security boundary | also the `reviewing-security` skill |

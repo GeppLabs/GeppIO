@@ -25,20 +25,37 @@
 //! metrics, so assert on ids and state, not on text widths. Its application context takes no asset
 //! source, so icons and images are laid out but not drawn.
 //!
+//! Counted work: a test of what a view costs counts it and never times it. A view at rest
+//! passes [`ViewTest::assert_quiet`] (no task queued, no timer armed, no frame asked for);
+//! [`ViewTest::frames_requested`] counts the frames a view asks for,
+//! [`ViewTest::fire_timers`] the timers it armed, [`ViewTest::shaped_lines`] the lines the
+//! text system really shaped (in an application made by [`counted`]) and a [`RenderProbe`]
+//! what a view bumps it for: renders, rows built. A counted budget is an exact number with
+//! no margin, and reads no clock.
+//!
 //! Built for this crate's tests and, with the `test-support` feature, for other crates'
 //! tests; never part of a shipped build. Elements are found through the bounds the framework
 //! records in debug builds, so view tests run in the default (debug) test profile.
 mod ids;
+mod probe;
+mod shaping;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_work;
+mod work;
 
 use std::time::Duration;
 
 pub(crate) use ids::note_id;
+pub use probe::RenderProbe;
+pub use shaping::counted;
+pub use work::FiredTimers;
 
 use gpui::{
-    App, Bounds, Context, Entity, InputEvent, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, Pixels, Render, SharedString, TestAppContext, VisualTestContext, Window, px, size,
+    AnyWindowHandle, App, Bounds, Context, Entity, InputEvent, KeyDownEvent, KeyUpEvent, Keystroke,
+    Modifiers, MouseButton, Pixels, Render, SharedString, TestAppContext, VisualTestContext,
+    Window, px, size,
 };
 
 use crate::{Appearance, Keymap, ThemeName};
@@ -62,6 +79,9 @@ pub fn appearance() -> Appearance {
 pub struct ViewTest<V: 'static> {
     cx: VisualTestContext,
     view: Entity<V>,
+    window: AnyWindowHandle,
+    /// The frame callbacks [`ViewTest::settle`] delivered so far.
+    frames: usize,
 }
 
 impl<V: Render + 'static> ViewTest<V> {
@@ -93,10 +113,16 @@ impl<V: Render + 'static> ViewTest<V> {
         let view = window
             .root(cx)
             .expect("a window opened by the test has its root view");
-        let cx = VisualTestContext::from_window(window.into(), cx);
+        let window = AnyWindowHandle::from(window);
+        let cx = VisualTestContext::from_window(window, cx);
         // The test platform opens windows at scale 2.
         cx.simulate_scale_factor_change(1.0);
-        let mut test = Self { cx, view };
+        let mut test = Self {
+            cx,
+            view,
+            window,
+            frames: 0,
+        };
         test.settle();
         test
     }
@@ -283,6 +309,7 @@ impl<V: 'static> ViewTest<V> {
             if delivered == 0 {
                 break;
             }
+            self.frames += delivered;
             self.cx.run_until_parked();
         }
     }

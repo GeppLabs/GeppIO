@@ -5,7 +5,7 @@
 | Unit | Pure functions and models in each crate | `cargo test --locked --workspace` |
 | Recorded results | The model's cases (layout, alignment, projection, registry, codec, commands, history, session, compositions, presentations, Explorer, remembered project, documents, editor groups, recovery) and the plugin contract's (manifests, frames, scopes, display texts, vocabulary) replayed and compared with what the crate produced for them | part of the workspace tests ([Recorded results](#recorded-results)) |
 | Invariants | What must hold for any input, over the recorded cases and generated ones | part of the workspace tests ([Invariants](#invariants)) |
-| View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id | part of the workspace tests ([View tests](#view-tests)) |
+| View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id, and the work a view does, counted | part of the workspace tests ([View tests](#view-tests), [Counted work](#counted-work)) |
 | Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `scripts/uitest.sh run` ([Application cases](#application-cases)) |
 | Visual review | Frame captures of the application cases, compared by eye between two local runs | the captures in `.local/ui/` ([Visual comparison](#visual-comparison)) |
 
@@ -98,6 +98,44 @@ Rules:
 - Assert on ids and state, not on positions or text widths: the test text system has fixed glyph metrics, and icons and images are not drawn because the test application takes no asset source.
 - A lookup of a missing id fails with the ids on screen.
 - A test of a change the application saves at once (a region shown or hidden) opens with a disposable profile, `testkit::Profile`, which is removed afterwards. It has no writer: the test platform refuses wake-ups from another thread, so its writes run in place (the profile is made for tests, `geppio_fs::Profile::unbound`); the writer's own behaviour is tested in `geppio-fs` and in `src/geppio/src/layout_store/`.
+
+## Counted work
+
+A view test checks what a view costs by counting the work, never by timing it: the same numbers on every machine. The kit counts (`src/geppui/src/testing/`, its own tests in `tests_work.rs`):
+
+| Call | Counts |
+| --- | --- |
+| `assert_quiet()` | settles, then fails unless the view is at rest: no task queued and no timer armed on the test's executor, no frame callback waiting in this window. The failure gives each count |
+| `frames_requested()` | the frame callbacks the window was asked for since it opened, delivered by a settle or still waiting, whether or not they draw; compare two readings to count what a step asked for (a redraw of a view with a registered control asks for one, for the focus registry) |
+| `fire_timers()` | fires every timer armed now and returns how many had a task still held (`awaited`), the due times at which nothing woke (`unawaited`, a lower bound) and how far time moved |
+| `shaped_lines()` | the lines the text system really shaped since the application started: a line drawn again unchanged counts nothing, and lines with the same text, size and fonts are shaped once. Only in an application made by `testing::counted(cx)` |
+| `RenderProbe` | what a view bumps it for: a render, the rows a row closure built; `take()` reads the count and starts it again |
+
+```rust
+#[gpui::test]
+fn a_100_row_list_reports_its_rows_built(cx: &mut gpui::TestAppContext) {
+    let rows = Rc::new(Hundred::default()); // its `render` adds the rows it builds to `built`
+    let host = rows.clone();
+    let mut view = ViewTest::open(cx, (400.0, 300.0), move |_, _| Listing::new(host));
+    rows.built.take();
+    view.update(|_, window, _| window.refresh()); // one frame
+    assert_eq!(rows.built.take(), 13); // the ten rows shown and the three kept ready
+    view.assert_quiet();
+}
+```
+
+Rules:
+
+- A counted budget is an exact number with no margin, and it reads no clock: assert the count itself (`assert_eq!`, or `<=` a bound that follows from what is on screen, such as the visible rows plus the overscan), never a duration. Time a scenario only outside the test suite.
+- A view is at rest when `assert_quiet` passes. A timer that must run while something is on screen is asserted by its number: both counts of `fire_timers()`, `awaited` equal to that number and `unawaited` zero, and how far time moved, so a second timer fails the test whether or not something still waits for it.
+- The kit opens a view with reduced motion on. A budget that allows a timer only for motion (a caret that blinks) is asserted with reduced motion off as well (`update_appearance`): at rest in one setting says nothing about the other.
+- The scheduler of the test executor tells whether a timer is armed, not how many: `fire_timers` counts them by letting them come due, which moves time to the last one (the motion clock with it) and then runs the tasks they woke, together rather than each at its own time; a timer one of those tasks arms is left for the next call. A failing `assert_quiet` does the same to name the count; one that passes moves nothing. A timer whose task was dropped stays armed until it is due, and counts as not at rest until then.
+- Tasks and timers belong to the test's executor, not to one view: every window and application of the test counts, and so does a timer the test armed. Frame callbacks are counted for the view's own window only. Open every window of a test in one application.
+- `assert_quiet` does not see a task that waits for something other than a timer (another thread, a channel), nor a thread a view started.
+- A counter in a view (a `RenderProbe` field and the call that bumps it) compiles only for tests: `cfg(test)` in the application and in a crate's own tests, and also under the library's own `test-support` feature where another crate's tests read it. The kit is not part of the `automation` build, and no counter is part of a shipped build.
+- The test text system shapes no real glyphs: count shaped lines, never time shaping. The count is of lines the framework did not already hold, so it does not show a view that asks again for lines it has, and a fixture whose lines repeat proves nothing: give every line its own text, and count what the view prepares with a probe beside it.
+- `shaped_lines`, `frames_requested` and a probe count since the start or since the last `take()`, and one step may draw more than one frame: read the difference around a step, and assert the renders of that step with a probe when the budget is per frame. A view test draws once each time the pending effects are flushed and never presents, so it counts work, not frame pacing.
+- A wait computed from the machine's clock makes a count depend on the machine: a view that needs one takes its time from the executor or from GeppUI's clock, so a test can drive it.
 
 ## Repository checks
 

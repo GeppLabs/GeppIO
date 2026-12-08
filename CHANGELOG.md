@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.44
+
+- Nothing changes in the application.
+- A view test can count the work a view does instead of timing it: whether the view is at rest (no task queued, no timer armed, no frame asked for), the frames it asks for, the timers it arms, the lines the text system really shapes, and what a view counts itself, such as its renders and the rows it builds. The counts are the same on every machine and read no clock, and none of it is part of the application people run.
+
 ## 0.2.0-beta.43
 
 - Nothing changes in the application.

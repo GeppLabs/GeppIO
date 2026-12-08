@@ -103,6 +103,8 @@ fn an_idle_list_asks_for_no_frame(cx: &mut TestAppContext) {
         .cx()
         .update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(frames, 0, "no frame was asked for");
+    // And no timer runs.
+    view.assert_quiet();
     view.advance(Duration::from_secs(10));
     let rest = work(&rows);
     assert_eq!(
@@ -113,7 +115,7 @@ fn an_idle_list_asks_for_no_frame(cx: &mut TestAppContext) {
         .cx()
         .update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(frames, 0, "ten seconds later, still none");
-    view.cx().run_until_parked();
+    view.assert_quiet();
     assert_eq!(work(&rows).renders, 0, "nothing draws at rest");
 }
 
