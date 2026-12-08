@@ -1,7 +1,8 @@
 //! The plugin host (`geppio-plugin-host`) reads no clock and reaches no environment, process,
 //! network, thread or standard stream: every time it acts on is the caller's, and its effects
-//! go through the broker. Only its grants file's module (`grants_file/`) reaches the file
-//! system, and only it constructs or names the real disk.
+//! go through the broker. Only the modules of its two files (`grants_file/`, the grants, and
+//! `data_file/`, plugins' own data) reach the file system, and only they construct or name the
+//! real disk.
 //!
 //! In every Rust file under the crate's `src/` folder, unit tests included, on the code with
 //! comments and literals removed, each of these is a violation:
@@ -12,7 +13,7 @@
 //! - the printing macros and the build-time readers (`include!`, `include_str!`,
 //!   `include_bytes!`, `env!`, `option_env!`), and a `path` attribute.
 //!
-//! Outside `grants_file/`, also:
+//! Outside `grants_file/` and `data_file/`, also:
 //!
 //! - a path through `std` to `fs`, and a call of a method of `Path` that touches the disk;
 //! - the real disk named (`RealDisk`);
@@ -22,9 +23,9 @@
 //!   (`disk::memory`), its data folder (`Profile`, `profile`) and its writer (`Writer`), which
 //!   the tests run on that disk.
 //!
-//! So outside the grants file's module the code holds no disk: it names `Disk` only to carry
-//! the grants file, which is generic over the disk, and the compiler lets nothing reach a disk
-//! through a bound alone.
+//! So outside the files' modules the code holds no disk: it names `Disk` only to carry the
+//! files, which are generic over the disk, and the compiler lets nothing reach a disk through a
+//! bound alone.
 
 use super::purity::{DISK_METHODS, path_attribute};
 use super::sources::{named_paths, tokens};
@@ -33,8 +34,12 @@ use crate::rust_source::{self, line_of};
 
 /// The plugin host's sources.
 pub const HOST_SOURCES: &str = "src/geppio-plugin-host/src/";
-/// The one module of the plugin host that reaches the file system.
-pub const GRANTS_FILE: &str = "src/geppio-plugin-host/src/grants_file/";
+/// The modules of the plugin host that reach the file system: its grants file, and plugins'
+/// own data.
+pub const FILE_MODULES: [&str; 2] = [
+    "src/geppio-plugin-host/src/grants_file/",
+    "src/geppio-plugin-host/src/data_file/",
+];
 /// The path authority.
 const PATH_AUTHORITY: &str = "geppio_fs";
 /// What the plugin host never names in `std`.
@@ -78,8 +83,8 @@ const MACROS: [&str; 10] = [
     "option_env",
 ];
 const RULE: &str = "it reads no clock and reaches no environment, process, network, thread or \
-                    standard stream, and only `grants_file/` reaches the file system \
-                    (docs/architecture/crates.md)";
+                    standard stream, and only `grants_file/` and `data_file/` reach the file \
+                    system (docs/architecture/crates.md)";
 
 fn is_test_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
@@ -91,7 +96,7 @@ pub fn check_host(path: &str, source: &str) -> Vec<Violation> {
     if !path.starts_with(HOST_SOURCES) {
         return Vec::new();
     }
-    let files = path.starts_with(GRANTS_FILE);
+    let files = FILE_MODULES.iter().any(|module| path.starts_with(module));
     let test = is_test_file(path);
     let code = rust_source::strip(source);
     let tokens = tokens(&code);

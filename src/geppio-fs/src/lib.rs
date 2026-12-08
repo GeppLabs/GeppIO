@@ -39,7 +39,7 @@ pub use path::{AbsPath, RelPath};
 pub use profile::{Diagnostics, Profile, ProfileFile, ProfileFolder, ProfileKind};
 pub use root::Root;
 pub use witness::{Identity, Witness};
-pub use writer::{Failure, Failures, Writer};
+pub use writer::{Failure, Failures, WriteKey, Writer};
 
 #[cfg(test)]
 mod testing;

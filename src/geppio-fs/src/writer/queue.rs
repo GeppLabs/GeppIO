@@ -7,10 +7,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
+use super::WriteKey;
 use super::failures::{Failure, Sink};
 use crate::disk::Disk;
 use crate::error::FsError;
-use crate::profile::{Profile, ProfileFile};
+use crate::profile::Profile;
 
 /// A background job: its failure goes to the application.
 pub(super) type Background<D> = Box<dyn FnOnce(&Profile<D>) -> Result<(), FsError> + Send>;
@@ -24,7 +25,7 @@ pub(super) enum Work<D: Disk> {
 
 struct Queued<D: Disk> {
     slot: u64,
-    key: ProfileFile,
+    key: WriteKey,
     work: Work<D>,
 }
 
@@ -99,7 +100,7 @@ impl<D: Disk> Shared<D> {
 
     /// Queues `work` for `key`; whether it was taken (not after a stop). A background job
     /// replaces the last job queued for the same key when that one is a background job too.
-    pub(super) fn enqueue(&self, key: ProfileFile, work: Work<D>) -> bool {
+    pub(super) fn enqueue(&self, key: WriteKey, work: Work<D>) -> bool {
         let mut state = self.lock();
         if state.stopping {
             return false;
@@ -166,7 +167,7 @@ impl<D: Disk> Shared<D> {
                 .recent
                 .iter()
                 .filter(|(slot, _)| *slot > from && *slot <= target)
-                .map(|(_, failure)| *failure)
+                .map(|(_, failure)| failure.clone())
                 .collect(),
         }
     }
@@ -280,8 +281,8 @@ pub(super) fn serve<D: Disk>(shared: &Shared<D>, profile: &Profile<D>, sink: &Si
         });
         // The failure is on its way before the job counts as done: whoever sees the writer
         // idle can already read it.
-        if let Some(failure) = failure {
-            sink.send(failure);
+        if let Some(failure) = &failure {
+            sink.send(failure.clone());
         }
         shared.finished(job.slot, failure);
     }

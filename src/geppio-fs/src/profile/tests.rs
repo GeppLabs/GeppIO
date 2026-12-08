@@ -240,6 +240,86 @@ fn files_are_created_renamed_and_removed_by_their_layout_names() {
 }
 
 #[test]
+fn a_plugins_data_file_is_read_and_replaced_atomically_in_its_folder() {
+    let disk = disk();
+    let profile = owner(&disk).unwrap();
+    let name = plugin_data_name(b"local\0acme.notes\0").unwrap();
+    assert_eq!(
+        profile.read_in(ProfileFolder::PluginData, &name, 64),
+        Ok(None),
+        "nothing there yet, and nothing created"
+    );
+    assert!(!disk.exists(&format!(r"{OWN}\plugin-data")));
+    let first = profile
+        .write_in(
+            ProfileFolder::PluginData,
+            &name,
+            b"one",
+            &Expect::Absent,
+            64,
+        )
+        .unwrap();
+    let path = format!(r"{OWN}\plugin-data\{}", name.as_str());
+    assert_eq!(disk.file(&path).unwrap(), b"one");
+    let read = profile
+        .read_in(ProfileFolder::PluginData, &name, 64)
+        .unwrap()
+        .unwrap();
+    assert_eq!((read.bytes.as_slice(), read.witness), (&b"one"[..], first));
+    profile
+        .write_in(
+            ProfileFolder::PluginData,
+            &name,
+            b"two",
+            &Expect::Unchanged(first),
+            64,
+        )
+        .unwrap();
+    assert_eq!(disk.file(&path).unwrap(), b"two");
+    // A write that expects what is no longer there leaves the file alone.
+    assert_eq!(
+        profile.write_in(
+            ProfileFolder::PluginData,
+            &name,
+            b"three",
+            &Expect::Unchanged(first),
+            64
+        ),
+        Err(FsError::Changed)
+    );
+    assert_eq!(disk.file(&path).unwrap(), b"two");
+    assert_eq!(
+        profile.read_in(ProfileFolder::PluginData, &name, 2),
+        Err(FsError::TooLarge)
+    );
+    // A staging file an interrupted write left there is cleared like those of the folder.
+    let left = format!(r"{OWN}\plugin-data\.geppio-staged-0123456789abcdef.tmp");
+    disk.add_file(&left, b"x").unwrap();
+    profile.clear_staging();
+    assert!(!disk.exists(&left));
+    assert_eq!(disk.file(&path).unwrap(), b"two");
+}
+
+#[test]
+fn a_plugins_data_file_is_named_by_the_digest_of_its_identity() {
+    let name = plugin_data_name(b"abc").unwrap();
+    // The SHA-256 of "abc".
+    assert_eq!(
+        name.as_str(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.json"
+    );
+    let other = plugin_data_name(b"abd").unwrap();
+    assert_ne!(name, other);
+    let (digest, extension) = other.as_str().split_at(64);
+    assert_eq!(extension, ".json");
+    assert!(
+        digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    );
+}
+
+#[test]
 fn the_layout_names_are_file_names() {
     for file in ProfileFile::ALL {
         assert!(file.file_name().is_ok(), "{file:?}");

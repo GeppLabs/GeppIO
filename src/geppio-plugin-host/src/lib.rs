@@ -18,6 +18,9 @@
 //!   of instances, timers, and the host's API.
 //! - [`grants_file`]: the stored grants, `plugin-grants.json` in the data folder, read
 //!   strictly and written through the writer and the atomic file ([`GrantsFile`]).
+//! - [`data_file`]: plugins' own data, one file per installation in the data folder's
+//!   `plugin-data` folder, read strictly and written the same way ([`DataFiles`], the store the
+//!   application gives the broker).
 //! - [`runtime`]: the seam to whatever runs plugin code ([`PluginRuntime`]), and
 //!   [`PluginHost`], the broker and a runtime driven together, the only code that moves frames
 //!   between them and the only one that runs plugin code, in its bounded pump; with the
@@ -27,14 +30,15 @@
 //!   scheduled counts on, and the wall clock of grant expiry and the time of day.
 //!
 //! Model code: no clock, no randomness and no disk of its own; the data folder and its writer
-//! come from the caller (`geppio-fs`), on any disk, and only [`grants_file`] reaches them
-//! (`cargo run -p xtask -- check policy` holds it). Nothing here runs plugin code.
+//! come from the caller (`geppio-fs`), on any disk, and only [`grants_file`] and [`data_file`]
+//! reach them (`cargo run -p xtask -- check policy` holds it). Nothing here runs plugin code.
 
 #![forbid(unsafe_code)]
 
 pub mod activity;
 pub mod authority;
 pub mod broker;
+pub mod data_file;
 mod error;
 pub mod grant;
 pub mod grants_file;
@@ -46,13 +50,14 @@ mod service;
 pub mod testing;
 pub mod time;
 
+pub use data_file::DataFiles;
 pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;
 pub use identity::{Installation, InstallationId};
 pub use plugin_host::{Control, PER_ROUND, PUMP_TURNS, PluginHost, Pumped};
 pub use runtime::{Bound, Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};
-pub use service::{DataStore, LogRecord, MemoryStore, StoreError, Usage};
+pub use service::{DataFault, DataStore, LogRecord, MemoryStore, StoreError, StoreProblem, Usage};
 pub use time::{Clock, Monotonic, Now, Time};
 
 #[cfg(test)]

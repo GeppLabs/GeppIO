@@ -9,8 +9,8 @@ const TEST: &str = "src/geppio-plugin-host/src/broker/tests/host.rs";
 fn said(file: &str, line: usize, what: &str) -> String {
     format!(
         "{file}: line {line}: the plugin host {what}; it reads no clock and reaches no \
-         environment, process, network, thread or standard stream, and only `grants_file/` \
-         reaches the file system (docs/architecture/crates.md)"
+         environment, process, network, thread or standard stream, and only `grants_file/` and \
+         `data_file/` reach the file system (docs/architecture/crates.md)"
     )
 }
 
@@ -90,11 +90,13 @@ fn only_the_grants_file_reaches_the_file_system_or_names_the_real_disk() {
         "let l = geppio_fs::profile::locate::test(d);",
     ]
     .join("\n");
-    assert!(
-        check_host(FILES, &source).is_empty(),
-        "{:#?}",
-        check_host(FILES, &source)
-    );
+    for files in [FILES, "src/geppio-plugin-host/src/data_file/store.rs"] {
+        assert!(
+            check_host(files, &source).is_empty(),
+            "{:#?}",
+            check_host(files, &source)
+        );
+    }
     let outside: Vec<(usize, &str)> = vec![
         (1, "names `std::fs`"),
         (1, "names `std::fs`"),
@@ -140,5 +142,9 @@ fn only_the_grants_file_reaches_the_file_system_or_names_the_real_disk() {
     ] {
         assert_eq!(check_host(test, &source).len(), in_tests.len(), "{test}");
     }
-    assert!(GRANTS_FILE.starts_with(HOST_SOURCES));
+    assert!(
+        FILE_MODULES
+            .iter()
+            .all(|module| module.starts_with(HOST_SOURCES))
+    );
 }

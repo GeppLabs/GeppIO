@@ -11,6 +11,7 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
 | `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written by nothing yet) | 3 MiB |
+| `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written by nothing yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
 | `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 16 KiB |
@@ -176,6 +177,29 @@ A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header 
 | `waiting` | the grant counts as not given until the person confirms it: an update changed a purpose the person saw, or a load found its item no longer declared, a purpose changed or the endpoint no longer protected |
 
 At most 1,024 grants in all; the largest file that many grants make, every id, name and purpose at its longest, fits the 3 MiB limit (a test builds it). A file that breaks any rule is unreadable as a whole: no grant in it counts, it is kept untouched and it is never written over; a write reads its own bytes back by these rules first and is refused if they break one. A load keeps only the grants and advanced modes of installations the host has.
+
+## A plugin's own data
+
+`plugin-data/<name>.json` holds the data one plugin installation keeps with `geppio.storage` (`src/geppio-plugin-host/src/data_file/`; what a plugin may keep is in [plugin API](plugin-api.md#protocol)). The application does not write it yet: nothing in it runs plugins.
+
+```json
+{"kind":"geppio-plugin-data","version":1,
+ "owner":{"publisher":"local","id":"acme.notes","installation":"0101…01"},
+ "values":{"count":3,"notes":{"a":"olá","b":[1,2.5,null]}}}
+```
+
+| Field | Holds |
+| --- | --- |
+| `owner` | the installation the data belongs to: `publisher` (`local`, or `key:` and 64 lowercase hexadecimal digits), `id` (a plugin id) and `installation` (32 lowercase hexadecimal digits). A file whose owner is not the installation reading it is unreadable for it |
+| `values` | the plugin's keys (each a storage key: 1 to 128 bytes of UTF-8, no control character, no `"` or `\`) with their values (any JSON within 32 levels and 65,536 bytes as the host writes it). At most 1,024 keys and 1,048,576 bytes of keys and values as the host writes them; a key with a meaning elsewhere (the JSON library's markers, `__proto__`) is an ordinary key |
+
+The file's **name** is derived from the installation's identity only: the SHA-256 of `geppio-plugin-data`, the publisher, the plugin id and the installation id, each followed by a NUL byte, in 64 lowercase hexadecimal digits, then `.json` (`geppio_fs::profile::plugin_data_name`). No text a plugin chose reaches the name, which is valid on every system, never shared by two identities, and holds no letter a file system could fold.
+
+**Reading.** The file is read when the installation's first instance of the host's run starts, by the strict rules above and then the owner, each key, each value and the budget: at most 1,064,960 bytes, once per installation per run when the read succeeds, on the plugins' thread (possibly inside a pump, when a call starts the plugin as its provider; outside the plugin's time share). A plugin's requests never read the disk. A file that breaks any rule is unreadable as a whole for the run: kept as it is, never written over, the plugin's storage answering `failed` with the host's storage code, the problem (with its cause: size, not a plain file, kind, version, form, owner, key, value, quota) reported to the host once; a later start in the same run reports nothing new. A read the system failed is tried again at a later start, 1 s after the failure is seen, then with twice the delay each time, at most a minute, so starts another plugin causes cannot make the host read again and again.
+
+**Writing.** Changes are kept in memory, the plugin's data, and a file whose values changed is handed to the writer at the host's tick, at most once every 5 seconds, and at most once every 30 seconds while its data is above 128 KiB, counted from its last hand-over on the monotonic clock (`HANDOVER_MS`, `LARGE_HANDOVER_MS`, `LARGE_BYTES` in `src/geppio-plugin-host/src/data_file/store.rs`): the first change after a quiet period goes at the next tick, and the values are encoded and checked only when a hand-over is due. So a plugin that changes its data at every tick costs one write per interval, and if the process dies, the changes of a plugin's last 5 or 30 seconds can be lost; a normal exit loses nothing, since the host hands over every file with changes not on disk as it is dropped, whatever the delays, and the application flushes the writer after it. Each file has one coalesced job at a time; a hand-over is skipped only when the file holds, or the job already handed over will leave, the same content. The job replaces the file atomically while it is still the one last read or written (another content is never written over). A write that failed in a way that may pass is handed over again 1 s after the failure is seen, then with twice the delay each time, at most a minute.
+
+**Removing.** Uninstalling keeps the file unless the person asks to remove it; the same plugin installed again with the same installation id finds it, and no other installation ever does. Only an uninstall that removes the data deletes a file: a job handed over before that removal does nothing once it is asked, and one handed over after it removes the file first. An update that changes the plugin's identity (another publisher) leaves the earlier identity's file where it is, untouched; no installation finds it any more. Such a file, whose installation no longer exists, is left for the future plugin manager to list and remove.
 
 ## Composition files
 

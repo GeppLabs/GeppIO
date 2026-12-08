@@ -43,16 +43,19 @@ impl Workbench {
         self.store_prefs().is_ok()
     }
     /// Shows each failed background write, as it comes back from the writer, as the message
-    /// the same write showed when it ran on the spot.
+    /// the same write showed when it ran on the spot (none for plugins' own data, which the
+    /// plugin host reports itself).
     pub(crate) fn watch_write_failures(&mut self, cx: &mut Context<Self>) {
         let Some(failures) = self.writes.as_ref().map(|writes| writes.failures.clone()) else {
             return;
         };
         cx.spawn(async move |this, cx| {
             while let Some(failure) = failures.next().await {
+                let Some(message) = crate::writes::message(&failure) else {
+                    continue;
+                };
                 let shown = this.update(cx, |this, cx| {
-                    let message = Text::new(crate::writes::message(&failure));
-                    this.edit.toast(&message, geppui::now(cx));
+                    this.edit.toast(&Text::new(message), geppui::now(cx));
                     cx.notify();
                 });
                 if shown.is_err() {

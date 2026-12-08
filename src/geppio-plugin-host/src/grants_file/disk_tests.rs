@@ -234,7 +234,7 @@ fn writes_run_on_the_writer_and_a_failure_comes_back_through_it() {
     let flushed = writer.flush(Duration::from_secs(30));
     assert!(flushed.complete);
     let failure = geppio_fs::Failure {
-        key: ProfileFile::PluginGrants,
+        key: ProfileFile::PluginGrants.into(),
         error: FsError::Changed,
     };
     assert_eq!(flushed.failures, vec![failure]);

@@ -5,11 +5,13 @@
 //! changed.
 //!
 //! Where the values are kept is a [`DataStore`], given to the broker by its caller
-//! (`broker::Setup::data`): [`MemoryStore`] holds them for the host's run; a store kept on disk
-//! takes its place behind the same trait, and nothing that dispatches changes. The counts the
-//! quota is checked against (keys, bytes) come from the store itself. A store that fails
-//! answers the plugin `failed` with the host's storage failure code, never `null` and never
-//! text; its problems are kept for the application to show.
+//! (`broker::Setup::data`): [`MemoryStore`] holds them for the host's run, and
+//! [`DataFiles`](crate::DataFiles) keeps them in the data folder, one file per installation,
+//! behind the same trait, so nothing that dispatches changes. The counts the quota is checked
+//! against (keys, bytes) come from the store itself. A store that fails, or holds a file it
+//! cannot read, answers the plugin `failed` with the host's storage failure code, never `null`
+//! and never text, and the plugin goes on; its problems, with the installation they concern,
+//! are kept for the application to show.
 
 use std::collections::BTreeMap;
 
@@ -19,15 +21,51 @@ use geppio_plugin_api::{Budget, Capability, Json, StorageKey, limits};
 
 use super::caller_of;
 use crate::authority::Permit;
-use crate::identity::Installation;
+use crate::identity::{Installation, InstallationId};
+use crate::time::Monotonic;
 
 /// A failure of the store that keeps plugins' own data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StoreError {
-    /// What the store keeps could not be read.
+    /// What the store keeps could not be read: the system failed.
     Read,
+    /// What the store keeps is not what this build reads: it is kept as it is, never written
+    /// over, and the plugin's data is unavailable for the host's run.
+    Unreadable(DataFault),
     /// A change could not be kept.
     Write,
+}
+
+/// Why kept data is unreadable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DataFault {
+    /// Larger than the file may be.
+    Size,
+    /// Not a plain file: a link, a folder, a file with another name reaching it.
+    Object,
+    /// Another kind of file.
+    Kind,
+    /// A version of the format this build does not read.
+    Version,
+    /// Not JSON, or not the record of its version.
+    Form,
+    /// Another installation's data.
+    Owner,
+    /// A key the plugin contract refuses.
+    Key,
+    /// A value deeper or larger than the plugin contract allows.
+    Value,
+    /// More keys or bytes than the storage budget.
+    Quota,
+}
+
+/// A problem of the store, with the installation it concerns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StoreProblem {
+    /// The installation whose data it concerns.
+    pub installation: InstallationId,
+    /// What went wrong.
+    pub error: StoreError,
 }
 
 /// What one installation's data takes: its keys, and the bytes of its keys and values as the
@@ -44,8 +82,9 @@ pub struct Usage {
 /// plugin id and installation id). The broker checks the budget and the authority; a store
 /// only keeps.
 pub trait DataStore: std::fmt::Debug {
-    /// Prepares `owner`'s data, as an instance of it starts (a store on disk reads it).
-    fn load(&mut self, owner: &Installation) -> Result<(), StoreError>;
+    /// Prepares `owner`'s data, as an instance of it starts at `now` (a store on disk reads
+    /// it).
+    fn load(&mut self, owner: &Installation, now: Monotonic) -> Result<(), StoreError>;
     /// The value of `key` of `owner`.
     fn value(&self, owner: &Installation, key: &str) -> Result<Option<Json>, StoreError>;
     /// Sets `key` of `owner` to `value`.
@@ -58,10 +97,14 @@ pub trait DataStore: std::fmt::Debug {
     fn usage(&self, owner: &Installation) -> Result<Usage, StoreError>;
     /// Removes everything of `owner`.
     fn forget(&mut self, owner: &Installation) -> Result<(), StoreError>;
-    /// Keeps what waits to be kept (at the host's tick).
-    fn flush(&mut self) -> Result<(), StoreError>;
+    /// Hands what changed to be kept, at the host's tick at `now`; its failures come back
+    /// through [`DataStore::problems`].
+    fn flush(&mut self, now: Monotonic);
+    /// Hands everything not kept yet over at once, whatever the delays: the host is going
+    /// away.
+    fn flush_all(&mut self);
     /// The problems since the last call, for the application to show.
-    fn problems(&mut self) -> Vec<StoreError>;
+    fn problems(&mut self) -> Vec<StoreProblem>;
 }
 
 /// One installation's values and what they take.
@@ -90,7 +133,7 @@ fn size(key: &str, value: &Json) -> usize {
 }
 
 impl DataStore for MemoryStore {
-    fn load(&mut self, _owner: &Installation) -> Result<(), StoreError> {
+    fn load(&mut self, _owner: &Installation, _now: Monotonic) -> Result<(), StoreError> {
         Ok(())
     }
 
@@ -142,11 +185,11 @@ impl DataStore for MemoryStore {
         Ok(())
     }
 
-    fn flush(&mut self) -> Result<(), StoreError> {
-        Ok(())
-    }
+    fn flush(&mut self, _now: Monotonic) {}
 
-    fn problems(&mut self) -> Vec<StoreError> {
+    fn flush_all(&mut self) {}
+
+    fn problems(&mut self) -> Vec<StoreProblem> {
         Vec::new()
     }
 }
@@ -155,8 +198,8 @@ impl DataStore for MemoryStore {
 #[derive(Debug)]
 pub(crate) struct Storage {
     store: Box<dyn DataStore>,
-    /// Failures of loading, flushing and forgetting, for the application to show.
-    problems: Vec<StoreError>,
+    /// Failures of loading and forgetting, for the application to show.
+    problems: Vec<StoreProblem>,
 }
 
 /// The most problems kept unread.
@@ -179,18 +222,21 @@ impl Storage {
         }
     }
 
-    fn note(&mut self, outcome: Result<(), StoreError>) {
+    fn note(&mut self, installation: &Installation, outcome: Result<(), StoreError>) {
         if let Err(error) = outcome
             && self.problems.len() < PROBLEMS
         {
-            self.problems.push(error);
+            self.problems.push(StoreProblem {
+                installation: installation.id(),
+                error,
+            });
         }
     }
 
-    /// Prepares `installation`'s data as an instance of it starts.
-    pub(crate) fn load(&mut self, installation: &Installation) {
-        let loaded = self.store.load(installation);
-        self.note(loaded);
+    /// Prepares `installation`'s data as an instance of it starts at `now`.
+    pub(crate) fn load(&mut self, installation: &Installation, now: Monotonic) {
+        let loaded = self.store.load(installation, now);
+        self.note(installation, loaded);
     }
 
     /// Whether `installation` may set `key` to `value`: the value within its limit, the store
@@ -275,17 +321,21 @@ impl Storage {
     /// or its plugin's identity changed.
     pub(crate) fn forget(&mut self, installation: &Installation) {
         let forgotten = self.store.forget(installation);
-        self.note(forgotten);
+        self.note(installation, forgotten);
     }
 
-    /// Keeps what waits to be kept (at the host's tick).
-    pub(crate) fn flush(&mut self) {
-        let flushed = self.store.flush();
-        self.note(flushed);
+    /// Hands what changed to be kept, at the host's tick.
+    pub(crate) fn flush(&mut self, now: Monotonic) {
+        self.store.flush(now);
+    }
+
+    /// Hands everything not kept yet over at once, as the host is dropped.
+    pub(crate) fn flush_all(&mut self) {
+        self.store.flush_all();
     }
 
     /// The store's problems since the last call.
-    pub(crate) fn problems(&mut self) -> Vec<StoreError> {
+    pub(crate) fn problems(&mut self) -> Vec<StoreProblem> {
         let mut problems = std::mem::take(&mut self.problems);
         problems.extend(self.store.problems());
         problems

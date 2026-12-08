@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.42
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin host or the plugin engine.
+- A plugin's own data can now be kept on disk: one file per installed plugin in the `plugin-data` folder of GeppIO's data folder, named only from the plugin's identity, read strictly once per run when the plugin first starts, and written in the background, atomically and only when it changed. A file GeppIO cannot read is kept as it is and never written over; the plugin then finds its data unavailable for that run and goes on, and the problem is reported. A plugin's file is written at most once every 5 seconds (every 30 seconds above 128 KiB of data) and every change is written as GeppIO closes. Uninstalling keeps the file unless the person asks to remove it, and only the same installation finds it again; an update that makes it another publisher's plugin leaves the earlier data untouched.
+- The background writer of the data folder can also write files inside its folders, each still coalesced and reported on its own; a failure of a plugin's data never shows the editor's save messages.
+- The plugin engine's precompiled module is about a tenth smaller (3,227,216 bytes): it no longer carries the map from machine code back to the module, which nothing used.
+
 ## 0.2.0-beta.41
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin engine.

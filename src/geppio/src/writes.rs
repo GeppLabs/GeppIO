@@ -17,7 +17,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use geppio_fs::{Disk, Failure, Failures, FsError, Profile, ProfileFile, Writer};
+use geppio_fs::{
+    Disk, Failure, Failures, FsError, Profile, ProfileFile, ProfileFolder, WriteKey, Writer,
+};
 
 use crate::i18n::Msg;
 
@@ -127,12 +129,14 @@ pub fn run_within<D: Disk, T: Send + 'static>(
 }
 
 /// The message of a background write that failed: the one the same write showed when it ran
-/// on the spot.
-pub fn message(failure: &Failure) -> Msg {
-    match (failure.key, failure.error) {
-        (ProfileFile::Preferences, _) => Msg::SettingsPreferenceSessionOnly,
-        (_, FsError::Changed) => Msg::EditSaveConflict,
-        _ => Msg::EditSaveFailed,
+/// on the spot. `None` for a write of plugins' own data, which the plugin host reports itself
+/// (`data_problems`).
+pub fn message(failure: &Failure) -> Option<Msg> {
+    match (&failure.key, failure.error) {
+        (WriteKey::InFolder(ProfileFolder::PluginData, _), _) => None,
+        (WriteKey::File(ProfileFile::Preferences), _) => Some(Msg::SettingsPreferenceSessionOnly),
+        (_, FsError::Changed) => Some(Msg::EditSaveConflict),
+        _ => Some(Msg::EditSaveFailed),
     }
 }
 
@@ -145,18 +149,32 @@ mod tests {
 
     #[test]
     fn failures_show_the_message_their_write_showed() {
-        let failure = |key, error| message(&Failure { key, error });
+        let failure = |key: ProfileFile, error| {
+            message(&Failure {
+                key: key.into(),
+                error,
+            })
+        };
         assert_eq!(
             failure(ProfileFile::Preferences, FsError::Io),
-            Msg::SettingsPreferenceSessionOnly
+            Some(Msg::SettingsPreferenceSessionOnly)
         );
         assert_eq!(
             failure(ProfileFile::Workbench, FsError::Changed),
-            Msg::EditSaveConflict
+            Some(Msg::EditSaveConflict)
         );
         assert_eq!(
             failure(ProfileFile::Workbench, FsError::Unconfirmed),
-            Msg::EditSaveFailed
+            Some(Msg::EditSaveFailed)
+        );
+        // A plugin's data: the plugin host reports it, not the editor's save messages.
+        let data = geppio_fs::FileName::new("data.json").unwrap();
+        assert_eq!(
+            message(&Failure {
+                key: WriteKey::InFolder(ProfileFolder::PluginData, data),
+                error: FsError::Changed,
+            }),
+            None
         );
     }
 }

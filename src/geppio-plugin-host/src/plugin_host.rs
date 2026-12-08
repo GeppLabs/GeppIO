@@ -29,7 +29,8 @@
 //!
 //! A runtime that panics in `start`, `deliver` or `stop` is a trap for the instance it was
 //! running: that handle is discarded, the instance ends (a failure), and the host goes on.
-//! Dropping the host stops every handle it still holds.
+//! Dropping the host stops every handle it still holds and hands what changed in plugins' own
+//! data to be kept.
 //!
 //! **Threads.** The host is driven from one thread, the one its runtime may run code on (the
 //! engine's rules: enough stack, never a guest call from inside an import, no fibers); the
@@ -360,11 +361,13 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
 }
 
 impl<R: PluginRuntime, D: Disk> Drop for PluginHost<R, D> {
-    /// Stops every handle the host still holds.
+    /// Stops every handle the host still holds, then hands what changed in plugins' own data
+    /// to be kept (the application flushes the writer after).
     fn drop(&mut self) {
         for (_, handle) in std::mem::take(&mut self.bound) {
             self.stop(handle);
         }
+        self.broker.flush_data();
     }
 }
 
@@ -485,7 +488,7 @@ impl<D: Disk> Control<'_, D> {
     }
 
     /// [`Broker::data_problems`].
-    pub fn data_problems(&mut self) -> Vec<crate::StoreError> {
+    pub fn data_problems(&mut self) -> Vec<crate::StoreProblem> {
         self.broker.data_problems()
     }
 }

@@ -112,7 +112,8 @@ impl<D: Disk> Broker<D> {
     /// Updates the installed plugin `installation` to `after` (the same installation id; the
     /// publisher may differ) with `manifest` ([`GrantStore::update`](crate::GrantStore::update)).
     /// Its running instance ends, its queued events and timers are dropped; when the plugin's
-    /// identity changed (another publisher), its own data and log are forgotten too.
+    /// identity changed (another publisher), its log is forgotten too, and its own data, kept
+    /// under the earlier identity, is left as it is (no installation finds it any more).
     pub fn update(
         &mut self,
         installation: InstallationId,
@@ -143,8 +144,9 @@ impl<D: Disk> Broker<D> {
         }
         self.events.forget(installation);
         self.timers.forget(&before);
+        // Its data stays where it is kept: another plugin never finds it, and only an uninstall
+        // the person asked to remove it removes it.
         if before.plugin() != after.plugin() {
-            self.storage.forget(&before);
             self.logs.forget(&before);
             self.known.insert(installation, after.plugin().clone());
         }

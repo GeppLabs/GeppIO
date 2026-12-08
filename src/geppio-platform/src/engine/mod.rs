@@ -32,7 +32,7 @@
 /// The SHA-256 of the one precompiled engine module this build trusts, in lowercase
 /// hexadecimal. `scripts/engine.sh write` prints it for a new module. Changing it changes the
 /// machine code the application runs: it is a change at the native-code boundary.
-pub const MODULE_SHA256: &str = "621a7f4e972aead346f94b446f325cad9dc3832f110d2ac4e03acc334bc4ea08";
+pub const MODULE_SHA256: &str = "fb0634b40d42967e96efbedae5000aa4c0219c708292942c991c5dd498b64139";
 
 /// The target the module is precompiled for and loaded on: x86-64 Windows, with no processor
 /// feature beyond the target's baseline (none of the build machine's).
@@ -98,6 +98,9 @@ pub fn is_pinned(bytes: &[u8]) -> Result<bool, LoadError> {
 ///   deadline counted in ticks, so code that never returns is interrupted;
 /// - traps by the system's signals (the default), and native unwind information (which
 ///   Windows requires);
+/// - no address map from machine code back to the module's offsets: nothing the host does
+///   reads it (breaches are told by the trap's kind and the host's limiter, trap codes come
+///   from the trap table), and without it the precompiled module is about a tenth smaller;
 /// - the native stack limit, [`MAX_WASM_STACK`].
 ///
 /// Everything else is the runtime's fixed default for the target. The runtime records the
@@ -112,6 +115,7 @@ pub fn config() -> Result<wasmtime::Config, LoadError> {
         .epoch_interruption(true)
         .signals_based_traps(true)
         .native_unwind_info(true)
+        .generate_address_map(false)
         .max_wasm_stack(MAX_WASM_STACK);
     Ok(config)
 }

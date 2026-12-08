@@ -42,7 +42,7 @@ impl<D: Disk> Broker<D> {
         self.suspend_idle(now);
         self.fire_timers(now);
         self.fan_out(now);
-        self.storage.flush();
+        self.storage.flush(now.monotonic);
         self.save(false, now)
     }
 

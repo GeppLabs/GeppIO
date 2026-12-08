@@ -31,6 +31,10 @@ pub const PLUGIN_BUNDLE: usize = 2 * MIB;
 /// `plugin-grants.json`: the grants the person gave plugins. Its owner (`geppio-plugin-host`)
 /// bounds the number of grants so that the largest file it can write fits.
 pub const PLUGIN_GRANTS: usize = 3 * MIB;
+/// A plugin's own data file in `plugin-data`: its 1 MiB of keys and values written as the host
+/// writes them, plus what the file adds around them (its owner, quotes, separators). Its owner
+/// (`geppio-plugin-host`) checks that the largest file the storage budget allows fits.
+pub const PLUGIN_DATA: usize = MIB + 16 * KIB;
 
 #[cfg(test)]
 mod tests {
@@ -48,6 +52,7 @@ mod tests {
         assert_eq!(DRAFT_RECOVERY, 8 * 1_048_576 + 16_384 + 4);
         assert_eq!(PLUGIN_MANIFEST, 16_384);
         assert_eq!(PLUGIN_BUNDLE, 2_097_152);
+        assert_eq!(PLUGIN_DATA, 1_064_960);
         assert_eq!(PLUGIN_GRANTS, 3_145_728);
     }
 }

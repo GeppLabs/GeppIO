@@ -148,11 +148,11 @@ fn failures_come_back_typed_and_the_thread_goes_on() {
     let flushed = writer.flush(Duration::from_secs(10));
     let expected = [
         Failure {
-            key: ProfileFile::Preferences,
+            key: ProfileFile::Preferences.into(),
             error: FsError::Link,
         },
         Failure {
-            key: ProfileFile::Workbench,
+            key: ProfileFile::Workbench.into(),
             error: FsError::Io,
         },
     ];
@@ -166,8 +166,8 @@ fn failures_come_back_typed_and_the_thread_goes_on() {
     assert_eq!(disk.file(&file("workspace-session.json")).unwrap(), b"s");
     assert_eq!(disk.file(r"C:\elsewhere.json").unwrap(), b"{}");
     // The same failures, awaited by the application.
-    assert_eq!(block_on(failures.next()), Some(expected[0]));
-    assert_eq!(failures.try_next(), Some(expected[1]));
+    assert_eq!(block_on(failures.next()), Some(expected[0].clone()));
+    assert_eq!(failures.try_next(), Some(expected[1].clone()));
     assert_eq!(failures.try_next(), None);
     // A waited job that panics is an error for its caller.
     #[allow(clippy::panic)]
@@ -197,7 +197,7 @@ fn a_failure_is_readable_before_the_writer_is_idle() {
         assert_eq!(
             failures.try_next(),
             Some(Failure {
-                key: ProfileFile::Preferences,
+                key: ProfileFile::Preferences.into(),
                 error: FsError::Link
             })
         );

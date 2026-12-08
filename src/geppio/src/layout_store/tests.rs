@@ -175,7 +175,7 @@ fn saves_are_written_on_the_writer_thread() {
     store.set("\"dois\"").unwrap();
     let flushed = writer.flush(std::time::Duration::from_secs(10));
     let conflict = geppio_fs::Failure {
-        key: ProfileFile::Workbench,
+        key: ProfileFile::Workbench.into(),
         error: FsError::Changed,
     };
     // The job may end before the flush is asked for: the flush then has nothing to report,

@@ -65,7 +65,7 @@ use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
 use crate::grants_file::GrantsFile;
 use crate::identity::InstallationId;
-use crate::service::{DataStore, LogRecord, Logs, Storage, StoreError, Timers};
+use crate::service::{DataStore, LogRecord, Logs, Storage, StoreProblem, Timers};
 use crate::time::{Monotonic, Now};
 use events::Events;
 use instance::Instance;
@@ -74,14 +74,15 @@ use registry::Registry;
 /// The most ended instances [`Broker::ends`] keeps per installation.
 pub const ENDS_KEPT: usize = 16;
 
-/// The first delay before a failed queued save of the grants is written again, in ms.
+/// The first delay before a failed queued save (the grants, a plugin's own data) is written
+/// again, in ms.
 pub const RETRY_FIRST_MS: u64 = 1_000;
 /// The longest delay between two attempts, in ms.
 pub const RETRY_MAX_MS: u64 = 60_000;
 
 /// When a failed queued save is written again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Backoff {
+pub(crate) struct Backoff {
     /// The next attempt, once the failure was seen.
     next: Option<Monotonic>,
     /// The delay after the next attempt.
@@ -100,7 +101,7 @@ impl Default for Backoff {
 impl Backoff {
     /// Whether an attempt is due at `now`; the first call only sets the first attempt, and
     /// each attempt sets the next one, twice as far.
-    fn due(&mut self, now: Monotonic) -> bool {
+    pub(crate) fn due(&mut self, now: Monotonic) -> bool {
         match self.next {
             None => {
                 self.next = Some(now.after(self.delay));
@@ -295,8 +296,14 @@ impl<D: Disk> Broker<D> {
 
     /// The problems of the store of plugins' own data since the last call, for the
     /// application to show.
-    pub fn data_problems(&mut self) -> Vec<StoreError> {
+    pub fn data_problems(&mut self) -> Vec<StoreProblem> {
         self.storage.problems()
+    }
+
+    /// Hands everything not kept yet in plugins' own data over at once, as the host is
+    /// dropped, before the application flushes the writer.
+    pub(crate) fn flush_data(&mut self) {
+        self.storage.flush_all();
     }
 
     /// `installation`'s running instance.

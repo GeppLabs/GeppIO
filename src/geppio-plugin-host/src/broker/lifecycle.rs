@@ -102,7 +102,7 @@ impl<D: Disk> Broker<D> {
         if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.instance = Some(id);
         }
-        self.storage.load(&owner);
+        self.storage.load(&owner, now.monotonic);
         Some(id)
     }
 

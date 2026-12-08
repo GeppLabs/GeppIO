@@ -28,10 +28,20 @@ fn only_the_pinned_module_is_loaded() {
     }
 }
 
-/// The configuration is valid for an engine of this build.
+/// The configuration is valid for an engine of this build, and keeps the choices the pinned
+/// module was built with: none flips without this test saying so.
 #[cfg(all(windows, feature = "engine"))]
 #[test]
 fn the_shared_configuration_makes_an_engine() {
     let config = config().expect("configuration");
+    let shown = format!("{config:?}");
+    for setting in [
+        "generate_address_map: false",
+        "epoch_interruption: true",
+        "signals_based_traps: true",
+        "parse_wasm_debuginfo: false",
+    ] {
+        assert!(shown.contains(setting), "{setting} in {shown}");
+    }
     assert!(wasmtime::Engine::new(&config).is_ok());
 }

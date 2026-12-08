@@ -7,16 +7,16 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
+use super::WriteKey;
 use crate::error::FsError;
-use crate::profile::ProfileFile;
 
 /// The most failures kept unread; an older one is dropped for a newer one.
 const KEPT: usize = 64;
 
 /// A background write that failed: the file it was for and why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
-    pub key: ProfileFile,
+    pub key: WriteKey,
     pub error: FsError,
 }
 

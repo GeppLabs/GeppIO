@@ -9,6 +9,7 @@
 //! counts only where the property is a deadline (a computation interrupted at its budget, a
 //! pump's bound), with generous bounds.
 
+mod data;
 mod deputy;
 mod hogs;
 mod misbehaving;

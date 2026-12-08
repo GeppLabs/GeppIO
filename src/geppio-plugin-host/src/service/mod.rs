@@ -22,7 +22,7 @@ use geppio_plugin_api::protocol::{DenyReason, ReplyError};
 pub use log::LogRecord;
 pub(crate) use log::Logs;
 pub(crate) use storage::Storage;
-pub use storage::{DataStore, MemoryStore, StoreError, Usage};
+pub use storage::{DataFault, DataStore, MemoryStore, StoreError, StoreProblem, Usage};
 pub(crate) use timers::Timers;
 
 use crate::authority::{Need, Permit};

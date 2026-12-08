@@ -24,7 +24,7 @@ mod writes;
 use std::sync::{Arc, OnceLock};
 
 pub use diagnostics::Diagnostics;
-pub use layout::{ProfileFile, ProfileFolder};
+pub use layout::{ProfileFile, ProfileFolder, plugin_data_name};
 pub use locate::{Location, ProfileKind};
 use writes::Writes;
 
@@ -184,6 +184,11 @@ impl<D: Disk> Profile<D> {
             self.sweep(folder);
             Ok(())
         });
+        // Plugins' own data is written atomically in its own folder too.
+        let _ = self.with_subfolder(ProfileFolder::PluginData, false, |folder| {
+            self.sweep(folder);
+            Ok(())
+        });
     }
 
     fn sweep(&self, folder: &D::Held) {
@@ -327,6 +332,45 @@ impl<D: Disk> Profile<D> {
         self.with_subfolder(folder, true, |held| {
             let staged = self.disk.create(held, name, bytes)?;
             self.disk.keep(held, staged)
+        })?
+        .ok_or(FsError::Missing)
+    }
+
+    /// Reads the file `name` inside `folder` whole, refusing it above `limit` bytes; `None`
+    /// when it or the folder is absent.
+    pub fn read_in(
+        &self,
+        folder: ProfileFolder,
+        name: &FileName,
+        limit: usize,
+    ) -> Result<Option<Contents>, FsError> {
+        Ok(self
+            .with_subfolder(folder, false, |held| self.disk.read(held, name, limit))?
+            .flatten())
+    }
+
+    /// Replaces the file `name` inside `folder` with `bytes` atomically (a new staging name
+    /// each time), while it is still what `expect` says; the folder is created first when
+    /// missing (in the owner's data folder).
+    pub fn write_in(
+        &self,
+        folder: ProfileFolder,
+        name: &FileName,
+        bytes: &[u8],
+        expect: &Expect,
+        limit: usize,
+    ) -> Result<Witness, FsError> {
+        self.writing()?;
+        self.with_subfolder(folder, true, |held| {
+            atomic::write(
+                &self.disk,
+                held,
+                name,
+                bytes,
+                expect,
+                &atomic::Staging::Unique,
+                limit,
+            )
         })?
         .ok_or(FsError::Missing)
     }

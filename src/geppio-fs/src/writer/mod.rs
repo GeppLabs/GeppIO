@@ -4,8 +4,9 @@
 //! [`Writer::start`] binds the profile's writes to the writer's thread (a write through the
 //! profile from any other thread is then refused, and a debug build fails an assertion
 //! first), and its first act there
-//! is [`Profile::clear_staging`]. Jobs are keyed by the file they write ([`ProfileFile`]) and
-//! run one at a time, in the order of their places in the queue:
+//! is [`Profile::clear_staging`]. Jobs are keyed by the file they write ([`WriteKey`]: a file of
+//! the data folder, or a file in one of its folders) and run one at a time, in the order of
+//! their places in the queue:
 //! - [`Writer::submit`] (and [`Writer::write`]) queues a background job: a newer one for the
 //!   same file replaces the last one still queued for it (the last content wins), never one in
 //!   progress. The replacing job keeps the place of the one it replaces, so it may run before
@@ -39,8 +40,25 @@ pub use queue::Flushed;
 use crate::atomic::Expect;
 use crate::disk::{Disk, RealDisk};
 use crate::error::FsError;
-use crate::profile::{Profile, ProfileFile};
+use crate::name::FileName;
+use crate::profile::{Profile, ProfileFile, ProfileFolder};
 use queue::{Shared, Work};
+
+/// The file a job of the writer writes: jobs for the same one coalesce, and a failure names
+/// it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum WriteKey {
+    /// A file directly inside the data folder.
+    File(ProfileFile),
+    /// The file of that name inside a folder of the data folder.
+    InFolder(ProfileFolder, FileName),
+}
+
+impl From<ProfileFile> for WriteKey {
+    fn from(file: ProfileFile) -> WriteKey {
+        WriteKey::File(file)
+    }
+}
 
 /// How long dropping the last handle waits for the thread to finish its queue.
 pub const STOP_BOUND: Duration = Duration::from_secs(5);
@@ -136,12 +154,12 @@ impl<D: Disk> Writer<D> {
     /// was taken (not once the writer is stopping).
     pub fn submit(
         &self,
-        key: ProfileFile,
+        key: impl Into<WriteKey>,
         job: impl FnOnce(&Profile<D>) -> Result<(), FsError> + Send + 'static,
     ) -> bool {
         self.inner
             .shared
-            .enqueue(key, Work::Background(Box::new(job)))
+            .enqueue(key.into(), Work::Background(Box::new(job)))
     }
 
     /// Queues the atomic replacement of `key` with `bytes` ([`Profile::write`]).
@@ -156,7 +174,7 @@ impl<D: Disk> Writer<D> {
     /// panicked.
     pub fn run<T: Send + 'static>(
         &self,
-        key: ProfileFile,
+        key: impl Into<WriteKey>,
         job: impl FnOnce(&Profile<D>) -> T + Send + 'static,
     ) -> Result<T, FsError> {
         if self.on_writer_thread() {
@@ -164,7 +182,7 @@ impl<D: Disk> Writer<D> {
         }
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         let taken = self.inner.shared.enqueue(
-            key,
+            key.into(),
             Work::Waited(Box::new(move |profile| {
                 let _ = sender.send(job(profile));
             })),
@@ -181,7 +199,7 @@ impl<D: Disk> Writer<D> {
     /// dropped.
     pub fn run_within<T: Send + 'static>(
         &self,
-        key: ProfileFile,
+        key: impl Into<WriteKey>,
         bound: Duration,
         job: impl FnOnce(&Profile<D>) -> T + Send + 'static,
     ) -> Result<T, FsError> {
@@ -192,7 +210,7 @@ impl<D: Disk> Writer<D> {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         let starting = Arc::clone(&state);
         let taken = self.inner.shared.enqueue(
-            key,
+            key.into(),
             Work::Waited(Box::new(move |profile| {
                 if starting
                     .compare_exchange(QUEUED, STARTED, Ordering::AcqRel, Ordering::Acquire)

@@ -80,8 +80,8 @@ impl ProfileFile {
 pub enum ProfileFolder {
     /// `diagnostics`: the crash reports.
     Diagnostics,
-    /// `plugin-data`: data plugins keep, one folder per plugin; reserved, nothing creates it
-    /// yet.
+    /// `plugin-data`: plugins' own data, one file per installation of a plugin, named by
+    /// [`plugin_data_name`] (`geppio-plugin-host`).
     PluginData,
 }
 
@@ -97,3 +97,22 @@ impl ProfileFolder {
         Ok(FileName::new(self.name())?)
     }
 }
+
+/// The name of the file in [`ProfileFolder::PluginData`] that holds the data of the plugin
+/// installation whose identity is `identity` (bytes its owner composes unambiguously from the
+/// installation's publisher, plugin id and installation id): the SHA-256 of those bytes in 64
+/// lowercase hexadecimal digits, then `.json`. No text of a plugin reaches the name, the name
+/// is valid on every system, two identities never share it, and no case folding can make two
+/// names one: they hold no letter but `a` to `f`, in lower case.
+pub fn plugin_data_name(identity: &[u8]) -> Result<FileName, FsError> {
+    let digest = geppio_platform::digest::sha256(identity).ok_or(FsError::Io)?;
+    let mut name = String::with_capacity(69);
+    for byte in digest {
+        name.push(char::from(HEX[usize::from(byte >> 4)]));
+        name.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    name.push_str(".json");
+    Ok(FileName::new(&name)?)
+}
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
