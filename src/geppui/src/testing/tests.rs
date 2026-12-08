@@ -300,6 +300,31 @@ fn advancing_moves_timers_and_the_motion_clock_together(cx: &mut TestAppContext)
     assert_eq!(view.read(|_, cx| crate::now(cx)), 300.0);
 }
 
+#[gpui::test]
+fn a_window_is_active_from_activate_until_deactivate_or_another_is(cx: &mut TestAppContext) {
+    let buttons = |window: &mut Window, cx: &mut Context<Buttons>| Buttons {
+        focus: root_focus(window, cx),
+        clicks: 0,
+    };
+    let active = |view: &mut ViewTest<Buttons>| view.cx().update(|w, _| w.is_window_active());
+    let mut first = ViewTest::open(cx, (320.0, 200.0), buttons);
+    assert!(!active(&mut first), "a window opens not active");
+    let mut second = ViewTest::open(cx, (320.0, 200.0), buttons);
+    assert!(
+        !active(&mut first) && !active(&mut second),
+        "opening another window activates neither"
+    );
+    first.activate();
+    assert!(active(&mut first) && !active(&mut second));
+    second.activate();
+    assert!(!active(&mut first) && active(&mut second));
+    // Deactivating a window that is not the active one changes nothing.
+    first.deactivate();
+    assert!(active(&mut second));
+    second.deactivate();
+    assert!(!active(&mut first) && !active(&mut second));
+}
+
 /// Primitives drawn before any setup: no appearance and no labels installed.
 struct Bare {
     field: Entity<TextField>,

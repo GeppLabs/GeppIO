@@ -1,6 +1,8 @@
 //! Single-line text field (`input[type=text|search]`). It covers:
-//! - a blinking caret (500ms phases, restarted by the focus arriving and by every edit or
-//!   caret move; one clock of the library repaints every field and editor);
+//! - a blinking caret (500ms phases, restarted by the focus arriving, by the window becoming
+//!   the active one again and by every edit or caret move; steady with reduced motion and in
+//!   a window that is not the active one; one clock of the library repaints every field and
+//!   editor);
 //! - selection by pointer (drag, shift-click, double-click word) and by keyboard (arrows,
 //!   Ctrl for words, Home/End, Ctrl+A);
 //! - clipboard (Ctrl+C/X/V) and IME composition through GPUI's platform input handler;
@@ -61,8 +63,8 @@ pub struct TextField {
     bounds: Option<Bounds<Pixels>>,
     scroll: Pixels,
     selecting: bool,
-    /// The clock time the caret's blink restarted at.
-    blink_from: f64,
+    /// The caret's blink.
+    blink: crate::blink::CaretBlink,
     focused: bool,
     /// Whether the last frame drew the caret.
     #[cfg(test)]
@@ -163,7 +165,7 @@ impl TextField {
             bounds: None,
             scroll: px(0.0),
             selecting: false,
-            blink_from: 0.0,
+            blink: Default::default(),
             focused: false,
             #[cfg(test)]
             caret_shown: false,
@@ -273,7 +275,7 @@ impl TextField {
     }
 
     fn touch(&mut self, cx: &mut Context<Self>) {
-        self.blink_from = appearance(cx).clock.now();
+        self.blink.restart(cx);
         cx.notify();
     }
 
@@ -526,10 +528,8 @@ impl EntityInputHandler for TextField {
 impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
-        if focused && !self.focused {
-            // Gaining focus restarts the blink with a visible caret.
-            self.blink_from = appearance(cx).clock.now();
-        }
+        // The focus arriving restarts the blink with a visible caret.
+        self.blink.render(focused, window, cx);
         self.focused = focused;
         div()
             .automation_id(self.id.clone())
@@ -712,11 +712,10 @@ impl Element for TextLine {
                 point(origin.x + end, bounds.bottom()),
             )
         });
+        // The caret in place of an empty selection, as the library's blink rule draws it.
         let has_caret = field.focused && field.selection.is_empty();
-        let visible = has_caret && crate::blink::shows(field.blink_from, now);
-        // The caret blinks whatever the reduced-motion setting says; a frozen clock holds it.
-        let blinking = (has_caret && !appearance(cx).clock.frozen()).then_some(field.blink_from);
-        let caret = visible.then(|| Bounds {
+        let blink = field.blink.caret(has_caret, now, window, cx);
+        let caret = blink.shown().then(|| Bounds {
             origin: point(origin.x + caret_x, bounds.top()),
             size: size(m.px(1.0).max(px(1.0)), bounds.size.height),
         });
@@ -724,10 +723,10 @@ impl Element for TextLine {
             f.scroll = scroll;
             #[cfg(test)]
             {
-                f.caret_shown = visible;
+                f.caret_shown = blink.shown();
             }
         });
-        crate::blink::keep(&self.field, blinking, now, cx);
+        blink.keep(&self.field, cx);
         Prepared {
             line,
             origin,

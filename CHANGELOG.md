@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.48
+
+- With reduced motion on, the caret of a text field no longer blinks: it stays shown, as the caret of the code editor already did.
+- While the GeppIO window is not the active one, the caret of a text field or of the code editor stays shown without blinking, and it blinks again when the window is the active one again. GeppIO no longer wakes up twice a second for a caret in the background.
+
 ## 0.2.0-beta.47
 
 - Nothing changes in the application.

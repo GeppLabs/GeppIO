@@ -21,9 +21,11 @@
 //! The window has scale 1.0 and GeppUI is installed with the light theme, zoom 1, reduced
 //! motion on and its motion clock driven by the test, starting at 0 ms ([`appearance`],
 //! [`crate::Clock::drive`]), and with the default keymap unless the test gives its own
-//! ([`ViewTest::open_with_keymap`]). The test platform's text system gives fixed glyph
-//! metrics, so assert on ids and state, not on text widths. Its application context takes no asset
-//! source, so icons and images are laid out but not drawn.
+//! ([`ViewTest::open_with_keymap`]). The window opens not active: a test of what a view does
+//! only in the active window (a caret that blinks) makes it so with [`ViewTest::activate`].
+//! The test platform's text system gives fixed glyph metrics, so assert on ids and state, not
+//! on text widths. Its application context takes no asset source, so icons and images are
+//! laid out but not drawn.
 //!
 //! Counted work: a test of what a view costs counts it and never times it. A view at rest
 //! passes [`ViewTest::assert_quiet`] (no task queued, no timer armed, no frame asked for);
@@ -162,6 +164,23 @@ impl<V: 'static> ViewTest<V> {
             f(cx.global_mut::<Appearance>());
             window.refresh();
         });
+        self.settle();
+    }
+
+    /// Makes the window the active one, as when a person turns to it, then settles. A test
+    /// window opens not active and stays so until a test activates it; one window of a test
+    /// is active at a time, so activating this one makes the one that was stop being so.
+    /// The framework draws a window again when its activation changes: a probe that counts
+    /// renders is read after this call, not across it.
+    pub fn activate(&mut self) {
+        self.cx.update(|window, _| window.activate_window());
+        self.settle();
+    }
+
+    /// Makes the window stop being the active one, as when a person turns to another
+    /// program, then settles. The window is drawn again, as for [`ViewTest::activate`].
+    pub fn deactivate(&mut self) {
+        self.cx.deactivate_window();
         self.settle();
     }
 

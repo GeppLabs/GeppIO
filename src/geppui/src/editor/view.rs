@@ -1,10 +1,11 @@
 //! The code editor view. [`CodeEditor`] is one view of a document shared with its other views
 //! ([`CodeEditor::shared_view`]); it owns its selections and scroll and draws a line-number
 //! gutter, the caret lines, the selections, syntax colours, blinking carets (steady with
-//! reduced motion) and overlay scrollbars. Only visible lines are shaped and highlighted; a
-//! line longer than [`LONG_LINE`] bytes is shaped around the visible columns only, so megabyte
-//! documents and minified lines scroll smoothly. Keyboard input follows the default
-//! Windows bindings; text and IME composition arrive through GPUI's platform input handler.
+//! reduced motion and in a window that is not the active one) and overlay scrollbars. Only
+//! visible lines are shaped and highlighted; a line longer than [`LONG_LINE`] bytes is shaped
+//! around the visible columns only, so megabyte documents and minified lines scroll smoothly.
+//! Keyboard input follows the default Windows bindings; text and IME composition arrive
+//! through GPUI's platform input handler.
 //!
 //! Defaults:
 //! - bracket pair colours, and the pair at (or around) an empty caret boxed 50 ms after a
@@ -395,8 +396,8 @@ pub struct CodeEditor {
     drag: Option<Drag>,
     /// The last pointer position while dragging a selection (for edge autoscroll).
     pointer: Option<Point<Pixels>>,
-    /// The clock time the carets' blink restarted at.
-    blink_from: f64,
+    /// The carets' blink.
+    blink: crate::blink::CaretBlink,
     focused: bool,
     /// How many carets the last frame drew.
     #[cfg(test)]
@@ -502,7 +503,7 @@ impl CodeEditor {
             frame: None,
             drag: None,
             pointer: None,
-            blink_from: 0.0,
+            blink: Default::default(),
             focused: false,
             #[cfg(test)]
             carets_shown: 0,
@@ -861,7 +862,7 @@ impl CodeEditor {
     }
 
     fn touch(&mut self, cx: &mut Context<Self>) {
-        self.blink_from = appearance(cx).clock.now();
+        self.blink.restart(cx);
         cx.notify();
     }
 
@@ -1632,10 +1633,8 @@ impl EntityInputHandler for CodeEditor {
 impl Render for CodeEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
-        if focused && !self.focused {
-            // Gaining focus restarts the blink with a visible caret.
-            self.blink_from = appearance(cx).clock.now();
-        }
+        // The focus arriving restarts the blink with a visible caret.
+        self.blink.render(focused, window, cx);
         if !focused && self.focused {
             // The read-only message closes when the text loses the focus.
             self.close_message(appearance(cx).clock.now());
@@ -2707,12 +2706,12 @@ impl Element for EditorElement {
             .as_ref()
             .is_some_and(|msg| msg.opacity > 0.0 && msg.opacity < 1.0);
 
-        // The carets on screen blink while the view has the focus; reduced motion keeps them
-        // steady, and so does a frozen clock.
-        let blinking =
-            (focused && !reduced && !frozen && !carets.is_empty()).then_some(editor.blink_from);
-        let blink_on = reduced || crate::blink::shows(editor.blink_from, now);
-        if !(focused && blink_on) {
+        // The carets on screen while the view has the focus, as the library's blink rule
+        // draws them.
+        let blink = editor
+            .blink
+            .caret(focused && !carets.is_empty(), now, window, cx);
+        if !blink.shown() {
             carets.clear();
         }
         let dragging_bar = match &editor.drag {
@@ -2779,7 +2778,7 @@ impl Element for EditorElement {
                 e.carets_shown = carets.len();
             }
         });
-        crate::blink::keep(&self.editor, blinking, now, cx);
+        blink.keep(&self.editor, cx);
         Prepared {
             frame,
             colors,

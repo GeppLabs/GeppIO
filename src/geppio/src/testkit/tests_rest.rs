@@ -1,7 +1,7 @@
 //! The application at rest: what the window still has armed once it settled, counted with
 //! the kit (`docs/development/testing.md`, "Counted work"). At rest it asks for no frame
 //! and queues no task, and the only timers are the one named here and, while an editor
-//! with the focus shows its caret, that caret's blink.
+//! with the focus shows its caret in the active window with motion on, that caret's blink.
 use std::time::Duration;
 
 use geppui::testing::ViewTest;
@@ -51,6 +51,11 @@ fn the_workbench_at_rest_arms_no_timer(cx: &mut TestAppContext) {
     assert_at_rest(&mut app, &[]);
     app.update_appearance(|appearance| appearance.reduced_motion = false);
     assert_at_rest(&mut app, &[]);
+    // The same in the active window (a test window opens not active).
+    app.activate();
+    assert_at_rest(&mut app, &[]);
+    app.update_appearance(|appearance| appearance.reduced_motion = true);
+    assert_at_rest(&mut app, &[]);
 }
 
 /// The automation id of the Explorer's row named `name`.
@@ -76,7 +81,8 @@ fn an_editor_has_the_focus(app: &mut ViewTest<Workbench>) -> bool {
 }
 
 /// GeppIO Code with a project and two documents: at rest it arms what the Workbench arms,
-/// and one blink while an editor with the focus shows its caret, none with reduced motion.
+/// and one blink while an editor with the focus shows its caret, none with reduced motion
+/// and none while the window is not the active one.
 #[gpui::test]
 fn geppio_code_with_a_project_and_two_documents_arms_only_a_caret_blink(cx: &mut TestAppContext) {
     let profile = Profile::create();
@@ -92,6 +98,8 @@ fn geppio_code_with_a_project_and_two_documents_arms_only_a_caret_blink(cx: &mut
             ..super::options()
         },
     );
+    // The window a person works in is the active one (a test window opens not active).
+    app.activate();
     app.click("app-geppio-code");
     assert!(app.read(|wb, _| wb.code_active()));
     app.click("explorer-pick");
@@ -117,8 +125,20 @@ fn geppio_code_with_a_project_and_two_documents_arms_only_a_caret_blink(cx: &mut
     assert!(an_editor_has_the_focus(&mut app));
     let_the_steps_lapse(&mut app);
     assert_at_rest(&mut app, &[BLINK]);
-    // With reduced motion the caret is steady: nothing is armed for it.
+    // The window stops being the active one: the caret is steady, and nothing is armed for
+    // it. Active again, it blinks again (that it starts from a shown phase at that moment is
+    // proven by the library's tests: every instant here is the end of a phase).
+    app.deactivate();
+    assert!(an_editor_has_the_focus(&mut app));
+    let_the_steps_lapse(&mut app);
+    assert_at_rest(&mut app, &[]);
+    app.activate();
+    assert_at_rest(&mut app, &[BLINK]);
+    // With reduced motion the caret is steady: nothing is armed for it, in the active
+    // window or not.
     app.update_appearance(|appearance| appearance.reduced_motion = true);
     let_the_steps_lapse(&mut app);
+    assert_at_rest(&mut app, &[]);
+    app.deactivate();
     assert_at_rest(&mut app, &[]);
 }

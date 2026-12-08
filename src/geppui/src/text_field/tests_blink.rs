@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, TestAppContext, Window, div, px,
+    AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, TestAppContext, Window, div, px,
 };
 
 use crate::testing::{FiredTimers, RenderProbe, ViewTest};
@@ -36,17 +36,18 @@ impl Render for Form {
     }
 }
 
-/// The form in a window, with motion (a view test opens with reduced motion on).
+/// The form in the active window, with motion (a view test opens with reduced motion on).
 fn form(cx: &mut TestAppContext) -> (ViewTest<Form>, RenderProbe) {
     let (mut view, renders) = form_with_reduced_motion(cx);
     view.update_appearance(|appearance| appearance.reduced_motion = false);
     (view, renders)
 }
 
+/// The form in the active window (a view test opens in a window that is not active).
 fn form_with_reduced_motion(cx: &mut TestAppContext) -> (ViewTest<Form>, RenderProbe) {
     let renders = RenderProbe::new();
     let probe = renders.clone();
-    let view = ViewTest::open(cx, (480.0, 320.0), |_, cx| Form {
+    let mut view = ViewTest::open(cx, (480.0, 320.0), |_, cx| Form {
         away: cx.focus_handle(),
         name_hidden: false,
         name: cx.new(|cx| TextField::new("name", cx)),
@@ -54,6 +55,7 @@ fn form_with_reduced_motion(cx: &mut TestAppContext) -> (ViewTest<Form>, RenderP
         notes: cx.new(|cx| CodeEditor::new("notes", cx)),
         renders,
     });
+    view.activate();
     (view, probe)
 }
 
@@ -78,6 +80,25 @@ fn one_timer(after: Duration) -> FiredTimers {
 /// Whether the last frame drew the caret of the field `name`.
 fn caret(view: &ViewTest<Form>) -> bool {
     view.read(|form, cx| form.name.read(cx).caret_shown())
+}
+
+/// The focus arriving restarts the blink shown by itself, with no click, edit or caret move
+/// to do it: given from the keyboard's side at a moment the field's earlier phase would hide
+/// the caret.
+#[gpui::test]
+fn the_focus_arriving_without_the_pointer_restarts_the_blink_shown(cx: &mut TestAppContext) {
+    let (mut view, _) = form(cx);
+    // The field's blink last restarted when it was made, at 0 ms: 700 ms later that blink
+    // would be in its hidden phase, with 300 ms of it left.
+    view.advance(ms(700));
+    assert!(!caret(&view));
+    view.update(|root, window, cx| {
+        let field = root.name.focus_handle(cx);
+        window.focus(&field, cx);
+    });
+    assert!(caret(&view), "shown as the focus arrives");
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert!(!caret(&view), "hidden a whole phase later");
 }
 
 #[gpui::test]
@@ -136,18 +157,33 @@ fn a_blinking_field_that_goes_away_leaves_one_lapse_and_then_nothing(cx: &mut Te
     view.assert_quiet();
 }
 
-/// Today's behaviour, kept: reduced motion steadies the editor's carets and not the text
-/// field's, so a focused field arms its blink with reduced motion on as well.
 #[gpui::test]
-fn a_focused_text_field_blinks_with_reduced_motion_too(cx: &mut TestAppContext) {
-    let (mut view, _) = form_with_reduced_motion(cx);
+fn reduced_motion_arms_no_blink(cx: &mut TestAppContext) {
+    let (mut view, renders) = form_with_reduced_motion(cx);
     view.assert_quiet();
     view.click("name");
     assert!(caret(&view));
-    assert_eq!(view.fire_timers(), one_timer(ms(500)));
-    assert!(!caret(&view), "hidden in its second phase");
+    view.assert_quiet();
+    // Steady: the caret still shows where the blink would hide it, and nothing draws it.
+    renders.take();
+    view.elapse(ms(500));
+    assert!(caret(&view));
+    view.assert_quiet();
+    assert_eq!(renders.take(), 0);
+    // Motion comes back while the field has the focus: the blink goes on from where it
+    // started, on one timer.
+    view.update_appearance(|appearance| appearance.reduced_motion = false);
+    assert!(!caret(&view), "the second phase since the click");
     assert_eq!(view.fire_timers(), one_timer(ms(500)));
     assert!(caret(&view));
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert!(!caret(&view));
+    // Reduced again, in the hidden phase: the caret shows, and the timer lapses.
+    view.update_appearance(|appearance| appearance.reduced_motion = true);
+    assert!(caret(&view), "steady");
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert!(caret(&view));
+    view.assert_quiet();
 }
 
 #[gpui::test]
@@ -245,40 +281,92 @@ fn a_field_that_shows_no_blinking_caret_arms_nothing(cx: &mut TestAppContext) {
     view.assert_quiet();
 }
 
-/// Today's behaviour, kept: the field holds its window's focus whether or not the window is
-/// the active one, and its caret blinks on.
+/// The field holds its window's focus whether or not the window is the active one. While it
+/// is not, the caret is steady: shown, with nothing armed for it. Nothing but the window's
+/// own redraw at the change tells the field (`elapse` and `deactivate` ask for no redraw).
 #[gpui::test]
-fn the_caret_blinks_on_in_a_window_that_is_not_active(cx: &mut TestAppContext) {
-    let (mut view, _) = form(cx);
+fn the_caret_is_steady_in_a_window_that_is_not_active(cx: &mut TestAppContext) {
+    let (mut view, renders) = form(cx);
     view.click("name");
-    view.cx().deactivate_window();
-    view.settle();
-    assert!(!view.cx().update(|window, _| window.is_window_active()));
-    assert!(caret(&view));
-    view.elapse(ms(500));
+    // The window stops being the active one 100 ms into the caret's hidden phase.
+    view.elapse(ms(600));
     assert!(!caret(&view));
-    view.elapse(ms(500));
-    assert!(caret(&view));
-    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    view.deactivate();
+    assert!(!view.cx().update(|window, _| window.is_window_active()));
+    assert!(caret(&view), "shown as the window stops being active");
+    // The timer armed before lapses at the end of that phase, 400 ms later, and wakes nobody.
+    renders.take();
+    view.elapse(ms(400));
+    view.assert_quiet();
+    view.elapse(ms(10_600));
+    assert!(caret(&view), "steady");
+    view.assert_quiet();
+    assert_eq!(renders.take(), 0, "nothing is drawn while nothing changes");
 }
 
-/// Two windows, a focused field in each: both carets blink, each from its own start, on one
-/// timer.
+/// The blink restarts shown when the window is the active one again, as it does when the
+/// focus arrives, and the field repaints itself from that moment.
 #[gpui::test]
-fn two_windows_share_the_one_timer(cx: &mut TestAppContext) {
+fn the_caret_blinks_again_from_shown_when_the_window_is_active_again(cx: &mut TestAppContext) {
+    let (mut view, renders) = form(cx);
+    view.click("name");
+    view.deactivate();
+    // Active again 100 ms into what would be a hidden phase of the blink it left.
+    view.elapse(ms(1_600));
+    view.assert_quiet();
+    view.activate();
+    assert!(caret(&view), "shown as the window becomes the active one");
+    renders.take();
+    view.elapse(ms(499));
+    assert!(caret(&view));
+    assert_eq!(renders.take(), 0, "nothing is drawn within a phase");
+    view.elapse(ms(1));
+    assert!(!caret(&view), "hidden 500 ms after the activation");
+    assert_eq!(renders.take(), 1, "one redraw for the phase change");
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert!(caret(&view));
+}
+
+/// The focus arriving in a window that is not the active one arms nothing either.
+#[gpui::test]
+fn a_field_focused_in_a_window_that_is_not_active_arms_nothing(cx: &mut TestAppContext) {
+    let (mut view, _) = form(cx);
+    view.deactivate();
+    view.click("name");
+    assert!(caret(&view));
+    view.assert_quiet();
+    view.elapse(ms(700));
+    assert!(caret(&view), "steady");
+    view.assert_quiet();
+    // The window becomes the active one: the blink starts there, on one timer.
+    view.activate();
+    assert!(caret(&view));
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert!(!caret(&view));
+}
+
+/// Two windows, a focused field in each: the caret of the active one blinks, the other's is
+/// steady, and the one timer serves whichever blinks.
+#[gpui::test]
+fn the_blink_follows_the_active_window_on_the_one_timer(cx: &mut TestAppContext) {
     let (mut first, _) = form(cx);
+    // The second window opens as the active one.
     let (mut second, _) = form(cx);
-    first.click("name");
-    second.advance(ms(200));
     second.click("name");
-    // The first window's caret hides 300 ms later, the second's 200 ms after that.
-    first.elapse(ms(299));
+    first.click("name");
     assert!(caret(&first) && caret(&second));
-    first.elapse(ms(1));
-    assert!(!caret(&first) && caret(&second));
-    first.elapse(ms(200));
-    assert!(!caret(&first) && !caret(&second));
-    // One timer serves both: the next phase to end is the first window's, 300 ms away.
+    second.elapse(ms(500));
+    assert!(caret(&first) && !caret(&second), "only the active one's");
+    // The first window becomes the active one 200 ms into that phase: its blink starts
+    // there, and the second window's caret is steady.
+    second.elapse(ms(200));
+    first.activate();
+    assert!(caret(&first) && caret(&second));
+    // The timer armed for the second window's caret is still the only one: it comes due 300 ms
+    // later, finds the first window's caret 200 ms short of its phase's end and waits for that.
     assert_eq!(first.fire_timers(), one_timer(ms(300)));
     assert_eq!(first.fire_timers(), one_timer(ms(200)));
+    assert!(!caret(&first) && caret(&second));
+    assert_eq!(first.fire_timers(), one_timer(ms(500)));
+    assert!(caret(&first) && caret(&second));
 }

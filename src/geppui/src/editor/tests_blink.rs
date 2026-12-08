@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, TestAppContext, Window, div, px,
+    AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, TestAppContext, Window, div, px,
 };
 
 use super::CodeEditor;
@@ -31,17 +31,18 @@ impl Render for Notes {
     }
 }
 
-/// The editor in a window, with motion (a view test opens with reduced motion on).
+/// The editor in the active window, with motion (a view test opens with reduced motion on).
 fn notes(cx: &mut TestAppContext) -> (ViewTest<Notes>, RenderProbe) {
     let (mut view, renders) = notes_with_reduced_motion(cx);
     view.update_appearance(|appearance| appearance.reduced_motion = false);
     (view, renders)
 }
 
+/// The editor in the active window (a view test opens in a window that is not active).
 fn notes_with_reduced_motion(cx: &mut TestAppContext) -> (ViewTest<Notes>, RenderProbe) {
     let renders = RenderProbe::new();
     let probe = renders.clone();
-    let view = ViewTest::open(cx, (480.0, 320.0), |_, cx| Notes {
+    let mut view = ViewTest::open(cx, (480.0, 320.0), |_, cx| Notes {
         away: cx.focus_handle(),
         editor: cx.new(|cx| {
             let mut editor = CodeEditor::new("notes", cx);
@@ -51,6 +52,7 @@ fn notes_with_reduced_motion(cx: &mut TestAppContext) -> (ViewTest<Notes>, Rende
         }),
         renders,
     });
+    view.activate();
     (view, probe)
 }
 
@@ -82,6 +84,25 @@ fn carets(view: &ViewTest<Notes>) -> usize {
 fn focus(view: &mut ViewTest<Notes>) {
     view.click("notes");
     view.advance(HIGHLIGHTS);
+}
+
+/// The focus arriving restarts the blink shown by itself, with no click, edit or caret move
+/// to do it: given from the keyboard's side at a moment the editor's earlier phase would
+/// hide its caret.
+#[gpui::test]
+fn the_focus_arriving_without_the_pointer_restarts_the_blink_shown(cx: &mut TestAppContext) {
+    let (mut view, _) = notes(cx);
+    // The editor's blink last restarted when it was made, at 0 ms: 700 ms later that blink
+    // would be in its hidden phase, with 300 ms of it left.
+    view.advance(ms(700));
+    assert_eq!(carets(&view), 0);
+    view.update(|root, window, cx| {
+        let editor = root.editor.focus_handle(cx);
+        window.focus(&editor, cx);
+    });
+    assert_eq!(carets(&view), 1, "shown as the focus arrives");
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert_eq!(carets(&view), 0, "hidden a whole phase later");
 }
 
 #[gpui::test]
@@ -139,6 +160,71 @@ fn reduced_motion_arms_no_blink(cx: &mut TestAppContext) {
     assert_eq!(view.fire_timers(), one_timer(ms(500)));
     assert_eq!(carets(&view), 1);
     view.assert_quiet();
+}
+
+/// The editor holds its window's focus whether or not the window is the active one. While it
+/// is not, the carets are steady: shown, with nothing armed for them. Nothing but the
+/// window's own redraw at the change tells the editor (`elapse` and `deactivate` ask for no
+/// redraw).
+#[gpui::test]
+fn the_carets_are_steady_in_a_window_that_is_not_active(cx: &mut TestAppContext) {
+    let (mut view, renders) = notes(cx);
+    focus(&mut view);
+    // The window stops being the active one 100 ms into the carets' hidden phase.
+    view.elapse(ms(550));
+    assert_eq!(carets(&view), 0);
+    view.deactivate();
+    assert!(!view.cx().update(|window, _| window.is_window_active()));
+    assert_eq!(carets(&view), 1, "shown as the window stops being active");
+    // The timer armed before lapses at the end of that phase, 400 ms later, and wakes nobody.
+    renders.take();
+    view.elapse(ms(400));
+    view.assert_quiet();
+    view.elapse(ms(10_600));
+    assert_eq!(carets(&view), 1, "steady");
+    view.assert_quiet();
+    assert_eq!(renders.take(), 0, "nothing is drawn while nothing changes");
+}
+
+/// The blink restarts shown when the window is the active one again, as it does when the
+/// focus arrives, and the editor repaints itself from that moment.
+#[gpui::test]
+fn the_carets_blink_again_from_shown_when_the_window_is_active_again(cx: &mut TestAppContext) {
+    let (mut view, renders) = notes(cx);
+    focus(&mut view);
+    view.deactivate();
+    // Active again 100 ms into what would be a hidden phase of the blink it left.
+    view.elapse(ms(1_550));
+    view.assert_quiet();
+    view.activate();
+    assert_eq!(carets(&view), 1, "shown as the window becomes active");
+    renders.take();
+    view.elapse(ms(499));
+    assert_eq!(carets(&view), 1);
+    assert_eq!(renders.take(), 0, "nothing is drawn within a phase");
+    view.elapse(ms(1));
+    assert_eq!(carets(&view), 0, "hidden 500 ms after the activation");
+    assert_eq!(renders.take(), 1, "one redraw for the phase change");
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert_eq!(carets(&view), 1);
+}
+
+/// The focus arriving in a window that is not the active one arms no blink either.
+#[gpui::test]
+fn an_editor_focused_in_a_window_that_is_not_active_arms_no_blink(cx: &mut TestAppContext) {
+    let (mut view, _) = notes(cx);
+    view.deactivate();
+    focus(&mut view);
+    assert_eq!(carets(&view), 1);
+    view.assert_quiet();
+    view.elapse(ms(700));
+    assert_eq!(carets(&view), 1, "steady");
+    view.assert_quiet();
+    // The window becomes the active one: the blink starts there, on one timer.
+    view.activate();
+    assert_eq!(carets(&view), 1);
+    assert_eq!(view.fire_timers(), one_timer(ms(500)));
+    assert_eq!(carets(&view), 0);
 }
 
 #[gpui::test]

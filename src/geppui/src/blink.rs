@@ -1,42 +1,58 @@
 //! The caret blink of the text controls: one rule for when a caret shows, and one timer for
 //! every field and editor of the application.
 //!
-//! A caret shows for [`PHASE_MS`], hides for as long, and so on from the moment its control
-//! restarted the blink (the focus arriving, an edit, a caret move): [`shows`]. Each control
-//! keeps that moment itself and paints the caret from it and the motion clock, so what a
-//! caret looks like at an instant never depends on this module's timer.
+//! The rule is here, for both controls ([`CaretBlink`]). A control with the focus and a caret
+//! to draw (not a selection in the text field, a caret on screen in the code editor) draws
+//! it:
+//! - blinking, in the window that is the active one, with reduced motion off: shown for
+//!   [`PHASE_MS`], hidden for as long, and so on from the moment the blink restarted;
+//! - steady, always shown, with reduced motion on or in a window that is not the active one;
+//! - held in the phase it is in while the motion clock is frozen.
+//!
+//! The blink restarts shown when the focus arrives, when the control's window becomes the
+//! active one again, and at an edit or a caret move. Each control keeps that moment and
+//! paints the caret from it and the motion clock, so what a caret looks like at an instant
+//! never depends on this module's timer.
 //!
 //! The timer only repaints. A control that paints a caret which will change asks, in that
-//! paint, to be drawn again when the caret's phase ends ([`keep`]); the clock holds one timer
-//! for the earliest of those moments, notifies the controls whose moment came and forgets
-//! them. Drawn again, they ask for their next phase. A control that paints no blinking caret
-//! (no focus, a selection instead of a caret, a frozen clock, and in the code editor reduced
-//! motion or a caret scrolled out of its view) takes its request back, and one that is no
-//! longer drawn never asks again: with no request left the timer is not armed again, so
-//! nothing wakes the application for a caret no control draws. A control decides what it
-//! draws: one that still draws its caret where nobody sees it (clipped by what holds it, or
-//! in a window that is not the active one) keeps asking.
+//! paint, to be drawn again when the caret's phase ends ([`Caret::keep`]); the clock holds
+//! one timer for the earliest of those moments, notifies the controls whose moment came and
+//! forgets them. Drawn again, they ask for their next phase. A control that paints no caret,
+//! a steady one or a held one takes its request back, and one that is no longer drawn never
+//! asks again: with no request left the timer is not armed again, so nothing wakes the
+//! application for a caret that does not blink. A control that still draws its blinking
+//! caret where nobody sees it (clipped by what holds it) keeps asking.
+//!
+//! Nothing watches the window's activation. The UI framework draws a window again whenever
+//! it becomes or stops being the active one; in that draw the control finds the change,
+//! restarts its blink or takes its request back, and nothing stays armed for a window that
+//! stays as it is. Were that draw not to come, the cost stays on the cheap side: a control
+//! arms only in a paint that saw its window active, so a window that stopped being active
+//! costs at most the one timer already armed (it comes due, the control is drawn once or not
+//! at all, and nothing is armed again), and a window that became active keeps a steady caret
+//! until it is next drawn. A window that drew nothing while it was not active (minimised,
+//! then restored) resumes the blink in the phase it had, which may be the hidden one.
 //!
 //! One timer at most is armed at any time, whatever the number of controls and windows, and
 //! it is never replaced: a restarted blink moves the control's request later, the timer still
 //! comes due at the earlier moment, finds nothing to do and waits for the rest. It therefore
 //! stays armed for at most one phase after the last request went, and wakes nobody then.
 //!
-//! In one window a request is never earlier than the armed timer: one control has the focus,
-//! and a blink that starts or restarts ends its phase a whole phase later, when no timer
-//! armed before can still be waiting. With carets blinking in two windows it can be, in two
-//! cases: the timer came late for one window's caret, whose next request then precedes the
-//! other's by that lateness; or a caret starts to blink in the middle of a phase (motion
-//! turned back on) while the timer waits for the other window's. That one phase change is
-//! drawn when the timer comes due, less than a phase after its moment, and the next ones on
-//! time.
+//! One control asks at a time: the one with the focus in the active window. Its request is
+//! never earlier than the armed timer, because a blink that starts or restarts ends its
+//! phase a whole phase later, when no timer armed before can still be waiting, and one that
+//! goes on (motion turned back on, a caret scrolled back into view) ends its phase where the
+//! timer armed for it already waits, or later. The clock does not depend on that: were two
+//! controls to ask at once (two windows reported active), a request earlier than the armed
+//! timer would be drawn when the timer comes due, less than a phase after its moment, and
+//! the next ones on time.
 //!
 //! The module is private to the crate: both controls live here. A text control that moves
-//! to a crate of its own needs [`shows`] and [`keep`] offered to it, or it would arm a timer
-//! of its own.
+//! to a crate of its own needs [`CaretBlink`] offered to it, or it would arm a timer of its
+//! own and keep a rule of its own.
 use std::time::Duration;
 
-use gpui::{AnyWeakEntity, App, AppContext, Context, Entity, EntityId, Global};
+use gpui::{AnyWeakEntity, App, AppContext, Context, Entity, EntityId, Global, Window};
 
 use crate::appearance;
 
@@ -50,7 +66,7 @@ fn phases(restarted: f64, now: f64) -> u64 {
 
 /// Whether a caret whose blink restarted at clock time `restarted` shows at `now`: it shows
 /// for the first phase, hides for the next, and so on.
-pub(crate) fn shows(restarted: f64, now: f64) -> bool {
+fn shows(restarted: f64, now: f64) -> bool {
     phases(restarted, now).is_multiple_of(2)
 }
 
@@ -66,28 +82,83 @@ fn wait(due: f64, now: f64) -> Duration {
     Duration::from_millis((due - now).ceil().clamp(1.0, PHASE_MS) as u64)
 }
 
-/// Called by a text control each time it paints. `blinking` is the clock time its blink
-/// restarted at while the caret it paints blinks, and `None` while it paints no caret or a
-/// steady one; `now` is the clock time the control painted the caret for. A blinking caret
-/// is drawn again when its phase ends.
-pub(crate) fn keep<T: 'static>(control: &Entity<T>, blinking: Option<f64>, now: f64, cx: &mut App) {
-    let id = control.entity_id();
-    let Some(restarted) = blinking else {
-        // Most controls never asked: only one that did has something to take back.
-        let asked = cx
-            .try_global::<Shared>()
-            .filter(|shared| shared.0.read(cx).due(id).is_some())
-            .map(|shared| shared.0.clone());
-        if let Some(blink) = asked {
-            blink.update(cx, |blink, _| blink.forget(id));
+/// One text control's blink: the moment it restarted, kept by the control and brought up to
+/// date each time the control renders.
+#[derive(Default)]
+pub(crate) struct CaretBlink {
+    /// The clock time the blink restarted at.
+    restarted: f64,
+    /// At its last render the control had the focus in the active window.
+    attended: bool,
+}
+
+impl CaretBlink {
+    /// Restarts the blink with a shown caret: an edit or a caret move.
+    pub(crate) fn restart(&mut self, cx: &App) {
+        self.restarted = appearance(cx).clock.now();
+    }
+
+    /// Called by the control each time it renders, with whether it has the focus: the blink
+    /// restarts with a shown caret when the focus arrives and when the control's window
+    /// becomes the active one again.
+    pub(crate) fn render(&mut self, focused: bool, window: &Window, cx: &App) {
+        let attended = focused && window.is_window_active();
+        if attended && !self.attended {
+            self.restart(cx);
         }
-        return;
-    };
-    let due = phase_end(restarted, now);
-    let blink = shared(cx);
-    if blink.read(cx).due(id) != Some(due) {
-        let control = AnyWeakEntity::from(control.downgrade());
-        blink.update(cx, |blink, cx| blink.ask(control, due, cx));
+        self.attended = attended;
+    }
+
+    /// How the control draws its caret in a paint for the clock time `now`. `has_caret` says
+    /// whether it has one to draw at all: the focus, and a caret rather than a selection or
+    /// a caret outside its view.
+    pub(crate) fn caret(&self, has_caret: bool, now: f64, window: &Window, cx: &App) -> Caret {
+        let appearance = appearance(cx);
+        let steady = appearance.reduced_motion || !window.is_window_active();
+        // A frozen clock never reaches the phase's end.
+        let blinks = has_caret && !steady && !appearance.clock.frozen();
+        Caret {
+            shown: has_caret && (steady || shows(self.restarted, now)),
+            due: blinks.then(|| phase_end(self.restarted, now)),
+        }
+    }
+}
+
+/// A control's caret in one paint ([`CaretBlink::caret`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Caret {
+    shown: bool,
+    /// The clock time the caret's phase ends, while it blinks.
+    due: Option<f64>,
+}
+
+impl Caret {
+    /// Whether the paint draws the caret.
+    pub(crate) fn shown(self) -> bool {
+        self.shown
+    }
+
+    /// Called by `control` each time it paints, with the caret of that paint: a blinking
+    /// caret is drawn again when its phase ends, and any other takes the control's request
+    /// back.
+    pub(crate) fn keep<T: 'static>(self, control: &Entity<T>, cx: &mut App) {
+        let id = control.entity_id();
+        let Some(due) = self.due else {
+            // Most controls never asked: only one that did has something to take back.
+            let asked = cx
+                .try_global::<Shared>()
+                .filter(|shared| shared.0.read(cx).due(id).is_some())
+                .map(|shared| shared.0.clone());
+            if let Some(blink) = asked {
+                blink.update(cx, |blink, _| blink.forget(id));
+            }
+            return;
+        };
+        let blink = shared(cx);
+        if blink.read(cx).due(id) != Some(due) {
+            let control = AnyWeakEntity::from(control.downgrade());
+            blink.update(cx, |blink, cx| blink.ask(control, due, cx));
+        }
     }
 }
 
