@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.47
+
+- Nothing changes in the application.
+- A test of the automation channel's scroll step no longer depends on the machine's language: how far the widget catalog overflows follows how its texts wrap (40 pixels in Portuguese, 25 in English in the test's window), and the test assumed the larger. It now runs in both languages and scrolls by a step inside the room each one leaves.
+
 ## 0.2.0-beta.46
 
 - Nothing changes in the application people run: no screen, text or stored file differs, and the released executable holds none of what follows.

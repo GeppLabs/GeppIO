@@ -10,6 +10,8 @@ use geppui::testing::ViewTest;
 use gpui::{AppContext as _, Modifiers, TestAppContext, VisualContext as _, point, px};
 
 use super::{input, protocol::Held, timing};
+use crate::i18n::Preference;
+use crate::options::Options;
 use crate::workbench::Workbench;
 
 #[gpui::test]
@@ -70,30 +72,40 @@ fn keystroke_sequences_are_read_whole_or_not_at_all(cx: &mut TestAppContext) {
 /// `y`, and back.
 #[gpui::test]
 fn a_wheel_step_scrolls_the_element_under_it(cx: &mut TestAppContext) {
-    // A window short enough for the catalog's tiles to overflow their viewport.
-    let options = crate::testkit::options();
-    let mut app = ViewTest::open_with_keymap(
-        cx,
-        &crate::keymap::keymap(),
-        (1280.0, 420.0),
-        move |window, cx| Workbench::new(&options, window, cx),
-    );
-    app.click("edit-layout");
-    let offset = |app: &ViewTest<Workbench>| {
-        app.read(|workbench, _| f32::from(workbench.edit.grid_scroll.offset().y))
-    };
-    let room = app.read(|workbench, _| f32::from(workbench.edit.grid_scroll.max_offset().y));
-    assert!(room >= 40.0, "the tiles overflow by {room}");
-    assert_eq!(offset(&app), 0.0);
-    let at = app.bounds("catalog-grid").center();
-    app.cx()
-        .update(|window, cx| input::wheel(at, point(px(0.0), px(-40.0)), window, cx));
-    app.settle();
-    assert_eq!(offset(&app), -40.0);
-    app.cx()
-        .update(|window, cx| input::wheel(at, point(px(0.0), px(40.0)), window, cx));
-    app.settle();
-    assert_eq!(offset(&app), 0.0);
+    // In both interface languages, set here: how far the catalog's tiles overflow follows how
+    // their texts wrap, and the fixture would otherwise take the language from the machine.
+    for language in [Preference::PtBr, Preference::En] {
+        // A window short enough for the tiles to overflow their viewport.
+        let options = Options {
+            language: Some(language),
+            ..crate::testkit::options()
+        };
+        let mut app = ViewTest::open_with_keymap(
+            cx,
+            &crate::keymap::keymap(),
+            (1280.0, 420.0),
+            move |window, cx| Workbench::new(&options, window, cx),
+        );
+        app.click("edit-layout");
+        let offset = |app: &ViewTest<Workbench>| {
+            app.read(|workbench, _| f32::from(workbench.edit.grid_scroll.offset().y))
+        };
+        // A step of whole pixels that ends well inside the room, so a scroll that went too
+        // far would not stop at the same place.
+        let room = app.read(|workbench, _| f32::from(workbench.edit.grid_scroll.max_offset().y));
+        let step = (room / 2.0).min(40.0).floor();
+        assert!(step >= 8.0, "{language:?}: the tiles overflow by {room}");
+        assert_eq!(offset(&app), 0.0);
+        let at = app.bounds("catalog-grid").center();
+        app.cx()
+            .update(|window, cx| input::wheel(at, point(px(0.0), px(-step)), window, cx));
+        app.settle();
+        assert_eq!(offset(&app), -step, "{language:?}");
+        app.cx()
+            .update(|window, cx| input::wheel(at, point(px(0.0), px(step)), window, cx));
+        app.settle();
+        assert_eq!(offset(&app), 0.0, "{language:?}");
+    }
 }
 
 /// The draft's placement of the file editor in Main: x, y, width and height.
