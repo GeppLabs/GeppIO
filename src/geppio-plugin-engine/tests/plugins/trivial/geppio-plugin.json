@@ -1,0 +1,13 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.0",
+  "id": "acme.trivial",
+  "name": { "en": "Trivial" },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [],
+  "exposes": [],
+  "consumes": []
+}

@@ -28,7 +28,16 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "serde_json",
         ],
     ),
-    (ENGINE, &["geppio-platform", ENGINE_RUNTIME]),
+    (
+        ENGINE,
+        &[
+            "geppio-platform",
+            ENGINE_RUNTIME,
+            "geppio-plugin-host",
+            "geppio-plugin-api",
+            "geppio-fs",
+        ],
+    ),
     (
         "geppio-core",
         &[

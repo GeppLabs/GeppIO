@@ -1,5 +1,6 @@
 //! The plugin engine's module: the JavaScript engine compiled to WebAssembly, one engine
-//! runtime and one context per instance of the module. Built only for
+//! runtime and one context per instance of the module, and the prelude (`prelude.js`) that
+//! gives a plugin's code the `geppio` global and speaks frames with the host. Built only for
 //! `wasm32-unknown-unknown` and run only inside the sandbox (`scripts/engine.sh` builds it);
 //! the application embeds it precompiled, pinned by its SHA-256.
 //!
@@ -7,25 +8,34 @@
 //!
 //! - `geppio_input(len) -> ptr`: the input buffer, `len` bytes the host fills before an
 //!   operation; null when it cannot be allocated.
-//! - `geppio_init(mode, stack) -> status`: creates the runtime and its context, once. `mode`
-//!   [`PLUGIN`]: a plugin's context, with the language's built-ins but no source compilation
-//!   (no `eval`, no `Function` constructors); [`COMPILE`]: a compile-only context that turns
-//!   a plugin's source into bytecode and never runs it. `stack`: the engine's own stack limit
-//!   in bytes, inside the module's 256 KiB stack.
-//! - `geppio_compile(len) -> status`: the ES module source in the input to bytecode in the
-//!   output (compile-only context).
-//! - `geppio_load(len) -> status`: the bytecode in the input evaluated as the plugin's module,
-//!   with the jobs it queued (a plugin's context).
-//! - `geppio_output_ptr() -> ptr`, `geppio_output_len() -> len`: the last operation's output:
-//!   bytecode, or the text of the exception or failure.
+//! - `geppio_output_ptr() -> ptr`, `geppio_output_len() -> len`: the last operation's output.
+//! - `geppio_init(mode) -> status`: creates the runtime and its context, once, with the
+//!   engine's stack limit fixed at [`STACK_BYTES`]. `mode` [`PLUGIN`]: a plugin's context, with
+//!   the language's built-ins but no source compilation (no `eval`, no `Function`
+//!   constructors); [`COMPILE`]: a compile-only context that turns source into bytecode and
+//!   never runs it.
+//! - `geppio_compile(len) -> status` (compile-only): the ES module source in the input to
+//!   bytecode in the output.
+//! - `geppio_compile_prelude() -> status` (compile-only): the prelude, which this module holds,
+//!   to bytecode in the output.
+//! - `geppio_prelude(len) -> status` (plugin): the prelude's bytecode in the input evaluated,
+//!   and set up with the function that sends a frame to the host.
+//! - `geppio_deliver(len) -> status` (plugin): one host frame (JSON) in the input handed to
+//!   the prelude, then every job it led to.
+//! - `geppio_start(len) -> status` (plugin): the plugin's bytecode in the input evaluated as
+//!   its module, then every job it led to. When the module's evaluation settles (in this or a
+//!   later delivery), the prelude sends `started` or `startFailed`.
 //!
 //! Status: [`OK`], [`EXCEPTION`] (the output is the exception's text), [`FAILED`] (the output
 //! is the failure's text), [`REFUSED`] (not initialised, initialised twice, or the operation
-//! is not the context's).
+//! is not the context's). The host treats anything but [`OK`] from a plugin's context as the
+//! end of the instance, and none of the text as anything but the plugin's.
 //!
-//! Imports: only `env.__rquickjs_host_now_us() -> f64`, the clock the engine's C library
-//! reads (`Date.now()`, the seed of `Math.random()`); the host gives a coarse one. Nothing
-//! else: no system interface, no file, no network, no environment.
+//! Imports: `env.geppio_send(ptr, len) -> admission`, the one way out: it hands the host one
+//! frame (`0` admitted, `1` too large and not read; the host traps the instance when its turn
+//! is full), and only appends to the turn's frames; `env.__rquickjs_host_now_us() -> f64`, the
+//! clock the engine's C library reads (`Date.now()`, the seed of `Math.random()`), which the
+//! host keeps coarse. Nothing else: no system interface, no file, no network, no environment.
 
 // The module's ABI is C exports, raw buffers the host writes into, and the bytecode loader:
 // `unsafe` code that runs only inside the sandbox, where a fault can reach this instance's
@@ -38,10 +48,20 @@
 compile_error!("the engine's module is built for WebAssembly only");
 
 use std::cell::RefCell;
+use std::ffi::{c_char, c_void};
 
+use rquickjs::WriteOptions;
 use rquickjs::context::intrinsic;
 use rquickjs::convert::Coerced;
-use rquickjs::{Context, Ctx, Module, Runtime, Value, WriteOptions};
+use rquickjs::module::Evaluated;
+use rquickjs::promise::PromiseState;
+use rquickjs::qjs;
+use rquickjs::{Context, Ctx, Function, Module, Object, Persistent, Promise, Runtime, Value};
+
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn geppio_send(ptr: *const u8, len: usize) -> u32;
+}
 
 /// `geppio_init`'s mode: a plugin's context.
 pub const PLUGIN: u32 = 0;
@@ -56,6 +76,13 @@ pub const EXCEPTION: i32 = 1;
 pub const FAILED: i32 = 2;
 /// Not initialised, initialised twice, or not an operation of this context.
 pub const REFUSED: i32 = 3;
+
+/// The engine's own stack limit: half the module's 256 KiB stack, so deep recursion is the
+/// code's `RangeError` and never a fault of the module.
+pub const STACK_BYTES: usize = 128 * 1_024;
+
+/// The prelude's source.
+const PRELUDE: &str = include_str!("prelude.js");
 
 /// A plugin's built-ins: everything but source compilation (`eval`, the `Function` family of
 /// constructors) and the performance clock.
@@ -74,11 +101,23 @@ type PluginIntrinsics = (
 /// The compile-only context's: a plugin's, and the parser.
 type CompileIntrinsics = (PluginIntrinsics, intrinsic::Eval);
 
-/// The name a plugin's module has in its bytecode and its errors.
+/// The names modules have in their bytecode and their errors.
 const MODULE_NAME: &str = "plugin";
+const PRELUDE_NAME: &str = "prelude";
+
+/// What the prelude's setup gave back, kept across calls.
+struct Prelude {
+    deliver: Persistent<Function<'static>>,
+    started: Persistent<Function<'static>>,
+    start_failed: Persistent<Function<'static>>,
+}
 
 struct State {
-    // Field order: the context drops before the runtime.
+    // Field order: what holds values of the context drops before the context, and the
+    // context before the runtime.
+    prelude: Option<Prelude>,
+    module: Option<Persistent<Promise<'static>>>,
+    begun: bool,
     ctx: Context,
     _rt: Runtime,
     mode: u32,
@@ -141,15 +180,55 @@ fn finish(ctx: &Ctx<'_>, result: rquickjs::Result<Vec<u8>>) -> i32 {
     }
 }
 
-/// Runs `operation` in the context when it was initialised in `mode`.
-fn with_context(mode: u32, operation: impl FnOnce(&Ctx<'_>) -> i32) -> i32 {
-    STATE.with(|state| match state.borrow().as_ref() {
-        Some(state) if state.mode == mode => state.ctx.with(|ctx| operation(&ctx)),
+/// Runs `operation` with the state when it was initialised in `mode`.
+fn with_state(mode: u32, operation: impl FnOnce(&mut State) -> i32) -> i32 {
+    STATE.with(|state| match state.borrow_mut().as_mut() {
+        Some(state) if state.mode == mode => operation(state),
         _ => {
             set_output(b"not this context's operation");
             REFUSED
         }
     })
+}
+
+/// Runs every pending job: what a delivery led to, until nothing is left (a job that threw
+/// rejects its own promise and the rest go on).
+fn drain(ctx: &Ctx<'_>) {
+    while ctx.drain_jobs().is_err() {}
+}
+
+/// When the module's evaluation settled, tells the prelude, once.
+fn settle(state: &mut State) -> rquickjs::Result<()> {
+    let Some(module) = state.module.clone() else {
+        return Ok(());
+    };
+    let Some(prelude) = state.prelude.as_ref() else {
+        return Ok(());
+    };
+    let (started, start_failed) = (prelude.started.clone(), prelude.start_failed.clone());
+    let settled = state.ctx.with(|ctx| -> rquickjs::Result<bool> {
+        let promise = module.restore(&ctx)?;
+        match promise.state() {
+            PromiseState::Pending => Ok(false),
+            PromiseState::Resolved => {
+                started.restore(&ctx)?.call::<_, ()>(())?;
+                Ok(true)
+            }
+            PromiseState::Rejected => {
+                let reason = match promise.result::<Value>() {
+                    Some(Err(rquickjs::Error::Exception)) => ctx.catch(),
+                    _ => Value::new_undefined(ctx.clone()),
+                };
+                start_failed.restore(&ctx)?.call::<_, ()>((reason,))?;
+                Ok(true)
+            }
+        }
+    })?;
+    if settled {
+        state.module = None;
+        state.ctx.with(|ctx| drain(&ctx));
+    }
+    Ok(())
 }
 
 #[unsafe(no_mangle)]
@@ -176,7 +255,7 @@ pub extern "C" fn geppio_output_len() -> usize {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn geppio_init(mode: u32, stack: u32) -> i32 {
+pub extern "C" fn geppio_init(mode: u32) -> i32 {
     if STATE.with(|state| state.borrow().is_some()) || (mode != PLUGIN && mode != COMPILE) {
         set_output(b"initialised already, or an unknown mode");
         return REFUSED;
@@ -188,7 +267,7 @@ pub extern "C" fn geppio_init(mode: u32, stack: u32) -> i32 {
             return FAILED;
         }
     };
-    rt.set_max_stack_size(stack as usize);
+    rt.set_max_stack_size(STACK_BYTES);
     let ctx = if mode == COMPILE {
         Context::custom::<CompileIntrinsics>(&rt)
     } else {
@@ -196,7 +275,27 @@ pub extern "C" fn geppio_init(mode: u32, stack: u32) -> i32 {
     };
     match ctx {
         Ok(ctx) => {
-            STATE.with(|state| *state.borrow_mut() = Some(State { ctx, _rt: rt, mode }));
+            let raw = ctx.with(|ctx| ctx.as_raw().as_ptr());
+            // SAFETY: `raw` is the live context just made, on this instance's one thread; the
+            // call only stores the two functions in its runtime.
+            unsafe {
+                qjs::JS_SetModuleLoaderFunc(
+                    qjs::JS_GetRuntime(raw),
+                    Some(refuse_module),
+                    None,
+                    std::ptr::null_mut(),
+                )
+            };
+            STATE.with(|state| {
+                *state.borrow_mut() = Some(State {
+                    prelude: None,
+                    module: None,
+                    begun: false,
+                    ctx,
+                    _rt: rt,
+                    mode,
+                })
+            });
             set_output(b"");
             OK
         }
@@ -207,32 +306,169 @@ pub extern "C" fn geppio_init(mode: u32, stack: u32) -> i32 {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn geppio_compile(len: usize) -> i32 {
-    let source = take_input(len);
-    with_context(COMPILE, |ctx| {
-        let options = WriteOptions {
-            strip_source: true,
-            ..Default::default()
-        };
-        let bytecode = Module::declare(ctx.clone(), MODULE_NAME, source)
-            .and_then(|module| module.write(options));
-        finish(ctx, bytecode)
+/// Refuses every module a module asks for, by its name: an import never resolves, the
+/// prelude's own module included, statically (the source does not compile) or dynamically
+/// (the promise rejects).
+unsafe extern "C" fn refuse_module(
+    ctx: *mut qjs::JSContext,
+    _base: *const c_char,
+    name: *const c_char,
+    _opaque: *mut c_void,
+) -> *mut c_char {
+    // SAFETY: the engine calls this with its live context and the module's name as a C string;
+    // the format takes exactly that one string. The thrown error is what the import fails with.
+    unsafe { qjs::JS_ThrowReferenceError(ctx, c"could not load module '%s'".as_ptr(), name) };
+    std::ptr::null_mut()
+}
+
+/// `source`, an ES module named `name`, to bytecode (compile-only context).
+fn compile(name: &str, source: Vec<u8>) -> i32 {
+    with_state(COMPILE, |state| {
+        state.ctx.with(|ctx| {
+            let options = WriteOptions {
+                strip_source: true,
+                ..Default::default()
+            };
+            let bytecode =
+                Module::declare(ctx.clone(), name, source).and_then(|module| module.write(options));
+            finish(&ctx, bytecode)
+        })
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn geppio_load(len: usize) -> i32 {
+pub extern "C" fn geppio_compile(len: usize) -> i32 {
+    compile(MODULE_NAME, take_input(len))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn geppio_compile_prelude() -> i32 {
+    compile(PRELUDE_NAME, PRELUDE.as_bytes().to_vec())
+}
+
+/// Loads `bytecode` as a module and evaluates it: the module and its evaluation's promise.
+fn evaluate<'js>(
+    ctx: &Ctx<'js>,
+    bytecode: &[u8],
+) -> rquickjs::Result<(Module<'js, Evaluated>, Promise<'js>)> {
+    // SAFETY: the engine trusts bytecode: a malformed one could break this instance's own
+    // linear memory, never the host's. The host passes only bytecode it produced with this
+    // module's compile-only context.
+    let module = unsafe { Module::load(ctx.clone(), bytecode) }?;
+    module.eval()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn geppio_prelude(len: usize) -> i32 {
     let bytecode = take_input(len);
-    with_context(PLUGIN, |ctx| {
-        // SAFETY: the engine trusts bytecode: a malformed one could break this instance's own
-        // linear memory, never the host's. The host passes only bytecode it produced with this
-        // module's compile-only context.
-        let module = unsafe { Module::load(ctx.clone(), &bytecode) };
-        let evaluated = module
-            .and_then(|module| module.eval())
-            .and_then(|(_, promise)| promise.finish::<()>())
-            .map(|()| Vec::new());
-        finish(ctx, evaluated)
+    with_state(PLUGIN, |state| {
+        if state.prelude.is_some() {
+            set_output(b"the prelude is set up already");
+            return REFUSED;
+        }
+        let made = state.ctx.with(|ctx| {
+            let result = evaluate(&ctx, &bytecode).and_then(|(module, promise)| {
+                promise.finish::<()>()?;
+                let setup: Function = module.get("setup")?;
+                let send =
+                    Function::new(ctx.clone(), |frame: String| -> u32 { send_frame(frame) })?;
+                let given: Object = setup.call((send,))?;
+                let deliver: Function = given.get("deliver")?;
+                let started: Function = given.get("started")?;
+                let start_failed: Function = given.get("startFailed")?;
+                Ok(Prelude {
+                    deliver: Persistent::save(&ctx, deliver),
+                    started: Persistent::save(&ctx, started),
+                    start_failed: Persistent::save(&ctx, start_failed),
+                })
+            });
+            match result {
+                Ok(prelude) => Ok(prelude),
+                Err(error) => Err(finish(&ctx, Err(error))),
+            }
+        });
+        match made {
+            Ok(prelude) => {
+                state.prelude = Some(prelude);
+                set_output(b"");
+                OK
+            }
+            Err(status) => status,
+        }
+    })
+}
+
+/// The prelude's way out: one frame to the host; the host's admission.
+fn send_frame(frame: String) -> u32 {
+    // SAFETY: the import reads exactly `frame.len()` bytes at `frame.as_ptr()`, a live string
+    // of this instance's memory, and keeps no pointer after it returns.
+    unsafe { geppio_send(frame.as_ptr(), frame.len()) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn geppio_deliver(len: usize) -> i32 {
+    let frame = take_input(len);
+    with_state(PLUGIN, |state| {
+        let Some(deliver) = state.prelude.as_ref().map(|p| p.deliver.clone()) else {
+            set_output(b"no prelude");
+            return REFUSED;
+        };
+        let Ok(text) = String::from_utf8(frame) else {
+            set_output(b"a frame that is not UTF-8");
+            return FAILED;
+        };
+        let status = state.ctx.with(|ctx| {
+            let delivered = deliver
+                .restore(&ctx)
+                .and_then(|deliver| deliver.call::<_, ()>((text,)));
+            let status = finish(&ctx, delivered.map(|()| Vec::new()));
+            drain(&ctx);
+            status
+        });
+        if status != OK {
+            return status;
+        }
+        match settle(state) {
+            Ok(()) => OK,
+            Err(error) => state.ctx.with(|ctx| finish(&ctx, Err(error))),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn geppio_start(len: usize) -> i32 {
+    let bytecode = take_input(len);
+    with_state(PLUGIN, |state| {
+        if state.begun || state.prelude.is_none() {
+            set_output(b"started already, or no prelude");
+            return REFUSED;
+        }
+        state.begun = true;
+        let start_failed = state.prelude.as_ref().map(|p| p.start_failed.clone());
+        let evaluated = state.ctx.with(|ctx| match evaluate(&ctx, &bytecode) {
+            Ok((_, promise)) => Ok(Some(Persistent::save(&ctx, promise))),
+            Err(rquickjs::Error::Exception) => {
+                // The module could not be linked or threw before it was a promise.
+                let reason = ctx.catch();
+                let told = start_failed
+                    .ok_or(rquickjs::Error::Unknown)
+                    .and_then(|failed| failed.restore(&ctx))
+                    .and_then(|failed| failed.call::<_, ()>((reason,)));
+                match told {
+                    Ok(()) => Ok(None),
+                    Err(error) => Err(finish(&ctx, Err(error))),
+                }
+            }
+            Err(error) => Err(finish(&ctx, Err(error))),
+        });
+        match evaluated {
+            Ok(module) => state.module = module,
+            Err(status) => return status,
+        }
+        state.ctx.with(|ctx| drain(&ctx));
+        match settle(state) {
+            Ok(()) => OK,
+            Err(error) => state.ctx.with(|ctx| finish(&ctx, Err(error))),
+        }
     })
 }

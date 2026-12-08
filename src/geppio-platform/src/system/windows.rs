@@ -1,7 +1,7 @@
 //! The Windows backend of [`super`]: `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`,
 //! `GetUserDefaultUILanguage`, and `FileTimeToSystemTime` followed by
-//! `SystemTimeToTzSpecificLocalTime` with the current time zone. Every buffer is a fixed-size
-//! local of the documented layout.
+//! `SystemTimeToTzSpecificLocalTime` with the current time zone, and
+//! `GetCurrentThreadStackLimits`. Every buffer is a fixed-size local of the documented layout.
 use core::ffi::c_void;
 
 use super::LocalTime;
@@ -13,6 +13,7 @@ unsafe extern "system" {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
+    fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
     fn GetUserDefaultUILanguage() -> u16;
     fn FileTimeToSystemTime(file_time: *const FileTime, system_time: *mut SystemTime) -> i32;
     fn SystemTimeToTzSpecificLocalTime(
@@ -48,6 +49,14 @@ const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
 const LANG_PORTUGUESE: u16 = 0x16;
 /// Milliseconds between 1601-01-01 and 1970-01-01.
 const EPOCH_1601_MS: i64 = 11_644_473_600_000;
+
+pub(crate) fn stack_limit() -> usize {
+    let (mut low, mut high) = (0usize, 0usize);
+    // SAFETY: both pointers are live, aligned locals the call writes one `ULONG_PTR` each to;
+    // it has no failure and reads nothing.
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    low
+}
 
 pub(crate) fn portuguese_ui() -> bool {
     // SAFETY: takes no arguments and returns a LANGID by value.

@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.40
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet, and the application does not use the plugin engine.
+- The plugin engine runs plugin code behind the plugin host's runtime seam: a plugin's JavaScript is turned into bytecode by an instance that only parses it, kept in memory for the next start, and run in an instance of its own with the `geppio` global the plugin API describes (its own data, log lines, timers, calls and events between plugins), frozen before the plugin's code runs.
+- Each instance has its memory capped and each delivery its time: growing past the cap or computing past the event's budget ends the instance at once, as one of its plugin's failures, whatever its code tries; it is never reused, and other plugins and GeppIO go on. A plugin's code cannot compile source, import a module or see more of the clock than the time of day in whole milliseconds, the same through one delivery.
+- A plugin that does not compile, or throws while it starts, fails to start, with its own text. Log lines past 100 in one delivery, a value GeppIO would refuse and a message too large are refused inside the plugin, with the error the API names.
+- Each plugin instance has random seeds of its own, from the system's generator, so no plugin can predict another's hash tables or its `Math.random`; stack traces cannot be hooked, and no module can be imported by any name.
+- The engine runs code only on a thread with stack enough for it, and wakes nothing while no plugin code runs.
+- A turn that drops more than a thousand log lines past its allowance is a flood, like any other turn past its bounds.
+
 ## 0.2.0-beta.39
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing runs plugins yet, and the application does not use the plugin engine.

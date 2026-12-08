@@ -16,7 +16,9 @@
 //!   [`limits::FRAME_BYTES`] (a longer one is refused
 //!   to the instance and never handed back), at most [`MAX_TURN_FRAMES`] frames other than log
 //!   lines and [`TURN_BYTES`] in all. Log lines past [`TURN_LOG_LINES`] are dropped and
-//!   counted there, never a failure. A turn that reaches the bound is a flood: [`Frames::push`]
+//!   counted there, never a failure, up to [`TURN_DROPPED_LOGS`] more (each still costs the
+//!   host a look at it; the shipped prelude drops them itself). A turn that reaches a bound is a
+//!   flood: [`Frames::push`]
 //!   says so, so the runtime can end the turn, and the host ends the instance (a failure)
 //!   without reading any of its frames. So no runtime can hand the host an unbounded turn;
 //!   everything else about a frame is read by the host's strict reader;
@@ -36,6 +38,8 @@ pub const TURN_BYTES: usize = 8 * 1_048_576;
 /// The most log lines one turn hands back (the burst of the log's drop limit); later ones are
 /// dropped and counted as the log's drop limit counts them.
 pub const TURN_LOG_LINES: usize = 100;
+/// The most log lines one turn may have dropped: one more is a flood.
+pub const TURN_DROPPED_LOGS: u64 = 1_000;
 
 /// Why [`Frames::push`] did not add a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,7 +85,8 @@ impl Frames {
     }
 
     /// Adds `frame`, the instance's next, within the bounds (see the module documentation): a
-    /// log line past [`TURN_LOG_LINES`] is dropped and counted and `Ok`.
+    /// log line past [`TURN_LOG_LINES`] is dropped and counted and `Ok`, up to
+    /// [`TURN_DROPPED_LOGS`] of them.
     pub fn push(&mut self, frame: Vec<u8>) -> Result<(), Bound> {
         if self.flooded {
             return Err(Bound::Turn);
@@ -91,7 +96,11 @@ impl Frames {
         }
         let log = is_log(&frame);
         if log && self.logs >= TURN_LOG_LINES {
-            self.dropped_logs = self.dropped_logs.saturating_add(1);
+            if self.dropped_logs >= TURN_DROPPED_LOGS {
+                self.flooded = true;
+                return Err(Bound::Turn);
+            }
+            self.dropped_logs += 1;
             return Ok(());
         }
         let others = self.others.saturating_add(usize::from(!log));
@@ -245,9 +254,10 @@ mod tests {
     }
 
     #[test]
-    fn log_lines_past_their_allowance_are_dropped_and_never_flood() {
+    fn log_lines_past_their_allowance_are_dropped_and_flood_only_far_past_it() {
+        let lines = TURN_LOG_LINES + usize::try_from(TURN_DROPPED_LOGS).unwrap();
         let mut frames = Frames::new();
-        for _ in 0..5_000 {
+        for _ in 0..lines {
             assert_eq!(frames.push(log()), Ok(()));
         }
         for n in 0..MAX_TURN_FRAMES {
@@ -255,10 +265,10 @@ mod tests {
         }
         assert!(!frames.flooded());
         assert_eq!(frames.len(), TURN_LOG_LINES + MAX_TURN_FRAMES);
-        assert_eq!(
-            frames.dropped_logs(),
-            u64::try_from(5_000 - TURN_LOG_LINES).unwrap()
-        );
+        assert_eq!(frames.dropped_logs(), TURN_DROPPED_LOGS);
+        // One more dropped line is a flood.
+        assert_eq!(frames.push(log()), Err(Bound::Turn));
+        assert!(frames.flooded());
         // A frame that only looks like a log line is not one.
         let mut frames = Frames::new();
         for _ in 0..TURN_LOG_LINES * 2 {

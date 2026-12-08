@@ -23,3 +23,14 @@ fn local_times_are_valid_wall_clock_values() {
     assert_ne!((a.year, a.month, a.day), (b.year, b.month, b.day));
     assert_eq!(local_hour_minute(noon), Some((a.hour, a.minute)));
 }
+
+/// The stack limit lies below a local of this thread, within the thread's stack.
+#[cfg(windows)]
+#[test]
+fn the_stack_limit_lies_below_the_current_frame() {
+    let here = 0u8;
+    let address = std::ptr::from_ref(&here).addr();
+    let limit = stack_limit().expect("stack limit");
+    assert!(limit < address);
+    assert!(address - limit < 1 << 30, "within a thread's stack");
+}

@@ -17,18 +17,25 @@ use std::process::ExitCode;
 use geppio_platform::{digest, engine};
 use wasmtime::{Engine, ExternType, Module};
 
-/// What the module imports: the clock of the engine's C library, nothing else.
-const IMPORTS: [(&str, &str, Kind); 1] = [("env", "__rquickjs_host_now_us", Kind::Func)];
+/// What the module imports: the one way to send the host a frame, and the clock of the
+/// engine's C library; nothing else.
+const IMPORTS: [(&str, &str, Kind); 2] = [
+    ("env", "geppio_send", Kind::Func),
+    ("env", "__rquickjs_host_now_us", Kind::Func),
+];
 
 /// What the module exports.
-const EXPORTS: [(&str, Kind); 7] = [
+const EXPORTS: [(&str, Kind); 10] = [
     ("memory", Kind::Memory),
     ("geppio_input", Kind::Func),
-    ("geppio_init", Kind::Func),
-    ("geppio_compile", Kind::Func),
-    ("geppio_load", Kind::Func),
     ("geppio_output_ptr", Kind::Func),
     ("geppio_output_len", Kind::Func),
+    ("geppio_init", Kind::Func),
+    ("geppio_compile", Kind::Func),
+    ("geppio_compile_prelude", Kind::Func),
+    ("geppio_prelude", Kind::Func),
+    ("geppio_deliver", Kind::Func),
+    ("geppio_start", Kind::Func),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

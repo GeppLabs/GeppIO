@@ -3,7 +3,9 @@
 //! - the user's display language ([`portuguese_ui`]), which stands in for the language of
 //!   the "system language" choice;
 //! - the local wall-clock date and time of an instant ([`local_time`], [`local_hour_minute`])
-//!   under the current time-zone rules, for the notification and report times.
+//!   under the current time-zone rules, for the notification and report times;
+//! - the lowest address the current thread's stack may reach ([`stack_limit`]), so the plugin
+//!   engine runs code only on a thread with stack enough for it.
 #[cfg(windows)]
 mod windows;
 
@@ -62,6 +64,19 @@ pub fn local_time(epoch_ms: f64) -> Option<LocalTime> {
 /// the current time-zone rules; `None` off Windows or when the instant cannot be converted.
 pub fn local_hour_minute(epoch_ms: f64) -> Option<(u16, u16)> {
     local_time(epoch_ms).map(|t| (t.hour, t.minute))
+}
+
+/// The lowest address the current thread's stack may grow down to, so a caller can tell how
+/// much stack is left below a local of its own; `None` off Windows.
+pub fn stack_limit() -> Option<usize> {
+    #[cfg(windows)]
+    {
+        Some(windows::stack_limit())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 #[cfg(test)]

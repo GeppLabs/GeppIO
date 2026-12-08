@@ -94,6 +94,10 @@ Error codes: `denied` (`notDeclared`, `noGrant`, `tier`, `trust`, `policy`, `cha
 
 Budgets, as minimum guarantees: memory 32 MiB (to 128 with `budget.memory`), 2,000 ms per delivery (to 10,000 with `budget.time`), a time share of 15,000 ms per minute, 60 requests per second with a burst of 120, own data 1 MiB in 1,024 keys, 16 timers, 64 pending requests of which 32 calls, a 5,000 ms call deadline. An instance's effective budgets lie from these defaults to their caps: nothing outside them is built or read.
 
+## The environment of a plugin's code
+
+A plugin's entry is one ES module, compiled by the host to bytecode and run once per instance. It has the language's standard built-ins except source compilation (`eval` and the `Function` family of constructors throw) and modules (an `import` never resolves: a static one does not compile, a dynamic one rejects), and the `geppio` global, frozen with every function in it, present before its code runs. `Date.now()` is the time of day in whole milliseconds, the same through one delivery. `Math.random()` is seeded for each instance from the system's random generator but is not for secrets: it is a fast generator whose state its own outputs reveal. Stack traces cannot be hooked (`Error.prepareStackTrace` and `Error.stackTraceLimit` are fixed). There are no timers of the language's environment (`setTimeout`), no `performance`, and no file, network, process or environment access.
+
 ## Declaration file
 
 `sdk/geppio-plugin.d.ts` declares the `geppio` global for authors. It is rendered from the crate's tables (`geppio_plugin_api::dts::render`): every union from its enum (locales, error codes, deny and invalid reasons, budgets, host failures, call kinds, start reasons) and the log's members from the log levels; the interfaces that hold them are typed by hand. A comment states only what the crate enforces, or says "enforced by the host". The file is tracked in the repository, refused by a test and by `xtask check repo` when it differs from what the crate renders, and rewritten by `cargo run --locked -p xtask -- bless`.

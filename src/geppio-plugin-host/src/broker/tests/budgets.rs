@@ -1,6 +1,7 @@
 //! Each budget at its limit and one past it, driven by the host with scripted plugins: memory
 //! and computation time end the instance (failures), the time share throttles, log lines past
-//! their limit are dropped and counted (never a failure, never a flood), a turn's other frames
+//! their limit are dropped and counted (never a failure, and a flood only a thousand past it),
+//! a turn's other frames
 //! are bounded, and a refused request is never a failure, so no plugin can get another
 //! suspended by driving it into refusals.
 
@@ -16,7 +17,7 @@ use super::lab::*;
 use super::*;
 use crate::broker::{EndCause, LOG_BURST, LOG_PER_SECOND, Run};
 use crate::runtime::Breach;
-use crate::runtime::MAX_TURN_FRAMES;
+use crate::runtime::{MAX_TURN_FRAMES, TURN_DROPPED_LOGS, TURN_LOG_LINES};
 use crate::testing;
 
 fn failures(lab: &Lab, installation: InstallationId) -> usize {
@@ -229,20 +230,27 @@ fn a_turn_may_send_its_frames_and_not_one_more() {
 }
 
 #[test]
-fn log_lines_never_flood_a_turn() {
-    // Five thousand log lines and the frames at their limit: nothing ends, the log keeps at
-    // most its allowance and counts the rest.
-    let mut lab = flooding(MAX_TURN_FRAMES - 2, 5_000);
+fn log_lines_flood_a_turn_only_far_past_their_allowance() {
+    // The allowance and a thousand more log lines, and the frames at their limit: nothing
+    // ends, the log keeps at most its allowance and counts the rest.
+    let lines = TURN_LOG_LINES + usize::try_from(TURN_DROPPED_LOGS).unwrap();
+    let mut lab = flooding(MAX_TURN_FRAMES - 2, lines);
     assert!(lab.host.broker().instance_of(lab.reader).is_some());
     assert!(lab.ended(lab.reader).is_none());
     let burst = usize::try_from(LOG_BURST).unwrap();
     assert_eq!(lab.host.broker().log(lab.reader).count(), burst);
     assert_eq!(
         lab.host.broker().log_dropped(lab.reader),
-        5_000 - u64::try_from(burst).unwrap()
+        u64::try_from(lines - burst).unwrap()
     );
     assert_eq!(failures(&lab, lab.reader), 0);
     assert_eq!(kept_after(&mut lab), Some(Ok(json!(1))));
+
+    // One more is a flood: none of the turn's frames is read.
+    let mut lab = flooding(0, lines + 1);
+    assert_eq!(lab.ended(lab.reader), Some(EndCause::Flood));
+    assert_eq!(lab.host.broker().log(lab.reader).count(), 0);
+    assert_eq!(kept_after(&mut lab), Some(Ok(json!(null))));
 }
 
 /// How many of `frames` are refusals by `budget`.

@@ -1,10 +1,19 @@
-//! [`Instance`]: one instance of the engine module in its own store, with its memory capped.
-//! It reaches nothing but its own linear memory and the imports the engine gives it (the
-//! clock, coarse); its exports are the module's ABI (`module/guest/src/lib.rs`).
+//! One instance of the engine module in its own store: its memory capped by a limiter of the
+//! host's own, its code interrupted at a deadline in real time, its one way out (a frame
+//! appended to the turn's [`Frames`]) and its coarse clock. It reaches nothing but its own
+//! linear memory and those two imports; its exports are the module's ABI
+//! (`module/guest/src/lib.rs`).
+//!
+//! Everything that comes out of an instance is untrusted: a frame only enters the bounded
+//! [`Frames`] (the broker reads it strictly), a status other than success ends the instance,
+//! and no number the instance gives is used to index, allocate or loop without a bound. After
+//! any trap, breach or failed status the instance is dead: nothing runs in it again.
 
-use wasmtime::{
-    Caller, InstancePre, Linker, Memory, Store, StoreLimits, StoreLimitsBuilder, TypedFunc,
-};
+use geppio_plugin_api::limits;
+use geppio_plugin_host::{Bound, Breach, Frames};
+use wasmtime::{Caller, InstancePre, Linker, Memory, ResourceLimiter, Store, Trap, TypedFunc};
+
+use crate::ticker::{TICK_MS, Ticker};
 
 /// `geppio_init`'s modes and the module's status codes (the module's ABI).
 const PLUGIN: u32 = 0;
@@ -12,48 +21,30 @@ const COMPILE: u32 = 1;
 const OK: i32 = 0;
 const EXCEPTION: i32 = 1;
 
+/// The import's answers: the frame was admitted, or it is too large and was not read.
+const ADMITTED: u32 = 0;
+const TOO_LARGE: u32 = 1;
+
 /// The most bytes read back from the module's output: more than the bytecode of the largest
 /// bundle a plugin may have.
-const MAX_OUTPUT: usize = 16 * 1_048_576;
+pub(crate) const MAX_OUTPUT: usize = 8 * 1_048_576;
 
-/// The epoch deadline while nothing interrupts the instance: far beyond any tick the engine
-/// will reach, and small enough that adding it to the current epoch never overflows.
+/// The most elements the module's table may hold; it never grows the one it has.
+const TABLE_ELEMENTS: usize = 65_536;
+
+/// The epoch deadline between runs: never reached.
 const NO_DEADLINE: u64 = 1 << 40;
 
-/// An instance's limits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    /// The most bytes its linear memory may hold: growing past them fails.
-    pub memory_bytes: usize,
-    /// The engine's stack limit in bytes, inside the module's own 256 KiB stack: deeper
-    /// recursion is the code's own `RangeError`, and the instance goes on.
-    pub stack_bytes: u32,
-}
+/// The most memory an instance may be given, whatever its caller asks: far above any budget
+/// (128 MiB at most) and a compilation's needs.
+pub(crate) const MAX_MEMORY_BYTES: usize = 256 * 1_048_576;
+/// The longest deadline a run may be given, whatever its caller asks: far above any budget
+/// (10 s at most), and small enough for the runtime's deadline arithmetic.
+pub(crate) const MAX_TIME_MS: u64 = 60_000;
 
-impl Limits {
-    /// The engine's stack limit the measurement recommends: 128 KiB, half the module's stack.
-    pub const STACK_BYTES: u32 = 128 * 1_024;
-
-    /// `memory_bytes` of memory and the recommended stack limit.
-    pub fn new(memory_bytes: usize) -> Limits {
-        Limits {
-            memory_bytes,
-            stack_bytes: Limits::STACK_BYTES,
-        }
-    }
-}
-
-/// Why an operation of an instance failed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RunError {
-    /// The code threw: the exception's text, as the engine wrote it.
-    Exception(String),
-    /// The engine failed otherwise (out of its own memory, a refused operation): its text.
-    Failed(String),
-    /// The instance trapped (its memory, a fault inside the module, an interruption): it can
-    /// run nothing more.
-    Trap,
-}
+/// The largest integer a double holds exactly: the seed the clock gives while an instance
+/// starts is below it.
+const SEED_BITS: u64 = (1 << 53) - 1;
 
 /// What a context runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,15 +55,104 @@ pub(crate) enum Mode {
     Compile,
 }
 
-/// The store's own data: its limits and the coarse clock its module reads.
-pub(crate) struct State {
-    limits: StoreLimits,
-    clock_us: f64,
+/// Why an operation of an instance failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Failure {
+    /// The instance broke a budget or trapped: it is dead.
+    Breach(Breach),
+    /// The code threw (for the compile-only instance: the source does not compile). The text
+    /// is the plugin's and is not read.
+    Exception,
 }
 
-/// The engine's imports: the clock of the engine's C library, nothing else.
+/// The store's own data: the limiter's cap and what it refused, the turn's frames, what the
+/// clock import answers.
+pub(crate) struct State {
+    memory_cap: usize,
+    refused: bool,
+    frames: Frames,
+    clock_us: f64,
+    memory: Option<Memory>,
+}
+
+/// A growth refused: the instance traps at once, so its code never sees an out-of-memory error
+/// it could catch and go on from in a broken state, and nothing it sends after counts.
+fn refuse(state: &mut State) -> wasmtime::Result<bool> {
+    state.refused = true;
+    Err(wasmtime::Error::msg("past the memory budget"))
+}
+
+impl ResourceLimiter for State {
+    fn memory_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        if desired > self.memory_cap {
+            return refuse(self);
+        }
+        Ok(true)
+    }
+
+    fn memory_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
+        refuse(self).map(|_| ())
+    }
+
+    fn table_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        if desired > TABLE_ELEMENTS {
+            return refuse(self);
+        }
+        Ok(true)
+    }
+
+    fn instances(&self) -> usize {
+        1
+    }
+
+    fn tables(&self) -> usize {
+        1
+    }
+
+    fn memories(&self) -> usize {
+        1
+    }
+}
+
+/// The frame the instance sends at `ptr`, `len` bytes, appended to the turn's frames; the
+/// admission. A turn that reaches its bound traps the instance there.
+fn send(mut caller: Caller<'_, State>, ptr: u32, len: u32) -> wasmtime::Result<u32> {
+    let len = len as usize;
+    if len > limits::FRAME_BYTES {
+        return Ok(TOO_LARGE);
+    }
+    let Some(memory) = caller.data().memory else {
+        return Err(wasmtime::Error::msg("no memory"));
+    };
+    let start = ptr as usize;
+    let bytes = memory
+        .data(&caller)
+        .get(start..start.saturating_add(len))
+        .ok_or_else(|| wasmtime::Error::msg("a frame outside the memory"))?
+        .to_vec();
+    match caller.data_mut().frames.push(bytes) {
+        Ok(()) => Ok(ADMITTED),
+        Err(Bound::Frame) => Ok(TOO_LARGE),
+        // The frames say they reached the bound; the host ends the instance as a flood.
+        Err(Bound::Turn) => Err(wasmtime::Error::msg("the turn is full")),
+    }
+}
+
+/// The engine's imports: the frame to the host, and the coarse clock of the engine's C
+/// library; nothing else.
 pub(crate) fn linker(engine: &wasmtime::Engine) -> wasmtime::Result<Linker<State>> {
     let mut linker = Linker::new(engine);
+    linker.func_wrap("env", "geppio_send", send)?;
     linker.func_wrap(
         "env",
         "__rquickjs_host_now_us",
@@ -85,148 +165,237 @@ pub(crate) fn linker(engine: &wasmtime::Engine) -> wasmtime::Result<Linker<State
 struct Exports {
     memory: Memory,
     input: TypedFunc<u32, u32>,
-    init: TypedFunc<(u32, u32), i32>,
-    compile: TypedFunc<u32, i32>,
-    load: TypedFunc<u32, i32>,
     output_ptr: TypedFunc<(), u32>,
     output_len: TypedFunc<(), u32>,
+    init: TypedFunc<u32, i32>,
+    compile: TypedFunc<u32, i32>,
+    compile_prelude: TypedFunc<(), i32>,
+    prelude: TypedFunc<u32, i32>,
+    deliver: TypedFunc<u32, i32>,
+    start: TypedFunc<u32, i32>,
 }
 
-/// One instance of the engine module (see the module documentation). After a
-/// [`RunError::Trap`] it is unusable and only dropped.
-pub struct Instance {
+/// One instance of the engine module (see the module documentation).
+pub(crate) struct Instance {
     store: Store<State>,
     exports: Exports,
-    trapped: bool,
-}
-
-impl std::fmt::Debug for Instance {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Instance")
-            .field("trapped", &self.trapped)
-            .finish_non_exhaustive()
-    }
+    dead: bool,
 }
 
 impl Instance {
-    /// Instantiates the module in a store of its own and initialises its context.
+    /// Instantiates the module in a store of its own, its memory capped at `memory_cap`
+    /// bytes (at most [`MAX_MEMORY_BYTES`]), and initialises its context. While it does, the
+    /// clock answers a number from the system's random generator instead of the time: the
+    /// engine's C library seeds its hash tables and `Math.random` from its first reading, so
+    /// each instance has seeds of its own that no code can predict.
     pub(crate) fn start(
         pre: &InstancePre<State>,
-        limits: Limits,
+        ticker: &Ticker,
         mode: Mode,
-    ) -> Result<Instance, RunError> {
-        let store_limits = StoreLimitsBuilder::new()
-            .memory_size(limits.memory_bytes)
-            .instances(1)
-            .memories(1)
-            .tables(1)
-            .build();
-        let mut store = Store::new(
-            pre.module().engine(),
-            State {
-                limits: store_limits,
-                clock_us: 0.0,
-            },
-        );
-        store.limiter(|state| &mut state.limits);
+        memory_cap: usize,
+        time_ms: u64,
+    ) -> Result<Instance, Breach> {
+        let seed = geppio_platform::random::random_u64().ok_or(Breach::Trap)? & SEED_BITS;
+        let state = State {
+            memory_cap: memory_cap.min(MAX_MEMORY_BYTES),
+            refused: false,
+            frames: Frames::new(),
+            clock_us: seed as f64,
+            memory: None,
+        };
+        let mut store = Store::new(pre.module().engine(), state);
+        store.limiter(|state| state);
+        store.epoch_deadline_trap();
         store.set_epoch_deadline(NO_DEADLINE);
-        let instance = pre.instantiate(&mut store).map_err(|_| RunError::Trap)?;
+        let instance = match pre.instantiate(&mut store) {
+            Ok(instance) => instance,
+            Err(_) if store.data().refused => return Err(Breach::Memory),
+            Err(_) => return Err(Breach::Trap),
+        };
         let exports = Exports {
             memory: instance
                 .get_memory(&mut store, "memory")
-                .ok_or(RunError::Trap)?,
+                .ok_or(Breach::Trap)?,
             input: typed(&instance, &mut store, "geppio_input")?,
-            init: typed(&instance, &mut store, "geppio_init")?,
-            compile: typed(&instance, &mut store, "geppio_compile")?,
-            load: typed(&instance, &mut store, "geppio_load")?,
             output_ptr: typed(&instance, &mut store, "geppio_output_ptr")?,
             output_len: typed(&instance, &mut store, "geppio_output_len")?,
+            init: typed(&instance, &mut store, "geppio_init")?,
+            compile: typed(&instance, &mut store, "geppio_compile")?,
+            compile_prelude: typed(&instance, &mut store, "geppio_compile_prelude")?,
+            prelude: typed(&instance, &mut store, "geppio_prelude")?,
+            deliver: typed(&instance, &mut store, "geppio_deliver")?,
+            start: typed(&instance, &mut store, "geppio_start")?,
         };
+        store.data_mut().memory = Some(exports.memory);
         let mut started = Instance {
             store,
             exports,
-            trapped: false,
+            dead: false,
         };
         let mode = match mode {
             Mode::Plugin => PLUGIN,
             Mode::Compile => COMPILE,
         };
-        let stack = limits.stack_bytes;
-        let status = started.call(|exports, store| exports.init.call(store, (mode, stack)))?;
-        started.finish(status).map(|_| started)
+        started
+            .run(ticker, time_ms, |instance| {
+                let status = instance.invoke(|e, store| e.init.call(store, mode))?;
+                instance.status(status)
+            })
+            .map_err(|failure| match failure {
+                Failure::Breach(breach) => breach,
+                Failure::Exception => Breach::Trap,
+            })?;
+        started.store.data_mut().clock_us = 0.0;
+        Ok(started)
     }
 
-    /// Compiles `source` (compile-only context) and returns the bytecode.
-    pub(crate) fn compile(&mut self, source: &[u8]) -> Result<Vec<u8>, RunError> {
-        let len = self.write_input(source)?;
-        let status = self.call(|exports, store| exports.compile.call(store, len))?;
-        self.finish(status)
+    /// Runs `body` with a deadline `time_ms` (at most [`MAX_TIME_MS`]) from now in real
+    /// time: past it the code is interrupted (a time breach).
+    pub(crate) fn run<T>(
+        &mut self,
+        ticker: &Ticker,
+        time_ms: u64,
+        body: impl FnOnce(&mut Instance) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let _run = ticker.run();
+        // One tick more than the budget: the deadline is never early.
+        let ticks = time_ms.min(MAX_TIME_MS).div_ceil(TICK_MS) + 1;
+        self.store.set_epoch_deadline(ticks);
+        let result = body(self);
+        self.store.set_epoch_deadline(NO_DEADLINE);
+        result
     }
 
-    /// Evaluates the plugin's module from `bytecode` that [`crate::Engine::compile`] made,
-    /// with the jobs it queued.
-    pub fn run_module(&mut self, bytecode: &[u8]) -> Result<(), RunError> {
-        let len = self.write_input(bytecode)?;
-        let status = self.call(|exports, store| exports.load.call(store, len))?;
-        self.finish(status).map(|_| ())
+    /// Whether it can run nothing more.
+    pub(crate) fn dead(&self) -> bool {
+        self.dead
     }
 
-    /// The size of its linear memory, for the tests of this crate.
-    #[cfg(test)]
+    /// Sets the coarse clock its code reads: `ms` since 1970, in whole milliseconds.
+    pub(crate) fn set_clock(&mut self, ms: u64) {
+        self.store.data_mut().clock_us = (ms as f64) * 1_000.0;
+    }
+
+    /// The frames sent since the last call (they say whether they reached the turn's bound).
+    pub(crate) fn take_frames(&mut self) -> Frames {
+        std::mem::take(&mut self.store.data_mut().frames)
+    }
+
+    /// The size of its linear memory.
     pub(crate) fn memory_bytes(&self) -> usize {
         self.exports.memory.data_size(&self.store)
     }
 
-    /// Calls into the module; a trap ends the instance.
-    fn call<T>(
+    /// Compiles `source` (compile-only context) to bytecode.
+    pub(crate) fn compile(&mut self, source: &[u8]) -> Result<Vec<u8>, Failure> {
+        let len = self.write_input(source)?;
+        let status = self.invoke(|e, store| e.compile.call(store, len))?;
+        self.status(status)?;
+        self.read_output()
+    }
+
+    /// Compiles the prelude the module holds (compile-only context) to bytecode.
+    pub(crate) fn compile_prelude(&mut self) -> Result<Vec<u8>, Failure> {
+        let status = self.invoke(|e, store| e.compile_prelude.call(store, ()))?;
+        self.status(status)?;
+        self.read_output()
+    }
+
+    /// Evaluates the prelude's bytecode and sets it up (a plugin's context).
+    pub(crate) fn load_prelude(&mut self, bytecode: &[u8]) -> Result<(), Failure> {
+        let len = self.write_input(bytecode)?;
+        let status = self.invoke(|e, store| e.prelude.call(store, len))?;
+        self.status(status)
+    }
+
+    /// Hands the prelude one host frame and runs what it leads to.
+    pub(crate) fn deliver(&mut self, frame: &[u8]) -> Result<(), Failure> {
+        let len = self.write_input(frame)?;
+        let status = self.invoke(|e, store| e.deliver.call(store, len))?;
+        self.status(status)
+    }
+
+    /// Evaluates the plugin's module from `bytecode` and runs what it leads to.
+    pub(crate) fn start_module(&mut self, bytecode: &[u8]) -> Result<(), Failure> {
+        let len = self.write_input(bytecode)?;
+        let status = self.invoke(|e, store| e.start.call(store, len))?;
+        self.status(status)
+    }
+
+    /// Calls into the module. A trap kills the instance, and so does a growth the limiter
+    /// refused, whatever the call returned: the code may have caught its out-of-memory error.
+    fn invoke<T>(
         &mut self,
         call: impl FnOnce(&Exports, &mut Store<State>) -> wasmtime::Result<T>,
-    ) -> Result<T, RunError> {
-        if self.trapped {
-            return Err(RunError::Trap);
+    ) -> Result<T, Failure> {
+        if self.dead {
+            return Err(Failure::Breach(Breach::Trap));
         }
         let result = call(&self.exports, &mut self.store);
-        result.map_err(|_| {
-            self.trapped = true;
-            RunError::Trap
-        })
+        let refused = self.store.data().refused;
+        match result {
+            Ok(_) if refused => self.die(Breach::Memory),
+            Ok(value) => Ok(value),
+            Err(_) if refused => self.die(Breach::Memory),
+            Err(error) if error.downcast_ref::<Trap>() == Some(&Trap::Interrupt) => {
+                self.die(Breach::Time)
+            }
+            Err(_) => self.die(Breach::Trap),
+        }
+    }
+
+    fn die<T>(&mut self, breach: Breach) -> Result<T, Failure> {
+        self.dead = true;
+        Err(Failure::Breach(breach))
+    }
+
+    /// A status the module returned: success, the code's exception, or anything else (the
+    /// end of the instance).
+    fn status(&mut self, status: i32) -> Result<(), Failure> {
+        match status {
+            OK => Ok(()),
+            EXCEPTION => Err(Failure::Exception),
+            _ => self.die(Breach::Trap),
+        }
     }
 
     /// Copies `bytes` into the module's input buffer; their length.
-    fn write_input(&mut self, bytes: &[u8]) -> Result<u32, RunError> {
-        let len = u32::try_from(bytes.len()).map_err(|_| RunError::Failed("input".into()))?;
-        let ptr = self.call(|exports, store| exports.input.call(store, len))?;
+    fn write_input(&mut self, bytes: &[u8]) -> Result<u32, Failure> {
+        let Ok(len) = u32::try_from(bytes.len()) else {
+            return self.die(Breach::Trap);
+        };
+        let ptr = self.invoke(|e, store| e.input.call(store, len))?;
         if ptr == 0 && len > 0 {
-            return Err(RunError::Failed("no memory for the input".into()));
+            return self.die(Breach::Memory);
         }
-        self.exports
+        if self
+            .exports
             .memory
             .write(&mut self.store, ptr as usize, bytes)
-            .map_err(|_| RunError::Failed("input outside the memory".into()))?;
+            .is_err()
+        {
+            return self.die(Breach::Trap);
+        }
         Ok(len)
     }
 
-    /// The output of the last operation, for its `status`.
-    fn finish(&mut self, status: i32) -> Result<Vec<u8>, RunError> {
-        let ptr = self.call(|exports, store| exports.output_ptr.call(store, ()))? as usize;
-        let len = self.call(|exports, store| exports.output_len.call(store, ()))? as usize;
+    /// The output of the last operation, at most [`MAX_OUTPUT`] bytes.
+    fn read_output(&mut self) -> Result<Vec<u8>, Failure> {
+        let ptr = self.invoke(|e, store| e.output_ptr.call(store, ()))? as usize;
+        let len = self.invoke(|e, store| e.output_len.call(store, ()))? as usize;
         if len > MAX_OUTPUT {
-            return Err(RunError::Failed("output too large".into()));
+            return self.die(Breach::Trap);
         }
         let mut output = vec![0; len];
-        self.exports
+        if self
+            .exports
             .memory
             .read(&self.store, ptr, &mut output)
-            .map_err(|_| RunError::Failed("output outside the memory".into()))?;
-        match status {
-            OK => Ok(output),
-            EXCEPTION => Err(RunError::Exception(
-                String::from_utf8_lossy(&output).into_owned(),
-            )),
-            _ => Err(RunError::Failed(
-                String::from_utf8_lossy(&output).into_owned(),
-            )),
+            .is_err()
+        {
+            return self.die(Breach::Trap);
         }
+        Ok(output)
     }
 }
 
@@ -234,12 +403,12 @@ fn typed<P, R>(
     instance: &wasmtime::Instance,
     store: &mut Store<State>,
     name: &str,
-) -> Result<TypedFunc<P, R>, RunError>
+) -> Result<TypedFunc<P, R>, Breach>
 where
     P: wasmtime::WasmParams,
     R: wasmtime::WasmResults,
 {
     instance
         .get_typed_func(&mut *store, name)
-        .map_err(|_| RunError::Trap)
+        .map_err(|_| Breach::Trap)
 }

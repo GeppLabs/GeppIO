@@ -12,11 +12,13 @@
 //! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
 //!   creations checked against it.
 //! - [`dialogs`]: modal task dialogs and the window that owns them.
-//! - [`system`]: the display language, the reduced-motion setting and local time.
+//! - [`system`]: the display language, the reduced-motion setting, local time and the
+//!   current thread's stack limit.
 //! - [`process`]: child processes with explicit handles and environment; whether they end
 //!   with their owner is the caller's explicit choice.
 //! - [`pty`]: the terminal's pseudoconsole and its shell.
 //! - [`digest`]: the SHA-256 of a byte string, by the system's cryptography library.
+//! - [`random`]: random numbers from the system's cryptographic generator.
 //! - [`engine`]: the plugin engine's shared configuration, the SHA-256 of its one trusted
 //!   precompiled module, and (with the `engine` feature) loading that module and nothing
 //!   else.
@@ -44,6 +46,7 @@ pub mod identity;
 pub mod pin;
 pub mod process;
 pub mod pty;
+pub mod random;
 pub mod system;
 
 #[cfg(windows)]
@@ -64,4 +67,6 @@ pub use pin::{
 };
 pub use process::{Child, ChildSpec, PipeReader, PipeWriter, ProcessError, TERMINATED_EXIT_CODE};
 pub use pty::{Pty, PtySpec};
-pub use system::{LocalTime, local_hour_minute, local_time, portuguese_ui, reduced_motion};
+pub use system::{
+    LocalTime, local_hour_minute, local_time, portuguese_ui, reduced_motion, stack_limit,
+};
