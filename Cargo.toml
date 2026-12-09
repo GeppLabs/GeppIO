@@ -21,7 +21,7 @@ members = [
 exclude = ["examples/geppui-consumer", "src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.49"
+version = "0.2.0-beta.50"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -35,7 +35,7 @@ repository = "https://github.com/GeppLabs/GeppIO"
 [workspace.dependencies]
 gpui = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 # `float_roundtrip`: a number read back is the number written (the stored files' geometry
 # survives a write and a read bit for bit). It adds no dependency.
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }

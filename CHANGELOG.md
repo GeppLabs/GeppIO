@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.50
+
+- Nothing changes in the application.
+- The serialization library moves from 1.0.229 to 1.0.230, its next patch release: its publisher withdrew 1.0.229 and the dependency policy refuses a withdrawn version. The new release has the same dependencies; it raises the minimum compiler version it declares, which the project's compiler already meets, and its derive generates one attribute fewer. The tests and the application cases pass unchanged.
+
 ## 0.2.0-beta.49
 
 - Nothing changes in the application.
