@@ -25,7 +25,7 @@ Rules the contract already enforces, to keep when extending it: every vocabulary
 
 ## Stability
 
-The plugin API and the manifest are a public contract from the first published beta: authors must not have to rewrite a plugin because the host updated. Add, do not change; a breaking change needs a new API version, a migration path and the owner's decision.
+The plugin API and the manifest become a public contract from the first release the owner marks as stable (until then, through the whole beta, they may still change without migration); from then on authors must not have to rewrite a plugin because the host updated. Add, do not change; a breaking change needs a new API version, a migration path and the owner's decision.
 
 ## Adding a capability
 

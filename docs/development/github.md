@@ -15,7 +15,7 @@ Check the workspace version in the root `Cargo.toml`, the history and concurrent
 5. Record the exact commit in the active Issue. Keep manual acceptance open until observed.
 6. Look at the run of the checks for the pushed commit and treat a failure as part of the work.
 
-A release, Issue closure, deployment, deleting anything on GitHub or a repository settings change each needs the owner's authority.
+Each delivered version gets a pre-release on GitHub, by the owner's standing authority of 2026-12-09: once the checks of its commit pass, `bash scripts/release.sh <version>` creates the tag `v<version>` on that commit, titled "GeppIO <version>", with the notes of its CHANGELOG entry, marked as a pre-release; the script refuses a version that is not on `origin/main`, whose checks did not pass, or that is already released. A pre-release carries no file. A release marked stable, an attached executable, editing or deleting a release, Issue closure, deployment, deleting anything on GitHub or a repository settings change each needs the owner's authority.
 
 ## Labels
 
@@ -28,4 +28,4 @@ The labels are defined in `.github/labels.json`; a label that is not there is no
 | `status:` | What is it waiting for? | At most one, while it is true: a verified blocker, an owner decision, or evidence still to gather. |
 | `attention:` | Does it need special care? | `attention:critical` for meticulous work (security or performance): tell the owner before starting and when it is delivered. |
 
-`area:accessibility` goes on every Issue about the keyboard, focus, screen readers or contrast, together with its `type:`. `good first issue` and `help wanted` are kept for when the repository is public.
+`area:accessibility` goes on every Issue about the keyboard, focus, screen readers or contrast, together with its `type:`. `good first issue` and `help wanted` are not in use.

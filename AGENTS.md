@@ -15,7 +15,7 @@ Keep the layers distinct and one-way, as listed in [crates](docs/architecture/cr
 
 Follow the [module rules](docs/development/modules.md): small single-purpose modules, typed errors, no panics outside documented invariants, no I/O on the UI thread.
 
-Stored formats, the plugin API and the plugin manifest are versioned, and they are a stable contract from the first published beta (the repository on GitHub or a distributed executable); until then they may still change without migration. A breaking change needs a new version and a migration path. A change to a stored format, visible behavior, appearance or UI text needs the owner's decision in the Issue first.
+Stored formats, the plugin API and the plugin manifest are versioned, and they become a stable contract from the first release the owner marks as stable; until then, through the whole beta (a public repository and its pre-releases included), they may still change without migration. A breaking change needs a new version and a migration path. A change to a stored format, visible behavior, appearance or UI text needs the owner's decision in the Issue first.
 
 ## Language and voice
 
@@ -37,6 +37,6 @@ Locate the owner module and its callers before editing. Read domain guidance as 
 
 Machine limits: source `scripts/env.sh` (or `scripts/env.ps1`) before cargo; one cargo command at a time; one running application instance and no build while it runs; keep one `target/` and clean up what you create. Someone may be working on the machine: run the application cases with `scripts/uitest.sh`, which keeps their windows on a separate desktop that is never shown, and open a visible window only when the owner asks to watch.
 
-Commit completed, validated in-scope changes to `main` and push them to verified `origin/main` of `GeppLabs/GeppIO` (ID `1485104860`), subject to explicit Git opt-outs. Review the intended staged diff, secrets, both remote URLs and ancestry first, and stop on divergence or an unknown remote outcome. Force pushes, history replacement, publication, deployment, repository settings, deleting anything on GitHub and Issue closure are outside this authority. See [Git and versioning](docs/development/github.md).
+Commit completed, validated in-scope changes to `main` and push them to verified `origin/main` of `GeppLabs/GeppIO` (ID `1485104860`), subject to explicit Git opt-outs. Review the intended staged diff, secrets, both remote URLs and ancestry first, and stop on divergence or an unknown remote outcome. After a delivery's checks pass, publish its pre-release with `bash scripts/release.sh <version>` (the tag, and the notes of its CHANGELOG entry). Force pushes, history replacement, any other publication (a release marked stable, an attached executable), deployment, repository settings, editing or deleting a release, deleting anything on GitHub and Issue closure are outside this authority. See [Git and versioning](docs/development/github.md).
 
 Record delivery evidence in the Issue.

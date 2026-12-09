@@ -123,7 +123,7 @@ Exceeding a budget ends that event with an error for that plugin only; three fai
 
 ## Structure
 
-- `geppio-plugin-api`: manifest, capability names and scopes, protocol messages, error codes, budgets and the declaration file for authors ([plugin API](plugin-api.md)). A public contract from the first published beta.
+- `geppio-plugin-api`: manifest, capability names and scopes, protocol messages, error codes, budgets and the declaration file for authors ([plugin API](plugin-api.md)). A public contract from the first release the owner marks as stable.
 - `geppio-plugin-host`: broker, grants store, activity log, lifecycle, budgets and call chains, behind a runtime trait. Built: installations, the grants store and its file, the activity log, the authority check, the broker's dispatch with calls, chains, events and revocation, the lifecycle and budgets of instances, the runtime trait with the host's clocks and its bounded pump, a plugin's own data on disk, and an in-memory runtime and a clock set by hand for tests.
 - `geppio-plugin-engine`: the sandboxed JavaScript engine ([The engine](#the-engine)). Built: the module with the prelude, its pinned artefact and its loading, the bytecode cache, the runtime behind the trait (instances with their memory cap and real deadlines, breaches decided by the host), the machine's clocks for the host and the plugins' thread, and the test plugins.
 - One choke point: `Broker::dispatch(instance, request)` resolves the caller and checks declaration, grant, mode, trust, budget and chain before any host service or other instance is called. No host service is reachable from a runtime any other way.

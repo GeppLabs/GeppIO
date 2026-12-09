@@ -2,7 +2,7 @@
 
 The application keeps its data in `%APPDATA%\GeppLabs\GeppIO` and uses no other folder. If that folder or its `GeppLabs` folder is a link, a junction or another reparse point, the application runs without persistence. The folder's layout (the file names below) and each file's size limit are defined once, in `src/geppio-fs/src/profile/layout.rs` and `src/geppio-fs/src/limits.rs`.
 
-This page is the reference of every file the application stores or exchanges. Each format is a contract from its first published beta: a reader of a later build reads it, or migrates it ([Changing a format](#changing-a-format)).
+This page is the reference of every file the application stores or exchanges. Each format becomes a contract from the first release the owner marks as stable (until then, through the whole beta, a format may still change without migration): from then on, a reader of a later build reads it, or migrates it ([Changing a format](#changing-a-format)).
 
 | File | Kind | Version | Where | Read up to |
 | --- | --- | --- | --- | --- |
@@ -264,7 +264,7 @@ List items, column headers and cells are at most 256 characters each and 1,000 i
 Version 1 of each strict format refuses fields it does not know, so any change to its fields is a new version:
 
 1. Decide it with the owner in the Issue: what changes, why, and the new version.
-2. Keep a reader of the previous version that turns its record into the current model (the migration), with a fixture of a file of that version and its expected result.
+2. Keep a reader of the previous version that turns its record into the current model (the migration), with a fixture of a file of that version and its expected result. Until the first release the owner marks as stable, this step is not required: the new version replaces the old.
 3. Write only the current version.
 4. Update this page and bless the recorded results.
 

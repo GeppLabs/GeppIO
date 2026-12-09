@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.54
+
+- Nothing changes in the application.
+- Each delivered version is published on GitHub as a pre-release: the tag `v<version>` on its commit, with the notes of its entry here. `scripts/release.sh <version>` publishes it once the checks of that commit have passed, and refuses a version that is not on the main branch, whose checks did not pass, or that is already released. A pre-release carries no file.
+- The stored formats, the plugin API and the plugin manifest become a stable contract from the first release the owner marks as stable. A public repository and its pre-releases do not make them stable: through the whole beta they may still change without migration.
+- `SECURITY.md` says how to report a security problem privately, which versions receive fixes during the beta, and what counts as one.
+
 ## 0.2.0-beta.53
 
 - Nothing changes in what you see.

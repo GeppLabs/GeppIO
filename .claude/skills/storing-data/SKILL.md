@@ -10,7 +10,7 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 ## Rules
 
 - **One folder:** `%APPDATA%\GeppLabs\GeppIO`. Never read or write another program's folder. Reach it only through `geppio_fs::Profile` (located by `geppio_fs::profile::locate`), which names every file and folder with `ProfileFile` and `ProfileFolder`; never build the path by hand. Every write of the data folder runs on the background writer (`geppio_fs::Writer`, reached in the application through `crate::writes`): queue a coalesced job for a frequent or implicit change, or run a waited, bounded job for a save the user asked for; a write from any other thread is refused. The job replaces the file with `Profile::write` (the atomic versioned file of `geppio_fs::atomic`), expecting the file it last read, and never writes over another program's content. A writer job is keyed by a `WriteKey`: a file of the data folder, or a file inside one of its folders (`Profile::read_in` and `write_in`; today only a plugin's own data in `plugin-data`, see `docs/architecture/data.md`); two keys never coalesce into one job. Only the crash report writes elsewhere, through `Profile::diagnostics()`. Take size limits from `geppio_fs::limits`, the only definition.
-- **Formats are a public contract from the first published beta** (until then they may still change without migration). Every file starts with `kind` and `version` and is read by `geppio_core::stored::read` into a typed record (`serde` derives, `deny_unknown_fields`), then checked by its format's own rules. `docs/architecture/data.md` documents each format field by field.
+- **Formats become a public contract from the first release the owner marks as stable** (until then, through the whole beta, a public repository and its pre-releases included, they may still change without migration). Every file starts with `kind` and `version` and is read by `geppio_core::stored::read` into a typed record (`serde` derives, `deny_unknown_fields`), then checked by its format's own rules. `docs/architecture/data.md` documents each format field by field.
 - **Two kinds of format, one value type:** a format that tolerates unknown fields is a `LenientFormat` (only the preferences); every other one is a strict `Format`, and the two cannot be mixed up. A field that must hold "any JSON" is a `geppio_format::Plain`, never the JSON library's own value type. The reading rules are one implementation, `geppio-format` (re-exported as `geppio_core::stored`).
 - **Strict formats change only by version:** an unknown field is refused, so adding or changing a field is a new version (the lenient preferences may add an optional field with a default).
 - **Store ids, never display text**; store logical values, not presentation.
@@ -20,6 +20,8 @@ Read first: `docs/architecture/data.md` and the "Data folder" and "File system" 
 - **No write on the UI thread** (see the `guarding-performance` skill).
 
 ## Changing a format
+
+Until the first release the owner marks as stable, a new version may replace the old one without keeping its records or a migration (step 2, and step 3's fixture of the previous version); the owner's decision and the other tests still apply.
 
 1. State in the Issue what changes, why, the new version and the migration; get the owner's decision **before** the change.
 2. Add the new version's records; keep the previous version's records and a migration from them to the model; write only the new version.

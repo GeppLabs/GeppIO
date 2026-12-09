@@ -4,7 +4,7 @@ The contract between a plugin and GeppIO, version 1 of the manifest at API level
 
 ## Stability
 
-What an author relies on is a public contract from the first published beta: the manifest, the capability vocabulary and its scopes, the methods with their params, results and error codes, the budgets as minimum guarantees, and the `geppio` global with its declaration file. The frames between a plugin instance and the host are not: the host ships the prelude that speaks them, so they change with the host build (`init.protocol`).
+What an author relies on becomes a public contract from the first release the owner marks as stable (until then, through the whole beta, it may still change without migration): the manifest, the capability vocabulary and its scopes, the methods with their params, results and error codes, the budgets as minimum guarantees, and the `geppio` global with its declaration file. The frames between a plugin instance and the host are not: the host ships the prelude that speaks them, so they change with the host build (`init.protocol`).
 
 | Change | Within the major | Needs a new major |
 | --- | --- | --- |

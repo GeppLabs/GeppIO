@@ -17,12 +17,13 @@ Read first: `docs/development/github.md` and the "Work and delivery" section of 
 6. **Review.** Ask the `delivery-reviewer` agent to check the staged change.
 7. **Commit** to `main` with the subject `[0.2.0-beta.N] <what changed>`. English, imperative, no names of other products.
 8. **Push and watch the checks** for the commit (`git push origin main`, nothing else). Note how long the run took: up to 15 minutes is good, above 20 is a problem to bring to the owner with a proposal. If the release job warns that the executable grew, either undo the growth or explain it in the Issue and record the size it reports (`cargo run --locked -p xtask -- release-binary --record <bytes>`) with the next commit.
-9. **Record** the commit and the checks in the Issue, and every file the change leaves above 500 lines of code with its one responsibility (`docs/development/modules.md`). Manual acceptance stays open until the owner observed it.
-10. **Report to the owner in pt-BR**, short: passed / failed / blocked / not executed, what changed and where, decisions needed (each with a recommendation), next step.
+9. **Publish the pre-release** once the checks pass: `bash scripts/release.sh <version>` (the tag and the notes of the CHANGELOG entry; nothing attached). A corrective version gets its own.
+10. **Record** the commit, the checks and the release in the Issue, and every file the change leaves above 500 lines of code with its one responsibility (`docs/development/modules.md`). Manual acceptance stays open until the owner observed it.
+11. **Report to the owner in pt-BR**, short: passed / failed / blocked / not executed, what changed and where, decisions needed (each with a recommendation), next step.
 
 ## Not authorized
 
-Push only `git push origin main` to the verified repository (`GeppLabs/GeppIO`, ID `1485104860`), after the commit is verified; then look at the run of the checks for that commit. Never add or change a remote, amend, rebase, force or rewrite history, and never delete anything on GitHub. Releases, publication, repository settings and closing Issues need the owner's authority each time.
+Push only `git push origin main` to the verified repository (`GeppLabs/GeppIO`, ID `1485104860`), after the commit is verified; then look at the run of the checks for that commit. Never add or change a remote, amend, rebase, force or rewrite history, and never delete anything on GitHub. Beyond a delivered version's pre-release, publication (a release marked stable, an attached executable), editing or deleting a release, repository settings and closing Issues need the owner's authority each time.
 
 ## After delivering
 
