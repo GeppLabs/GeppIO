@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.52
+
+- Nothing changes in the application.
+- The timed runs also scroll the Explorer at 1,024 and 2,048 entries besides its 4,096, so its cost can be followed as the list grows; a scrolled list's run notes how many elements the frame recorded, or that it recorded more than it keeps.
+- `tests/perf/baselines.json` records the memory baseline of the owner's machine class: the private bytes of the empty Workbench and of GeppIO Code with a project and two 1 MiB documents, at rest, on the optimised test build, with their difference, the date, version and commit they were taken on, and the conditions under which a later measurement can be compared with them. The release executable's recorded size stays in `xtask/release-size.txt`, which the file names. The timed runs do not compare with the baseline yet.
+
 ## 0.2.0-beta.51
 
 - Nothing changes in the application.

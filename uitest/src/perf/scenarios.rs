@@ -147,8 +147,40 @@ fn typing_in(executable: &Path, typing: Typing) -> Result<Run, Failure> {
 /// T2: the Explorer with every folder of the project open, 4,096 rows with the project's own
 /// (the node budget), scrolled one page per wheel step.
 pub fn explorer_scroll(executable: &Path) -> Result<Run, Failure> {
+    explorer_scroll_at(
+        executable,
+        fixtures::EXPLORER_NODES,
+        fixtures::explorer_at_budget,
+    )
+}
+
+/// T2 the same way at 1,024 rows.
+pub fn explorer_scroll_1024(executable: &Path) -> Result<Run, Failure> {
+    explorer_scroll_at(
+        executable,
+        fixtures::EXPLORER_SMALLER[0],
+        fixtures::explorer_1024,
+    )
+}
+
+/// T2 the same way at 2,048 rows.
+pub fn explorer_scroll_2048(executable: &Path) -> Result<Run, Failure> {
+    explorer_scroll_at(
+        executable,
+        fixtures::EXPLORER_SMALLER[1],
+        fixtures::explorer_2048,
+    )
+}
+
+/// The Explorer of the project `prepare` writes, `rows` rows with every folder open,
+/// scrolled one page per wheel step.
+fn explorer_scroll_at(
+    executable: &Path,
+    rows: usize,
+    prepare: crate::launch::Prepare,
+) -> Result<Run, Failure> {
     let mut run = Run::default();
-    let mut s = drive::open(executable, project(fixtures::explorer), &mut run)?;
+    let mut s = drive::open(executable, project(prepare), &mut run)?;
     experience_code(&mut s)?;
     drive::open_folder(&mut s, fixtures::EXPLORER_FOLDERS)?;
     // The last folder first: each one opens below the folders still to open.
@@ -167,7 +199,6 @@ pub fn explorer_scroll(executable: &Path) -> Result<Run, Failure> {
         })?;
     }
     // A row per node: the project's, its folders' and their files'.
-    let rows = fixtures::EXPLORER_NODES;
     s.wait_for(&format!("{rows} rows"), |st| {
         st["explorer"]["error"].is_null()
             && st["explorer"]["rows"]

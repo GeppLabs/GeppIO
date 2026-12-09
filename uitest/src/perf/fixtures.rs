@@ -147,28 +147,48 @@ pub fn small(folder: &Path) -> Result<(), Failure> {
 
 /// The Explorer's node budget: the root, every folder and every file it holds.
 pub const EXPLORER_NODES: usize = 4096;
-/// The folders of the Explorer's project, `d0` to `d7`.
+/// The smaller Explorer projects, each a frame whose automation ids the test build's
+/// record of one frame (8,192) keeps whole, so the Explorer's cost can be followed as its
+/// rows grow.
+pub const EXPLORER_SMALLER: [usize; 2] = [1024, 2048];
+/// The folders of each Explorer project, `d0` to `d7`.
 pub const EXPLORER_FOLDERS: usize = 8;
 
-/// The files of each folder of the Explorer's project: as many as the node budget leaves,
-/// at most 512 per folder (the Explorer's limit per folder), the first folders fullest.
-pub fn explorer_files() -> Vec<usize> {
-    let files = EXPLORER_NODES - 1 - EXPLORER_FOLDERS;
+/// The files of each folder of an Explorer project of `nodes` nodes with the root and its
+/// folders: as many as `nodes` leaves, the first folders fullest. The node budget gives at
+/// most 511 per folder, under the Explorer's limit of 512.
+pub fn explorer_files(nodes: usize) -> Vec<usize> {
+    let files = nodes.saturating_sub(1 + EXPLORER_FOLDERS);
     (0..EXPLORER_FOLDERS)
         .map(|i| files / EXPLORER_FOLDERS + usize::from(i < files % EXPLORER_FOLDERS))
         .collect()
 }
 
-/// T2: eight folders whose small files fill the Explorer to its node budget once every
-/// folder is open.
-pub fn explorer(folder: &Path) -> Result<(), Failure> {
-    for (index, count) in explorer_files().into_iter().enumerate() {
+/// Eight folders whose small files fill the Explorer to `nodes` rows once every folder is
+/// open.
+fn explorer(folder: &Path, nodes: usize) -> Result<(), Failure> {
+    for (index, count) in explorer_files(nodes).into_iter().enumerate() {
         for file in 0..count {
             let name = format!("d{index}/f{file:03}.txt");
             write(folder, &name, format!("{index} {file}\n").as_bytes())?;
         }
     }
     Ok(())
+}
+
+/// T2: the Explorer at its node budget.
+pub fn explorer_at_budget(folder: &Path) -> Result<(), Failure> {
+    explorer(folder, EXPLORER_NODES)
+}
+
+/// T2: the Explorer at the first of [`EXPLORER_SMALLER`].
+pub fn explorer_1024(folder: &Path) -> Result<(), Failure> {
+    explorer(folder, EXPLORER_SMALLER[0])
+}
+
+/// T2: the Explorer at the second of [`EXPLORER_SMALLER`].
+pub fn explorer_2048(folder: &Path) -> Result<(), Failure> {
+    explorer(folder, EXPLORER_SMALLER[1])
 }
 
 /// The search scenario's query.

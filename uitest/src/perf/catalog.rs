@@ -6,8 +6,11 @@ use crate::Failure;
 const SAMPLED: Option<(usize, usize)> = Some((WARMUP as usize, MEASURED as usize));
 /// The start scenario: one launch set aside, ten kept.
 const LAUNCHES: Option<(usize, usize)> = Some((1, 10));
-/// The budget of the memory scenarios, not yet comparable.
-const BASELINE: Budget = Budget::Unset("relative to a recorded baseline, which does not exist yet");
+/// The budget of the memory scenarios, not yet compared.
+const BASELINE: Budget = Budget::Unset(
+    "relative to the baseline in tests/perf/baselines.json, which the runner does not compare \
+     yet",
+);
 
 /// Every scenario, in run order.
 pub const SCENARIOS: &[Scenario] = &[
@@ -34,6 +37,22 @@ pub const SCENARIOS: &[Scenario] = &[
         budget: Budget::P95Us(4_000),
         samples: SAMPLED,
         drive: Drive::Run(scenarios::typing_at_carets),
+    },
+    Scenario {
+        name: "t2-explorer-1024",
+        budget_id: "T2",
+        covers: "the same as t2-explorer at 1,024 nodes, a frame the element record keeps whole",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::explorer_scroll_1024),
+    },
+    Scenario {
+        name: "t2-explorer-2048",
+        budget_id: "T2",
+        covers: "the same as t2-explorer at 2,048 nodes, a frame the element record keeps whole",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::explorer_scroll_2048),
     },
     Scenario {
         name: "t2-explorer",

@@ -272,6 +272,12 @@ pub fn scroll(
             "the frame's record of elements overflowed: the tree holds {recorded} of the \
              {count} rows, and every draw of this state records more ids than the record keeps"
         ));
+    } else {
+        let ids = tree["elements"].as_array().map_or(0, Vec::len);
+        run.notes.push(format!(
+            "the frame's record of elements holds every row: {ids} ids in the frame, \
+             {recorded} of them rows"
+        ));
     }
     let end = bottom_of(&tree, rows)
         .ok_or_else(|| Failure::new(format!("no row whose id starts with `{rows}`")))?;

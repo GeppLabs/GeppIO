@@ -1,0 +1,37 @@
+{
+  "kind": "geppio-perf-baselines",
+  "format": 1,
+  "about": "The baselines of the performance budgets that are relative to one, per machine class. A baseline moves up only through an Issue. A measurement is compared with a baseline only under the same conditions; otherwise it is not comparable, not a breach. See \"Timed runs\" in docs/development/testing.md.",
+  "classes": {
+    "8-core-desktop-windows-11": {
+      "machine": "an 8-core desktop, Windows 11",
+      "t5": {
+        "taken": {
+          "date": "2026-12-09",
+          "version": "0.2.0-beta.51",
+          "commit": "6e70722611009ac1af553f1088dcbddd26ea02e2",
+          "build": "perf",
+          "value": "the median of 3 full runs of scripts/uitest.sh perf, one launch per state in each"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "note": "The optimised test build carries the automation channel and its element record, and its UI framework compiles its shaders when it starts; a different framework revision, graphics adapter, graphics driver or Windows build makes a measurement not comparable. The graphics adapter and driver were not recorded with this baseline: it is taken again when the runner records them."
+        },
+        "private_bytes": {
+          "t5-memory-empty": 89886720,
+          "t5-memory-documents": 119898112,
+          "documents-less-empty": 30011392
+        }
+      }
+    }
+  },
+  "c6": {
+    "record": "xtask/release-size.txt"
+  }
+}

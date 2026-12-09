@@ -21,7 +21,7 @@ members = [
 exclude = ["examples/geppui-consumer", "src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.51"
+version = "0.2.0-beta.52"
 edition = "2024"
 license = "Apache-2.0"
 publish = false

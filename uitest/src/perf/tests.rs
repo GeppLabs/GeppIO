@@ -158,12 +158,47 @@ fn the_document_has_its_lines_size_and_one_fn_per_function() {
 }
 
 #[test]
-fn the_explorer_project_fills_the_node_budget_within_each_folders_limit() {
-    let files = fixtures::explorer_files();
-    assert_eq!(files.len(), fixtures::EXPLORER_FOLDERS);
-    let nodes = 1 + files.len() + files.iter().sum::<usize>();
-    assert_eq!(nodes, fixtures::EXPLORER_NODES);
-    assert!(files.iter().all(|n| *n <= 512));
+fn each_explorer_project_has_its_nodes_within_each_folders_limit() {
+    for expected in [
+        fixtures::EXPLORER_SMALLER[0],
+        fixtures::EXPLORER_SMALLER[1],
+        fixtures::EXPLORER_NODES,
+    ] {
+        let files = fixtures::explorer_files(expected);
+        assert_eq!(files.len(), fixtures::EXPLORER_FOLDERS);
+        let nodes = 1 + files.len() + files.iter().sum::<usize>();
+        assert_eq!(nodes, expected);
+        assert!(files.iter().all(|n| *n <= 512), "{files:?}");
+        // The first folders are the fullest, by one file at most.
+        assert!(files.windows(2).all(|w| w[0] >= w[1]), "{files:?}");
+        assert!(files[0] - files[files.len() - 1] <= 1, "{files:?}");
+    }
+    assert_eq!(fixtures::EXPLORER_SMALLER, [1024, 2048]);
+    assert!(
+        fixtures::EXPLORER_SMALLER
+            .iter()
+            .all(|n| *n < fixtures::EXPLORER_NODES)
+    );
+}
+
+#[test]
+fn the_explorer_scenarios_differ_only_in_their_nodes() {
+    let explorer: Vec<&Scenario> = SCENARIOS
+        .iter()
+        .filter(|s| s.name.starts_with("t2-explorer"))
+        .collect();
+    let names: Vec<&str> = explorer.iter().map(|s| s.name).collect();
+    assert_eq!(
+        names,
+        ["t2-explorer-1024", "t2-explorer-2048", "t2-explorer"],
+        "growing, the node budget last"
+    );
+    for s in explorer {
+        assert_eq!(s.budget_id, "T2");
+        assert_eq!(s.budget, Budget::P95Us(4_000));
+        assert_eq!(s.samples, SAMPLED);
+        assert!(matches!(s.drive, Drive::Run(_)), "{}", s.name);
+    }
 }
 
 #[test]
@@ -188,6 +223,16 @@ fn a_fixture_file_is_never_written_over() {
 fn scenarios_are_selected_by_name_or_budget() {
     assert_eq!(selected(&[]).len(), SCENARIOS.len());
     assert_eq!(selected(&["t1"]), ["t1-typing", "t1-find", "t1-carets"]);
+    assert_eq!(
+        selected(&["t2"]),
+        [
+            "t2-explorer-1024",
+            "t2-explorer-2048",
+            "t2-explorer",
+            "t2-search"
+        ]
+    );
+    assert_eq!(selected(&["t2-explorer"]), ["t2-explorer"]);
     assert_eq!(
         selected(&["T7", "t2-search"]),
         ["t2-search", "t7-rest", "t7-rest-motion", "t7-rest-code"]
