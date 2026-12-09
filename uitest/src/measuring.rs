@@ -1,0 +1,217 @@
+//! The measuring commands of a session, for timed runs on the optimised test build
+//! (`geppio-uitest perf`): `measure`, `wheel` and `drag`, always timed, and `stats`.
+//! `docs/development/testing.md`, "Measuring commands", says what a sample holds.
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::{Failure, session::Session};
+
+/// How long a measuring command may take beyond the usual reply time: the channel stops one
+/// between two steps once it ran for 60 s, so its reply comes within 60 s and one step.
+const MEASURING: Duration = Duration::from_secs(70);
+
+/// The reply of a timed measuring command.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Samples {
+    /// One per step (a repetition, a scroll step, a move), in microseconds.
+    pub samples_us: Vec<u64>,
+    /// The frames painted inside the samples: one per step when every sample holds exactly
+    /// one draw.
+    pub painted: u64,
+}
+
+/// The `stats` reply: numbers about the application's own process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stats {
+    /// Microseconds from the start of `main` to the first paint; `None` before it.
+    pub first_paint_us: Option<u64>,
+    /// Frames the window painted since it opened.
+    pub frames: u64,
+    pub private_bytes: u64,
+    pub working_set_bytes: u64,
+}
+
+/// `keys` is exactly one keystroke (as `press` takes it): a sample of `measure` is the sum of
+/// its keystrokes' steps, and a timed run counts one step per sample.
+pub fn one_keystroke(keys: &str) -> Result<(), Failure> {
+    let words = keys.split_whitespace().count();
+    if words == 1 && !keys.starts_with(char::is_whitespace) && !keys.ends_with(char::is_whitespace)
+    {
+        Ok(())
+    } else {
+        Err(Failure::new(format!(
+            "`{keys}` is not one keystroke: a timed run takes one keystroke per sample"
+        )))
+    }
+}
+
+/// `text` is exactly one character: one keystroke, so one step per sample.
+pub fn one_character(text: &str) -> Result<(), Failure> {
+    if text.chars().count() == 1 {
+        Ok(())
+    } else {
+        Err(Failure::new(format!(
+            "{text:?} is not one character: a timed run takes one keystroke per sample"
+        )))
+    }
+}
+
+impl Session {
+    /// Presses one keystroke (as `press` takes it) `repeat` times; each repetition is one
+    /// sample of one step. More than one keystroke is refused ([`one_keystroke`]).
+    pub fn measure_keys(&mut self, keys: &str, repeat: u32) -> Result<Samples, Failure> {
+        one_keystroke(keys)?;
+        self.measuring(
+            format!("measure keys {keys} x{repeat}"),
+            json!({"cmd": "measure", "keys": keys, "repeat": repeat}),
+        )
+    }
+
+    /// Types one character into the focused element `repeat` times; each repetition is one
+    /// sample of one step. More than one character is refused ([`one_character`]).
+    pub fn measure_text(&mut self, text: &str, repeat: u32) -> Result<Samples, Failure> {
+        one_character(text)?;
+        self.measuring(
+            format!("measure text {text:?} x{repeat}"),
+            json!({"cmd": "measure", "text": text, "repeat": repeat}),
+        )
+    }
+
+    /// Moves the pointer over the centre of element `target` and scrolls there `steps`
+    /// times by `delta` logical pixels (a negative `y` scrolls down); each step is one sample.
+    pub fn measure_wheel(
+        &mut self,
+        target: &str,
+        delta: (i32, i32),
+        steps: u32,
+    ) -> Result<Samples, Failure> {
+        self.measuring(
+            format!("measure wheel {target} by {delta:?} x{steps}"),
+            json!({
+                "cmd": "wheel",
+                "target": target,
+                "dx": delta.0,
+                "dy": delta.1,
+                "steps": steps,
+                "timed": true,
+            }),
+        )
+    }
+
+    /// Presses the primary button at the centre of element `target`, moves through each
+    /// offset of `path` (logical pixels from that centre) and releases at the last; each
+    /// move is one sample.
+    pub fn measure_drag(&mut self, target: &str, path: &[(i32, i32)]) -> Result<Samples, Failure> {
+        let offsets: Vec<[i32; 2]> = path.iter().map(|&(x, y)| [x, y]).collect();
+        self.measuring(
+            format!("measure drag {target} through {} moves", path.len()),
+            json!({"cmd": "drag", "target": target, "path": offsets, "timed": true}),
+        )
+    }
+
+    /// Reads `stats`, which draws nothing and waits for no frame.
+    pub fn stats(&mut self) -> Result<Stats, Failure> {
+        self.step("stats".into(), |s| {
+            s.request(json!({"cmd": "stats"}), Duration::ZERO)
+                .and_then(|reply| stats(&reply))
+        })
+    }
+
+    fn measuring(&mut self, name: String, request: Value) -> Result<Samples, Failure> {
+        self.step(name, |s| {
+            s.request(request, MEASURING)
+                .and_then(|reply| samples(&reply))
+        })
+    }
+}
+
+fn number(reply: &Value, key: &str) -> Result<u64, Failure> {
+    reply[key]
+        .as_u64()
+        .ok_or_else(|| Failure::new(format!("the reply has no whole number `{key}`: {reply}")))
+}
+
+/// The samples and the frames painted of a timed reply.
+pub fn samples(reply: &Value) -> Result<Samples, Failure> {
+    let samples_us = reply["samples_us"]
+        .as_array()
+        .and_then(|values| {
+            values
+                .iter()
+                .map(Value::as_u64)
+                .collect::<Option<Vec<u64>>>()
+        })
+        .ok_or_else(|| Failure::new(format!("the reply has no samples: {reply}")))?;
+    Ok(Samples {
+        samples_us,
+        painted: number(reply, "painted")?,
+    })
+}
+
+/// The numbers of a `stats` reply.
+pub fn stats(reply: &Value) -> Result<Stats, Failure> {
+    let first_paint_us = match &reply["first_paint_us"] {
+        Value::Null => None,
+        value => Some(value.as_u64().ok_or_else(|| {
+            Failure::new(format!("`first_paint_us` is not a whole number: {reply}"))
+        })?),
+    };
+    Ok(Stats {
+        first_paint_us,
+        frames: number(reply, "frames")?,
+        private_bytes: number(reply, "private_bytes")?,
+        working_set_bytes: number(reply, "working_set_bytes")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_timed_reply_gives_its_samples_and_painted_frames() {
+        let reply = json!({"samples_us": [2400, 3100, 15900], "painted": 4});
+        assert_eq!(
+            samples(&reply).unwrap(),
+            Samples {
+                samples_us: vec![2400, 3100, 15900],
+                painted: 4
+            }
+        );
+        assert!(samples(&json!({})).is_err());
+        assert!(samples(&json!({"samples_us": [1, -2], "painted": 2})).is_err());
+        assert!(samples(&json!({"samples_us": [1], "painted": "1"})).is_err());
+    }
+
+    #[test]
+    fn a_measured_input_is_one_keystroke() {
+        assert!(one_keystroke("ctrl-z").is_ok());
+        assert!(one_keystroke("a").is_ok());
+        assert!(one_keystroke("ctrl-z shift-tab").is_err());
+        assert!(one_keystroke(" a").is_err());
+        assert!(one_keystroke("").is_err());
+        assert!(one_character("a").is_ok());
+        assert!(one_character("é").is_ok());
+        assert!(one_character("ab").is_err());
+        assert!(one_character("").is_err());
+    }
+
+    #[test]
+    fn stats_read_a_first_paint_that_may_not_have_happened_yet() {
+        let reply = json!({
+            "first_paint_us": 650_000,
+            "frames": 12,
+            "private_bytes": 97_000_000,
+            "working_set_bytes": 120_000_000,
+        });
+        let read = stats(&reply).unwrap();
+        assert_eq!(read.first_paint_us, Some(650_000));
+        assert_eq!(read.frames, 12);
+        let mut before = reply.clone();
+        before["first_paint_us"] = Value::Null;
+        assert_eq!(stats(&before).unwrap().first_paint_us, None);
+        before["frames"] = json!(-1);
+        assert!(stats(&before).is_err());
+    }
+}

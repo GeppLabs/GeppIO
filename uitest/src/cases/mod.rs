@@ -11,6 +11,8 @@ mod search_replace;
 mod tools;
 mod workbench;
 
+pub(crate) use code::{element_named, experience_code};
+
 use crate::{
     Failure,
     launch::{Language, Launch},
@@ -92,7 +94,7 @@ fn first_id(tree: &serde_json::Value, prefix: &str) -> Option<String> {
 }
 
 /// The first id on screen that starts with `prefix`, or a failure naming the prefix.
-fn id_with(s: &mut Session, prefix: &str) -> Result<String, Failure> {
+pub(crate) fn id_with(s: &mut Session, prefix: &str) -> Result<String, Failure> {
     let tree = s.tree()?;
     first_id(&tree, prefix)
         .ok_or_else(|| Failure::new(format!("no element whose id starts with `{prefix}`")))

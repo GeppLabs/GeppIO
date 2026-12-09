@@ -1,0 +1,171 @@
+//! The timed scenarios of the Issue's budgets, in run order, and choosing them by name.
+use super::{Budget, Drive, MEASURED, Scenario, WARMUP, scenarios};
+use crate::Failure;
+
+/// A scenario sampled with [`WARMUP`] samples set aside and [`MEASURED`] kept.
+const SAMPLED: Option<(usize, usize)> = Some((WARMUP as usize, MEASURED as usize));
+/// The start scenario: one launch set aside, ten kept.
+const LAUNCHES: Option<(usize, usize)> = Some((1, 10));
+/// The budget of the memory scenarios, not yet comparable.
+const BASELINE: Budget = Budget::Unset("relative to a recorded baseline, which does not exist yet");
+
+/// Every scenario, in run order.
+pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "t1-typing",
+        budget_id: "T1",
+        covers: "one keystroke at a time at the start of a 1 MiB, 30,000-line Rust document",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::typing),
+    },
+    Scenario {
+        name: "t1-find",
+        budget_id: "T1",
+        covers: "the same with the find widget open on its 1,000 matches of `fn`",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::typing_with_find),
+    },
+    Scenario {
+        name: "t1-carets",
+        budget_id: "T1",
+        covers: "the same at 1,000 carets (every `fn` selected), 64 KiB of room",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::typing_at_carets),
+    },
+    Scenario {
+        name: "t2-explorer",
+        budget_id: "T2",
+        covers: "one page per wheel step in the Explorer at its 4,096 nodes",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::explorer_scroll),
+    },
+    Scenario {
+        name: "t2-search",
+        budget_id: "T2",
+        covers: "one page per wheel step in the project search at 1,000 results",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::search_scroll),
+    },
+    Scenario {
+        name: "t3-drag",
+        budget_id: "T3",
+        covers: "a widget dragged in steps of 10 px in Edit, sample widgets in every region",
+        budget: Budget::P95Us(8_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::widget_drag),
+    },
+    Scenario {
+        name: "t4-start",
+        budget_id: "T4",
+        covers: "start to first paint, 10 launches after one, empty profile",
+        budget: Budget::P50Us(300_000),
+        samples: LAUNCHES,
+        drive: Drive::Run(scenarios::start),
+    },
+    Scenario {
+        name: "t4-start-project",
+        budget_id: "T4",
+        covers: "start to first paint with a remembered 10,000-file project",
+        budget: Budget::P50Us(300_000),
+        samples: LAUNCHES,
+        drive: Drive::NotExecutable(
+            "at start the application reads only the remembered project's status and opens \
+             nothing, so no Explorer fills after the first frame",
+        ),
+    },
+    Scenario {
+        name: "t5-memory-empty",
+        budget_id: "T5",
+        covers: "private bytes at rest, the empty Workbench",
+        budget: BASELINE,
+        samples: None,
+        drive: Drive::Run(scenarios::memory_empty),
+    },
+    Scenario {
+        name: "t5-memory-documents",
+        budget_id: "T5",
+        covers: "private bytes at rest, GeppIO Code with a project and two 1 MiB documents",
+        budget: BASELINE,
+        samples: None,
+        drive: Drive::Run(scenarios::memory_documents),
+    },
+    Scenario {
+        name: "t6-terminal",
+        budget_id: "T6",
+        covers: "10 MB of scripted terminal output",
+        budget: Budget::P95Us(8_000),
+        samples: SAMPLED,
+        drive: Drive::NotExecutable(
+            "it needs the scripted terminal session (Issue #18) and its test hook, which do \
+             not exist yet",
+        ),
+    },
+    Scenario {
+        name: "t7-rest",
+        budget_id: "T7",
+        covers: "frames drawn in 10 s at rest, the empty Workbench, reduced motion on",
+        budget: Budget::Frames(0),
+        samples: None,
+        drive: Drive::Run(scenarios::rest),
+    },
+    Scenario {
+        name: "t7-rest-motion",
+        budget_id: "T7",
+        covers: "frames drawn in 10 s at rest, the empty Workbench, reduced motion off",
+        budget: Budget::Frames(0),
+        samples: None,
+        drive: Drive::Run(scenarios::rest_with_motion),
+    },
+    Scenario {
+        name: "t7-rest-code",
+        budget_id: "T7",
+        covers: "frames drawn in 10 s at rest, GeppIO Code with a project, reduced motion off",
+        budget: Budget::Frames(0),
+        samples: None,
+        drive: Drive::Run(scenarios::rest_in_code),
+    },
+];
+
+/// Whether scenario `s` is named by `name` (lowercase): its name, or its budget.
+fn names(s: &Scenario, name: &str) -> bool {
+    s.name == name || s.budget_id.eq_ignore_ascii_case(name)
+}
+
+/// The scenarios named in `names` (a scenario's name, or a budget such as `t1` for all of
+/// its scenarios, in any case), in run order; every scenario when `names` is empty.
+pub fn select(chosen: &[String]) -> Result<Vec<&'static Scenario>, Failure> {
+    if let Some(option) = chosen.iter().find(|name| name.starts_with('-')) {
+        return Err(Failure::new(format!(
+            "`perf` takes no option (`{option}`): it reports the budgets and never fails on \
+             one"
+        )));
+    }
+    let chosen: Vec<String> = chosen.iter().map(|name| name.to_lowercase()).collect();
+    if let Some(unknown) = chosen
+        .iter()
+        .find(|name| !SCENARIOS.iter().any(|s| names(s, name)))
+    {
+        let known: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
+        return Err(Failure::new(format!(
+            "no scenario `{unknown}`; the scenarios are: {} (or a budget, t1 to t7)",
+            known.join(", ")
+        )));
+    }
+    Ok(SCENARIOS
+        .iter()
+        .filter(|s| chosen.is_empty() || chosen.iter().any(|name| names(s, name)))
+        .collect())
+}
+
+/// `list`-style lines: each scenario's name, budget and what it covers.
+pub fn list() -> Vec<String> {
+    SCENARIOS
+        .iter()
+        .map(|s| format!("{:<20} {}  {}", s.name, s.budget_id, s.covers))
+        .collect()
+}

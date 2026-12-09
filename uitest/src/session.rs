@@ -42,6 +42,18 @@ pub struct Recording {
     pub declared: &'static [&'static str],
 }
 
+impl Recording {
+    /// No snapshots at all: a session that only measures (`geppio-uitest perf`).
+    pub fn none() -> Self {
+        Self {
+            bless: false,
+            baselines: PathBuf::new(),
+            captures: None,
+            declared: &[],
+        }
+    }
+}
+
 /// A running application driven by a case.
 pub struct Session {
     child: Child,
@@ -60,6 +72,8 @@ pub struct Session {
     /// The declared snapshots this launch took, in order.
     pub taken: Vec<&'static str>,
     captured: usize,
+    /// From the start of the last launch's process to its channel's first line.
+    ready_after: Duration,
     // Declared last: removed after the application is gone.
     fixture: Fixture,
 }
@@ -70,6 +84,7 @@ impl Session {
     pub fn open(executable: &Path, launch: Launch, recording: Recording) -> Result<Self, Failure> {
         let fixture = Fixture::create(&launch)?;
         let running = launch::start(executable, &launch, &fixture)?;
+        let started = running.started;
         let mut session = Self {
             child: running.child,
             input: running.input,
@@ -83,10 +98,17 @@ impl Session {
             mismatches: Vec::new(),
             taken: Vec::new(),
             captured: 0,
+            ready_after: Duration::ZERO,
             fixture,
         };
-        session.ready()?;
+        session.ready(started)?;
         Ok(session)
+    }
+
+    /// The time from the start of the last launch's process (just before the runner
+    /// created it) to its channel's first line: an outer bound of its start.
+    pub fn ready_after(&self) -> Duration {
+        self.ready_after
     }
 
     /// Quits the application and starts it again on the same profile and project, as a
@@ -95,22 +117,24 @@ impl Session {
         self.step("restart".into(), |s| {
             s.quit()?;
             let running = launch::start(&s.executable, &s.launch, &s.fixture)?;
+            let started = running.started;
             s.child = running.child;
             s.input = running.input;
             s.replies = running.replies;
             s.next_id = 1;
-            s.ready()
+            s.ready(started)
         })
     }
 
-    fn ready(&mut self) -> Result<(), Failure> {
+    fn ready(&mut self, started: Instant) -> Result<(), Failure> {
         let deadline = Instant::now() + STARTUP;
         loop {
-            let line = self.line(deadline, "the channel's first line")?;
+            let line = self.line(deadline, STARTUP, "the channel's first line")?;
             let Ok(value) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
             if value["ready"] == json!(true) {
+                self.ready_after = started.elapsed();
                 return if value["protocol"] == PROTOCOL {
                     Ok(())
                 } else {
@@ -123,13 +147,15 @@ impl Session {
         }
     }
 
-    fn line(&mut self, deadline: Instant, what: &str) -> Result<String, Failure> {
+    /// The next line of the application's output, before `deadline`, which ends a wait of
+    /// `waited` in all (named when it runs out).
+    fn line(&mut self, deadline: Instant, waited: Duration, what: &str) -> Result<String, Failure> {
         let wait = deadline.saturating_duration_since(Instant::now());
         match self.replies.recv_timeout(wait) {
             Ok(line) => Ok(line),
             Err(RecvTimeoutError::Timeout) => Err(Failure::new(format!(
                 "no answer within {} s while waiting for {what}",
-                REPLY.as_secs()
+                waited.as_secs()
             ))),
             Err(RecvTimeoutError::Disconnected) => Err(Failure::new(format!(
                 "the application exited while waiting for {what}"
@@ -137,18 +163,24 @@ impl Session {
         }
     }
 
-    /// Sends `request` (an object without `id`) and returns its `ok` result.
-    fn request(&mut self, mut request: Value, extra: Duration) -> Result<Value, Failure> {
+    /// Sends `request` (an object without `id`) and returns its `ok` result, waiting for it
+    /// `extra` longer than a request usually may take.
+    pub(crate) fn request(
+        &mut self,
+        mut request: Value,
+        extra: Duration,
+    ) -> Result<Value, Failure> {
         let id = self.next_id;
         self.next_id += 1;
         request["id"] = json!(id);
         writeln!(self.input, "{request}")
             .and_then(|()| self.input.flush())
             .map_err(|e| Failure::new(format!("the application's input closed: {e}")))?;
-        let deadline = Instant::now() + REPLY + extra;
+        let waited = REPLY + extra;
+        let deadline = Instant::now() + waited;
         let what = format!("the reply to {}", request["cmd"]);
         loop {
-            let line = self.line(deadline, &what)?;
+            let line = self.line(deadline, waited, &what)?;
             let Ok(reply) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
@@ -171,7 +203,7 @@ impl Session {
 
     /// Runs one named step, adding to its failure the step, the last state and the ids on
     /// screen.
-    fn step<T>(
+    pub(crate) fn step<T>(
         &mut self,
         name: String,
         f: impl FnOnce(&mut Self) -> Result<T, Failure>,

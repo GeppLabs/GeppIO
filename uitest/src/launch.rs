@@ -5,6 +5,7 @@ use std::{
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver},
+    time::Instant,
 };
 
 use crate::{Failure, profile::Disposable};
@@ -62,10 +63,13 @@ pub struct Launch {
     pub hooks: &'static [(&'static str, &'static str)],
     /// The snapshots this launch records; empty records all of the case's snapshots.
     pub only: &'static [&'static str],
+    /// Reduced motion (`GEPPIO_TEST_REDUCED_MOTION`): on for every case, so nothing moves
+    /// between two snapshots; a timed scenario may turn it off.
+    pub reduced_motion: bool,
 }
 
 impl Launch {
-    /// The light theme at 100% in pt-BR, no project.
+    /// The light theme at 100% in pt-BR, reduced motion, no project.
     pub const PLAIN: Launch = Launch {
         tag: None,
         theme: "light",
@@ -75,6 +79,7 @@ impl Launch {
         prepare: None,
         hooks: &[],
         only: &[],
+        reduced_motion: true,
     };
 
     /// The case's baseline (and capture) folder under this launch: `<case>` or `<case>@en`.
@@ -144,6 +149,8 @@ pub struct Running {
     pub child: Child,
     pub input: ChildStdin,
     pub replies: Receiver<String>,
+    /// Just before the process was created.
+    pub started: Instant,
 }
 
 /// Starts `executable` with the launch's hooks on `fixture`; the caller waits for the
@@ -160,7 +167,10 @@ pub fn start(executable: &Path, launch: &Launch, fixture: &Fixture) -> Result<Ru
         .env("GEPPIO_TEST_PROFILE", fixture.profile.path())
         .env("GEPPIO_TEST_AUTOMATION", "1")
         .env("GEPPIO_TEST_SIZE", SIZE)
-        .env("GEPPIO_TEST_REDUCED_MOTION", "1")
+        .env(
+            "GEPPIO_TEST_REDUCED_MOTION",
+            if launch.reduced_motion { "1" } else { "0" },
+        )
         .env("GEPPIO_TEST_THEME", launch.theme)
         .env("GEPPIO_TEST_ZOOM", launch.zoom.to_string())
         .env("GEPPIO_TEST_LANGUAGE", launch.language.hook())
@@ -170,6 +180,7 @@ pub fn start(executable: &Path, launch: &Launch, fixture: &Fixture) -> Result<Ru
     if let Some(project) = &fixture.project {
         command.env("GEPPIO_TEST_PROJECT", project.path());
     }
+    let started = Instant::now();
     let mut child = command
         .spawn()
         .map_err(|e| Failure::new(format!("start the application: {e}")))?;
@@ -193,6 +204,7 @@ pub fn start(executable: &Path, launch: &Launch, fixture: &Fixture) -> Result<Ru
         child,
         input,
         replies,
+        started,
     })
 }
 

@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.51
+
+- Nothing changes in the application.
+- The test runner can time the application: `scripts/uitest.sh perf` runs the timed scenarios of the performance budgets on the optimised test build, on the separate desktop, and prints a table of each scenario's samples (the 50th and 95th percentiles and the largest), the frames each input drew and those the application drew of its own accord. Typing in a 1 MiB document (also with the find widget open and at 1,000 carets), scrolling the Explorer at its 4,096 entries and the project search at 1,000 results, dragging a widget, the start to the first paint, the memory at rest and the frames drawn in 10 seconds at rest (with reduced motion on and off, and in GeppIO Code with a project) are measured; the scripted terminal output and the start with a remembered project are listed as not yet measurable.
+- The whole result, with the processor, memory, power plan, display refresh rate and scale and load of the machine, the build, its commit and changed files, and each launch's conditions, is kept in `.local/perf/`; neither it nor the console shows a folder of the machine. A scenario over its budget runs once more and both runs are kept; the command reports budgets and never fails on one. It refuses to run on an optimised build older than the files it was built from, or without the automation channel.
+- `scripts/uitest.sh` starts the system's command interpreter by its full path, and after a run that timed out it ends only the test builds and the runner, each by its exact path.
+
 ## 0.2.0-beta.50
 
 - Nothing changes in the application.

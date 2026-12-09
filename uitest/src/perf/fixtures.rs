@@ -1,0 +1,208 @@
+//! The generated projects of the timed scenarios: deterministic, written into the case's
+//! disposable project folder by a launch's `prepare`.
+use std::{fmt::Write as _, io::Write as _, path::Path};
+
+use crate::Failure;
+
+/// The document limit of the application: a larger file does not open, and an edit that
+/// would make a draft larger is refused.
+pub const DOCUMENT_LIMIT: usize = 1024 * 1024;
+/// The lines of every generated document.
+pub const DOCUMENT_LINES: usize = 30_000;
+/// The typing scenarios' document: 1 MiB less the room the typed characters take.
+pub const TYPING_BYTES: usize = DOCUMENT_LIMIT - 1024;
+/// The document typed into at 1,000 carets, which grows by 1,000 characters per keystroke:
+/// 1 MiB less the room of 64 keystrokes.
+pub const CARETS_BYTES: usize = DOCUMENT_LIMIT - 64 * 1024;
+// Every keystroke of a typing scenario fits: one character at one caret, 1,000 at 1,000.
+const KEYSTROKES: usize = (super::WARMUP + super::MEASURED) as usize;
+const _: () = assert!(TYPING_BYTES + KEYSTROKES <= DOCUMENT_LIMIT);
+const _: () = assert!(CARETS_BYTES + KEYSTROKES * 1000 <= DOCUMENT_LIMIT);
+/// The generated document's name in its project.
+pub const DOCUMENT: &str = "large.rs";
+/// Lines per function of the generated document, each with exactly one `fn`.
+const BLOCK: usize = 30;
+
+/// The statements of function `f{block}`, without its last line, the padding comment.
+fn function(block: usize, out: &mut Vec<String>) {
+    let first = out.len();
+    out.push(format!("fn f{block}(a: [u32; 4], b: (u32, u32)) -> u32 {{"));
+    out.push("    let mut acc = 0u32;".to_owned());
+    let mut i = 0;
+    while out.len() - first < BLOCK - 3 {
+        let k = (block + i) % 4;
+        let group = [
+            format!("    let x{i} = [a[{k}], a[{}], {block}];", (k + 1) % 4),
+            format!("    let y{i} = (b.0 + x{i}[0]) * {};", block + i + 2),
+            format!(
+                "    let z{i} = {{ y{i} ^ (x{i}[1] << {}) }} - {block};",
+                i % 7 + 1
+            ),
+            format!("    if z{i} > {block} {{ acc += z{i}; }}"),
+        ];
+        for line in group {
+            if out.len() - first < BLOCK - 3 {
+                out.push(line);
+            }
+        }
+        i += 1;
+    }
+    out.push("    acc ^ b.1".to_owned());
+    out.push("}".to_owned());
+}
+
+/// A Rust source of exactly `lines` lines (a multiple of 30, the last without a line break)
+/// and `bytes` bytes: one function of 29 lines per 30, each with nested brackets of the three
+/// kinds and exactly one `fn` (the first word of its first line), then a comment that pads
+/// the file to its size. All but three lines of a function hold its number, so few lines
+/// repeat. `None` when the size cannot be met (each comment takes at least `//`).
+pub fn rust_document(lines: usize, bytes: usize) -> Option<String> {
+    if lines == 0 || !lines.is_multiple_of(BLOCK) {
+        return None;
+    }
+    let blocks = lines / BLOCK;
+    let mut code: Vec<Vec<String>> = Vec::with_capacity(blocks);
+    for block in 0..blocks {
+        let mut lines = Vec::with_capacity(BLOCK);
+        function(block, &mut lines);
+        code.push(lines);
+    }
+    let code_bytes: usize = code.iter().flatten().map(String::len).sum();
+    let padding = bytes.checked_sub(code_bytes + (lines - 1))?;
+    let (each, extra) = (padding / blocks, padding % blocks);
+    if each < 2 {
+        return None;
+    }
+    let mut text = String::with_capacity(bytes);
+    for (block, function) in code.iter().enumerate() {
+        for line in function {
+            text.push_str(line);
+            text.push('\n');
+        }
+        let width = each + usize::from(block < extra);
+        let mut comment = format!("// {block} ");
+        if comment.len() > width {
+            comment = "/".repeat(width);
+        }
+        while comment.len() < width {
+            comment.push('-');
+        }
+        text.push_str(&comment);
+        if block + 1 < blocks {
+            text.push('\n');
+        }
+    }
+    Some(text)
+}
+
+/// Writes the new file `relative` (`/`-separated) inside `folder`, creating its folders; a
+/// file already there is an error, never written over.
+fn write(folder: &Path, relative: &str, content: &[u8]) -> Result<(), Failure> {
+    let path = relative
+        .split('/')
+        .fold(folder.to_path_buf(), |path, part| path.join(part));
+    let failed = |e: std::io::Error| Failure::new(format!("{relative}: {e}"));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(failed)?;
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut file| file.write_all(content))
+        .map_err(failed)
+}
+
+fn document(folder: &Path, name: &str, bytes: usize) -> Result<(), Failure> {
+    let text = rust_document(DOCUMENT_LINES, bytes)
+        .ok_or_else(|| Failure::new(format!("no document of {bytes} bytes")))?;
+    write(folder, name, text.as_bytes())
+}
+
+/// T1: the one document `large.rs`, 1 MiB less 1 KiB.
+pub fn typing(folder: &Path) -> Result<(), Failure> {
+    document(folder, DOCUMENT, TYPING_BYTES)
+}
+
+/// T1 at 1,000 carets: the one document `large.rs`, 1 MiB less 64 KiB.
+pub fn carets(folder: &Path) -> Result<(), Failure> {
+    document(folder, DOCUMENT, CARETS_BYTES)
+}
+
+/// T5: two documents of exactly 1 MiB, `a.rs` and `b.rs`.
+pub fn two_documents(folder: &Path) -> Result<(), Failure> {
+    document(folder, "a.rs", DOCUMENT_LIMIT)?;
+    document(folder, "b.rs", DOCUMENT_LIMIT)
+}
+
+/// The entries of the small project.
+pub const SMALL_ENTRIES: usize = 3;
+
+/// T7 in GeppIO Code: a small project, `notes.txt`, `README.md` and `src/main.rs`.
+pub fn small(folder: &Path) -> Result<(), Failure> {
+    write(folder, "notes.txt", b"alpha\nbeta\ngamma\n")?;
+    write(folder, "README.md", b"# Small\n\nA project at rest.\n")?;
+    write(folder, "src/main.rs", b"fn main() {}\n")
+}
+
+/// The Explorer's node budget: the root, every folder and every file it holds.
+pub const EXPLORER_NODES: usize = 4096;
+/// The folders of the Explorer's project, `d0` to `d7`.
+pub const EXPLORER_FOLDERS: usize = 8;
+
+/// The files of each folder of the Explorer's project: as many as the node budget leaves,
+/// at most 512 per folder (the Explorer's limit per folder), the first folders fullest.
+pub fn explorer_files() -> Vec<usize> {
+    let files = EXPLORER_NODES - 1 - EXPLORER_FOLDERS;
+    (0..EXPLORER_FOLDERS)
+        .map(|i| files / EXPLORER_FOLDERS + usize::from(i < files % EXPLORER_FOLDERS))
+        .collect()
+}
+
+/// T2: eight folders whose small files fill the Explorer to its node budget once every
+/// folder is open.
+pub fn explorer(folder: &Path) -> Result<(), Failure> {
+    for (index, count) in explorer_files().into_iter().enumerate() {
+        for file in 0..count {
+            let name = format!("d{index}/f{file:03}.txt");
+            write(folder, &name, format!("{index} {file}\n").as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+/// The search scenario's query.
+pub const NEEDLE: &str = "needle";
+/// Files and lines of the search project: one match per line, more than the search keeps.
+const SEARCH_FILES: usize = 25;
+const SEARCH_LINES: usize = 50;
+
+/// The lines of one file of the search project, each with exactly one [`NEEDLE`].
+pub fn search_file(index: usize) -> String {
+    let mut text = String::new();
+    for line in 0..SEARCH_LINES {
+        let n = index * SEARCH_LINES + line;
+        let _ = writeln!(
+            text,
+            "let value_{n:04} = {NEEDLE}({n}) + [{line}, {index}].len();"
+        );
+    }
+    text
+}
+
+/// T2: 25 files of 50 lines with one match each, 1,250 in all: the search stops at its
+/// 1,000.
+pub fn search(folder: &Path) -> Result<(), Failure> {
+    for index in 0..SEARCH_FILES {
+        write(
+            folder,
+            &format!("s{index:02}.rs"),
+            search_file(index).as_bytes(),
+        )?;
+    }
+    Ok(())
+}
+
+/// The matches the search project holds.
+pub const SEARCH_MATCHES: usize = SEARCH_FILES * SEARCH_LINES;
+const _: () = assert!(SEARCH_MATCHES > 1000);

@@ -7,6 +7,7 @@
 | Invariants | What must hold for any input, over the recorded cases and generated ones | part of the workspace tests ([Invariants](#invariants)) |
 | View | GeppUI components and the Workbench in a test window: pointer, keys, focus, time and state, by automation id, and the work a view does, counted | part of the workspace tests ([View tests](#view-tests), [Counted work](#counted-work)) |
 | Application cases | Flows across features on the automation build of the application, compared with tracked semantic baselines | `scripts/uitest.sh run` ([Application cases](#application-cases)) |
+| Timed runs | The timed scenarios of the performance budgets on the optimised test build: numbers compared with the budgets, never a failed check | `scripts/uitest.sh perf` ([Timed runs](#timed-runs)) |
 | Visual review | Frame captures of the application cases, compared by eye between two local runs | the captures in `.local/ui/` ([Visual comparison](#visual-comparison)) |
 
 Rules:
@@ -316,6 +317,46 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `code-recovery` | an unsaved draft written, offered again after the application reopens on the same profile, and restored (the notice and the copies also in English) |
 | `project-reports` | the project reports in their floating window: a report, the list of reports, another report (the first report also in English) |
 | `floating-windows` | the Git, Search and Reports windows together: one raised, moved by keyboard and closed with Escape (the three windows also in English) |
+
+## Timed runs
+
+`geppio-uitest perf` times the scenarios of the performance budgets on the optimised test build, through the [measuring commands](#measuring-commands). Like the cases, it runs on the separate desktop and builds nothing:
+
+```sh
+cargo build --locked --profile perf -p geppio --features automation   # as long as the release build
+cargo build --locked -p geppio-uitest
+scripts/uitest.sh perf                 # every scenario
+scripts/uitest.sh perf t1 t7-rest      # every scenario of a budget, one scenario
+scripts/uitest.sh perf-list            # the scenarios, one line each
+```
+
+It refuses to start, naming the build command, when `target/perf/geppio.exe` is missing, holds no automation channel (no `geppio-automation-v`), or is older (by modification time) than a file it was built from, or when such a file is gone. Those files are the ones the dependency list the build writes beside it names (`target/perf/geppio.d`: the sources and assets), and the ones it does not: the root manifest, each member's manifest, `Cargo.lock` and `rust-toolchain.toml`.
+
+| Scenario | Measures | Budget |
+| --- | --- | --- |
+| `t1-typing` | one keystroke per sample at the start of a generated Rust document of 30,000 lines and 1 MiB less 1 KiB (the room the typed characters need under the 1 MiB document limit) | p95 ≤ 4 ms |
+| `t1-find` | the same with the find widget open on the 1,000 matches of `fn` (its query checked before and after), the keys back in the text | p95 ≤ 4 ms |
+| `t1-carets` | the same at 1,000 carets (every `fn` selected with Ctrl+Shift+L, so the first keystroke replaces them), in a document of 1 MiB less 64 KiB, where the 53,000 typed characters fit | p95 ≤ 4 ms |
+| `t2-explorer` | the Explorer with its eight folders open, 4,096 nodes with the root, one page (the list's height) per wheel step | p95 ≤ 4 ms |
+| `t2-search` | the project search's 1,000 results (of 1,250 matches), one page per wheel step | p95 ≤ 4 ms |
+| `t3-drag` | Edit with the sample widgets in every region, the first widget of Main dragged to the right by its heading, 10 px per move: 55 moves in one gesture, after which the widget must have moved right and stayed in Main; Edit's toast and flight after the drop are noted | p95 ≤ 8 ms |
+| `t4-start` | `first_paint_us` of 10 launches after one, each on an empty profile, read right after the channel's first line (or after an idle wait when the window had not painted yet); beside it, the time from the creation of the process to that line, an outer bound of the first paint only in the launches that had painted by then (their number is recorded) | p50 ≤ 300 ms |
+| `t4-start-project` | listed as not executable: at start the application reads only the remembered project's status and opens nothing | p50 ≤ 300 ms |
+| `t5-memory-empty`, `t5-memory-documents` | private bytes and working set at rest: the empty Workbench; GeppIO Code with a project and two 1 MiB documents open | none until a baseline is recorded |
+| `t6-terminal` | listed as not executable: it needs the scripted terminal session, which does not exist yet | p95 ≤ 8 ms |
+| `t7-rest`, `t7-rest-motion` | frames drawn in 10 s at rest, by two `stats` readings: the empty Workbench, the focus on its root as at start (checked), no pointer input; with reduced motion on, then off | 0 frames |
+| `t7-rest-code` | the same in GeppIO Code with a small project open, reduced motion off; the focus and the pointer stay where opening the project left them (the focus is noted) | 0 frames |
+
+How it measures:
+
+- Every launch is a case's launch (1280×800, scale 1, light theme, pt-BR, reduced motion on unless the scenario turns it off) on new disposable folders, on the separate desktop when started by `scripts/uitest.sh`; the projects are generated, the same bytes every time, in files created new. Each run records its launch's conditions.
+- A sampled scenario sets its first 5 samples aside and keeps 50 (the start scenario 1 and 10); a run that kept other numbers fails. p50 and p95 are taken by the nearest rank (of 50 samples, the 25th and the 48th smallest). A measured keystroke is one keystroke per sample; the runner refuses more. A scroll scenario goes down as far as its list allows and then back up, so no step goes past an end, in wheel commands of at most 10 steps, and fails when a command did not move a row by exactly the pages it scrolled. A typing scenario checks that the keys are in the text before it types and that every character reached the document.
+- Around each timed command: before it, `wait_idle`, then `stats` until the frame count stayed the same for 700 ms (longer than the delayed work an earlier input schedules: the editor's highlights, a tooltip, the project memory), `stats`; after it, with no idle wait (it draws), `stats` until the count stayed the same for 700 ms, `stats`, then `state` (which draws nothing), noting what was still in flight. The frames between the two readings less the command's steps (one draw before each step's clock), its `painted` frames and the fixed frames of its own pointer moves (one for a wheel, two for a drag) are frames the application drew of its own accord: at least that many, since a frame drawn more than 700 ms after the one before it falls between two commands. The table prints them when they are not zero, and every command whose `painted` differs from its steps; a verdict says them too (`within, at least 516 frames of its own accord`).
+- A scenario over its budget runs once more: the table marks it over only when both runs are, and the result keeps both. The command never fails on a budget: its exit status is 0 when every scenario ran, 1 when one failed (could not be driven, or kept the wrong samples: the step that failed, the last state and the ids on screen are printed), 2 when it could not start.
+
+The table goes to standard output (kept in `.local/ui/last-run.txt`) and the whole result to `.local/perf/<date>-<version>.json` (the UTC date; `-2`, `-3`… for another run the same day): the machine (processor, cores, memory, power plan, the display adapters' refresh rates, the user's display scale, the processor's load at the start and at the end, read with the system's management queries, the user's display settings and `powercfg`, with the user's rights; what cannot be read is listed under `unknown` with a fixed reason), the build (version, profile, the executable's size and time, the commit, whether tracked files differ from it and which), the method with the launch conditions and the desktop, and for each run of each scenario its launch, every sample, each timed command's frames, its readings and notes. Neither the result nor the console shows a folder of the machine: a path inside the repository, the temp folder or the user's folder is written `<repository>`, `<temp>` or `<home>` (with `\` or `/`, in any letter case), the result's own path is printed relative to the repository, and a system tool's own error text goes to the console only. A result is never overwritten.
+
+The numbers mean something on the machine class the budgets are set for, on its usual power plan, with no cargo command, no other instance of the application and no heavy program running meanwhile; on a machine in use they are a first look. The test builds draw a little more than the released one ([measuring commands](#measuring-commands)), and much more where a frame holds thousands of automation ids: the Explorer at its node budget draws more than a frame's record keeps (8,192 ids), so its tree holds only the end of the frame, and its draws include recording them all; the run notes it.
 
 ## Visual comparison
 

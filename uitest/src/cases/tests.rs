@@ -27,6 +27,15 @@ fn extra_hooks_are_test_hooks_the_runner_does_not_set_itself() {
 }
 
 #[test]
+fn every_case_launches_with_reduced_motion() {
+    for case in all() {
+        for launch in case.launches {
+            assert!(launch.reduced_motion, "{}", case.name);
+        }
+    }
+}
+
+#[test]
 fn case_names_are_unique_and_selectable() {
     let names: Vec<&str> = all().iter().map(|c| c.name).collect();
     let mut sorted = names.clone();

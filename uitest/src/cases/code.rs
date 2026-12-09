@@ -31,7 +31,7 @@ pub const PROJECT_LAUNCH: Launch = Launch {
     ..Launch::PLAIN
 };
 
-pub(super) fn experience_code(s: &mut Session) -> Result<(), Failure> {
+pub(crate) fn experience_code(s: &mut Session) -> Result<(), Failure> {
     s.click("app-geppio-code")?;
     s.wait_for("GeppIO Code", |st| st["experience"] == "geppio-code")?;
     Ok(())
@@ -58,7 +58,7 @@ pub(super) fn open_project(s: &mut Session) -> Result<(), Failure> {
 
 /// The automation id of the element on screen whose id starts with `prefix` and whose name is
 /// `name`.
-pub(super) fn element_named(tree: &Value, prefix: &str, name: &str) -> Option<String> {
+pub(crate) fn element_named(tree: &Value, prefix: &str, name: &str) -> Option<String> {
     tree["elements"]
         .as_array()?
         .iter()

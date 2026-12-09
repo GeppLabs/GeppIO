@@ -5,6 +5,20 @@ use std::path::{Path, PathBuf};
 pub const BUILD_COMMAND: &str =
     "cargo build --locked --profile uitest -p geppio --features automation";
 
+/// The command that builds the optimised test build that `perf` drives.
+pub const PERF_BUILD_COMMAND: &str =
+    "cargo build --locked --profile perf -p geppio --features automation";
+
+/// The optimised test build of the repository at `root`, which `perf` drives.
+pub fn perf_executable(root: &Path) -> PathBuf {
+    root.join("target").join("perf").join("geppio.exe")
+}
+
+/// The ignored folder of the results of `perf`.
+pub fn perf_results(root: &Path) -> PathBuf {
+    root.join(".local").join("perf")
+}
+
 /// The repository's folders the runner reads and writes.
 #[derive(Clone, Debug)]
 pub struct Paths {

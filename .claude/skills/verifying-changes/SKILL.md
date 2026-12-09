@@ -23,7 +23,7 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 | A `geppui` library's public API | also build `examples/geppui-consumer` (`cargo build --locked --target-dir ../../target`) |
 | Screens or interaction | also the `testing-ui` skill |
 | A security boundary | also the `reviewing-security` skill |
-| The automation channel or anything timed with it | also `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings`; the optimised test build is `cargo build --locked --profile perf -p geppio --features automation` (as slow as the release build, into `target/perf/`), and `check release-binary` must refuse it |
+| The automation channel or anything timed with it | also `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings`; the optimised test build is `cargo build --locked --profile perf -p geppio --features automation` (as slow as the release build, into `target/perf/`), and `check release-binary` must refuse it; `scripts/uitest.sh perf` times the budgets' scenarios on it ("Timed runs" in `docs/development/testing.md`) |
 | Release-only risk (assets, window, startup), or anything that can change the executable's size | also `cargo build --locked --release -p geppio` (whole-program optimisation: about 8 minutes from scratch, about 5.5 after a workspace change) and `cargo run --locked -p xtask -- check release-binary target/release/geppio.exe`, which also reports the size against the recorded one |
 
 Run focused tests while iterating and the full set once on the final candidate.

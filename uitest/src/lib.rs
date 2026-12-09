@@ -11,11 +11,17 @@
 //!   the comparison with a baseline.
 //! - [`cases`]: the cases and the launches each runs under.
 //! - [`run`]: `run` and `bless` over a set of cases.
+//! - [`measuring`]: the session's measuring commands (`measure`, `wheel`, `drag`, `stats`).
+//! - [`perf`]: the timed scenarios of the performance budgets, on the optimised test build
+//!   (`target/perf/geppio.exe`).
 //!
-//! `docs/development/testing.md`, section "Application cases", describes how to use it.
+//! `docs/development/testing.md`, sections "Application cases" and "Timed runs", describes
+//! how to use it.
 pub mod cases;
 pub mod launch;
+pub mod measuring;
 pub mod paths;
+pub mod perf;
 pub mod profile;
 pub mod run;
 pub mod session;

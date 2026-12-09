@@ -32,7 +32,7 @@ The application must be light, efficient and never freeze.
 ## Working on a hot path
 
 1. Guard what can be counted with a view test that counts it (`docs/development/testing.md`, "Counted work"): a view at rest passes `assert_quiet`; rows built, renders, timers and shaped lines are exact numbers, with no margin and no clock.
-2. Measure before and after on a release build (`cargo build --locked --release -p geppio`), with a disposable profile.
+2. Measure before and after: with `scripts/uitest.sh perf <scenario>` on the optimised test build when a budget's scenario covers the path ("Timed runs" in `docs/development/testing.md`), otherwise on a release build (`cargo build --locked --release -p geppio`) with a disposable profile. A number from a machine in use is a first look, not a measurement.
 3. State the numbers in the Issue.
 4. Ask the `performance-reviewer` agent to check the diff.
 

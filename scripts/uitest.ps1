@@ -1,14 +1,17 @@
-# Runs the application cases (geppio-uitest) on a separate desktop of the same Windows session
-# that is never shown, so the windows the cases open neither appear on nor take focus from the
-# desktop in use. Use this instead of starting the runner directly whenever someone is working
-# on the machine.
+# Runs the application cases and the timed scenarios (geppio-uitest) on a separate desktop of
+# the same Windows session that is never shown, so the windows they open neither appear on nor
+# take focus from the desktop in use. Use this instead of starting the runner directly whenever
+# someone is working on the machine.
 #
 #   scripts/uitest.ps1 run [case...]      compare with the baselines
 #   scripts/uitest.ps1 bless [case...]    rewrite the baselines
 #   scripts/uitest.ps1 list
+#   scripts/uitest.ps1 perf [scenario...] the timed scenarios on the optimised test build
+#   scripts/uitest.ps1 perf-list
 #
 # Build first (the runner builds nothing):
-#   cargo build --locked --profile uitest -p geppio --features automation
+#   cargo build --locked --profile uitest -p geppio --features automation   (run, bless)
+#   cargo build --locked --profile perf -p geppio --features automation     (perf)
 #   cargo build --locked -p geppio-uitest
 #
 # The runner's output is printed when it ends and kept in .local/ui/last-run.txt.
@@ -88,9 +91,10 @@ public static class GeppioTestDesktop
     const uint GENERIC_ALL = 0x10000000;
     const uint CREATE_NO_WINDOW = 0x08000000;
 
-    // Runs `commandLine` on the desktop `name`; its exit code, or -1 (no desktop),
-    // -2 (the process did not start), -3 (timed out and ended).
-    public static int Run(string name, string commandLine, string directory, int timeoutMilliseconds)
+    // Runs `application` with `commandLine` on the desktop `name`; its exit code, or -1 (no
+    // desktop), -2 (the process did not start), -3 (timed out and ended).
+    public static int Run(string name, string application, string commandLine, string directory,
+        int timeoutMilliseconds)
     {
         IntPtr desktop = CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, GENERIC_ALL, IntPtr.Zero);
         if (desktop == IntPtr.Zero) { return -1; }
@@ -101,7 +105,7 @@ public static class GeppioTestDesktop
             startup.lpDesktop = "winsta0\\" + name;
             PROCESS_INFORMATION process;
             StringBuilder line = new StringBuilder(commandLine);
-            if (!CreateProcessW(null, line, IntPtr.Zero, IntPtr.Zero, false, CREATE_NO_WINDOW,
+            if (!CreateProcessW(application, line, IntPtr.Zero, IntPtr.Zero, false, CREATE_NO_WINDOW,
                     IntPtr.Zero, directory, ref startup, out process))
             {
                 return -2;
@@ -132,15 +136,24 @@ public static class GeppioTestDesktop
 '@
 Add-Type -TypeDefinition $source -Language CSharp
 
-# A process on another desktop has no console here: its output goes to the file.
-$line = 'cmd.exe /d /c ""' + $runner + '" ' + ($RunnerArguments -join ' ') + ' > "' + $output + '" 2>&1"'
-$code = [GeppioTestDesktop]::Run('geppio-uitest', $line, $root, $TimeoutSeconds * 1000)
+# A process on another desktop has no console here: its output goes to the file. The system's
+# own command interpreter, by its full path, is the program started and the line's first word.
+$shell = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+$line = '"' + $shell + '" /d /c ""' + $runner + '" ' + ($RunnerArguments -join ' ') + ' > "' + $output + '" 2>&1"'
+# The runner records where the application's windows were (it removes every GEPPIO_ variable
+# from the application's environment).
+$env:GEPPIO_UITEST_DESKTOP = 'separate'
+$code = [GeppioTestDesktop]::Run('geppio-uitest', $shell, $line, $root, $TimeoutSeconds * 1000)
 if (Test-Path -LiteralPath $output) { Get-Content -LiteralPath $output }
 if ($code -eq -3) {
-    # Timed out: end what the run left behind (only this repository's test programs).
-    $target = Join-Path $root 'target'
+    # Timed out: end what the run left behind, only these test programs, by their exact paths.
+    $leftBehind = @(
+        (Join-Path $root 'target\uitest\geppio.exe'),
+        (Join-Path $root 'target\perf\geppio.exe'),
+        $runner
+    )
     Get-Process -Name geppio, geppio-uitest -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase) } |
+        Where-Object { $path = $_.Path; $path -and ($leftBehind | Where-Object { [string]::Equals($_, $path, [System.StringComparison]::OrdinalIgnoreCase) }) } |
         Stop-Process -Force -Confirm:$false
 }
 if ($code -lt 0) {
