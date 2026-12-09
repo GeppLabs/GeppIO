@@ -5,8 +5,9 @@
 //! - limits and node shape ([`limits`]); the names and paths it accepts are the path
 //!   authority's rules (`geppio_fs::name`, `geppio_fs::path::native`).
 //! - the per-window navigation grant `DirectoryStore`, its path inspection, listing and
-//!   ordering ([`sort`], [`listing`], [`store`]).
-//! - the shared navigation state `ExplorerSession` ([`session`]).
+//!   ordering ([`sort`], [`listing`], [`store`]), and the root-only copy of it that host-side
+//!   owners take ([`grant`]).
+//! - the shared navigation state `ExplorerSession` ([`session`]), with its tree read by index.
 //! - visible rows and the roving tree keyboard ([`tree`]), the name form and rename rules
 //!   ([`write`]).
 //! - the write target and its revalidation ([`DirectoryStore::mutation_target`]) and the
@@ -17,6 +18,7 @@
 //! between the session and the grant. The differential tests in `tests/differential.rs`
 //! replay `tests/fixtures/explorer.json`, the recorded expected results.
 
+pub mod grant;
 pub mod limits;
 pub mod listing;
 pub mod session;
@@ -27,6 +29,7 @@ pub mod write;
 
 use geppio_i18n::{Msg, TextArg};
 
+pub use grant::RootGrant;
 pub use limits::ExplorerError;
 pub use session::{ExplorerBridge, ExplorerSession};
 pub use store::{DirectoryStore, ExplorerFs, MutationTarget, WriteRefusal};

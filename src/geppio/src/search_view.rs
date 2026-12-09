@@ -34,8 +34,8 @@ use std::time::Duration;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
-use geppio_core::explorer::DirectoryStore;
 use geppio_core::explorer::NodeId;
+use geppio_core::explorer::RootGrant;
 use geppio_core::search::replace::{
     self, Binding, Exclusion, Outcome, Preview, PreviewFile, Review, SearchState, Span,
 };
@@ -166,7 +166,7 @@ enum Step {
 /// A file's write once its grant is at hand: the grant's copy, the root, the reviewed file
 /// and the replacement.
 struct Write {
-    store: DirectoryStore,
+    store: RootGrant,
     root: NodeId,
     file: PlanFile,
     replacement: String,
@@ -496,8 +496,7 @@ impl Workbench {
             this.search.status = Status::Failed;
             this.search.feedback = Some(texts::UNAVAILABLE.into());
         };
-        let Some((root, _, store)) = grant.filter(|(root, _, _)| Some(*root) == self.search.root)
-        else {
+        let Some((root, store)) = grant.filter(|(root, _)| Some(*root) == self.search.root) else {
             refused(self);
             return;
         };
@@ -654,7 +653,7 @@ impl Workbench {
         let Some((found, target)) = job.target(id) else {
             return;
         };
-        let Some(Some((root, _, store))) = self.explorer.terminal_grant() else {
+        let Some(Some((root, store))) = self.explorer.terminal_grant() else {
             return;
         };
         // The grant must still be the root the session and the job belong to.
@@ -791,14 +790,14 @@ impl Workbench {
 
     /// The Explorer's grant while no operation holds it, for the root the session, the job
     /// and (when given) the plan belong to.
-    fn replace_grant(&self, plan_root: Option<NodeId>) -> Result<(NodeId, DirectoryStore), bool> {
+    fn replace_grant(&self, plan_root: Option<NodeId>) -> Result<(NodeId, RootGrant), bool> {
         let Some(grant) = self.explorer.terminal_grant() else {
             // An operation holds it: wait.
             return Err(true);
         };
         let s = &self.search;
         match grant {
-            Some((root, _, store))
+            Some((root, store))
                 if Some(root) == s.root
                     && Some(root) == s.job_root
                     && plan_root.is_none_or(|r| r == root) =>

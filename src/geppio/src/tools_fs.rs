@@ -1,7 +1,7 @@
 //! The project reports' operating-system side: the read of the
 //! two fixed children `.geppio/tools.json` of the authorized root. It blocks and runs off the
-//! UI thread with a copy of the Explorer's grant; nothing is enumerated or written and no
-//! path reaches the UI.
+//! UI thread with the root-only copy of the Explorer's grant; nothing is enumerated or written
+//! and no path reaches the UI.
 //!
 //! - The root is revalidated through the grant (`directories.folder`) before and after every
 //!   step; a root that no longer validates expires the read.
@@ -17,7 +17,7 @@
 use std::io::Read as _;
 
 use geppio_core::explorer::store;
-use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::host::Expect;
 use geppio_core::workspace_tools::{self, ReadResult};
 use geppio_fs::limits;
@@ -81,13 +81,14 @@ fn parent_of(chain: &str) -> &str {
     chain.split_once('/').map_or("", |(_, rest)| rest)
 }
 
-/// `readWorkspaceTools`: the reports of the root `root` of `store`.
-pub fn read(store: &DirectoryStore, root: NodeId) -> ReadResult {
-    match read_checked(store, root) {
+/// `readWorkspaceTools`: the reports of the root `root` of `grant`, the root-only copy of the
+/// Explorer's grant.
+pub fn read(grant: &RootGrant, root: NodeId) -> ReadResult {
+    match read_checked(grant, root) {
         Ok(result) => result,
         Err(Fail::Lost) => ReadResult::Expired,
         Err(Fail::Changed) => {
-            if store.folder(root, &mut HostFs).is_ok() {
+            if grant.folder(root, &mut HostFs).is_ok() {
                 ReadResult::Failed
             } else {
                 ReadResult::Expired
@@ -96,10 +97,10 @@ pub fn read(store: &DirectoryStore, root: NodeId) -> ReadResult {
     }
 }
 
-fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail> {
-    let root_path = || store.folder(root, &mut HostFs).map_err(|_| Fail::Lost);
+fn read_checked(grant: &RootGrant, root: NodeId) -> Result<ReadResult, Fail> {
+    let root_path = || grant.folder(root, &mut HostFs).map_err(|_| Fail::Lost);
     let folder = root_path()?;
-    let root_chain = store.descriptor().ok_or(Fail::Lost)?.1.to_owned();
+    let root_chain = grant.descriptor().ok_or(Fail::Lost)?.1.to_owned();
     // A missing entry: its parent checked, the entry still absent, the parent again.
     let missing = |path: &str, parent: &dyn Fn() -> Result<(), Fail>| {
         parent()?;
@@ -184,6 +185,7 @@ fn read_checked(store: &DirectoryStore, root: NodeId) -> Result<ReadResult, Fail
 #[cfg(windows)]
 mod tests {
     use super::*;
+    use geppio_core::explorer::DirectoryStore;
     use std::path::PathBuf;
 
     struct Scratch {
@@ -248,7 +250,7 @@ mod tests {
         }
     }
 
-    fn grant(scratch: &Scratch) -> (DirectoryStore, NodeId) {
+    fn select(scratch: &Scratch) -> (DirectoryStore, NodeId) {
         let mut store = DirectoryStore::new();
         let node = store
             .select(scratch.root.to_str().unwrap(), &mut HostFs)
@@ -256,12 +258,19 @@ mod tests {
         (store, node.id)
     }
 
+    /// The root-only copy of the grant, as the Explorer hands it to the reports.
+    fn grant(scratch: &Scratch) -> (RootGrant, NodeId) {
+        let (store, root) = select(scratch);
+        (store.root_grant(), root)
+    }
+
     const VALID: &str = r#"{"kind":"geppio-project-reports","version":1,"reports":[{"id":"qualidade","title":"Qualidade","blocks":[{"type":"text","text":"ok"}]}]}"#;
 
     #[test]
     fn reads_missing_and_invalid_files() {
         let scratch = Scratch::new("read");
-        let (mut store, root) = grant(&scratch);
+        let (mut whole, root) = select(&scratch);
+        let store = whole.root_grant();
         // No folder, then a folder without the file: confirmed missing.
         assert_eq!(read(&store, root), ReadResult::Missing);
         std::fs::create_dir(scratch.path(".geppio")).unwrap();
@@ -292,8 +301,8 @@ mod tests {
         scratch.write(".geppio", b"x");
         assert_eq!(read(&store, root), ReadResult::Failed);
         // The grant goes: expired.
-        store.revoke();
-        assert_eq!(read(&store, root), ReadResult::Expired);
+        whole.revoke();
+        assert_eq!(read(&whole.root_grant(), root), ReadResult::Expired);
     }
 
     /// An offline `tools.json` (as a recalled or archived file shows it) is never opened: the

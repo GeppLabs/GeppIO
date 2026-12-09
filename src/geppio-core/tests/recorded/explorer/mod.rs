@@ -2,7 +2,9 @@
 //! child lookup, folder listings, the grant's store and the tree session, run against the
 //! in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the n-th id).
 
+mod by_index;
 mod fake;
+mod grant_copy;
 
 use crate::common::json::{self, Json};
 use geppio_core::explorer::limits::{self, ExplorerError};

@@ -116,8 +116,7 @@ impl Workbench {
             return;
         };
         self.tools.waiting = false;
-        let Some((root, _, store)) =
-            grant.filter(|(root, _, _)| Some(root.0) == self.tools.session.root)
+        let Some((root, store)) = grant.filter(|(root, _)| Some(root.0) == self.tools.session.root)
         else {
             self.tools
                 .session

@@ -222,15 +222,16 @@ impl ExplorerUi {
         self.session.root().map(|root| tr.arg(&root.label()))
     }
 
-    /// What the terminal's start revalidates (`startupDirectory`): `None` while an operation
-    /// holds the grant; otherwise the open root, if any, as its id, the grant's generation and
-    /// a copy of the grant to revalidate the folder off the UI thread.
-    pub fn terminal_grant(&self) -> Option<Option<(NodeId, u64, DirectoryStore)>> {
+    /// What the terminal's start, search, Quick Open and the reports revalidate
+    /// (`startupDirectory`): `None` while an operation holds the grant; otherwise the open
+    /// root, if any, as its id and a copy of the grant that carries the root only, with the
+    /// grant's generation, to revalidate the folder off the UI thread.
+    pub fn terminal_grant(&self) -> Option<Option<(NodeId, geppio_core::explorer::RootGrant)>> {
         let held = self.held.as_ref()?;
         Some(
             self.session
                 .root()
-                .map(|root| (root.id, held.store.generation(), held.store.clone())),
+                .map(|root| (root.id, held.store.root_grant())),
         )
     }
 }
@@ -436,7 +437,7 @@ impl Workbench {
                 held.store.revoke();
                 self.explorer.workspace = Some(status);
                 self.explorer.held = Some(held);
-                self.explorer.session = ExplorerSession::new();
+                self.explorer.session.replace_with(ExplorerSession::new());
                 self.explorer.has_git = None;
                 self.explorer.busy = false;
                 self.explorer.form = None;
@@ -474,7 +475,7 @@ impl Workbench {
         // A write that was not refused changed the tree (`mutationVersion`).
         let mutated = matches!(disk, Some(DiskChange::Written))
             && next.disk_version() != self.explorer.session.disk_version();
-        self.explorer.session = next;
+        self.explorer.session.replace_with(next);
         self.explorer.workspace = Some(status);
         self.explorer.held = Some(held);
         self.explorer.busy = false;
@@ -709,7 +710,7 @@ impl Workbench {
                 );
             }
             _ => {
-                self.explorer.session = explorer_fs::restore_canceled(&mut held);
+                explorer_fs::cancel_restoration(&mut held, &mut self.explorer.session);
                 self.explorer.held = Some(held);
                 self.explorer.busy = false;
                 self.workspace_restore_ended(cx);

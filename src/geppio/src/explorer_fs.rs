@@ -320,7 +320,7 @@ fn restore_commit(
     let root = session.root().map(|root| root.id).filter(|_| committed);
     let Some(root) = root else {
         store.revoke();
-        *session = ExplorerSession::new();
+        session.replace_with(ExplorerSession::new());
         return None;
     };
     let mut files = Vec::new();
@@ -583,7 +583,7 @@ pub fn run(
             if restored.is_none() {
                 // "Restauração expirada": the new grant goes and the record stays.
                 store.revoke();
-                session = ExplorerSession::new();
+                session.replace_with(ExplorerSession::new());
                 session.set_error(Some(workspace::REFUSED.into()));
             }
         }
@@ -623,6 +623,12 @@ pub fn run(
 pub fn restore_canceled(held: &mut Held) -> ExplorerSession {
     held.store.revoke();
     ExplorerSession::new()
+}
+
+/// [`restore_canceled`], its new session in the place of the one shown
+/// ([`ExplorerSession::replace_with`]).
+pub fn cancel_restoration(held: &mut Held, shown: &mut ExplorerSession) {
+    shown.replace_with(restore_canceled(held));
 }
 
 /// The remembered files of the selected project that no open document holds (`bound`), as

@@ -250,7 +250,7 @@ impl Workbench {
                     self.quick_open.pending = true;
                     return;
                 }
-                let Some(Some((root, _, store))) = self.explorer.terminal_grant() else {
+                let Some(Some((root, store))) = self.explorer.terminal_grant() else {
                     // The Explorer holds the grant for a moment: try again.
                     self.quick_open_schedule(POLL_MS, cx);
                     return;
@@ -322,7 +322,7 @@ impl Workbench {
         let Some(target) = q.scanner.current().and_then(|job| job.quick_target(id)) else {
             return;
         };
-        let Some(Some((root, _, store))) = self.explorer.terminal_grant() else {
+        let Some(Some((root, store))) = self.explorer.terminal_grant() else {
             return;
         };
         // The grant must still be the root the dialog and its inventory belong to.

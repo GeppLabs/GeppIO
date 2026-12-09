@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
 
+use super::grant::RootGrant;
 use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES};
 use super::listing::{Admit, Stat, StatKind, admit, classify};
 use super::write::Mutation;
@@ -238,6 +239,23 @@ impl DirectoryStore {
     /// The revalidated native path of the selected root (`folder`), for host-side owners.
     pub fn folder(&self, root: NodeId, fs: &mut impl ExplorerFs) -> Result<String, ExplorerError> {
         Ok(self.target(root, root, fs)?.path.clone())
+    }
+
+    /// A copy of the grant that carries the selected root's node only, with this grant's
+    /// generation ([`RootGrant`]). Its cost does not grow with the listed nodes.
+    pub fn root_grant(&self) -> RootGrant {
+        let nodes = self
+            .root
+            .and_then(|root| self.nodes.get_key_value(&root))
+            .map(|(&id, node)| (id, node.clone()))
+            .into_iter()
+            .collect();
+        RootGrant::new(DirectoryStore {
+            root: self.root,
+            nodes,
+            generation: self.generation,
+            issued: self.issued,
+        })
     }
 
     /// Releases the current root (`release`); any other id is stale.

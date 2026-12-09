@@ -16,7 +16,7 @@
 //!   is uncertain.
 use geppio_core::digest;
 use geppio_core::document::codec::{self, Decoded, DocumentError};
-use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::search::replace::{self, Exclusion, Span};
 
 use crate::document_fs::{self, Evidence};
@@ -71,14 +71,14 @@ fn read_scanned(
 /// `preview`'s disk check of one file (see the module documentation). `protected` are the
 /// app profiles' folders, which are ineligible.
 pub fn review(
-    store: &DirectoryStore,
+    grant: &RootGrant,
     root: NodeId,
     target: &Target,
     spans: &[Span],
     replacement: &str,
     protected: &[std::path::PathBuf],
 ) -> Result<(), ReviewFailure> {
-    let (folder, _) = root_of(store, root).ok_or(ReviewFailure::Expired)?;
+    let (folder, _) = root_of(grant, root).ok_or(ReviewFailure::Expired)?;
     let (path, chain, witness) = &**target;
     let excluded = ReviewFailure::Excluded(Exclusion::Other);
     // The file lies below the root, as the open of a match requires.
@@ -116,7 +116,7 @@ pub enum ApplyFailure {
 /// with each comparison of the target and after the rename.
 #[allow(clippy::too_many_arguments)]
 pub fn apply(
-    store: &DirectoryStore,
+    grant: &RootGrant,
     root: NodeId,
     target: &Target,
     spans: &[Span],
@@ -127,7 +127,7 @@ pub fn apply(
     if !current() {
         return Err(ApplyFailure::Refused);
     }
-    let (folder, _) = root_of(store, root).ok_or(ApplyFailure::Refused)?;
+    let (folder, _) = root_of(grant, root).ok_or(ApplyFailure::Refused)?;
     let (path, chain, witness) = &**target;
     document_fs::names_below(&folder, path).ok_or(ApplyFailure::Refused)?;
     let (evidence, decoded) =
@@ -155,6 +155,7 @@ pub fn apply(
 mod tests {
     use super::*;
     use crate::host_fs::{HostFs, verbatim};
+    use geppio_core::explorer::DirectoryStore;
     use geppio_core::search::SEARCH_LIMITS;
     use geppio_core::search::replace::{Group, group};
     use geppio_core::search::scan::{Job, SystemClock};
@@ -238,7 +239,7 @@ mod tests {
         }
     }
 
-    fn grant(scratch: &Scratch) -> (DirectoryStore, NodeId) {
+    fn select(scratch: &Scratch) -> (DirectoryStore, NodeId) {
         let mut store = DirectoryStore::new();
         let node = store
             .select(scratch.root.to_str().unwrap(), &mut HostFs)
@@ -246,7 +247,13 @@ mod tests {
         (store, node.id)
     }
 
-    fn search(store: &DirectoryStore, root: NodeId, query: &str) -> crate::search_fs::SearchJob {
+    /// The root-only copy of the grant, as the Explorer hands it to the replacement.
+    fn grant(scratch: &Scratch) -> (RootGrant, NodeId) {
+        let (store, root) = select(scratch);
+        (store.root_grant(), root)
+    }
+
+    fn search(store: &RootGrant, root: NodeId, query: &str) -> crate::search_fs::SearchJob {
         let job = Job::search(
             1,
             query,
@@ -474,7 +481,8 @@ mod tests {
         big.extend_from_slice(b"\nvalor");
         scratch.write("big.txt", &big);
         scratch.write("small.txt", b"valor");
-        let (mut store, root) = grant(&scratch);
+        let (mut whole, root) = select(&scratch);
+        let mut store = whole.root_grant();
         let job = search(&store, root, "valor");
         let groups = plan(&job);
         let g = by_file(&groups, "big.txt");
@@ -485,7 +493,8 @@ mod tests {
         review(&store, root, &g.target, &g.spans, "x", &none()).expect("fits");
         // The grant goes: the preview expires and nothing is written.
         let small = by_file(&groups, "small.txt");
-        store.revoke();
+        whole.revoke();
+        store = whole.root_grant();
         assert_eq!(
             review(&store, root, &small.target, &small.spans, "x", &none()),
             Err(ReviewFailure::Expired)

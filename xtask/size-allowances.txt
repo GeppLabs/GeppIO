@@ -12,7 +12,7 @@ src/geppio/src/git_view.rs 1862
 src/geppio/src/panels.rs 1320
 src/geppio/src/presentations_view.rs 1180
 src/geppio/src/recovery_view.rs 840
-src/geppio/src/search_view.rs 1588
+src/geppio/src/search_view.rs 1587
 src/geppio/src/terminal_view.rs 2012
 src/geppio/src/workbench.rs 1975
 src/geppui-board/src/reflow.rs 818

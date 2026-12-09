@@ -41,7 +41,7 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{Config, Osc52, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Processor, Rgb};
 
-use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::terminal::{
     self as model, InputBudget, Phase, Shell, TerminalState,
     keys::{self, Key},
@@ -1833,9 +1833,9 @@ pub struct Launch {
     note: Option<Msg>,
 }
 
-/// The project folder the start revalidates: none, or the root (id, grant generation and a
-/// copy of the grant).
-type Witness = Option<(NodeId, u64, DirectoryStore)>;
+/// The project folder the start revalidates: none, or the root (its id and a copy of the
+/// grant that carries the root only, with the grant's generation).
+type Witness = Option<(NodeId, RootGrant)>;
 
 /// Resolves the launch off the UI thread (`startupDirectory().resolve()` and the shell
 /// lookup): the first shell that exists, the environment without the test hooks (a variable
@@ -1843,7 +1843,7 @@ type Witness = Option<(NodeId, u64, DirectoryStore)>;
 /// revalidated through the grant, else the user's folder (with a note when the
 /// project folder could not be revalidated, or when Win32 would open another folder for its
 /// path: a trailing dot or space, a DOS device name, `MAX_PATH`).
-fn resolve_launch(witness: Option<DirectoryStore>, root: Option<NodeId>) -> Option<Launch> {
+fn resolve_launch(witness: Option<RootGrant>, root: Option<NodeId>) -> Option<Launch> {
     let program_files = std::env::var("ProgramFiles").ok();
     let system_root = std::env::var("SystemRoot").ok();
     let (shell, shell_path) =
@@ -1923,8 +1923,8 @@ impl Workbench {
             };
             let captured = witness
                 .as_ref()
-                .map(|(id, generation, _)| (*id, *generation));
-            let store = witness.map(|(_, _, store)| store);
+                .map(|(id, grant)| (*id, grant.generation()));
+            let store = witness.map(|(_, store)| store);
             let launch = cx
                 .background_executor()
                 .spawn(async move { resolve_launch(store, root) })
@@ -1934,7 +1934,7 @@ impl Workbench {
             };
             // `directory.current()` right before the native spawn.
             let current = match Self::terminal_witness(&this, cx).await {
-                Some(witness) => witness.map(|(id, generation, _)| (id, generation)) == captured,
+                Some(witness) => witness.map(|(id, grant)| (id, grant.generation())) == captured,
                 None => false,
             };
             if !current {

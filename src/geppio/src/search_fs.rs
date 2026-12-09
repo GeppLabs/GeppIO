@@ -23,7 +23,7 @@ use std::io::Read as _;
 use geppio_core::digest;
 use geppio_core::document::{DocumentError, codec};
 use geppio_core::explorer::store;
-use geppio_core::explorer::{DirectoryStore, NodeId};
+use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::host::Expect;
 use geppio_core::search::inside_git;
 use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
@@ -194,24 +194,25 @@ fn read(path: &str, chain: &str, control: &mut dyn ReadControl) -> Result<(Strin
     ))
 }
 
-/// The revalidated root folder and its frozen chain (`directories.folder(job.root)`); a
-/// root at or beneath `.git` is refused (`scope`), for both jobs and both opens.
-pub(crate) fn root_of(store: &DirectoryStore, root: NodeId) -> Option<(String, String)> {
-    let folder = store.folder(root, &mut HostFs).ok()?;
+/// The revalidated root folder and its frozen chain (`directories.folder(job.root)`) through
+/// the root-only copy of the grant; a root at or beneath `.git` is refused (`scope`), for
+/// both jobs and both opens.
+pub(crate) fn root_of(grant: &RootGrant, root: NodeId) -> Option<(String, String)> {
+    let folder = grant.folder(root, &mut HostFs).ok()?;
     if inside_git(&folder) {
         return None;
     }
-    let (_, chain) = store.descriptor()?;
+    let (_, chain) = grant.descriptor()?;
     Some((folder, chain.to_owned()))
 }
 
 /// Runs a content search to its end (on a background thread). A job revoked or canceled
 /// before it starts touches nothing.
-pub fn run_search(job: &SearchJob, store: &DirectoryStore, root: NodeId) {
+pub fn run_search(job: &SearchJob, grant: &RootGrant, root: NodeId) {
     if job.running().is_err() {
         return;
     }
-    let folder = root_of(store, root);
+    let folder = root_of(grant, root);
     scan::run(
         &mut HostScanFs,
         job,
@@ -221,11 +222,11 @@ pub fn run_search(job: &SearchJob, store: &DirectoryStore, root: NodeId) {
 
 /// Runs a Quick Open inventory to its end (on a background thread). A job revoked before it
 /// starts touches nothing.
-pub fn run_inventory(job: &QuickJob, store: &DirectoryStore, root: NodeId) {
+pub fn run_inventory(job: &QuickJob, grant: &RootGrant, root: NodeId) {
     if job.running().is_err() {
         return;
     }
-    let folder = root_of(store, root);
+    let folder = root_of(grant, root);
     scan::run(
         &mut HostScanFs,
         job,
@@ -249,12 +250,8 @@ pub type Found = (Opened, Vec<String>);
 
 /// `SearchStore.open`: the root, the file's chain, the read bound to the scan's frozen chain
 /// (its handle is the scanned object before a byte is read) and the witness.
-pub fn open_match(
-    store: &DirectoryStore,
-    root: NodeId,
-    target: &Target,
-) -> Result<Found, OpenFailure> {
-    let (folder, _) = root_of(store, root).ok_or(OpenFailure::Expired)?;
+pub fn open_match(grant: &RootGrant, root: NodeId, target: &Target) -> Result<Found, OpenFailure> {
+    let (folder, _) = root_of(grant, root).ok_or(OpenFailure::Expired)?;
     let (path, chain, witness) = &**target;
     if file_chain(path).map_err(|_| OpenFailure::Stale)? != *chain {
         return Err(OpenFailure::Stale);
@@ -269,19 +266,19 @@ pub fn open_match(
         return Err(OpenFailure::Stale);
     }
     let names = document_fs::names_below(&folder, path).ok_or(OpenFailure::Stale)?;
-    root_of(store, root).ok_or(OpenFailure::Expired)?;
+    root_of(grant, root).ok_or(OpenFailure::Expired)?;
     Ok((opened, names))
 }
 
 /// `QuickOpenStore.open`: the root, the path the inventory named, and the read bound to the
 /// inventoried chain (its handle is the inventoried object before a byte is read).
 pub fn open_inventoried(
-    store: &DirectoryStore,
+    grant: &RootGrant,
     root: NodeId,
     file: &str,
     chain: &str,
 ) -> Result<Found, OpenFailure> {
-    let (folder, _) = root_of(store, root).ok_or(OpenFailure::Expired)?;
+    let (folder, _) = root_of(grant, root).ok_or(OpenFailure::Expired)?;
     let mut path = folder.clone();
     for name in file.split('/') {
         path = paths::join(&path, name);
@@ -291,7 +288,7 @@ pub fn open_inventoried(
     }
     let opened = document_fs::open_granted(&path, chain).map_err(OpenFailure::Document)?;
     let names = document_fs::names_below(&folder, &path).ok_or(OpenFailure::Stale)?;
-    root_of(store, root).ok_or(OpenFailure::Expired)?;
+    root_of(grant, root).ok_or(OpenFailure::Expired)?;
     Ok((opened, names))
 }
 
@@ -299,6 +296,7 @@ pub fn open_inventoried(
 #[cfg(windows)]
 mod tests {
     use super::*;
+    use geppio_core::explorer::DirectoryStore;
     use geppio_core::search::scan::{Job, SystemClock};
     use geppio_core::search::{Filters, SEARCH_LIMITS, Status};
     use std::path::PathBuf;
@@ -377,12 +375,18 @@ mod tests {
 
     /// The root as the Explorer grants it; a temp folder that cannot be granted fails the
     /// test.
-    fn grant(scratch: &Scratch) -> (DirectoryStore, NodeId) {
+    fn select(scratch: &Scratch) -> (DirectoryStore, NodeId) {
         let mut store = DirectoryStore::new();
         let node = store
             .select(&scratch.text(), &mut HostFs)
             .expect("the temp folder is grantable");
         (store, node.id)
+    }
+
+    /// The root-only copy of that grant, as the Explorer hands it to search and Quick Open.
+    fn grant(scratch: &Scratch) -> (RootGrant, NodeId) {
+        let (store, root) = select(scratch);
+        (store.root_grant(), root)
     }
 
     /// Removes a folder when the test ends, passed or failed.
@@ -419,7 +423,7 @@ mod tests {
         }
     }
 
-    fn search(store: &DirectoryStore, root: NodeId, query: &str, case: bool) -> SearchJob {
+    fn search(store: &RootGrant, root: NodeId, query: &str, case: bool) -> SearchJob {
         let job = Job::search(
             1,
             query,
@@ -558,12 +562,14 @@ mod tests {
     fn root_revocation_and_replacement() {
         let scratch = Scratch::new("root");
         scratch.write("a.txt", "valor");
-        let (mut store, root) = grant(&scratch);
+        let (mut whole, root) = select(&scratch);
+        let store = whole.root_grant();
         let job = search(&store, root, "valor", false);
         let (_, target) = job.target(job.batch(0).items[0].id).unwrap();
         // The grant goes: the scan fails and the match no longer opens.
-        let mut revoked = store.clone();
-        revoked.revoke();
+        let mut gone = whole.clone();
+        gone.revoke();
+        let revoked = gone.root_grant();
         let failed = search(&revoked, root, "valor", false);
         assert_eq!(failed.progress().status, Status::Failed);
         assert_eq!(
@@ -584,7 +590,7 @@ mod tests {
             search(&store, root, "valor", false).progress().status,
             Status::Failed
         );
-        store.revoke();
+        whole.revoke();
     }
 
     #[test]
@@ -621,10 +627,11 @@ mod tests {
     fn a_root_inside_git_is_refused_by_both_jobs() {
         let scratch = Scratch::new("gitroot");
         scratch.write(".git/hooks/valor.txt", "valor");
-        let mut store = DirectoryStore::new();
-        let node = store
+        let mut whole = DirectoryStore::new();
+        let node = whole
             .select(scratch.path(".git").to_str().unwrap(), &mut HostFs)
             .expect("a .git folder is a grantable Explorer root");
+        let store = whole.root_grant();
         let job = search(&store, node.id, "valor", false);
         assert_eq!(
             (job.progress().status, job.batch(0).found),

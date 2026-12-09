@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.53
+
+- Nothing changes in what you see.
+- The Explorer's tree is no longer copied whole for search, Quick Open, the terminal and the project reports: the copy of the folder grant those features take carries only the project folder, which they revalidate exactly as before, and it refuses anything below it.
+- Starting an Explorer operation no longer copies every listed entry: a copy of the Explorer's state shares the folders' listings, so its cost follows the number of listed folders.
+- The Explorer's state can be read by index, folder by folder, with a revision that changes exactly when the rows of the tree change; the tree on screen does not use it yet.
+
 ## 0.2.0-beta.52
 
 - Nothing changes in the application.

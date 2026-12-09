@@ -9,8 +9,16 @@
 //! owners. Every operation is ignored while the session,
 //! the editor or edit mode is busy; that gate belongs to the host, which calls these
 //! operations one at a time. The bridge returns typed refusals.
+//!
+//! Listings are shared between a session and its copies, and so is the index of where each
+//! listed node sits, so copying a session costs per listed folder, not per node. The tree
+//! the rows show can be read by index ([`ExplorerSession::shown_children`],
+//! [`ExplorerSession::shown_child`], [`ExplorerSession::parent`], [`ExplorerSession::node`],
+//! [`ExplorerSession::path`]) without building every row, and
+//! [`ExplorerSession::revision`] tells when those rows changed.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use geppio_i18n::{Msg, Text, TextArg};
 
@@ -36,11 +44,29 @@ pub trait ExplorerBridge {
     }
 }
 
+/// Where a node of a cached listing sits: the folder that lists it and its index there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Place {
+    parent: NodeId,
+    index: usize,
+}
+
 /// The shared navigation state (`ExplorerState` plus the session's `focus` and `scroll`).
 #[derive(Clone, Debug, Default)]
 pub struct ExplorerSession {
     root: Option<ExplorerNode>,
-    children: BTreeMap<NodeId, Vec<ExplorerNode>>,
+    /// Each listed folder's children, shared with the session's copies.
+    children: BTreeMap<NodeId, Arc<[ExplorerNode]>>,
+    /// Where each node reachable through the listings sits (the root has no place). Rebuilt
+    /// by every [`prune`](Self::prune), so it always follows the listings, and shared with the
+    /// session's copies; the listings change only together with a new index (a load is
+    /// followed by a prune, a reset starts a new one). Following places from a node leads to
+    /// the root: a node is placed once, under a folder placed before it. A read checks that
+    /// the place still lists the node it names.
+    places: Arc<BTreeMap<NodeId, Place>>,
+    /// Advances exactly when the rows change ([`revision`](Self::revision)); a session that
+    /// replaces another goes on past it ([`replace_with`](Self::replace_with)).
+    revision: u64,
     expanded: BTreeSet<NodeId>,
     errors: BTreeMap<NodeId, ExplorerError>,
     error: Option<Text>,
@@ -57,19 +83,38 @@ impl ExplorerSession {
         Self::default()
     }
 
+    /// Puts `next` in this session's place: an operation's result, or a new session once the
+    /// project went. Whoever shows the session never sees one revision with two sets of rows:
+    /// `next` keeps its revision when it is later than this one's, or equal with the same
+    /// rows (an operation's copy that changed none); otherwise it goes on one past this one's.
+    pub fn replace_with(&mut self, mut next: ExplorerSession) {
+        let keeps = next.revision > self.revision
+            || (next.revision == self.revision && next.same_rows_as(self));
+        if !keeps {
+            next.revision = self.revision + 1;
+        }
+        *self = next;
+    }
+
+    /// Whether the rows are certainly the same as `other`'s: the same listings (one shared
+    /// index, so neither changed a listing since they were one session), root and expansion.
+    fn same_rows_as(&self, other: &ExplorerSession) -> bool {
+        Arc::ptr_eq(&self.places, &other.places)
+            && self.root == other.root
+            && self.expanded == other.expanded
+    }
+
     /// The open root.
     pub fn root(&self) -> Option<&ExplorerNode> {
         self.root.as_ref()
     }
     /// The cached listing of a folder, if it was listed.
     pub fn children(&self, id: NodeId) -> Option<&[ExplorerNode]> {
-        self.children.get(&id).map(Vec::as_slice)
+        self.children.get(&id).map(|nodes| &nodes[..])
     }
     /// Every cached listing, by folder id.
     pub fn listings(&self) -> impl Iterator<Item = (NodeId, &[ExplorerNode])> {
-        self.children
-            .iter()
-            .map(|(&id, nodes)| (id, nodes.as_slice()))
+        self.children.iter().map(|(&id, nodes)| (id, &nodes[..]))
     }
     /// Whether a folder is expanded.
     pub fn is_expanded(&self, id: NodeId) -> bool {
@@ -142,6 +187,7 @@ impl ExplorerSession {
                 self.reset(Some(root));
                 self.load(id, bridge);
                 self.expanded = BTreeSet::from([id]);
+                self.expansion_changed(id);
             }
         }
     }
@@ -163,9 +209,18 @@ impl ExplorerSession {
     }
 
     fn reset(&mut self, root: Option<ExplorerNode>) {
+        // The rows become the new root alone, or none.
+        let below = self
+            .root
+            .as_ref()
+            .is_some_and(|old| self.shown_children(Some(old.id)) > 0);
+        if self.root != root || below {
+            self.revision += 1;
+        }
         self.mutation_notice = None;
         self.root = root;
         self.children.clear();
+        self.places = Arc::default();
         self.expanded.clear();
         self.errors.clear();
         self.active = None;
@@ -188,6 +243,7 @@ impl ExplorerSession {
         let mut expanded = self.expanded.clone();
         if expanded.remove(&id) {
             self.expanded = expanded;
+            self.expansion_changed(id);
             return;
         }
         if self.needs_listing(id) {
@@ -195,6 +251,7 @@ impl ExplorerSession {
         }
         expanded.insert(id);
         self.expanded = expanded;
+        self.expansion_changed(id);
     }
 
     /// Lists again only the root and the expanded folders reachable through expanded
@@ -216,8 +273,10 @@ impl ExplorerSession {
         if self.errors.contains_key(&id) {
             return;
         }
-        let listed = self.children.get(&id).cloned().unwrap_or_default();
-        for child in listed {
+        let Some(listed) = self.children.get(&id).cloned() else {
+            return;
+        };
+        for child in listed.iter() {
             if child.kind == NodeKind::Directory && self.expanded.contains(&child.id) {
                 self.visit(child.id, bridge);
             }
@@ -238,30 +297,55 @@ impl ExplorerSession {
             }
             Ok(children) => {
                 self.errors.remove(&id);
-                self.children.insert(id, children);
+                // The rows change when the folder shows its children and they differ.
+                let cached = self.children.get(&id).map_or(&[][..], |nodes| &nodes[..]);
+                if cached != children.as_slice() && self.shows_children_of(id) {
+                    self.revision += 1;
+                }
+                self.children.insert(id, children.into());
                 self.prune();
             }
         }
     }
 
-    /// Keeps only metadata reachable from the root through cached listings (`prune`).
+    /// Keeps only metadata reachable from the root through cached listings (`prune`), and
+    /// places each reachable node for the reads by index. The rows stay as they are: they
+    /// show only reachable nodes.
     pub fn prune(&mut self) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
         };
-        let mut reachable = BTreeSet::from([root]);
+        let mut places = BTreeMap::new();
         let mut pending = vec![root];
         while let Some(id) = pending.pop() {
-            for node in self.children.get(&id).into_iter().flatten() {
-                if reachable.insert(node.id) {
+            let listed = self
+                .children
+                .get(&id)
+                .into_iter()
+                .flat_map(|nodes| nodes.iter());
+            for (index, node) in listed.enumerate() {
+                if node.id != root && !places.contains_key(&node.id) {
+                    places.insert(node.id, Place { parent: id, index });
                     pending.push(node.id);
                 }
             }
         }
-        self.children.retain(|id, _| reachable.contains(id));
-        self.expanded.retain(|id| reachable.contains(id));
-        self.errors.retain(|id, _| reachable.contains(id));
-        self.active = self.active.filter(|id| reachable.contains(id));
+        let reachable = |id: &NodeId| *id == root || places.contains_key(id);
+        self.children.retain(|id, _| reachable(id));
+        self.expanded.retain(|id| reachable(id));
+        self.errors.retain(|id, _| reachable(id));
+        self.active = self.active.filter(|id| reachable(id));
+        debug_assert!(
+            places.iter().all(|(id, place)| {
+                let listed = self.children.get(&place.parent);
+                listed
+                    .and_then(|nodes| nodes.get(place.index))
+                    .map(|node| node.id)
+                    == Some(*id)
+            }),
+            "the index places every node where its folder lists it"
+        );
+        self.places = Arc::new(places);
     }
 
     /// Opens a file through the document owner (`open`): `open(root, id)` confirms it or
@@ -286,6 +370,113 @@ impl ExplorerSession {
                 self.error = error;
                 self.disk_version += 1;
             }
+        }
+    }
+}
+
+/// The tree by index: what [`tree::rows`](super::tree::rows) shows, read one folder at a time
+/// without building the rows. Walking [`Self::shown_children`] and [`Self::shown_child`] from
+/// `None`, depth first, visits the rows in their order.
+impl ExplorerSession {
+    /// Advances exactly when the rows change: a new or released root, a new listing of a
+    /// folder whose children are shown, and a shown folder with listed children expanded or
+    /// collapsed. Focus, scroll, errors, notices and the active file leave it as it is. A copy
+    /// goes on from the revision it was copied at; a session put in another's place with
+    /// [`Self::replace_with`] never repeats a revision of it with other rows.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// How many rows sit directly below `parent`: for `None`, the root's row (one, or none
+    /// without a folder); for a folder, its cached listing while it is expanded, else none.
+    pub fn shown_children(&self, parent: Option<NodeId>) -> usize {
+        match parent {
+            None => usize::from(self.root.is_some()),
+            Some(id) if self.expanded.contains(&id) => {
+                self.children.get(&id).map_or(0, |nodes| nodes.len())
+            }
+            Some(_) => 0,
+        }
+    }
+
+    /// The row at `index` directly below `parent`, in display order (see
+    /// [`Self::shown_children`]).
+    pub fn shown_child(&self, parent: Option<NodeId>, index: usize) -> Option<&ExplorerNode> {
+        match parent {
+            None => self.root.as_ref().filter(|_| index == 0),
+            Some(id) if self.expanded.contains(&id) => self.children.get(&id)?.get(index),
+            Some(_) => None,
+        }
+    }
+
+    /// The node `id` when the session holds it: the root, or an entry of a listing reachable
+    /// from it (shown or below a collapsed folder).
+    pub fn node(&self, id: NodeId) -> Option<&ExplorerNode> {
+        if let Some(root) = self.root.as_ref().filter(|root| root.id == id) {
+            return Some(root);
+        }
+        self.placed(id).map(|(_, node)| node)
+    }
+
+    /// The folder that lists `id`; `None` for the root and for a node the session does not
+    /// hold.
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.placed(id).map(|(place, _)| place.parent)
+    }
+
+    /// The root-relative display path of a held node, joined with `/` and empty for the root:
+    /// its row's [`path`](super::tree::Row::path).
+    pub fn path(&self, id: NodeId) -> Option<String> {
+        let root = self.root.as_ref()?.id;
+        let mut names = Vec::new();
+        let mut current = id;
+        while current != root {
+            let (place, node) = self.placed(current)?;
+            names.push(node.name.as_str());
+            current = place.parent;
+        }
+        names.reverse();
+        Some(names.join("/"))
+    }
+
+    /// Where `id` sits and the node there, when that place still lists `id`.
+    fn placed(&self, id: NodeId) -> Option<(Place, &ExplorerNode)> {
+        let place = *self.places.get(&id)?;
+        let node = self.children.get(&place.parent)?.get(place.index)?;
+        (node.id == id).then_some((place, node))
+    }
+
+    /// Whether `id` is a row: the root, or listed by an expanded folder that is a row.
+    fn is_shown(&self, id: NodeId) -> bool {
+        let mut current = id;
+        loop {
+            if self.root.as_ref().is_some_and(|root| root.id == current) {
+                return true;
+            }
+            match self.placed(current) {
+                Some((place, _)) if self.expanded.contains(&place.parent) => {
+                    current = place.parent;
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    /// Whether the rows show `id`'s children (when it has any): it is an expanded row.
+    fn shows_children_of(&self, id: NodeId) -> bool {
+        self.expanded.contains(&id) && self.is_shown(id)
+    }
+
+    /// `id` was just expanded or collapsed: the rows changed when it is a row with listed
+    /// children.
+    fn expansion_changed(&mut self, id: NodeId) {
+        if self
+            .children
+            .get(&id)
+            .is_some_and(|nodes| !nodes.is_empty())
+            && self.is_shown(id)
+        {
+            self.revision += 1;
         }
     }
 }
@@ -351,7 +542,9 @@ impl ExplorerSession {
             self.notice_append(write::TREE_NOT_UPDATED, None);
             return None;
         }
-        self.expanded.insert(directory);
+        if self.expanded.insert(directory) {
+            self.expansion_changed(directory);
+        }
         let Outcome::Confirmed { created } = receipt.outcome else {
             return None;
         };
