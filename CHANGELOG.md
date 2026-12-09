@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.49
+
+- Nothing changes in the application.
+- The repository's size check no longer counts test files, whatever their name: `tests.rs`, `tests_<name>.rs`, `<name>_tests.rs` and every file under a `tests/` folder. So that a test name cannot hide code that ships, it refuses such a file, and a `tests/` folder that is a module, unless the parent module declares it right after `#[cfg(test)]` (or `#[cfg(all(test, ...))]`).
+- A test module declared near the top of a file no longer ends that file's count: a `#[cfg(test)]` line ends it only when what follows is not a module declaration. Thirteen files count more than before, none above the limit of 800 lines of code, and twelve test files not named `tests.rs` are no longer counted.
+- The module rules make 500 lines of code a target and 800 the limit: a file between the two is listed in its delivery with its one responsibility, and a file is never split only to pass the count.
+
 ## 0.2.0-beta.48
 
 - With reduced motion on, the caret of a text field no longer blinks: it stays shown, as the caret of the code editor already did.

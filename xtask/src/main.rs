@@ -248,8 +248,11 @@ fn measured_counts(root: &Path, entries: &[Entry]) -> Result<BTreeMap<String, us
     Ok(size::measure(&sources))
 }
 
+/// The counts against the limit and the allowances, then the test files and test folders
+/// that their parents do not declare only for tests.
 fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
-    let counts = measured_counts(root, entries)?;
+    let sources = read_selected(root, entries, |entry| entry.extension() == Some("rs"))?;
+    let counts = size::measure(&sources);
     let (allowances, mut violations) = match read_text(root, size::ALLOWANCES)? {
         Some(text) => size::parse_allowances(&text),
         None => (
@@ -258,6 +261,12 @@ fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
         ),
     };
     violations.extend(size::check(&counts, &allowances));
+    let manifests: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.is_file() && entry.path.rsplit('/').next() == Some("Cargo.toml"))
+        .map(|entry| entry.path.as_str())
+        .collect();
+    violations.extend(size::undeclared(&sources, &manifests));
     Ok(violations)
 }
 

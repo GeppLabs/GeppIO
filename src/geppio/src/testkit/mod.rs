@@ -8,7 +8,9 @@
 //! with `update_appearance`). The kit's `read` and `update` reach the `Workbench` entity.
 //! The test application context takes no asset source, so the application's icons and
 //! images are laid out but not drawn.
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
 mod tests_rest;
 
 use std::{

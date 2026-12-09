@@ -17,7 +17,7 @@ Read first: `docs/architecture/crates.md` (current crates, rules, planned struct
 
 ## Shape
 
-- One responsibility per module. A file has at most 500 lines of code and never more than 800; larger existing files may only shrink.
+- One responsibility per module. 500 lines of code is the target and 800 the limit: a file between the two is listed in its delivery with its one responsibility, a file is never split only to pass the count (a split gives two modules with responsibilities of their own), and larger existing files may only shrink. What counts and what does not: `docs/development/modules.md`.
 - A function has at most 100 lines.
 - A type's `impl` blocks stay in the module directory that defines the type.
 - An entity is a folder: `mod.rs` (type, public API, docs), `state.rs`, `actions.rs`, `render.rs`, `tests.rs`.

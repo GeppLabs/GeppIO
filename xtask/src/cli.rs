@@ -59,7 +59,8 @@ Commands:
   check policy     crate directions, manifests, lockfile sources, unsafe and FFI location
   check repo       required files, licence, changelog, Markdown links, symbolic links,
                    machine paths, Git authority paragraph
-  check size       lines of code per file against the limit and xtask/size-allowances.txt
+  check size       lines of code per file against the limit and xtask/size-allowances.txt;
+                   test files and module test folders declared only for tests
   check i18n       the text catalogs: canonical, the same ids, no id twice, every id used
   check golden     the model's recorded results: a golden file per case file, an entry per
                    case in order, both in the stable layout

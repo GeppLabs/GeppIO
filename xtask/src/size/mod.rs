@@ -2,28 +2,87 @@
 //! with a list of existing larger files that may only shrink.
 //!
 //! A file's size is its number of lines that are not blank and do not start (after
-//! whitespace) with `//`, counted up to, not including, the first line that is exactly
-//! `#[cfg(test)]` at column 0. Files named `tests.rs` and files under a `tests/` folder are
-//! exempt.
+//! whitespace) with `//`. The count ends at the first line that is exactly `#[cfg(test)]` at
+//! column 0, unless the next line that is not an attribute or a comment declares a module
+//! without a body (`mod name;`, with or without a visibility): those lines are not counted
+//! and the count goes on after them. Test files are not measured: files named `tests.rs`,
+//! `tests_<name>.rs` or `<name>_tests.rs`, and every file under a `tests/` folder. Such a
+//! file outside a `tests/` folder, and a `tests/` folder that is a module, are declared only
+//! for tests by their parent (`declaration`).
+
+mod declaration;
 
 use std::collections::BTreeMap;
 
+pub use declaration::undeclared;
+
 use crate::report::Violation;
+use crate::rust_source::is_identifier_char;
 
 pub const LIMIT: usize = 800;
 pub const ALLOWANCES: &str = "xtask/size-allowances.txt";
 const MODULE_RULES: &str = "docs/development/modules.md";
 const UPDATE: &str = "cargo run --locked -p xtask -- size --update";
+/// The line that ends the count, unless it gates a module declaration.
+const TEST_GATE: &str = "#[cfg(test)]";
+/// The folder whose files are never measured, and the stem of a test file's name.
+const TESTS: &str = "tests";
 
 pub fn code_lines(source: &str) -> usize {
-    source
-        .lines()
-        .take_while(|line| *line != "#[cfg(test)]")
-        .filter(|line| {
-            let trimmed = line.trim_start();
-            !trimmed.is_empty() && !trimmed.starts_with("//")
-        })
-        .count()
+    let mut lines = source.lines();
+    let mut count = 0;
+    while let Some(line) = lines.next() {
+        if line == TEST_GATE {
+            match lines.find(|line| !is_attribute_or_comment(line)) {
+                Some(next) if declared_module(next).is_some() => continue,
+                _ => break,
+            }
+        }
+        let trimmed = line.trim_start();
+        if !trimmed.is_empty() && !trimmed.starts_with("//") {
+            count += 1;
+        }
+    }
+    count
+}
+
+/// Whether `line`, after whitespace, starts an outer attribute or a `//` comment.
+fn is_attribute_or_comment(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    trimmed.starts_with("#[") || trimmed.starts_with("//")
+}
+
+/// The name of the module `line` declares without a body: `mod name;`, after an optional
+/// visibility (`pub`, `pub(crate)`, `pub(in path)`, ...).
+fn declared_module(line: &str) -> Option<&str> {
+    let mut rest = line.trim();
+    if let Some(after) = rest.strip_prefix("pub") {
+        rest = match after.strip_prefix('(') {
+            Some(scope) => scope.split_once(')')?.1.trim_start(),
+            None if after.starts_with(char::is_whitespace) => after.trim_start(),
+            None => return None,
+        };
+    }
+    let rest = rest.strip_prefix("mod")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let name = rest.trim_start().strip_suffix(';')?.trim_end();
+    let identifier = name
+        .chars()
+        .next()
+        .is_some_and(|first| !first.is_ascii_digit())
+        && name.chars().all(is_identifier_char);
+    identifier.then_some(name)
+}
+
+/// Whether a file name is a test file's: `tests.rs`, `tests_<name>.rs` or `<name>_tests.rs`.
+fn is_test_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".rs") else {
+        return false;
+    };
+    let named = |rest: Option<&str>| rest.is_some_and(|rest| !rest.is_empty());
+    stem == TESTS || named(stem.strip_prefix("tests_")) || named(stem.strip_suffix("_tests"))
 }
 
 /// Whether the Rust file at `path` is counted at all.
@@ -32,7 +91,7 @@ pub fn is_measured(path: &str) -> bool {
     let Some(name) = parts.pop() else {
         return false;
     };
-    name.ends_with(".rs") && name != "tests.rs" && !parts.contains(&"tests")
+    name.ends_with(".rs") && !is_test_name(name) && !parts.contains(&TESTS)
 }
 
 /// Code lines of every measured file among `sources` (`(path, text)`).

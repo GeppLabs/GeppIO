@@ -3,7 +3,8 @@
 #   1. `unsafe`, FFI or a lowered `unsafe_code` lint outside the platform crate
 #      (`src/geppio-platform/`);
 #   2. an absolute machine path in a tracked text file (tests excluded);
-#   3. a file that grew past the hard size limit.
+#   3. a file that grew past the hard size limit, or grew while above the target of 500 lines
+#      of code.
 # It never blocks and never runs a build. Any internal error is ignored.
 $ErrorActionPreference = 'Stop'
 try {
@@ -36,20 +37,34 @@ try {
                 $notes.Add("$relative contains unsafe code or FFI, or lowers the unsafe_code lint. Only the platform crate (src/geppio-platform) may; move it there behind a safe, typed function (docs/architecture/crates.md).")
             }
         }
-        # Lines of code as `check size` counts them: not blank, not a `//` comment, up to the
-        # first line that is exactly `#[cfg(test)]`.
+        # Lines of code as `check size` counts them (xtask/src/size): not blank, not a `//`
+        # comment, up to the first line that is exactly `#[cfg(test)]`, unless the next line
+        # that is not an attribute or a comment declares a module without a body: then those
+        # lines are skipped and the count goes on.
         $countCode = {
             param($all)
+            $all = @($all)
             $count = 0
-            foreach ($line in @($all)) {
-                if ($line -ceq '#[cfg(test)]') { break }
+            $index = 0
+            while ($index -lt $all.Count) {
+                $line = [string]$all[$index]
+                $index++
+                if ($line -ceq '#[cfg(test)]') {
+                    while ($index -lt $all.Count -and $all[$index] -match '^\s*(#\[|//)') { $index++ }
+                    if ($index -lt $all.Count -and $all[$index] -cmatch '^\s*(pub(\([^)]*\)\s*|\s+))?mod\s+[^\W\d]\w*\s*;\s*$') {
+                        $index++
+                        continue
+                    }
+                    break
+                }
                 if ($line.Trim() -ne '' -and $line -notmatch '^\s*//') { $count++ }
             }
             $count
         }
+        $isTestFile = $relative -cmatch '(^|/)tests/' -or $relative -cmatch '(^|/)(tests|tests_[^/]+|[^/]+_tests)\.rs$'
         $codeLines = & $countCode $lines
-        if ($codeLines -gt 800 -and $relative -notmatch '(^|/)tests?(/|\.rs$)') {
-            # Larger files that already exist may only shrink: compare with the committed version.
+        if ($codeLines -gt 500 -and -not $isTestFile) {
+            # Compare with the committed version: only growth earns a reminder.
             $before = 0
             $ErrorActionPreference = 'Continue'
             $committed = & cmd.exe /c "git -C `"$root`" show `"HEAD:$relative`" 2>nul"
@@ -57,8 +72,11 @@ try {
                 $before = & $countCode $committed
             }
             $ErrorActionPreference = 'Stop'
-            if ($codeLines -gt $before) {
+            if ($codeLines -gt $before -and $codeLines -gt 800) {
                 $notes.Add("$relative now has $codeLines lines of code (it had $before). The hard limit is 800 and larger files may only shrink (docs/development/modules.md): move the new code to its own module.")
+            }
+            elseif ($codeLines -gt $before) {
+                $notes.Add("$relative now has $codeLines lines of code (it had $before), above the target of 500. List it in the delivery with its one responsibility, or move code that is a responsibility of its own to its own module; never split a file only to pass the count (docs/development/modules.md).")
             }
         }
     }
