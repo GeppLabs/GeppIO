@@ -8,7 +8,7 @@ use gpui::{
     ParentElement, Render, Role, SharedString, Styled, TestAppContext, Window, div, px,
 };
 
-use super::{TreeNodes, TreeRow, TreeState, tree};
+use super::{TreeHierarchy, TreeNodes, TreeRow, TreeState, tree};
 use crate::list::RowKey;
 use crate::testing::ViewTest;
 
@@ -31,7 +31,7 @@ impl Nodes {
     }
 }
 
-impl TreeNodes for Nodes {
+impl TreeHierarchy for Nodes {
     fn children(&self, parent: Option<RowKey>) -> usize {
         self.ask();
         match parent {
@@ -53,6 +53,9 @@ impl TreeNodes for Nodes {
         self.ask();
         node < CHILD || (node < LEAF && node.is_multiple_of(1000))
     }
+}
+
+impl TreeNodes for Nodes {
     fn name(&self, node: RowKey) -> SharedString {
         match node {
             n if n < CHILD => format!("root {n}"),

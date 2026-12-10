@@ -83,5 +83,5 @@ pub use text::{SpacedText, spaced_text};
 pub use text_field::{TextField, TextFieldEvent};
 pub use theme::{Brightness, Shadow, Theme, ThemeName};
 pub use toast::{Toast, toast};
-pub use tree::{Tree, TreeNodes, TreeRow, TreeState, tree};
+pub use tree::{Tree, TreeHierarchy, TreeNodes, TreeRow, TreeState, tree};
 pub use validation::{ValidationBubble, validation_bubble, validation_duration_ms};

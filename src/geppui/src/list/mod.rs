@@ -18,7 +18,10 @@
 //! text starts again after [`TYPE_AHEAD_MS`] on GeppUI's clock; Space belongs to a name
 //! being typed). A click selects a row (with
 //! Ctrl or Shift as the keys do) and a double click activates it, or a single click when the
-//! host asks for it. A wheel scrolls; the shared scrollbar shows the position.
+//! host asks for it. A wheel scrolls; the shared scrollbar shows the position. Rows a host
+//! marks ([`ListRows::skips`]) are passed over by the keys and take no press. An inert list
+//! ([`List::inert`]) draws the same and takes no focus, keys or presses, but scrolls; a
+//! locked one ([`List::locked`]) takes no input at all.
 //!
 //! The cursor, the selection and the scroll position follow rows by key: when the provider's
 //! [`ListRows::revision`] changes, the cursor moves to its row's new place and the top row
@@ -34,7 +37,7 @@
 //!
 //! An idle list schedules no frame: nothing animates and no timer runs.
 mod body;
-mod heights;
+pub(crate) mod heights;
 mod keys;
 mod state;
 #[cfg(test)]
@@ -75,8 +78,20 @@ pub enum RowHeights {
     /// data, never per frame.
     Known,
     /// Each row as tall as its element, measured when it is first laid out and kept by key;
-    /// rows never shown count this estimate (CSS pixels).
+    /// rows never shown count this estimate (CSS pixels). Only the rows measured at another
+    /// height are kept, so rows mostly of the estimate cost what uniform rows do.
     Measured(f32),
+}
+
+/// What input a list takes ([`List::inert`], [`List::locked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Input {
+    /// The focus, keys, the pointer and the wheel.
+    All,
+    /// The wheel and the scrollbar alone.
+    Scroll,
+    /// None.
+    None,
 }
 
 /// Whether a list selects one row or several.
@@ -125,7 +140,8 @@ pub struct RowAccessibility {
 ///   for the cursor, the range anchor and the top row (the default checks their previous
 ///   index first and reads every key only when they moved);
 /// - rows of known heights ([`RowHeights::Known`]): one `height` per row;
-/// - measured rows ([`RowHeights::Measured`]): one `key` per row;
+/// - measured rows ([`RowHeights::Measured`]): [`ListRows::index_of`] for each row measured
+///   at another height than the estimate;
 /// - several rows with a selection ([`SelectionMode::Multiple`]): one `key` per row.
 pub trait ListRows {
     /// The number of rows.
@@ -165,15 +181,23 @@ pub trait ListRows {
     fn description(&self, _index: usize) -> Option<SharedString> {
         None
     }
+    /// Whether the cursor passes over row `index` (a row that only tells something, such as
+    /// a message under a heading): the keys move past it, and a press on it selects and
+    /// activates nothing. None by default. Read for the rows a key or a press reaches, and the
+    /// rows next to them while they are skipped.
+    fn skips(&self, _index: usize) -> bool {
+        false
+    }
     /// The first row from `start` on, wrapping around at the end, whose name starts with
-    /// `prefix` (lowercase) ignoring case: type-ahead. The default reads names in that order
-    /// until one matches, which is one `name` per row when none does; a provider with sorted
-    /// or indexed names answers in far fewer steps ([`starts_with_ignoring_case`] compares).
+    /// `prefix` (lowercase) ignoring case and that the cursor does not skip: type-ahead. The
+    /// default reads names in that order until one matches, which is one `name` per row when
+    /// none does; a provider with sorted or indexed names answers in far fewer steps
+    /// ([`starts_with_ignoring_case`] compares).
     fn find_prefix(&self, prefix: &str, start: usize) -> Option<usize> {
         let count = self.count();
         (0..count)
             .map(|step| (start % count.max(1) + step) % count)
-            .find(|i| starts_with_ignoring_case(&self.name(*i), prefix))
+            .find(|i| !self.skips(*i) && starts_with_ignoring_case(&self.name(*i), prefix))
     }
 }
 
@@ -201,6 +225,7 @@ pub struct List {
     name: Option<SharedString>,
     focus: Option<gpui::FocusHandle>,
     scrollbar: bool,
+    input: Input,
     activate_on_click: bool,
     on_activate: Option<RowHandler>,
     on_select: Option<RowHandler>,
@@ -220,6 +245,7 @@ pub fn list(id: impl Into<SharedString>, state: &ListState, rows: Rc<dyn ListRow
         name: None,
         focus: None,
         scrollbar: true,
+        input: Input::All,
         activate_on_click: false,
         on_activate: None,
         on_select: None,
@@ -248,6 +274,24 @@ impl List {
     /// Whether the list shows the shared scrollbar (it does by default).
     pub fn scrollbar(mut self, shown: bool) -> Self {
         self.scrollbar = shown;
+        self
+    }
+    /// When `inert`, draws the rows as they are and takes no focus (it is no tab stop), no
+    /// keys and no press on its rows; the wheel and the scrollbar still scroll it, the rows'
+    /// own controls stay the host's, and assistive technology still reads the rows. For
+    /// content shown inert.
+    pub fn inert(mut self, inert: bool) -> Self {
+        if inert && self.input == Input::All {
+            self.input = Input::Scroll;
+        }
+        self
+    }
+    /// When `locked`, [`List::inert`], and the wheel and the scrollbar do not move it
+    /// either: it keeps its position. For a picture of a list drawn beside its live copy.
+    pub fn locked(mut self, locked: bool) -> Self {
+        if locked {
+            self.input = Input::None;
+        }
         self
     }
     /// A single click activates a row (a double click does by default).
@@ -306,11 +350,13 @@ impl RenderOnce for List {
             shared: shared.clone(),
             row_role: self.row_role,
             activate_on_click: self.activate_on_click,
+            input: self.input,
         };
+        let locked = self.input == Input::None;
         let bar = self.scrollbar.then(|| {
             scrollbar(
                 SharedString::from(format!("{}-scrollbar", self.id)),
-                Rc::new(state::Scroll(self.state.clone())),
+                Rc::new(state::Scroll(self.state.clone(), locked)),
                 gpui::Axis::Vertical,
                 style,
             )
@@ -319,7 +365,7 @@ impl RenderOnce for List {
             .automation_id(self.id.clone())
             .accessible_role(self.role)
             .when_some(self.name, |el, name| el.accessible_name(name))
-            .track_focus(&focus)
+            .when(self.input == Input::All, |el| el.track_focus(&focus))
             .relative()
             .flex()
             .overflow_hidden()
@@ -328,7 +374,9 @@ impl RenderOnce for List {
                 el.child(div().flex_none().w(m.px(style.gutter)))
             })
             .children(bar);
-        root = keys::attach(root, &shared);
+        if self.input == Input::All {
+            root = keys::attach(root, &shared);
+        }
         if let Some(wrap) = self.wrap {
             root = wrap(root);
         }

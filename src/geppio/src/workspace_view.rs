@@ -152,7 +152,7 @@ impl Workbench {
             .is_some_and(|status| status.remember);
         if self.explorer.remember.running
             || !remember
-            || self.explorer.session.root().is_none()
+            || self.explorer.session().root().is_none()
             || self.explorer.busy
             || self.documents_disabled()
         {
@@ -261,7 +261,7 @@ impl Workbench {
     /// them (else every tab in one group), the active document, and for unchanged clean files
     /// the remembered language, selection (clamped to the text) and scroll.
     pub(crate) fn workspace_adopt(&mut self, restored: Restored, cx: &mut Context<Self>) {
-        let root = self.explorer.session.root().map(|root| root.id.0);
+        let root = self.explorer.session().root().map(|root| root.id.0);
         let mut opened: Vec<(usize, DocumentId)> = Vec::new();
         for (file, _) in &restored.files {
             let evidence = &file.opened.evidence;

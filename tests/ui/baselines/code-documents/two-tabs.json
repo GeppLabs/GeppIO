@@ -225,34 +225,6 @@
       "states": ["disabled"]
     },
     {
-      "bounds": [65.0, 206.0, 249.0, 22.0],
-      "id": "explorer-node-1",
-      "name": "<project>",
-      "role": "tree-item",
-      "states": ["expanded"]
-    },
-    {
-      "bounds": [65.0, 254.0, 249.0, 22.0],
-      "id": "explorer-node-2",
-      "name": "notes.txt",
-      "role": "tree-item",
-      "states": []
-    },
-    {
-      "bounds": [65.0, 278.0, 249.0, 22.0],
-      "id": "explorer-node-3",
-      "name": "README.md",
-      "role": "tree-item",
-      "states": ["selected"]
-    },
-    {
-      "bounds": [65.0, 230.0, 249.0, 22.0],
-      "id": "explorer-node-4",
-      "name": "src",
-      "role": "tree-item",
-      "states": ["collapsed"]
-    },
-    {
       "bounds": [227.0, 86.0, 26.0, 26.0],
       "id": "explorer-pick",
       "name": "Abrir pasta",
@@ -281,14 +253,14 @@
       "states": []
     },
     {
-      "bounds": [309.0, 257.0, 0.0, 16.0],
+      "bounds": [294.0, 257.0, 0.0, 16.0],
       "id": "explorer-rename-2",
       "name": "Renomear notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [289.0, 281.0, 20.0, 16.0],
+      "bounds": [274.0, 281.0, 20.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Renomear README.md",
       "role": "button",
@@ -296,10 +268,38 @@
     },
     {
       "bounds": [64.0, 205.0, 251.0, 560.0],
-      "id": "explorer-scroll",
-      "name": null,
-      "role": null,
+      "id": "explorer-tree",
+      "name": "Arquivos da pasta",
+      "role": "tree",
       "states": []
+    },
+    {
+      "bounds": [64.0, 205.0, 236.0, 24.0],
+      "id": "explorer-tree-row-1",
+      "name": "<project>",
+      "role": "tree-item",
+      "states": ["expanded"]
+    },
+    {
+      "bounds": [64.0, 253.0, 236.0, 24.0],
+      "id": "explorer-tree-row-2",
+      "name": "notes.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 277.0, 236.0, 24.0],
+      "id": "explorer-tree-row-3",
+      "name": "README.md",
+      "role": "tree-item",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [64.0, 229.0, 236.0, 24.0],
+      "id": "explorer-tree-row-4",
+      "name": "src",
+      "role": "tree-item",
+      "states": ["collapsed"]
     },
     {
       "bounds": [291.0, 42.0, 32.0, 32.0],

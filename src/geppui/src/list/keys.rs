@@ -40,15 +40,17 @@ impl Shared {
         }
     }
 
-    /// Moves the cursor to row `index` as `how` says, shows it and tells the host. A move
-    /// that changes neither the cursor nor the selection (a held Down on the last row) does
-    /// nothing at all.
+    /// Moves the cursor to row `index` as `how` says, shows it and tells the host. A row the
+    /// cursor skips is passed over ([`Shared::landing`]). A move that changes neither the
+    /// cursor nor the selection (a held Down on the last row) does nothing at all.
     pub fn go(&self, index: usize, how: Move, window: &mut Window, cx: &mut App) {
         let count = self.rows.count();
         if count == 0 {
             return;
         }
-        let index = index.min(count - 1);
+        let Some(index) = self.landing(index.min(count - 1)) else {
+            return;
+        };
         let key = self.rows.key(index);
         {
             let mut s = self.state.0.borrow_mut();
@@ -95,6 +97,25 @@ impl Shared {
         self.redraw(window, cx);
         if let Some(handler) = &self.on_select {
             handler(key, index, window, cx);
+        }
+    }
+
+    /// Where a move to row `index` lands: `index` itself unless the cursor skips it, else the
+    /// nearest row it does not skip in the move's direction (up when `index` is above the
+    /// cursor), else the nearest the other way; none when it skips every row. It reads the
+    /// rows next to `index` only while they are skipped.
+    fn landing(&self, index: usize) -> Option<usize> {
+        if !self.rows.skips(index) {
+            return Some(index);
+        }
+        let count = self.rows.count();
+        let up = self.cursor().is_some_and(|cursor| index < cursor);
+        let after = || (index + 1..count).find(|i| !self.rows.skips(*i));
+        let before = || (0..index).rev().find(|i| !self.rows.skips(*i));
+        if up {
+            before().or_else(after)
+        } else {
+            after().or_else(before)
         }
     }
 

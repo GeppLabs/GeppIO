@@ -187,7 +187,7 @@ fn explorer_scroll_at(
     for index in (0..fixtures::EXPLORER_FOLDERS).rev() {
         let name = format!("d{index}");
         let tree = s.tree()?;
-        let row = element_named(&tree, "explorer-node-", &name)
+        let row = element_named(&tree, "explorer-tree-row-", &name)
             .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
         s.click(&row)?;
         s.wait_for(&format!("{name} open"), |st| {
@@ -208,7 +208,13 @@ fn explorer_scroll_at(
     run.notes.push(format!(
         "{rows} rows: the project, its 8 folders open and their files"
     ));
-    drive::scroll(&mut s, &mut run, "explorer-scroll", "explorer-node-", rows)?;
+    drive::scroll(
+        &mut s,
+        &mut run,
+        "explorer-tree",
+        "explorer-tree-row-",
+        rows,
+    )?;
     s.close()?;
     Ok(run)
 }

@@ -605,7 +605,7 @@ impl Workbench {
         // `state.error ?? workspace.error ?? workspace.notice`.
         let status = self
             .explorer
-            .session
+            .session()
             .error()
             .map(|e| tr.text(e))
             .or_else(|| {

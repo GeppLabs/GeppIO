@@ -137,9 +137,18 @@ pub fn hover_state(
 pub fn hover_listener(
     state: Entity<HoverState>,
 ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+    hover_listener_with(state, false)
+}
+
+/// [`hover_listener`], or when `still`, one that moves the progress at once: for an element
+/// whose hover only shows its tooltip, which then asks for no frame while the pointer moves.
+pub(crate) fn hover_listener_with(
+    state: Entity<HoverState>,
+    still: bool,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     move |hovered, _window, cx| {
         let duration = appearance(cx).duration(motion::duration::ICON_HOVER);
-        let reduced = appearance(cx).reduced_motion;
+        let reduced = appearance(cx).reduced_motion || still;
         state.update(cx, |s, cx| {
             s.hovered = *hovered;
             if !*hovered {

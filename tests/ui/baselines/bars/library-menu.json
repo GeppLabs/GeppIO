@@ -183,13 +183,6 @@
       "states": []
     },
     {
-      "bounds": [64.0, 244.0, 251.0, 238.0],
-      "id": "explorer-scroll",
-      "name": null,
-      "role": null,
-      "states": []
-    },
-    {
       "bounds": [63.0, 83.0, 253.0, 400.0],
       "id": "frame-host-file-explorer-view-sidebar",
       "name": null,

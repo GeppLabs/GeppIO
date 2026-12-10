@@ -1,14 +1,14 @@
 //! The state a host keeps for one tree: the shown nodes flattened in order with their depth,
 //! the unfolded nodes, the last change of the shown rows and the list's state under them.
 //!
-//! A change asks the host's [`TreeNodes`] only about the rows that change, with none of this
+//! A change asks the host's [`TreeHierarchy`] only about the rows that change, with none of this
 //! state borrowed; finding a node by key and moving the rows after it are done in memory, at
 //! a cost in proportion to the shown rows.
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::{TreeNodes, TreeRow};
+use super::{TreeHierarchy, TreeRow};
 use crate::list::{ListState, RowAccessibility, RowHeights, RowKey, RowState, SelectionMode};
 
 /// One shown node.
@@ -43,6 +43,35 @@ struct Inner {
 impl TreeState {
     /// A tree with rows `row_height` CSS pixels tall and nothing unfolded.
     pub fn new(row_height: f32) -> Self {
+        Self::with(RowHeights::Uniform(row_height))
+    }
+
+    /// A tree whose rows are as tall as their content, measured when a frame first builds
+    /// them; a row not built yet counts `estimate` CSS pixels, and only the rows measured at
+    /// another height are kept ([`RowHeights::Measured`]): for rows mostly of one height,
+    /// with a few taller ones (a message under a node), at the cost of uniform rows. A row is
+    /// as tall as its element: the content [`super::TreeNodes::render`] gives, or the element
+    /// [`super::TreeNodes::wrap_row`] gives.
+    pub fn measured(estimate: f32) -> Self {
+        Self::with(RowHeights::Measured(estimate))
+    }
+
+    /// A second state over the same shown rows and unfolded nodes, with a list of its own
+    /// (its scroll position, cursor and selection): for a second copy of a tree drawn beside
+    /// the first, which follows every change of the rows at no cost. Change the rows through
+    /// either; a cursor that a change moves is told to the tree that listens to its cursor
+    /// ([`super::Tree::on_select`]).
+    pub fn sharing_rows(&self) -> Self {
+        let s = self.list.0.borrow();
+        let heights = s.mode;
+        drop(s);
+        Self {
+            inner: self.inner.clone(),
+            list: ListState::new(heights, SelectionMode::Single),
+        }
+    }
+
+    fn with(heights: RowHeights) -> Self {
         Self {
             inner: Rc::new(RefCell::new(Inner {
                 shown: Vec::new(),
@@ -52,7 +81,7 @@ impl TreeState {
                 change: None,
                 moved: None,
             })),
-            list: ListState::new(RowHeights::Uniform(row_height), SelectionMode::Single),
+            list: ListState::new(heights, SelectionMode::Single),
         }
     }
 
@@ -114,6 +143,17 @@ impl TreeState {
         self.inner.borrow_mut().expanded.extend(nodes);
     }
 
+    /// Marks `nodes` folded without removing their rows: they show folded from the next
+    /// build ([`TreeState::reload`], or [`TreeState::replace_children`] of the top level), in
+    /// one pass. Fold a shown node with [`TreeState::set_expanded`], which removes its rows at
+    /// once.
+    pub fn mark_folded(&self, nodes: impl IntoIterator<Item = RowKey>) {
+        let mut s = self.inner.borrow_mut();
+        for node in nodes {
+            s.expanded.remove(&node);
+        }
+    }
+
     /// Unfolds or folds `node` by its key, as the host's own state says. A shown node's rows
     /// are inserted or removed at once, as [`TreeState::expand`] and [`TreeState::collapse`]
     /// do (the host is asked about its rows alone); a node that is not shown is only
@@ -121,7 +161,7 @@ impl TreeState {
     /// how the host makes the tree forget a key. A shown node without children is not
     /// unfolded. Finding the node is [`TreeState::index_of`]. Returns whether anything
     /// changed.
-    pub fn set_expanded(&self, node: RowKey, expanded: bool, nodes: &dyn TreeNodes) -> bool {
+    pub fn set_expanded(&self, node: RowKey, expanded: bool, nodes: &dyn TreeHierarchy) -> bool {
         match self.index_of(node) {
             Some(index) if expanded => self.expand(index, nodes),
             Some(index) => self.collapse(index),
@@ -131,7 +171,7 @@ impl TreeState {
     }
 
     /// Unfolds or folds shown row `index`; returns whether it changed.
-    pub fn toggle(&self, index: usize, nodes: &dyn TreeNodes) -> bool {
+    pub fn toggle(&self, index: usize, nodes: &dyn TreeHierarchy) -> bool {
         let expanded = self
             .row(index)
             .is_some_and(|(key, _)| self.is_expanded(key));
@@ -145,7 +185,7 @@ impl TreeState {
     /// Unfolds shown row `index`: inserts its children, and those of its unfolded
     /// descendants, after it. Asks `nodes` only about them. A node recorded unfolded whose
     /// rows are not shown ([`TreeState::mark_expanded`]) gets them.
-    pub fn expand(&self, index: usize, nodes: &dyn TreeNodes) -> bool {
+    pub fn expand(&self, index: usize, nodes: &dyn TreeHierarchy) -> bool {
         let Some(entry) = self.entry(index) else {
             return false;
         };
@@ -217,7 +257,7 @@ impl TreeState {
     /// [`super::Tree::on_select`] hears when the tree is next drawn. The unfolded state of
     /// rows that went and did not come back is forgotten. Rows inserted or removed above the
     /// view leave the rows on screen in place. Returns whether what the tree shows changed.
-    pub fn replace_children(&self, parent: Option<RowKey>, nodes: &dyn TreeNodes) -> bool {
+    pub fn replace_children(&self, parent: Option<RowKey>, nodes: &dyn TreeHierarchy) -> bool {
         // Where the new rows go, at what depth, whether the triangle changed, and whether to
         // ask for the children at all.
         let (start, depth, disclosure, ask) = match parent {
@@ -365,7 +405,7 @@ impl TreeState {
     }
 
     /// Builds the shown nodes from the host's hierarchy, unless they are built already.
-    pub(super) fn build(&self, nodes: &dyn TreeNodes) {
+    pub(super) fn build(&self, nodes: &dyn TreeHierarchy) {
         if self.inner.borrow().built {
             return;
         }
@@ -383,7 +423,7 @@ impl TreeState {
     /// borrowed, so it may read it meanwhile.
     fn descendants_of(
         &self,
-        nodes: &dyn TreeNodes,
+        nodes: &dyn TreeHierarchy,
         parent: Option<RowKey>,
         depth: usize,
     ) -> Vec<Entry> {

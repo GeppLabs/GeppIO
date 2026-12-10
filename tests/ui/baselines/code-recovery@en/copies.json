@@ -176,13 +176,6 @@
       "states": []
     },
     {
-      "bounds": [64.0, 186.0, 251.0, 579.0],
-      "id": "explorer-scroll",
-      "name": null,
-      "role": null,
-      "states": []
-    },
-    {
       "bounds": [291.0, 42.0, 32.0, 32.0],
       "id": "pin-docked",
       "name": "Collapse Sidebar",

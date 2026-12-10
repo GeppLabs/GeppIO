@@ -82,7 +82,7 @@ pub fn explorer(s: &mut Session) -> Result<(), Failure> {
     open_project(s)?;
     s.snapshot("tree")?;
     let tree = s.tree()?;
-    let notes = element_named(&tree, "explorer-node-", "notes.txt")
+    let notes = element_named(&tree, "explorer-tree-row-", "notes.txt")
         .ok_or_else(|| Failure::new("the Explorer shows no notes.txt"))?;
     s.click(&notes)?;
     s.wait_for("notes.txt in the editor", |st| {

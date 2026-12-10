@@ -7,7 +7,9 @@
 //! - the per-window navigation grant `DirectoryStore`, its path inspection, listing and
 //!   ordering ([`sort`], [`listing`], [`store`]), and the root-only copy of it that host-side
 //!   owners take ([`grant`]).
-//! - the shared navigation state `ExplorerSession` ([`session`]), with its tree read by index.
+//! - the shared navigation state `ExplorerSession` ([`session`]), with its tree read by index,
+//!   and what a tree drawn from it shows under a folder and what changed between two of its
+//!   sessions ([`shown`]).
 //! - visible rows and the roving tree keyboard ([`tree`]), the name form and rename rules
 //!   ([`write`]).
 //! - the write target and its revalidation ([`DirectoryStore::mutation_target`]) and the
@@ -22,6 +24,7 @@ pub mod grant;
 pub mod limits;
 pub mod listing;
 pub mod session;
+pub mod shown;
 pub mod sort;
 pub mod store;
 pub mod tree;

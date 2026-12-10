@@ -1907,7 +1907,7 @@ impl Workbench {
         };
         let focus = self.terminal.read(cx).focus.clone();
         window.focus(&focus, cx);
-        let root = self.explorer.session.root().map(|r| r.id);
+        let root = self.explorer.session().root().map(|r| r.id);
         let terminal = self.terminal.downgrade();
         cx.spawn(async move |this, cx| {
             let fail = |cx: &mut gpui::AsyncApp| {

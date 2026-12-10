@@ -33,6 +33,8 @@ mod edit_chrome;
 mod edit_gestures;
 mod edit_view;
 mod explorer_fs;
+mod explorer_rows;
+mod explorer_tree;
 mod explorer_view;
 mod floating;
 mod git_fs;

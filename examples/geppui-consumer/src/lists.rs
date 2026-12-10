@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use geppui::{
     ListRows, ListState, RowHeights, RowKey, RowState, SelectionMode, SplitSize, SplitterState,
-    TabItems, TabKey, TabState, TabStripState, TreeNodes, TreeRow, TreeState, list, splitter,
+    TabItems, TabKey, TabState, TabStripState, TreeHierarchy, TreeNodes, TreeRow, TreeState, list,
+    splitter,
     tab_strip, tree,
 };
 use gpui::{
@@ -79,7 +80,7 @@ struct Folders;
 
 const FILE: RowKey = 1_000_000;
 
-impl TreeNodes for Folders {
+impl TreeHierarchy for Folders {
     fn children(&self, parent: Option<RowKey>) -> usize {
         match parent {
             None => 1_000,
@@ -93,6 +94,9 @@ impl TreeNodes for Folders {
             Some(folder) => FILE + folder * 1000 + index as RowKey,
         }
     }
+}
+
+impl TreeNodes for Folders {
     fn name(&self, node: RowKey) -> SharedString {
         if node < FILE {
             format!("Pasta {node}").into()

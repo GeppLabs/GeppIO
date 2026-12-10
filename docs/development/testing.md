@@ -227,7 +227,7 @@ The first is the build the application cases run on. The second is the optimised
 | `{"id":7,"cmd":"wait_idle","timeout_ms":10000}` | `{"frames":n}` once two consecutive frames found the window idle; the default and largest waits are 10 s and 60 s |
 | `{"id":8,"cmd":"capture","path":"captures/1.png"}` | `{"path":…,"width":…,"height":…}` after the last frame was written as PNG inside the test profile |
 | `{"id":9,"cmd":"measure","text":"a","repeat":55}` | `{"samples_us":[…],"painted":n}`: one sample per repetition ([measuring commands](#measuring-commands)); `"keys"` in place of `"text"` repeats keystrokes |
-| `{"id":10,"cmd":"wheel","target":"explorer-scroll","dy":-600,"steps":10,"timed":true}` | `{"samples_us":[…],"painted":n}`, one sample per scroll step; `{}` without `"timed"` |
+| `{"id":10,"cmd":"wheel","target":"explorer-tree","dy":-600,"steps":10,"timed":true}` | `{"samples_us":[…],"painted":n}`, one sample per scroll step; `{}` without `"timed"` |
 | `{"id":11,"cmd":"drag","target":"sidebar-splitter","path":[[10,0],[20,0]],"timed":true}` | `{"samples_us":[…],"painted":n}`, one sample per move; `{}` without `"timed"` |
 | `{"id":12,"cmd":"stats"}` | `{"first_paint_us":n,"frames":n,"private_bytes":n,"working_set_bytes":n}` |
 | `{"id":13,"cmd":"quit"}` | `{}`, then the application closes |

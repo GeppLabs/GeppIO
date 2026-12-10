@@ -195,7 +195,7 @@ impl Workbench {
         let tr = crate::i18n::tr(cx);
         let documents = &self.documents;
         let registry = &documents.registry;
-        let root = self.explorer.session.root().map(|r| r.id.0);
+        let root = self.explorer.session().root().map(|r| r.id.0);
         let active = documents.current();
         let (state, _) = self.document_status();
         let editor = documents.active_editor().map(|e| e.read(cx));

@@ -1,0 +1,388 @@
+//! A row of the Explorer's tree as a frame draws it ([`crate::explorer_tree`] prepares it):
+//! the icon, the name, the Git badge, the rename pencil (shown on the focused row or under
+//! the pointer) and the tooltips, with the open file's fill, the hover fill and the outline
+//! after a key over the whole row; and a folder's line, "Pasta vazia" or its refused listing
+//! with "Tentar novamente", across the row and of its own height. Only the rows the tree
+//! builds are drawn, at each frame.
+//!
+//! The row's controls tell the host what they want ([`Intent`]); a copy without the host's
+//! callback takes no input, and a copy without ids repeats none of the live copy's.
+use std::rc::Rc;
+
+use geppio_core::explorer::shown::Inline;
+use geppio_core::explorer::{NodeId, NodeKind, write};
+use geppui::{Accessible, AutomationId, Metrics, Theme, button, css_weight, icon, titled};
+use gpui::{
+    AnyElement, App, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+};
+
+use crate::i18n::{Msg, Tr};
+
+/// A row's height (`.explorer-row`), CSS pixels; a folder's line has its own.
+pub(crate) const ROW: f32 = 24.0;
+/// The row's edge, which carries the outline after a key, CSS pixels.
+pub(crate) const EDGE: f32 = 1.0;
+/// The room before the triangle inside the edge: the triangle starts 6px in.
+pub(crate) const PAD_LEFT: f32 = 3.0;
+/// The room after the badge and the pencil inside the edge.
+pub(crate) const PAD_RIGHT: f32 = 5.0;
+
+/// What a row's control asks of the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Intent {
+    /// The pencil: rename the file.
+    Rename(NodeId),
+    /// "Tentar novamente": list the open folders again.
+    Retry,
+}
+
+/// The host's answer to the rows' controls.
+pub(crate) type Intents = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
+
+/// A shown row, prepared once per frame.
+#[derive(Clone, Debug)]
+pub(crate) enum Prepared {
+    /// A file, folder or entry the Explorer does not support.
+    Node {
+        id: NodeId,
+        kind: NodeKind,
+        /// The entry's own name (the pencil's label names it).
+        name: String,
+        /// The name the row shows.
+        label: SharedString,
+        /// The Git badge and its description, in the window's language.
+        badge: Option<(SharedString, SharedString)>,
+    },
+    /// A folder's line under it, in the window's language.
+    Line {
+        folder: NodeId,
+        line: Inline,
+        text: SharedString,
+    },
+}
+
+impl Prepared {
+    /// The name assistive technology reads and type-ahead matches.
+    pub(crate) fn name(&self) -> SharedString {
+        match self {
+            Self::Node { label, .. } => label.clone(),
+            Self::Line { text, .. } => text.clone(),
+        }
+    }
+
+    /// The description read after the name: the Git badge's.
+    pub(crate) fn description(&self) -> Option<SharedString> {
+        match self {
+            Self::Node { badge, .. } => badge.as_ref().map(|(_, d)| d.clone()),
+            Self::Line { .. } => None,
+        }
+    }
+}
+
+/// What one drawn copy shows besides the rows.
+#[derive(Clone)]
+pub(crate) struct Look {
+    /// The Explorer is busy or locked: rows dimmed, the pencil and "Tentar novamente" off.
+    pub disabled: bool,
+    /// The file whose open was confirmed: its row keeps the fill.
+    pub active: Option<NodeId>,
+    /// The host's answer to the rows' controls; none for a copy that takes no input.
+    pub intents: Option<Intents>,
+    /// The controls carry their ids; not in the static copy, which would repeat them.
+    pub ids: bool,
+}
+
+/// The metrics, theme and language a frame draws rows with.
+#[derive(Clone, Copy)]
+pub(crate) struct Ink {
+    pub m: Metrics,
+    pub t: Theme,
+    pub tr: Tr,
+}
+
+impl Ink {
+    pub(crate) fn of(window: &Window, cx: &App) -> Self {
+        Self {
+            m: geppui::metrics(window, cx),
+            t: geppui::theme(cx),
+            tr: crate::i18n::tr(cx),
+        }
+    }
+}
+
+impl Look {
+    fn live(&self) -> bool {
+        self.intents.is_some()
+    }
+
+    /// Calls the host with `intent`, from a row's control.
+    fn ask(&self, intent: Intent) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
+        let intents = self.intents.clone();
+        move |_, window, cx| {
+            cx.stop_propagation();
+            if let Some(intents) = &intents {
+                intents(intent, window, cx);
+            }
+        }
+    }
+
+    /// The content of a row after its indentation and triangle: a node's icon, name, badge
+    /// and pencil; a folder's line across the whole row. `current`: the tree holds the focus
+    /// and its cursor is on this row.
+    pub(crate) fn content(&self, row: &Prepared, current: bool, i: Ink) -> AnyElement {
+        match row {
+            Prepared::Node {
+                id,
+                kind,
+                name,
+                label,
+                badge,
+            } => self.node(*id, *kind, name, label, badge.as_ref(), current, i),
+            Prepared::Line { folder, line, text } => self.line(*folder, *line, text, i),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn node(
+        &self,
+        id: NodeId,
+        kind: NodeKind,
+        name: &str,
+        label: &SharedString,
+        badge: Option<&(SharedString, SharedString)>,
+        current: bool,
+        i: Ink,
+    ) -> AnyElement {
+        let Ink { m, t, .. } = i;
+        let content = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .gap(m.px(4.0))
+            .min_w_0()
+            .pl(m.px(2.0))
+            .child(
+                icon(
+                    if kind == NodeKind::Directory {
+                        "folder"
+                    } else {
+                        "document"
+                    },
+                    m,
+                )
+                .size(15.0)
+                .color(t.text),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(label.clone()),
+            )
+            .child(self.trailing(id, kind, name, badge, current, i));
+        // Tests find a row's content, to place its indentation and triangle.
+        #[cfg(test)]
+        let content = content.automation_id(format!("explorer-content-{}", id.0));
+        content.into_any_element()
+    }
+
+    /// The trailing `.explorer-git-badge` and `.explorer-row-rename` (a file row's pencil,
+    /// shown on hover or on the focused row; hidden, it takes no room).
+    fn trailing(
+        &self,
+        id: NodeId,
+        kind: NodeKind,
+        name: &str,
+        badge: Option<&(SharedString, SharedString)>,
+        current: bool,
+        i: Ink,
+    ) -> impl IntoElement {
+        let Ink { m, t, tr } = i;
+        let badge = badge.map(|(text, description)| {
+            let badge_id = SharedString::from(format!("explorer-badge-{}", id.0));
+            let shown = div().id(badge_id.clone());
+            let shown = if self.ids {
+                shown
+                    .automation_id(badge_id.clone())
+                    .accessible_name(description.clone())
+            } else {
+                shown
+            };
+            titled(
+                shown
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .min_w(m.px(14.0))
+                    .px(m.px(3.0))
+                    .rounded(m.px(3.0))
+                    .border(m.border(1.0))
+                    .border_color(t.border)
+                    .text_size(m.px(11.0))
+                    .line_height(m.px(15.0))
+                    .font_weight(css_weight(600.0))
+                    .text_color(t.accent)
+                    .child(text.clone()),
+                badge_id,
+                Some(description.clone()),
+            )
+        });
+        let gap = if badge.is_some() { 4.0 } else { 0.0 };
+        let live = self.live();
+        div()
+            .ml_auto()
+            .flex_none()
+            .flex()
+            .items_center()
+            .children(badge)
+            .when(kind == NodeKind::File, |el| {
+                let reason = write::rename_reason(self.disabled || !live, Some(kind));
+                let pencil = SharedString::from(format!("explorer-rename-{}", id.0));
+                let label = tr.f(Msg::ExplorerRenameNamed, &[name]);
+                let tip = reason.map_or_else(|| label.clone(), |r| tr.t(r));
+                let control = div().id(pencil.clone());
+                let control = if self.ids {
+                    control
+                        .automation_id(pencil.clone())
+                        .accessible(gpui::Role::Button, label)
+                } else {
+                    control
+                };
+                el.child(
+                    div()
+                        .flex_none()
+                        .overflow_hidden()
+                        .when(current, |el| el.ml(m.px(gap)))
+                        .when(!current, |el| el.w(m.px(0.0)).opacity(0.0))
+                        .group_hover(group(id), move |s| s.w_auto().ml(m.px(gap)).opacity(1.0))
+                        .child(titled(
+                            control
+                                .flex()
+                                .items_center()
+                                .px(m.px(3.0))
+                                .py(m.px(1.0))
+                                .rounded(m.px(4.0))
+                                .when(reason.is_some(), |el| el.opacity(0.5))
+                                .when(reason.is_none() && live, |el| {
+                                    el.cursor_pointer()
+                                        .hover(move |s| s.bg(t.control_hover))
+                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                            cx.stop_propagation()
+                                        })
+                                        .on_click(self.ask(Intent::Rename(id)))
+                                })
+                                .child(icon("pencil-square", m).size(14.0).color(t.text)),
+                            pencil,
+                            Some(tip),
+                        )),
+                )
+            })
+    }
+
+    /// A folder's line, at the tree's left edge: "Pasta vazia", or its refused
+    /// listing (`.explorer-inline-error`) with "Tentar novamente", wrapped.
+    fn line(&self, folder: NodeId, line: Inline, text: &SharedString, i: Ink) -> AnyElement {
+        let Ink { m, t, tr } = i;
+        if line == Inline::Empty {
+            return div()
+                .w_full()
+                .px(m.px(10.0))
+                .py(m.px(6.0))
+                .text_color(t.text_muted)
+                .child(text.clone())
+                .into_any_element();
+        }
+        let label = tr.t(Msg::ExplorerRetry);
+        // The static copy draws the button's label alone: no control, no id to repeat.
+        let retry = if self.ids {
+            button(SharedString::from(format!("explorer-retry-{}", folder.0)))
+                .plain()
+                .label(label)
+                .text(12.0, 400.0)
+                .foreground(t.text_muted)
+                .disabled(self.disabled || !self.live())
+                .on_click(self.ask(Intent::Retry))
+                .into_any_element()
+        } else {
+            div().text_size(m.px(12.0)).child(label).into_any_element()
+        };
+        div()
+            .id(SharedString::from(format!("explorer-error-{}", folder.0)))
+            .accessible_role(gpui::Role::Alert)
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(m.px(4.0))
+            .px(m.px(10.0))
+            .py(m.px(6.0))
+            .text_color(t.text_muted)
+            .child(div().child(text.clone()))
+            .child(retry)
+            .into_any_element()
+    }
+
+    /// A node's row as a whole (`.explorer-row`), around the tree's `element` (its
+    /// indentation, triangle and content): the open file's fill, the hover fill, the outline
+    /// after a key, the tooltip and the room before the triangle, over the whole row as
+    /// always. A folder's line is its content alone.
+    pub(crate) fn whole(
+        &self,
+        row: &Prepared,
+        element: AnyElement,
+        outline: bool,
+        i: Ink,
+    ) -> AnyElement {
+        let Prepared::Node {
+            id,
+            kind,
+            label,
+            badge,
+            ..
+        } = row
+        else {
+            return element;
+        };
+        let Ink { m, t, tr } = i;
+        let blocked = *kind == NodeKind::Blocked;
+        let title = match badge {
+            _ if blocked => tr.f(Msg::ExplorerRowUnsupported, &[label]),
+            Some((_, description)) => format!("{label} — {description}").into(),
+            None => label.clone(),
+        };
+        let item = SharedString::from(format!("explorer-item-{}", id.0));
+        let edge = if outline {
+            t.accent
+        } else {
+            gpui::transparent_black()
+        };
+        let whole = div()
+            .id(item.clone())
+            .group(group(*id))
+            .w_full()
+            .min_w_0()
+            .h(m.px(ROW))
+            .border(m.border(EDGE))
+            .border_color(edge)
+            .pl(m.px(PAD_LEFT))
+            .pr(m.px(PAD_RIGHT))
+            .cursor_pointer()
+            .when(self.active == Some(*id), |el| {
+                el.bg(t.surface.blend(t.accent.opacity(0.18)))
+            })
+            .hover(move |s| s.bg(t.border))
+            .when(blocked || self.disabled, |el| el.opacity(0.6))
+            .child(element);
+        // The hover only shows the tooltip: no eased progress, so a row that comes under a
+        // resting pointer as the tree scrolls asks for no frame of its own.
+        titled(whole, item, Some(title)).still().into_any_element()
+    }
+}
+
+/// The hover group of node `id`'s row: its pencil shows while the pointer is over the row.
+fn group(id: NodeId) -> SharedString {
+    SharedString::from(format!("explorer-row-{}", id.0))
+}

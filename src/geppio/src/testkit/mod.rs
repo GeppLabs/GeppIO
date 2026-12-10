@@ -11,6 +11,10 @@
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_explorer;
+#[cfg(test)]
+mod tests_explorer_work;
+#[cfg(test)]
 mod tests_rest;
 
 use std::{

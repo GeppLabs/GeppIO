@@ -54,8 +54,9 @@ pub(crate) struct Inner {
     pub rendered: Range<usize>,
     /// The keys of the rows laid out at the last frame, in the order of `rendered`.
     pub drawn: Vec<RowKey>,
-    /// Measured heights by key ([`RowHeights::Measured`]).
-    pub measured: std::collections::HashMap<RowKey, f32>,
+    /// The rows measured at another height than the estimate ([`RowHeights::Measured`]), by
+    /// key: their height and the index they had.
+    pub measured: std::collections::HashMap<RowKey, (f32, usize)>,
     /// The type-ahead text and when its last character came (ms on GeppUI's clock).
     pub typed: (String, f64),
 }
@@ -144,7 +145,9 @@ impl ListState {
 impl Inner {
     /// Reads the provider's heights and moves the cursor, the selection and the scroll
     /// anchor to the rows' new places when its revision changed since the last frame. One
-    /// pass over the rows for rows of their own heights; nothing per row otherwise.
+    /// pass over the rows for rows of known heights; for measured rows, one
+    /// [`ListRows::index_of`] per row measured at another height than the estimate; nothing
+    /// per row otherwise.
     pub fn sync(&mut self, rows: &dyn ListRows) {
         let revision = rows.revision();
         let count = rows.count();
@@ -157,22 +160,19 @@ impl Inner {
             RowHeights::Uniform(height) => Heights::uniform(count, height),
             RowHeights::Known => Heights::varied((0..count).map(|i| rows.height(i)).collect()),
             RowHeights::Measured(estimate) => {
+                // Each row measured at another height is found again by its key; a row that
+                // went is forgotten.
                 let measured = std::mem::take(&mut self.measured);
                 let mut kept = std::collections::HashMap::new();
-                let heights = (0..count)
-                    .map(|i| {
-                        let key = rows.key(i);
-                        match measured.get(&key) {
-                            Some(h) => {
-                                kept.insert(key, *h);
-                                *h
-                            }
-                            None => estimate,
-                        }
-                    })
-                    .collect();
+                let mut own = Vec::new();
+                for (key, (height, was)) in measured {
+                    if let Some(index) = rows.index_of(key, was) {
+                        kept.insert(key, (height, index));
+                        own.push((index, height));
+                    }
+                }
                 self.measured = kept;
-                Heights::varied(heights)
+                Heights::sparse(count, estimate, own)
             }
         };
         if first {
@@ -249,8 +249,9 @@ impl Inner {
     }
 }
 
-/// The list as a scroll target: what its scrollbar reads and moves.
-pub(crate) struct Scroll(pub ListState);
+/// The list as a scroll target: what its scrollbar reads and moves, unless the list is
+/// locked (`true`), when the bar moves nothing.
+pub(crate) struct Scroll(pub ListState, pub bool);
 
 impl ScrollTarget for Scroll {
     fn offset(&self) -> Point<Pixels> {
@@ -265,6 +266,9 @@ impl ScrollTarget for Scroll {
         self.0.0.borrow().bounds
     }
     fn set_offset(&self, offset: Point<Pixels>) {
+        if self.1 {
+            return;
+        }
         let mut s = self.0.0.borrow_mut();
         let scale = s.scale.max(f32::EPSILON);
         s.scroll = f64::from(-f32::from(offset.y) / scale);

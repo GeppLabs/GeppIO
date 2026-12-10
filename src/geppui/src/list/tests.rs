@@ -26,6 +26,9 @@ pub(super) struct Rows {
     /// Answers type-ahead from an index of its own (here: never a match).
     pub indexed: bool,
     pub finds: Cell<usize>,
+    /// `index_of` calls, and the last row built.
+    pub index_ofs: Cell<usize>,
+    pub last_built: Cell<usize>,
 }
 
 impl Rows {
@@ -43,7 +46,16 @@ impl Rows {
             height_calls: Cell::default(),
             indexed: false,
             finds: Cell::default(),
+            index_ofs: Cell::default(),
+            last_built: Cell::default(),
         })
+    }
+
+    /// `count` rows whose content is `heights(index)` tall.
+    pub fn sized(count: usize, heights: fn(usize) -> f32) -> Rc<Self> {
+        let mut rows = Rc::into_inner(Self::new(count)).unwrap_or_else(|| unreachable!());
+        rows.heights = Some(heights);
+        Rc::new(rows)
     }
 
     /// Forgets what was asked so far.
@@ -54,6 +66,7 @@ impl Rows {
             &self.keys,
             &self.names,
             &self.height_calls,
+            &self.index_ofs,
         ] {
             counter.set(0);
         }
@@ -75,8 +88,18 @@ impl ListRows for Rows {
     fn render(&self, rows: &[RowState], _: &mut Window, _: &mut App) -> Vec<AnyElement> {
         self.renders.set(self.renders.get() + 1);
         self.rendered.set(self.rendered.get() + rows.len());
+        if let Some(last) = rows.last() {
+            self.last_built.set(self.last_built.get().max(last.index));
+        }
         rows.iter()
-            .map(|row| div().child(format!("{}", row.key)).into_any_element())
+            .map(|row| {
+                let content = div().child(format!("{}", row.key));
+                match self.heights {
+                    Some(height) => content.h(px(height(row.index))),
+                    None => content,
+                }
+                .into_any_element()
+            })
             .collect()
     }
     fn height(&self, index: usize) -> f32 {
@@ -87,6 +110,7 @@ impl ListRows for Rows {
         self.revision.get()
     }
     fn index_of(&self, key: RowKey, _: usize) -> Option<usize> {
+        self.index_ofs.set(self.index_ofs.get() + 1);
         let index = key.checked_sub(self.base.get())? as usize;
         (index < self.count.get()).then_some(index)
     }

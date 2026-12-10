@@ -297,12 +297,17 @@ impl ExplorerSession {
             }
             Ok(children) => {
                 self.errors.remove(&id);
-                // The rows change when the folder shows its children and they differ.
-                let cached = self.children.get(&id).map_or(&[][..], |nodes| &nodes[..]);
-                if cached != children.as_slice() && self.shows_children_of(id) {
+                // The rows change when the folder shows its children and they differ; an
+                // equal listing keeps the one held, so its copies stay shared.
+                let cached = self.children.get(&id);
+                let same = cached.is_some_and(|nodes| nodes[..] == children[..]);
+                let differs = cached.map_or(&[][..], |nodes| &nodes[..]) != children.as_slice();
+                if differs && self.shows_children_of(id) {
                     self.revision += 1;
                 }
-                self.children.insert(id, children.into());
+                if !same {
+                    self.children.insert(id, children.into());
+                }
                 self.prune();
             }
         }

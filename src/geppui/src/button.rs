@@ -24,6 +24,7 @@ pub struct Titled {
     element: gpui::Stateful<gpui::Div>,
     key: SharedString,
     text: Option<SharedString>,
+    still: bool,
 }
 
 /// Wraps `element` with the tooltip `text` (none: the element is returned unchanged).
@@ -36,6 +37,17 @@ pub fn titled(
         element,
         key: key.into(),
         text,
+        still: false,
+    }
+}
+
+impl Titled {
+    /// The hover only shows the tooltip: no eased progress, so the element asks for no frame
+    /// as the pointer comes and goes (a list's rows, which may change under a resting
+    /// pointer as the list scrolls).
+    pub fn still(mut self) -> Self {
+        self.still = true;
+        self
     }
 }
 
@@ -48,7 +60,10 @@ impl RenderOnce for Titled {
         let quiet = state.read(cx).pressed;
         let element = self
             .element
-            .on_hover(hover_listener(state.clone()))
+            .on_hover(crate::pressable::hover_listener_with(
+                state.clone(),
+                self.still,
+            ))
             .on_any_mouse_down(press_listener(state.clone()))
             .on_mouse_move(drag_over_listener(state));
         if quiet {

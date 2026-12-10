@@ -2,6 +2,11 @@
 //! size, the roving focus, the keyboard (Up/Down, Home/End, Left/Right, Enter/Space) and the
 //! row indentation. Keys only produce an effect; the host applies it (focus, the session's
 //! toggle, or opening a file through the document owner).
+//!
+//! The rows and the keys stay the reference of the recorded results
+//! (`tests/cases/explorer.json`), and [`rows`] still serves the application's state for its
+//! test channel; they no longer drive the application, whose Explorer reads the session by
+//! index and takes its keys from the component library's tree.
 
 use super::session::ExplorerSession;
 use super::{ExplorerNode, NodeId, NodeKind};

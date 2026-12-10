@@ -283,3 +283,36 @@ fn a_held_key_does_not_activate_the_element_its_press_focused(cx: &mut TestAppCo
     view.press_held("space", 4);
     assert_eq!(view.read(|v, _| (v.deleted, v.confirmed)), (1, 1));
 }
+
+/// One element with a tooltip whose hover is still ([`crate::button::Titled::still`]).
+struct Still;
+
+impl Render for Still {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().p(px(10.0)).child(
+            crate::button::titled(
+                crate::AutomationId::automation_id(div(), "still")
+                    .w(px(60.0))
+                    .h(px(20.0)),
+                "still",
+                Some("A tooltip".into()),
+            )
+            .still(),
+        )
+    }
+}
+
+#[gpui::test]
+fn a_still_hover_asks_for_no_frame_as_the_pointer_comes(cx: &mut TestAppContext) {
+    let mut view = ViewTest::open(cx, (200.0, 100.0), |_, _| Still);
+    view.update_appearance(|appearance| appearance.reduced_motion = false);
+    view.update(|_, _, cx| crate::button::probe_hover("still", cx));
+    view.hover("still");
+    let now = view.read(|_, cx| crate::appearance(cx).clock.now());
+    let probed = view.read(|_, cx| crate::button::probed_hover("still", now, cx));
+    assert_eq!(probed, Some((1.0, false)), "hovered at once, nothing eases");
+    let frames = view
+        .cx()
+        .update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(frames, 0, "no frame asked for while the pointer rests");
+}

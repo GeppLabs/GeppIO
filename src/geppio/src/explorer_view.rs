@@ -10,37 +10,36 @@
 //!   finished operation is applied only when its ticket is still current.
 //! - Collapsing and expanding an already listed folder touch memory only and apply at once.
 //! - Writes come from the name form ("Criar arquivo", "Criar pasta", "Renomear arquivo").
-//! - A file row's click or Enter opens the file in the editor through the grant
-//!   ([`Op::OpenFile`], [`crate::document_view`]).
+//! - The tree is drawn and driven by [`crate::explorer_tree`]: a file row's press, Enter or
+//!   Space opens the file in the editor through the grant ([`Op::OpenFile`],
+//!   [`crate::document_view`]).
 //! - The remembered project is read once at startup (status only), written when a folder
 //!   opens or closes, while documents change (coalesced, [`crate::workspace_view`]) and when
 //!   the window closes, and restored only after the native consent.
 use std::path::PathBuf;
 
-use geppio_core::explorer::tree::{self, Key, KeyEffect, Row};
+use geppio_core::explorer::tree;
 use geppio_core::explorer::write::{self, Mutation};
 use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
 use geppio_core::workspace::{self, Project, WorkspaceStatus};
 use geppui::{
-    Accessible, AutomationId, DialogButtonKind, Metrics, TextField, Theme, button, css_weight,
-    dialog, dialog_button, icon, icon_button, titled,
+    Accessible, DialogButtonKind, Metrics, TextField, Theme, button, css_weight, dialog,
+    dialog_button, icon_button, titled,
 };
 use gpui::{
-    AnyElement, AnyWindowHandle, AppContext, ClickEvent, Context, Entity, FocusHandle,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder,
-    px,
+    AnyElement, AnyWindowHandle, AppContext, Context, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, ScrollHandle, SharedString, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
+use crate::explorer_tree::ExplorerTree;
 use crate::git_view::DiskChange;
 use crate::i18n::{Msg, TextArg};
 pub(crate) use crate::workspace_view::RememberState;
 use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
-/// `.explorer-row` height.
-const ROW: f32 = 24.0;
 /// The longest a window close waits for an operation or the project save.
 const CLOSE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -100,8 +99,9 @@ enum After {
 
 /// The Explorer's session state for this window.
 pub struct ExplorerUi {
-    /// The shared navigation state (root, listings, expansion, errors, focus, scroll).
-    pub session: ExplorerSession,
+    /// The shared navigation state (root, listings, expansion, errors); it changes through
+    /// [`ExplorerUi::update`] alone, so the tree always follows it.
+    session: ExplorerSession,
     /// The navigation grant and the remembered project; away while an operation holds them.
     held: Option<Held>,
     /// An operation (or the folder picker, or the restore consent) is running.
@@ -110,12 +110,9 @@ pub struct ExplorerUi {
     ticket: u64,
     /// Whether the open root holds a `.git` entry (`None` without a root or before a look).
     pub has_git: Option<bool>,
-    /// The roving tab stop of the tree: it sits on the focused row.
-    pub tree_focus: FocusHandle,
-    /// Whether the tree held the keyboard focus when this frame began.
-    pub tree_focused: bool,
-    /// The tree viewport, shared by the activity and the widget (one shows at a time).
-    pub scroll: ScrollHandle,
+    /// The tree, its focus and scroll, shared by the activity and the widget (one shows at a
+    /// time); the session's rows as the tree reads them.
+    pub tree: ExplorerTree,
     pub git_scroll: ScrollHandle,
     /// Where "Atualizar" sits after the Git message, measured on the last frame: its x and
     /// its line when it fits after the message's last line (inline flow), `None` otherwise.
@@ -172,9 +169,7 @@ impl ExplorerUi {
             busy: false,
             ticket: 0,
             has_git: None,
-            tree_focus: cx.focus_handle().tab_stop(true),
-            tree_focused: false,
-            scroll: ScrollHandle::new(),
+            tree: ExplorerTree::new(),
             git_scroll: ScrollHandle::new(),
             git_inline: std::rc::Rc::default(),
             protected,
@@ -192,6 +187,26 @@ impl ExplorerUi {
             exclude: None,
             epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }
+    }
+
+    /// The shared navigation state.
+    pub(crate) fn session(&self) -> &ExplorerSession {
+        &self.session
+    }
+
+    /// The one way the session changes: `f` changes it, then the tree follows, showing
+    /// `touched` (a folder the tree just folded or unfolded) as the session holds it. A focus
+    /// `f` set (a new root, a write) takes the tree's cursor and is spent.
+    pub(crate) fn update<R>(
+        &mut self,
+        touched: Option<NodeId>,
+        f: impl FnOnce(&mut ExplorerSession) -> R,
+    ) -> R {
+        let out = f(&mut self.session);
+        let focus = self.session.focus();
+        self.session.set_focus(None);
+        self.tree.sync(&self.session, focus, touched);
+        out
     }
 
     /// The navigation grant and the memory, while no operation holds them.
@@ -304,11 +319,11 @@ impl Workbench {
                 }
                 None => {
                     this.explorer.busy = false;
-                    if let Some(held) = this.explorer.held.as_mut() {
+                    if let Some(mut held) = this.explorer.held.take() {
                         // A canceled picker only clears the message.
-                        this.explorer
-                            .session
-                            .select(&mut MemoryBridge(&mut held.store));
+                        let bridge = &mut MemoryBridge(&mut held.store);
+                        this.explorer.update(None, |s| s.select(bridge));
+                        this.explorer.held = Some(held);
                     }
                     this.explorer_resume_close(cx);
                     cx.notify();
@@ -350,13 +365,6 @@ impl Workbench {
         }
         self.explorer.ticket += 1;
         let ticket = self.explorer.ticket;
-        // Operations that set the root or the focus themselves; the others keep what the
-        // user moved meanwhile.
-        let keep_focus = !matches!(
-            op,
-            Op::Select(_) | Op::RestoreFinish(_) | Op::Release | Op::Mutate { .. }
-        );
-        let keep_scroll = !matches!(op, Op::Select(_) | Op::RestoreFinish(_) | Op::Release);
         let before = self.explorer.session.root().map(|root| root.id);
         // What the operation may change on disk for the Git status (`diskVersion`).
         let disk = match op {
@@ -383,33 +391,25 @@ impl Workbench {
         cx.spawn(async move |this, cx| {
             let outcome = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.explorer_finish(
-                    ticket,
-                    outcome,
-                    (keep_focus, keep_scroll),
-                    (after, disk),
-                    before,
-                    cx,
-                )
+                this.explorer_finish(ticket, outcome, (after, disk), before, cx)
             });
         })
         .detach();
         cx.notify();
     }
 
-    /// Applies a finished operation if it is still current. Expanding, refreshing and the
-    /// project settings keep the focus and scroll the user moved meanwhile.
+    /// Applies a finished operation if it is still current. Only the operations that set
+    /// the focus (a new root, a write) move the tree's cursor; the others keep it.
     fn explorer_finish(
         &mut self,
         ticket: u64,
         outcome: Outcome,
-        (keep_focus, keep_scroll): (bool, bool),
         (after, disk): (After, Option<DiskChange>),
         before: Option<NodeId>,
         cx: &mut Context<Self>,
     ) {
         let Outcome {
-            session: mut next,
+            session: next,
             mut held,
             status,
             persisted,
@@ -437,7 +437,8 @@ impl Workbench {
                 held.store.revoke();
                 self.explorer.workspace = Some(status);
                 self.explorer.held = Some(held);
-                self.explorer.session.replace_with(ExplorerSession::new());
+                self.explorer
+                    .update(None, |s| s.replace_with(ExplorerSession::new()));
                 self.explorer.has_git = None;
                 self.explorer.busy = false;
                 self.explorer.form = None;
@@ -464,18 +465,13 @@ impl Workbench {
             self.workspace_decide(next, held, restoring, cx);
             return;
         }
-        if keep_focus {
-            next.set_focus(self.explorer.session.focus());
-        }
-        if keep_scroll {
-            next.set_scroll(self.explorer.session.scroll());
-        }
         let root = next.root().map(|root| root.id);
         let changed = root.is_some() && root != before;
         // A write that was not refused changed the tree (`mutationVersion`).
         let mutated = matches!(disk, Some(DiskChange::Written))
             && next.disk_version() != self.explorer.session.disk_version();
-        self.explorer.session.replace_with(next);
+        // The tree follows; a new root starts a new tree, scrolled to the top.
+        self.explorer.update(None, |s| s.replace_with(next));
         self.explorer.workspace = Some(status);
         self.explorer.held = Some(held);
         self.explorer.busy = false;
@@ -492,9 +488,6 @@ impl Workbench {
             .is_some_and(|f| Some(f.root) != root)
         {
             self.explorer.form = None;
-        }
-        if root != before {
-            self.explorer.scroll.set_offset(point(px(0.0), px(0.0)));
         }
         if changed && matches!(after, After::Done | After::Restored) {
             if self.menu == Some(Menu::Project) {
@@ -520,11 +513,11 @@ impl Workbench {
                 // `mutate`: a created file opens in the editor, unless the editor is busy.
                 if let Some((node, result)) = opened {
                     if self.documents_disabled() {
-                        self.explorer.session.open_failed(None);
+                        self.explorer.update(None, |s| s.open_failed(None));
                     } else if !self.document_explorer_opened(node, result, cx) {
                         let reason = self.documents.notice.clone();
                         let reason = reason.unwrap_or_else(|| Msg::ExplorerCheckTree.into());
-                        self.explorer.session.open_failed(Some(reason));
+                        self.explorer.update(None, |s| s.open_failed(Some(reason)));
                     }
                 }
             }
@@ -554,20 +547,27 @@ impl Workbench {
     }
 
     /// A folder row's toggle (`session.toggle`): collapsing and expanding a listed folder
-    /// apply at once; a folder without a listing is listed in the background.
+    /// apply at once; a folder without a listing is listed in the background; nothing while
+    /// the Explorer is busy. The tree then shows `id` as the session holds it.
     pub(crate) fn explorer_toggle(&mut self, id: NodeId, kind: NodeKind, cx: &mut Context<Self>) {
-        if self.explorer_disabled() || kind != NodeKind::Directory {
-            return;
-        }
-        let session = &mut self.explorer.session;
-        if session.is_expanded(id) || !session.needs_listing(id) {
-            if let Some(held) = self.explorer.held.as_mut() {
-                session.toggle(id, kind, &mut MemoryBridge(&mut held.store));
+        let session = &self.explorer.session;
+        let memory = session.is_expanded(id) || !session.needs_listing(id);
+        let held = self.explorer.held.take();
+        match held {
+            Some(mut held) if !self.explorer_disabled() && memory => {
+                let (ui, bridge) = (&mut self.explorer, &mut MemoryBridge(&mut held.store));
+                ui.update(Some(id), |s| s.toggle(id, kind, bridge));
+                ui.held = Some(held);
             }
-            cx.notify();
-            return;
+            held => {
+                self.explorer.held = held;
+                if !self.explorer_disabled() && kind == NodeKind::Directory {
+                    self.explorer_start(Op::Toggle(id, kind), After::Nothing, cx);
+                }
+                self.explorer.update(Some(id), |_| ());
+            }
         }
-        self.explorer_start(Op::Toggle(id, kind), After::Nothing, cx);
+        cx.notify();
     }
 
     /// "Atualizar árvore" and "Tentar novamente" (`session.refresh`).
@@ -710,7 +710,8 @@ impl Workbench {
                 );
             }
             _ => {
-                explorer_fs::cancel_restoration(&mut held, &mut self.explorer.session);
+                let ui = &mut self.explorer;
+                ui.update(None, |s| explorer_fs::cancel_restoration(&mut held, s));
                 self.explorer.held = Some(held);
                 self.explorer.busy = false;
                 self.workspace_restore_ended(cx);
@@ -732,108 +733,6 @@ impl Workbench {
         self.explorer_start(Op::OpenFile(id), After::Open, cx);
     }
 
-    /// A click on a row: focus it, then toggle a folder or open a file in the editor.
-    fn explorer_click(
-        &mut self,
-        id: NodeId,
-        kind: NodeKind,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.explorer.session.set_focus(Some(id));
-        window.focus(&self.explorer.tree_focus, cx);
-        if kind == NodeKind::Directory {
-            self.explorer_toggle(id, kind, cx);
-        } else if kind == NodeKind::File {
-            self.document_open_node(id, cx);
-        }
-        cx.notify();
-    }
-
-    /// The tree keyboard on the focused row (`tree::key`); F2 asks to rename it.
-    fn explorer_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let key = match e.keystroke.key.as_str() {
-            "up" => Key::Up,
-            "down" => Key::Down,
-            "home" => Key::Home,
-            "end" => Key::End,
-            "left" => Key::Left,
-            "right" => Key::Right,
-            "enter" => Key::Enter,
-            "space" => Key::Space,
-            "f2" => {
-                cx.stop_propagation();
-                let session = &self.explorer.session;
-                let rows = tree::rows(session);
-                let focused = tree::focused(&rows, session.focus());
-                drop(rows);
-                if let Some(id) = focused {
-                    self.explorer_prompt(Mutation::RenameFile, Some(id), window, cx);
-                }
-                return;
-            }
-            _ => return,
-        };
-        cx.stop_propagation();
-        let session = &self.explorer.session;
-        let rows = tree::rows(session);
-        let Some(index) = tree::focused_index(&rows, session.focus()) else {
-            return;
-        };
-        let effect = tree::key(session, &rows, index, key);
-        let kind = |id: NodeId| {
-            rows.iter()
-                .find(|row| row.node.id == id)
-                .map(|row| row.node.kind)
-        };
-        let target = match effect {
-            KeyEffect::Toggle(id) => kind(id).map(|k| (id, k)),
-            _ => None,
-        };
-        let reveal = match effect {
-            KeyEffect::Focus(id) => rows.iter().position(|row| row.node.id == id),
-            _ => None,
-        };
-        drop(rows);
-        match effect {
-            KeyEffect::Focus(id) => {
-                self.explorer.session.set_focus(Some(id));
-                if let Some(index) = reveal {
-                    self.explorer_reveal(index);
-                }
-            }
-            KeyEffect::Toggle(_) => {
-                if let Some((id, kind)) = target {
-                    self.explorer_toggle(id, kind, cx);
-                }
-            }
-            KeyEffect::Open(id) => self.document_open_node(id, cx),
-            KeyEffect::None => {}
-        }
-        cx.notify();
-    }
-
-    /// Keeps the row at `index` inside the tree viewport (a focused
-    /// row is scrolled into view).
-    fn explorer_reveal(&mut self, index: usize) {
-        let m = self.metrics;
-        let handle = &self.explorer.scroll;
-        let viewport = m.css(handle.bounds().size.height);
-        if viewport <= 0.0 {
-            return;
-        }
-        let offset = -m.css(handle.offset().y);
-        let top = index as f32 * ROW;
-        let next = if top < offset {
-            top
-        } else if top + ROW > offset + viewport {
-            top + ROW - viewport
-        } else {
-            return;
-        };
-        handle.set_offset(point(px(0.0), -m.px(next.max(0.0))));
-    }
-
     // ---- writes ---------------------------------------------------------------------------
 
     /// `prompt`: opens the name form for the row `id` (the focused row when `None`). A
@@ -850,15 +749,14 @@ impl Workbench {
         let Some(root) = session.root().cloned() else {
             return;
         };
-        let rows = tree::rows(session);
-        let id = id.or_else(|| tree::focused(&rows, session.focus()));
-        let Some(row) = rows.iter().find(|row| Some(row.node.id) == id) else {
+        let id = id.or_else(|| self.explorer.tree.focused(session));
+        let Some(node) = id.and_then(|id| session.node(id)) else {
             return;
         };
         let allowed = if operation.renames() {
-            write::rename_reason(disabled, Some(row.node.kind)).is_none()
+            write::rename_reason(disabled, Some(node.kind)).is_none()
         } else {
-            !disabled && row.node.kind == NodeKind::Directory
+            !disabled && node.kind == NodeKind::Directory
         };
         if !allowed || self.explorer.form.is_some() {
             return;
@@ -866,18 +764,16 @@ impl Workbench {
         let form = NameForm {
             operation,
             root: root.id,
-            node: row.node.id,
-            parent: row.parent,
-            original: row.node.name.clone(),
-            path: if row.path.is_empty() {
-                root.label()
-            } else {
-                row.path.as_str().into()
+            node: node.id,
+            parent: session.parent(node.id),
+            original: node.name.clone(),
+            path: match session.path(node.id) {
+                Some(path) if !path.is_empty() => path.into(),
+                _ => root.label(),
             },
             submitting: false,
             return_focus: window.focused(cx),
         };
-        drop(rows);
         let initial = if operation.renames() {
             form.original.clone()
         } else {
@@ -1143,8 +1039,8 @@ impl Workbench {
         // operation (closing a dirty tab, a save) disables the whole Explorer too.
         let disabled = self.explorer_disabled() || locked;
         let live = interactive && !locked;
-        let rows = tree::rows(session);
-        let focused = tree::focused(&rows, session.focus());
+        // The tree's cursor, else its first row: the node alone, never every row.
+        let focused = self.explorer.tree.focused(session);
         let root = session.root().cloned();
         let header = div()
             .flex()
@@ -1216,17 +1112,14 @@ impl Workbench {
             .text_color(t.text)
             .child(header);
         if let Some(root) = root.as_ref() {
-            let selected = rows.iter().find(|row| Some(row.node.id) == focused);
-            let selected_name = selected.map(|row| tr.arg(&row.node.label()));
-            let selected_title = selected.map(|row| {
-                if row.path.is_empty() {
-                    tr.arg(&root.label())
-                } else {
-                    row.path.clone().into()
-                }
+            let selected = focused.and_then(|id| session.node(id));
+            let selected_name = selected.map(|node| tr.arg(&node.label()));
+            let selected_title = selected.map(|node| match session.path(node.id) {
+                Some(path) if !path.is_empty() => path.into(),
+                _ => tr.arg(&root.label()),
             });
             // `.explorer-write-actions`: the selected (focused) row's writes.
-            let selected_kind = selected.map(|row| row.node.kind);
+            let selected_kind = selected.map(|node| node.kind);
             let creates = !disabled && live && selected_kind == Some(NodeKind::Directory);
             let rename_reason = write::rename_reason(disabled || !live, selected_kind);
             let rename_tip = rename_reason.unwrap_or(Msg::ExplorerRenameFileShortcut);
@@ -1389,66 +1282,12 @@ impl Workbench {
                     ),
             );
         }
-        // The Git badges of this root's snapshot (`gitDecorations`).
-        let decorations =
-            git::labels::decorations(self.git.status_of(root.as_ref().map(|root| root.id)));
-        let tree = root.as_ref().map(|_| {
-            let mut items: Vec<AnyElement> = Vec::new();
-            for row in &rows {
-                let focus = Some(row.node.id) == focused;
-                let decoration = match row.node.kind {
-                    NodeKind::Directory => decorations.folders.get(&row.path),
-                    NodeKind::File => decorations.files.get(&row.path),
-                    NodeKind::Blocked => None,
-                };
-                items.push(
-                    self.explorer_row(row, focus, decoration, width, live, disabled, m, t, cx),
-                );
-                let id = row.node.id;
-                if row.node.kind == NodeKind::Directory && session.is_expanded(id) {
-                    if let Some(error) = session.error_of(id) {
-                        items.push(self.explorer_inline_error(
-                            id,
-                            error,
-                            disabled || !live,
-                            m,
-                            t,
-                            cx,
-                        ));
-                    } else if session.children(id).is_some_and(<[_]>::is_empty) {
-                        items.push(
-                            div()
-                                .px(m.px(10.0))
-                                .py(m.px(6.0))
-                                .text_color(t.text_muted)
-                                .child(tr.t(Msg::ExplorerEmptyFolder))
-                                .into_any_element(),
-                        );
-                    }
-                }
-            }
-            div()
-                .id("explorer-tree")
-                .accessible(gpui::Role::Tree, tr.t(Msg::ExplorerTree))
-                .flex()
-                .flex_col()
-                .children(items)
-        });
-        panel = panel.child(
-            div().flex_1().min_h_0().child(
-                geppui::scroll_area(
-                    if interactive {
-                        "explorer-scroll"
-                    } else {
-                        "explorer-scroll-copy"
-                    },
-                    &self.explorer.scroll,
-                )
-                .thin()
-                .locked(!interactive)
-                .children(tree),
-            ),
-        );
+        // The tree builds the rows on screen only (`crate::explorer_tree`); none without a
+        // folder.
+        let tree = root
+            .as_ref()
+            .map(|_| self.explorer_tree(interactive, live, disabled, cx));
+        panel = panel.child(div().flex_1().min_h_0().children(tree));
         let feedback: Option<SharedString> = if self.explorer.busy {
             Some(tr.t(Msg::ExplorerLoading))
         } else {
@@ -1480,236 +1319,15 @@ impl Workbench {
             .into_any_element()
     }
 
-    /// One `.explorer-row` (`treeitem`).
-    #[allow(clippy::too_many_arguments)]
-    fn explorer_row(
-        &self,
-        row: &Row<'_>,
-        focused: bool,
-        decoration: Option<&git::labels::Decoration>,
-        width: f32,
-        live: bool,
-        disabled: bool,
-        m: Metrics,
-        t: Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let session = &self.explorer.session;
-        let tr = crate::i18n::tr(cx);
-        let node = row.node;
-        let name = tr.arg(&node.label());
-        let (id, kind) = (node.id, node.kind);
-        let folder = kind == NodeKind::Directory;
-        let expanded = folder && session.is_expanded(id);
-        let selected = session.active() == Some(id);
-        let blocked = kind == NodeKind::Blocked;
-        let indent = tree::indent(row.level, f64::from(width)) as f32;
-        let accent = t.accent;
-        let key = SharedString::from(format!("explorer-node-{}", id.0));
-        let title = match decoration {
-            _ if blocked => tr.f(Msg::ExplorerRowUnsupported, &[&name]),
-            Some(d) => format!("{name} — {}", tr.text(&d.description)).into(),
-            None => name.clone(),
-        };
-        let chevron = if folder {
-            icon("chevron-right", m)
-                .size(12.0)
-                .color(t.text)
-                .rotate_half_turns(if expanded { 0.5 } else { 0.0 })
-                .into_any_element()
-        } else {
-            div().size(m.px(12.0)).into_any_element()
-        };
-        let group = SharedString::from(format!("explorer-row-{}", id.0));
-        let element = div()
-            .automation_id(key.clone())
-            .group(group.clone())
-            .accessible(gpui::Role::TreeItem, name.clone())
-            .when_some(decoration, |el, d| {
-                el.aria_description(tr.text(&d.description))
-            })
-            .aria_level(row.level)
-            .aria_position_in_set(row.position)
-            .aria_size_of_set(row.count)
-            .when(folder, |el| el.accessible_expanded(expanded))
-            .accessible_selected(selected)
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(m.px(4.0))
-            .w_full()
-            .min_w_0()
-            .h(m.px(ROW))
-            // A transparent 1px edge carries the inset focus outline; the padding gives it back.
-            .border(m.border(1.0))
-            .border_color(gpui::transparent_black())
-            .pl(m.px((indent - 1.0).max(0.0)))
-            .pr(m.px(5.0))
-            .cursor_pointer()
-            .when(selected, |el| {
-                el.bg(t.surface.blend(t.accent.opacity(0.18)))
-            })
-            .hover(move |s| s.bg(t.border))
-            .when(blocked || disabled, |el| el.opacity(0.6))
-            .when(live && focused, |el| {
-                el.track_focus(&self.explorer.tree_focus)
-                    .focus_visible(move |s| s.border_color(accent))
-                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                        this.explorer_key(e, window, cx)
-                    }))
-            })
-            .when(live, |el| {
-                el.on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-                    // Enter and Space act in the key handler.
-                    if !e.is_keyboard() {
-                        this.explorer_click(id, kind, window, cx);
-                    }
-                }))
-            })
-            .child(chevron)
-            .child(
-                icon(if folder { "folder" } else { "document" }, m)
-                    .size(15.0)
-                    .color(t.text),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(name),
-            )
-            // The trailing `.explorer-git-badge` and `.explorer-row-rename` (a file row's
-            // pencil, shown on hover or focus; hidden, it takes no room, as `display: none`).
-            .child({
-                let badge = decoration.map(|d| {
-                    let badge_id = SharedString::from(format!("explorer-badge-{}", id.0));
-                    titled(
-                        div()
-                            .automation_id(badge_id.clone())
-                            .accessible_name(tr.text(&d.description))
-                            .flex_none()
-                            .flex()
-                            .justify_center()
-                            .min_w(m.px(14.0))
-                            .px(m.px(3.0))
-                            .rounded(m.px(3.0))
-                            .border(m.border(1.0))
-                            .border_color(t.border)
-                            .text_size(m.px(11.0))
-                            .line_height(m.px(15.0))
-                            .font_weight(css_weight(600.0))
-                            .text_color(t.accent)
-                            .child(SharedString::from(d.badge.clone())),
-                        badge_id,
-                        Some(tr.text(&d.description)),
-                    )
-                });
-                let gap = if badge.is_some() { 4.0 } else { 0.0 };
-                div()
-                    .ml_auto()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .children(badge)
-                    .when(kind == NodeKind::File, |el| {
-                        let reason = write::rename_reason(disabled || !live, Some(kind));
-                        let pencil = SharedString::from(format!("explorer-rename-{}", id.0));
-                        let label = tr.f(Msg::ExplorerRenameNamed, &[&node.name]);
-                        let tip = reason.map_or_else(|| label.clone(), |r| tr.t(r));
-                        let shown = focused && live && self.explorer.tree_focused;
-                        el.child(
-                            div()
-                                .flex_none()
-                                .overflow_hidden()
-                                .when(shown, |el| el.ml(m.px(gap)))
-                                .when(!shown, |el| el.w(m.px(0.0)).opacity(0.0))
-                                .group_hover(group.clone(), move |s| {
-                                    s.w_auto().ml(m.px(gap)).opacity(1.0)
-                                })
-                                .child(titled(
-                                    div()
-                                        .automation_id(pencil.clone())
-                                        .accessible(gpui::Role::Button, label)
-                                        .flex()
-                                        .items_center()
-                                        .px(m.px(3.0))
-                                        .py(m.px(1.0))
-                                        .rounded(m.px(4.0))
-                                        .when(reason.is_some(), |el| el.opacity(0.5))
-                                        .when(reason.is_none() && live, |el| {
-                                            el.cursor_pointer()
-                                                .hover(move |s| s.bg(t.control_hover))
-                                                .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                                    cx.stop_propagation()
-                                                })
-                                                .on_click(cx.listener(
-                                                    move |this, _: &ClickEvent, window, cx| {
-                                                        cx.stop_propagation();
-                                                        this.explorer.session.set_focus(Some(id));
-                                                        window.focus(&this.explorer.tree_focus, cx);
-                                                        this.explorer_prompt(
-                                                            Mutation::RenameFile,
-                                                            Some(id),
-                                                            window,
-                                                            cx,
-                                                        );
-                                                    },
-                                                ))
-                                        })
-                                        .child(icon("pencil-square", m).size(14.0).color(t.text)),
-                                    pencil,
-                                    Some(tip),
-                                )),
-                        )
-                    })
-            });
-        titled(element, key, Some(title)).into_any_element()
-    }
-
-    /// `.explorer-inline-error`: a folder's refused listing and "Tentar novamente".
-    fn explorer_inline_error(
-        &self,
-        id: NodeId,
-        error: ExplorerError,
-        disabled: bool,
-        m: Metrics,
-        t: Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let tr = crate::i18n::tr(cx);
-        div()
-            .id(SharedString::from(format!("explorer-error-{}", id.0)))
-            .accessible_role(gpui::Role::Alert)
-            .flex()
-            .flex_wrap()
-            .items_end()
-            .gap(m.px(4.0))
-            .px(m.px(10.0))
-            .py(m.px(6.0))
-            .text_color(t.text_muted)
-            .child(div().child(tr.t(error.message())))
-            .child(
-                button(SharedString::from(format!("explorer-retry-{}", id.0)))
-                    .plain()
-                    .label(tr.t(Msg::ExplorerRetry))
-                    .text(12.0, 400.0)
-                    .foreground(t.text_muted)
-                    .disabled(disabled)
-                    .on_click(cx.listener(|this, _, _, cx| this.explorer_refresh(cx))),
-            )
-            .into_any_element()
-    }
-
     /// The trace's view of the Explorer: names, levels and kinds only, never a path.
     pub(crate) fn trace_explorer(&self) -> serde_json::Value {
         let session = &self.explorer.session;
         let tr = crate::i18n::current();
         let rows = tree::rows(session);
-        let focus = tree::focused(&rows, session.focus())
-            .and_then(|id| rows.iter().find(|row| row.node.id == id))
-            .map(|row| tr.arg(&row.node.label()));
+        // The tree's cursor, else its first row.
+        let tree = &self.explorer.tree;
+        let focus = tree.focused(session).and_then(|id| session.node(id));
+        let focus = focus.map(|node| tr.arg(&node.label()));
         serde_json::json!({
             "rows": rows
                 .iter()

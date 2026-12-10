@@ -18,7 +18,8 @@ use crate::workbench::Workbench;
 /// The tick is three phases of a caret's blink, and the steps of these tests end on a tick:
 /// that is why a caret's blink is due exactly one phase after the same instant below. With
 /// the tick gone, a test that names a blink moves time to the end of a phase itself.
-const MEMORY_TICK: [Duration; 2] = [Duration::from_millis(600), Duration::from_millis(1500)];
+pub(super) const MEMORY_TICK: [Duration; 2] =
+    [Duration::from_millis(600), Duration::from_millis(1500)];
 
 /// One phase of a caret's blink.
 const BLINK: Duration = Duration::from_millis(500);
@@ -27,7 +28,7 @@ const BLINK: Duration = Duration::from_millis(500);
 /// armed but the project memory's tick and those due `blink` from now. Two rounds: what the
 /// first round's timers armed as they fired is held to the same list.
 #[track_caller]
-fn assert_at_rest(app: &mut ViewTest<Workbench>, blink: &[Duration]) {
+pub(super) fn assert_at_rest(app: &mut ViewTest<Workbench>, blink: &[Duration]) {
     let allowed: Vec<Duration> = MEMORY_TICK.iter().chain(blink).copied().collect();
     app.assert_quiet_except_timers(&allowed);
     app.assert_quiet_except_timers(&allowed);
@@ -62,7 +63,7 @@ fn the_workbench_at_rest_arms_no_timer(cx: &mut TestAppContext) {
 fn explorer_row(app: &mut ViewTest<Workbench>, name: &str) -> String {
     app.elements()
         .into_iter()
-        .find(|e| e.id.starts_with("explorer-node-") && e.name.as_deref() == Some(name))
+        .find(|e| e.id.starts_with("explorer-tree-row-") && e.name.as_deref() == Some(name))
         .map(|e| e.id.to_string())
         .expect("the Explorer lists the file")
 }

@@ -1638,8 +1638,6 @@ impl Render for Workbench {
         self.viewport = (m.css(vp.width) as f64, m.css(vp.height) as f64);
         self.regions.reduced = geppui::appearance(cx).reduced_motion;
         self.metrics = m;
-        // The Explorer row's pencil shows while the tree holds the focus (`:focus-within`).
-        self.explorer.tree_focused = self.explorer.tree_focus.is_focused(window);
         // A window resize changes every measured region: a running edit gesture ends.
         if self.viewport != self.last_viewport {
             self.edit_cancel_gesture(cx);
@@ -1659,10 +1657,6 @@ impl Render for Workbench {
         }
         self.edit.search_focused = self.edit.search.read(cx).is_focused(window);
         self.peek_focused = self.peek_focus.contains_focused(window, cx);
-        // The tree viewport is shared by the activity and the widget; the session keeps its
-        // offset (`session.scroll`).
-        let explorer_scroll = -m.css(self.explorer.scroll.offset().y);
-        self.explorer.session.set_scroll(f64::from(explorer_scroll));
         if let Some(field) = self.pending_text_focus.take() {
             let handle = gpui::Focusable::focus_handle(&field, cx);
             window.focus(&handle, cx);

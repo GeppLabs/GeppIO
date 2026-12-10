@@ -134,28 +134,28 @@
       "states": []
     },
     {
-      "bounds": [295.0, 167.0, 13.0, 15.0],
+      "bounds": [280.0, 167.0, 13.0, 15.0],
       "id": "explorer-badge-1",
       "name": "3 arquivos com alterações Git nos descendentes (índice ou disco).",
       "role": null,
       "states": []
     },
     {
-      "bounds": [294.0, 215.0, 14.0, 15.0],
+      "bounds": [279.0, 215.0, 14.0, 15.0],
       "id": "explorer-badge-2",
       "name": "Não versionado (não rastreado pelo Git)",
       "role": null,
       "states": []
     },
     {
-      "bounds": [291.0, 239.0, 17.0, 15.0],
+      "bounds": [276.0, 239.0, 17.0, 15.0],
       "id": "explorer-badge-3",
       "name": "Índice: sem alteração; árvore de trabalho: Modificado.",
       "role": null,
       "states": []
     },
     {
-      "bounds": [296.0, 191.0, 12.0, 15.0],
+      "bounds": [281.0, 191.0, 12.0, 15.0],
       "id": "explorer-badge-5",
       "name": "1 arquivo com alterações Git nos descendentes (índice ou disco).",
       "role": null,
@@ -190,41 +190,6 @@
       "states": []
     },
     {
-      "bounds": [65.0, 164.0, 249.0, 22.0],
-      "id": "explorer-node-1",
-      "name": "<project>",
-      "role": "tree-item",
-      "states": ["expanded"]
-    },
-    {
-      "bounds": [65.0, 212.0, 249.0, 22.0],
-      "id": "explorer-node-2",
-      "name": "draft.txt",
-      "role": "tree-item",
-      "states": []
-    },
-    {
-      "bounds": [65.0, 236.0, 249.0, 22.0],
-      "id": "explorer-node-3",
-      "name": "notes.txt",
-      "role": "tree-item",
-      "states": []
-    },
-    {
-      "bounds": [65.0, 260.0, 249.0, 22.0],
-      "id": "explorer-node-4",
-      "name": "README.md",
-      "role": "tree-item",
-      "states": []
-    },
-    {
-      "bounds": [65.0, 188.0, 249.0, 22.0],
-      "id": "explorer-node-5",
-      "name": "src",
-      "role": "tree-item",
-      "states": ["collapsed"]
-    },
-    {
       "bounds": [227.0, 86.0, 26.0, 26.0],
       "id": "explorer-pick",
       "name": "Abrir pasta",
@@ -253,21 +218,21 @@
       "states": ["disabled"]
     },
     {
-      "bounds": [309.0, 215.0, 0.0, 16.0],
+      "bounds": [294.0, 215.0, 0.0, 16.0],
       "id": "explorer-rename-2",
       "name": "Renomear draft.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [309.0, 239.0, 0.0, 16.0],
+      "bounds": [294.0, 239.0, 0.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Renomear notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [309.0, 263.0, 0.0, 16.0],
+      "bounds": [294.0, 263.0, 0.0, 16.0],
       "id": "explorer-rename-4",
       "name": "Renomear README.md",
       "role": "button",
@@ -275,10 +240,45 @@
     },
     {
       "bounds": [64.0, 163.0, 251.0, 602.0],
-      "id": "explorer-scroll",
-      "name": null,
-      "role": null,
+      "id": "explorer-tree",
+      "name": "Arquivos da pasta",
+      "role": "tree",
       "states": []
+    },
+    {
+      "bounds": [64.0, 163.0, 236.0, 24.0],
+      "id": "explorer-tree-row-1",
+      "name": "<project>",
+      "role": "tree-item",
+      "states": ["selected", "expanded"]
+    },
+    {
+      "bounds": [64.0, 211.0, 236.0, 24.0],
+      "id": "explorer-tree-row-2",
+      "name": "draft.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 235.0, 236.0, 24.0],
+      "id": "explorer-tree-row-3",
+      "name": "notes.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 259.0, 236.0, 24.0],
+      "id": "explorer-tree-row-4",
+      "name": "README.md",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 187.0, 236.0, 24.0],
+      "id": "explorer-tree-row-5",
+      "name": "src",
+      "role": "tree-item",
+      "states": ["collapsed"]
     },
     {
       "bounds": [291.0, 42.0, 32.0, 32.0],

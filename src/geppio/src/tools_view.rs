@@ -89,7 +89,7 @@ impl Workbench {
     /// The Explorer's root changed, or its grant came back (`connect`'s sync): a new root
     /// clears the snapshot and reads once; a read that waited for the grant goes ahead.
     pub(crate) fn tools_sync(&mut self, cx: &mut Context<Self>) {
-        let root = self.explorer.session.root().map(|r| r.id.0);
+        let root = self.explorer.session().root().map(|r| r.id.0);
         if self.tools.session.sync(root) {
             self.tools.waiting = false;
             self.tools.tables.clear();

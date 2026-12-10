@@ -605,7 +605,7 @@ impl Workbench {
     /// session; an Explorer write revokes the results with a notice. A start
     /// that waited for the grant goes ahead.
     pub(crate) fn search_sync(&mut self, mutated: bool, cx: &mut Context<Self>) {
-        let root = self.explorer.session.root().map(|r| r.id);
+        let root = self.explorer.session().root().map(|r| r.id);
         if root == self.search.root && !mutated {
             if self.search.waiting {
                 self.search_launch(cx);

@@ -1,8 +1,8 @@
 //! The tree: expandable nodes shown as the rows of a virtual [`crate::list`](mod@crate::list).
 //!
-//! A host implements [`TreeNodes`] over its own hierarchy (the children of a node by
-//! index, a name and the content of a range of rows), keeps a [`TreeState`] in its view and
-//! draws [`tree`] with both. The tree keeps the visible nodes flattened in order with their
+//! A host implements [`TreeNodes`] over its own hierarchy ([`TreeHierarchy`]: the children
+//! of a node by index), with a name and the content of a range of rows, keeps a
+//! [`TreeState`] in its view and draws [`tree`] with both. The tree keeps the visible nodes flattened in order with their
 //! depth; unfolding a node inserts only its rows (its children, and the rows of the children
 //! that were already unfolded) and folding removes only them, so a tree of a hundred thousand
 //! rows asks the host only about the node that changes; finding a node by key and moving the
@@ -21,23 +21,31 @@
 //! calls the host. With [`Tree::activate_on_space`], Space is bound to activate as Enter
 //! does, and Ctrl+Space types the space of a name being typed. A click on a row's disclosure
 //! triangle, in the column before its content ([`DISCLOSURE_WIDTH`]), folds or unfolds its
-//! node and does nothing else. Rows are all one height and each level is indented by
-//! [`INDENT`], or by [`Tree::indent`], down to what [`Tree::min_content_width`] leaves in a
-//! narrow tree. For assistive technology the tree is a tree and each row a tree item with
+//! node and does nothing else. Rows are all one height, or each the height of its content
+//! ([`TreeState::measured`]), and each level is indented by [`INDENT`], or by
+//! [`Tree::indent`], down to what [`Tree::min_content_width`] leaves in a narrow tree. For assistive technology the tree is a tree and each row a tree item with
 //! its level, its folded or unfolded state, its position among its siblings and the
-//! description its host gives ([`TreeNodes::description`]).
+//! description its host gives ([`TreeNodes::description`]). A host may style each row as a
+//! whole ([`TreeNodes::wrap_row`]), draw a row across the whole row
+//! ([`TreeNodes::full_width`]), and have the cursor pass over rows that only tell something
+//! ([`TreeNodes::skips`]). A second tree may draw the same rows with a list of its own
+//! ([`TreeState::sharing_rows`]); an inert tree ([`Tree::inert`]) takes no focus, keys or
+//! presses but scrolls, a locked one ([`Tree::locked`]) takes no input at all, and both stay
+//! readable by assistive technology.
 mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_host;
 #[cfg(test)]
+mod tests_rows;
+#[cfg(test)]
 mod tests_work;
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, EntityId, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, App, EntityId, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton,
     ParentElement, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder,
 };
@@ -58,6 +66,9 @@ pub const INDENT: f32 = 16.0;
 /// pixels.
 pub const DISCLOSURE_WIDTH: f32 = 16.0;
 
+/// The size of the disclosure triangle, centred in its column, CSS pixels.
+pub const DISCLOSURE_ICON: f32 = 12.0;
+
 /// One shown node, handed to [`TreeNodes::render`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreeRow {
@@ -73,20 +84,28 @@ pub struct TreeRow {
     pub row: RowState,
 }
 
-/// A tree's nodes, from the host's own hierarchy. `None` stands for the top level.
+/// A tree's hierarchy, from the host's own: what [`TreeState`] reads to build its rows and to
+/// fold, unfold and replace them. `None` stands for the top level.
 ///
 /// The tree calls these with none of its own state borrowed: they may read the
 /// [`TreeState`] (and its list), but must not change it.
-pub trait TreeNodes {
+pub trait TreeHierarchy {
     /// The number of children of `parent`.
     fn children(&self, parent: Option<RowKey>) -> usize;
     /// The key of `parent`'s child `index`; keys are unique in the whole tree.
     fn child(&self, parent: Option<RowKey>, index: usize) -> RowKey;
     /// Whether `node` has children (it can be unfolded). A host that lists children only
-    /// when a node is unfolded answers for a node it has not listed yet.
+    /// when a node is unfolded answers for a node it has not listed yet. Asked right after
+    /// [`TreeHierarchy::child`] returned `node`.
     fn has_children(&self, node: RowKey) -> bool {
         self.children(Some(node)) > 0
     }
+}
+
+/// A tree's nodes as they are drawn: their hierarchy, names, descriptions and content.
+///
+/// The tree calls these with none of its own state borrowed, as [`TreeHierarchy`]'s.
+pub trait TreeNodes: TreeHierarchy {
     /// The accessible name of `node`; type-ahead matches its start.
     fn name(&self, node: RowKey) -> SharedString;
     /// The accessible description of `node`, announced after its name (a state its row
@@ -96,23 +115,57 @@ pub trait TreeNodes {
         None
     }
     /// The first shown row from `start` on, wrapping around at the end, whose node's name
-    /// starts with `prefix` (lowercase) ignoring case: type-ahead. `tree` gives the shown
-    /// rows ([`TreeState::shown`], [`TreeState::row`], [`TreeState::index_of`]). The default
-    /// reads names in that order until one matches, which is one `name` per shown row when
-    /// none does; a host with an index of its names answers in fewer steps
-    /// ([`starts_with_ignoring_case`] compares).
+    /// starts with `prefix` (lowercase) ignoring case and that the cursor does not skip
+    /// ([`TreeNodes::skips`]): type-ahead. `tree` gives the shown rows ([`TreeState::shown`],
+    /// [`TreeState::row`], [`TreeState::index_of`]). The default reads names in that order
+    /// until one matches, which is one `name` per shown row when none does; a host with an
+    /// index of its names answers in fewer steps ([`starts_with_ignoring_case`] compares).
     fn find_prefix(&self, prefix: &str, start: usize, tree: &TreeState) -> Option<usize> {
         let count = tree.shown();
         (0..count)
             .map(|step| (start % count.max(1) + step) % count)
             .find(|i| {
-                tree.row(*i)
-                    .is_some_and(|(node, _)| starts_with_ignoring_case(&self.name(node), prefix))
+                tree.row(*i).is_some_and(|(node, _)| {
+                    !self.skips(node) && starts_with_ignoring_case(&self.name(node), prefix)
+                })
             })
     }
     /// The content of a range of shown nodes, after their indentation and disclosure
-    /// triangle, one per entry of `rows`, in order. Called once per frame.
+    /// triangle (or across the whole row, [`TreeNodes::full_width`]), one per entry of
+    /// `rows`, in order. Called once per frame, before [`TreeNodes::wrap_row`]: the frame's
+    /// own setup belongs here.
     fn render(&self, rows: &[TreeRow], window: &mut Window, cx: &mut App) -> Vec<AnyElement>;
+    /// Whether `node`'s row is its content alone, across the whole row, without indentation
+    /// or triangle (a message under a node); none by default.
+    fn full_width(&self, _node: RowKey) -> bool {
+        false
+    }
+    /// The element of shown row `row` as a whole. `element` is the row as the tree builds
+    /// it, filling the row: its indentation, its triangle's column and the content
+    /// [`TreeNodes::render`] gave. A host that styles the whole row (a fill for the selected
+    /// or open node, a hover fill, an outline, a tooltip, room before the indentation) wraps
+    /// it in an element of its own that fills the row. Its element is the row's height: a
+    /// row of a fixed height clips what passes it, a measured row
+    /// ([`TreeState::measured`]) takes its height. An element returned in place of `element`
+    /// drops the triangle and its press with it. By default `element` as it is. The row's
+    /// place and what assistive technology reads of it stay the tree's. Called for each row
+    /// a frame builds.
+    fn wrap_row(
+        &self,
+        row: &TreeRow,
+        element: AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let _ = (row, window, cx);
+        element
+    }
+    /// Whether the cursor passes over `node`: a row that only tells something about its
+    /// parent (an empty folder, a refusal to list it), which the keys and type-ahead move
+    /// past and a press does not select. None by default ([`ListRows::skips`]).
+    fn skips(&self, _node: RowKey) -> bool {
+        false
+    }
 }
 
 /// What a tree calls with a leaf: its key and shown row.
@@ -165,6 +218,10 @@ struct Rows {
     shared: Shared,
     indent: f32,
     min_content: Option<f32>,
+    /// The triangle's colour; the theme's muted text by default.
+    disclosure: Option<Hsla>,
+    /// A press on a triangle folds or unfolds its node (not in an inert tree).
+    presses: bool,
 }
 
 impl Rows {
@@ -178,6 +235,9 @@ impl Rows {
         m: crate::Metrics,
         t: crate::Theme,
     ) -> AnyElement {
+        if self.shared.nodes.full_width(row.node) {
+            return div().size_full().child(content).into_any_element();
+        }
         let disclosure = row.has_children.then(|| {
             let (shared, key, index) = (self.shared.clone(), row.node, row.row.index);
             div()
@@ -185,17 +245,19 @@ impl Rows {
                 .flex()
                 .items_center()
                 .justify_center()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    // By key: rows may have moved since the frame that drew this one.
-                    if let Some(index) = shared.tree.locate(key, index) {
-                        shared.toggle(index, window, cx);
-                    }
+                .when(self.presses, |el| {
+                    el.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        // By key: rows may have moved since the frame that drew this one.
+                        if let Some(index) = shared.tree.locate(key, index) {
+                            shared.toggle(index, window, cx);
+                        }
+                    })
                 })
                 .child(
                     icon("chevron-right", m)
-                        .size(12.0)
-                        .color(t.text_muted)
+                        .size(DISCLOSURE_ICON)
+                        .color(self.disclosure.unwrap_or(t.text_muted))
                         .rotate_half_turns(if row.expanded { 0.5 } else { 0.0 }),
                 )
         });
@@ -244,10 +306,14 @@ impl ListRows for Rows {
         let t = crate::theme(cx);
         let shown = self.shared.tree.tree_rows(rows);
         let contents = self.shared.nodes.render(&shown, window, cx);
+        let nodes = &self.shared.nodes;
         shown
             .iter()
             .zip(contents)
-            .map(|(row, content)| self.row(row, content, m, t))
+            .map(|(row, content)| {
+                let element = self.row(row, content, m, t);
+                nodes.wrap_row(row, element, window, cx)
+            })
             .collect()
     }
     fn revision(&self) -> u64 {
@@ -263,6 +329,12 @@ impl ListRows for Rows {
         self.shared
             .nodes
             .find_prefix(prefix, start, &self.shared.tree)
+    }
+    fn skips(&self, index: usize) -> bool {
+        self.shared
+            .tree
+            .entry(index)
+            .is_some_and(|e| self.shared.nodes.skips(e.key))
     }
 }
 
@@ -280,6 +352,9 @@ pub struct Tree {
     min_content: Option<f32>,
     activate_on_click: bool,
     activate_on_space: bool,
+    disclosure: Option<Hsla>,
+    inert: bool,
+    locked: bool,
     style: StyleRefinement,
 }
 
@@ -297,6 +372,9 @@ pub fn tree(id: impl Into<SharedString>, state: &TreeState, nodes: Rc<dyn TreeNo
         min_content: None,
         activate_on_click: false,
         activate_on_space: false,
+        disclosure: None,
+        inert: false,
+        locked: false,
         style: StyleRefinement::default(),
     }
 }
@@ -366,6 +444,26 @@ impl Tree {
         self.activate_on_space = true;
         self
     }
+    /// The colour of the disclosure triangles (the theme's muted text by default); pass one
+    /// of the theme's colours.
+    pub fn disclosure_color(mut self, color: Hsla) -> Self {
+        self.disclosure = Some(color);
+        self
+    }
+    /// When `inert`, draws the tree as it is and takes no focus, no keys and no press on
+    /// its rows or their triangles ([`List::inert`]); the wheel and the scrollbar still
+    /// scroll it, the rows' own controls stay the host's, and assistive technology still
+    /// reads its rows. For a tree shown inert.
+    pub fn inert(mut self, inert: bool) -> Self {
+        self.inert = inert;
+        self
+    }
+    /// When `locked`, [`Tree::inert`], and it does not scroll either ([`List::locked`]): a
+    /// second copy of a tree drawn beside the live one ([`TreeState::sharing_rows`]).
+    pub fn locked(mut self, locked: bool) -> Self {
+        self.locked = locked;
+        self
+    }
 }
 
 impl Styled for Tree {
@@ -378,8 +476,11 @@ impl RenderOnce for Tree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         self.state.build(self.nodes.as_ref());
         // A change by the host's own call moved the cursor: the host hears it after this
-        // frame.
-        if let (Some((key, at)), Some(select)) = (self.state.take_moved(), self.on_select.clone()) {
+        // frame. A tree nobody listens to leaves it to the one that does (two trees may
+        // share their rows).
+        if let Some(select) = self.on_select.clone()
+            && let Some((key, at)) = self.state.take_moved()
+        {
             window.defer(cx, move |window, cx| select(key, at, window, cx));
         }
         let shared = Shared {
@@ -393,6 +494,8 @@ impl RenderOnce for Tree {
             shared: shared.clone(),
             indent: self.indent,
             min_content: self.min_content,
+            disclosure: self.disclosure,
+            presses: !(self.inert || self.locked),
         });
         let (node, leaf) = (shared.clone(), self.on_activate);
         let activate = move |key: RowKey, index: usize, window: &mut Window, cx: &mut App| {
@@ -415,6 +518,8 @@ impl RenderOnce for Tree {
             .roles(Role::Tree, Role::TreeItem)
             .on_activate(activate)
             .when(self.activate_on_click, List::activate_on_click)
+            .inert(self.inert)
+            .locked(self.locked)
             .when_some(self.name, |el, name| el.name(name))
             .when_some(self.on_select, |el, select| {
                 el.on_select(move |key, index, window, cx| select(key, index, window, cx))
@@ -459,14 +564,21 @@ impl Step {
         }
     }
 
-    /// Right: unfolds the cursor's node, or moves to its first child once unfolded.
+    /// Right: unfolds the cursor's node, or moves to its first child once unfolded (the
+    /// first the cursor does not skip; none when it skips them all).
     fn expand(&self, index: usize, window: &mut Window, cx: &mut App) {
         let tree = &self.shared.tree;
         let Some((key, depth)) = tree.row(index) else {
             return;
         };
         if tree.is_expanded(key) && tree.row(index + 1).is_some_and(|(_, d)| d > depth) {
-            self.go(index + 1, window, cx);
+            let nodes = self.shared.nodes.as_ref();
+            let child = (index + 1..)
+                .map_while(|i| tree.row(i).filter(|(_, d)| *d > depth).map(|(k, _)| (i, k)))
+                .find(|(_, key)| !nodes.skips(*key));
+            if let Some((child, _)) = child {
+                self.go(child, window, cx);
+            }
         } else if tree.expand(index, self.shared.nodes.as_ref()) {
             self.shared.toggled(index, window, cx);
         }

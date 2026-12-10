@@ -68,7 +68,7 @@ fn dirty(state: &Value, name: &str) -> bool {
 /// Opens the Explorer's file `name` and waits until it is the active document.
 fn open_file(s: &mut Session, name: &str) -> Result<(), Failure> {
     let tree = s.tree()?;
-    let node = element_named(&tree, "explorer-node-", name)
+    let node = element_named(&tree, "explorer-tree-row-", name)
         .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
     s.click(&node)?;
     s.wait_for(&format!("{name} in the editor"), |st| {

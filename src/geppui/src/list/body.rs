@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::keys::{Move, Shared};
-use super::{OVERSCAN, RowHeights, RowState};
+use super::{Input, OVERSCAN, RowHeights, RowState};
 use crate::{Accessible, AutomationId, metrics};
 
 /// The shown rows of a list.
@@ -18,6 +18,7 @@ pub(crate) struct ListBody {
     pub shared: Shared,
     pub row_role: Role,
     pub activate_on_click: bool,
+    pub input: Input,
 }
 
 /// What prepaint hands to paint: the rows laid out, and the hitbox.
@@ -132,9 +133,17 @@ impl Element for ListBody {
                 );
                 let top = {
                     let mut s = self.shared.state.0.borrow_mut();
-                    if let RowHeights::Measured(_) = mode {
+                    if let RowHeights::Measured(estimate) = mode {
                         let css = f32::from(measured.height) / scale;
-                        s.measured.insert(row.key, css);
+                        // A row at the estimate (within half a device pixel, so a fractional
+                        // zoom's rounding counts as the estimate) is kept no more.
+                        let css = if (css - estimate).abs() * scale < 0.5 {
+                            s.measured.remove(&row.key);
+                            estimate
+                        } else {
+                            s.measured.insert(row.key, (css, row.index));
+                            css
+                        };
                         let delta = s.heights.set(row.index, css);
                         if delta != 0.0 {
                             changed = true;
@@ -181,7 +190,9 @@ impl Element for ListBody {
         cx: &mut App,
     ) {
         // Registered before the rows paint, so a control inside a row sees the pointer first.
-        self.listen(bounds, &laid.hitbox, window);
+        if self.input != Input::None {
+            self.listen(bounds, &laid.hitbox, window);
+        }
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for row in &mut laid.rows {
                 row.paint(window, cx);
@@ -222,7 +233,8 @@ impl ListBody {
             .when_some(a11y.level, |el, level| el.accessible_level(level))
             .accessible_position(position, size_of_set)
             .w_full()
-            .when_some(height, |el, h| el.h(m.px(h)))
+            // A row of a fixed height clips what its content would show past it.
+            .when_some(height, |el, h| el.h(m.px(h)).overflow_hidden())
             .child(content)
     }
 
@@ -230,7 +242,8 @@ impl ListBody {
     /// the keys do), a double click (or a click, when asked) activates it, and the list takes
     /// the focus. When the rows changed since the last frame (a host change not drawn yet),
     /// the press acts on the row that frame drew under the pointer, found again by its key,
-    /// and on none when that row went.
+    /// and on none when that row went. A press on a row the cursor skips only takes the
+    /// focus. An inert list takes the wheel alone.
     fn listen(&self, bounds: Bounds<Pixels>, hitbox: &Hitbox, window: &mut Window) {
         let line = window.line_height();
         let (shared, wheel) = (self.shared.clone(), hitbox.clone());
@@ -251,6 +264,9 @@ impl ListBody {
                 shared.redraw(window, cx);
             }
         });
+        if self.input != Input::All {
+            return;
+        }
         let (shared, press) = (self.shared.clone(), hitbox.clone());
         let on_click = self.activate_on_click;
         window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
@@ -286,6 +302,9 @@ impl ListBody {
                 }
                 _ => index,
             };
+            if shared.rows.skips(index) {
+                return;
+            }
             let how = if e.modifiers.shift {
                 Move::Extend
             } else if e.modifiers.control {

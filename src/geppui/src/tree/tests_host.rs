@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::tests::{CHILD, LEAF, Nodes};
-use super::{Tree, TreeNodes, TreeRow, TreeState, tree};
+use super::{Tree, TreeHierarchy, TreeNodes, TreeRow, TreeState, tree};
 use crate::AutomationId;
 use crate::keymap::Keymap;
 use crate::keymap::lists::{list as list_keys, tree as tree_keys};
@@ -68,7 +68,7 @@ impl Listed {
     }
 }
 
-impl TreeNodes for Listed {
+impl TreeHierarchy for Listed {
     fn children(&self, parent: Option<RowKey>) -> usize {
         if let Some(state) = self.peek.borrow().as_ref() {
             // Reads while the tree asks: none of its state is borrowed.
@@ -98,6 +98,9 @@ impl TreeNodes for Listed {
     fn has_children(&self, node: RowKey) -> bool {
         self.nodes.has_children(node)
     }
+}
+
+impl TreeNodes for Listed {
     fn name(&self, node: RowKey) -> SharedString {
         self.names.set(self.names.get() + 1);
         self.nodes.name(node)
@@ -123,7 +126,7 @@ impl TreeNodes for Listed {
 /// [`Listed`] with an index of its names for type-ahead, which here never matches.
 struct Indexed(Rc<Listed>);
 
-impl TreeNodes for Indexed {
+impl TreeHierarchy for Indexed {
     fn children(&self, parent: Option<RowKey>) -> usize {
         self.0.children(parent)
     }
@@ -133,6 +136,9 @@ impl TreeNodes for Indexed {
     fn has_children(&self, node: RowKey) -> bool {
         self.0.has_children(node)
     }
+}
+
+impl TreeNodes for Indexed {
     fn name(&self, node: RowKey) -> SharedString {
         self.0.name(node)
     }
@@ -158,6 +164,8 @@ pub(super) struct Options {
     /// The tree's width (300px by default).
     pub width: Option<f32>,
     pub indexed: bool,
+    pub inert: bool,
+    pub locked: bool,
 }
 
 /// A tree 200px tall; the leaves opened, the cursor's moves and the folds and unfolds the
@@ -188,6 +196,8 @@ impl Render for Host {
             .on_toggled(move |key, open, _, _| toggled.borrow_mut().push((key, open)))
             .when(o.on_click, Tree::activate_on_click)
             .when(o.on_space, Tree::activate_on_space)
+            .inert(o.inert)
+            .locked(o.locked)
             .when_some(o.indent, Tree::indent)
             .when_some(o.min_content, Tree::min_content_width);
         let width = o.width.unwrap_or(300.0);
@@ -268,11 +278,28 @@ fn press_at(view: &mut ViewTest<Host>, id: &str, clicks: usize) {
     press_point(view, at, clicks);
 }
 
-/// A press on the disclosure triangle of top-level node `key`, as the last frame drew it:
-/// the first 16px of its row.
-fn triangle(view: &mut ViewTest<Host>, key: RowKey) {
+/// The bounds of node `key`'s disclosure triangle as the last frame drew it: the column of
+/// [`super::DISCLOSURE_WIDTH`] before its content (`files-label-{key}`), the icon centred in
+/// it.
+pub(super) fn triangle_bounds<V: 'static>(
+    view: &mut ViewTest<V>,
+    key: RowKey,
+) -> gpui::Bounds<gpui::Pixels> {
+    let content = view.bounds(&format!("files-label-{key}"));
     let row = view.bounds(&format!("files-row-{key}"));
-    press_point(view, gpui::point(row.left() + px(8.0), row.center().y), 1);
+    let icon = px(super::DISCLOSURE_ICON);
+    let inset = (px(super::DISCLOSURE_WIDTH) - icon) / 2.0;
+    let left = content.left() - px(super::DISCLOSURE_WIDTH) + inset;
+    gpui::Bounds::new(
+        gpui::point(left, row.center().y - icon / 2.0),
+        gpui::size(icon, icon),
+    )
+}
+
+/// A press on the disclosure triangle of node `key`, as the last frame drew it.
+fn triangle(view: &mut ViewTest<Host>, key: RowKey) {
+    let at = triangle_bounds(view, key).center();
+    press_point(view, at, 1);
 }
 
 #[gpui::test]
@@ -621,4 +648,90 @@ fn a_host_may_read_the_tree_while_it_is_asked(cx: &mut TestAppContext) {
     });
     assert_eq!(shown(&view), 50 + 20 + 10);
     assert!(nodes.peeked.get() > 0);
+}
+
+/// A wheel step of `dy` over the tree.
+fn wheel(view: &mut ViewTest<Host>, dy: f32) {
+    let at = view.bounds("files").center();
+    view.cx().simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(dy))),
+        modifiers: Modifiers::none(),
+        ..Default::default()
+    });
+    view.settle();
+}
+
+fn scrolled(view: &ViewTest<Host>) -> f64 {
+    view.read(|h, _| h.state.list().scroll_top())
+}
+
+#[gpui::test]
+fn an_inert_tree_takes_no_focus_keys_or_presses_but_scrolls(cx: &mut TestAppContext) {
+    let state = TreeState::new(20.0);
+    state.mark_expanded([1]);
+    let mut view = open(cx, Listed::new(50, 3), state);
+    choose(&mut view, |o| {
+        o.on_click = true;
+        o.on_space = true;
+        o.inert = true;
+    });
+    assert!(view.exists("files-row-1") && view.exists(&format!("files-row-{CHILD}")));
+    // A press on a row and on its triangle, and the keys.
+    press_at(&mut view, "files-row-2", 1);
+    triangle(&mut view, 1);
+    view.press("down right enter space");
+    assert_eq!(view.focused_control(), None, "never focused");
+    assert_eq!(cursor(&view), None, "no row selected");
+    assert!(heard(&view).is_empty() && opened(&view).is_empty());
+    assert!(expanded(&view, 1) && !expanded(&view, 2));
+    // The wheel scrolls it.
+    wheel(&mut view, -100.0);
+    assert_eq!(scrolled(&view), 100.0);
+    // The same tree, live: a press selects and takes the focus.
+    choose(&mut view, |o| o.inert = false);
+    press_at(&mut view, "files-row-7", 1);
+    assert_eq!(view.focused_control().as_deref(), Some("files"));
+    assert_eq!(heard(&view), vec![(7, true)]);
+}
+
+#[gpui::test]
+fn a_locked_tree_takes_no_input_at_all(cx: &mut TestAppContext) {
+    let mut view = open(cx, Listed::new(50, 3), TreeState::new(20.0));
+    choose(&mut view, |o| {
+        o.on_click = true;
+        o.locked = true;
+    });
+    press_at(&mut view, "files-row-2", 1);
+    triangle(&mut view, 1);
+    view.press("down enter");
+    wheel(&mut view, -100.0);
+    // A press on the scrollbar's track, below its thumb, pages a list down.
+    let list = view.bounds("files");
+    press_point(
+        &mut view,
+        gpui::point(list.right() - px(7.5), list.top() + px(150.0)),
+        1,
+    );
+    assert_eq!(view.focused_control(), None);
+    assert_eq!(cursor(&view), None);
+    assert!(heard(&view).is_empty() && opened(&view).is_empty());
+    assert_eq!(
+        scrolled(&view),
+        0.0,
+        "neither the wheel nor the bar moved it"
+    );
+    choose(&mut view, |o| o.locked = false);
+    press_point(
+        &mut view,
+        gpui::point(list.right() - px(7.5), list.top() + px(150.0)),
+        1,
+    );
+    assert_eq!(
+        scrolled(&view),
+        175.0,
+        "unlocked, the same press pages it down"
+    );
+    wheel(&mut view, -100.0);
+    assert_eq!(scrolled(&view), 275.0, "and the wheel scrolls it");
 }

@@ -1,0 +1,683 @@
+//! The Explorer's tree: the session's rows drawn by the component library's windowed tree
+//! ([`geppui::tree`]), which lays out and builds the rows on screen and a few more, whatever
+//! the number of rows.
+//!
+//! - [`ExplorerTree`] keeps the tree's state and a copy of the session that the tree reads.
+//!   The session changes in one place, which hands the result here
+//!   ([`ExplorerTree::sync`]): after an operation and after a fold, never per frame. The
+//!   session stays the one source of truth for what is unfolded: a fold the tree makes goes
+//!   to the session's own operations, then the tree shows what the session holds (a folder
+//!   listed in the background unfolds when its listing arrives; a fold refused while the
+//!   Explorer is busy is undone at once). The tree's cursor is the Explorer's focus; an
+//!   operation that sets the session's focus (a new root, a write) moves it there.
+//! - The tree reads the session by index ([`ExplorerSession::shown_children`] and the node
+//!   lookups). A folder's line under it (its refused listing with "Tentar novamente", or
+//!   "Pasta vazia") is a row of its own, first under the folder, with a reserved key
+//!   ([`INLINE`]), across the row and of its own height ([`TreeState::measured`]). The keys
+//!   pass over the empty folder's line; the refused one takes the cursor, and Enter there
+//!   lists again.
+//! - Each frame prepares the rows the tree builds once, in the window's language, and draws
+//!   them ([`crate::explorer_rows`]); the Git badges are made once per Git snapshot.
+//! - The static copy under the floating Sidebar shares the live tree's rows with a list of
+//!   its own and takes no input ([`geppui::Tree::locked`]); while Edit locks the widget the
+//!   tree takes only the wheel ([`geppui::Tree::inert`]).
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use geppio_core::explorer::shown::{self, Inline};
+use geppio_core::explorer::write::Mutation;
+use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
+use geppio_core::git::GitStatus;
+use geppio_core::git::labels::{Decorations, decorations};
+use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
+use geppui::{RowKey, ScrollTo, Tree, TreeHierarchy, TreeNodes, TreeRow, TreeState};
+use gpui::{
+    AnyElement, App, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    SharedString, Styled, Window, div, prelude::FluentBuilder,
+};
+
+use crate::explorer_rows::{EDGE, Ink, Intent, Intents, Look, PAD_RIGHT, Prepared, ROW};
+use crate::i18n::{Msg, Tr};
+use crate::workbench::Workbench;
+
+/// The indentation of each level, CSS pixels.
+const INDENT: f32 = 12.0;
+/// How far from the panel's right edge the triangle may start at most
+/// (`max(6, width - 70)`), CSS pixels.
+const TRIANGLE_ROOM: f32 = 70.0;
+/// The least width a row keeps for its content in a narrow panel, CSS pixels: a deep row's
+/// indentation shrinks first, so that the triangle starts at most [`TRIANGLE_ROOM`] before
+/// the panel's right edge. The tree's body is the panel less the scroll bar; the row's edge
+/// and padding come on the right, and the triangle sits centred in its column.
+const MIN_CONTENT: f32 =
+    TRIANGLE_ROOM - geppui::scrollbar::CLASSIC_GUTTER - EDGE - PAD_RIGHT - DISCLOSURE_WIDTH
+        + (DISCLOSURE_WIDTH - DISCLOSURE_ICON) / 2.0;
+/// The live tree's id: its rows are `explorer-tree-row-{key}`.
+pub(crate) const ID: &str = "explorer-tree";
+/// The id of the static copy drawn under the floating Sidebar.
+const COPY_ID: &str = "explorer-tree-copy";
+/// The bit of a folder's line: its key is the folder's with this bit set. Node ids are
+/// issued in order from 1 and never reach it.
+pub(crate) const INLINE: RowKey = 1 << 63;
+/// More folders than this changed at once: the tree reads its rows again whole, which then
+/// costs less than one replacement per folder.
+const BULK: usize = 10;
+/// The lowercased characters of a name that type-ahead keeps per row.
+const TYPED: usize = 16;
+
+/// The row of node `id`.
+fn key(id: NodeId) -> RowKey {
+    debug_assert!(id.0 & INLINE == 0, "node ids never reach the line bit");
+    id.0
+}
+
+/// The node of a row; `None` for a folder's line.
+fn node_of(key: RowKey) -> Option<NodeId> {
+    (key & INLINE == 0).then_some(NodeId(key))
+}
+
+/// The node a row stands for: its own, or the folder of a line.
+fn owner(key: RowKey) -> NodeId {
+    NodeId(key & !INLINE)
+}
+
+/// What the tree asked of the Explorer, counted in tests.
+#[derive(Clone, Copy)]
+enum What {
+    Asked,
+    Renders,
+    Built,
+    Names,
+    Described,
+    Syncs,
+}
+
+/// The shown rows' names for type-ahead: their first [`TYPED`] lowercased characters, one
+/// after the other, with where each row's ends; a line's is empty and never matches.
+struct Typed {
+    shown: usize,
+    text: String,
+    ends: Vec<usize>,
+}
+
+/// The session as the tree reads it: a copy taken at the last sync (the listings are shared
+/// with the session, so it costs per listed folder), and what the frames prepare from it.
+struct Source {
+    session: RefCell<ExplorerSession>,
+    /// The Git snapshot the badges were made from, and the badges.
+    git: RefCell<(Option<GitStatus>, Rc<Decorations>)>,
+    /// The rows the last frame built, prepared in its window's language.
+    frame: RefCell<HashMap<RowKey, Prepared>>,
+    /// The last child [`TreeHierarchy::child`] returned, and whether it is a folder.
+    last: Cell<Option<(RowKey, bool)>>,
+    /// The type-ahead names, made at the first type-ahead after a sync.
+    typed: RefCell<Option<Typed>>,
+    #[cfg(test)]
+    work: Cell<Work>,
+}
+
+impl Source {
+    fn count(&self, what: What, n: usize) {
+        #[cfg(test)]
+        {
+            let mut w = self.work.get();
+            match what {
+                What::Asked => w.asked += n,
+                What::Renders => w.renders += n,
+                What::Built => w.built += n,
+                What::Names => w.names += n,
+                What::Described => w.described += n,
+                What::Syncs => w.syncs += n,
+            }
+            self.work.set(w);
+        }
+        #[cfg(not(test))]
+        let _ = (what, n);
+    }
+
+    /// The Git badges of `status`, made again only when the snapshot changed.
+    fn badges(&self, status: Option<&GitStatus>) -> Rc<Decorations> {
+        let mut git = self.git.borrow_mut();
+        if git.0.as_ref() != status {
+            *git = (status.cloned(), Rc::new(decorations(status)));
+        }
+        git.1.clone()
+    }
+
+    /// Row `key` prepared for a frame, in the language `tr`.
+    fn prepare(&self, s: &ExplorerSession, key: RowKey, d: &Decorations, tr: Tr) -> Prepared {
+        let Some(id) = node_of(key) else {
+            let folder = owner(key);
+            let (line, _) = shown::below(s, folder);
+            let line = line.unwrap_or(Inline::Empty);
+            let text = match line {
+                Inline::Empty => tr.t(Msg::ExplorerEmptyFolder),
+                Inline::Refused(error) => tr.t(error.message()),
+            };
+            return Prepared::Line { folder, line, text };
+        };
+        let Some(node) = s.node(id) else {
+            return Prepared::Line {
+                folder: id,
+                line: Inline::Empty,
+                text: SharedString::default(),
+            };
+        };
+        let map = match node.kind {
+            NodeKind::Directory => Some(&d.folders),
+            NodeKind::File => Some(&d.files),
+            NodeKind::Blocked => None,
+        };
+        let badge = map
+            .filter(|map| !map.is_empty())
+            .and_then(|map| map.get(&s.path(id)?))
+            .map(|d| (SharedString::from(d.badge.clone()), tr.text(&d.description)));
+        Prepared::Node {
+            id,
+            kind: node.kind,
+            name: node.name.clone(),
+            label: tr.arg(&node.label()),
+            badge,
+        }
+    }
+
+    /// Row `key` as the last frame prepared it, or prepared now in the process's language.
+    fn prepared(&self, key: RowKey) -> Prepared {
+        if let Some(row) = self.frame.borrow().get(&key) {
+            return row.clone();
+        }
+        let s = self.session.borrow();
+        let badges = self.git.borrow().1.clone();
+        self.prepare(&s, key, &badges, crate::i18n::current())
+    }
+
+    /// Type-ahead's names of the shown rows of `tree`, made when they are not yet.
+    fn typed(&self, tree: &TreeState) -> std::cell::RefMut<'_, Option<Typed>> {
+        let mut typed = self.typed.borrow_mut();
+        if typed.as_ref().is_none_or(|t| t.shown != tree.shown()) {
+            let s = self.session.borrow();
+            let tr = crate::i18n::current();
+            let mut made = Typed {
+                shown: tree.shown(),
+                text: String::new(),
+                ends: Vec::with_capacity(tree.shown()),
+            };
+            for row in 0..made.shown {
+                let node = tree.row(row).and_then(|(key, _)| node_of(key));
+                if let Some(node) = node.and_then(|id| s.node(id)) {
+                    let name = if node.name.is_empty() {
+                        tr.arg(&node.label()).to_string()
+                    } else {
+                        node.name.clone()
+                    };
+                    made.text
+                        .extend(name.chars().flat_map(char::to_lowercase).take(TYPED));
+                }
+                made.ends.push(made.text.len());
+            }
+            *typed = Some(made);
+        }
+        typed
+    }
+}
+
+impl TreeHierarchy for Source {
+    fn children(&self, parent: Option<RowKey>) -> usize {
+        self.count(What::Asked, 1);
+        let s = self.session.borrow();
+        match parent.map(node_of) {
+            None => s.shown_children(None),
+            Some(None) => 0,
+            Some(Some(id)) => {
+                let (line, listed) = shown::below(&s, id);
+                usize::from(line.is_some()) + listed.len()
+            }
+        }
+    }
+
+    fn child(&self, parent: Option<RowKey>, index: usize) -> RowKey {
+        self.count(What::Asked, 1);
+        let s = self.session.borrow();
+        let found = match parent {
+            None => s.root().map(|root| (key(root.id), true)),
+            Some(parent) => {
+                let (line, listed) = shown::below(&s, owner(parent));
+                match index.checked_sub(usize::from(line.is_some())) {
+                    Some(at) => listed
+                        .get(at)
+                        .map(|node| (key(node.id), node.kind == NodeKind::Directory)),
+                    None => Some((parent | INLINE, false)),
+                }
+            }
+        };
+        self.last.set(found);
+        found.map_or(INLINE, |(key, _)| key)
+    }
+
+    fn has_children(&self, node: RowKey) -> bool {
+        self.count(What::Asked, 1);
+        // Asked right after `child` returned it: no lookup.
+        if let Some((last, folder)) = self.last.get()
+            && last == node
+        {
+            return folder;
+        }
+        let s = self.session.borrow();
+        node_of(node)
+            .and_then(|id| s.node(id))
+            .is_some_and(|node| node.kind == NodeKind::Directory)
+    }
+}
+
+/// The tree's nodes for one drawn copy: the source and what the copy shows.
+struct Rows {
+    source: Rc<Source>,
+    look: Look,
+    badges: Rc<Decorations>,
+}
+
+impl TreeHierarchy for Rows {
+    fn children(&self, parent: Option<RowKey>) -> usize {
+        self.source.children(parent)
+    }
+    fn child(&self, parent: Option<RowKey>, index: usize) -> RowKey {
+        self.source.child(parent, index)
+    }
+    fn has_children(&self, node: RowKey) -> bool {
+        self.source.has_children(node)
+    }
+}
+
+impl TreeNodes for Rows {
+    fn name(&self, node: RowKey) -> SharedString {
+        self.source.count(What::Names, 1);
+        self.source.prepared(node).name()
+    }
+
+    fn description(&self, node: RowKey) -> Option<SharedString> {
+        self.source.count(What::Described, 1);
+        self.source.prepared(node).description()
+    }
+
+    /// Type-ahead over the shown rows' names, kept lowercased between two syncs; lines never
+    /// match.
+    fn find_prefix(&self, prefix: &str, start: usize, tree: &TreeState) -> Option<usize> {
+        let typed = self.source.typed(tree);
+        let typed = typed.as_ref()?;
+        let kept: String = prefix.chars().take(TYPED).collect();
+        let count = typed.shown;
+        let name = |row: usize| {
+            let from = row.checked_sub(1).map_or(0, |before| typed.ends[before]);
+            &typed.text[from..typed.ends[row]]
+        };
+        (0..count)
+            .map(|step| (start % count.max(1) + step) % count)
+            .find(|row| {
+                let held = name(*row);
+                !held.is_empty()
+                    && held.starts_with(&kept)
+                    && (kept.len() == prefix.len()
+                        || self
+                            .source
+                            .prepared(tree.row(*row).map_or(INLINE, |(k, _)| k))
+                            .name()
+                            .to_lowercase()
+                            .starts_with(prefix))
+            })
+    }
+
+    fn render(&self, rows: &[TreeRow], window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
+        self.source.count(What::Renders, 1);
+        self.source.count(What::Built, rows.len());
+        let ink = Ink::of(window, cx);
+        let mut frame = self.source.frame.borrow_mut();
+        frame.clear();
+        let s = self.source.session.borrow();
+        rows.iter()
+            .map(|row| {
+                let prepared = self.source.prepare(&s, row.node, &self.badges, ink.tr);
+                let current = self.look.intents.is_some() && row.row.cursor && row.row.focused;
+                let content = self.look.content(&prepared, current, ink);
+                frame.insert(row.node, prepared);
+                content
+            })
+            .collect()
+    }
+
+    fn full_width(&self, node: RowKey) -> bool {
+        node_of(node).is_none()
+    }
+
+    fn wrap_row(
+        &self,
+        row: &TreeRow,
+        element: AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let frame = self.source.frame.borrow();
+        let Some(prepared) = frame.get(&row.node) else {
+            return element;
+        };
+        let current = self.look.intents.is_some() && row.row.cursor && row.row.focused;
+        let outline = current && window.last_input_was_keyboard();
+        self.look
+            .whole(prepared, element, outline, Ink::of(window, cx))
+    }
+
+    /// The keys and a press pass over an empty folder's line; a refused listing's line
+    /// takes the cursor, so that Enter lists it again.
+    fn skips(&self, node: RowKey) -> bool {
+        self.source.skips_line(node)
+    }
+}
+
+/// What the live tree tells its host about a node.
+type OnNode = Rc<dyn Fn(NodeId, &mut Window, &mut App)>;
+/// What the live tree tells its host about a fold: the folder and whether it is unfolded.
+type OnFold = Rc<dyn Fn(NodeId, bool, &mut Window, &mut App)>;
+
+/// What the live tree tells its host.
+pub(crate) struct Host {
+    /// A file activated (a press, Enter or Space): open it.
+    pub open: OnNode,
+    /// The tree folded or unfolded a folder: the session decides.
+    pub toggled: OnFold,
+    /// A row's control, or Enter on a refused listing's line.
+    pub intents: Intents,
+}
+
+/// The Explorer's tree: its state, the static copy's, and the session it reads.
+pub(crate) struct ExplorerTree {
+    source: Rc<Source>,
+    state: TreeState,
+    /// The static copy's state: the same rows, a list of its own.
+    copy: TreeState,
+}
+
+impl ExplorerTree {
+    pub(crate) fn new() -> Self {
+        let state = TreeState::measured(ROW);
+        Self {
+            source: Rc::new(Source {
+                session: RefCell::new(ExplorerSession::new()),
+                git: RefCell::new((None, Rc::default())),
+                frame: RefCell::default(),
+                last: Cell::default(),
+                typed: RefCell::default(),
+                #[cfg(test)]
+                work: Cell::default(),
+            }),
+            copy: state.sharing_rows(),
+            state,
+        }
+    }
+
+    /// The node the cursor is on (a folder's line stands for its folder), else the first
+    /// row: the Explorer's focus, which the selected line, the writes and F2 act on.
+    pub(crate) fn focused(&self, session: &ExplorerSession) -> Option<NodeId> {
+        self.state
+            .list()
+            .cursor()
+            .map(|(key, _)| owner(key))
+            .filter(|id| session.node(*id).is_some())
+            .or_else(|| session.root().map(|root| root.id))
+    }
+
+    /// Puts the cursor on `id` when the tree shows it, and scrolls it into view.
+    pub(crate) fn select(&self, id: NodeId) {
+        if let Some(index) = self.state.index_of(key(id)) {
+            self.state.list().select(index, key(id));
+        }
+    }
+
+    /// Follows `session` after it changed. A new root starts a new tree, at the top;
+    /// otherwise, unless nothing a tree shows changed, the folders the session folded or
+    /// unfolded and those whose rows below them changed are read again, one by one or, past
+    /// [`BULK`], all at once. `touched`, which the tree just folded or unfolded, shows what
+    /// the session holds. `focus`, a focus the change set, takes the cursor. The work is per
+    /// listed folder, plus what the tree does for the rows that change.
+    pub(crate) fn sync(
+        &mut self,
+        session: &ExplorerSession,
+        focus: Option<NodeId>,
+        touched: Option<NodeId>,
+    ) {
+        let source = self.source.clone();
+        source.count(What::Syncs, 1);
+        let old = source.session.replace(session.clone());
+        source.typed.replace(None);
+        let nodes: &dyn TreeHierarchy = &*source;
+        let root = |s: &ExplorerSession| s.root().map(|root| root.id);
+        if root(&old) != root(session) {
+            self.state = TreeState::measured(ROW);
+            self.copy = self.state.sharing_rows();
+            self.state.mark_expanded(session.expanded().map(key));
+            self.state.replace_children(None, nodes);
+        } else if !shown::same_view(&old, session) {
+            let changes = shown::changes(&old, session);
+            if changes.len() > BULK {
+                let open = |(id, open): &(NodeId, bool)| open.then_some(key(*id));
+                let shut = |(id, open): &(NodeId, bool)| (!open).then_some(key(*id));
+                self.state
+                    .mark_folded(changes.folds.iter().filter_map(shut));
+                self.state
+                    .mark_expanded(changes.folds.iter().filter_map(open));
+                self.state.replace_children(None, nodes);
+            } else {
+                for (id, open) in changes.folds {
+                    self.state.set_expanded(key(id), open, nodes);
+                }
+                for id in changes.relisted {
+                    self.state.replace_children(Some(key(id)), nodes);
+                }
+            }
+        }
+        if let Some(id) = touched
+            && self.state.is_expanded(key(id)) != session.is_expanded(id)
+        {
+            self.state
+                .set_expanded(key(id), session.is_expanded(id), nodes);
+        }
+        let cursor = self.state.list().cursor().map(|(key, _)| owner(key));
+        if let Some(focus) = focus
+            && cursor != Some(focus)
+        {
+            self.select(focus);
+        }
+    }
+
+    /// The tree for one drawn copy: the live one with `host`, else the static copy (which
+    /// takes no input) or, while `inert`, the live one taking only the wheel. `status` is
+    /// the open root's Git snapshot.
+    pub(crate) fn element(
+        &self,
+        look: Look,
+        host: Option<Host>,
+        inert: bool,
+        status: Option<&GitStatus>,
+        name: SharedString,
+        color: gpui::Hsla,
+    ) -> Tree {
+        let copy = !inert && host.is_none();
+        let (id, state) = if copy {
+            // It shows what the live tree shows, from the same top row.
+            let top = self.state.list().visible_range().start;
+            self.copy.list().scroll_to(top, ScrollTo::Top);
+            (COPY_ID, &self.copy)
+        } else {
+            (ID, &self.state)
+        };
+        let nodes = Rc::new(Rows {
+            source: self.source.clone(),
+            look,
+            badges: self.source.badges(status),
+        });
+        let tree = geppui::tree(id, state, nodes)
+            .name(name)
+            .disclosure_color(color)
+            .indent(INDENT)
+            .min_content_width(MIN_CONTENT)
+            .activate_on_click()
+            .activate_on_space()
+            .inert(inert)
+            .locked(copy)
+            .size_full();
+        let Some(host) = host else {
+            return tree;
+        };
+        let source = self.source.clone();
+        let Host {
+            open,
+            toggled,
+            intents,
+        } = host;
+        tree.on_activate(move |key, _, window, cx| match node_of(key) {
+            Some(id) => open(id, window, cx),
+            // A refused listing's line: Enter lists again; a press only selects it, as its
+            // button retries.
+            None if window.last_input_was_keyboard() && !source.skips_line(key) => {
+                intents(Intent::Retry, window, cx)
+            }
+            None => {}
+        })
+        .on_toggled(move |key, open, window, cx| {
+            if let Some(id) = node_of(key) {
+                toggled(id, open, window, cx);
+            }
+        })
+    }
+}
+
+impl Source {
+    /// Whether the cursor passes over line `key`: an empty folder's.
+    fn skips_line(&self, key: RowKey) -> bool {
+        node_of(key).is_none() && self.session.borrow().error_of(owner(key)).is_none()
+    }
+}
+
+/// The Workbench as the tree's host: what the tree, its keys and its rows' controls ask.
+impl Workbench {
+    /// The Explorer's tree in a panel. `interactive` is false for the static copy painted
+    /// under the floating Sidebar; `live` is false for that copy and while Edit locks the
+    /// widget, when the tree takes only the wheel.
+    pub(crate) fn explorer_tree(
+        &self,
+        interactive: bool,
+        live: bool,
+        disabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let session = self.explorer.session();
+        let view = cx.weak_entity();
+        let host = live.then(|| {
+            let (open, toggled, ask) = (view.clone(), view.clone(), view);
+            Host {
+                open: Rc::new(move |id, _, cx| {
+                    let _ = open.update(cx, |this, cx| this.document_open_node(id, cx));
+                }),
+                toggled: Rc::new(move |id, open, _, cx| {
+                    let _ = toggled.update(cx, |this, cx| this.explorer_tree_toggled(id, open, cx));
+                }),
+                intents: Rc::new(move |intent, window, cx| {
+                    let _ =
+                        ask.update(cx, |this, cx| this.explorer_tree_intent(intent, window, cx));
+                }),
+            }
+        });
+        let look = Look {
+            disabled,
+            active: session.active(),
+            intents: host.as_ref().map(|host| host.intents.clone()),
+            ids: interactive,
+        };
+        let status = self.git.status_of(session.root().map(|root| root.id));
+        let name = crate::i18n::tr(cx).t(Msg::ExplorerTree);
+        let tree = self.explorer.tree.element(
+            look,
+            host,
+            interactive && !live,
+            status,
+            name,
+            geppui::theme(cx).text,
+        );
+        div()
+            .size_full()
+            .when(live, |el| {
+                el.on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                    this.explorer_tree_key(e, window, cx)
+                }))
+            })
+            .child(tree)
+            .into_any_element()
+    }
+
+    /// The tree folded or unfolded folder `id`: the session's own operation decides (at once
+    /// for a listed folder, a listing in the background otherwise, nothing while the
+    /// Explorer is busy), and the tree shows what the session then holds.
+    fn explorer_tree_toggled(&mut self, id: NodeId, open: bool, cx: &mut Context<Self>) {
+        if self.explorer.session().is_expanded(id) == open {
+            self.explorer.update(Some(id), |_| ());
+        } else {
+            self.explorer_toggle(id, NodeKind::Directory, cx);
+        }
+        cx.notify();
+    }
+
+    /// F2 while the tree holds the focus asks to rename the focused row.
+    fn explorer_tree_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if e.keystroke.key != "f2" || !geppui::focus::handle(ID, window, cx).is_focused(window) {
+            return;
+        }
+        cx.stop_propagation();
+        let focused = self.explorer.tree.focused(self.explorer.session());
+        if let Some(id) = focused {
+            self.explorer_prompt(Mutation::RenameFile, Some(id), window, cx);
+        }
+    }
+
+    /// A row's control: the pencil puts the cursor on its row, gives the tree the focus and
+    /// opens the rename form; "Tentar novamente" lists the open folders again.
+    fn explorer_tree_intent(
+        &mut self,
+        intent: Intent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match intent {
+            Intent::Rename(id) => {
+                self.explorer.tree.select(id);
+                window.focus(&geppui::focus::handle(ID, window, cx), cx);
+                self.explorer_prompt(Mutation::RenameFile, Some(id), window, cx);
+            }
+            Intent::Retry => self.explorer_refresh(cx),
+        }
+    }
+}
+
+/// The work the tree asked of the Explorer since the last reading: questions about the
+/// hierarchy, render calls, rows built, names and descriptions read, and syncs.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Work {
+    pub asked: usize,
+    pub renders: usize,
+    pub built: usize,
+    pub names: usize,
+    pub described: usize,
+    pub syncs: usize,
+}
+
+#[cfg(test)]
+impl ExplorerTree {
+    /// The work the tree asked of the Explorer since the last call.
+    pub(crate) fn take_work(&self) -> Work {
+        self.source.work.take()
+    }
+
+    /// The live tree's state.
+    pub(crate) fn state(&self) -> &TreeState {
+        &self.state
+    }
+}

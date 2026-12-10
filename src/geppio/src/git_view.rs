@@ -340,7 +340,7 @@ impl Workbench {
 
     /// The Explorer's root changed, or the disk changed through the app (`sync`).
     pub(crate) fn git_sync(&mut self, disk: Option<DiskChange>, cx: &mut Context<Self>) {
-        let root = self.explorer.session.root().map(|root| root.id);
+        let root = self.explorer.session().root().map(|root| root.id);
         let git = &mut self.git;
         if root != git.root {
             // The previous root's work stops and its results are dropped.
@@ -554,7 +554,7 @@ impl Workbench {
     fn git_root(&self) -> Option<Root> {
         let id = self.git.root?;
         let (path, chain) = self.explorer.root_descriptor()?;
-        (self.explorer.session.root().map(|r| r.id) == Some(id)).then_some(Root { id, path, chain })
+        (self.explorer.session().root()?.id == id).then_some(Root { id, path, chain })
     }
 
     /// `query`: the status, a comparison (`id`) or an index action (`id`, stage?).
@@ -1621,7 +1621,7 @@ impl Workbench {
     /// The status bar's Git item for an open project: the branch icon, the branch and its muted state, with the
     /// same sources and texts.
     pub(crate) fn git_status_item(&self, m: Metrics, t: Theme) -> Option<AnyElement> {
-        let root = self.explorer.session.root().map(|r| r.id)?;
+        let root = self.explorer.session().root().map(|r| r.id)?;
         let status = self.git.status_of(Some(root));
         let tr = crate::i18n::current();
         let chips = labels::context_chips(self.git.busy, self.git.error.as_ref(), status);

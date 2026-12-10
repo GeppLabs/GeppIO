@@ -1,0 +1,244 @@
+//! The Explorer's counted work: what a wheel step asks and builds in a tree of 100,000 rows
+//! (twenty large folders, or two thousand small ones) as in one of 1,000; what folding and
+//! unfolding a folder asks; an operation that changes many folders at once; a tree at rest.
+use std::collections::HashMap;
+
+use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
+use geppui::list::OVERSCAN;
+use geppui::testing::ViewTest;
+use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px};
+
+use super::tests_explorer::{Memory, agree, focus_tree, node, showing};
+use super::tests_rest::{MEMORY_TICK, assert_at_rest};
+use crate::explorer_rows::ROW;
+use crate::explorer_tree::{ID, Work};
+use crate::workbench::Workbench;
+
+/// The probe folder's files.
+const PROBE: u64 = 10;
+
+/// A session of `folders` folders of `files` files each, then a folder `probe` of
+/// [`PROBE`] files, every folder unfolded; and the memory it was listed from.
+fn large(folders: u64, files: u64) -> (ExplorerSession, Memory) {
+    let root = node(1, "project".into(), NodeKind::Directory);
+    let mut listings = HashMap::new();
+    let folder = |f: u64| node(2 + f, format!("folder-{f:04}"), NodeKind::Directory);
+    let mut top: Vec<_> = (0..folders).map(folder).collect();
+    top.push(node(2 + folders, "probe".into(), NodeKind::Directory));
+    listings.insert(NodeId(1), top);
+    for f in 0..folders {
+        let file = |i: u64| {
+            let name = format!("file-{i:05}.txt");
+            node(1000 + f * files + i, name, NodeKind::File)
+        };
+        listings.insert(NodeId(2 + f), (0..files).map(file).collect());
+    }
+    let probe = |i: u64| node(1_000_000 + i, format!("p{i:02}.txt"), NodeKind::File);
+    listings.insert(NodeId(2 + folders), (0..PROBE).map(probe).collect());
+    let mut bridge = Memory { root, listings };
+    let mut session = ExplorerSession::new();
+    session.select(&mut bridge);
+    for f in 0..=folders {
+        session.toggle(NodeId(2 + f), NodeKind::Directory, &mut bridge);
+    }
+    (session, bridge)
+}
+
+fn rows(folders: u64, files: u64) -> usize {
+    (1 + folders * (files + 1) + 1 + PROBE) as usize
+}
+
+fn work(app: &ViewTest<Workbench>) -> Work {
+    app.read(|wb, _| wb.explorer.tree.take_work())
+}
+
+/// A wheel step over the tree, at its left edge, its vertical middle.
+pub(super) fn wheel(app: &mut ViewTest<Workbench>, dy: f32) {
+    let tree = app.bounds(ID);
+    let at = point(tree.left() + px(4.0), tree.center().y);
+    app.cx().simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Pixels(point(px(0.0), px(dy))),
+        modifiers: Modifiers::none(),
+        ..Default::default()
+    });
+    app.settle();
+}
+
+/// One wheel step's work, the renders it should take, and the rows its frame laid out and
+/// showed.
+#[derive(Debug, PartialEq, Eq)]
+struct Step {
+    work: Work,
+    expected: usize,
+    laid: usize,
+    shown: usize,
+}
+
+/// What each of 40 wheel steps of 10px asked of the Explorer over `large(folders, files)`.
+/// A step draws the scroll's frame; when the row under the resting pointer changes, its
+/// hover fill and tooltip go to the row now there, which draws one frame more.
+fn scroll_work(cx: &mut TestAppContext, folders: u64, files: u64) -> Vec<Step> {
+    let mut app = showing(cx, large(folders, files).0);
+    assert_eq!(
+        app.read(|wb, _| wb.explorer.tree.state().shown()),
+        rows(folders, files)
+    );
+    let tree = app.bounds(ID);
+    let pointer = f64::from(f32::from(tree.center().y - tree.top()));
+    let scroll =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.tree.state().list().scroll_top());
+    let under = |scroll: f64| ((pointer + scroll) / f64::from(ROW)).floor();
+    // The first wheel after the pointer arrived also draws for its arrival.
+    wheel(&mut app, -10.0);
+    work(&app);
+    (0..40)
+        .map(|_| {
+            let before = scroll(&app);
+            wheel(&mut app, -10.0);
+            let after = scroll(&app);
+            let (laid, shown) = app.read(|wb, _| {
+                let list = wb.explorer.tree.state().list();
+                (list.rendered_range().len(), list.visible_range().len())
+            });
+            Step {
+                work: work(&app),
+                expected: 1 + usize::from(under(before) != under(after)),
+                laid,
+                shown,
+            }
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn scrolling_the_tree_reads_only_shown_rows(cx: &mut TestAppContext) {
+    // 100,032 rows: the root, 20 folders of 5,000 files, and the probe.
+    let large = scroll_work(cx, 20, 5000);
+    for step in &large {
+        let Step {
+            work,
+            expected,
+            laid,
+            shown,
+        } = step;
+        assert_eq!(
+            (work.asked, work.syncs),
+            (0, 0),
+            "no question, no sync: {step:?}"
+        );
+        assert_eq!(work.renders, *expected, "one render per frame: {step:?}");
+        assert!(shown <= laid && *laid <= shown + 2 * OVERSCAN, "{step:?}");
+        assert_eq!(
+            work.built,
+            work.renders * laid,
+            "each frame builds what it lays out"
+        );
+        assert_eq!((work.names, work.described), (work.built, work.built));
+    }
+    assert!(large.iter().any(|s| s.expected == 1) && large.iter().any(|s| s.expected == 2));
+    // 100,012 rows: 500 folders of 199 files, and the probe.
+    let small_folders = scroll_work(cx, 500, 199);
+    assert_eq!(large, small_folders, "the same work for many small folders");
+    // 1,032 rows.
+    let small = scroll_work(cx, 20, 50);
+    assert_eq!(large, small, "the same work for 1,032 rows and for 100,032");
+}
+
+/// What folding and then unfolding the probe folder asked, with the keys, in
+/// `large(folders, files)`.
+fn fold_and_unfold(cx: &mut TestAppContext, folders: u64, files: u64) -> (Work, Work) {
+    let mut app = showing(cx, large(folders, files).0);
+    let probe = NodeId(2 + folders);
+    focus_tree(&mut app);
+    app.update(|wb, _, cx| {
+        wb.explorer.tree.select(probe);
+        cx.notify();
+    });
+    app.press("down up");
+    work(&app);
+    app.press("left");
+    let fold = work(&app);
+    assert!(!app.read(|wb, _| wb.explorer.session().is_expanded(probe)));
+    app.press("right");
+    let unfold = work(&app);
+    assert!(app.read(|wb, _| wb.explorer.session().is_expanded(probe)));
+    agree(&app);
+    (fold, unfold)
+}
+
+#[gpui::test]
+fn folding_and_unfolding_a_folder_asks_about_its_rows_alone(cx: &mut TestAppContext) {
+    let (fold, unfold) = fold_and_unfold(cx, 20, 5000);
+    // A fold asks nothing; an unfold asks for the folder's children, then each child and
+    // whether it has children; each is one sync.
+    assert_eq!((fold.asked, fold.syncs), (0, 1), "{fold:?}");
+    assert_eq!(
+        (unfold.asked, unfold.syncs),
+        (1 + 2 * PROBE as usize, 1),
+        "{unfold:?}"
+    );
+    assert_eq!(
+        (fold, unfold),
+        fold_and_unfold(cx, 20, 50),
+        "the same at 1,032 rows as at 100,032"
+    );
+}
+
+#[gpui::test]
+fn an_operation_that_changes_many_folders_reads_the_tree_again(cx: &mut TestAppContext) {
+    for (folders, files) in [(20, 50), (20, 5000)] {
+        let (session, mut memory) = large(folders, files);
+        let mut app = showing(cx, session);
+        // Twelve folders listed again with one file more each, in one operation.
+        for f in 0..12 {
+            let more = node(2_000_000 + f, "zz.txt".into(), NodeKind::File);
+            memory.listings.entry(NodeId(2 + f)).or_default().push(more);
+        }
+        work(&app);
+        app.update(|wb, _, cx| {
+            wb.explorer.update(None, |s| {
+                for f in 0..12 {
+                    s.load(NodeId(2 + f), &mut memory);
+                }
+            });
+            cx.notify();
+        });
+        assert_eq!(work(&app).syncs, 1);
+        agree(&app);
+        assert_eq!(
+            app.read(|wb, _| wb.explorer.tree.state().shown()),
+            rows(folders, files) + 12
+        );
+    }
+}
+
+#[gpui::test]
+fn an_idle_explorer_asks_for_no_frame(cx: &mut TestAppContext) {
+    let mut app = showing(cx, large(20, 5000).0);
+    // Motion on, in the active window.
+    app.update_appearance(|appearance| appearance.reduced_motion = false);
+    app.activate();
+    focus_tree(&mut app);
+    app.press("down down pagedown");
+    wheel(&mut app, -300.0);
+    // The window's own motions after the first key end (they ease for some 200ms).
+    app.advance(std::time::Duration::from_millis(400));
+    let frames = app.cx().update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(frames, 0, "no frame was asked for");
+    // What the steps left, 400ms on: the project memory's tick and its wait (1.1s and 0.2s
+    // away), and a tooltip's delay that the scroll cancelled (nothing waits for it); time
+    // moves to the tick.
+    let fired = app.fire_timers();
+    let tick = MEMORY_TICK[1] - std::time::Duration::from_millis(400);
+    assert_eq!(
+        (fired.awaited, fired.unawaited, fired.elapsed),
+        (2, 1, tick),
+        "{fired:?}"
+    );
+    // Then nothing but the tick stays armed (its rounds redraw the window: Issue #20 step 5
+    // removes it), and no frame is asked for.
+    assert_at_rest(&mut app, &[]);
+    let frames = app.cx().update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(frames, 0, "still none");
+}

@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use gpui::TestAppContext;
 
+use crate::testing::ViewTest;
+
 use super::tests::{Rows, open, open_with, wheel};
 use super::{OVERSCAN, RowHeights, SelectionMode};
 
@@ -117,6 +119,49 @@ fn an_idle_list_asks_for_no_frame(cx: &mut TestAppContext) {
     assert_eq!(frames, 0, "ten seconds later, still none");
     view.assert_quiet();
     assert_eq!(work(&rows).renders, 0, "nothing draws at rest");
+}
+
+/// The rows a measured list keeps apart from its estimate: their number.
+fn kept(view: &ViewTest<super::tests::Host>) -> usize {
+    view.read(|h, _| match &h.state.0.borrow().heights {
+        super::heights::Heights::Sparse { rows, .. } => rows.len(),
+        other => panic!("rows mostly at the estimate keep the others apart: {other:?}"),
+    })
+}
+
+#[gpui::test]
+fn measured_rows_are_found_again_without_reading_every_row(cx: &mut TestAppContext) {
+    // 100,000 rows of the estimate's 20px but one in fifty of 60px.
+    let rows = Rows::sized(100_000, |i| if i % 50 == 0 { 60.0 } else { 20.0 });
+    let mut view = open_with(
+        cx,
+        rows.clone(),
+        RowHeights::Measured(20.0),
+        SelectionMode::Single,
+    );
+    for _ in 0..12 {
+        wheel(&mut view, -100.0);
+    }
+    // The rows of 60px built so far, and those alone, are kept apart.
+    let tall = rows.last_built.get() / 50 + 1;
+    assert!(tall > 1, "the wheel reached a second row of 60px");
+    assert_eq!(kept(&view), tall);
+    rows.reset_counts();
+    view.update(|h, _, cx| {
+        h.rows.revision.set(1);
+        cx.notify();
+    });
+    let found = rows.index_ofs.get();
+    let changed = work(&rows);
+    // 200px of rows of at least 20px, one in part, and the overscan.
+    assert_eq!((changed.renders, changed.keys), (1, changed.rows));
+    assert!(changed.rows <= MOST_ROWS, "{changed:?}");
+    assert_eq!(
+        found,
+        tall + 1,
+        "each row kept apart is found again, and the top row, as in every list; no other row"
+    );
+    assert_eq!(kept(&view), tall);
 }
 
 #[gpui::test]

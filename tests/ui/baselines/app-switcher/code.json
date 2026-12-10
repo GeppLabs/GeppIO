@@ -148,13 +148,6 @@
       "states": []
     },
     {
-      "bounds": [64.0, 202.0, 251.0, 563.0],
-      "id": "explorer-scroll",
-      "name": null,
-      "role": null,
-      "states": []
-    },
-    {
       "bounds": [291.0, 42.0, 32.0, 32.0],
       "id": "pin-docked",
       "name": "Recolher barra lateral",

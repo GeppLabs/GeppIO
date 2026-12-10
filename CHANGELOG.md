@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.56
+
+- The Explorer draws only the rows on screen and a few more, however many items its folders show, so scrolling a large tree costs the same as scrolling a small one. Its limits stay as they were, and so does its look.
+- One press opens a file, or opens or closes a folder, as soon as the button goes down. Space still opens a file or opens and closes a folder, and each level is still indented by 12 pixels.
+- New keys in the Explorer: Page Up and Page Down move a page; Ctrl+Home and Ctrl+End go to the first and last item; typing the first letters of a name jumps to it; a held Enter acts once.
+- A press on a folder's triangle opens or closes the folder and does nothing else.
+- The Explorer's scroll bar is the one the lists use, and it is always there.
+- With a screen reader, the Explorer's tree keeps the focus and announces the item under its cursor as its current item, which is also the selected one (the open file keeps its highlight); items far outside the view are not in the accessibility tree, and each item says its place among its siblings. An empty folder's line and a folder's refused listing are items of the tree; the arrow keys pass over the empty folder's line, and Enter on a refused listing tries it again.
+- Creating or renaming an item scrolls it into view.
+- In the component library, a tree's host can style each row as a whole, draw a row across the whole row, have the cursor and type-ahead pass over rows that only tell something, give rows the height of their content, and choose the colour of the triangles; a second tree can show the same rows with its own scroll and cursor; a list or a tree can be drawn inert (no focus, keys or presses, but it scrolls) or locked (no input at all). A tree's hierarchy (its nodes' children) is a trait of its own. Rows measured at the usual height no longer cost a pass over every row when the rows change, and a tooltip can show without easing its hover.
+
 ## 0.2.0-beta.55
 
 - Nothing changes in what you see.

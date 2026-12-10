@@ -180,7 +180,7 @@ pub fn open_folder(s: &mut Session, entries: usize) -> Result<(), Failure> {
 /// `open` documents.
 pub fn open_document(s: &mut Session, name: &str, open: usize) -> Result<(), Failure> {
     let tree = s.tree()?;
-    let row = element_named(&tree, "explorer-node-", name)
+    let row = element_named(&tree, "explorer-tree-row-", name)
         .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
     s.click(&row)?;
     s.wait_for(&format!("{name} open"), |st| {

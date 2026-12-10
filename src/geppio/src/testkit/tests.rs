@@ -171,7 +171,8 @@ fn tab_from_a_fresh_window_reaches_the_title_bar_and_shift_tab_goes_back(cx: &mu
 }
 
 /// Every automation id on screen is well-formed and appears once; the frame shows some.
-fn assert_ids_are_sound(app: &mut ViewTest<Workbench>, state: &str) {
+#[track_caller]
+pub(super) fn assert_ids_are_sound(app: &mut ViewTest<Workbench>, state: &str) {
     let shown = app.elements();
     assert!(!shown.is_empty(), "{state}: no automation id on screen");
     let mut counts: std::collections::BTreeMap<String, usize> = Default::default();

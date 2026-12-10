@@ -592,7 +592,7 @@ impl Workbench {
 
     /// The open project's id and folder, for the documents' locations.
     fn project_folder(&self) -> Option<(u64, String)> {
-        let root = self.explorer.session.root()?.id;
+        let root = self.explorer.session().root()?.id;
         let folder = self.explorer.root_folder()?;
         Some((root.0, folder))
     }
@@ -1392,7 +1392,7 @@ impl Workbench {
                 let opened = this.document_adopt(result.map(|o| (o, None)), cx);
                 this.document_end(cx);
                 if opened && standalone {
-                    if this.explorer.session.root().is_some() {
+                    if this.explorer.session().root().is_some() {
                         let standalone = this.documents.registry.active_id();
                         this.release_project_excluding(standalone, cx);
                     }
@@ -1423,7 +1423,7 @@ impl Workbench {
         result: crate::explorer_fs::FileOpen,
         cx: &mut Context<Self>,
     ) -> bool {
-        let root = self.explorer.session.root().map(|r| r.id.0);
+        let root = self.explorer.session().root().map(|r| r.id.0);
         // A refusal shows in the editor's feedback; the Explorer keeps no error of its own
         // (an open refusal never sets the active tab's error).
         let outcome = match result {
@@ -1441,9 +1441,9 @@ impl Workbench {
             }
         };
         let opened = outcome.is_ok();
+        let file = geppio_core::explorer::NodeKind::File;
         self.explorer
-            .session
-            .open(node, geppio_core::explorer::NodeKind::File, |_, _| outcome);
+            .update(None, |s| s.open(node, file, |_, _| outcome));
         self.document_end(cx);
         opened
     }
@@ -2117,7 +2117,7 @@ impl Workbench {
         let registry = &self.documents.registry;
         let count = registry.len();
         let active = self.documents.current().cloned();
-        let root = self.explorer.session.root().map(|r| r.id.0);
+        let root = self.explorer.session().root().map(|r| r.id.0);
         let scope = active
             .as_ref()
             .and_then(|d| registry.scope(d.id, root))

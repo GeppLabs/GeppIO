@@ -59,6 +59,10 @@ impl ScrollTarget for ScrollHandle {
     }
 }
 
+/// The thickness of the custom bar ([`ScrollbarStyle::classic`]), the gutter a list leaves for
+/// it, CSS pixels.
+pub const CLASSIC_GUTTER: f32 = 15.0;
+
 /// The look of a bar: sizes in CSS pixels, colours from the theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollbarStyle {
@@ -93,7 +97,7 @@ impl ScrollbarStyle {
     /// The custom bar: a 15px gutter, a 5px pill thumb, 9px arrows.
     pub fn classic(t: &Theme) -> Self {
         Self {
-            gutter: 15.0,
+            gutter: CLASSIC_GUTTER,
             thumb: 5.0,
             min_thumb: 28.0,
             arrows: Some(9.0),
