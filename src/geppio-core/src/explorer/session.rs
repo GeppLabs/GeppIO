@@ -174,7 +174,7 @@ impl ExplorerSession {
 
     /// Opens a folder (`select`): a refusal keeps the current tree and shows the message, a
     /// canceled picker changes nothing, and a new root starts focused with its listing
-    /// loaded and expanded.
+    /// loaded and expanded (collapsed when its listing was stopped).
     pub fn select(&mut self, bridge: &mut impl ExplorerBridge) {
         self.error = None;
         match bridge.select() {
@@ -185,9 +185,10 @@ impl ExplorerSession {
                 self.scroll = 0.0;
                 self.focus = Some(id);
                 self.reset(Some(root));
-                self.load(id, bridge);
-                self.expanded = BTreeSet::from([id]);
-                self.expansion_changed(id);
+                if self.load(id, bridge) {
+                    self.expanded = BTreeSet::from([id]);
+                    self.expansion_changed(id);
+                }
             }
         }
     }
@@ -234,7 +235,8 @@ impl ExplorerSession {
 
     /// Collapses an expanded folder or expands it (`toggle`), listing it first when
     /// [`needs_listing`](Self::needs_listing). A refused listing still expands, showing
-    /// its error. Files and blocked entries are ignored.
+    /// its error; a stopped one leaves the folder collapsed. Files and blocked entries are
+    /// ignored.
     pub fn toggle(&mut self, id: NodeId, kind: NodeKind, bridge: &mut impl ExplorerBridge) {
         if kind != NodeKind::Directory {
             return;
@@ -246,8 +248,8 @@ impl ExplorerSession {
             self.expansion_changed(id);
             return;
         }
-        if self.needs_listing(id) {
-            self.load(id, bridge);
+        if self.needs_listing(id) && !self.load(id, bridge) {
+            return;
         }
         expanded.insert(id);
         self.expanded = expanded;
@@ -256,7 +258,8 @@ impl ExplorerSession {
 
     /// Lists again only the root and the expanded folders reachable through expanded
     /// folders, depth first in tree order, skipping below a refused listing, then prunes
-    /// detached metadata (`refresh`).
+    /// detached metadata (`refresh`). A stopped listing ends the refresh: the folders listed
+    /// before it keep their new listings, the others their previous ones.
     pub fn refresh(&mut self, bridge: &mut impl ExplorerBridge) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
@@ -268,35 +271,54 @@ impl ExplorerSession {
         self.prune();
     }
 
-    fn visit(&mut self, id: NodeId, bridge: &mut impl ExplorerBridge) {
-        self.load(id, bridge);
+    /// Lists `id` and the expanded folders below it; whether no listing was stopped.
+    fn visit(&mut self, id: NodeId, bridge: &mut impl ExplorerBridge) -> bool {
+        if !self.load(id, bridge) {
+            return false;
+        }
         if self.errors.contains_key(&id) {
-            return;
+            return true;
         }
         let Some(listed) = self.children.get(&id).cloned() else {
-            return;
+            return true;
         };
-        for child in listed.iter() {
-            if child.kind == NodeKind::Directory && self.expanded.contains(&child.id) {
-                self.visit(child.id, bridge);
-            }
-        }
+        listed.iter().all(|child| {
+            child.kind != NodeKind::Directory
+                || !self.expanded.contains(&child.id)
+                || self.visit(child.id, bridge)
+        })
     }
 
     /// Lists one folder and applies the result (`load`): a refusal is kept for that folder
     /// (its previous listing stays cached); a listing replaces the cache, clears the error
-    /// and prunes.
-    pub fn load(&mut self, id: NodeId, bridge: &mut impl ExplorerBridge) {
+    /// (and the panel's message of a stopped listing) and prunes; a listing the host stopped
+    /// ([`ExplorerError::Canceled`]) changes nothing here but the panel's message, which
+    /// says so (and no held node or id in the grant).
+    /// Whether the listing was not stopped.
+    pub fn load(&mut self, id: NodeId, bridge: &mut impl ExplorerBridge) -> bool {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
-            return;
+            return true;
         };
         match bridge.list(root, id) {
+            Err(ExplorerError::Canceled) => {
+                self.error = Some(ExplorerError::Canceled.message().into());
+                return false;
+            }
             Err(error) => {
                 self.errors.insert(id, error);
                 self.disk_version += 1;
             }
             Ok(children) => {
                 self.errors.remove(&id);
+                // A listing that ends takes the place of the message of one that stopped.
+                let stopped = ExplorerError::Canceled.message();
+                if self
+                    .error
+                    .as_ref()
+                    .is_some_and(|error| error.msg() == stopped)
+                {
+                    self.error = None;
+                }
                 // The rows change when the folder shows its children and they differ; an
                 // equal listing keeps the one held, so its copies stay shared.
                 let cached = self.children.get(&id);
@@ -311,6 +333,7 @@ impl ExplorerSession {
                 self.prune();
             }
         }
+        true
     }
 
     /// Keeps only metadata reachable from the root through cached listings (`prune`), and
@@ -493,12 +516,12 @@ impl ExplorerSession {
     /// `parent`) with the operation's kind, the name must be allowed and a rename needs its
     /// parent and a name that differs in more than case; otherwise only the notice
     /// [`write::CHECK_NAME`] is set. The receipt's message becomes the notice. Unless it was
-    /// refused, the receiving folder is listed again and expanded (its refusal appends
-    /// [`write::TREE_NOT_UPDATED`]). A confirmed folder or rename moves the focus to the new
-    /// name (or the folder). A confirmed file takes the focus when the new listing shows the
-    /// very node the write registered, else [`write::NOT_OPENED`] is appended. That file is
-    /// returned: the host opens it in the editor next ([`Self::open_failed`] when it
-    /// cannot).
+    /// refused, the receiving folder is listed again and expanded (its refusal or a stopped
+    /// listing appends [`write::TREE_NOT_UPDATED`]). A confirmed folder or rename moves the
+    /// focus to the new name (or the folder). A confirmed file takes the focus when the new
+    /// listing shows the very node the write registered, else [`write::NOT_OPENED`] is
+    /// appended. That file is returned: the host opens it in the editor next
+    /// ([`Self::open_failed`] when it cannot).
     pub fn mutate(
         &mut self,
         operation: Mutation,
@@ -542,8 +565,7 @@ impl ExplorerSession {
             return None;
         }
         self.disk_version += 1;
-        self.load(directory, bridge);
-        if self.errors.contains_key(&directory) {
+        if !self.load(directory, bridge) || self.errors.contains_key(&directory) {
             self.notice_append(write::TREE_NOT_UPDATED, None);
             return None;
         }

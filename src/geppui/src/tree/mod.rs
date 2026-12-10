@@ -12,7 +12,9 @@
 //! A host that keeps the unfolded nodes in its own state hears every fold and unfold the tree
 //! makes ([`Tree::on_toggled`]) and tells the tree of its own by key
 //! ([`TreeState::set_expanded`]); a host that lists a node's children only when it is
-//! unfolded hands them over once it has them ([`TreeState::replace_children`]).
+//! unfolded hands them over once it has them ([`TreeState::replace_children`]), and one
+//! child added or taken away is shown asking about that child alone
+//! ([`TreeState::insert_child`], [`TreeState::remove_child`]).
 //!
 //! Keys are the list's ([`crate::list`](mod@crate::list)) plus Right, which unfolds the
 //! cursor's node or moves to its first child, and Left, which folds it or moves to its parent
@@ -37,6 +39,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_host;
+#[cfg(test)]
+mod tests_one;
 #[cfg(test)]
 mod tests_rows;
 #[cfg(test)]
@@ -95,8 +99,10 @@ pub trait TreeHierarchy {
     /// The key of `parent`'s child `index`; keys are unique in the whole tree.
     fn child(&self, parent: Option<RowKey>, index: usize) -> RowKey;
     /// Whether `node` has children (it can be unfolded). A host that lists children only
-    /// when a node is unfolded answers for a node it has not listed yet. Asked right after
-    /// [`TreeHierarchy::child`] returned `node`.
+    /// when a node is unfolded answers for a node it has not listed yet. Asked mostly right
+    /// after [`TreeHierarchy::child`] returned `node`, and about a shown node whose children
+    /// the host changed ([`TreeState::replace_children`], [`TreeState::insert_child`],
+    /// [`TreeState::remove_child`]).
     fn has_children(&self, node: RowKey) -> bool {
         self.children(Some(node)) > 0
     }

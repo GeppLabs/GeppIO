@@ -11,11 +11,17 @@
 //!   Explorer is busy is undone at once). The tree's cursor is the Explorer's focus; an
 //!   operation that sets the session's focus (a new root, a write) moves it there.
 //! - The tree reads the session by index ([`ExplorerSession::shown_children`] and the node
-//!   lookups). A folder's line under it (its refused listing with "Tentar novamente", or
-//!   "Pasta vazia") is a row of its own, first under the folder, with a reserved key
+//!   lookups). A folder's line under it (its refused listing with "Try again", or
+//!   "Empty folder") is a row of its own, first under the folder, with a reserved key
 //!   ([`INLINE`]), across the row and of its own height ([`TreeState::measured`]). The keys
 //!   pass over the empty folder's line; the refused one takes the cursor, and Enter there
 //!   lists again.
+//! - While a folder lists and reports its progress, its line is the progress row ("Listing…
+//!   N items" with "Stop", [`ExplorerTree::show_listing`]): the folder shows unfolded with
+//!   that line first, and its listing below while the session holds it unfolded. The line
+//!   takes the cursor, and Enter there stops the listing. A new count changes the line
+//!   alone; when the listing ends the folder shows again as the session holds it
+//!   ([`ExplorerTree::end_listing`]).
 //! - Each frame prepares the rows the tree builds once, in the window's language, and draws
 //!   them ([`crate::explorer_rows`]); the Git badges are made once per Git snapshot.
 //! - The static copy under the floating Sidebar shares the live tree's rows with a list of
@@ -27,7 +33,7 @@ use std::rc::Rc;
 
 use geppio_core::explorer::shown::{self, Inline};
 use geppio_core::explorer::write::Mutation;
-use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerNode, ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::GitStatus;
 use geppio_core::git::labels::{Decorations, decorations};
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
@@ -38,7 +44,7 @@ use gpui::{
 };
 
 use crate::explorer_rows::{EDGE, Ink, Intent, Intents, Look, PAD_RIGHT, Prepared, ROW};
-use crate::i18n::{Msg, Tr};
+use crate::i18n::{Msg, Text, Tr};
 use crate::workbench::Workbench;
 
 /// The indentation of each level, CSS pixels.
@@ -93,6 +99,15 @@ enum What {
     Syncs,
 }
 
+/// A listing whose progress row shows: its operation's ticket, its folder and the entries
+/// listed so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    pub ticket: u64,
+    pub folder: NodeId,
+    pub count: usize,
+}
+
 /// The shown rows' names for type-ahead: their first [`TYPED`] lowercased characters, one
 /// after the other, with where each row's ends; a line's is empty and never matches.
 struct Typed {
@@ -113,6 +128,12 @@ struct Source {
     last: Cell<Option<(RowKey, bool)>>,
     /// The type-ahead names, made at the first type-ahead after a sync.
     typed: RefCell<Option<Typed>>,
+    /// The listing whose progress shows: its operation's ticket, its folder and the entries
+    /// listed so far.
+    listing: Cell<Option<Shown>>,
+    /// A folder whose progress row went while the tree held it folded and the session open:
+    /// the next sync unfolds it.
+    reopen: Cell<Option<NodeId>>,
     #[cfg(test)]
     work: Cell<Work>,
 }
@@ -149,6 +170,21 @@ impl Source {
     fn prepare(&self, s: &ExplorerSession, key: RowKey, d: &Decorations, tr: Tr) -> Prepared {
         let Some(id) = node_of(key) else {
             let folder = owner(key);
+            if let Some(Shown { ticket, count, .. }) = self.listed(folder) {
+                let text = Text::count(count, Msg::ExplorerListingOne, Msg::ExplorerListingOther);
+                let stop = tr.t(Msg::ExplorerStop);
+                let name = match s.node(folder) {
+                    Some(node) => tr.f(Msg::ExplorerStopListing, &[&tr.arg(&node.label())]),
+                    None => stop.clone(),
+                };
+                return Prepared::Progress {
+                    ticket,
+                    folder,
+                    text: tr.text(&text),
+                    stop,
+                    name,
+                };
+            }
             let (line, _) = shown::below(s, folder);
             let line = line.unwrap_or(Inline::Empty);
             let text = match line {
@@ -230,8 +266,8 @@ impl TreeHierarchy for Source {
             None => s.shown_children(None),
             Some(None) => 0,
             Some(Some(id)) => {
-                let (line, listed) = shown::below(&s, id);
-                usize::from(line.is_some()) + listed.len()
+                let (line, listed) = self.below(&s, id);
+                usize::from(line) + listed.len()
             }
         }
     }
@@ -242,8 +278,8 @@ impl TreeHierarchy for Source {
         let found = match parent {
             None => s.root().map(|root| (key(root.id), true)),
             Some(parent) => {
-                let (line, listed) = shown::below(&s, owner(parent));
-                match index.checked_sub(usize::from(line.is_some())) {
+                let (line, listed) = self.below(&s, owner(parent));
+                match index.checked_sub(usize::from(line)) {
                     Some(at) => listed
                         .get(at)
                         .map(|node| (key(node.id), node.kind == NodeKind::Directory)),
@@ -406,6 +442,8 @@ impl ExplorerTree {
                 frame: RefCell::default(),
                 last: Cell::default(),
                 typed: RefCell::default(),
+                listing: Cell::default(),
+                reopen: Cell::default(),
                 #[cfg(test)]
                 work: Cell::default(),
             }),
@@ -474,11 +512,16 @@ impl ExplorerTree {
                 }
             }
         }
-        if let Some(id) = touched
-            && self.state.is_expanded(key(id)) != session.is_expanded(id)
-        {
-            self.state
-                .set_expanded(key(id), session.is_expanded(id), nodes);
+        // A listing folder's progress row decides whether the tree shows it unfolded; a
+        // folder whose row went while the tree held it folded unfolds now, reading its rows
+        // once with whatever this sync brought.
+        for id in touched.into_iter().chain(source.reopen.take()) {
+            if source.listed(id).is_none()
+                && self.state.is_expanded(key(id)) != session.is_expanded(id)
+            {
+                self.state
+                    .set_expanded(key(id), session.is_expanded(id), nodes);
+            }
         }
         let cursor = self.state.list().cursor().map(|(key, _)| owner(key));
         if let Some(focus) = focus
@@ -486,6 +529,96 @@ impl ExplorerTree {
         {
             self.select(focus);
         }
+    }
+
+    /// Shows `listing`'s progress as its folder's line, first under the folder. A new count
+    /// of the row that shows changes its content alone, asking nothing, and needs a frame
+    /// only while the row is among those the last frame built. A new row asks about that row
+    /// alone: a folded folder unfolds to show it (the session holds it folded while it lists
+    /// for the first time), an open one gets it as its first child, and a folder whose own
+    /// line (empty, or its refused listing) shows has it in that line's place. Another
+    /// folder's progress row goes first. A folder that is not a row shows nothing. Whether
+    /// the window needs a frame.
+    pub(crate) fn show_listing(&mut self, listing: Shown) -> bool {
+        let source = self.source.clone();
+        let id = listing.folder;
+        if let Some(shown) = source.listed(id) {
+            source.listing.set(Some(listing));
+            let line = key(id) | INLINE;
+            let built = self.state.list().rendered_range();
+            let drawn = built
+                .into_iter()
+                .any(|row| self.state.row(row).is_some_and(|(at, _)| at == line));
+            return shown != listing && drawn;
+        }
+        let ended = self.end_listing();
+        // Whether the folder is a row: its folders up to the root unfold, read in memory, then
+        // its place, so a folder the tree does not show costs no pass over the rows.
+        if !self.unfolded_to(id) || self.state.index_of(key(id)).is_none() {
+            return ended;
+        }
+        let lined = source.own_line(id);
+        source.listing.set(Some(listing));
+        source.typed.replace(None);
+        let nodes: &dyn TreeHierarchy = &*source;
+        if !self.state.is_expanded(key(id)) {
+            self.state.set_expanded(key(id), true, nodes);
+        } else if !lined {
+            self.state.insert_child(Some(key(id)), 0, nodes);
+        }
+        true
+    }
+
+    /// The listing whose progress row shows.
+    pub(crate) fn listing(&self) -> Option<Shown> {
+        self.source.listing.get()
+    }
+
+    /// The progress row goes, asking nothing: its folder shows again as the session holds
+    /// it, folded, or open with its own line (empty, or its refused listing) in the row's
+    /// place or without the row. A listing the folder got meanwhile shows with the next sync,
+    /// which also unfolds a folder the session holds open and the tree folded meanwhile (one
+    /// read of its rows for both). Whether a row went.
+    pub(crate) fn end_listing(&mut self) -> bool {
+        let Some(Shown { folder: id, .. }) = self.source.listing.take() else {
+            return false;
+        };
+        let source = self.source.clone();
+        source.typed.replace(None);
+        let nodes: &dyn TreeHierarchy = &*source;
+        let open = source.session.borrow().is_expanded(id);
+        match (self.state.is_expanded(key(id)), open) {
+            (true, false) => {
+                self.state.set_expanded(key(id), false, nodes);
+            }
+            (false, true) => source.reopen.set(Some(id)),
+            (true, true) if !source.own_line(id) => {
+                self.state
+                    .remove_child(Some(key(id)), key(id) | INLINE, nodes);
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// Whether the tree shows every folder above `id` unfolded, up to the root, as the
+    /// session places it: read in memory, in proportion to its depth.
+    fn unfolded_to(&self, id: NodeId) -> bool {
+        let s = self.source.session.borrow();
+        if s.root().is_some_and(|root| root.id == id) {
+            return true;
+        }
+        if s.node(id).is_none() {
+            return false;
+        }
+        let mut current = id;
+        while let Some(parent) = s.parent(current) {
+            if !self.state.is_expanded(key(parent)) {
+                return false;
+            }
+            current = parent;
+        }
+        s.root().is_some_and(|root| root.id == current)
     }
 
     /// The tree for one drawn copy: the live one with `host`, else the static copy (which
@@ -538,10 +671,14 @@ impl ExplorerTree {
         } = host;
         tree.on_activate(move |key, _, window, cx| match node_of(key) {
             Some(id) => open(id, window, cx),
-            // A refused listing's line: Enter lists again; a press only selects it, as its
-            // button retries.
+            // A refused listing's line: Enter lists again; a progress row's: Enter stops the
+            // listing. A press only selects either, as their buttons act.
             None if window.last_input_was_keyboard() && !source.skips_line(key) => {
-                intents(Intent::Retry, window, cx)
+                let intent = match source.listed(owner(key)) {
+                    Some(shown) => Intent::Stop(shown.ticket),
+                    None => Intent::Retry,
+                };
+                intents(intent, window, cx)
             }
             None => {}
         })
@@ -556,7 +693,31 @@ impl ExplorerTree {
 impl Source {
     /// Whether the cursor passes over line `key`: an empty folder's.
     fn skips_line(&self, key: RowKey) -> bool {
-        node_of(key).is_none() && self.session.borrow().error_of(owner(key)).is_none()
+        node_of(key).is_none()
+            && self.listed(owner(key)).is_none()
+            && self.session.borrow().error_of(owner(key)).is_none()
+    }
+
+    /// Folder `id`'s listing, when its progress shows.
+    fn listed(&self, id: NodeId) -> Option<Shown> {
+        self.listing.get().filter(|shown| shown.folder == id)
+    }
+
+    /// Whether folder `id` shows a line of its own while open: empty, or its refused listing.
+    fn own_line(&self, id: NodeId) -> bool {
+        shown::below(&self.session.borrow(), id).0.is_some()
+    }
+
+    /// What shows under unfolded folder `id`: whether a line of its own comes first, then
+    /// its listing. While its listing shows its progress, the line is the progress row, and
+    /// the listing shows only when the session holds the folder unfolded.
+    fn below<'s>(&self, s: &'s ExplorerSession, id: NodeId) -> (bool, &'s [ExplorerNode]) {
+        let (line, listed) = shown::below(s, id);
+        match self.listed(id) {
+            Some(_) if s.is_expanded(id) => (true, listed),
+            Some(_) => (true, &[]),
+            None => (line.is_some(), listed),
+        }
     }
 }
 
@@ -641,7 +802,7 @@ impl Workbench {
     }
 
     /// A row's control: the pencil puts the cursor on its row, gives the tree the focus and
-    /// opens the rename form; "Tentar novamente" lists the open folders again.
+    /// opens the rename form; "Try again" lists the open folders again.
     fn explorer_tree_intent(
         &mut self,
         intent: Intent,
@@ -655,6 +816,7 @@ impl Workbench {
                 self.explorer_prompt(Mutation::RenameFile, Some(id), window, cx);
             }
             Intent::Retry => self.explorer_refresh(cx),
+            Intent::Stop(ticket) => self.explorer_stop_listing(ticket, cx),
         }
     }
 }

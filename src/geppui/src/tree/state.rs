@@ -232,10 +232,33 @@ impl TreeState {
         s.shown.drain(index + 1..end);
         s.changed(index + 1, end - index - 1, 0);
         if held {
-            self.list.select(index, entry.key);
-            s.moved = Some((entry.key, index));
+            self.move_cursor(&mut s, index);
         }
         true
+    }
+
+    /// The cursor, whose row went, moves to shown row `to` (the last row when `to` is past
+    /// the end); the host hears it when the tree is next drawn.
+    fn move_cursor(&self, s: &mut Inner, to: usize) {
+        let Some(last) = s.shown.len().checked_sub(1) else {
+            return;
+        };
+        let index = to.min(last);
+        let key = s.shown[index].key;
+        self.list.select(index, key);
+        s.moved = Some((key, index));
+    }
+
+    /// Shown row `at`, folded `node`, after its children changed: whether it has children
+    /// is read again. Returns whether its triangle changed.
+    fn reread_disclosure(&self, at: usize, node: RowKey, nodes: &dyn TreeHierarchy) -> bool {
+        let has_children = nodes.has_children(node);
+        let mut s = self.inner.borrow_mut();
+        let changed = s.holds(at, node) && s.shown[at].has_children != has_children;
+        if changed {
+            s.shown[at].has_children = has_children;
+        }
+        changed
     }
 
     /// Reads the children of `parent` again from `nodes` (`None`: the top level), after the
@@ -302,25 +325,173 @@ impl TreeState {
         if removed == 0 && inserted == 0 {
             return disclosure;
         }
-        let lost = cursor.is_some_and(|(key, _)| {
-            s.shown[start..end].iter().any(|e| e.key == key) && !rows.iter().any(|e| e.key == key)
+        let lost = cursor.filter(|(key, _)| {
+            s.shown[start..end].iter().any(|e| e.key == *key) && !rows.iter().any(|e| e.key == *key)
         });
         s.forget_unfolded(start..end, &rows);
         s.shown.splice(start..end, rows);
         s.changed(start, removed, inserted);
-        if lost {
-            let target = match (parent, cursor) {
-                (Some(node), _) => Some((start - 1, node)),
-                (None, Some((_, was))) => {
-                    let index = was.min(s.shown.len().saturating_sub(1));
-                    s.shown.get(index).map(|e| (index, e.key))
+        if let Some((_, was)) = lost {
+            self.move_cursor(&mut s, if parent.is_some() { start - 1 } else { was });
+        }
+        true
+    }
+
+    /// Shows the child `index` of `parent` (`None`: the top level) that the host just added
+    /// (its hierarchy answers with it now), when `parent` is shown and unfolded: the host is
+    /// asked that child's key and whether it has children (and about its rows when it is
+    /// recorded unfolded); its siblings' places among them move in memory, in one pass over
+    /// the rows below `parent`. A `parent` recorded unfolded whose rows were never built
+    /// ([`TreeState::mark_expanded`]) has its children read whole, as
+    /// [`TreeState::replace_children`] reads them. When `parent` is shown and folded, only
+    /// whether it has children is read again; when it is not shown, nothing changes; the top
+    /// level before the first frame is left to that frame. One child added costs its own
+    /// questions where [`TreeState::replace_children`] asks about every child again.
+    ///
+    /// Keys are unique in the whole tree: a child whose key a sibling already has changes
+    /// nothing (returns `false`), and a key shown under another parent is the host's error.
+    /// Returns whether what the tree shows changed.
+    pub fn insert_child(
+        &self,
+        parent: Option<RowKey>,
+        index: usize,
+        nodes: &dyn TreeHierarchy,
+    ) -> bool {
+        let (start, depth) = match parent {
+            None if !self.inner.borrow().built => return false,
+            None => (0, 0),
+            Some(node) => {
+                let Some(at) = self.index_of(node) else {
+                    return false;
+                };
+                if !self.is_expanded(node) {
+                    return self.reread_disclosure(at, node, nodes);
                 }
-                (None, None) => None,
-            };
-            if let Some((index, key)) = target {
-                self.list.select(index, key);
-                s.moved = Some((key, index));
+                let Some(entry) = self.entry(at) else {
+                    return false;
+                };
+                let s = self.inner.borrow();
+                if s.holds(at, node) && s.end_of(at) == at + 1 {
+                    drop(s);
+                    return self.replace_children(parent, nodes);
+                }
+                (at + 1, entry.depth + 1)
             }
+        };
+        let key = nodes.child(parent, index);
+        let has_children = nodes.has_children(key);
+        let below = if has_children && self.is_expanded(key) {
+            self.descendants_of(nodes, Some(key), depth + 1)
+        } else {
+            Vec::new()
+        };
+        let mut s = self.inner.borrow_mut();
+        // A host that changed the tree while it was asked (not supported): no more.
+        let end = match parent {
+            Some(node) if !s.holds(start - 1, node) => return false,
+            Some(_) => s.end_of(start - 1),
+            None => s.shown.len(),
+        };
+        // One pass over the parent's rows: the new child goes before the one now at `index`,
+        // and each child's place and their number move for it. A child that has its key
+        // already takes back what the pass moved, and nothing changes.
+        let (mut seen, mut at) = (0, end);
+        for i in start..end {
+            let e = &mut s.shown[i];
+            if e.depth != depth {
+                continue;
+            }
+            if e.key == key {
+                let moved = s.shown[start..i].iter_mut().filter(|e| e.depth == depth);
+                for (back, e) in moved.enumerate() {
+                    e.sibling = (e.sibling.0 - usize::from(back >= index), e.sibling.1 - 1);
+                }
+                return false;
+            }
+            if seen == index {
+                at = i;
+            }
+            e.sibling = (e.sibling.0 + usize::from(seen >= index), e.sibling.1 + 1);
+            seen += 1;
+        }
+        if parent.is_some() {
+            s.shown[start - 1].has_children = true;
+        }
+        let rows = std::iter::once(Entry {
+            key,
+            depth,
+            sibling: (index.min(seen), seen + 1),
+            has_children,
+        })
+        .chain(below)
+        .collect::<Vec<_>>();
+        let inserted = rows.len();
+        s.shown.splice(at..at, rows);
+        s.changed(at, 0, inserted);
+        true
+    }
+
+    /// Takes away the row of `parent`'s child `key` (`parent` `None`: the top level), and the
+    /// rows below it, after the host removed that child; the host is asked nothing. Its
+    /// siblings' places among them move in memory, and a parent left without children shows
+    /// none. Whether the removed child and its shown descendants were unfolded is forgotten,
+    /// as [`TreeState::replace_children`] forgets it for rows that went. A cursor on the rows
+    /// that went moves to `parent` (for the top level, to the row now at their place), which
+    /// [`super::Tree::on_select`] hears when the tree is next drawn. When `parent` is shown
+    /// and folded, only whether it has children is read again from `nodes`, as
+    /// [`TreeState::insert_child`] does; a `key` that is not shown below `parent` changes
+    /// nothing else. Returns whether what the tree shows changed.
+    pub fn remove_child(
+        &self,
+        parent: Option<RowKey>,
+        key: RowKey,
+        nodes: &dyn TreeHierarchy,
+    ) -> bool {
+        if let Some(node) = parent
+            && !self.is_expanded(node)
+            && let Some(at) = self.index_of(node)
+        {
+            return self.reread_disclosure(at, node, nodes);
+        }
+        let Some(index) = self.index_of(key) else {
+            return false;
+        };
+        let parent_row = self.parent(index);
+        if parent_row
+            .and_then(|row| self.row(row))
+            .map(|(node, _)| node)
+            != parent
+        {
+            return false;
+        }
+        let cursor = self.list.cursor().map(|(node, _)| node);
+        let mut s = self.inner.borrow_mut();
+        let entry = s.shown[index];
+        let end = s.end_of(index);
+        let (start, stop) = match parent_row {
+            Some(row) => (row + 1, s.end_of(row)),
+            None => (0, s.shown.len()),
+        };
+        for e in s.shown[start..stop]
+            .iter_mut()
+            .filter(|e| e.depth == entry.depth)
+        {
+            e.sibling.1 = e.sibling.1.saturating_sub(1);
+            if e.sibling.0 > entry.sibling.0 {
+                e.sibling.0 -= 1;
+            }
+        }
+        if let Some(row) = parent_row
+            && entry.sibling.1 <= 1
+        {
+            s.shown[row].has_children = false;
+        }
+        let lost = s.shown[index..end].iter().any(|e| Some(e.key) == cursor);
+        s.forget_unfolded(index..end, &[]);
+        s.shown.drain(index..end);
+        s.changed(index, end - index, 0);
+        if lost {
+            self.move_cursor(&mut s, parent_row.unwrap_or(index));
         }
         true
     }

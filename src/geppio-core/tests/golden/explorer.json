@@ -24,6 +24,7 @@
         "idLength": 36,
         "messages": {
           "busy": "Aguarde a operação de arquivo em andamento.",
+          "canceled": "Listagem interrompida.",
           "invalid": "Solicitação do Explorador inválida.",
           "limit": "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor.",
           "stale": "A pasta ou o item mudou. Atualize a árvore ou abra a pasta novamente.",
@@ -271,6 +272,217 @@
     {"case": 122, "result": {"basename": true, "safe": true}},
     {"case": 123, "result": {"basename": true, "safe": true}},
     {"case": 124, "result": {"basename": true, "safe": true}}
+  ],
+  "pages": [
+    {
+      "case": "listing-pages-call-the-hook",
+      "result": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "nodes": 1},
+        {
+          "calls": [4, 5],
+          "expected": {
+            "bytes": 387,
+            "children": [
+              [2, "e0", "directory"],
+              [6, "e10", "directory"],
+              [3, "e3", "directory"],
+              [4, "e4", "directory"],
+              [5, "e8", "directory"]
+            ],
+            "ok": true
+          },
+          "nodes": 6
+        },
+        {"calls": [], "expected": {"bytes": 2, "children": [], "ok": true}, "nodes": 6},
+        {
+          "calls": [3],
+          "expected": {
+            "bytes": 217,
+            "children": [[7, "f0", "file"], [8, "f1", "file"], [9, "f2", "file"]],
+            "ok": true
+          },
+          "nodes": 9
+        },
+        {
+          "calls": [4],
+          "expected": {
+            "bytes": 289,
+            "children": [
+              [10, "f0", "file"],
+              [11, "f1", "file"],
+              [12, "f2", "file"],
+              [13, "f3", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 13
+        },
+        {
+          "calls": [4, 8],
+          "expected": {
+            "bytes": 577,
+            "children": [
+              [14, "f0", "file"],
+              [15, "f1", "file"],
+              [16, "f2", "file"],
+              [17, "f3", "file"],
+              [18, "f4", "file"],
+              [19, "f5", "file"],
+              [20, "f6", "file"],
+              [21, "f7", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 21
+        },
+        {
+          "calls": [4, 8, 10],
+          "expected": {
+            "bytes": 721,
+            "children": [
+              [22, "f0", "file"],
+              [23, "f1", "file"],
+              [24, "f2", "file"],
+              [25, "f3", "file"],
+              [26, "f4", "file"],
+              [27, "f5", "file"],
+              [28, "f6", "file"],
+              [29, "f7", "file"],
+              [30, "f8", "file"],
+              [31, "f9", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 31
+        }
+      ]
+    },
+    {
+      "case": "listing-stopped-at-the-second-page",
+      "result": [
+        null,
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "nodes": 1},
+        {
+          "calls": [1],
+          "expected": {"bytes": 79, "children": [[2, "big", "directory"]], "ok": true},
+          "nodes": 2
+        },
+        {
+          "calls": [4, 7],
+          "expected": {
+            "bytes": 511,
+            "children": [
+              [9, "sub", "directory"],
+              [3, "f0", "file"],
+              [4, "f1", "file"],
+              [5, "f2", "file"],
+              [6, "f3", "file"],
+              [7, "f4", "file"],
+              [8, "f5", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 9
+        },
+        null,
+        null,
+        {"calls": [4, 8], "expected": {"code": "canceled", "ok": false}, "nodes": 9},
+        {
+          "calls": [4, 8, 10],
+          "expected": {
+            "bytes": 727,
+            "children": [
+              [9, "sub", "directory"],
+              [4, "f1", "file"],
+              [5, "f2", "file"],
+              [6, "f3", "file"],
+              [7, "f4", "file"],
+              [8, "f5", "file"],
+              [24, "g0", "file"],
+              [25, "g1", "file"],
+              [26, "g2", "file"],
+              [27, "g3", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 12
+        }
+      ]
+    },
+    {
+      "case": "listing-stopped-at-the-last-page",
+      "result": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "nodes": 1},
+        {
+          "calls": [1],
+          "expected": {"bytes": 79, "children": [[2, "big", "directory"]], "ok": true},
+          "nodes": 2
+        },
+        {
+          "calls": [4, 7],
+          "expected": {
+            "bytes": 511,
+            "children": [
+              [9, "sub", "directory"],
+              [3, "f0", "file"],
+              [4, "f1", "file"],
+              [5, "f2", "file"],
+              [6, "f3", "file"],
+              [7, "f4", "file"],
+              [8, "f5", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 9
+        },
+        {
+          "calls": [2],
+          "expected": {
+            "bytes": 145,
+            "children": [[10, "x0", "file"], [11, "x1", "file"]],
+            "ok": true
+          },
+          "nodes": 11
+        },
+        null,
+        {"calls": [4, 6], "expected": {"code": "canceled", "ok": false}, "nodes": 11},
+        {
+          "calls": [4, 6],
+          "expected": {
+            "bytes": 439,
+            "children": [
+              [9, "sub", "directory"],
+              [4, "f1", "file"],
+              [5, "f2", "file"],
+              [6, "f3", "file"],
+              [7, "f4", "file"],
+              [8, "f5", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 10
+        }
+      ]
+    }
   ],
   "paths": [
     {

@@ -7,7 +7,9 @@
 //!   operation) runs off the UI thread through [`explorer_fs::run`]. The grant and the
 //!   remembered project travel with the operation, so exactly one is in flight; while it
 //!   runs the Explorer is busy and ignores other requests. A
-//!   finished operation is applied only when its ticket is still current.
+//!   finished operation is applied only when its ticket is still current. Its listings show
+//!   their progress under their folder and stop on Stop, on the window's close and when an
+//!   operation supersedes it ([`crate::explorer_progress`]).
 //! - Collapsing and expanding an already listed folder touch memory only and apply at once.
 //! - Writes come from the name form ("Criar arquivo", "Criar pasta", "Renomear arquivo").
 //! - The tree is drawn and driven by [`crate::explorer_tree`]: a file row's press, Enter or
@@ -145,6 +147,9 @@ pub struct ExplorerUi {
     /// Advances when an Explorer operation starts: a coalesced remember captured before it
     /// is dropped instead of overwriting the operation's record.
     pub(crate) epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// The operation in flight's listing control, its progress and Stop, and the count
+    /// announced when a listing that showed progress ended.
+    pub(crate) listing: crate::explorer_progress::ListingUi,
 }
 
 impl ExplorerUi {
@@ -185,6 +190,7 @@ impl ExplorerUi {
             profile_warning: false,
             exclude: None,
             epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            listing: Default::default(),
         }
     }
 
@@ -364,6 +370,7 @@ impl Workbench {
         }
         self.explorer.ticket += 1;
         let ticket = self.explorer.ticket;
+        let listing = self.explorer_listing_start(ticket, cx);
         let before = self.explorer.session.root().map(|root| root.id);
         // What the operation may change on disk for the Git status (`diskVersion`).
         let disk = match op {
@@ -384,9 +391,9 @@ impl Workbench {
         {
             *tab = None;
         }
-        let task = cx
-            .background_executor()
-            .spawn(async move { explorer_fs::run(op, session, held, &protected, &open) });
+        let task = self.explorer.listing.spawn(cx, move || {
+            explorer_fs::run(op, session, held, &protected, &open, &listing)
+        });
         cx.spawn(async move |this, cx| {
             let outcome = task.await;
             let _ = this.update(cx, |this, cx| {
@@ -419,6 +426,7 @@ impl Workbench {
             opened,
             renamed,
         } = outcome;
+        self.explorer_listing_end(ticket, &next);
         // A confirmed rename of an open document's file happened on disk: the document
         // follows it even when this operation was superseded.
         if let Some((from, result)) = renamed {
@@ -887,6 +895,8 @@ impl Workbench {
             Closing::Saving | Closing::Warning => return false,
             Closing::Open | Closing::Waiting => {}
         }
+        // A listing in flight stops at its next page.
+        self.explorer.listing.stop_in_flight();
         // A started index write finishes before the window goes (bounded): a cut-off
         // `apply` could leave `index.lock` in the user's repository.
         if self.git.index_writing() {
@@ -1287,70 +1297,10 @@ impl Workbench {
             .as_ref()
             .map(|_| self.explorer_tree(interactive, live, disabled, cx));
         panel = panel.child(div().flex_1().min_h_0().children(tree));
-        let feedback: Option<SharedString> = if self.explorer.busy {
-            Some(tr.t(Msg::ExplorerLoading))
-        } else {
-            session.error().map(|error| tr.text(error))
-        };
         // `.explorer-feedback` (`max-height: min(20%, 4rem)`), then the last write's notice
         // (`data-explorer-write-feedback`) in the same style.
-        let line = |id: &'static str, text: SharedString| {
-            div()
-                .id(id)
-                .accessible_role(gpui::Role::Status)
-                .flex_none()
-                .max_h(m.px((height * 0.2).min(64.0)))
-                .overflow_hidden()
-                .px(m.px(8.0))
-                .py(m.px(2.0))
-                .text_size(m.px(11.0))
-                .line_height(m.px(15.0))
-                .child(text)
-        };
-        let notice = session.mutation_notice().map(|text| tr.text(text));
-        panel
-            .when_some(feedback, |el, text| {
-                el.child(line("explorer-feedback", text))
-            })
-            .when_some(notice, |el, text| {
-                el.child(line("explorer-write-feedback", text))
-            })
-            .into_any_element()
-    }
-
-    /// The trace's view of the remembered project: the preference, the remembered folder's
-    /// name (never its path), the metadata error and the notice.
-    pub(crate) fn trace_workspace(&self) -> serde_json::Value {
-        let tr = crate::i18n::current();
-        self.explorer
-            .workspace
-            .as_ref()
-            .map_or(serde_json::Value::Null, |status| {
-                serde_json::json!({
-                    "remember": status.remember,
-                    "recovery": status.recovery.as_ref().map(|r| crate::i18n::current().arg(&r.name)),
-                    // The remembered tabs and drafts the popover counts (never a name).
-                    "tabs": status.recovery.as_ref().map(|r| r.tabs),
-                    "unsaved": status.recovery.as_ref().map(|r| r.unsaved),
-                    "error": status.error.is_some(),
-                    "notice": status.notice.as_ref().map(|notice| tr.text(notice)),
-                    "restoring": self.explorer.restoring,
-                })
-            })
-    }
-
-    /// The trace's view of the name form: the operation and the field's text.
-    pub(crate) fn trace_form(&self, cx: &gpui::App) -> serde_json::Value {
-        self.explorer
-            .form
-            .as_ref()
-            .map_or(serde_json::Value::Null, |form| {
-                serde_json::json!({
-                    "operation": form.operation.as_str(),
-                    "name": self.explorer.form_field.read(cx).text(),
-                    "submitting": form.submitting,
-                })
-            })
+        let lines = self.explorer_status_lines(interactive, (height, m), tr);
+        panel.children(lines).into_any_element()
     }
 
     /// The name form (`Dialog` with `.explorer-name-form`): the title, the location, the

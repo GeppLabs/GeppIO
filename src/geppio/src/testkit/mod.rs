@@ -13,6 +13,10 @@ mod tests;
 #[cfg(test)]
 mod tests_explorer;
 #[cfg(test)]
+mod tests_explorer_listing;
+#[cfg(test)]
+mod tests_explorer_listing_work;
+#[cfg(test)]
 mod tests_explorer_work;
 #[cfg(test)]
 mod tests_rest;

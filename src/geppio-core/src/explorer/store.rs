@@ -2,9 +2,10 @@
 //!
 //! Native paths and identity chains stay here; callers only see [`ExplorerNode`] metadata.
 //! Every operating-system call goes through [`ExplorerFs`] in a fixed order, so the
-//! host implements four calls and nothing else. Each operation runs to completion with
-//! exclusive access (`&mut self`), so the current-grant and same-object guards
-//! across asynchronous waits always hold here; the identity-chain comparisons remain.
+//! host implements four calls and nothing else; a fifth, [`ExplorerFs::page`], hears a
+//! listing's progress after each page of entries and may stop it. Each operation runs to
+//! completion with exclusive access (`&mut self`), so the current-grant and same-object
+//! guards across asynchronous waits always hold here; the identity-chain comparisons remain.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -12,7 +13,7 @@ use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
 
 use super::grant::RootGrant;
-use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES};
+use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES, PAGE};
 use super::listing::{Admit, Stat, StatKind, admit, classify};
 use super::write::Mutation;
 use super::{ExplorerNode, NodeId, NodeKind, sort};
@@ -32,6 +33,25 @@ pub trait ExplorerFs {
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError>;
     /// The next enumerated name (without `.` and `..`), `None` at the end.
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>>;
+    /// Told during a listing after each page of admitted entries, the last page possibly
+    /// shorter, with the number admitted so far (`listed`), before the folder is checked
+    /// again and before anything is committed: a listing of `n` entries in pages of `p`
+    /// tells it `ceil(n / p)` times. [`Flow::Stop`] ends the listing as
+    /// [`ExplorerError::Canceled`], which changes no held node or id (the counter of ids
+    /// still advances, as when a listing is refused partway). By default the listing goes on.
+    fn page(&mut self, listed: usize) -> Flow {
+        let _ = listed;
+        Flow::Continue
+    }
+}
+
+/// What a listing does after a page of entries ([`ExplorerFs::page`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    /// It lists on.
+    Continue,
+    /// It ends as [`ExplorerError::Canceled`] and changes no held node or id.
+    Stop,
 }
 
 /// The evidence of one inspection: the path and its identity chain, the target first and
@@ -271,17 +291,34 @@ impl DirectoryStore {
     ///
     /// The folder must be inside the root and unchanged, and above [`DEPTH`]. Entries are
     /// admitted with [`admit`] before their `lstat`, so `.git` is never inspected, the first
-    /// excess or refused name refuses everything, and enumeration stops there. Unchanged
-    /// identities (same path, chain and kind) keep their ids. After a final revalidation
-    /// of the folder, the sorted children must fit the byte budget; then the previous
-    /// descendants that are neither listed again nor below an unchanged listed folder are
-    /// pruned, and the grant must stay within [`NODES`]. A refused listing changes nothing.
+    /// excess or refused name refuses everything, and enumeration stops there. After every
+    /// [`PAGE`] admitted entries, and after the last shorter page, the host hears how many
+    /// were admitted ([`ExplorerFs::page`]) and may stop the listing. Unchanged identities
+    /// (same path, chain and kind) keep their ids. After a final revalidation of the folder,
+    /// the sorted children must fit the byte budget; then the previous descendants that are
+    /// neither listed again nor below an unchanged listed folder are pruned, and the grant
+    /// must stay within [`NODES`]. The listing is committed whole and sorted at its end; a
+    /// refused or stopped listing changes no held node or id (the counter of ids still
+    /// advances for the entries it inspected).
     pub fn list(
         &mut self,
         root: NodeId,
         id: NodeId,
         fs: &mut impl ExplorerFs,
     ) -> Result<Vec<ExplorerNode>, ExplorerError> {
+        self.list_in_pages(root, id, PAGE, fs)
+    }
+
+    /// [`Self::list`] in pages of `page` admitted entries (at least one) instead of
+    /// [`PAGE`]: tests list in smaller pages; the application lists in pages of [`PAGE`].
+    pub fn list_in_pages(
+        &mut self,
+        root: NodeId,
+        id: NodeId,
+        page: usize,
+        fs: &mut impl ExplorerFs,
+    ) -> Result<Vec<ExplorerNode>, ExplorerError> {
+        let page = page.max(1);
         let parent = self.target(root, id, fs)?;
         if parent.kind != NodeKind::Directory {
             return Err(ExplorerError::Unsupported);
@@ -333,6 +370,12 @@ impl DirectoryStore {
                 },
                 depth: depth + 1,
             });
+            if candidates.len().is_multiple_of(page) && fs.page(candidates.len()) == Flow::Stop {
+                return Err(ExplorerError::Canceled);
+            }
+        }
+        if !candidates.len().is_multiple_of(page) && fs.page(candidates.len()) == Flow::Stop {
+            return Err(ExplorerError::Canceled);
         }
         drop(dir);
         self.target(root, id, fs)?;

@@ -192,7 +192,7 @@ fn row_element(app: &mut ViewTest<Workbench>, name: &str) -> geppui::automation:
     element(app, &id)
 }
 
-fn element(app: &mut ViewTest<Workbench>, id: &str) -> geppui::automation::Shown {
+pub(super) fn element(app: &mut ViewTest<Workbench>, id: &str) -> geppui::automation::Shown {
     app.elements()
         .into_iter()
         .find(|e| e.id == id)

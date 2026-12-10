@@ -14,6 +14,9 @@ pub const ENTRIES: usize = 512;
 pub const DEPTH: usize = 32;
 /// Retained metadata nodes in one grant, root and blocked entries included.
 pub const NODES: usize = 4096;
+/// Admitted entries between two calls of the host's page hook while a folder lists
+/// ([`super::store::ExplorerFs::page`]): a stop is heard within one page.
+pub const PAGE: usize = 512;
 /// UTF-8 bytes of the serialized children (`JSON.stringify` of `{id, name, kind}` objects).
 pub const BYTES: usize = 256 * 1024;
 /// Characters of a node id (a UUID string), counted by the byte budget.
@@ -34,17 +37,22 @@ pub enum ExplorerError {
     Limit,
     /// The operating system could not read the folder or item.
     Unavailable,
+    /// The host stopped a listing ([`super::store::Flow::Stop`], or a host call refused
+    /// as stopped): a person's Stop, the window's close or a superseding operation. It
+    /// changes no held node or id.
+    Canceled,
 }
 
 impl ExplorerError {
     /// Every kind, in declaration order.
-    pub const ALL: [ExplorerError; 6] = [
+    pub const ALL: [ExplorerError; 7] = [
         ExplorerError::Invalid,
         ExplorerError::Stale,
         ExplorerError::Busy,
         ExplorerError::Unsupported,
         ExplorerError::Limit,
         ExplorerError::Unavailable,
+        ExplorerError::Canceled,
     ];
     /// The stable code (`'invalid' | 'stale' | ...`).
     pub fn code(self) -> &'static str {
@@ -55,6 +63,7 @@ impl ExplorerError {
             ExplorerError::Unsupported => "unsupported",
             ExplorerError::Limit => "limit",
             ExplorerError::Unavailable => "unavailable",
+            ExplorerError::Canceled => "canceled",
         }
     }
     /// The kind whose code is `code`, if any.
@@ -71,6 +80,7 @@ impl ExplorerError {
             ExplorerError::Unsupported => Msg::ExplorerErrorUnsupported,
             ExplorerError::Limit => Msg::ExplorerErrorLimit,
             ExplorerError::Unavailable => Msg::ExplorerErrorUnavailable,
+            ExplorerError::Canceled => Msg::ExplorerListingStopped,
         }
     }
 }

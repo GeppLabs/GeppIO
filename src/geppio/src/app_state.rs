@@ -95,12 +95,14 @@ impl Workbench {
         state["codeActivity"] = serde_json::json!(self.apps.code.activity.id());
         state["codeSidebar"] = serde_json::json!(self.code_sidebar_presence().as_str());
         // The open folder's name and the visible tree (names only, never a path); in the
-        // automation builds and the tests, where the tree is in its range.
+        // automation builds and the tests, where the tree is in its range and the listing in
+        // flight (the folder's name and a count).
         state["project"] = serde_json::json!(self.explorer.root_name());
         state["explorer"] = self.trace_explorer();
         #[cfg(any(test, feature = "automation"))]
         {
             state["explorerTree"] = self.trace_explorer_tree();
+            state["explorerListing"] = self.trace_explorer_listing();
         }
         // The documents (names, dirty marks, scopes, feedback and status; never a path).
         state["documents"] = self.trace_documents(cx);

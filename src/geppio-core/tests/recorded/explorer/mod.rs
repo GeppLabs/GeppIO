@@ -1,10 +1,12 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
-//! child lookup, folder listings, the grant's store and the tree session, run against the
+//! child lookup, folder listings, the grant's store, the tree session and listings in pages
+//! ([`paging`]), run against the
 //! in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the n-th id).
 
 mod by_index;
 mod fake;
 mod grant_copy;
+mod paging;
 
 use crate::common::json::{self, Json};
 use geppio_core::explorer::limits::{self, ExplorerError};

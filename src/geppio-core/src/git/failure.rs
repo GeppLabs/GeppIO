@@ -58,7 +58,9 @@ impl GitError {
 }
 
 impl From<ExplorerError> for GitError {
-    /// An Explorer failure keeps its kind and shows the Git message of that kind.
+    /// An Explorer failure keeps its kind and shows the Git message of that kind. Git never
+    /// lists through the page hook, so it never meets a stopped listing; one would read as a
+    /// folder that could not be read.
     fn from(error: ExplorerError) -> Self {
         match error {
             ExplorerError::Invalid => GitError::Invalid,
@@ -66,7 +68,7 @@ impl From<ExplorerError> for GitError {
             ExplorerError::Busy => GitError::Busy,
             ExplorerError::Unsupported => GitError::Unsupported,
             ExplorerError::Limit => GitError::Limit,
-            ExplorerError::Unavailable => GitError::Unavailable,
+            ExplorerError::Unavailable | ExplorerError::Canceled => GitError::Unavailable,
         }
     }
 }
@@ -169,6 +171,11 @@ mod tests {
         assert_eq!(
             GitFailure::from(ExplorerError::Stale).message(),
             GitError::Stale.message()
+        );
+        // A stopped listing, which Git never meets, reads as a folder not read.
+        assert_eq!(
+            GitError::from(ExplorerError::Canceled),
+            GitError::Unavailable
         );
         for kind in [
             GitError::Invalid,

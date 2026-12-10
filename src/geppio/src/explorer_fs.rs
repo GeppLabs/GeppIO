@@ -33,6 +33,7 @@ use geppio_fs::path::native as paths;
 use geppio_platform::RenameOutcome;
 
 use crate::document_fs::Opened;
+use crate::explorer_listing::Listing;
 use crate::host_fs::{
     HostFs, frozen_identity, identity_text, overlaps_protected, protected_spellings, verbatim,
 };
@@ -52,9 +53,11 @@ pub(crate) fn lock(memory: &SharedMemory) -> std::sync::MutexGuard<'_, Memory> {
 
 /// The [`ExplorerBridge`] over the grant. `select` takes the path the picker
 /// returned, so the session's own select flow (error reset, root, first listing) runs here.
+/// Listings go in the operation's pages and obey its stop ([`Listing`]).
 struct HostBridge<'a> {
     store: &'a mut DirectoryStore,
     fs: HostFs,
+    listing: &'a Listing,
     pick: Option<Result<String, ExplorerError>>,
     protected: &'a [String],
     /// The open documents' paths, lowercased (`workspace.hasFileBinding`).
@@ -81,7 +84,7 @@ impl ExplorerBridge for HostBridge<'_> {
         self.store.select(&path, &mut self.fs).map(Some)
     }
     fn list(&mut self, root: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
-        self.store.list(root, id, &mut self.fs)
+        self.listing.list(self.store, root, id)
     }
     fn release(&mut self, root: NodeId) -> Result<(), ExplorerError> {
         self.store.release(root)
@@ -285,13 +288,15 @@ fn restore_check(
 /// Then every remembered file is resolved under the fresh root with the Explorer's checks
 /// ([`DirectoryStore::resolve_file`]) and read through the grant like an Explorer open (the
 /// handle must be the listed object before a byte is read); a file that cannot be found or
-/// read is missing. Nothing is remembered or written here.
+/// read is missing. The lookups obey the operation's stop: a stopped restoration is refused
+/// and its grant revoked. Nothing is remembered or written here.
 fn restore_commit(
     session: &mut ExplorerSession,
     store: &mut DirectoryStore,
     memory: &mut Memory,
     project: &Project,
     protected: &[String],
+    listing: &Listing,
 ) -> Option<Restoring> {
     memory.load();
     let record = memory.state.record.clone();
@@ -306,6 +311,7 @@ fn restore_commit(
     let mut bridge = HostBridge {
         store,
         fs: HostFs,
+        listing,
         pick: Some(Ok(project.path.clone())),
         protected,
         bound: &[],
@@ -318,16 +324,15 @@ fn restore_commit(
             .descriptor()
             .is_some_and(|(path, chain)| path == project.path && chain == project.chain);
     let root = session.root().map(|root| root.id).filter(|_| committed);
-    let Some(root) = root else {
-        store.revoke();
-        session.replace_with(ExplorerSession::new());
-        return None;
-    };
     let mut files = Vec::new();
     let mut missing = std::collections::BTreeSet::new();
     for (index, file) in record.files.iter().enumerate() {
+        // A stopped operation (the window's close) looks up no more files.
+        let Some(root) = root.filter(|_| !listing.is_stopping()) else {
+            break;
+        };
         let opened = store
-            .resolve_file(root, &file.names, &mut HostFs)
+            .resolve_file(root, &file.names, &mut listing.fs(None))
             .ok()
             .and_then(|node| open_file(session, store, node).ok());
         match opened {
@@ -344,6 +349,12 @@ fn restore_commit(
                 missing.insert(index);
             }
         }
+    }
+    // Not committed, or stopped: nothing opens and the new grant goes.
+    if root.is_none() || listing.is_stopping() {
+        store.revoke();
+        session.replace_with(ExplorerSession::new());
+        return None;
     }
     Some(Restoring {
         record,
@@ -441,14 +452,16 @@ fn restore_finish(
 }
 
 /// Runs `op` to completion; called on a background thread with the session copy, the grant
-/// and the memory the UI handed over, and the window's documents as they were when it
-/// started (`open`, for what the project remembers). The memory stays locked throughout.
+/// and the memory the UI handed over, the window's documents as they were when it started
+/// (`open`, for what the project remembers) and the operation's listing control (its stop
+/// and its progress). The memory stays locked throughout.
 pub fn run(
     op: Op,
     mut session: ExplorerSession,
     held: Held,
     protected: &[PathBuf],
     open: &OpenTabs,
+    listing: &Listing,
 ) -> Outcome {
     let Held {
         mut store,
@@ -474,6 +487,7 @@ pub fn run(
             let mut bridge = HostBridge {
                 store: &mut store,
                 fs: HostFs,
+                listing,
                 pick: Some(pick),
                 protected: &spellings,
                 bound: &[],
@@ -495,6 +509,7 @@ pub fn run(
             &mut HostBridge {
                 store: &mut store,
                 fs: HostFs,
+                listing,
                 pick: None,
                 protected: &spellings,
                 bound: &[],
@@ -505,6 +520,7 @@ pub fn run(
         Op::Refresh => session.refresh(&mut HostBridge {
             store: &mut store,
             fs: HostFs,
+            listing,
             pick: None,
             protected: &spellings,
             bound: &[],
@@ -533,6 +549,7 @@ pub fn run(
             let mut bridge = HostBridge {
                 store: &mut store,
                 fs: HostFs,
+                listing,
                 pick: None,
                 protected: &spellings,
                 bound: &bound,
@@ -573,7 +590,14 @@ pub fn run(
             }
         }
         Op::RestoreCommit(project) => {
-            restoring = restore_commit(&mut session, &mut store, memory, &project, &spellings);
+            restoring = restore_commit(
+                &mut session,
+                &mut store,
+                memory,
+                &project,
+                &spellings,
+                listing,
+            );
             if restoring.is_none() {
                 session.set_error(Some(workspace::REFUSED.into()));
             }
@@ -962,6 +986,22 @@ mod tests {
             store: DirectoryStore::new(),
             memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(None, None))),
         }
+    }
+
+    /// [`super::run`] with listings that nothing stops.
+    fn run(
+        op: Op,
+        session: ExplorerSession,
+        held: Held,
+        protected: &[PathBuf],
+        open: &OpenTabs,
+    ) -> Outcome {
+        super::run(op, session, held, protected, open, &listing(1))
+    }
+
+    /// The listings of an operation `ticket`, reporting to a slot of their own.
+    fn listing(ticket: u64) -> Listing {
+        Listing::new(ticket, std::sync::Arc::default())
     }
 
     #[test]
@@ -1971,5 +2011,247 @@ mod tests {
             held.store.folder(root, &mut HostFs),
             Err(ExplorerError::Stale)
         );
+    }
+
+    /// `op` on the outcome `from`, with the operation's listings `listing`.
+    #[cfg(windows)]
+    fn listed_by(scratch: &Scratch, from: Outcome, op: Op, listing: &Listing) -> Outcome {
+        super::run(
+            op,
+            from.session,
+            from.held,
+            &[scratch.root.with_extension("profile")],
+            &OpenTabs::default(),
+            listing,
+        )
+    }
+
+    /// The names of folder `id`'s cached listing, with their ids.
+    #[cfg(windows)]
+    fn listing_of(outcome: &Outcome, id: NodeId) -> Option<Vec<(String, NodeId)>> {
+        let nodes = outcome.session.children(id)?;
+        Some(nodes.iter().map(|n| (n.name.clone(), n.id)).collect())
+    }
+
+    /// Whether the panel says that a listing stopped.
+    #[cfg(windows)]
+    fn stopped_message(outcome: &Outcome) -> bool {
+        outcome.session.error().map(Text::msg) == Some(ExplorerError::Canceled.message())
+    }
+
+    /// A folder of seven files listed in pages of two with a report every four entries: the
+    /// hook reports at four; stopped at its sixth entry, at its last, shorter page, or at its
+    /// only page in the application's sizes, the listing changes no held node or id (the
+    /// folder stays collapsed, the grant holds what it held, no refusal shows under it), says
+    /// so and reports its end after it reported; listed again, every entry is there, and a
+    /// stopped listing of the open folder keeps its listing and its ids.
+    #[cfg(windows)]
+    #[test]
+    fn a_listing_stopped_at_a_page_changes_nothing() {
+        use crate::explorer_listing::{Progress, Report};
+        let scratch = Scratch::new("pages").expect("scratch folder");
+        scratch.dir("big");
+        for i in 0..7 {
+            scratch.file(&format!(r"big\f{i}.txt"));
+        }
+        let mut opened = select(&scratch, scratch.text(""));
+        assert!(
+            opened.session.root().is_some(),
+            "the temp folder is grantable"
+        );
+        let big = child(&opened, "big");
+        let held = opened.held.store.retained();
+        let progress = std::sync::Arc::new(Progress::default());
+        let toggle = Op::Toggle(big, NodeKind::Directory);
+        let ended = |count| Report {
+            ticket: 2,
+            folder: big,
+            count,
+            ended: true,
+        };
+        let paged = || Listing::new(2, progress.clone()).sized(2, 4);
+        for (stopping, last) in [
+            // The third page (six entries), after the report at four.
+            (paged().stopping_at(big, 6), Some(ended(4))),
+            // The last, shorter page (seven entries).
+            (paged().stopping_at(big, 7), Some(ended(4))),
+            // The application's sizes: one page, no report.
+            (Listing::new(2, progress.clone()).stopping_at(big, 7), None),
+        ] {
+            let stopped = listed_by(&scratch, opened, toggle.clone(), &stopping);
+            assert!(stopping.ended_stopped());
+            assert_eq!(progress.take(), last);
+            assert!(!stopped.session.is_expanded(big));
+            assert_eq!(listing_of(&stopped, big), None);
+            assert_eq!(stopped.session.error_of(big), None);
+            assert_eq!(stopped.held.store.retained(), held);
+            assert!(stopped_message(&stopped));
+            opened = stopped;
+        }
+        // A stopped operation lists nothing more.
+        let stopping = Listing::new(2, progress.clone());
+        stopping.stop();
+        let after = listed_by(&scratch, opened, toggle.clone(), &stopping);
+        assert_eq!(listing_of(&after, big), None);
+        assert_eq!(progress.take(), None, "nothing was listed");
+        // Listed in full: seven entries, a report at four, then its end.
+        let full = Listing::new(3, progress.clone()).sized(2, 4);
+        let listed = listed_by(&scratch, after, toggle, &full);
+        assert!(!full.ended_stopped() && listed.session.is_expanded(big));
+        assert_eq!(listed.session.error(), None);
+        let before = listing_of(&listed, big).expect("listed");
+        assert_eq!(before.len(), 7);
+        let end = Report {
+            ticket: 3,
+            ..ended(7)
+        };
+        assert_eq!(progress.take(), Some(end));
+        // Two more files; a refresh stopped in `big` keeps its listing and its ids.
+        scratch.file(r"big\g0.txt");
+        scratch.file(r"big\g1.txt");
+        let refresh = Listing::new(4, progress.clone())
+            .sized(2, 4)
+            .stopping_at(big, 6);
+        let kept = listed_by(&scratch, listed, Op::Refresh, &refresh);
+        assert_eq!(listing_of(&kept, big), Some(before));
+        assert!(kept.session.is_expanded(big));
+        assert!(stopped_message(&kept));
+    }
+
+    /// Three open folders and one more file in each: a refresh stopped in the second keeps
+    /// the new listings of the root and the first, and the previous ones of the others; every
+    /// folder stays open and none shows a refusal.
+    #[cfg(windows)]
+    #[test]
+    fn a_stopped_refresh_keeps_the_folders_it_finished() {
+        let scratch = Scratch::new("refresh-stop").expect("scratch folder");
+        for folder in ["a", "b", "c"] {
+            scratch.dir(folder);
+            for i in 0..3 {
+                scratch.file(&format!(r"{folder}\f{i}.txt"));
+            }
+        }
+        let mut outcome = select(&scratch, scratch.text(""));
+        assert!(
+            outcome.session.root().is_some(),
+            "the temp folder is grantable"
+        );
+        let ids = ["a", "b", "c"].map(|name| child(&outcome, name));
+        for id in ids {
+            outcome = listed_by(
+                &scratch,
+                outcome,
+                Op::Toggle(id, NodeKind::Directory),
+                &listing(2),
+            );
+        }
+        for name in ["new.txt", r"a\new.txt", r"b\new.txt", r"c\new.txt"] {
+            scratch.file(name);
+        }
+        let refresh = listing(3).sized(2, 2).stopping_at(ids[1], 2);
+        let refreshed = listed_by(&scratch, outcome, Op::Refresh, &refresh);
+        let names = |id: NodeId| -> Vec<String> {
+            let listed = listing_of(&refreshed, id).unwrap_or_default();
+            listed.into_iter().map(|(name, _)| name).collect()
+        };
+        let root = refreshed.session.root().expect("root").id;
+        assert!(names(root).contains(&"new.txt".to_owned()));
+        assert!(
+            names(ids[0]).contains(&"new.txt".to_owned()),
+            "a was listed"
+        );
+        assert_eq!(
+            names(ids[1]),
+            ["f0.txt", "f1.txt", "f2.txt"],
+            "b kept its listing"
+        );
+        assert_eq!(
+            names(ids[2]),
+            ["f0.txt", "f1.txt", "f2.txt"],
+            "c was not reached"
+        );
+        assert!(ids.iter().all(|id| refreshed.session.is_expanded(*id)));
+        assert!(refreshed.session.errors().next().is_none());
+        assert!(refresh.ended_stopped() && stopped_message(&refreshed));
+    }
+
+    /// A restoration whose operation was stopped (the window's close) looks up no remembered
+    /// file: it is refused, its new grant revoked, and nothing opens; the same restoration
+    /// not stopped finds both files.
+    #[cfg(windows)]
+    #[test]
+    fn a_stopped_restoration_opens_nothing() {
+        use geppio_core::workspace::{OpenTab, Selection};
+        use std::sync::{Arc, Mutex};
+        let (Some(project), Some(profile)) = (
+            Scratch::new("restore-stop"),
+            Scratch::new("restore-stop-profile"),
+        ) else {
+            return;
+        };
+        project.dir("src");
+        std::fs::write(project.root.join("a.txt"), b"alpha").unwrap();
+        std::fs::write(project.root.join(r"src\b.md"), b"# b").unwrap();
+        let protected = [profile.root.clone()];
+        let tab = |relative: &str| {
+            let path = project.text(relative);
+            let (evidence, _) = crate::document_fs::read(&path).expect("readable");
+            Some(OpenTab {
+                path,
+                hash: evidence.fingerprint,
+                dirty: false,
+                language: None,
+                selection: Selection::default(),
+            })
+        };
+        let open = OpenTabs {
+            tabs: vec![tab("a.txt"), tab(r"src\b.md")],
+            active: Some(0),
+            arrangement: None,
+        };
+        let memory: SharedMemory = Arc::new(Mutex::new(Memory::new(
+            Some(crate::testkit::real_profile(&profile.root)),
+            None,
+        )));
+        let held = || Held {
+            store: DirectoryStore::new(),
+            memory: memory.clone(),
+        };
+        let select = Op::Select(Ok(project.text("")));
+        drop(run(
+            select,
+            ExplorerSession::new(),
+            held(),
+            &protected,
+            &open,
+        ));
+        assert_eq!(lock(&memory).state.record.files.len(), 2);
+        let commit = |listing: &Listing| {
+            let none = OpenTabs::default();
+            let check = run(
+                Op::RestoreCheck,
+                ExplorerSession::new(),
+                held(),
+                &protected,
+                &none,
+            );
+            let offer = check.offer.expect("the consent");
+            let op = Op::RestoreCommit(offer.project);
+            super::run(op, check.session, check.held, &protected, &none, listing)
+        };
+        let stopped = listing(5);
+        stopped.stop();
+        let refused = commit(&stopped);
+        assert!(refused.restoring.is_none());
+        assert!(refused.held.store.descriptor().is_none(), "the grant went");
+        assert!(refused.session.root().is_none());
+        assert_eq!(
+            refused.session.error().map(Text::msg),
+            Some(workspace::REFUSED)
+        );
+        let reads = commit(&listing(6));
+        let restoring = reads.restoring.expect("the reads");
+        assert_eq!(restoring.files.len(), 2);
+        assert!(restoring.missing.is_empty());
     }
 }

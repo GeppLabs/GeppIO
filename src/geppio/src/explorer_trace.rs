@@ -1,6 +1,7 @@
 //! The Explorer's part of the application state that the trace and the test channel read
-//! ([`crate::app_state`]): the names, levels and kinds of its first rows, never a path, and,
-//! in the test builds, where its tree is in its range.
+//! ([`crate::app_state`]): the names, levels and kinds of its first rows, the remembered
+//! project and the name form, never a path, and, in the test builds, where its tree is in its
+//! range and the listing in flight.
 use geppio_core::explorer::tree;
 
 use crate::workbench::Workbench;
@@ -38,6 +39,61 @@ impl Workbench {
             "notice": session.mutation_notice().map(|notice| tr.text(notice)),
             "busy": self.explorer.busy,
             "git": self.explorer.has_git,
+        })
+    }
+
+    /// The trace's view of the remembered project: the preference, the remembered folder's
+    /// name (never its path), the metadata error and the notice.
+    pub(crate) fn trace_workspace(&self) -> serde_json::Value {
+        let tr = crate::i18n::current();
+        self.explorer
+            .workspace
+            .as_ref()
+            .map_or(serde_json::Value::Null, |status| {
+                serde_json::json!({
+                    "remember": status.remember,
+                    "recovery": status.recovery.as_ref().map(|r| crate::i18n::current().arg(&r.name)),
+                    // The remembered tabs and drafts the popover counts (never a name).
+                    "tabs": status.recovery.as_ref().map(|r| r.tabs),
+                    "unsaved": status.recovery.as_ref().map(|r| r.unsaved),
+                    "error": status.error.is_some(),
+                    "notice": status.notice.as_ref().map(|notice| tr.text(notice)),
+                    "restoring": self.explorer.restoring,
+                })
+            })
+    }
+
+    /// The trace's view of the name form: the operation and the field's text.
+    pub(crate) fn trace_form(&self, cx: &gpui::App) -> serde_json::Value {
+        self.explorer
+            .form
+            .as_ref()
+            .map_or(serde_json::Value::Null, |form| {
+                serde_json::json!({
+                    "operation": form.operation.as_str(),
+                    "name": self.explorer.form_field.read(cx).text(),
+                    "submitting": form.submitting,
+                })
+            })
+    }
+
+    /// The listing in flight, for the cases (the test builds only): the folder whose
+    /// progress row shows (its name, `null` when none) and its count; whether Stop was asked
+    /// for the operation in flight or, with none in flight, whether the Explorer says that a
+    /// listing stopped; and the count announced when the last listing that showed progress
+    /// ended.
+    #[cfg(any(test, feature = "automation"))]
+    pub(crate) fn trace_explorer_listing(&self) -> serde_json::Value {
+        let session = self.explorer.session();
+        let tr = crate::i18n::current();
+        let shown = self.explorer.tree.listing();
+        let folder = shown.and_then(|shown| session.node(shown.folder));
+        let listing = &self.explorer.listing;
+        serde_json::json!({
+            "folder": folder.map(|node| tr.arg(&node.label())),
+            "count": shown.map_or(0, |shown| shown.count),
+            "stopped": listing.stopped(session),
+            "announced": listing.announced().map(|text| tr.text(text)),
         })
     }
 

@@ -1,9 +1,9 @@
 //! A row of the Explorer's tree as a frame draws it ([`crate::explorer_tree`] prepares it):
 //! the icon, the name, the Git badge, the rename pencil (shown on the focused row or under
 //! the pointer) and the tooltips, with the open file's fill, the hover fill and the outline
-//! after a key over the whole row; and a folder's line, "Pasta vazia" or its refused listing
-//! with "Tentar novamente", across the row and of its own height. Only the rows the tree
-//! builds are drawn, at each frame.
+//! after a key over the whole row; and a folder's line, "Empty folder", its refused listing
+//! with "Try again" or its listing in progress with Stop, across the row and of its
+//! own height. Only the rows the tree builds are drawn, at each frame.
 //!
 //! The row's controls tell the host what they want ([`Intent`]); a copy without the host's
 //! callback takes no input, and a copy without ids repeats none of the live copy's.
@@ -33,8 +33,10 @@ pub(crate) const PAD_RIGHT: f32 = 5.0;
 pub(crate) enum Intent {
     /// The pencil: rename the file.
     Rename(NodeId),
-    /// "Tentar novamente": list the open folders again.
+    /// "Try again": list the open folders again.
     Retry,
+    /// Stop: stop the listing of the operation with this ticket, the one whose row was drawn.
+    Stop(u64),
 }
 
 /// The host's answer to the rows' controls.
@@ -60,6 +62,15 @@ pub(crate) enum Prepared {
         line: Inline,
         text: SharedString,
     },
+    /// A folder's listing in progress, in the window's language: its operation's ticket, its
+    /// count, the button's label and the button's name, which names the folder.
+    Progress {
+        ticket: u64,
+        folder: NodeId,
+        text: SharedString,
+        stop: SharedString,
+        name: SharedString,
+    },
 }
 
 impl Prepared {
@@ -67,7 +78,7 @@ impl Prepared {
     pub(crate) fn name(&self) -> SharedString {
         match self {
             Self::Node { label, .. } => label.clone(),
-            Self::Line { text, .. } => text.clone(),
+            Self::Line { text, .. } | Self::Progress { text, .. } => text.clone(),
         }
     }
 
@@ -75,7 +86,7 @@ impl Prepared {
     pub(crate) fn description(&self) -> Option<SharedString> {
         match self {
             Self::Node { badge, .. } => badge.as_ref().map(|(_, d)| d.clone()),
-            Self::Line { .. } => None,
+            Self::Line { .. } | Self::Progress { .. } => None,
         }
     }
 }
@@ -83,7 +94,7 @@ impl Prepared {
 /// What one drawn copy shows besides the rows.
 #[derive(Clone)]
 pub(crate) struct Look {
-    /// The Explorer is busy or locked: rows dimmed, the pencil and "Tentar novamente" off.
+    /// The Explorer is busy or locked: rows dimmed, the pencil and "Try again" off.
     pub disabled: bool,
     /// The file whose open was confirmed: its row keeps the fill.
     pub active: Option<NodeId>,
@@ -140,6 +151,13 @@ impl Look {
                 badge,
             } => self.node(*id, *kind, name, label, badge.as_ref(), current, i),
             Prepared::Line { folder, line, text } => self.line(*folder, *line, text, i),
+            Prepared::Progress {
+                ticket,
+                folder,
+                text,
+                stop,
+                name,
+            } => self.progress((*ticket, *folder), text, (stop, name), i),
         }
     }
 
@@ -282,8 +300,8 @@ impl Look {
             })
     }
 
-    /// A folder's line, at the tree's left edge: "Pasta vazia", or its refused
-    /// listing (`.explorer-inline-error`) with "Tentar novamente", wrapped.
+    /// A folder's line, at the tree's left edge: "Empty folder", or its refused
+    /// listing (`.explorer-inline-error`) with "Try again", wrapped.
     fn line(&self, folder: NodeId, line: Inline, text: &SharedString, i: Ink) -> AnyElement {
         let Ink { m, t, tr } = i;
         if line == Inline::Empty {
@@ -322,6 +340,48 @@ impl Look {
             .text_color(t.text_muted)
             .child(div().child(text.clone()))
             .child(retry)
+            .into_any_element()
+    }
+
+    /// A folder's listing in progress, at the tree's left edge: "Listing… N items" and Stop,
+    /// wrapped. Stop acts while the Explorer is busy, which it is while it lists, and only on
+    /// the listing of the operation `ticket`, whose row this is.
+    fn progress(
+        &self,
+        (ticket, folder): (u64, NodeId),
+        text: &SharedString,
+        (stop, name): (&SharedString, &SharedString),
+        i: Ink,
+    ) -> AnyElement {
+        let Ink { m, t, .. } = i;
+        // The static copy draws the button's label alone: no control, no id to repeat.
+        let button = if self.ids {
+            button(SharedString::from(format!("explorer-stop-{}", folder.0)))
+                .plain()
+                .label(stop.clone())
+                .accessible_name(name.clone())
+                .text(12.0, 400.0)
+                .foreground(t.text_muted)
+                .disabled(!self.live())
+                .on_click(self.ask(Intent::Stop(ticket)))
+                .into_any_element()
+        } else {
+            div()
+                .text_size(m.px(12.0))
+                .child(stop.clone())
+                .into_any_element()
+        };
+        div()
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(m.px(4.0))
+            .px(m.px(10.0))
+            .py(m.px(6.0))
+            .text_color(t.text_muted)
+            .child(div().child(text.clone()))
+            .child(button)
             .into_any_element()
     }
 

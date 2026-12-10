@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.58
+
+- The Explorer can show the progress of a long listing: from 4,096 items on, a line under the folder counts the items listed so far ("Listing… N items") next to a Stop button. The Explorer lists at most 512 items in a folder for now, so this line does not show yet.
+- Stop ends the listing within a moment and changes nothing in the folder it was listing: a folder opened for the first time stays closed, and the line under the tree says "Listing stopped." The listing appears whole and sorted when it ends, so no item changes place while it runs.
+- Closing the window stops a listing in progress, and a restoration of the previous project that is still looking up its files. A refresh that is stopped keeps the folders it had finished.
+- When a listing that showed its progress ends, the line under the tree says how many items it listed, and a screen reader hears it.
+- In the component library, a tree can show one child added under a node, or take one away, asking its host about that child alone.
+
 ## 0.2.0-beta.57
 
 - The Explorer keeps the item under its cursor in view when the tree gets shorter: an item you create no longer ends up just below the view when the Git line above the tree grows a moment later.

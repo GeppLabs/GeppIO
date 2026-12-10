@@ -9,7 +9,7 @@ use crate::common::json::{Json, JsonExt};
 use geppio_core::explorer::limits::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
-use geppio_core::explorer::store::{DirectoryStore, ExplorerFs};
+use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::tree::KeyEffect;
 use geppio_core::explorer::{ExplorerNode, NodeId, NodeKind};
 use geppio_fs::name::ListedName;
@@ -49,12 +49,16 @@ pub struct FakeEntry {
 }
 /// The generator's `FakeFs`: one volume `C:\` (ino 1); each created entry takes the next
 /// ino; a folder enumerates in creation order; a link may hold children (a junction's
-/// target) but is never enumerated. Identities are `7:{ino}:{ino * 1000}`.
+/// target) but is never enumerated. Identities are `7:{ino}:{ino * 1000}`. It records what
+/// each call of the page hook was told (`pages`) and stops the listing at the call
+/// `stop_at` (counted from 1 over `pages`).
 pub struct FakeFs {
     pub entries: HashMap<Vec<u16>, FakeEntry>,
     pub canonical: HashMap<String, String>,
     pub unreadable: HashSet<Vec<u16>>,
     pub ino: u64,
+    pub pages: Vec<usize>,
+    pub stop_at: Option<usize>,
 }
 fn split(path: &[u16]) -> (Vec<u16>, Vec<u16>) {
     let at = path
@@ -86,6 +90,8 @@ impl FakeFs {
             canonical: HashMap::new(),
             unreadable: HashSet::new(),
             ino: 1,
+            pages: Vec::new(),
+            stop_at: None,
         }
     }
     pub fn create(&mut self, path: Vec<u16>, kind: FakeKind, links: u64) {
@@ -198,6 +204,14 @@ impl ExplorerFs for FakeFs {
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
         dir.next().map(|name| Ok(ListedName::from_utf16(&name)))
+    }
+    fn page(&mut self, listed: usize) -> Flow {
+        self.pages.push(listed);
+        if self.stop_at == Some(self.pages.len()) {
+            Flow::Stop
+        } else {
+            Flow::Continue
+        }
     }
 }
 

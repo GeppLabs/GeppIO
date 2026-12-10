@@ -1851,5 +1851,96 @@
         {"op": "select", "path": "C:\\proj"}
       ]
     }
+  ],
+  "pages": [
+    {
+      "name": "listing-pages-call-the-hook",
+      "page": 4,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e0"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e3"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\e3", "prefix": "f", "count": 3, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e4"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\e4", "prefix": "f", "count": 4, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e8"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\e8", "prefix": "f", "count": 8, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e10"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\e10\\.git"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\e10", "prefix": "f", "count": 10, "kind": "file"}
+        },
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "e0"},
+        {"op": "list", "name": "e3"},
+        {"op": "list", "name": "e4"},
+        {"op": "list", "name": "e8"},
+        {"op": "list", "name": "e10"}
+      ]
+    },
+    {
+      "name": "listing-stopped-at-the-second-page",
+      "page": 4,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\big"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\big", "prefix": "f", "count": 6, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\big\\sub"}},
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "big"},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\big", "prefix": "g", "count": 4, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\big\\f0"}},
+        {"op": "list", "name": "big", "stopAt": 2},
+        {"op": "list", "name": "big"}
+      ]
+    },
+    {
+      "name": "listing-stopped-at-the-last-page",
+      "page": 4,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\big"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\big", "prefix": "f", "count": 6, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\big\\sub"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\p\\big\\sub",
+            "prefix": "x",
+            "count": 2,
+            "kind": "file"
+          }
+        },
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "big"},
+        {"op": "list", "name": "sub"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\big\\f0"}},
+        {"op": "list", "name": "big", "stopAt": 2},
+        {"op": "list", "name": "big"}
+      ]
+    }
   ]
 }
