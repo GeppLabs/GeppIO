@@ -97,6 +97,9 @@ enum What {
     Names,
     Described,
     Syncs,
+    Decorated,
+    Badged,
+    Bare,
 }
 
 /// A listing whose progress row shows: its operation's ticket, its folder and the entries
@@ -150,6 +153,9 @@ impl Source {
                 What::Names => w.names += n,
                 What::Described => w.described += n,
                 What::Syncs => w.syncs += n,
+                What::Decorated => w.decorated += n,
+                What::Badged => w.badged += n,
+                What::Bare => w.bare += n,
             }
             self.work.set(w);
         }
@@ -161,6 +167,7 @@ impl Source {
     fn badges(&self, status: Option<&GitStatus>) -> Rc<Decorations> {
         let mut git = self.git.borrow_mut();
         if git.0.as_ref() != status {
+            self.count(What::Decorated, 1);
             *git = (status.cloned(), Rc::new(decorations(status)));
         }
         git.1.clone()
@@ -370,15 +377,21 @@ impl TreeNodes for Rows {
         let mut frame = self.source.frame.borrow_mut();
         frame.clear();
         let s = self.source.session.borrow();
-        rows.iter()
+        let mut badged = 0;
+        let built = rows
+            .iter()
             .map(|row| {
                 let prepared = self.source.prepare(&s, row.node, &self.badges, ink.tr);
+                badged += usize::from(matches!(&prepared, Prepared::Node { badge: Some(_), .. }));
                 let current = self.look.intents.is_some() && row.row.cursor && row.row.focused;
                 let content = self.look.content(&prepared, current, ink);
                 frame.insert(row.node, prepared);
                 content
             })
-            .collect()
+            .collect();
+        self.source.count(What::Badged, badged);
+        self.source.count(What::Bare, usize::from(badged == 0));
+        built
     }
 
     fn full_width(&self, node: RowKey) -> bool {
@@ -822,7 +835,8 @@ impl Workbench {
 }
 
 /// The work the tree asked of the Explorer since the last reading: questions about the
-/// hierarchy, render calls, rows built, names and descriptions read, and syncs.
+/// hierarchy, render calls, rows built, names and descriptions read, syncs, the Git badges
+/// made from a new snapshot, the rows built with a badge and the renders that built none.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -832,6 +846,9 @@ pub(crate) struct Work {
     pub names: usize,
     pub described: usize,
     pub syncs: usize,
+    pub decorated: usize,
+    pub badged: usize,
+    pub bare: usize,
 }
 
 #[cfg(test)]

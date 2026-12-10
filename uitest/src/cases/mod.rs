@@ -12,6 +12,7 @@ mod tools;
 mod workbench;
 
 pub(crate) use code::{element_named, experience_code};
+pub(crate) use fixtures::{git, git_missing};
 
 use crate::{
     Failure,

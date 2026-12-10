@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.59
+
+- Git's letters in the Explorer and the lines of the Git panel stay while Git checks the project again after a save, a change made in the Explorer or Refresh Git: the new result replaces them in one step. Before, they disappeared until Git answered.
+- While that check waits to run, a change's Stage and Unstage buttons and its comparison wait for it too, and come back with the new result. Opening another project still clears the previous project's letters at once, and a check that fails still shows its message in their place.
+- The rest is test tooling: the timed runs measure a save to the Git result that follows it, in repositories of 1,000 and 10,000 files, and a file opened from the Explorer to its first frame with the text, at 64 KiB and 1 MiB; the test state says how long each phase of a Git check took and how many Git programs it started; the test channel times the frames since its last input and when a document's text or a Git result first showed.
+
 ## 0.2.0-beta.58
 
 - The Explorer can show the progress of a long listing: from 4,096 items on, a line under the folder counts the items listed so far ("Listing… N items") next to a Stop button. The Explorer lists at most 512 items in a folder for now, so this line does not show yet.

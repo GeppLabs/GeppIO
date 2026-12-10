@@ -1,6 +1,7 @@
 //! The application state the automated flows read: the trace's state lines
 //! (`GEPPIO_TEST_TRACE`) and the automation channel's `state` command. Names, ids, counts,
-//! phases and geometry only; never a path or file content.
+//! phases and geometry only; never file content, and no path but those of the files Git
+//! lists as changed, relative to the opened project.
 use std::collections::HashMap;
 
 use geppio_core::layout::Region;
@@ -118,8 +119,14 @@ impl Workbench {
         // The terminal: phase, shell name, size and exit code (never a path or output).
         state["terminal"] = self.trace_terminal(cx);
         state["maximized"] = serde_json::json!(self.maximized_surface());
-        // Git: repository, branch, counts, mode and the floating window (names only).
+        // Git: repository, branch, counts, the changed files by their path in the project, mode
+        // and the floating window; in the automation builds and the tests, how the last status
+        // query went (numbers, whether one is pending, a failure's code).
         state["git"] = self.trace_git();
+        #[cfg(any(test, feature = "automation"))]
+        {
+            state["gitRun"] = self.trace_git_runs();
+        }
         // The project search, Quick Open and the floating windows' stack (names only).
         state["projectSearch"] = self.trace_search();
         state["quickOpen"] = self.trace_quick_open(window, cx);

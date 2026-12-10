@@ -1491,6 +1491,7 @@ impl Workbench {
                 .open(name, label, location, decoded.text.clone(), decoded.bom);
         self.documents.evidence.insert(id, evidence);
         self.document_editor(id, &decoded.text, cx);
+        self.automation.shown(crate::automation::Shown::Text);
         self.documents_view(Some(id), cx);
         self.documents_changed(cx);
         true
@@ -1626,9 +1627,9 @@ impl Workbench {
         self.documents.disk_version += 1;
         self.document_sync_editing(cx);
         self.documents_changed(cx);
-        // The saved disk changed: the Git status follows (`diskVersion`).
+        // The saved disk changed: the Git status follows (`diskVersion`), and the window
+        // draws again.
         self.git_sync(Some(crate::git_view::DiskChange::Saved), cx);
-        cx.notify();
     }
 
     /// A refused or failed operation on `id`: its error, and the notice (named when it is not

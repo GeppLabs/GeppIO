@@ -1,11 +1,17 @@
 //! The timed scenarios of the Issue's budgets, in run order, and choosing them by name.
-use super::{Budget, Drive, MEASURED, Scenario, WARMUP, scenarios};
+use super::{Budget, Drive, MEASURED, Scenario, WARMUP, scenarios, shown};
 use crate::Failure;
 
 /// A scenario sampled with [`WARMUP`] samples set aside and [`MEASURED`] kept.
 const SAMPLED: Option<(usize, usize)> = Some((WARMUP as usize, MEASURED as usize));
 /// The start scenario: one launch set aside, ten kept.
 const LAUNCHES: Option<(usize, usize)> = Some((1, 10));
+/// The scenarios from an input to the frame that shows its result: one input set aside, five
+/// measured.
+const SHOWN: Option<(usize, usize)> = Some((shown::ASIDE, shown::MEASURED));
+/// Their budget: none yet, and the group that names them all.
+const MEASURE: Budget = Budget::Unset("no budget yet: a measure that later work is compared with");
+const UNBUDGETED: &str = "none";
 /// The budget of the memory scenarios, not yet compared.
 const BASELINE: Budget = Budget::Unset(
     "relative to the baseline in tests/perf/baselines.json, which the runner does not compare \
@@ -156,6 +162,38 @@ pub const SCENARIOS: &[Scenario] = &[
         samples: None,
         drive: Drive::Run(scenarios::rest_in_code),
     },
+    Scenario {
+        name: "t-git-save",
+        budget_id: UNBUDGETED,
+        covers: "a save to the Git result that follows it, 1,000 files, 10 MiB of loose objects",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_save),
+    },
+    Scenario {
+        name: "t-git-save-10000",
+        budget_id: UNBUDGETED,
+        covers: "the same at 10,000 files and 50 MiB of objects in one pack",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_save_large),
+    },
+    Scenario {
+        name: "t-open-file",
+        budget_id: UNBUDGETED,
+        covers: "a 64 KiB file opened from the Explorer to its first frame with the text",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::open_file),
+    },
+    Scenario {
+        name: "t-open-file-1m",
+        budget_id: UNBUDGETED,
+        covers: "the same with a 1 MiB file",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::open_file_large),
+    },
 ];
 
 /// Whether scenario `s` is named by `name` (lowercase): its name, or its budget.
@@ -179,7 +217,8 @@ pub fn select(chosen: &[String]) -> Result<Vec<&'static Scenario>, Failure> {
     {
         let known: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
         return Err(Failure::new(format!(
-            "no scenario `{unknown}`; the scenarios are: {} (or a budget, t1 to t7)",
+            "no scenario `{unknown}`; the scenarios are: {} (or a budget, t1 to t7, or `none` for \
+             those without one)",
             known.join(", ")
         )));
     }

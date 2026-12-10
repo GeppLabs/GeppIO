@@ -1,0 +1,316 @@
+//! The scenarios timed from an input to the first frame that shows its result, which the
+//! application times itself (`stats`' `since_input`): a save to the Git result that follows
+//! it, and a file opened from the Explorer to its text. Between the input and that frame
+//! the runner reads only `stats`, which draws nothing, so every frame counted is one the
+//! application drew for the input; how often it reads changes nothing in the number, which
+//! the application's own clock gives.
+use std::{
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde_json::Value;
+
+use super::{Run, drive, fixtures};
+use crate::{
+    Failure,
+    cases::{element_named, experience_code, git_missing, id_with},
+    launch::{Launch, Prepare},
+    measuring::Reached,
+    session::Session,
+};
+
+/// The saves and opens a run sets aside, then measures.
+pub const ASIDE: usize = 1;
+pub const MEASURED: usize = 5;
+/// How long a run waits for a result to show: longer than Git's own deadline of 15 s.
+const LIMIT: Duration = Duration::from_secs(30);
+/// How often `stats` is read meanwhile, as the waits for rest read it.
+const POLL: Duration = Duration::from_millis(50);
+
+/// The phases of a Git run as the state names them, with their readings.
+const PHASES: [(&str, &str); 11] = [
+    ("witness", "witness_us"),
+    ("copy", "copy_us"),
+    ("objects", "objects_us"),
+    ("setup", "setup_us"),
+    ("walk", "walk_us"),
+    ("ignore", "ignore_us"),
+    ("status", "status_us"),
+    ("parse", "parse_us"),
+    ("verify", "verify_us"),
+    ("unfinished", "unfinished_us"),
+    ("cleanup", "cleanup_us"),
+];
+/// The rest of a Git run's numbers in the state, with their readings.
+const RUN: [(&str, &str); 7] = [
+    ("waitUs", "wait_us"),
+    ("runUs", "run_us"),
+    ("deliverUs", "deliver_us"),
+    ("applyUs", "apply_us"),
+    ("programs", "programs"),
+    ("copiedFiles", "copied_files"),
+    ("copiedBytes", "copied_bytes"),
+];
+
+/// Reads `stats` until the frames since the last input showed `what`, for at most [`LIMIT`].
+fn shown(s: &mut Session, what: &str) -> Result<Reached, Failure> {
+    let started = Instant::now();
+    loop {
+        let since = s.since_input()?;
+        if let Some(reached) = since.as_ref().and_then(|since| since.shown.get(what)) {
+            return Ok(*reached);
+        }
+        if started.elapsed() > LIMIT {
+            return Err(Failure::new(format!(
+                "nothing showed `{what}` within {} s of the input: {since:?}",
+                LIMIT.as_secs()
+            )));
+        }
+        thread::sleep(POLL);
+    }
+}
+
+/// Reads the state, which draws nothing, until `until` holds, for at most [`LIMIT`]: what a
+/// wait for idle cannot wait for, a Git check longer than its 10 s.
+fn settled(s: &mut Session, what: &str, until: impl Fn(&Value) -> bool) -> Result<Value, Failure> {
+    let started = Instant::now();
+    loop {
+        let state = s.state()?;
+        if until(&state) {
+            return Ok(state);
+        }
+        if started.elapsed() > LIMIT {
+            return Err(Failure::new(format!(
+                "{what}: not reached within {} s",
+                LIMIT.as_secs()
+            )));
+        }
+        thread::sleep(POLL);
+    }
+}
+
+/// Opens the case's project through "Abrir pasta" and waits until the Explorer lists the
+/// `entries` of its folder and the first Git check of the folder ended ([`settled`]).
+fn open_repository(s: &mut Session, entries: usize) -> Result<Value, Failure> {
+    s.click("explorer-pick")?;
+    settled(s, "the project listed and its first Git check", |st| {
+        !st["project"].is_null()
+            && st["explorer"]["busy"] == Value::Bool(false)
+            && st["explorer"]["rows"]
+                .as_array()
+                .is_some_and(|r| r.len() == entries + 1)
+            && st["git"]["busy"] == Value::Bool(false)
+            && !st["gitRun"]["pending"].as_bool().unwrap_or(true)
+            && (st["git"]["repo"] == Value::Bool(true) || !st["git"]["error"].is_null())
+    })
+}
+
+/// Adds `value` to the reading `name` of `run`.
+fn read(run: &mut Run, name: &'static str, value: u64) {
+    match run.readings.iter_mut().find(|(key, _)| *key == name) {
+        Some((_, values)) => values.push(value),
+        None => run.readings.push((name, vec![value])),
+    }
+}
+
+/// The sample of one input: set aside for the first [`ASIDE`] of them, then measured, with
+/// the frames to it and the longest of them.
+fn sample(run: &mut Run, index: usize, reached: Reached) {
+    if index < ASIDE {
+        run.warmup_us.push(reached.us);
+        return;
+    }
+    run.samples_us.push(reached.us);
+    read(run, "frames_to_shown", reached.frames);
+    read(run, "longest_frame_us", reached.longest_frame_us);
+}
+
+/// The object store of the repository at `project`: its files and bytes, read from disk.
+fn objects(project: &Path) -> (u64, u64) {
+    fn walk(path: &Path, totals: &mut (u64, u64)) {
+        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => walk(&entry.path(), totals),
+                Ok(kind) if kind.is_file() => {
+                    totals.0 += 1;
+                    totals.1 += entry.metadata().map_or(0, |m| m.len());
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut totals = (0, 0);
+    walk(&project.join(".git").join("objects"), &mut totals);
+    totals
+}
+
+/// A save to the Git result that follows it, in the repository of 1,000 files.
+pub fn git_save(executable: &Path) -> Result<Run, Failure> {
+    git_save_in(executable, fixtures::git_small, fixtures::GIT_SMALL)
+}
+
+/// The same in the repository of 10,000 files.
+pub fn git_save_large(executable: &Path) -> Result<Run, Failure> {
+    git_save_in(executable, fixtures::git_large, fixtures::GIT_LARGE)
+}
+
+/// `notes.txt` opened, then per sample: a character typed at its start, the window at rest,
+/// Ctrl+S, and the time from that keystroke to the end of the first frame painted after
+/// the window took the Git result that followed the save. The state's `gitRun` gives how
+/// that status went: its wait, its run per phase, the Git programs it started, its private
+/// copy. A result that is a snapshot must show the saved file modified; a refusal is noted.
+fn git_save_in(
+    executable: &Path,
+    prepare: Prepare,
+    repository: fixtures::Repository,
+) -> Result<Run, Failure> {
+    if let Some(why) = git_missing() {
+        return Err(Failure::new(format!("it needs Git: {why}")));
+    }
+    let launch = Launch {
+        prepare: Some(prepare),
+        ..Launch::PLAIN
+    };
+    let mut run = Run::default();
+    let mut s = drive::open(executable, launch, &mut run)?;
+    let (files, bytes) = s.project_folder().map_or((0, 0), objects);
+    run.notes.push(format!(
+        "{} tracked files of {} bytes of generated text in {} folders; {files} object files \
+         of {bytes} bytes in all ({}); one commit",
+        repository.tracked(),
+        repository.bytes,
+        repository.folders,
+        if repository.packed {
+            "one pack"
+        } else {
+            "loose, as committing leaves them"
+        },
+    ));
+    experience_code(&mut s)?;
+    let opened = open_repository(&mut s, repository.entries())?;
+    run.notes.push(format!(
+        "the first Git check of the project, at its opening: {}",
+        opened["gitRun"]["last"]
+    ));
+    drive::open_document(&mut s, fixtures::SAVED, 1)?;
+    let editor = id_with(&mut s, "editor-left-")?;
+    s.click(&editor)?;
+    s.press("ctrl-home")?;
+    let mut refused = Vec::new();
+    for index in 0..ASIDE + MEASURED {
+        s.type_text("a")?;
+        s.wait_for("the change in the document", |st| {
+            st["documents"]["tabs"][0][1] == Value::Bool(true)
+        })?;
+        drive::at_rest(&mut s, &mut run, "before the save")?;
+        let applied = s.state()?["gitRun"]["applied"].as_u64().unwrap_or(0);
+        s.press("ctrl-s")?;
+        let reached = shown(&mut s, "git")?;
+        let state = s.state()?;
+        let git_run = &state["gitRun"];
+        if git_run["applied"].as_u64() != Some(applied + 1) {
+            return Err(Failure::new(format!(
+                "the save's Git result was not the one the window took: {git_run}"
+            )));
+        }
+        let last = &git_run["last"];
+        match last["error"].as_str() {
+            Some(code) => refused.push(code.to_owned()),
+            None => {
+                let changes = state["git"]["changes"].as_array().cloned();
+                let modified = format!(" M {}", fixtures::SAVED);
+                if !changes.is_some_and(|c| c.iter().any(|c| c == modified.as_str())) {
+                    return Err(Failure::new(format!(
+                        "the snapshot after the save does not show it: {}",
+                        state["git"]
+                    )));
+                }
+            }
+        }
+        sample(&mut run, index, reached);
+        if index >= ASIDE {
+            let number = |value: &Value, key: &str| {
+                value[key].as_u64().ok_or_else(|| {
+                    Failure::new(format!(
+                        "the state's `gitRun` has no number `{key}`: {last}"
+                    ))
+                })
+            };
+            for (key, name) in PHASES {
+                read(&mut run, name, number(&last["phasesUs"], key)?);
+            }
+            for (key, name) in RUN {
+                read(&mut run, name, number(last, key)?);
+            }
+        }
+    }
+    run.notes.push(if refused.is_empty() {
+        format!(
+            "every save's status showed {} modified; samples from Ctrl+S to the end of the \
+             first frame painted after the window took it",
+            fixtures::SAVED
+        )
+    } else {
+        format!(
+            "Git refused the status after the saves ({}); samples from Ctrl+S to the end of \
+             the first frame painted after the window took the refusal",
+            refused.join(", ")
+        )
+    });
+    s.close()?;
+    Ok(run)
+}
+
+/// A 64 KiB file opened from the Explorer to its first frame with the text.
+pub fn open_file(executable: &Path) -> Result<Run, Failure> {
+    open_file_in(executable, fixtures::open_small, fixtures::OPEN_SMALL)
+}
+
+/// The same with a 1 MiB file.
+pub fn open_file_large(executable: &Path) -> Result<Run, Failure> {
+    open_file_in(executable, fixtures::open_large, fixtures::OPEN_LARGE)
+}
+
+/// Per sample, one of the project's documents (`doc0.rs`, `doc1.rs`…, each opened once, in a
+/// new editor), clicked in the Explorer with the window at rest: the time from that click to
+/// the end of the first frame painted after its text went into the editor.
+fn open_file_in(executable: &Path, prepare: Prepare, bytes: usize) -> Result<Run, Failure> {
+    let launch = Launch {
+        prepare: Some(prepare),
+        ..Launch::PLAIN
+    };
+    let mut run = Run::default();
+    let mut s = drive::open(executable, launch, &mut run)?;
+    experience_code(&mut s)?;
+    drive::open_folder(&mut s, fixtures::OPENED)?;
+    for index in 0..ASIDE + MEASURED {
+        let name = format!("doc{index}.rs");
+        let tree = s.tree()?;
+        let row = element_named(&tree, "explorer-tree-row-", &name)
+            .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
+        drive::at_rest(&mut s, &mut run, "before the open")?;
+        s.click(&row)?;
+        let reached = shown(&mut s, "text")?;
+        let state = s.wait_for(&format!("{name} open"), |st| {
+            st["documents"]["active"] == name.as_str()
+                && st["documents"]["busy"] == Value::Bool(false)
+        })?;
+        let length = state["documents"]["textLength"].as_u64().unwrap_or(0);
+        if length == 0 || length > bytes as u64 {
+            return Err(Failure::new(format!(
+                "{name} shows {length} characters, not its text of {bytes} bytes"
+            )));
+        }
+        sample(&mut run, index, reached);
+    }
+    run.notes.push(format!(
+        "{} documents of {bytes} bytes, each opened once from the Explorer with a click; \
+         samples from the click to the end of the first frame painted after the text went \
+         into its new editor",
+        super::fixtures::OPENED
+    ));
+    s.close()?;
+    Ok(run)
+}

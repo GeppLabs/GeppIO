@@ -38,6 +38,7 @@ use gpui::{
 
 use crate::git_fs::{self, GitStore, Reply, Request, Root};
 use crate::git_text;
+use crate::git_trace::{Moment, Runs};
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 
@@ -125,7 +126,9 @@ pub struct GitUi {
     pub commit: Option<Detail>,
     pub history_error: Option<Msg>,
     generation: u64,
-    pending: bool,
+    /// A status query is asked for and has not started: the snapshot shown waits for its
+    /// replacement, and nothing it authorizes can start.
+    pub(crate) pending: bool,
     requires_refresh: bool,
     history_generation: u64,
     pending_history: bool,
@@ -143,9 +146,13 @@ pub struct GitUi {
     /// The comparison's horizontal scroll (CSS px, both editors in sync), whether
     /// the pointer is over it, and a slider drag (the side, the pointer's x and the offset when
     /// it began).
-    diff_left: f32,
+    pub(crate) diff_left: f32,
     diff_hover: bool,
     diff_drag: Option<(usize, f32, f32)>,
+    /// What runs a status, comparison or index action off the UI thread.
+    pub(crate) runner: git_fs::Runner,
+    /// The status queries, for the timed runs, and the panels drawn while one runs.
+    pub(crate) runs: Runs,
 }
 
 impl Drop for GitUi {
@@ -194,6 +201,8 @@ impl GitUi {
             diff_left: 0.0,
             diff_hover: false,
             diff_drag: None,
+            runner: Arc::new(git_fs::run),
+            runs: Runs::default(),
         }
     }
 
@@ -355,6 +364,7 @@ impl Workbench {
             git.generation += 1;
             git.pending = root.is_some();
             git.root = root;
+            // Another project's snapshot never shows.
             git.status = None;
             git.comparison = None;
             git.busy = git.running;
@@ -372,9 +382,9 @@ impl Workbench {
                     git.comparison = None;
                 }
             }
+            // The snapshot shown stays until the next one replaces it.
             git.generation += 1;
             git.pending = true;
-            git.status = None;
             if git.mode == GitMode::Changes {
                 git.comparison = None;
             }
@@ -384,6 +394,7 @@ impl Workbench {
                 git.code = None;
             }
         }
+        self.git.runs.asked(self.git.pending);
         self.git_drain(cx);
         cx.notify();
     }
@@ -434,7 +445,7 @@ impl Workbench {
         git.requires_refresh = false;
         git.generation += 1;
         git.pending = true;
-        git.status = None;
+        git.runs.asked(true);
         git.comparison = None;
         git.error = None;
         git.code = None;
@@ -578,18 +589,22 @@ impl Workbench {
         git.error = None;
         git.code = None;
         git.comparison = None;
-        if target.is_none() {
-            git.status = None;
-        }
+        // A status leaves the snapshot shown until its own replaces it.
         let request = match target {
             None => Request::Status,
             Some((id, None)) => Request::Compare(id),
             Some((id, Some(true))) => Request::Stage(id),
             Some((id, Some(false))) => Request::Unstage(id),
         };
+        if request == Request::Status {
+            git.runs.started();
+        }
         let cancel = git.cancel.clone();
+        let run = git.runner.clone();
         let task = cx.background_executor().spawn(async move {
-            let result = git_fs::run(&mut store, request, &root, &cancel);
+            let began = Moment::now();
+            let result = run(&mut store, request, &root, &cancel);
+            let ran = began.elapsed();
             let diff = match &result {
                 Ok(Reply::Comparison(c)) => Some(diff::side_by_side(
                     &c.original,
@@ -600,8 +615,8 @@ impl Workbench {
             };
             // A confirmed index action is followed by the fresh status.
             let refreshed = matches!(result, Ok(Reply::Mutated))
-                .then(|| git_fs::run(&mut store, Request::Status, &root, &cancel));
-            (store, root, result, diff, refreshed)
+                .then(|| run(&mut store, Request::Status, &root, &cancel));
+            (store, root, (result, ran), diff, refreshed)
         });
         cx.spawn(async move |this, cx| {
             let (store, root, result, diff, refreshed) = task.await;
@@ -622,15 +637,17 @@ impl Workbench {
         root: Root,
         request: Request,
         generation: u64,
-        result: Result<Reply, GitFailure>,
+        (result, ran): (Result<Reply, GitFailure>, Duration),
         diff: Option<SideBySide>,
         refreshed: Option<Result<Reply, GitFailure>>,
         cx: &mut Context<Self>,
     ) {
+        let entered = Moment::now();
         let git = &mut self.git;
         if git.root != Some(root.id) {
             store.revoke();
         }
+        let phases = store.take_timing();
         git.store = Some(store);
         git.running = false;
         git.writing = false;
@@ -648,7 +665,9 @@ impl Workbench {
                     }
                     git.error = Some(failure.message().into());
                     git.code = Some(failure.kind);
-                    if matches!(failure.kind, GitError::Stale | GitError::Uncertain) {
+                    // A failed status clears the snapshot it would have replaced.
+                    let stale = matches!(failure.kind, GitError::Stale | GitError::Uncertain);
+                    if stale || request == Request::Status {
                         git.status = None;
                     }
                 }
@@ -677,6 +696,9 @@ impl Workbench {
                     _ => {}
                 }
             }
+        }
+        if current && request == Request::Status {
+            self.git_status_applied(&result, ran, entered, phases);
         }
         if self.git.comparison.is_none() {
             self.git.trigger = None;
@@ -886,6 +908,7 @@ impl Workbench {
         let locked = locked || self.editing();
         let live = interactive && !locked;
         let history = git.mode == GitMode::History;
+        git.runs.drew_panel(git.busy || git.pending, false);
         let key = surface.key();
         let id = |name: &str| SharedString::from(format!("git-{key}-{name}"));
         let name = git.status.as_ref().map_or_else(
@@ -1060,6 +1083,7 @@ impl Workbench {
             }
         }
         if !history && let Some(status) = &git.status {
+            git.runs.drew_panel(git.busy || git.pending, true);
             panel = panel
                 .child(
                     div()
@@ -1108,7 +1132,8 @@ impl Workbench {
         let git = &self.git;
         let tr = crate::i18n::tr(cx);
         let key = surface.key();
-        let disabled = git.busy || !live;
+        // A pending status will replace the snapshot these rows come from.
+        let disabled = git.busy || git.pending || !live;
         let layer_key = match layer {
             Layer::Index => "index",
             Layer::Working => "working",
@@ -1642,41 +1667,6 @@ impl Workbench {
             )
             .into_any_element(),
         )
-    }
-
-    /// The trace's view of Git: names and counts only, never a path.
-    pub(crate) fn trace_git(&self) -> serde_json::Value {
-        let git = &self.git;
-        let status = git.status.as_ref();
-        let count = |f: &dyn Fn(&git::GitChange) -> bool| {
-            status.map_or(0, |s| s.changes.iter().filter(|c| f(c)).count())
-        };
-        let window = self.floating.get(crate::floating::Kind::Git);
-        let bounds = self.floating_bounds_of(crate::floating::Kind::Git);
-        serde_json::json!({
-            "repo": status.is_some(),
-            "branch": status.map(|s| git_text::status_branch(crate::i18n::current(), s).to_string()),
-            "staged": count(&|c| !c.conflict && !c.untracked && c.index != ' '),
-            "unstaged": count(&|c| !c.conflict && !c.untracked && c.working != ' '),
-            "untracked": count(&|c| c.untracked),
-            "changes": status.map(|s| s.changes.iter().map(|c| format!("{}{} {}", c.index, c.working, c.name)).collect::<Vec<_>>()),
-            "mode": match git.mode { GitMode::Changes => "changes", GitMode::History => "history" },
-            "busy": git.busy,
-            "error": git.code.map(GitError::code),
-            "comparison": git.comparison.as_ref().map(|c| c.comparison.name.clone()),
-            // The comparison's view: inline under the width breakpoint, and its sideways scroll.
-            "comparisonInline": git.comparison.as_ref().map(|_| {
-                1100f32.min(self.viewport.0 as f32 * 0.92) - 46.0 < diff::INLINE_BREAKPOINT
-            }),
-            "comparisonLeft": git.comparison.as_ref().map(|_| git.diff_left.round()),
-            "history": git.history.as_ref().map(|h| h.commits.iter().map(|c| c.hash.clone()).collect::<Vec<_>>()),
-            "commit": git.commit.as_ref().map(|c| c.hash.clone()),
-            "window": window.map(|w| serde_json::json!({
-                "bounds": bounds.map(|(x, y, w, h)| [x, y, w, h]),
-                "moving": w.move_origin.is_some(),
-                "dragging": w.drag.is_some(),
-            })),
-        })
     }
 }
 

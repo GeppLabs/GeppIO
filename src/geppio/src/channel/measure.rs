@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::{
     input,
-    paint::Paints,
+    paint::{Paints, SinceInput},
     protocol::Repeated,
     serve::{Failure, fail, locate, next_frame, on_window},
     timing,
@@ -261,8 +261,9 @@ pub(super) async fn drag(
 }
 
 /// `stats`: the time from the start of the application to its first paint, the frames
-/// painted since the window opened and the memory of the process. It draws nothing and waits
-/// for no frame, so asking does not change what it counts.
+/// painted since the window opened, the memory of the process and what the frames since the
+/// last input did ([`since_input`]). It draws nothing and waits for no frame, so asking does
+/// not change what it counts.
 pub(super) fn stats(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Result<Value, Failure> {
     let paints = window
         .update(cx, |workbench, _, _| workbench.automation.paints.clone())
@@ -274,5 +275,28 @@ pub(super) fn stats(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Resul
         "frames": paints.frames(),
         "private_bytes": memory.private_bytes,
         "working_set_bytes": memory.working_set_bytes,
+        "since_input": paints.since_input().as_ref().map(since_input),
     }))
+}
+
+/// The frames since the last input as `stats` reports them: how many, the longest, and per
+/// thing the application showed since (`text`, `git`), the first frame painted after it.
+fn since_input(since: &SinceInput) -> Value {
+    let shown: serde_json::Map<String, Value> = since
+        .shown
+        .iter()
+        .map(|(what, reached)| {
+            let value = json!({
+                "us": reached.us,
+                "frames": reached.frames,
+                "longest_frame_us": reached.longest_us,
+            });
+            (what.key().to_owned(), value)
+        })
+        .collect();
+    json!({
+        "frames": since.frames,
+        "longest_frame_us": since.longest_us,
+        "shown": shown,
+    })
 }

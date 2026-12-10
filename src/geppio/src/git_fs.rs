@@ -50,7 +50,9 @@ use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
+use crate::git_parse::{branch_of, supported_version};
 use crate::git_process::{self, Io};
+use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, plain_path, verbatim};
 use crate::i18n::Msg;
 
@@ -140,11 +142,18 @@ pub struct GitStore {
     authority: Option<Authority>,
     history: Option<(NodeId, HistoryState)>,
     issued: u64,
+    /// What the last operation spent per phase (kept in the test builds only).
+    timing: Phases,
 }
 
 impl GitStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// What the last operation spent per phase, taken once.
+    pub fn take_timing(&mut self) -> Phases {
+        std::mem::take(&mut self.timing)
     }
 
     /// `revoke`: drops every snapshot (root change, release, a superseded operation).
@@ -449,6 +458,7 @@ struct Run<'a> {
     nodes: usize,
     /// The combined entry budget (`GIT_LIMITS.nodes`).
     limit: usize,
+    timing: Timing,
 }
 
 impl Run<'_> {
@@ -484,6 +494,7 @@ impl Run<'_> {
             .saturating_duration_since(Instant::now())
             .max(Duration::from_millis(1));
         let cancel = self.cancel;
+        self.timing.ran();
         let output = git_process::run(
             &self.executable,
             &full,
@@ -608,6 +619,7 @@ impl Run<'_> {
                 }
                 let cap = (METADATA - *bytes + meta.size as usize).min(meta.size as usize);
                 write_new(&destination, &bounded_read(&child, cap)?)?;
+                self.timing.copied(meta.size);
             }
         }
         Ok(())
@@ -1030,6 +1042,7 @@ impl Run<'_> {
             input.push(0);
         }
         let requested: HashSet<&str> = children.iter().map(|(_, n, _)| n.as_str()).collect();
+        self.timing.mark(Phase::Walk);
         let output = self.invoke(
             &["-C", root, "check-ignore", "--no-index", "--stdin", "-z"],
             OUTPUT,
@@ -1039,6 +1052,7 @@ impl Run<'_> {
                 ..Io::default()
             },
         )?;
+        self.timing.mark(Phase::Ignore);
         let rules = || GitFailure::with(GitError::Unsupported, GitReason::WorktreeRules);
         let text = git_status::decode(&output).map_err(|_| rules())?;
         let mut names: Vec<&str> = text.split('\0').collect();
@@ -1072,6 +1086,7 @@ impl Run<'_> {
 
     fn status(&mut self, store: &mut GitStore, tree: &Worktree) -> R<Vec<GitChange>> {
         self.verify(tree)?;
+        self.timing.mark(Phase::Verify);
         let output = self.invoke(
             &[
                 "status",
@@ -1083,7 +1098,9 @@ impl Run<'_> {
             OUTPUT,
             Io::default(),
         )?;
+        self.timing.mark(Phase::Status);
         let changes = git_status::parse(&output, &mut || store.issue())?;
+        self.timing.mark(Phase::Parse);
         self.verify(tree)?;
         Ok(changes)
     }
@@ -1311,55 +1328,6 @@ pub fn safe_config(listing: &str) -> R<String> {
     Ok(safe)
 }
 
-/// `^git version 2\.(?:[4-9]\d|[1-9]\d{2,})\.`: Git 2.40 or later.
-pub fn supported_version(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix("git version 2.") else {
-        return false;
-    };
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    let dotted = rest[digits.len()..].starts_with('.');
-    dotted
-        && match digits.len() {
-            2 => digits.as_bytes()[0] >= b'4',
-            n if n >= 3 => !digits.starts_with('0'),
-            _ => false,
-        }
-}
-
-/// The branch of a private `HEAD` (`ref: refs/heads/<name>`), or a detached object's first 12
-/// hex digits, and whether it is detached.
-pub fn branch_of(head: &str) -> R<(String, bool)> {
-    let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
-    match head.strip_prefix("ref: refs/heads/") {
-        None => {
-            let detached =
-                head.len() == 40 && head.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-            if !detached {
-                return Err(GitFailure::unsupported());
-            }
-            Ok((head[..12].to_owned(), true))
-        }
-        Some(branch) => {
-            let reference = &head[5..];
-            let bad = reference.contains("..")
-                || reference.contains("@{")
-                || reference
-                    .chars()
-                    .any(|c| (c as u32) <= 32 || c as u32 == 127 || "~^:?*[\\".contains(c))
-                || reference.split('/').any(|part| {
-                    part.is_empty()
-                        || part.starts_with('.')
-                        || part.ends_with('.')
-                        || part.ends_with(".lock")
-                });
-            if bad || branch.is_empty() || branch.encode_utf16().count() > 255 {
-                return Err(GitFailure::unsupported());
-            }
-            Ok((branch.to_owned(), false))
-        }
-    }
-}
-
 /// The patch the index write applies: exactly one file's header, a binary patch (or the
 /// proven empty-file creation or deletion), with unchanged modes left out so Git keeps the
 /// mode it reads under its lock.
@@ -1435,6 +1403,11 @@ pub fn write_budget(remaining: Duration) -> R<()> {
     Ok(())
 }
 
+/// What runs a status, a comparison or an index action off the UI thread: [`run`], unless a
+/// view test scripts the replies.
+pub type Runner =
+    std::sync::Arc<dyn Fn(&mut GitStore, Request, &Root, &AtomicBool) -> R<Reply> + Send + Sync>;
+
 /// Runs one operation to completion (`GitStore.inspect`); called off the UI thread with the
 /// store, the root and the operation's cancellation flag.
 pub fn run(store: &mut GitStore, request: Request, root: &Root, cancel: &AtomicBool) -> R<Reply> {
@@ -1477,10 +1450,12 @@ pub fn run_with(
         base: Vec::new(),
         nodes: 0,
         limit: limits.nodes,
+        timing: Timing::start(),
     };
     let mut checked_head = false;
     let mut publish: Publish = None;
     let result = body(store, request, &mut run, &mut checked_head, &mut publish);
+    run.timing.mark(Phase::Unfinished);
     let result = result.map_err(|error| {
         if history_op && !checked_head {
             store.history = None;
@@ -1526,6 +1501,7 @@ pub fn run_with(
             }
             return Err(error);
         }
+        run.timing.mark(Phase::Cleanup);
         if let Some((head, apply)) = publish.take() {
             let git = paths::join(&root.path, ".git");
             let republished = (|| {
@@ -1551,6 +1527,7 @@ pub fn run_with(
         }
         Ok(())
     })();
+    store.timing = run.timing.record();
     match finish {
         Err(_) if run.write_started => Err(GitError::Uncertain.into()),
         Err(error) => Err(error),
@@ -1637,6 +1614,7 @@ fn body(
     } else {
         run.metadata_witness(&git, true)?
     };
+    run.timing.mark(Phase::Witness);
     if let (Some(change), Some(authority)) = (&selected, &authority) {
         if metadata != authority.metadata
             || Some(&run.action_witness(&path, &change.name)?) != authority.files.get(&change.id)
@@ -1693,6 +1671,7 @@ fn body(
                 &target,
                 &bounded_read(&source, (meta.size as usize).min(METADATA))?,
             )?;
+            run.timing.copied(meta.size);
             if name == "index" {
                 // Git trusts the index time to detect racily clean entries: a newer copy
                 // could hide a same-size edit, so the copy keeps the original time rounded
@@ -1711,6 +1690,7 @@ fn body(
                     .map_err(|_| GitFailure::new(GitError::Unavailable))?;
             }
         }
+        run.timing.mark(Phase::copy_of(name));
     }
     let info = paths::join(&shadow, "info");
     make_dir(&info)?;
@@ -1746,6 +1726,7 @@ fn body(
     ];
     let config = paths::join(&shadow, "config");
     write_new(&config, SAFE_CONFIG.as_bytes())?;
+    run.timing.mark(Phase::Copy);
     // Even version and configuration parsing are bound to the private metadata, so the
     // temporary folder never discovers another repository above it.
     let version = run.invoke(&["--version"], OUTPUT, Io::default())?;
@@ -1804,6 +1785,7 @@ fn body(
             row.as_bytes()[48] - b'0',
         ));
     }
+    run.timing.mark(Phase::Setup);
     if let Some(head) = head {
         run.phase = GitReason::Metadata;
         let private = run.history_head(&shadow)?;
@@ -1815,6 +1797,7 @@ fn body(
     }
     run.phase = GitReason::WorktreeSpecial;
     let tree = run.working_tree(&path, &tracked)?;
+    run.timing.mark(Phase::Walk);
     if request == Request::Status {
         let mut changes = run.status(store, &tree)?;
         let head = git_status::text(&bounded_read(&paths::join(&shadow, "HEAD"), 4096)?)?;
@@ -1856,6 +1839,7 @@ fn body(
             return Err(GitFailure::stale());
         }
         run.check()?;
+        run.timing.mark(Phase::Verify);
         let status = GitStatus {
             name: paths::basename(&path).to_owned(),
             branch,
@@ -2642,6 +2626,48 @@ mod tests {
             .iter()
             .map(|c| (c.name.clone(), c.index, c.working))
             .collect()
+    }
+
+    /// A status records where its time went: the phases that start Git or write files, the Git
+    /// programs it starts (the version, the configuration and index listings, one ignore check
+    /// per level of the walk, the status) and the files its private copy took; a folder that is
+    /// not a repository stops before it starts or copies anything.
+    #[cfg(windows)]
+    #[test]
+    fn a_status_records_its_phases_and_the_programs_it_ran() {
+        let Some(fixture) = Fixture::new("timing") else {
+            return;
+        };
+        fixture.repo_teste();
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        status_of(&mut store, &root);
+        let spent = store.take_timing();
+        // Three setup runs, an ignore check per level of the walk (the root's entries, then
+        // those of `src` and `docs`), the status.
+        assert_eq!(spent.programs, 3 + 2 + 1, "{spent:?}");
+        assert!(spent.files > 3 && spent.bytes > 0, "{spent:?}");
+        for phase in [
+            Phase::Copy,
+            Phase::Objects,
+            Phase::Setup,
+            Phase::Ignore,
+            Phase::Status,
+            Phase::Cleanup,
+        ] {
+            assert!(spent.of(phase) > 0, "{phase:?} in {spent:?}");
+        }
+        assert_eq!(store.take_timing(), Phases::default(), "taken once");
+        // A folder that is not a repository stops before any program runs.
+        let plain = Root {
+            id: NodeId(2),
+            path: fixture.home.clone(),
+            chain: inspect(&fixture.home, Expect::Directory).expect("plain temp folder"),
+        };
+        let failed = run(&mut store, Request::Status, &plain, &AtomicBool::new(false));
+        assert_eq!(failed.map_err(|f| f.kind), Err(GitError::NotRepository));
+        let spent = store.take_timing();
+        assert_eq!((spent.programs, spent.files), (0, 0), "{spent:?}");
     }
 
     /// Status, staging, unstaging, comparison and history through the isolated boundary on

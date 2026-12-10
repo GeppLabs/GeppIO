@@ -1,7 +1,8 @@
 //! The measuring commands of a session, for timed runs on the optimised test build
-//! (`geppio-uitest perf`): `measure`, `wheel` and `drag`, always timed, and `stats`.
-//! `docs/development/testing.md`, "Measuring commands", says what a sample holds.
-use std::time::Duration;
+//! (`geppio-uitest perf`): `measure`, `wheel` and `drag`, always timed, and `stats`, with
+//! what the frames since the last input showed. `docs/development/testing.md`, "Measuring
+//! commands", says what a sample holds.
+use std::{collections::BTreeMap, time::Duration};
 
 use serde_json::{Value, json};
 
@@ -30,6 +31,29 @@ pub struct Stats {
     pub frames: u64,
     pub private_bytes: u64,
     pub working_set_bytes: u64,
+}
+
+/// The first frame painted after the application showed something, counted from the last
+/// input (`stats`' `since_input.shown`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reached {
+    /// Microseconds from the input to the end of that frame's painting.
+    pub us: u64,
+    /// The frames painted from the input to that one, itself included.
+    pub frames: u64,
+    /// The longest of those frames, in microseconds.
+    pub longest_frame_us: u64,
+}
+
+/// What the frames since the last input did (`stats`' `since_input`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SinceInput {
+    /// The frames painted since the input.
+    pub frames: u64,
+    /// The longest of them, in microseconds.
+    pub longest_frame_us: u64,
+    /// What the application showed since, by name (`text`, `git`).
+    pub shown: BTreeMap<String, Reached>,
 }
 
 /// `keys` is exactly one keystroke (as `press` takes it): a sample of `measure` is the sum of
@@ -126,6 +150,15 @@ impl Session {
         })
     }
 
+    /// Reads what the frames since the last input did from `stats`, which draws nothing;
+    /// `None` before the first input.
+    pub fn since_input(&mut self) -> Result<Option<SinceInput>, Failure> {
+        self.step("stats since the input".into(), |s| {
+            s.request(json!({"cmd": "stats"}), Duration::ZERO)
+                .and_then(|reply| since_input(&reply["since_input"]))
+        })
+    }
+
     fn measuring(&mut self, name: String, request: Value) -> Result<Samples, Failure> {
         self.step(name, |s| {
             s.request(request, MEASURING)
@@ -173,9 +206,58 @@ pub fn stats(reply: &Value) -> Result<Stats, Failure> {
     })
 }
 
+/// `stats`' `since_input`: `None` when it is `null`.
+pub fn since_input(value: &Value) -> Result<Option<SinceInput>, Failure> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let mut shown = BTreeMap::new();
+    let entries = value["shown"]
+        .as_object()
+        .ok_or_else(|| Failure::new(format!("`since_input` has no `shown`: {value}")))?;
+    for (name, reached) in entries {
+        let reached = Reached {
+            us: number(reached, "us")?,
+            frames: number(reached, "frames")?,
+            longest_frame_us: number(reached, "longest_frame_us")?,
+        };
+        shown.insert(name.clone(), reached);
+    }
+    Ok(Some(SinceInput {
+        frames: number(value, "frames")?,
+        longest_frame_us: number(value, "longest_frame_us")?,
+        shown,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_frames_since_an_input_showed_is_read_by_name() {
+        assert_eq!(since_input(&Value::Null).unwrap(), None);
+        let value = json!({
+            "frames": 9,
+            "longest_frame_us": 4200,
+            "shown": {"git": {"us": 812_000, "frames": 7, "longest_frame_us": 3900}},
+        });
+        let read = since_input(&value).unwrap().unwrap();
+        assert_eq!((read.frames, read.longest_frame_us), (9, 4200));
+        assert_eq!(
+            read.shown.get("git"),
+            Some(&Reached {
+                us: 812_000,
+                frames: 7,
+                longest_frame_us: 3900
+            })
+        );
+        assert!(since_input(&json!({"frames": 1, "longest_frame_us": 1})).is_err());
+        assert!(
+            since_input(&json!({"frames": 1, "longest_frame_us": 1, "shown": {"text": {"us": 1}}}))
+                .is_err()
+        );
+    }
 
     #[test]
     fn a_timed_reply_gives_its_samples_and_painted_frames() {

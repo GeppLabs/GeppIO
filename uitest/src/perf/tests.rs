@@ -258,9 +258,11 @@ fn scenarios_are_selected_by_name_or_budget() {
         assert!(SCENARIOS.iter().any(|s| s.budget_id == id), "{id}");
     }
     assert_eq!(list().len(), SCENARIOS.len());
-    // A sampled budget is a sampled scenario, and the reverse.
+    // A sampled budget is a sampled scenario, and the reverse, but for the measures without
+    // a budget yet, which are sampled.
     for s in SCENARIOS {
-        let sampled = matches!(s.budget, Budget::P95Us(_) | Budget::P50Us(_));
+        let sampled =
+            matches!(s.budget, Budget::P95Us(_) | Budget::P50Us(_)) || s.budget_id == "none";
         assert_eq!(sampled, s.samples.is_some(), "{}", s.name);
     }
 }

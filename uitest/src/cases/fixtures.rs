@@ -1,6 +1,6 @@
 //! The folders cases open: the plain project, the project with reports and the Git
 //! repository the runner builds with the system `git`.
-use std::{path::Path, process::Command};
+use std::{ffi::OsString, path::Path, process::Command};
 
 use crate::Failure;
 
@@ -85,14 +85,10 @@ const GIT_CONFIG: &[&str] = &[
     "init.defaultBranch=main",
 ];
 
-fn git(folder: &Path, args: &[&str]) -> Result<(), Failure> {
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let output = Command::new("git")
-        .args(GIT_CONFIG)
-        .args(args)
-        .current_dir(folder)
-        .envs(GIT_ENV.iter().copied())
-        .env("GIT_CONFIG_GLOBAL", null)
+/// Runs the system `git` in `folder` ([`git_command`], with the variables of this process).
+pub(crate) fn git(folder: &Path, args: &[&str]) -> Result<(), Failure> {
+    let inherited = std::env::vars_os().map(|(name, _)| name);
+    let output = git_command(folder, args, inherited)
         .output()
         .map_err(|e| Failure::new(format!("git {}: {e}", args.join(" "))))?;
     if output.status.success() {
@@ -104,6 +100,46 @@ fn git(folder: &Path, args: &[&str]) -> Result<(), Failure> {
             String::from_utf8_lossy(&output.stderr).trim()
         )))
     }
+}
+
+/// The system `git` with `args` for the fixture repository in `folder`, and nothing else:
+/// every `GIT_*` variable among `inherited` (the names of the variables the runner itself
+/// has: a hook or a shell can set `GIT_DIR`, `GIT_INDEX_FILE` or `GIT_CONFIG_PARAMETERS`)
+/// is removed before the fixed identity, dates and configuration are set; the search for a
+/// repository stops at `folder`'s parent; and but for `init`, which creates it, the
+/// repository is named explicitly: `folder`'s `.git`, with `folder` as its working tree.
+pub(crate) fn git_command(
+    folder: &Path,
+    args: &[&str],
+    inherited: impl IntoIterator<Item = OsString>,
+) -> Command {
+    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let mut command = Command::new("git");
+    for name in inherited {
+        if name
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+        {
+            command.env_remove(&name);
+        }
+    }
+    command
+        .envs(GIT_ENV.iter().copied())
+        .env("GIT_CONFIG_GLOBAL", null);
+    if let Some(parent) = folder.parent() {
+        command.env("GIT_CEILING_DIRECTORIES", parent);
+    }
+    command.args(GIT_CONFIG);
+    if args.first() != Some(&"init") {
+        let mut git_dir = OsString::from("--git-dir=");
+        git_dir.push(folder.join(".git"));
+        let mut work_tree = OsString::from("--work-tree=");
+        work_tree.push(folder);
+        command.arg(git_dir).arg(work_tree);
+    }
+    command.args(args).current_dir(folder);
+    command
 }
 
 /// `skipped: git not found` when no `git` runs from `PATH`.

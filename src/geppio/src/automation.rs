@@ -65,6 +65,27 @@ impl Trace {
     }
 }
 
+/// What a frame shows for the first time since the channel's last input, for the timed runs
+/// (`stats` in `docs/development/testing.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// A document's text, opened into a new editor.
+    Text,
+    /// A Git status result: a new snapshot, or the failure that clears it.
+    Git,
+}
+
+#[cfg(feature = "automation")]
+impl Shown {
+    /// Its name in the measuring commands' replies.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Git => "git",
+        }
+    }
+}
+
 pub struct Automation {
     pub reduced_override: Option<bool>,
     /// The Workbench's last frame asked for another one: something it draws still moves.
@@ -120,6 +141,23 @@ impl Automation {
         }
         #[cfg(not(any(test, feature = "automation")))]
         let _ = cx;
+    }
+
+    /// A frame of the Workbench begins: the motion clock's time, and in test builds the
+    /// start of the frame the paint marker times (`channel::paint`).
+    pub fn frame(&self, cx: &App) -> f64 {
+        #[cfg(any(test, feature = "automation"))]
+        self.paints.began();
+        geppui::now(cx)
+    }
+
+    /// The application now shows `what`: in test builds the next frame painted records it
+    /// for the measuring command `stats` (`channel::paint`); any other build does nothing.
+    pub fn shown(&self, what: Shown) {
+        #[cfg(any(test, feature = "automation"))]
+        self.paints.note(what);
+        #[cfg(not(any(test, feature = "automation")))]
+        let _ = what;
     }
 
     /// Records a frame the Workbench rendered, and whether it asked for another one.

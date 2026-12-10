@@ -1631,9 +1631,9 @@ impl Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = self.automation.frame(cx);
         let m = geppui::metrics(window, cx);
         let t = geppui::theme(cx);
-        let now = geppui::now(cx);
         let vp = window.viewport_size();
         self.viewport = (m.css(vp.width) as f64, m.css(vp.height) as f64);
         self.regions.reduced = geppui::appearance(cx).reduced_motion;

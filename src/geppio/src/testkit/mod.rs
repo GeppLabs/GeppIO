@@ -19,6 +19,8 @@ mod tests_explorer_listing_work;
 #[cfg(test)]
 mod tests_explorer_work;
 #[cfg(test)]
+mod tests_git;
+#[cfg(test)]
 mod tests_rest;
 
 use std::{

@@ -5,7 +5,8 @@
 //! result to `.local/perf/<date>-<version>.json`.
 //!
 //! - [`catalog`]: the scenarios, in run order, and choosing them by name.
-//! - [`scenarios`]: what each scenario does.
+//! - [`scenarios`]: what each scenario does; [`shown`], those timed from an input to the
+//!   frame that shows its result (a save to its Git result, a file opened to its text).
 //! - [`drive`]: a timed command between two `stats` readings at rest, and what scenarios
 //!   share.
 //! - [`fixtures`]: the generated projects.
@@ -25,6 +26,7 @@ pub mod machine;
 pub mod numbers;
 pub mod report;
 pub mod scenarios;
+pub mod shown;
 pub mod tools;
 
 use std::{
@@ -381,3 +383,5 @@ mod tests;
 mod tests_checks;
 #[cfg(test)]
 mod tests_scroll;
+#[cfg(test)]
+mod tests_shown;

@@ -226,3 +226,155 @@ pub fn search(folder: &Path) -> Result<(), Failure> {
 /// The matches the search project holds.
 pub const SEARCH_MATCHES: usize = SEARCH_FILES * SEARCH_LINES;
 const _: () = assert!(SEARCH_MATCHES > 1000);
+
+/// The file a Git scenario changes and saves, tracked and small, at the project's root.
+pub const SAVED: &str = "notes.txt";
+/// The repositories of the Git scenarios: their folders, the files in each, and the
+/// generated text per file, sized so that the objects Git stores (compressed) come to about
+/// 10 MiB and 50 MiB.
+pub const GIT_SMALL: Repository = Repository {
+    folders: 10,
+    files: 100,
+    bytes: 13_600,
+    packed: false,
+};
+pub const GIT_LARGE: Repository = Repository {
+    folders: 20,
+    files: 500,
+    bytes: 6_800,
+    packed: true,
+};
+
+// The Explorer lists at most 512 entries in a folder; the large repository's 10,000 loose
+// objects and files would pass Git's budget of 20,000 entries.
+const _: () = assert!(GIT_SMALL.files <= 512 && GIT_LARGE.files <= 512);
+const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
+
+/// A generated repository: `folders` folders `d0`, `d1`… of `files` files each, of `bytes`
+/// characters of generated text, plus [`SAVED`]; one commit; its objects loose as committing
+/// leaves them, or `packed` into one pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Repository {
+    pub folders: usize,
+    pub files: usize,
+    pub bytes: usize,
+    pub packed: bool,
+}
+
+impl Repository {
+    /// The files it tracks.
+    pub const fn tracked(&self) -> usize {
+        self.folders * self.files + 1
+    }
+
+    /// The entries of its root the Explorer lists: its folders and [`SAVED`].
+    pub const fn entries(&self) -> usize {
+        self.folders + 1
+    }
+}
+
+/// `bytes` characters of text drawn from 64 letters, digits and signs by a fixed generator
+/// seeded with `seed`, in lines of 76: as Git compresses it, about three quarters of its
+/// size, so the objects' size follows the text's.
+pub fn noise(seed: u64, bytes: usize) -> Vec<u8> {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
+    let mut next = || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut text = Vec::with_capacity(bytes);
+    while text.len() < bytes {
+        if text.len() % 77 == 76 {
+            text.push(b'\n');
+            continue;
+        }
+        let word = next();
+        for shift in (0..60).step_by(6) {
+            if text.len() >= bytes || text.len() % 77 == 76 {
+                break;
+            }
+            text.push(LETTERS[((word >> shift) & 63) as usize]);
+        }
+    }
+    text
+}
+
+/// Writes `repository`'s files into `folder` and commits them with the system `git`, its
+/// identity, date and configuration fixed and its automatic housekeeping off.
+fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
+    use crate::cases::git;
+    write(folder, SAVED, b"alpha\nbeta\ngamma\n")?;
+    for d in 0..repository.folders {
+        for f in 0..repository.files {
+            let seed = (d * repository.files + f) as u64;
+            let name = format!("d{d}/f{f:03}.txt");
+            write(folder, &name, &noise(seed, repository.bytes))?;
+        }
+    }
+    git(folder, &["init", "--quiet"])?;
+    git(folder, &["-c", "gc.auto=0", "add", "--all"])?;
+    git(
+        folder,
+        &[
+            "-c",
+            "gc.auto=0",
+            "commit",
+            "--quiet",
+            "--message",
+            "Fixture",
+        ],
+    )?;
+    if repository.packed {
+        git(
+            folder,
+            &["-c", "gc.auto=0", "repack", "-a", "-d", "--quiet"],
+        )?;
+    }
+    Ok(())
+}
+
+/// The Git scenario's repository of about 1,000 files and 10 MiB of loose objects.
+pub fn git_small(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_SMALL)
+}
+
+/// The Git scenario's repository of about 10,000 files and 50 MiB of objects in one pack:
+/// loose, its objects and files would pass Git's budget of 20,000 entries.
+pub fn git_large(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_LARGE)
+}
+
+/// The files the open scenarios open, one per sample: `doc0.rs`, `doc1.rs`…
+pub const OPENED: usize = 6;
+/// The lines of the 64 KiB document: about 36 bytes a line, with the padding comments.
+pub const OPEN_SMALL_LINES: usize = 1_800;
+/// The open scenarios' document sizes.
+pub const OPEN_SMALL: usize = 64 * 1024;
+pub const OPEN_LARGE: usize = DOCUMENT_LIMIT;
+
+// Every document opened stays open beside the others: eight at most, 8 MiB in all.
+const _: () = assert!(OPENED <= 8 && OPENED * OPEN_LARGE <= 8 * DOCUMENT_LIMIT);
+
+/// [`OPENED`] Rust documents of `bytes` bytes and `lines` lines.
+fn documents(folder: &Path, lines: usize, bytes: usize) -> Result<(), Failure> {
+    for index in 0..OPENED {
+        let text = rust_document(lines, bytes)
+            .ok_or_else(|| Failure::new(format!("no document of {bytes} bytes")))?;
+        write(folder, &format!("doc{index}.rs"), text.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// The open scenario's documents of 64 KiB.
+pub fn open_small(folder: &Path) -> Result<(), Failure> {
+    documents(folder, OPEN_SMALL_LINES, OPEN_SMALL)
+}
+
+/// The open scenario's documents of 1 MiB.
+pub fn open_large(folder: &Path) -> Result<(), Failure> {
+    documents(folder, DOCUMENT_LINES, OPEN_LARGE)
+}

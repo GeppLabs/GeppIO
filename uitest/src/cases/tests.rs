@@ -142,3 +142,65 @@ fn every_baseline_file_belongs_to_exactly_one_case() {
         "baselines no case writes (remove them): {stale:?}"
     );
 }
+
+#[test]
+fn the_fixtures_git_keeps_none_of_the_runner_s_git_variables() {
+    use std::ffi::{OsStr, OsString};
+    let folder = Path::new("C:/Temp/geppio-test-ui-project");
+    let inherited = [
+        "GIT_DIR",
+        "git_index_file",
+        "GIT_CONFIG_PARAMETERS",
+        "PATH",
+        "GIT_AUTHOR_NAME",
+    ]
+    .map(OsString::from);
+    let command = fixtures::git_command(folder, &["add", "--all"], inherited.clone());
+    let envs: BTreeMap<String, Option<String>> = command
+        .get_envs()
+        .map(|(name, value)| {
+            let value = value.map(|v| v.to_string_lossy().into_owned());
+            (name.to_string_lossy().to_ascii_uppercase(), value)
+        })
+        .collect();
+    // The runner's own Git variables are removed; any other variable is left as it is.
+    for removed in ["GIT_DIR", "GIT_INDEX_FILE", "GIT_CONFIG_PARAMETERS"] {
+        assert_eq!(envs.get(removed), Some(&None), "{removed}: {envs:?}");
+    }
+    assert!(!envs.contains_key("PATH"), "{envs:?}");
+    // The fixed values, and the search for a repository stopped at the folder's parent.
+    let set = |name: &str| envs.get(name).cloned().flatten();
+    assert_eq!(set("GIT_AUTHOR_NAME").as_deref(), Some("Fixture Author"));
+    assert_eq!(set("GIT_CONFIG_NOSYSTEM").as_deref(), Some("1"));
+    assert!(set("GIT_CONFIG_GLOBAL").is_some());
+    assert_eq!(
+        set("GIT_CEILING_DIRECTORIES").map(std::path::PathBuf::from),
+        Some(folder.parent().unwrap().to_path_buf())
+    );
+    // The repository is named explicitly, before the command.
+    let args: Vec<&OsStr> = command.get_args().collect();
+    let at = |arg: &str| args.iter().position(|a| *a == OsStr::new(arg));
+    let git_dir = format!("--git-dir={}", folder.join(".git").display());
+    let work_tree = format!("--work-tree={}", folder.display());
+    assert!(
+        at(&git_dir) < at("add") && at(&work_tree) < at("add"),
+        "{args:?}"
+    );
+    assert!(
+        at(&git_dir).is_some() && at(&work_tree).is_some(),
+        "{args:?}"
+    );
+    assert_eq!(command.get_current_dir(), Some(folder));
+    // `init` creates the repository in the folder, without naming it.
+    let init = fixtures::git_command(folder, &["init", "--quiet"], inherited);
+    let args: Vec<&OsStr> = init.get_args().collect();
+    assert!(
+        args.iter()
+            .all(|a| !a.to_string_lossy().starts_with("--git-dir")),
+        "{args:?}"
+    );
+    assert!(
+        init.get_envs()
+            .any(|(name, value)| name == "GIT_DIR" && value.is_none())
+    );
+}

@@ -1,7 +1,7 @@
 {
   "kind": "geppio-perf-baselines",
   "format": 1,
-  "about": "The baselines of the performance budgets that are relative to one, per machine class. A baseline moves up only through an Issue. A measurement is compared with a baseline only under the same conditions; otherwise it is not comparable, not a breach. See \"Timed runs\" in docs/development/testing.md.",
+  "about": "The baselines of the performance budgets that are relative to one, and the measures without a budget yet that later work is compared with, per machine class. A baseline moves up only through an Issue. A measurement is compared with a baseline only under the same conditions; otherwise it is not comparable, not a breach. See \"Timed runs\" in docs/development/testing.md.",
   "classes": {
     "8-core-desktop-windows-11": {
       "machine": "an 8-core desktop, Windows 11",
@@ -27,6 +27,318 @@
           "t5-memory-empty": 89886720,
           "t5-memory-documents": 119898112,
           "documents-less-empty": 30011392
+        }
+      },
+      "git-save": {
+        "taken": {
+          "date": "2026-12-10",
+          "version": "0.2.0-beta.59",
+          "commit": "114429af1e2496e0b1a6bc8081f7e530cc143aff with the change of 0.2.0-beta.59 in the worktree",
+          "build": "perf",
+          "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured, each run's median, and per Git phase the median of the 15"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "git": "git version 2.53.0.windows.2, as the application locates it",
+          "load_percent": "54 to 90 at the start and end of the runs: the machine was in use, so these are a first look, taken again on a machine at rest",
+          "note": "Measured by the application itself (stats' since_input) from the input to the end of the first frame painted after it showed the result. The fixtures are generated anew for each run; their Git objects are written just before the run."
+        },
+        "t-git-save": {
+          "samples_us": [
+            [
+              9231731,
+              8848503,
+              9458692,
+              10226572,
+              10069860
+            ],
+            [
+              7161752,
+              8660323,
+              9755326,
+              9664140,
+              9055307
+            ],
+            [
+              9675313,
+              9340624,
+              9569483,
+              9125750,
+              9762287
+            ]
+          ],
+          "run_medians_us": [
+            9458692,
+            9055307,
+            9569483
+          ],
+          "median_us": 9458692,
+          "frames_to_shown": [
+            [
+              8,
+              8,
+              8,
+              8,
+              8
+            ],
+            [
+              8,
+              8,
+              8,
+              8,
+              8
+            ],
+            [
+              8,
+              8,
+              8,
+              8,
+              8
+            ]
+          ],
+          "longest_frame_median_us": 7340,
+          "phases_median_us": {
+            "witness": 40577,
+            "copy": 39185,
+            "objects": 7591440,
+            "setup": 337275,
+            "walk": 217386,
+            "ignore": 211713,
+            "status": 168727,
+            "parse": 3,
+            "verify": 138696,
+            "unfinished": 72,
+            "cleanup": 491891
+          },
+          "query_median_us": {
+            "wait": 11413,
+            "run": 9411215,
+            "deliver": 238,
+            "apply": 3
+          },
+          "programs": 6,
+          "copied_files": 1016,
+          "copied_bytes": 10518182,
+          "fixture": "1,001 tracked files (10 folders of 100 files of 13,600 bytes of generated text, and notes.txt), one commit, 1,013 loose object files of 10,437,689 bytes",
+          "outcome": "every save's status showed notes.txt modified; the first status at the project's opening ran out of Git's 15 s deadline in all three runs (about 770 of the 1,013 object files copied)"
+        },
+        "t-git-save-10000": {
+          "samples_us": [
+            [
+              544149,
+              406761,
+              422743,
+              410855,
+              494600
+            ],
+            [
+              643910,
+              647096,
+              731805,
+              582034,
+              674796
+            ],
+            [
+              534406,
+              511300,
+              494139,
+              318266,
+              320785
+            ]
+          ],
+          "run_medians_us": [
+            422743,
+            647096,
+            494139
+          ],
+          "median_us": 511300,
+          "frames_to_shown": [
+            [
+              7,
+              7,
+              7,
+              6,
+              7
+            ],
+            [
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            [
+              7,
+              7,
+              7,
+              6,
+              6
+            ]
+          ],
+          "longest_frame_median_us": 6527,
+          "phases_median_us": {
+            "witness": 39411,
+            "copy": 29915,
+            "objects": 105896,
+            "setup": 0,
+            "walk": 0,
+            "ignore": 0,
+            "status": 0,
+            "parse": 0,
+            "verify": 0,
+            "unfinished": 281071,
+            "cleanup": 12855
+          },
+          "query_median_us": {
+            "wait": 10011,
+            "run": 462739,
+            "deliver": 137,
+            "apply": 1
+          },
+          "programs": 3,
+          "copied_files": 5,
+          "copied_bytes": 53201107,
+          "fixture": "10,001 tracked files (20 folders of 500 files of 6,800 bytes of generated text, and notes.txt), one commit, one pack: 4 object files of 52,440,511 bytes",
+          "outcome": "Git refused every status, at its opening and after each save, with `limit`: the index listing of 10,001 files passes the 512 KiB output cap of one Git command; the samples run from Ctrl+S to the refusal shown"
+        }
+      },
+      "open-file": {
+        "taken": {
+          "date": "2026-12-10",
+          "version": "0.2.0-beta.59",
+          "commit": "114429af1e2496e0b1a6bc8081f7e530cc143aff with the change of 0.2.0-beta.59 in the worktree",
+          "build": "perf",
+          "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured and each run's median"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "git": "git version 2.53.0.windows.2, as the application locates it",
+          "load_percent": "54 to 90 at the start and end of the runs: the machine was in use, so these are a first look, taken again on a machine at rest",
+          "note": "Measured by the application itself (stats' since_input) from the input to the end of the first frame painted after it showed the result. The documents are generated anew for each run, just before it."
+        },
+        "t-open-file": {
+          "samples_us": [
+            [
+              27387,
+              26837,
+              27628,
+              24288,
+              22498
+            ],
+            [
+              128005,
+              26275,
+              19974,
+              26237,
+              20070
+            ],
+            [
+              63733,
+              15443,
+              11317,
+              12499,
+              10454
+            ]
+          ],
+          "run_medians_us": [
+            26837,
+            26237,
+            12499
+          ],
+          "median_us": 24288,
+          "frames_to_shown": [
+            [
+              3,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              3,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              3,
+              2,
+              1,
+              2,
+              1
+            ]
+          ],
+          "longest_frame_median_us": 7327,
+          "fixture": "six Rust documents of 65,536 bytes and 1,800 lines, each opened once"
+        },
+        "t-open-file-1m": {
+          "samples_us": [
+            [
+              134305,
+              160549,
+              146625,
+              125455,
+              127007
+            ],
+            [
+              67903,
+              68830,
+              90551,
+              115823,
+              76326
+            ],
+            [
+              46013,
+              53334,
+              109659,
+              47914,
+              47600
+            ]
+          ],
+          "run_medians_us": [
+            134305,
+            76326,
+            47914
+          ],
+          "median_us": 90551,
+          "frames_to_shown": [
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          ],
+          "longest_frame_median_us": 60445,
+          "fixture": "six Rust documents of 1,048,576 bytes and 30,000 lines, each opened once"
         }
       }
     }

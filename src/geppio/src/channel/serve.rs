@@ -118,6 +118,22 @@ async fn run(
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
     let gone = || fail("the window is closed");
+    let input = matches!(
+        command,
+        Command::Click { .. }
+            | Command::Hover(_)
+            | Command::Press(_)
+            | Command::Type(_)
+            | Command::Measure { .. }
+            | Command::Wheel { .. }
+            | Command::Drag { .. }
+    );
+    if input {
+        // What `stats` counts since the last input starts again here.
+        window
+            .update(cx, |workbench, _, _| workbench.automation.paints.input())
+            .map_err(|_| gone())?;
+    }
     match command {
         Command::Tree => on_window(window, cx, |window, _| tree(window)),
         Command::State => window
