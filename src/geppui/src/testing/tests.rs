@@ -275,6 +275,127 @@ fn a_missing_id_fails_with_the_ids_on_screen(cx: &mut TestAppContext) {
     assert!(message.contains("save"), "{message}");
 }
 
+/// What a target does once the pointer has moved over the window.
+#[derive(Clone, Copy, PartialEq)]
+enum Dodge {
+    /// It stays where it is.
+    Stays,
+    /// It moves aside.
+    Moves,
+    /// It goes from the window.
+    Goes,
+    /// It stays, in a box that gives it no room.
+    TakesNoRoom,
+}
+
+/// A button that does what `dodge` says once the pointer moves over the window, and counts
+/// its clicks.
+struct Dodging {
+    dodge: Dodge,
+    pointed: bool,
+    clicks: usize,
+}
+
+impl Dodging {
+    fn open(cx: &mut TestAppContext, dodge: Dodge) -> ViewTest<Self> {
+        ViewTest::open(cx, (320.0, 200.0), move |_, _| Self {
+            dodge,
+            pointed: false,
+            clicks: 0,
+        })
+    }
+}
+
+impl Render for Dodging {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dodged = self.pointed.then_some(self.dodge);
+        let target = button("save")
+            .label("Save")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.clicks += 1;
+                cx.notify();
+            }));
+        div()
+            .id("host")
+            .size_full()
+            .on_mouse_move(cx.listener(|this, _: &gpui::MouseMoveEvent, _, cx| {
+                if !this.pointed {
+                    this.pointed = true;
+                    cx.notify();
+                }
+            }))
+            .when(dodged != Some(Dodge::Goes), |host| {
+                host.child(
+                    div()
+                        .ml(px(if dodged == Some(Dodge::Moves) {
+                            200.0
+                        } else {
+                            20.0
+                        }))
+                        .when(self.dodge == Dodge::TakesNoRoom, |b| {
+                            b.w(px(0.0)).overflow_hidden()
+                        })
+                        .child(target),
+                )
+            })
+    }
+}
+
+/// The message of the press `act` makes on `view`, which must fail, and the view's clicks
+/// after it.
+fn failed_press(
+    view: &mut ViewTest<Dodging>,
+    act: impl FnOnce(&mut ViewTest<Dodging>),
+) -> (String, usize) {
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act(view)));
+    let message = failure
+        .err()
+        .and_then(|payload| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    (message, view.read(|v, _| v.clicks))
+}
+
+const MISSED: &str = "`save` is not under the pointer for the press";
+
+#[gpui::test]
+fn a_click_whose_target_moves_aside_fails_naming_it_and_clicks_nothing(cx: &mut TestAppContext) {
+    // The same target, when it stays, counts the click.
+    let mut stays = Dodging::open(cx, Dodge::Stays);
+    stays.click("save");
+    assert_eq!(stays.read(|v, _| v.clicks), 1);
+    let mut moves = Dodging::open(cx, Dodge::Moves);
+    let (message, clicks) = failed_press(&mut moves, |v| v.click("save"));
+    assert!(message.contains(MISSED), "{message}");
+    assert!(message.contains("it is at"), "{message}");
+    assert_eq!(clicks, 0);
+}
+
+#[gpui::test]
+fn a_drag_whose_target_moves_aside_fails_naming_it(cx: &mut TestAppContext) {
+    let mut moves = Dodging::open(cx, Dodge::Moves);
+    let (message, clicks) = failed_press(&mut moves, |v| v.drag("save", &[(4.0, 0.0)]));
+    assert!(message.contains(MISSED), "{message}");
+    assert_eq!(clicks, 0);
+}
+
+#[gpui::test]
+fn a_click_whose_target_goes_fails_naming_it(cx: &mut TestAppContext) {
+    let mut goes = Dodging::open(cx, Dodge::Goes);
+    let (message, clicks) = failed_press(&mut goes, |v| v.click("save"));
+    assert!(message.contains(MISSED), "{message}");
+    assert!(message.contains("it is no longer on screen"), "{message}");
+    assert_eq!(clicks, 0);
+}
+
+#[gpui::test]
+fn a_click_on_a_target_that_takes_no_room_fails_naming_it(cx: &mut TestAppContext) {
+    let mut roomless = Dodging::open(cx, Dodge::TakesNoRoom);
+    assert_eq!(roomless.bounds("save").size.width, px(0.0));
+    let (message, clicks) = failed_press(&mut roomless, |v| v.click("save"));
+    assert!(message.contains(MISSED), "{message}");
+    assert_eq!(clicks, 0);
+}
+
 #[gpui::test]
 fn advancing_moves_timers_and_the_motion_clock_together(cx: &mut TestAppContext) {
     let mut view = ViewTest::open(cx, (320.0, 200.0), |window, cx| Buttons {

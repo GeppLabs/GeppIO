@@ -5,9 +5,10 @@
 //! the application saves at once (a region shown or hidden, outside Edit) is refused
 //! without a profile and rolled back; a test of such a change opens with a disposable
 //! [`Profile`] instead ([`open_with_profile`]). Reduced motion is on (a test turns it off
-//! with `update_appearance`). The kit's `read` and `update` reach the `Workbench` entity.
-//! The test application context takes no asset source, so the application's icons and
-//! images are laid out but not drawn.
+//! with `update_appearance`). The interface language is pt-BR whatever the machine's; a test
+//! in English asks for it in its options. The kit's `read` and `update` reach the
+//! `Workbench` entity. The test application context takes no asset source, so the
+//! application's icons and images are laid out but not drawn.
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -36,12 +37,14 @@ use crate::{options::Options, workbench::Workbench};
 /// The window's content size in logical pixels.
 pub const SIZE: (f32, f32) = (1280.0, 800.0);
 
-/// Launch options of a test window: no profile (no persistence), zoom 1, reduced motion.
+/// Launch options of a test window: no profile (no persistence), zoom 1, reduced motion, and
+/// pt-BR, so that a test runs in the same language on every machine.
 pub fn options() -> Options {
     Options {
         profile: None,
         zoom: 1.0,
         reduced_motion: Some(true),
+        language: Some(crate::i18n::Preference::PtBr),
         ..Options::default()
     }
 }

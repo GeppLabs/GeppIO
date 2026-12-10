@@ -313,3 +313,32 @@ fn a_widget_moves_and_resizes_by_keyboard_and_by_pointer(cx: &mut TestAppContext
     app.click("edit-undo");
     assert_eq!(editor_placement(&app), (x, y + 10.0, w, h - 10.0));
 }
+
+/// A window opened on another test thread sets the interface language there, and that
+/// leaves this window's language alone: the Edit banner is not drawn again in another
+/// language (wider, so Undo moves) between the frame a click aims at and the press.
+#[gpui::test]
+fn a_language_set_on_another_thread_leaves_this_windows_click_on_target(cx: &mut TestAppContext) {
+    let mut app = super::open_with(
+        cx,
+        crate::options::Options {
+            language: Some(Preference::En),
+            ..super::options()
+        },
+    );
+    app.click("edit-layout");
+    app.click("catalog-tile-host-file-editor");
+    app.click("catalog-place-main");
+    let (x, y, w, h) = editor_placement(&app);
+    focus_editor_grip(&mut app);
+    app.press("down");
+    app.press_held("down", 2);
+    assert_eq!(editor_placement(&app), (x, y + 40.0, w, h));
+    // What opening a window in the other language does on another test thread.
+    std::thread::spawn(|| crate::i18n::preset(Locale::PtBr))
+        .join()
+        .expect("the other thread sets the language");
+    assert_eq!(crate::i18n::current(), Tr(Locale::En));
+    app.click("edit-undo");
+    assert_eq!(editor_placement(&app), (x, y + 10.0, w, h));
+}

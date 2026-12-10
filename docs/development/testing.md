@@ -67,7 +67,7 @@ Generated inputs come from a seeded linear congruential generator in the test co
 
 ## View tests
 
-`geppui::testing::ViewTest` opens a real view in a window of the UI framework's test platform: no OS window, no GPU. GeppUI's own tests use it directly (`src/geppui/src/testing/tests.rs`); another crate enables `geppui`'s `test-support` feature as a dev-dependency only, as the Board component does (`src/geppui-board-view/src/tests.rs`, where pointer gestures are compared with the layout engine's own results). The application's fixture, `src/geppio/src/testkit/`, opens the real Workbench at 1280×800 without a profile.
+`geppui::testing::ViewTest` opens a real view in a window of the UI framework's test platform: no OS window, no GPU. GeppUI's own tests use it directly (`src/geppui/src/testing/tests.rs`); another crate enables `geppui`'s `test-support` feature as a dev-dependency only, as the Board component does (`src/geppui-board-view/src/tests.rs`, where pointer gestures are compared with the layout engine's own results). The application's fixture, `src/geppio/src/testkit/`, opens the real Workbench at 1280×800 without a profile and in pt-BR, whatever the machine's language; a test in English asks for it in its options. In the application's tests the language that render helpers read (`i18n::current`) belongs to the test's thread, so tests that open windows in different languages run side by side.
 
 ```rust
 #[gpui::test]
@@ -84,8 +84,8 @@ fn edit_layout_enters_edit_mode(cx: &mut gpui::TestAppContext) {
 | `activate()`, `deactivate()` | make the window the active one, as when a person turns to it, or stop it being so; one window of a test is active at a time |
 | `exists(id)`, `bounds(id)`, `ids()` | find elements by automation id in the last frame |
 | `elements()` | every element with an automation id the last frame drew, with bounds, role, name and states; a duplicate appears twice (needs GeppUI's `automation` feature, on in the application's tests) |
-| `click(id)`, `hover(id)` | pointer input at the element's centre |
-| `drag(id, path)` | the primary button pressed at the element's centre, moved through each offset of `path` (logical pixels from that centre) and released at the last |
+| `click(id)`, `hover(id)` | pointer input at the element's centre; before its press `click` moves the pointer there and settles, and fails naming `id` when it then moved, went or takes no room, instead of pressing whatever is there (only its bounds are compared: an element drawn over it is not detected) |
+| `drag(id, path)` | the primary button pressed at the element's centre, moved through each offset of `path` (logical pixels from that centre) and released at the last; the press is checked as `click`'s is |
 | `press("ctrl-z")`, `press_held("enter", 5)`, `type_text("abc")` | keystrokes, pressed and released; a key held with its auto-repeats; typed text |
 | `advance(duration)` | moves GeppUI's motion clock and the executor's clock, which fires the timers due by then, and redraws the window (`elapse` moves the same clocks without the redraw, [Counted work](#counted-work)) |
 | `settle()` | runs pending tasks and the animation frames views asked for; `open`, the input calls, `advance` and `update` end with it |
@@ -377,7 +377,7 @@ With `--captures`, each `snapshot` also writes an image to `.local/ui/<run>/<cas
 
 ## Continuous integration
 
-`.github/workflows/checks.yml` runs on every push and pull request:
+`.github/workflows/checks.yml` runs on every push to a branch and every pull request; a pushed tag runs nothing, because `scripts/release.sh` tags only a commit whose run on `main` passed:
 
 | Job | Runs |
 | --- | --- |

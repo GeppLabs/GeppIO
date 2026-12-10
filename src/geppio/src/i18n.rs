@@ -3,8 +3,6 @@
 //! - "Idioma do sistema" follows the Windows display language: Portuguese gives pt-BR,
 //!   anything else English.
 //! - User content (bar and layout names) is never translated.
-use std::sync::atomic::{AtomicU8, Ordering};
-
 pub use geppio_i18n::{Locale, Msg, Text, TextArg};
 use gpui::{App, Global, SharedString};
 
@@ -95,8 +93,44 @@ pub fn tr(cx: &App) -> Tr {
     Tr(cx.try_global::<I18n>().map_or(Locale::PtBr, I18n::locale))
 }
 
-/// The language of the one window, mirrored for render helpers that have no `App`.
-static CURRENT: AtomicU8 = AtomicU8::new(0);
+/// The language of the one window, mirrored for render helpers that have no `App`: `1` for
+/// English, `0` for pt-BR. In the unit tests it belongs to the thread, so code that reads it
+/// on a thread of its own gets the window's language in the application (its automation
+/// build included) but pt-BR in the unit tests.
+mod mirror {
+    #[cfg(not(test))]
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    #[cfg(not(test))]
+    static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+    #[cfg(test)]
+    thread_local! {
+        /// In the tests, the mirror belongs to the thread: each test's application runs on
+        /// its own test thread, and tests open windows in either language side by side.
+        static CURRENT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn get() -> u8 {
+        CURRENT.load(Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    pub(super) fn get() -> u8 {
+        CURRENT.get()
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn set(value: u8) {
+        CURRENT.store(value, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(super) fn set(value: u8) {
+        CURRENT.set(value);
+    }
+}
 
 /// Installs the language choice as the app global and the render-helper mirror, and gives
 /// the libraries their texts in that language.
@@ -147,9 +181,10 @@ fn editor_labels(tr: Tr) -> geppui::EditorLabels {
     }
 }
 
-/// The translator for the current language, for code that has no `App`.
+/// The translator for the current language, for code that has no `App`; in the tests, the
+/// language last set on the calling thread.
 pub fn current() -> Tr {
-    Tr(if CURRENT.load(Ordering::Relaxed) == 1 {
+    Tr(if mirror::get() == 1 {
         Locale::En
     } else {
         Locale::PtBr
@@ -158,7 +193,7 @@ pub fn current() -> Tr {
 
 /// Sets the language before the application exists, so that early messages use it.
 pub fn preset(locale: Locale) {
-    CURRENT.store(u8::from(locale == Locale::En), Ordering::Relaxed);
+    mirror::set(u8::from(locale == Locale::En));
 }
 
 /// The message in the current language, for render helpers.
@@ -204,6 +239,17 @@ mod tests {
             let shared = tr.t(Msg::CommonClose);
             let text = geppio_i18n::text(tr.0, Msg::CommonClose);
             assert!(std::ptr::eq(shared.as_ref().as_ptr(), text.as_ptr()));
+        }
+    }
+
+    #[test]
+    fn a_language_set_on_another_thread_leaves_this_threads_language() {
+        for (here, there) in [(Locale::En, Locale::PtBr), (Locale::PtBr, Locale::En)] {
+            preset(here);
+            std::thread::spawn(move || preset(there))
+                .join()
+                .expect("the other thread sets its language");
+            assert_eq!(current(), Tr(here));
         }
     }
 }

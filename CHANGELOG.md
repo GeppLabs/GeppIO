@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.60
+
+- Nothing changes in what you see: an intermittent failure of the checks, in the test that moves a widget by keyboard and then clicks Undo, is fixed. Tests that open windows in English and in Portuguese at the same time no longer change each other's interface language, the application's tests open their windows in Portuguese on every machine unless a test asks for English, and a click or a drag in a test whose target moves away, goes or takes no room just before the press now fails and names it.
+- A pushed tag no longer runs the checks again: a pre-release is tagged only on a commit whose checks on `main` passed.
+
 ## 0.2.0-beta.59
 
 - Git's letters in the Explorer and the lines of the Git panel stay while Git checks the project again after a save, a change made in the Explorer or Refresh Git: the new result replaces them in one step. Before, they disappeared until Git answered.

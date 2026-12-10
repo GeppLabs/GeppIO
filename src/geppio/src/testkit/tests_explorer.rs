@@ -739,7 +739,14 @@ fn the_ids_on_screen_stay_sound_in_the_explorers_states(cx: &mut TestAppContext)
     assert_ids_are_sound(app, "folders unfolded, a file open, a Git change");
     app.hover(&row_of(app, "README.md"));
     assert_ids_are_sound(app, "a row under the pointer");
-    app.click(&format!("explorer-rename-{}", id_of(app, "README.md").0));
+    // The cursor's row shows its pencil; README.md is the last row.
+    let readme = id_of(app, "README.md");
+    focus_tree(app);
+    app.press("end");
+    assert_eq!(cursor(app), Some(readme));
+    app.click(&format!("explorer-rename-{}", readme.0));
+    let form = app.read(|wb, _| wb.explorer.form.as_ref().map(|f| (f.operation, f.node)));
+    assert_eq!(form, Some((Mutation::RenameFile, readme)));
     assert_ids_are_sound(app, "the rename form");
     app.press("escape");
     too_big(&project);

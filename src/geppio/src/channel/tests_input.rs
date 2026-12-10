@@ -72,8 +72,8 @@ fn keystroke_sequences_are_read_whole_or_not_at_all(cx: &mut TestAppContext) {
 /// `y`, and back.
 #[gpui::test]
 fn a_wheel_step_scrolls_the_element_under_it(cx: &mut TestAppContext) {
-    // In both interface languages, set here: how far the catalog's tiles overflow follows how
-    // their texts wrap, and the fixture would otherwise take the language from the machine.
+    // In both interface languages: how far the catalog's tiles overflow follows how their
+    // texts wrap.
     for language in [Preference::PtBr, Preference::En] {
         // A window short enough for the tiles to overflow their viewport.
         let options = Options {

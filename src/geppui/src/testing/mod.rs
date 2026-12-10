@@ -229,23 +229,26 @@ impl<V: 'static> ViewTest<V> {
         self.settle();
     }
 
-    /// Clicks the centre of `id` with the primary button, then settles.
+    /// Clicks the centre of `id` with the primary button, then settles. The press is aimed
+    /// as [`ViewTest::drag`]'s is: the pointer moves to the centre and the window settles,
+    /// and when `id` then moved, went or takes no room the click panics instead of pressing
+    /// whatever is there. Only `id`'s bounds are compared: an element drawn over it is not
+    /// detected.
     pub fn click(&mut self, id: &str) {
-        let at = self.bounds(id).center();
-        self.cx
-            .simulate_mouse_move(at, None::<MouseButton>, Modifiers::none());
+        let at = self.aim(id);
         self.cx.simulate_click(at, Modifiers::none());
         self.settle();
     }
 
     /// Drags `id` with the primary button: presses at its centre, moves through each offset
     /// of `path` (logical pixels from that centre) with the button held, settling after
-    /// each move, and releases at the last one; then settles.
+    /// each move, and releases at the last one; then settles. Before the press the pointer
+    /// moves to the centre and the window settles, and when `id` then moved, went or takes
+    /// no room the drag panics instead of pressing whatever is there; only `id`'s bounds are
+    /// compared.
     pub fn drag(&mut self, id: &str, path: &[(f32, f32)]) {
-        let start = self.bounds(id).center();
+        let start = self.aim(id);
         let at = |(dx, dy): (f32, f32)| gpui::point(start.x + px(dx), start.y + px(dy));
-        self.cx
-            .simulate_mouse_move(start, None::<MouseButton>, Modifiers::none());
         self.cx
             .simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
         self.settle();
@@ -352,5 +355,37 @@ impl<V: 'static> ViewTest<V> {
             shown.join(", ")
         };
         panic!("no element with automation id `{id}` on screen; ids on screen: {list}")
+    }
+
+    /// Moves the pointer over the centre of `id` and settles, and returns that point when
+    /// `id`'s bounds in the frame drawn then still hold it.
+    fn aim(&mut self, id: &str) -> gpui::Point<Pixels> {
+        let aimed = self.bounds(id);
+        let at = aimed.center();
+        self.cx
+            .simulate_mouse_move(at, None::<MouseButton>, Modifiers::none());
+        self.settle();
+        let now = self.find(id);
+        if !now.is_some_and(|bounds| bounds.contains(&at)) {
+            self.missed(id, aimed, now);
+        }
+        at
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "test support: a press that would miss its target fails the test instead of \
+                  pressing another element"
+    )]
+    fn missed(&mut self, id: &str, aimed: Bounds<Pixels>, now: Option<Bounds<Pixels>>) -> ! {
+        let now = now.map_or_else(
+            || "it is no longer on screen".to_owned(),
+            |bounds| format!("it is at {bounds:?}"),
+        );
+        panic!(
+            "`{id}` is not under the pointer for the press: the press aimed at {:?}, the \
+             centre of {aimed:?} in the last frame, and after the pointer moved there {now}",
+            aimed.center()
+        )
     }
 }
