@@ -10,8 +10,8 @@
 //! id. On a plain `div()` the call also sets the element id, so a raw interactive element
 //! writes `div().automation_id("rail-home")` instead of `div().id("rail-home")`.
 //!
-//! [`Accessible`] sets the element's accessibility role, name and states. They reach
-//! assistive technology as the framework's own setters do and, with the `automation`
+//! [`Accessible`] sets the element's accessibility role, name, description and states. They
+//! reach assistive technology as the framework's own setters do and, with the `automation`
 //! feature, the per-window record of the elements on screen (`elements`): with that
 //! feature `.automation_id(id)` also adds an invisible child that records the element's
 //! window bounds every frame. The child is absolutely positioned, paints nothing and takes
@@ -133,9 +133,10 @@ pub fn id_part(raw: &str) -> String {
     part
 }
 
-/// The accessibility role, name and states of an element. Each call sets the framework's
-/// accessibility property of the same meaning and, with the `automation` feature, records
-/// it for the element's automation id, so call it after `.automation_id(id)`.
+/// The accessibility role, name, description and states of an element. Each call sets the
+/// framework's accessibility property of the same meaning and, with the `automation`
+/// feature, records it for the element's automation id, so call it after
+/// `.automation_id(id)`.
 pub trait Accessible: StatefulInteractiveElement {
     /// The element's role and name.
     fn accessible(self, role: Role, name: impl Into<SharedString>) -> Self {
@@ -152,6 +153,13 @@ pub trait Accessible: StatefulInteractiveElement {
         let name: SharedString = name.into();
         let label = name.clone();
         describe(self, move |d| d.name = Some(name)).aria_label(label)
+    }
+
+    /// The element's description, announced by assistive technology after its name.
+    fn accessible_description(self, description: impl Into<SharedString>) -> Self {
+        let description: SharedString = description.into();
+        let text = description.clone();
+        describe(self, move |d| d.description = Some(description)).aria_description(text)
     }
 
     /// Whether the element is the selected one of its set.
@@ -205,6 +213,7 @@ impl<T: StatefulInteractiveElement> Accessible for T {}
 pub(crate) struct Description {
     pub role: Option<Role>,
     pub name: Option<SharedString>,
+    pub description: Option<SharedString>,
     pub selected: Option<bool>,
     pub expanded: Option<bool>,
     pub toggled: Option<Toggled>,

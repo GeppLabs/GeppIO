@@ -119,9 +119,23 @@ impl Shared {
         true
     }
 
-    /// The cursor's index, if any.
+    /// The cursor's index, if any. When the rows changed since the last frame (a host change
+    /// not drawn yet), the stored index may hold another row: the cursor's row is found again
+    /// by its key ([`ListRows::index_of`]), and a row that went leaves the index, kept in range,
+    /// as the next frame would.
     fn cursor(&self) -> Option<usize> {
-        self.state.0.borrow().cursor.map(|(_, i)| i)
+        let (cursor, synced) = {
+            let s = self.state.0.borrow();
+            (s.cursor, s.revision)
+        };
+        let (key, index) = cursor?;
+        if synced == Some(self.rows.revision()) {
+            return Some(index);
+        }
+        let count = self.rows.count();
+        self.rows
+            .index_of(key, index)
+            .or_else(|| (count > 0).then(|| index.min(count - 1)))
     }
 
     /// The cursor's index moved by `delta` rows, the first row without a cursor.
@@ -154,7 +168,10 @@ enum Asked {
 }
 
 /// The handler of an action that acts once per press: it marks the key for the key-down
-/// listener (until the end of this dispatch) and lets the key go on to it.
+/// listener (until the end of this dispatch) and lets the key go on to it. When one key is
+/// bound to several of these actions (Space to [`keys::Toggle`] for the list and to
+/// [`keys::Activate`] in a tree's context), each is dispatched in the keymap's order of
+/// precedence and the first one's mark stands.
 fn ask<A: gpui::Action>(
     shared: &Shared,
     asked: &Rc<Cell<Option<Asked>>>,
@@ -163,7 +180,7 @@ fn ask<A: gpui::Action>(
     let (asked, focus) = (asked.clone(), shared.focus.clone());
     move |_, window, cx| {
         cx.propagate();
-        if focus.is_focused(window) {
+        if focus.is_focused(window) && asked.get().is_none() {
             asked.set(Some(what));
             let asked = asked.clone();
             cx.defer(move |_| asked.set(None));

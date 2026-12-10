@@ -52,6 +52,8 @@ pub(crate) struct Inner {
     /// Rows on screen, and rows laid out with the overscan, at the last frame.
     pub visible: Range<usize>,
     pub rendered: Range<usize>,
+    /// The keys of the rows laid out at the last frame, in the order of `rendered`.
+    pub drawn: Vec<RowKey>,
     /// Measured heights by key ([`RowHeights::Measured`]).
     pub measured: std::collections::HashMap<RowKey, f32>,
     /// The type-ahead text and when its last character came (ms on GeppUI's clock).
@@ -77,6 +79,7 @@ impl ListState {
             selected: HashSet::new(),
             visible: 0..0,
             rendered: 0..0,
+            drawn: Vec::new(),
             measured: std::collections::HashMap::new(),
             typed: (String::new(), f64::NEG_INFINITY),
         })))

@@ -15,18 +15,18 @@ use crate::testing::ViewTest;
 /// `roots` top-level nodes (keys from 1), each with `children` children (keys from
 /// 1_000_000, a thousand per root); the first child of each root has three leaves (keys from
 /// 2_000_000). What the tree asked is counted.
-struct Nodes {
-    roots: usize,
-    children: usize,
-    asked: Cell<usize>,
-    renders: Cell<usize>,
+pub(super) struct Nodes {
+    pub roots: usize,
+    pub children: usize,
+    pub asked: Cell<usize>,
+    pub renders: Cell<usize>,
 }
 
-const CHILD: u64 = 1_000_000;
-const LEAF: u64 = 2_000_000;
+pub(super) const CHILD: u64 = 1_000_000;
+pub(super) const LEAF: u64 = 2_000_000;
 
 impl Nodes {
-    fn ask(&self) {
+    pub fn ask(&self) {
         self.asked.set(self.asked.get() + 1);
     }
 }

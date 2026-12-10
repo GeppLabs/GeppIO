@@ -22,11 +22,14 @@
 //!
 //! The cursor, the selection and the scroll position follow rows by key: when the provider's
 //! [`ListRows::revision`] changes, the cursor moves to its row's new place and the top row
-//! stays where it was. For assistive technology the list has its id, role and name; each
-//! shown row is named `{list id}-row-{key}` with its role, name, selected state and its
-//! position among all the rows, so the total is known while most rows are not built, and
-//! the cursor's row is the active descendant that is announced as focused while the list
-//! holds the focus. Ctrl+Space, like Enter, acts once per press.
+//! stays where it was. A key or a press that comes after such a change and before the next
+//! frame acts on its row by key: the cursor's row, or the row drawn under the pointer.
+//!
+//! For assistive technology the list has its id, role and name; each shown row is named
+//! `{list id}-row-{key}` with its role, name, description (when the provider gives one),
+//! selected state and its position among all the rows, so the total is known while most
+//! rows are not built, and the cursor's row is the active descendant that is announced as
+//! focused while the list holds the focus. Ctrl+Space, like Enter, acts once per press.
 //! [`ListState::visible_range`] and [`ListState::total`] tell a test which rows are shown.
 //!
 //! An idle list schedules no frame: nothing animates and no timer runs.
@@ -156,6 +159,11 @@ pub trait ListRows {
     /// The row's place in a hierarchy, for assistive technology (a tree's rows).
     fn accessibility(&self, _index: usize) -> RowAccessibility {
         RowAccessibility::default()
+    }
+    /// The accessible description of row `index`, announced after its name; none by
+    /// default. Read for the rows a frame builds, as their names are.
+    fn description(&self, _index: usize) -> Option<SharedString> {
+        None
     }
     /// The first row from `start` on, wrapping around at the end, whose name starts with
     /// `prefix` (lowercase) ignoring case: type-ahead. The default reads names in that order

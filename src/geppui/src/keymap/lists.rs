@@ -40,6 +40,9 @@ pub mod list {
             /// The cursor alone to the next row (several rows).
             CursorNext,
             /// The cursor's row in or out of the selection (several rows); selects it (one row).
+            /// While a name is being typed (type-ahead), it continues the name with a space
+            /// instead. Space and Ctrl+Space by default; in a tree whose Space activates
+            /// ([`super::tree::SPACE_ACTIVATES`]), Ctrl+Space only.
             Toggle,
             /// Every row selected (several rows).
             SelectAll,
@@ -72,14 +75,21 @@ pub mod list {
 }
 
 /// The tree over the list: Left and Right fold and unfold, or move to the parent and the
-/// first child.
+/// first child; in a tree whose Space activates, Space is the list's Enter.
 pub mod tree {
     use gpui::actions;
 
     use super::super::{Keymap, bind_each};
+    use super::list;
 
     /// The key context of a tree; its list inside holds the focus.
     pub const CONTEXT: &str = "Tree";
+
+    /// The key context a tree adds when its host asks Space to activate
+    /// ([`crate::tree::Tree::activate_on_space`]): Space is bound there to
+    /// [`list::Activate`], which ranks before the list's [`list::Toggle`] on the same element
+    /// because it comes later in the keymap.
+    pub const SPACE_ACTIVATES: &str = "TreeSpaceActivates";
 
     actions!(
         geppui_tree,
@@ -96,6 +106,7 @@ pub mod tree {
         let mut k = Keymap::new();
         bind_each(&mut k, &[""], "right", Expand, CONTEXT);
         bind_each(&mut k, &[""], "left", Collapse, CONTEXT);
+        bind_each(&mut k, &[""], "space", list::Activate, SPACE_ACTIVATES);
         k
     }
 }

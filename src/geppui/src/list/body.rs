@@ -102,6 +102,8 @@ impl Element for ListBody {
                 .collect();
             s.visible = first..end;
             s.rendered = rendered;
+            s.drawn.clear();
+            s.drawn.extend(states.iter().map(|row| row.key));
             (states, first, end, s.mode)
         };
         let contents = if states.is_empty() {
@@ -190,7 +192,7 @@ impl Element for ListBody {
 
 impl ListBody {
     /// The row's element around the provider's content: its id from its key, its role, name,
-    /// selected state and place, and its height unless it is measured.
+    /// description, selected state and place, and its height unless it is measured.
     fn row(
         &self,
         row: &RowState,
@@ -209,6 +211,9 @@ impl ListBody {
         div()
             .automation_id(SharedString::from(format!("{}-row-{}", self.list, row.key)))
             .accessible(self.row_role, rows.name(row.index))
+            .when_some(rows.description(row.index), |el, description| {
+                el.accessible_description(description)
+            })
             .when(row.selected, |el| el.accessible_selected(true))
             .when(row.cursor, |el| el.accessible_active_descendant())
             .when_some(a11y.expanded, |el, expanded| {
@@ -223,7 +228,9 @@ impl ListBody {
 
     /// The wheel scrolls; a press selects the row under the pointer (with Ctrl or Shift as
     /// the keys do), a double click (or a click, when asked) activates it, and the list takes
-    /// the focus.
+    /// the focus. When the rows changed since the last frame (a host change not drawn yet),
+    /// the press acts on the row that frame drew under the pointer, found again by its key,
+    /// and on none when that row went.
     fn listen(&self, bounds: Bounds<Pixels>, hitbox: &Hitbox, window: &mut Window) {
         let line = window.line_height();
         let (shared, wheel) = (self.shared.clone(), hitbox.clone());
@@ -253,14 +260,31 @@ impl ListBody {
             {
                 return;
             }
-            let index = {
+            let hit = {
                 let s = shared.state.0.borrow();
                 let y = f64::from(f32::from(e.position.y - bounds.origin.y) / s.scale) + s.scroll;
-                (y < s.heights.total()).then(|| s.heights.at(y)).flatten()
+                let index = (y < s.heights.total()).then(|| s.heights.at(y)).flatten();
+                index.map(|index| {
+                    let drawn = index.checked_sub(s.rendered.start);
+                    (
+                        index,
+                        drawn.and_then(|i| s.drawn.get(i).copied()),
+                        s.revision,
+                    )
+                })
             };
             window.focus(&shared.focus, cx);
-            let Some(index) = index else {
+            let Some((index, drawn, synced)) = hit else {
                 return;
+            };
+            let index = match drawn {
+                Some(key) if synced != Some(shared.rows.revision()) => {
+                    match shared.rows.index_of(key, index) {
+                        Some(index) => index,
+                        None => return,
+                    }
+                }
+                _ => index,
             };
             let how = if e.modifiers.shift {
                 Move::Extend

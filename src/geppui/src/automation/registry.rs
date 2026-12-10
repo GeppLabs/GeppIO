@@ -32,6 +32,8 @@ pub struct Shown {
     pub role: Option<Role>,
     /// The accessible name, when the element set one.
     pub name: Option<SharedString>,
+    /// The accessible description, when the element set one.
+    pub description: Option<SharedString>,
     /// The states the element set: `selected`, `expanded` or `collapsed`, `on`, `off` or
     /// `mixed` (a toggle), and `disabled`.
     pub states: Vec<&'static str>,
@@ -179,6 +181,7 @@ fn shown(record: &Record) -> Shown {
         bounds: record.bounds,
         role: d.role,
         name: d.name.clone(),
+        description: d.description.clone(),
         states,
         level: d.level,
         position: d.position,

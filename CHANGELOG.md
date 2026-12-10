@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.55
+
+- Nothing changes in what you see.
+- The component library's tree tells its host after each time it folds or unfolds an item, by a key, a click or its triangle, and the host can fold or unfold an item by its key, so the host's own record of the open items and the tree's stay the same.
+- A host can list a folder's contents only when it is opened and hand them to the tree once it has them. The tree then asks the host only about that folder's items; finding the folder and moving the rows after it are done in memory, at a cost in proportion to the rows shown. The cursor and the rows on screen stay where they were, and the tree forgets the open state of items that went.
+- The tree can also, when its host asks: open an item or fold and unfold it with a single click; let Space do what Enter does, through a key binding the host can change (Ctrl+Space then types the space of a name being typed to jump to a row); indent each level by the host's own amount, and keep a minimum width for each row's content in a narrow tree by shrinking the indentation of deep rows; give each row a description that assistive technology reads after its name; and answer that jump by name from the host's own index of names. Without the host asking, the tree behaves as before.
+- In the component library's lists and trees, a key or a click that comes after the host changed the rows and before they are drawn again acts on the row it was meant for.
+
 ## 0.2.0-beta.54
 
 - Nothing changes in the application.
