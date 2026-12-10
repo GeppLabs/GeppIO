@@ -19,6 +19,9 @@ pub(crate) struct ListBody {
     pub row_role: Role,
     pub activate_on_click: bool,
     pub input: Input,
+    /// The cursor's row stays in view when the viewport shrinks
+    /// ([`super::List::keep_cursor_in_view`]).
+    pub keep_cursor: bool,
 }
 
 /// What prepaint hands to paint: the rows laid out, and the hitbox.
@@ -75,7 +78,11 @@ impl Element for ListBody {
             s.sync(rows.as_ref());
             s.bounds = bounds;
             s.scale = scale;
+            let before = s.viewport;
             s.viewport = f64::from(f32::from(bounds.size.height) / scale);
+            if self.keep_cursor && s.viewport < before {
+                s.keep_cursor(before);
+            }
             s.settle_scroll();
             let count = s.heights.count();
             let (first, end) = match s.heights.at(s.scroll) {

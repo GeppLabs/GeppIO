@@ -108,6 +108,60 @@ fn a_wheel_step_scrolls_the_element_under_it(cx: &mut TestAppContext) {
     }
 }
 
+/// A scroll step that leaves the pointer resting elsewhere: the content under the element's
+/// centre scrolls and the pointer ends at the resting point, which is inside the window.
+#[gpui::test]
+fn a_wheel_step_can_leave_the_pointer_resting_elsewhere(cx: &mut TestAppContext) {
+    let options = Options {
+        language: Some(Preference::PtBr),
+        ..crate::testkit::options()
+    };
+    let mut app = ViewTest::open_with_keymap(
+        cx,
+        &crate::keymap::keymap(),
+        (1280.0, 420.0),
+        move |window, cx| Workbench::new(&options, window, cx),
+    );
+    app.click("edit-layout");
+    let offset =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| f32::from(wb.edit.grid_scroll.offset().y));
+    let room = app.read(|wb, _| f32::from(wb.edit.grid_scroll.max_offset().y));
+    let step = (room / 2.0).min(40.0).floor();
+    assert!(step >= 8.0, "the tiles overflow by {room}");
+    let centre = app.bounds("catalog-grid").center();
+    let size = app.cx().update(|window, _| window.viewport_size());
+    // 10 px from the window's left edge, at the centre's height: off the grid.
+    let left = 10 - f32::from(centre.x).round() as i32;
+    let rest = input::resting_point(centre, (left, 0), size).expect("inside the window");
+    assert_eq!(rest, point(centre.x + px(left as f32), centre.y));
+    let at = app.cx().update(|window, cx| {
+        input::wheel_resting(centre, point(px(0.0), px(-step)), Some(rest), window, cx);
+        window.mouse_position()
+    });
+    assert_eq!(at, rest, "the pointer rests where it was asked to");
+    app.settle();
+    assert_eq!(offset(&app), -step, "the grid under the centre scrolled");
+    // Without a resting point, the pointer stays at the centre.
+    let at = app.cx().update(|window, cx| {
+        input::wheel_resting(centre, point(px(0.0), px(step)), None, window, cx);
+        window.mouse_position()
+    });
+    assert_eq!(at, centre);
+    app.settle();
+    assert_eq!(offset(&app), 0.0);
+    // A resting point outside the window is none, on either side and either axis.
+    let (width, height) = (f32::from(size.width) as i32, f32::from(size.height) as i32);
+    let origin = point(px(0.0), px(0.0));
+    for outside in [(-1, 0), (0, -1), (width, 0), (0, height), (10_000, 10_000)] {
+        assert_eq!(
+            input::resting_point(origin, outside, size),
+            None,
+            "{outside:?}"
+        );
+    }
+    assert_eq!(input::resting_point(origin, (0, 0), size), Some(origin));
+}
+
 /// The draft's placement of the file editor in Main: x, y, width and height.
 fn editor_placement(app: &ViewTest<Workbench>) -> (f64, f64, f64, f64) {
     app.read(|workbench, _| {

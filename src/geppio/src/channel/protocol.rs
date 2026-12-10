@@ -68,12 +68,15 @@ pub enum Command {
     /// of the window.
     Measure { input: Repeated, repeat: u32 },
     /// `steps` scroll steps of `delta` logical pixels (x, y) over the centre of an element,
-    /// each timed like a repetition of `measure` when `timed`.
+    /// each timed like a repetition of `measure` when `timed`. With `rest` (an offset from
+    /// that centre), the pointer rests there: it moves there first and goes back there after
+    /// each step's scroll, before the step's draw.
     Wheel {
         target: String,
         delta: (i32, i32),
         steps: u32,
         timed: bool,
+        rest: Option<(i32, i32)>,
     },
     /// A drag with the primary button from the centre of an element through each offset of
     /// `path` (logical pixels from that centre), released at the last; each move timed like a
@@ -177,8 +180,9 @@ pub fn parse(line: &str) -> Result<Request, Refusal> {
                 delta: delta(&fields).map_err(refuse)?,
                 steps: count(&fields, "steps").map_err(refuse)?,
                 timed: timed(&fields).map_err(refuse)?,
+                rest: rest(&fields).map_err(refuse)?,
             },
-            &["target", "dx", "dy", "steps", "timed"],
+            &["target", "dx", "dy", "steps", "timed", "rest"],
         ),
         "drag" => (
             Command::Drag {
@@ -360,12 +364,33 @@ fn offsets(fields: &Map<String, Value>) -> Result<Vec<(i32, i32)>, String> {
         .ok_or_else(refuse)?;
     steps
         .iter()
-        .map(|step| match step.as_array().map(Vec::as_slice) {
-            Some([x, y]) => distance(x).zip(distance(y)),
-            _ => None,
-        })
+        .map(offset)
         .collect::<Option<Vec<_>>>()
         .ok_or_else(refuse)
+}
+
+/// One offset `[x, y]` of whole logical pixels within [`MAX_DISTANCE`] either way.
+fn offset(value: &Value) -> Option<(i32, i32)> {
+    match value.as_array().map(Vec::as_slice) {
+        Some([x, y]) => distance(x).zip(distance(y)),
+        _ => None,
+    }
+}
+
+/// The optional `rest` of a `wheel`: where the pointer rests, an offset `[x, y]` from the
+/// element's centre; none when absent.
+fn rest(fields: &Map<String, Value>) -> Result<Option<(i32, i32)>, String> {
+    fields
+        .get("rest")
+        .map(|value| {
+            offset(value).ok_or_else(|| {
+                format!(
+                    "`rest` must be an offset `[x, y]` of whole numbers from -{MAX_DISTANCE} \
+                     to {MAX_DISTANCE}"
+                )
+            })
+        })
+        .transpose()
 }
 
 fn path(fields: &Map<String, Value>) -> Result<String, String> {

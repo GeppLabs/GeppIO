@@ -18,7 +18,6 @@
 //!   the window closes, and restored only after the native consent.
 use std::path::PathBuf;
 
-use geppio_core::explorer::tree;
 use geppio_core::explorer::write::{self, Mutation};
 use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
@@ -1317,33 +1316,6 @@ impl Workbench {
                 el.child(line("explorer-write-feedback", text))
             })
             .into_any_element()
-    }
-
-    /// The trace's view of the Explorer: names, levels and kinds only, never a path.
-    pub(crate) fn trace_explorer(&self) -> serde_json::Value {
-        let session = &self.explorer.session;
-        let tr = crate::i18n::current();
-        let rows = tree::rows(session);
-        // The tree's cursor, else its first row.
-        let tree = &self.explorer.tree;
-        let focus = tree.focused(session).and_then(|id| session.node(id));
-        let focus = focus.map(|node| tr.arg(&node.label()));
-        serde_json::json!({
-            "rows": rows
-                .iter()
-                .map(|row| serde_json::json!([
-                    tr.arg(&row.node.label()),
-                    row.level,
-                    row.node.kind.as_str(),
-                    session.is_expanded(row.node.id),
-                ]))
-                .collect::<Vec<_>>(),
-            "focus": focus,
-            "error": session.error().map(|error| tr.text(error)),
-            "notice": session.mutation_notice().map(|notice| tr.text(notice)),
-            "busy": self.explorer.busy,
-            "git": self.explorer.has_git,
-        })
     }
 
     /// The trace's view of the remembered project: the preference, the remembered folder's

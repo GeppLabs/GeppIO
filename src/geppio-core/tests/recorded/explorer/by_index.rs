@@ -15,8 +15,11 @@ use crate::common::{Cases, array, get, text};
 type Shown = (ExplorerNode, String, usize, Option<NodeId>, usize, usize);
 
 fn rows_of(session: &ExplorerSession) -> Vec<Shown> {
-    tree::rows(session)
-        .into_iter()
+    shown(tree::rows(session))
+}
+
+fn shown(rows: Vec<tree::Row<'_>>) -> Vec<Shown> {
+    rows.into_iter()
         .map(|row| {
             let node = row.node.clone();
             (
@@ -65,6 +68,11 @@ impl Seen {
     fn check(&mut self, session: &ExplorerSession, what: &str) {
         let rows = rows_of(session);
         assert_eq!(walked(session), rows, "{what}: the walk");
+        // The first rows alone are the start of the rows.
+        for limit in [0, 1, 2, rows.len().saturating_sub(1), rows.len() + 1] {
+            let first = shown(tree::rows_up_to(session, limit));
+            assert_eq!(first, rows[..limit.min(rows.len())], "{what}: {limit} rows");
+        }
         assert_eq!(
             session.revision() != self.1,
             rows != self.0,

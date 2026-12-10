@@ -94,9 +94,14 @@ impl Workbench {
         state["experience"] = serde_json::json!(self.apps.experience.id());
         state["codeActivity"] = serde_json::json!(self.apps.code.activity.id());
         state["codeSidebar"] = serde_json::json!(self.code_sidebar_presence().as_str());
-        // The open folder's name and the visible tree (names only, never a path).
+        // The open folder's name and the visible tree (names only, never a path); in the
+        // automation builds and the tests, where the tree is in its range.
         state["project"] = serde_json::json!(self.explorer.root_name());
         state["explorer"] = self.trace_explorer();
+        #[cfg(any(test, feature = "automation"))]
+        {
+            state["explorerTree"] = self.trace_explorer_tree();
+        }
         // The documents (names, dirty marks, scopes, feedback and status; never a path).
         state["documents"] = self.trace_documents(cx);
         // Draft recovery: the control's phase (`data-draft-state`), whether it is enabled

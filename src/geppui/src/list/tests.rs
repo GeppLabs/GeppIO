@@ -126,7 +126,7 @@ impl ListRows for Rows {
     }
 }
 
-/// A 300×200 list of `rows`; activated rows are recorded.
+/// A 300×200 list of `rows` (its height can change); activated rows are recorded.
 pub(super) struct Host {
     pub state: ListState,
     pub rows: Rc<Rows>,
@@ -134,6 +134,9 @@ pub(super) struct Host {
     pub on_click: bool,
     /// How many times the host heard the cursor move.
     pub selects: Rc<Cell<usize>>,
+    pub height: f32,
+    /// The list keeps its cursor in view when it gets shorter.
+    pub keep_cursor: bool,
 }
 
 impl Host {
@@ -144,6 +147,8 @@ impl Host {
             activated: Rc::default(),
             on_click: false,
             selects: Rc::default(),
+            height: 200.0,
+            keep_cursor: false,
         }
     }
 }
@@ -159,7 +164,12 @@ impl Render for Host {
         if self.on_click {
             items = items.activate_on_click();
         }
-        div().p(px(10.0)).child(items.w(px(300.0)).h(px(200.0)))
+        if self.keep_cursor {
+            items = items.keep_cursor_in_view();
+        }
+        div()
+            .p(px(10.0))
+            .child(items.w(px(300.0)).h(px(self.height)))
     }
 }
 
@@ -178,11 +188,11 @@ pub(super) fn open_with(
     })
 }
 
-fn state(view: &ViewTest<Host>) -> ListState {
+pub(super) fn state(view: &ViewTest<Host>) -> ListState {
     view.read(|h, _| h.state.clone())
 }
 
-fn cursor(view: &ViewTest<Host>) -> Option<usize> {
+pub(super) fn cursor(view: &ViewTest<Host>) -> Option<usize> {
     state(view).cursor().map(|(_, i)| i)
 }
 

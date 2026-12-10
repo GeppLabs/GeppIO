@@ -156,12 +156,16 @@ fn failures_come_back_typed_and_the_thread_goes_on() {
             error: FsError::Io,
         },
     ];
-    assert_eq!(
-        flushed,
-        Flushed {
-            complete: true,
-            failures: expected.to_vec()
-        }
+    // A job may end before the flush is asked for: the flush reports only the failures of
+    // the jobs it waited for; the receiver below has them all.
+    assert!(flushed.complete);
+    assert!(
+        flushed
+            .failures
+            .iter()
+            .all(|failure| expected.contains(failure)),
+        "{:?}",
+        flushed.failures
     );
     assert_eq!(disk.file(&file("workspace-session.json")).unwrap(), b"s");
     assert_eq!(disk.file(r"C:\elsewhere.json").unwrap(), b"{}");

@@ -4,9 +4,9 @@
 //! toggle, or opening a file through the document owner).
 //!
 //! The rows and the keys stay the reference of the recorded results
-//! (`tests/cases/explorer.json`), and [`rows`] still serves the application's state for its
-//! test channel; they no longer drive the application, whose Explorer reads the session by
-//! index and takes its keys from the component library's tree.
+//! (`tests/cases/explorer.json`), and the first rows ([`rows_up_to`]) still serve the
+//! application's state for its test channel; they no longer drive the application, whose
+//! Explorer reads the session by index and takes its keys from the component library's tree.
 
 use super::session::ExplorerSession;
 use super::{ExplorerNode, NodeId, NodeKind};
@@ -30,9 +30,16 @@ pub struct Row<'a> {
 
 /// The rows in display order: the root, then each expanded folder's cached children.
 pub fn rows(session: &ExplorerSession) -> Vec<Row<'_>> {
+    rows_up_to(session, usize::MAX)
+}
+
+/// The first `limit` rows of [`rows`], found without walking the rows after them: the walk
+/// returns as soon as it holds `limit` rows (shown by reading the walk, not counted).
+pub fn rows_up_to(session: &ExplorerSession, limit: usize) -> Vec<Row<'_>> {
     let mut rows = Vec::new();
     if let Some(root) = session.root() {
-        append(session, std::slice::from_ref(root), 1, None, "", &mut rows);
+        let nodes = std::slice::from_ref(root);
+        append(session, nodes, 1, None, "", limit, &mut rows);
     }
     rows
 }
@@ -43,9 +50,13 @@ fn append<'a>(
     level: usize,
     parent: Option<NodeId>,
     prefix: &str,
+    limit: usize,
     rows: &mut Vec<Row<'a>>,
 ) {
     for (index, node) in nodes.iter().enumerate() {
+        if rows.len() >= limit {
+            return;
+        }
         let path = if level == 1 {
             String::new()
         } else if prefix.is_empty() {
@@ -63,7 +74,15 @@ fn append<'a>(
         });
         if session.is_expanded(node.id) {
             let children = session.children(node.id).unwrap_or_default();
-            append(session, children, level + 1, Some(node.id), &path, rows);
+            append(
+                session,
+                children,
+                level + 1,
+                Some(node.id),
+                &path,
+                limit,
+                rows,
+            );
         }
     }
 }

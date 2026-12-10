@@ -521,6 +521,9 @@ impl ExplorerTree {
             .min_content_width(MIN_CONTENT)
             .activate_on_click()
             .activate_on_space()
+            // The cursor's row stays in view when the tree gets shorter: a created or renamed
+            // item scrolled into view stays there when the Git line above grows a frame later.
+            .keep_cursor_in_view()
             .inert(inert)
             .locked(copy)
             .size_full();
@@ -675,7 +678,10 @@ impl ExplorerTree {
     pub(crate) fn take_work(&self) -> Work {
         self.source.work.take()
     }
+}
 
+#[cfg(any(test, feature = "automation"))]
+impl ExplorerTree {
     /// The live tree's state.
     pub(crate) fn state(&self) -> &TreeState {
         &self.state

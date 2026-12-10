@@ -3,7 +3,7 @@
 //! and typed characters. Nothing reaches the operating system or another window.
 use gpui::{
     App, Bounds, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Window,
+    MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Size, Window, point, px,
 };
 
 use super::protocol::Held;
@@ -45,7 +45,8 @@ pub fn click(bounds: Bounds<Pixels>, held: Held, window: &mut Window, cx: &mut A
     );
 }
 
-fn move_to(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+/// The pointer moves to `position`.
+pub fn move_to(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
     window.dispatch_event(
         PlatformInput::MouseMove(MouseMoveEvent {
             position,
@@ -68,6 +69,37 @@ pub fn wheel(position: Point<Pixels>, delta: Point<Pixels>, window: &mut Window,
         }),
         cx,
     );
+}
+
+/// Where the pointer rests for a scroll at `centre`: `offset` logical pixels from it, when
+/// that point is inside a window of `size`; `None` otherwise.
+pub fn resting_point(
+    centre: Point<Pixels>,
+    offset: (i32, i32),
+    size: Size<Pixels>,
+) -> Option<Point<Pixels>> {
+    let at = point(
+        centre.x + px(offset.0 as f32),
+        centre.y + px(offset.1 as f32),
+    );
+    Bounds::new(Point::default(), size)
+        .contains(&at)
+        .then_some(at)
+}
+
+/// One scroll step at `position` ([`wheel`]), which takes the pointer there; then, when it
+/// rests elsewhere, the pointer back to `rest`.
+pub fn wheel_resting(
+    position: Point<Pixels>,
+    delta: Point<Pixels>,
+    rest: Option<Point<Pixels>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    wheel(position, delta, window, cx);
+    if let Some(at) = rest {
+        move_to(at, window, cx);
+    }
 }
 
 /// A drag begins: the pointer moves to `position` and the primary button goes down there.

@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, Modifiers, MouseButton,
-    ParentElement, Render, Role, SharedString, Styled, TestAppContext, Window, div, px,
+    ParentElement, Render, Role, SharedString, Styled, TestAppContext, Window, div,
+    prelude::FluentBuilder, px,
 };
 
 use super::{TreeHierarchy, TreeNodes, TreeRow, TreeState, tree};
@@ -88,6 +89,9 @@ struct Host {
     opened: Rc<RefCell<Vec<RowKey>>>,
     /// The nodes the host was told the cursor moved to.
     told: Rc<RefCell<Vec<(RowKey, usize)>>>,
+    height: f32,
+    /// The tree keeps its cursor in view when it gets shorter.
+    keep_cursor: bool,
 }
 
 impl Render for Host {
@@ -99,8 +103,9 @@ impl Render for Host {
                 .name("Files")
                 .on_activate(move |key, _, _, _| opened.borrow_mut().push(key))
                 .on_select(move |key, index, _, _| told.borrow_mut().push((key, index)))
+                .when(self.keep_cursor, super::Tree::keep_cursor_in_view)
                 .w(px(300.0))
-                .h(px(200.0)),
+                .h(px(self.height)),
         )
     }
 }
@@ -116,11 +121,40 @@ fn open(cx: &mut TestAppContext, roots: usize, children: usize) -> ViewTest<Host
         }),
         opened: Rc::default(),
         told: Rc::default(),
+        height: 200.0,
+        keep_cursor: false,
     })
 }
 
 fn cursor(view: &ViewTest<Host>) -> Option<(RowKey, usize)> {
     view.read(|h, _| h.state.list().cursor())
+}
+
+#[gpui::test]
+fn a_tree_that_keeps_its_cursor_in_view_follows_it_as_it_gets_shorter(cx: &mut TestAppContext) {
+    for keep in [false, true] {
+        let mut view = open(cx, 50, 10);
+        view.update(|host, _, cx| {
+            host.keep_cursor = keep;
+            cx.notify();
+        });
+        // The cursor on the eleventh root, the last row on screen.
+        view.click("files-row-1");
+        view.press("pagedown");
+        assert_eq!(cursor(&view), Some((11, 10)));
+        view.update(|host, _, cx| {
+            host.height = 150.0;
+            cx.notify();
+        });
+        view.settle();
+        let whole = view.exists("files-row-11") && {
+            let (list, row) = (view.bounds("files"), view.bounds("files-row-11"));
+            row.top() >= list.top() && row.bottom() <= list.bottom()
+        };
+        assert_eq!(whole, keep, "kept: {keep}");
+        let scrolled = view.read(|host, _| host.state.list().scroll_top());
+        assert_eq!(scrolled, if keep { 70.0 } else { 20.0 }, "kept: {keep}");
+    }
 }
 
 #[gpui::test]
@@ -240,6 +274,8 @@ fn unfolding_one_node_of_100000_rows_asks_only_about_its_children(cx: &mut TestA
             }),
             opened: Rc::default(),
             told: Rc::default(),
+            height: 200.0,
+            keep_cursor: false,
         }
     });
     assert_eq!(view.read(|h, _| h.state.shown()), 100_900);

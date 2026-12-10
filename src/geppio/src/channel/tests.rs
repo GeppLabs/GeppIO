@@ -177,7 +177,8 @@ fn the_measuring_commands_parse_with_their_arguments_and_defaults() {
             target: "explorer-tree".into(),
             delta: (0, -600),
             steps: 1,
-            timed: false
+            timed: false,
+            rest: None
         }
     );
     assert_eq!(
@@ -188,7 +189,18 @@ fn the_measuring_commands_parse_with_their_arguments_and_defaults() {
             target: "explorer-tree".into(),
             delta: (40, 0),
             steps: 10,
-            timed: true
+            timed: true,
+            rest: None
+        }
+    );
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"wheel","target":"explorer-tree","dy":-600,"rest":[120,-8]}"#),
+        Command::Wheel {
+            target: "explorer-tree".into(),
+            delta: (0, -600),
+            steps: 1,
+            timed: false,
+            rest: Some((120, -8))
         }
     );
     assert_eq!(
@@ -319,6 +331,54 @@ fn the_measuring_commands_refuse_what_is_missing_unexpected_or_out_of_bounds() {
             r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"repeat":2}"#,
             "no argument `repeat`",
         ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[1]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[1,2,3]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[10001,0]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[-10001,0]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[0,10001]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[0,-10001]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":[0.5,0]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":["1",0]}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":"[1,0]"}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":{"x":1,"y":0}}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"wheel","target":"explorer-tree","dy":-1,"rest":null}"#,
+            "`rest`",
+        ),
+        (
+            r#"{"id":3,"cmd":"drag","target":"frame-a","path":[[1,1]],"rest":[0,0]}"#,
+            "no argument `rest`",
+        ),
         (r#"{"id":3,"cmd":"drag","path":[[1,1]]}"#, "`target`"),
         (
             r#"{"id":3,"cmd":"drag","target":"a::close","path":[[1,1]]}"#,
@@ -424,6 +484,10 @@ fn limits_bound_every_argument_of_the_measuring_commands() {
         assert_eq!(scrolled.is_ok(), fits, "a delta of {pixels}");
         let dragged = request(json!({"id":1,"cmd":"drag","target":"a","path":[[0, pixels]]}));
         assert_eq!(dragged.is_ok(), fits, "an offset of {pixels}");
+        for rest in [[pixels, 0], [0, pixels]] {
+            let resting = request(json!({"id":1,"cmd":"wheel","target":"a","dy":1,"rest":rest}));
+            assert_eq!(resting.is_ok(), fits, "a resting offset of {rest:?}");
+        }
     }
     // The longest request that fits is far below the line limit.
     let path = vec![[-10_000, -10_000]; most as usize];
@@ -439,6 +503,8 @@ fn refusals_of_the_measuring_commands_echo_no_value() {
         r#"{"id":3,"cmd":"measure","text":"<secret>\u0007"}"#,
         r#"{"id":3,"cmd":"wheel","target":"<secret>","dy":1}"#,
         r#"{"id":3,"cmd":"wheel","target":"a","dy":"<secret>"}"#,
+        r#"{"id":3,"cmd":"wheel","target":"a","dy":1,"rest":["<secret>",0]}"#,
+        r#"{"id":3,"cmd":"wheel","target":"a","dy":1,"rest":"<secret>"}"#,
         r#"{"id":3,"cmd":"drag","target":"a","path":[["<secret>",0]]}"#,
         r#"{"id":3,"cmd":"drag","target":"a","path":[[0,0]],"timed":"<secret>"}"#,
         r#"{"id":3,"cmd":"stats","since":"<secret>"}"#,

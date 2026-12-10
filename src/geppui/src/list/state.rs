@@ -121,6 +121,12 @@ impl ListState {
         self.0.borrow().scroll
     }
 
+    /// The most the list scrolls, in CSS pixels: its rows' height less the viewport's, as
+    /// the last frame laid them out.
+    pub fn max_scroll(&self) -> f64 {
+        self.0.borrow().max_scroll()
+    }
+
     /// Scrolls row `index` into view at the next frame.
     pub fn scroll_to(&self, index: usize, to: ScrollTo) {
         self.0.borrow_mut().pending = Some((index, to));
@@ -219,6 +225,26 @@ impl Inner {
     /// The most the list scrolls, CSS pixels.
     pub fn max_scroll(&self) -> f64 {
         (self.heights.total() - self.viewport).max(0.0)
+    }
+
+    /// After the viewport shrank from `before` CSS pixels: a cursor's row that was whole in
+    /// view at that height (at the current position, the rows' changes since the last frame
+    /// applied) asks to stay in view, as far as needed ([`ScrollTo::Nearest`]), unless another
+    /// scroll is pending.
+    pub fn keep_cursor(&mut self, before: f64) {
+        /// What rounding may leave of a row that sat exactly at an edge, CSS pixels.
+        const SLACK: f64 = 0.01;
+        if self.pending.is_some() {
+            return;
+        }
+        let Some((_, index)) = self.cursor.filter(|(_, i)| *i < self.heights.count()) else {
+            return;
+        };
+        let top = self.heights.top(index);
+        let bottom = top + self.heights.height(index);
+        if top >= self.scroll - SLACK && bottom <= self.scroll + before + SLACK {
+            self.pending = Some((index, ScrollTo::Nearest));
+        }
     }
 
     /// Applies a pending scroll to a row and keeps the position in range.

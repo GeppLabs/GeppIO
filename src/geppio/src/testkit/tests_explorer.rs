@@ -16,6 +16,7 @@ use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, Role, TestAppContext, point, px, size};
 
 use super::Profile;
+use crate::explorer_rows::ROW;
 use crate::explorer_tree::{ID, INLINE};
 use crate::i18n::{Locale, Msg, Preference, Tr};
 use crate::workbench::Workbench;
@@ -572,8 +573,17 @@ fn a_new_root_and_a_closed_folder_start_at_the_top(cx: &mut TestAppContext) {
     );
 }
 
+/// Whether element `id` is on screen, whole inside the tree's bounds.
+fn whole_in_tree(app: &mut ViewTest<Workbench>, id: &str) -> bool {
+    if !app.exists(id) {
+        return false;
+    }
+    let (tree, row) = (app.bounds(ID), app.bounds(id));
+    row.top() >= tree.top() && row.bottom() <= tree.bottom()
+}
+
 #[gpui::test]
-fn a_created_file_scrolls_into_view(cx: &mut TestAppContext) {
+fn a_created_item_stays_in_view(cx: &mut TestAppContext) {
     let mut opened = open_project_with(cx, true, 60);
     let (app, _) = opened.parts();
     app.click(&row_of(app, "<root>"));
@@ -583,22 +593,85 @@ fn a_created_file_scrolls_into_view(cx: &mut TestAppContext) {
     app.click("explorer-name-submit");
     let made = id_of(app, "zzz.txt");
     assert_eq!(cursor(app), Some(made));
-    // The list scrolled to it, the last of 66 rows, from the top. (The Git line above the
-    // tree may grow back a frame later and shorten the tree: the row then sits just below.)
-    let (index, laid, scroll) = app.read(|wb, _| {
-        let state = wb.explorer.tree.state();
-        let list = state.list();
-        (
-            state.index_of(made.0),
-            list.rendered_range(),
-            list.scroll_top(),
-        )
-    });
-    assert!(scroll > 0.0);
+    // The list scrolled to it, the last of 66 rows, from the top, and it is whole in view
+    // whatever the write's Git query did meanwhile to the line above the tree.
+    let scroll =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.tree.state().list().scroll_top());
+    let at = scroll(app);
+    assert!(at > 0.0);
+    let row = row_of(app, "zzz.txt");
+    assert!(whole_in_tree(app, &row));
+    // The same on purpose: a one-line message, then one that wraps on several lines.
+    let root = app.read(|wb, _| wb.explorer.session().root().map(|root| root.id));
+    let branch = |app: &mut ViewTest<Workbench>, branch: &str| {
+        let branch = branch.to_owned();
+        app.update(|wb, _, cx| {
+            wb.git.root = root;
+            wb.git.busy = false;
+            wb.git.error = None;
+            wb.git.status = Some(GitStatus {
+                name: "project".into(),
+                branch,
+                detached: false,
+                changes: Vec::new(),
+            });
+            cx.notify();
+        });
+        app.settle();
+        app.bounds(ID)
+    };
+    let before = branch(app, "main");
+    assert!(whole_in_tree(app, &row), "a taller tree still shows it");
+    let at = scroll(app);
+    let long = "a branch whose name runs over several lines of the panel, and on and on, and \
+                further still, past what the line shows";
+    let after = branch(app, long);
     assert!(
-        index.is_some_and(|i| laid.contains(&i)),
-        "{index:?} in {laid:?}"
+        after.size.height + px(ROW) < before.size.height,
+        "the tree got shorter by more than a row: {before:?} {after:?}"
     );
+    assert!(whole_in_tree(app, &row));
+    assert!(scroll(app) > at, "the list followed the row");
+}
+
+/// Every text in `value`, at any depth.
+fn texts(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| texts(item, out)),
+        serde_json::Value::Object(fields) => fields.values().for_each(|field| texts(field, out)),
+        _ => {}
+    }
+}
+
+#[gpui::test]
+fn the_state_names_the_explorer_s_rows_and_holds_no_path(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    app.click(&row_of(app, "src"));
+    app.click(&row_of(app, "lib.rs"));
+    let state = app.update(|wb, window, cx| wb.app_state(0.0, window, cx));
+    // The nested file is there by its name and level, and the tree counts the same rows.
+    let rows = state["explorer"]["rows"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        rows.contains(&serde_json::json!(["lib.rs", 3, "file", false])),
+        "{rows:?}"
+    );
+    assert_eq!(state["explorerTree"]["rows"], rows.len());
+    // Nowhere in the whole state: the project folder's path, nor the file's path in it.
+    let full = project.to_string_lossy().into_owned();
+    let forward = full.replace('\\', "/");
+    let mut all = Vec::new();
+    texts(&state, &mut all);
+    assert!(all.iter().any(|text| text == "lib.rs"));
+    for text in &all {
+        for path in [full.as_str(), forward.as_str(), "src/lib.rs", "src\\lib.rs"] {
+            assert!(!text.contains(path), "`{path}` in {text:?}");
+        }
+    }
 }
 
 /// The open root's Git snapshot with one changed file, `notes.txt`.

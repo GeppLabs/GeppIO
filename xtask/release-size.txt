@@ -2,4 +2,4 @@
 # `check release-binary` compares the executable with it and warns when it is larger than this
 # by more than the margin. Set it on purpose, from the size the release job reports, with
 # `cargo run --locked -p xtask -- release-binary --record <bytes>`.
-23796224
+24034816

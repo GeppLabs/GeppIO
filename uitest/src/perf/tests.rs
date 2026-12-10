@@ -182,7 +182,7 @@ fn each_explorer_project_has_its_nodes_within_each_folders_limit() {
 }
 
 #[test]
-fn the_explorer_scenarios_differ_only_in_their_nodes() {
+fn the_explorer_scenarios_come_in_order_and_share_one_budget_and_sampling() {
     let explorer: Vec<&Scenario> = SCENARIOS
         .iter()
         .filter(|s| s.name.starts_with("t2-explorer"))
@@ -190,8 +190,13 @@ fn the_explorer_scenarios_differ_only_in_their_nodes() {
     let names: Vec<&str> = explorer.iter().map(|s| s.name).collect();
     assert_eq!(
         names,
-        ["t2-explorer-1024", "t2-explorer-2048", "t2-explorer"],
-        "growing, the node budget last"
+        [
+            "t2-explorer-1024",
+            "t2-explorer-2048",
+            "t2-explorer",
+            "t2-explorer-bar"
+        ],
+        "growing, then the largest with the pointer on the scroll bar"
     );
     for s in explorer {
         assert_eq!(s.budget_id, "T2");
@@ -229,6 +234,7 @@ fn scenarios_are_selected_by_name_or_budget() {
             "t2-explorer-1024",
             "t2-explorer-2048",
             "t2-explorer",
+            "t2-explorer-bar",
             "t2-search"
         ]
     );

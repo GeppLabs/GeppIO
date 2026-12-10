@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.57
+
+- The Explorer keeps the item under its cursor in view when the tree gets shorter: an item you create no longer ends up just below the view when the Git line above the tree grows a moment later.
+- In the component library, a list or a tree can keep the row under its cursor in view when it gets shorter, scrolling only as far as that needs.
+- The rest is test tooling: the Explorer's timed scenarios follow the tree's own scroll position, a new one scrolls it with the pointer resting on its scroll bar, the test channel's scroll can leave the pointer resting elsewhere in its window (a resting point outside it is refused), and the test state lists the Explorer's first 256 items.
+
 ## 0.2.0-beta.56
 
 - The Explorer draws only the rows on screen and a few more, however many items its folders show, so scrolling a large tree costs the same as scrolling a small one. Its limits stay as they were, and so does its look.

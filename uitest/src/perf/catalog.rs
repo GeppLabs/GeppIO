@@ -41,7 +41,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "t2-explorer-1024",
         budget_id: "T2",
-        covers: "the same as t2-explorer at 1,024 nodes, a frame the element record keeps whole",
+        covers: "the same as t2-explorer at 1,024 nodes",
         budget: Budget::P95Us(4_000),
         samples: SAMPLED,
         drive: Drive::Run(scenarios::explorer_scroll_1024),
@@ -49,7 +49,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "t2-explorer-2048",
         budget_id: "T2",
-        covers: "the same as t2-explorer at 2,048 nodes, a frame the element record keeps whole",
+        covers: "the same as t2-explorer at 2,048 nodes",
         budget: Budget::P95Us(4_000),
         samples: SAMPLED,
         drive: Drive::Run(scenarios::explorer_scroll_2048),
@@ -57,10 +57,18 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "t2-explorer",
         budget_id: "T2",
-        covers: "one page per wheel step in the Explorer at its 4,096 nodes",
+        covers: "one page per wheel step in the Explorer at 4,096 nodes",
         budget: Budget::P95Us(4_000),
         samples: SAMPLED,
         drive: Drive::Run(scenarios::explorer_scroll),
+    },
+    Scenario {
+        name: "t2-explorer-bar",
+        budget_id: "T2",
+        covers: "the same as t2-explorer, the pointer resting on the scroll bar, off the rows",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(scenarios::explorer_scroll_bar),
     },
     Scenario {
         name: "t2-search",

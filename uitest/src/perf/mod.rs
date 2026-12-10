@@ -379,3 +379,5 @@ pub fn command(root: &Path, names: &[String]) -> u8 {
 mod tests;
 #[cfg(test)]
 mod tests_checks;
+#[cfg(test)]
+mod tests_scroll;

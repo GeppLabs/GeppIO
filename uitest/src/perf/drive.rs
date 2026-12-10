@@ -240,60 +240,229 @@ pub fn commands(pages: i32) -> Vec<i32> {
     cut
 }
 
-/// The top edge of row `mark`, read from a new tree.
-fn top_of(s: &mut Session, mark: &str) -> Result<f64, Failure> {
-    bounds(&s.tree()?, mark)
-        .map(|b| b[1])
-        .ok_or_else(|| Failure::new(format!("the row `{mark}` followed while scrolling is gone")))
+/// How a scroll scenario follows its list.
+#[derive(Clone, Copy, Debug)]
+pub enum Follow {
+    /// A list that lays out every one of its `count` rows (ids starting with `rows`): the
+    /// first row's top edge gives the position and the last row's bottom edge the end, read
+    /// from the tree.
+    Rows { rows: &'static str, count: usize },
+    /// A list that builds only its shown rows (`count` in all, ids starting with `rows`) and
+    /// reports where it is in the state field `field` ([`Scrolled`]).
+    State {
+        field: &'static str,
+        rows: &'static str,
+        count: usize,
+    },
 }
 
-/// Scrolls the list in element `scroller`, whose `count` rows have ids starting with `rows`,
-/// one page (the scroller's height) per wheel step: [`WARMUP`] steps set aside, then
-/// [`MEASURED`] steps, down as far as the list allows and back up
-/// ([`numbers::scroll_plan`]), so no step goes past an end, in wheel commands of at most
-/// [`STEPS_PER_COMMAND`] steps. After each one, outside its samples, a row must have moved
-/// by exactly the pages scrolled, or the run fails.
+impl Follow {
+    fn rows(self) -> &'static str {
+        match self {
+            Self::Rows { rows, .. } | Self::State { rows, .. } => rows,
+        }
+    }
+}
+
+/// Where the pointer rests while a scroll scenario scrolls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    /// Over the list's centre, where the wheel turns: the row under it changes with each
+    /// page.
+    Centre,
+    /// Over the list's scroll bar, right of its rows, so that no row is ever under it: the
+    /// wheel still turns over the rows, and the pointer goes back to the bar before each
+    /// step's frame ([`bar_rest`]).
+    ScrollBar,
+}
+
+/// Where a list that builds only its shown rows is in its range, as the state reports it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scrolled {
+    /// The rows it shows in all.
+    pub rows: usize,
+    /// The CSS pixels it is scrolled from the top, and the most it scrolls.
+    pub top: f64,
+    pub max: f64,
+    /// The rows the last frame showed and built, from and to (exclusive).
+    pub shown: (usize, usize),
+    pub built: (usize, usize),
+}
+
+impl Scrolled {
+    /// Reads it from the state field `value`; `None` when a part is missing or out of shape:
+    /// a position that is negative, not finite or past the end, or ranges that are not the
+    /// shown rows inside the built ones inside the rows.
+    pub fn read(value: &Value) -> Option<Self> {
+        let number = |key: &str| value[key].as_f64().filter(|n| n.is_finite() && *n >= 0.0);
+        let index = |v: &Value| v.as_u64().and_then(|n| usize::try_from(n).ok());
+        let range = |key: &str| {
+            let (from, to) = (index(&value[key][0])?, index(&value[key][1])?);
+            (from <= to && value[key].as_array()?.len() == 2).then_some((from, to))
+        };
+        let scrolled = Self {
+            rows: index(&value["rows"])?,
+            top: number("top")?,
+            max: number("max")?,
+            shown: range("shown")?,
+            built: range("built")?,
+        };
+        let (shown, built) = (scrolled.shown, scrolled.built);
+        let nested = built.0 <= shown.0 && shown.1 <= built.1 && built.1 <= scrolled.rows;
+        // Within a pixel's rounding of the end.
+        (nested && scrolled.top <= scrolled.max + 0.5).then_some(scrolled)
+    }
+
+    /// Whether the last frame showed the rows at its position: for rows `row` pixels tall,
+    /// the first row shown is the one under the top edge, `floor(top / row)` (a top at a
+    /// row's very start shows that row), and the frame showed at least one row.
+    pub fn shows_its_place(&self, row: f64) -> bool {
+        if !row.is_finite() || row <= 0.0 || self.shown.0 >= self.shown.1 {
+            return false;
+        }
+        // Rounding may leave a top at a row's start a hair short of it.
+        let under = ((self.top + 1e-6) / row).floor();
+        under.is_finite() && under >= 0.0 && self.shown.0 == under as usize
+    }
+}
+
+/// The state's field `field`, read as [`Scrolled`].
+fn scrolled(s: &mut Session, field: &str) -> Result<Scrolled, Failure> {
+    let state = s.state()?;
+    Scrolled::read(&state[field]).ok_or_else(|| {
+        Failure::new(format!(
+            "the state's `{field}` does not say where the list is: {}",
+            state[field]
+        ))
+    })
+}
+
+/// Where the pointer rests over the scroll bar of a list whose box is `list` and one of whose
+/// rows is `row` (bounds `[x, y, width, height]`): the offset from the list's centre to the
+/// middle of the gutter right of the rows, at the centre's height. `None` when the gutter is
+/// narrower than 4 px.
+pub fn bar_rest(list: [f64; 4], row: [f64; 4]) -> Option<(i32, i32)> {
+    let (right, rows_end) = (list[0] + list[2], row[0] + row[2]);
+    let gutter = right - rows_end;
+    if !gutter.is_finite() || gutter < 4.0 {
+        return None;
+    }
+    let x = (rows_end + gutter / 2.0 - (list[0] + list[2] / 2.0)).round();
+    Some((x as i32, 0))
+}
+
+/// How far down the list is, by `follow`: the state's position, which the frame must have
+/// shown ([`Scrolled::shows_its_place`] for rows `row` pixels tall), or how far the row
+/// `mark` went up.
+fn position(s: &mut Session, follow: Follow, mark: &str, row: f64) -> Result<f64, Failure> {
+    match follow {
+        Follow::State { field, .. } => {
+            let at = scrolled(s, field)?;
+            if !at.shows_its_place(row) {
+                return Err(Failure::new(format!(
+                    "the list is {:.0} px down, but its last frame showed rows {}..{} of \
+                     {row:.0} px, not the row there",
+                    at.top, at.shown.0, at.shown.1
+                )));
+            }
+            Ok(at.top)
+        }
+        Follow::Rows { .. } => bounds(&s.tree()?, mark).map(|b| -b[1]).ok_or_else(|| {
+            Failure::new(format!("the row `{mark}` followed while scrolling is gone"))
+        }),
+    }
+}
+
+/// Scrolls the list in element `scroller` one page (the scroller's height) per wheel step,
+/// the pointer resting at `pointer`: [`WARMUP`] steps set aside, then [`MEASURED`] steps,
+/// down as far as the list allows and back up ([`numbers::scroll_plan`]), so no step goes
+/// past an end, in wheel commands of at most [`STEPS_PER_COMMAND`] steps. After each one,
+/// outside its samples, the list must have moved by exactly the pages scrolled
+/// ([`numbers::moved_by_pages`]), as `follow` reads it, and a list that reports where it is
+/// must have shown the rows there (its rows all as tall as its first one on screen), or the
+/// run fails.
 pub fn scroll(
     s: &mut Session,
     run: &mut Run,
     scroller: &str,
-    rows: &str,
-    count: usize,
+    follow: Follow,
+    pointer: Pointer,
 ) -> Result<(), Failure> {
+    // The frame read below and the list's report come after every change drawn.
+    s.wait_idle()?;
     let tree = s.tree()?;
-    let [_, top, _, height] = bounds(&tree, scroller)
+    let list = bounds(&tree, scroller)
         .ok_or_else(|| Failure::new(format!("`{scroller}` is not on screen")))?;
+    let [_, top, _, height] = list;
+    let rows = follow.rows();
     let recorded = elements_with(&tree, rows).count();
-    if recorded < count {
-        // The record of one frame's elements has a bound; past it, it starts over, and the
-        // tree holds only the end of the frame. Its last rows are enough to measure the
-        // range and follow a row, but every draw of this state records them all.
-        run.notes.push(format!(
-            "the frame's record of elements overflowed: the tree holds {recorded} of the \
-             {count} rows, and every draw of this state records more ids than the record keeps"
-        ));
-    } else {
-        let ids = tree["elements"].as_array().map_or(0, Vec::len);
-        run.notes.push(format!(
-            "the frame's record of elements holds every row: {ids} ids in the frame, \
-             {recorded} of them rows"
-        ));
-    }
-    let end = bottom_of(&tree, rows)
-        .ok_or_else(|| Failure::new(format!("no row whose id starts with `{rows}`")))?;
-    let page = height.floor().max(0.0) as u32;
-    let capacity = numbers::pages_within(end - (top + height), page);
-    let (warmup, measured) = numbers::scroll_plan(capacity, WARMUP, MEASURED)
-        .ok_or_else(|| Failure::new(format!("`{scroller}` does not scroll by one page")))?;
+    let ids = tree["elements"].as_array().map_or(0, Vec::len);
     let mark = elements_with(&tree, rows)
         .find_map(|e| e["id"].as_str())
         .map(str::to_owned)
-        .ok_or_else(|| Failure::new("no row to follow"))?;
+        .ok_or_else(|| Failure::new(format!("no row whose id starts with `{rows}`")))?;
+    // The rows' height: the first row's, in logical pixels, which are the list's CSS pixels
+    // at the launches' zoom of 1.
+    let row = bounds(&tree, &mark).map_or(0.0, |b| b[3]);
+    let room = match follow {
+        Follow::Rows { count, .. } => {
+            if recorded < count {
+                // The record of one frame's elements has a bound; past it, it starts over,
+                // and the tree holds only the end of the frame.
+                run.notes.push(format!(
+                    "the frame's record of elements overflowed: the tree holds {recorded} of \
+                     the {count} rows"
+                ));
+            } else {
+                run.notes.push(format!(
+                    "the frame's record of elements holds every row: {ids} ids in the frame, \
+                     {recorded} of them rows"
+                ));
+            }
+            let end = bottom_of(&tree, rows)
+                .ok_or_else(|| Failure::new(format!("no row whose id starts with `{rows}`")))?;
+            end - (top + height)
+        }
+        Follow::State { field, count, .. } => {
+            let at = scrolled(s, field)?;
+            if at.rows != count {
+                return Err(Failure::new(format!(
+                    "`{scroller}` shows {} rows where {count} were expected",
+                    at.rows
+                )));
+            }
+            run.notes.push(format!(
+                "the list builds only its shown rows: rows {}..{} of {count} shown, {}..{} \
+                 built; the frame records {recorded} rows among {ids} ids",
+                at.shown.0, at.shown.1, at.built.0, at.built.1
+            ));
+            at.max - at.top
+        }
+    };
+    let rest = match pointer {
+        Pointer::Centre => None,
+        Pointer::ScrollBar => {
+            let offset = bounds(&tree, &mark)
+                .and_then(|row| bar_rest(list, row))
+                .ok_or_else(|| Failure::new(format!("`{scroller}` shows no scroll bar")))?;
+            run.notes.push(format!(
+                "the pointer rests over the scroll bar, {} px right of the list's centre: the \
+                 wheel turns over the rows and the pointer goes back to the bar before each \
+                 step's frame, so no row is ever under it",
+                offset.0
+            ));
+            Some(offset)
+        }
+    };
+    let page = height.floor().max(0.0) as u32;
+    let capacity = numbers::pages_within(room, page);
+    let (warmup, measured) = numbers::scroll_plan(capacity, WARMUP, MEASURED)
+        .ok_or_else(|| Failure::new(format!("`{scroller}` does not scroll by one page")))?;
     run.notes.push(format!(
         "a page is {page} px; {capacity} pages fit below the view; runs of pages {warmup:?} \
          set aside, then {measured:?}"
     ));
-    let mut at = top_of(s, &mark)?;
+    let mut at = position(s, follow, &mark, row)?;
     let phases = [(warmup, true), (measured, false)];
     for (runs, aside) in phases {
         for pages in runs.into_iter().flat_map(commands) {
@@ -305,20 +474,20 @@ pub fn scroll(
             );
             let delta = (0, -(page as i32) * pages.signum());
             let samples = timed(s, run, &what, numbers::WHEEL_FIXED, |s| {
-                s.measure_wheel(scroller, delta, pages.unsigned_abs())
+                s.measure_wheel(scroller, delta, pages.unsigned_abs(), rest)
             })?;
             if aside {
                 run.warmup_us.extend(samples);
             } else {
                 run.samples_us.extend(samples);
             }
-            let now = top_of(s, &mark)?;
-            let expected = -f64::from(pages) * f64::from(page);
-            if ((now - at) - expected).abs() > 1.0 {
+            let now = position(s, follow, &mark, row)?;
+            if !numbers::moved_by_pages(now - at, pages, page) {
                 return Err(Failure::new(format!(
-                    "{what}: the list moved {:.0} px where {expected:.0} px were expected; a \
-                     step did not scroll a whole page",
-                    now - at
+                    "{what}: the list moved {:.0} px where {:.0} px were expected; a step did \
+                     not scroll a whole page",
+                    now - at,
+                    f64::from(pages) * f64::from(page)
                 )));
             }
             at = now;

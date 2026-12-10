@@ -180,24 +180,40 @@ fn located(
 }
 
 /// `wheel`: the pointer over the centre of `target`, then `count` scroll steps of `delta`
-/// logical pixels there, each one sample when timed.
+/// logical pixels there, each one sample when timed. With `rest`, the pointer rests at that
+/// offset from the centre ([`input::resting_point`]; a point outside the window is refused):
+/// it moves there first, and back there after each step's scroll (the scroll moves it to
+/// the centre), before the step's draw ([`input::wheel_resting`]).
 pub(super) async fn wheel(
     target: &str,
     delta: (i32, i32),
     count: u32,
     timed: bool,
+    rest: Option<(i32, i32)>,
     window: WindowHandle<Workbench>,
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
     let bounds = located(target, window, cx)?;
     let position = bounds.center();
+    let resting = match rest {
+        None => None,
+        Some(offset) => {
+            let size = on_window(window, cx, |window, _| window.viewport_size())?;
+            let at = input::resting_point(position, offset, size)
+                .ok_or_else(|| fail("the resting point `rest` is outside the window"))?;
+            Some(at)
+        }
+    };
     let delta = point(px(delta.0 as f32), px(delta.1 as f32));
-    on_window(window, cx, |window, cx| input::hover(bounds, window, cx))?;
+    on_window(window, cx, |window, cx| match resting {
+        Some(at) => input::move_to(at, window, cx),
+        None => input::hover(bounds, window, cx),
+    })?;
     next_frame(window, true, cx).await?;
     let mut steps = Steps::start(window, timed, count as usize, cx)?;
     for _ in 0..count {
-        let scroll = on(window, |window, cx| {
-            input::wheel(position, delta, window, cx)
+        let scroll = on(window, move |window, cx| {
+            input::wheel_resting(position, delta, resting, window, cx)
         });
         let took = steps.step(cx, scroll, nothing).await?;
         steps.record(took);

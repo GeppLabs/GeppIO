@@ -214,6 +214,54 @@ fn an_operation_that_changes_many_folders_reads_the_tree_again(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn the_state_lists_the_first_rows_and_the_tree_says_where_it_is(cx: &mut TestAppContext) {
+    use crate::explorer_trace::TRACED_ROWS;
+    use serde_json::json;
+    let listed = |app: &ViewTest<Workbench>| {
+        let state = app.read(|wb, _| wb.trace_explorer());
+        state["rows"].as_array().cloned().unwrap_or_default()
+    };
+    // 24 rows: every one, in order, with its name, level, kind and unfolded state.
+    let small = showing(cx, large(2, 5).0);
+    let all = listed(&small);
+    assert_eq!(all.len(), rows(2, 5));
+    assert_eq!(all[1], json!(["folder-0000", 2, "directory", true]));
+    assert_eq!(all[2], json!(["file-00000.txt", 3, "file", false]));
+    // 100,032 rows: the first ones alone.
+    let mut app = showing(cx, large(20, 5000).0);
+    let first = listed(&app);
+    assert_eq!(first.len(), TRACED_ROWS);
+    assert_eq!(first[1], json!(["folder-0000", 2, "directory", true]));
+    assert_eq!(first[255], json!(["file-00253.txt", 3, "file", false]));
+    // The tree says how many rows it shows, where it is in its range and what it built.
+    let tree = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.trace_explorer_tree());
+    let at_top = tree(&app);
+    assert_eq!(at_top["rows"], rows(20, 5000));
+    assert_eq!(at_top["top"], 0.0);
+    let max = at_top["max"].as_f64().unwrap_or_default();
+    assert!(max > f64::from(ROW) * 99_000.0, "{at_top}");
+    let length = |range: &serde_json::Value| {
+        let at = |i: usize| range[i].as_u64().unwrap_or_default();
+        at(1).saturating_sub(at(0))
+    };
+    let (shown, built) = (length(&at_top["shown"]), length(&at_top["built"]));
+    assert!(shown > 0 && shown <= built && built <= shown + 2 * OVERSCAN as u64);
+    wheel(&mut app, -300.0);
+    let moved = tree(&app);
+    assert_eq!(
+        (&moved["top"], &moved["max"]),
+        (&json!(300.0), &at_top["max"])
+    );
+    assert!(moved["shown"][0].as_u64() > at_top["shown"][0].as_u64());
+    // The application's state, which the test channel and the trace read, holds both: the
+    // first rows and the tree's place.
+    let state = app.update(|wb, window, cx| wb.app_state(0.0, window, cx));
+    let listed = state["explorer"]["rows"].as_array().map_or(0, Vec::len);
+    assert_eq!(listed, TRACED_ROWS);
+    assert_eq!(state["explorerTree"], moved);
+}
+
+#[gpui::test]
 fn an_idle_explorer_asks_for_no_frame(cx: &mut TestAppContext) {
     let mut app = showing(cx, large(20, 5000).0);
     // Motion on, in the active window.

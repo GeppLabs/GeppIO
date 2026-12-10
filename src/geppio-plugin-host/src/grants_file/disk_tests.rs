@@ -212,13 +212,14 @@ fn writes_run_on_the_writer_and_a_failure_comes_back_through_it() {
     let tag = "writer";
     let disk = disk(tag);
     let profile = Profile::new(disk.clone(), location(&disk, tag)).unwrap();
-    let (writer, _failures) = Writer::start(profile.clone()).unwrap();
+    let (writer, failures) = Writer::start(profile.clone()).unwrap();
     let file_ = GrantsFile::new(profile, Some(writer.clone()));
     file_.load(&installed(), now()).unwrap();
     file_.save(&smaller()).unwrap();
     file_.save(&sample()).unwrap();
     let flushed = writer.flush(Duration::from_secs(30));
     assert!(flushed.complete && flushed.failures.is_empty());
+    assert_eq!(failures.try_next(), None);
     assert_eq!(
         disk.file(&file(tag)).unwrap(),
         encode(&sample()).unwrap().as_bytes()
@@ -232,12 +233,20 @@ fn writes_run_on_the_writer_and_a_failure_comes_back_through_it() {
     disk.write_file(&file(tag), b"{}").unwrap();
     file_.save(&smaller()).unwrap();
     let flushed = writer.flush(Duration::from_secs(30));
-    assert!(flushed.complete);
     let failure = geppio_fs::Failure {
         key: ProfileFile::PluginGrants.into(),
         error: FsError::Changed,
     };
-    assert_eq!(flushed.failures, vec![failure]);
+    // The job may end before the flush is asked for: the flush then has nothing to report,
+    // and the failure is the one the receiver already holds.
+    assert!(flushed.complete);
+    assert!(
+        flushed.failures.iter().all(|reported| *reported == failure),
+        "{:?}",
+        flushed.failures
+    );
+    assert_eq!(failures.try_next(), Some(failure));
+    assert_eq!(failures.try_next(), None);
     assert_eq!(disk.file(&file(tag)).unwrap(), b"{}");
 }
 

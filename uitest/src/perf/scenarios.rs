@@ -151,6 +151,7 @@ pub fn explorer_scroll(executable: &Path) -> Result<Run, Failure> {
         executable,
         fixtures::EXPLORER_NODES,
         fixtures::explorer_at_budget,
+        drive::Pointer::Centre,
     )
 }
 
@@ -160,6 +161,7 @@ pub fn explorer_scroll_1024(executable: &Path) -> Result<Run, Failure> {
         executable,
         fixtures::EXPLORER_SMALLER[0],
         fixtures::explorer_1024,
+        drive::Pointer::Centre,
     )
 }
 
@@ -169,15 +171,29 @@ pub fn explorer_scroll_2048(executable: &Path) -> Result<Run, Failure> {
         executable,
         fixtures::EXPLORER_SMALLER[1],
         fixtures::explorer_2048,
+        drive::Pointer::Centre,
+    )
+}
+
+/// T2 as at 4,096 rows, the pointer resting on the tree's scroll bar: no row comes under it
+/// as the tree scrolls.
+pub fn explorer_scroll_bar(executable: &Path) -> Result<Run, Failure> {
+    explorer_scroll_at(
+        executable,
+        fixtures::EXPLORER_NODES,
+        fixtures::explorer_at_budget,
+        drive::Pointer::ScrollBar,
     )
 }
 
 /// The Explorer of the project `prepare` writes, `rows` rows with every folder open,
-/// scrolled one page per wheel step.
+/// scrolled one page per wheel step, the pointer resting at `pointer`. The state lists the
+/// first rows only, so the rows are counted by the tree's own report.
 fn explorer_scroll_at(
     executable: &Path,
     rows: usize,
     prepare: crate::launch::Prepare,
+    pointer: drive::Pointer,
 ) -> Result<Run, Failure> {
     let mut run = Run::default();
     let mut s = drive::open(executable, project(prepare), &mut run)?;
@@ -190,6 +206,9 @@ fn explorer_scroll_at(
         let row = element_named(&tree, "explorer-tree-row-", &name)
             .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
         s.click(&row)?;
+        // The state lists the first 256 rows only. They hold `dN`: the folders still closed
+        // come first, in order, and the files of those already open follow them, as the
+        // folders open from the last one up.
         s.wait_for(&format!("{name} open"), |st| {
             st["explorer"]["busy"] == Value::Bool(false)
                 && st["explorer"]["rows"].as_array().is_some_and(|rows| {
@@ -200,24 +219,23 @@ fn explorer_scroll_at(
     }
     // A row per node: the project's, its folders' and their files'.
     s.wait_for(&format!("{rows} rows"), |st| {
-        st["explorer"]["error"].is_null()
-            && st["explorer"]["rows"]
-                .as_array()
-                .is_some_and(|r| r.len() == rows)
+        st["explorer"]["error"].is_null() && st[EXPLORER_TREE]["rows"] == rows
     })?;
     run.notes.push(format!(
         "{rows} rows: the project, its 8 folders open and their files"
     ));
-    drive::scroll(
-        &mut s,
-        &mut run,
-        "explorer-tree",
-        "explorer-tree-row-",
-        rows,
-    )?;
+    let follow = drive::Follow::State {
+        field: EXPLORER_TREE,
+        rows: "explorer-tree-row-",
+        count: rows,
+    };
+    drive::scroll(&mut s, &mut run, "explorer-tree", follow, pointer)?;
     s.close()?;
     Ok(run)
 }
+
+/// The state's field that says where the Explorer's tree is in its range.
+const EXPLORER_TREE: &str = "explorerTree";
 
 /// The results the search keeps.
 const RESULTS: usize = 1000;
@@ -245,12 +263,16 @@ pub fn search_scroll(executable: &Path) -> Result<Run, Failure> {
         state["projectSearch"]["status"].as_str().unwrap_or("?"),
         state["projectSearch"]["results"]
     ));
+    let follow = drive::Follow::Rows {
+        rows: "code-search-result-",
+        count: RESULTS,
+    };
     drive::scroll(
         &mut s,
         &mut run,
         "code-search-scroll",
-        "code-search-result-",
-        RESULTS,
+        follow,
+        drive::Pointer::Centre,
     )?;
     s.close()?;
     Ok(run)

@@ -159,7 +159,8 @@ async fn run(
             delta,
             steps,
             timed,
-        } => measure::wheel(&target, delta, steps, timed, window, cx).await,
+            rest,
+        } => measure::wheel(&target, delta, steps, timed, rest, window, cx).await,
         Command::Drag {
             target,
             path,

@@ -1,6 +1,6 @@
 //! The arithmetic of a timed run, free of any clock or application: percentiles, the frames
 //! an application drew of its own accord around a timed command, and the plan that keeps a
-//! scroll scenario inside its range.
+//! scroll scenario inside its range and the check that each command moved by its pages.
 
 /// The `p`-th percentile (1 to 100) of `samples` by the nearest rank: the smallest sample
 /// that at least `p` percent of the samples do not exceed. Of 50 samples, p50 is the 25th
@@ -68,6 +68,12 @@ pub fn pages_within(room: f64, page: u32) -> u32 {
     } else {
         pages as u32
     }
+}
+
+/// Whether a list whose position went down by `moved` pixels moved by exactly `pages` pages
+/// of `page` pixels (negative pages go up), within a pixel of rounding.
+pub fn moved_by_pages(moved: f64, pages: i32, page: u32) -> bool {
+    moved.is_finite() && (moved - f64::from(pages) * f64::from(page)).abs() <= 1.0
 }
 
 /// The wheel commands of a scroll scenario that can move at most `capacity` pages down from

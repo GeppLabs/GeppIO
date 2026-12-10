@@ -26,14 +26,17 @@
 //! The cursor, the selection and the scroll position follow rows by key: when the provider's
 //! [`ListRows::revision`] changes, the cursor moves to its row's new place and the top row
 //! stays where it was. A key or a press that comes after such a change and before the next
-//! frame acts on its row by key: the cursor's row, or the row drawn under the pointer.
+//! frame acts on its row by key: the cursor's row, or the row drawn under the pointer. A
+//! list that keeps its cursor in view ([`List::keep_cursor_in_view`]) scrolls as little as
+//! needed to keep the cursor's row whole on screen when it gets shorter.
 //!
 //! For assistive technology the list has its id, role and name; each shown row is named
 //! `{list id}-row-{key}` with its role, name, description (when the provider gives one),
 //! selected state and its position among all the rows, so the total is known while most
 //! rows are not built, and the cursor's row is the active descendant that is announced as
 //! focused while the list holds the focus. Ctrl+Space, like Enter, acts once per press.
-//! [`ListState::visible_range`] and [`ListState::total`] tell a test which rows are shown.
+//! [`ListState::visible_range`] and [`ListState::total`] tell a test which rows are shown,
+//! [`ListState::scroll_top`] and [`ListState::max_scroll`] where the list is in its range.
 //!
 //! An idle list schedules no frame: nothing animates and no timer runs.
 mod body;
@@ -42,6 +45,8 @@ mod keys;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_keep;
 #[cfg(test)]
 mod tests_work;
 
@@ -227,6 +232,7 @@ pub struct List {
     scrollbar: bool,
     input: Input,
     activate_on_click: bool,
+    keep_cursor: bool,
     on_activate: Option<RowHandler>,
     on_select: Option<RowHandler>,
     wrap: Option<Wrap>,
@@ -247,6 +253,7 @@ pub fn list(id: impl Into<SharedString>, state: &ListState, rows: Rc<dyn ListRow
         scrollbar: true,
         input: Input::All,
         activate_on_click: false,
+        keep_cursor: false,
         on_activate: None,
         on_select: None,
         wrap: None,
@@ -297,6 +304,15 @@ impl List {
     /// A single click activates a row (a double click does by default).
     pub fn activate_on_click(mut self) -> Self {
         self.activate_on_click = true;
+        self
+    }
+    /// Keeps the cursor's row in view when the list gets shorter (something beside it grows,
+    /// the window shrinks): a cursor's row the list showed whole stays whole in view, the
+    /// list scrolling only as far as that needs. Without it the list keeps its position and
+    /// the row may end up out of view. Only a shorter list moves it, and only for a cursor's
+    /// row it showed whole: a row the wheel or the scrollbar took out of view stays out.
+    pub fn keep_cursor_in_view(mut self) -> Self {
+        self.keep_cursor = true;
         self
     }
     /// Called when a row is activated: Enter (once per press) or a click.
@@ -351,6 +367,7 @@ impl RenderOnce for List {
             row_role: self.row_role,
             activate_on_click: self.activate_on_click,
             input: self.input,
+            keep_cursor: self.keep_cursor,
         };
         let locked = self.input == Input::None;
         let bar = self.scrollbar.then(|| {

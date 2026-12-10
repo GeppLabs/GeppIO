@@ -80,22 +80,30 @@ impl Session {
 
     /// Moves the pointer over the centre of element `target` and scrolls there `steps`
     /// times by `delta` logical pixels (a negative `y` scrolls down); each step is one sample.
+    /// With `rest`, an offset from that centre, the pointer rests there instead: it goes
+    /// back there after each step's scroll, before the step's frame.
     pub fn measure_wheel(
         &mut self,
         target: &str,
         delta: (i32, i32),
         steps: u32,
+        rest: Option<(i32, i32)>,
     ) -> Result<Samples, Failure> {
+        let mut request = json!({
+            "cmd": "wheel",
+            "target": target,
+            "dx": delta.0,
+            "dy": delta.1,
+            "steps": steps,
+            "timed": true,
+        });
+        if let Some((x, y)) = rest {
+            request["rest"] = json!([x, y]);
+        }
+        let resting = rest.map_or_else(String::new, |at| format!(", resting at {at:?}"));
         self.measuring(
-            format!("measure wheel {target} by {delta:?} x{steps}"),
-            json!({
-                "cmd": "wheel",
-                "target": target,
-                "dx": delta.0,
-                "dy": delta.1,
-                "steps": steps,
-                "timed": true,
-            }),
+            format!("measure wheel {target} by {delta:?} x{steps}{resting}"),
+            request,
         )
     }
 

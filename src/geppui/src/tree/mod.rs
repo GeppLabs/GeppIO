@@ -352,6 +352,7 @@ pub struct Tree {
     min_content: Option<f32>,
     activate_on_click: bool,
     activate_on_space: bool,
+    keep_cursor: bool,
     disclosure: Option<Hsla>,
     inert: bool,
     locked: bool,
@@ -372,6 +373,7 @@ pub fn tree(id: impl Into<SharedString>, state: &TreeState, nodes: Rc<dyn TreeNo
         min_content: None,
         activate_on_click: false,
         activate_on_space: false,
+        keep_cursor: false,
         disclosure: None,
         inert: false,
         locked: false,
@@ -442,6 +444,12 @@ impl Tree {
     /// Space selects the cursor's node or, while a name is being typed, continues it.
     pub fn activate_on_space(mut self) -> Self {
         self.activate_on_space = true;
+        self
+    }
+    /// Keeps the cursor's row in view when the tree gets shorter, as
+    /// [`List::keep_cursor_in_view`] does.
+    pub fn keep_cursor_in_view(mut self) -> Self {
+        self.keep_cursor = true;
         self
     }
     /// The colour of the disclosure triangles (the theme's muted text by default); pass one
@@ -518,6 +526,7 @@ impl RenderOnce for Tree {
             .roles(Role::Tree, Role::TreeItem)
             .on_activate(activate)
             .when(self.activate_on_click, List::activate_on_click)
+            .when(self.keep_cursor, List::keep_cursor_in_view)
             .inert(self.inert)
             .locked(self.locked)
             .when_some(self.name, |el, name| el.name(name))
