@@ -25,7 +25,7 @@ pub const REQUIRED_FILES: &[&str] = &[
 pub const LICENSE_SHA256: &str = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
 
 /// The Git authority paragraph of `AGENTS.md` names the one repository changes are pushed to.
-pub const GIT_AUTHORITY: &str = "verified `origin/main` of `GeppLabs/GeppIO` (ID `1485104860`)";
+pub const GIT_AUTHORITY: &str = "verified `origin/main` of `GeppLabs/GeppIO` (ID `1492863615`)";
 
 /// Folders where a symbolic link would let a build or a check read outside the tree.
 const NO_LINK_FOLDERS: [&str; 5] = ["src/", "xtask/", "examples/", "docs/", "scripts/"];

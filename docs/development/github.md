@@ -11,7 +11,7 @@ Check the workspace version in the root `Cargo.toml`, the history and concurrent
 1. Review the actual changed files, including deletions and new entry points. Run the relevant unit, build, desktop, dependency and secret checks. Record the platform, exact commands, failures and limitations.
 2. Stage intended paths only. Inspect the staged diff and run `bash scripts/precommit.sh` (whitespace check and secret scan of the staged change); commit only when it exits 0.
 3. Commit completed, validated in-scope changes to `main`. Preserve any explicit do-not-commit instruction across continuations. Use the exact bracketed target in the commit subject and delivery report.
-4. Check the remote before pushing: `origin` fetches from and pushes to `https://github.com/GeppLabs/GeppIO.git` (repository ID `1485104860`), and `origin/main` is an ancestor of `main`. Push with `git push origin main`, nothing else. Stop on divergence, on a rejected push or when the outcome is unknown; never force, never rewrite history.
+4. Check the remote before pushing: `origin` fetches from and pushes to `https://github.com/GeppLabs/GeppIO.git` (repository ID `1492863615`, object format SHA-256), and `origin/main` is an ancestor of `main`. `GeppLabs/GeppIO-legacy` (ID `1485104860`, the archived SHA-1 history up to `0.2.0-beta.61`) never receives a push. Push with `git push origin main`, nothing else. Stop on divergence, on a rejected push or when the outcome is unknown; never force, never rewrite history.
 5. Record the exact commit in the active Issue. Keep manual acceptance open until observed.
 6. Look at the run of the checks for the pushed commit and treat a failure as part of the work.
 

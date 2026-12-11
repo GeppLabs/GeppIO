@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.62
+
+- Nothing changes in what you see. GeppIO's repository now has a SHA-256 history: `GeppLabs/GeppIO` holds every version with new commit ids, and the earlier history up to 0.2.0-beta.61 stays read-only in `GeppLabs/GeppIO-legacy`. The guidance for agents and the Git documentation name the new repository, and the repository checks confirm it.
+- The agents' settings now refuse a push whose arguments contain a colon, such as one that deletes a branch on GitHub or writes to another branch. Before, that rule matched nothing.
+- The performance baselines name the commits by their new ids, and the recorded size of the release executable is the one the checks measured for 0.2.0-beta.61: 24,121,856 bytes.
+
 ## 0.2.0-beta.61
 
 - The Explorer opens folders of any size whole: a folder with more than 512 items no longer shows "Explorer limit exceeded". Listing a folder is faster.

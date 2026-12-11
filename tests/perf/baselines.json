@@ -9,7 +9,7 @@
         "taken": {
           "date": "2026-12-09",
           "version": "0.2.0-beta.51",
-          "commit": "6e70722611009ac1af553f1088dcbddd26ea02e2",
+          "commit": "be2b8fac978d069a8290727ba52c03eaede629402cf0bdf06ad6d45635637c7f",
           "build": "perf",
           "value": "the median of 3 full runs of scripts/uitest.sh perf, one launch per state in each"
         },
@@ -33,7 +33,7 @@
         "taken": {
           "date": "2026-12-10",
           "version": "0.2.0-beta.59",
-          "commit": "114429af1e2496e0b1a6bc8081f7e530cc143aff with the change of 0.2.0-beta.59 in the worktree",
+          "commit": "5a958bf57dee6fc7a8eafd8f2d64c474e144cbc3604b73b0ea5d28c9fa26f44d with the change of 0.2.0-beta.59 in the worktree",
           "build": "perf",
           "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured, each run's median, and per Git phase the median of the 15"
         },
@@ -212,7 +212,7 @@
         "taken": {
           "date": "2026-12-10",
           "version": "0.2.0-beta.59",
-          "commit": "114429af1e2496e0b1a6bc8081f7e530cc143aff with the change of 0.2.0-beta.59 in the worktree",
+          "commit": "5a958bf57dee6fc7a8eafd8f2d64c474e144cbc3604b73b0ea5d28c9fa26f44d with the change of 0.2.0-beta.59 in the worktree",
           "build": "perf",
           "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured and each run's median"
         },
@@ -345,7 +345,7 @@
         "taken": {
           "date": "2026-12-10",
           "version": "0.2.0-beta.61",
-          "commit": "a1118c2dc7370a261943bbe1a4758c6e17a6ffd7 with the change of 0.2.0-beta.61 in the worktree",
+          "commit": "7bb3e02e20b8a16087acec4f802bf8324c0b4b9f3f7a3ebcb7907090b46c4743 with the change of 0.2.0-beta.61 in the worktree",
           "build": "perf",
           "value": "3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer; the scroll was over its budget, so each ran t2-explorer-folder twice: 6 runs, each with one listing and 50 measured pages (5 set aside); the median of the 6"
         },
@@ -375,7 +375,7 @@
         "taken": {
           "date": "2026-12-10",
           "version": "0.2.0-beta.61",
-          "commit": "a1118c2dc7370a261943bbe1a4758c6e17a6ffd7 with the change of 0.2.0-beta.61 in the worktree",
+          "commit": "7bb3e02e20b8a16087acec4f802bf8324c0b4b9f3f7a3ebcb7907090b46c4743 with the change of 0.2.0-beta.61 in the worktree",
           "build": "perf",
           "value": "the median of 3 runs of scripts/uitest.sh perf t5-memory-explorer, one launch with the empty project and one with the memory project in each"
         },
