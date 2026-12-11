@@ -1,7 +1,7 @@
 //! GeppIO Code over a Git repository the runner builds with the system `git`
 //! ([`super::fixtures::prepare_repository`]): the Explorer's decorations, the Git activity,
 //! a comparison, staging and unstaging, the history and the Git window; and over the same
-//! repository in the SHA-256 object format, whose reads are the same.
+//! repository in the SHA-256 object format, whose reads and index actions are the same.
 use serde_json::Value;
 
 use super::Case;
@@ -28,9 +28,16 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "code-git-sha256",
-        description: "a SHA-256 Git repository: decorations, changes, a comparison, history",
+        description: "a SHA-256 Git repository: decorations, changes, a comparison, staging, history",
         launches: &[SHA256_LAUNCH],
-        snapshots: &["explorer", "activity", "comparison", "history"],
+        snapshots: &[
+            "explorer",
+            "activity",
+            "comparison",
+            "staged",
+            "unstaged",
+            "history",
+        ],
         skip: Some(super::fixtures::git_missing),
         run: sha256_flow,
     },
@@ -101,8 +108,8 @@ fn history(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("history")
 }
 
-pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
-    let notes = open_and_compare(s)?;
+/// `notes.txt` (change row `notes`) staged, then unstaged again.
+fn stage_and_unstage(s: &mut Session, notes: &str) -> Result<(), Failure> {
     s.click(&format!("git-code-action-working-{notes}"))?;
     s.wait_for("notes.txt staged", |st| {
         idle_git(st) && git(st)["staged"] == 2 && git(st)["unstaged"] == 0
@@ -113,7 +120,12 @@ pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
     s.wait_for("notes.txt unstaged", |st| {
         idle_git(st) && git(st)["staged"] == 1 && git(st)["unstaged"] == 1
     })?;
-    s.snapshot("unstaged")?;
+    s.snapshot("unstaged")
+}
+
+pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
+    let notes = open_and_compare(s)?;
+    stage_and_unstage(s, &notes)?;
     history(s)?;
     s.click("code-git-window")?;
     s.wait_for("the Git window", |st| {
@@ -122,11 +134,10 @@ pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("window")
 }
 
-/// The reads of [`git_flow`] in the SHA-256 repository: its Explorer, its activity, a
-/// comparison and the history. That no change offers Stage or Unstage there is proven by the
-/// boundary test `the_index_write_refuses_a_sha256_repository` (`git_fs.rs`); the snapshots
-/// cannot show it.
+/// [`git_flow`] in the SHA-256 repository, without the Git window: its Explorer, its
+/// activity, a comparison, staging and unstaging, and the history.
 pub fn sha256_flow(s: &mut Session) -> Result<(), Failure> {
-    open_and_compare(s)?;
+    let notes = open_and_compare(s)?;
+    stage_and_unstage(s, &notes)?;
     history(s)
 }

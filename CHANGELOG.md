@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.64
+
+- Stage and Unstage work in Git repositories of the SHA-256 object format as in other repositories: a modified, new or deleted file, and an empty file created or deleted. Before, each change there said that special indexes do not allow the action.
+- Before Git reads a repository's index, GeppIO checks that the index belongs to the repository's object format: by its checksum, or by its entries when it was written without one. An index of the other format, or one whose checksum does not match its content, now shows the Git index message; before, Git could misread it and show wrong changes.
+- Stage and Unstage write only when the Git that GeppIO runs reads the repository's object format (otherwise the Git configuration message shows), and when the repository's configuration and index are still the ones the action was prepared from (otherwise the Git index message, or the message that the folder or the Git query changed). The patch they apply must have exactly the shape of one file's change and name exactly its two versions. In each case nothing is written.
+- When Stage or Unstage is refused because of the repository's object folder (for example after Git packed its objects with their extra files), the Git metadata message now shows, and a refused patch or index shows the Git index message; before, both said the working tree held an unsupported file or name. A repository whose `index` is not a plain file, or whose `HEAD` or `packed-refs` is a folder, shows the Git index or metadata message before Git runs; before, Git was asked to read it.
+- The rest is test tooling: the SHA-256 application case also stages and unstages a file.
+
 ## 0.2.0-beta.63
 
 - GeppIO reads Git repositories of the SHA-256 object format, GeppIO's own included: the Explorer's letters, the Git panel's changes, comparisons and the history work there as in other repositories. Before, such a repository showed the Git metadata message. Stage and Unstage are not offered in it yet: each change says that special indexes do not allow the action.

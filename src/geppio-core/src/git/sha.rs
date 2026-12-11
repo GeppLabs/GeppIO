@@ -1,6 +1,6 @@
 //! Project-owned SHA-1 and SHA-256 (FIPS 180-4), the two digests the Git model needs: the
-//! object names of the two object formats ([`super::format`]), SHA-1 for the ordinary
-//! index's checksum, and SHA-256 for the change witnesses.
+//! object names and index checksums of the two object formats ([`super::format`]), and
+//! SHA-256 for the change witnesses.
 
 /// An incremental SHA-1.
 #[derive(Clone, Debug)]

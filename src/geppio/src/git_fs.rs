@@ -18,19 +18,22 @@
 //!   references in files; any other extension, filters, `core.worktree`, external excludes or
 //!   attributes, a bare repository and an unknown format refuse. Every object name read
 //!   afterwards, from the copy's walk to each parser of Git's output, has the format's
-//!   length, and each object the history reads is hashed with its digest; the index write
-//!   runs only in a SHA-1 repository;
+//!   length, each object the history reads is hashed with its digest, and the index's
+//!   framing and trailer are checked by the format before Git reads it ([`index::framed`]);
+//!   the index write runs only once the private copy's Git names the same format;
 //! - walks the working tree breadth-first, asking Git's `check-ignore` per level, so
 //!   ignored untracked trees are never entered, and checks folder, rule-file and link
 //!   witnesses around status;
 //! - removes its private folder at the end.
 //!
-//! **The one write** ("Preparar"/"Despreparar") witnesses the metadata and the selected
-//! file, prepares a single full-index binary patch between two private trees, checks the
-//! real object folder, and only then runs `apply --cached` with `GIT_INDEX_FILE` and
-//! `GIT_OBJECT_DIRECTORY` pointing at the real index and objects. Git takes the index lock
-//! and checks the preimage itself; the result is checked entry by entry afterwards, and any
-//! failure after the write started is reported as uncertain.
+//! **The one write** ("Preparar"/"Despreparar"), in either object format once the private
+//! copy's Git names the configured one, witnesses the metadata and the selected file,
+//! prepares a single full-index binary patch between two private trees ([`patch::checked`]),
+//! checks the real object folder, that the configuration is still the one copied and that
+//! the real index parses with the format, and only then runs `apply --cached` with
+//! `GIT_INDEX_FILE` and `GIT_OBJECT_DIRECTORY` pointing at the real index and objects. Git
+//! takes the index lock and checks the preimage itself; the result is checked entry by entry
+//! afterwards, and any failure after the write started is reported as uncertain.
 //!
 //! Paths stay here; results carry repository-relative names and fixed messages only.
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -49,6 +52,7 @@ use geppio_core::git::limits::{
     OUTPUT, TEXT, TIMEOUT_MS,
 };
 use geppio_core::git::listing;
+use geppio_core::git::patch;
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS, relative_name};
 use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason, GitStatus};
@@ -66,8 +70,6 @@ use crate::i18n::Msg;
 
 type R<T> = Result<T, GitFailure>;
 
-/// The empty blob's name in the one format the index write runs in.
-const EMPTY_BLOB: &str = ObjectFormat::Sha1.empty_blob();
 /// Why a change cannot be staged or unstaged.
 const OUT_OF_BOUNDS: Msg = Msg::GitStageOutOfBounds;
 const NOT_ORDINARY: Msg = Msg::GitStageNotOrdinary;
@@ -1259,54 +1261,6 @@ fn sweep_stale(base: &str, started: std::time::SystemTime, now: std::time::Syste
     removed
 }
 
-/// The patch the index write applies: exactly one file's header, a binary patch (or the
-/// proven empty-file creation or deletion), with unchanged modes left out so Git keeps the
-/// mode it reads under its lock. Its names are SHA-1's, the one format the write runs in.
-pub fn checked_patch(
-    rendered: &str,
-    old: Option<&IndexEntry>,
-    target: Option<&IndexEntry>,
-) -> R<String> {
-    let empty_change = (old.is_some_and(|o| o.oid == EMPTY_BLOB) && target.is_none())
-        || (old.is_none() && target.is_some_and(|t| t.oid == EMPTY_BLOB));
-    if !rendered.starts_with("diff --git ")
-        || rendered.contains("\ndiff --git ")
-        || (!rendered.contains("\nGIT binary patch\n") && !empty_change)
-    {
-        return Err(GitFailure::unsupported());
-    }
-    if old.is_none() || target.is_none() {
-        return Ok(rendered.to_owned());
-    }
-    // `^(index <40>..<40>) 100(644|755)$` (first match, multiline): drop the mode.
-    let mut out = String::with_capacity(rendered.len());
-    let mut done = false;
-    for line in rendered.split_inclusive('\n') {
-        let body = line.strip_suffix('\n').unwrap_or(line);
-        if !done
-            && let Some(rest) = body.strip_prefix("index ")
-            && rest.len() == 40 + 2 + 40 + 7
-            && rest
-                .get(..40)
-                .is_some_and(|h| ObjectFormat::Sha1.hex_name(h))
-            && rest.get(40..42) == Some("..")
-            && rest
-                .get(42..82)
-                .is_some_and(|h| ObjectFormat::Sha1.hex_name(h))
-            && matches!(rest.get(82..), Some(" 100644" | " 100755"))
-        {
-            out.push_str(&body[..6 + 82]);
-            if line.ends_with('\n') {
-                out.push('\n');
-            }
-            done = true;
-            continue;
-        }
-        out.push_str(line);
-    }
-    Ok(out)
-}
-
 /// The operation's budgets: its deadline and the combined entry budget.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -1403,10 +1357,7 @@ pub fn run_with(
         if run.write_started {
             return GitError::Uncertain.into();
         }
-        if error.kind == GitError::Unsupported && error.reason.is_none() {
-            return GitFailure::with(GitError::Unsupported, run.phase);
-        }
-        error
+        error.or_reason(run.phase)
     });
     // `finish`: cleanup, the grant once more, then the history snapshot is published.
     let finish = (|| -> R<()> {
@@ -1585,6 +1536,7 @@ fn body(
     make_dir(&shadow)?;
     let mut bytes = 0usize;
     let mut folders = Vec::new();
+    let mut copied_index = None;
     for name in ["HEAD", "index", "packed-refs", "refs", "objects"] {
         let source = paths::join(&git, name);
         let target = paths::join(&shadow, name);
@@ -1595,7 +1547,14 @@ fn body(
             continue;
         }
         let meta = lstat(&source)?;
+        // The index is a plain file, and only `refs` and `objects` are folders.
+        if name == "index" && meta.kind != Kind::File {
+            return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
+        }
         if meta.kind == Kind::Directory {
+            if !matches!(name, "refs" | "objects") {
+                return Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
+            }
             // Filled once the configuration gave the format of the names inside.
             make_dir(&target)?;
             folders.push((name, source, target));
@@ -1605,10 +1564,8 @@ fn body(
         if bytes > METADATA {
             return Err(GitFailure::limit());
         }
-        write_new(
-            &target,
-            &bounded_read(&source, (meta.size as usize).min(METADATA))?,
-        )?;
+        let copied = bounded_read(&source, (meta.size as usize).min(METADATA))?;
+        write_new(&target, &copied)?;
         run.timing.copied(meta.size);
         if name == "index" {
             // Git trusts the index time to detect racily clean entries: a newer copy could
@@ -1626,6 +1583,7 @@ fn body(
                 .open(host(&target)?)
                 .and_then(|f| f.set_modified(rounded))
                 .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+            copied_index = Some(copied);
         }
         run.timing.mark(Phase::copy_of(name));
     }
@@ -1681,11 +1639,27 @@ fn body(
     )?;
     let checked = RepositoryConfig::parse(git_status::decode(&records)?)?;
     let format = checked.format();
-    // The index write stays SHA-1's: refused in any other format before it starts.
-    if mutation.is_some() && format != ObjectFormat::Sha1 {
-        return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
+    // Git reads the copied index only with the format's framing and trailer.
+    let special = GitFailure::with(GitError::Unsupported, GitReason::Index);
+    if let Some(copied) = &copied_index {
+        index::framed(copied, format).map_err(|_| special)?;
     }
-    overwrite(&config, checked.render().as_bytes())?;
+    let private = checked.render();
+    #[cfg(test)]
+    let private = PRIVATE_CONFIG
+        .with(|c| c.borrow().clone())
+        .unwrap_or(private);
+    overwrite(&config, private.as_bytes())?;
+    // The write runs only where the private copy's Git names the configured format.
+    if mutation.is_some() {
+        let shown = run.invoke(&["rev-parse", "--show-object-format"], 256, Io::default())?;
+        if git_status::decode(&shown)?.trim_end() != format.value() {
+            return Err(GitFailure::with(
+                GitError::Unsupported,
+                GitReason::Configuration,
+            ));
+        }
+    }
     run.timing.mark(Phase::Setup);
     run.phase = GitReason::Metadata;
     for (name, source, target) in folders {
@@ -1746,12 +1720,10 @@ fn body(
     if let Some((branch, detached)) = branch {
         let mut changes = run.status(store, &tree)?;
         let index_path = paths::join(&shadow, "index");
-        // The index write runs only in SHA-1, so no change of another format offers it.
-        let ordinary = format == ObjectFormat::Sha1
-            && (!exists(&index_path)?
-                || bounded_read(&index_path, METADATA)
-                    .ok()
-                    .is_some_and(|bytes| index::ordinary(Some(&bytes)).is_ok()));
+        let ordinary = !exists(&index_path)?
+            || bounded_read(&index_path, METADATA)
+                .ok()
+                .is_some_and(|bytes| index::ordinary(Some(&bytes), format).is_ok());
         let mut witnesses = HashMap::new();
         for change in &mut changes {
             run.check()?;
@@ -1884,8 +1856,8 @@ fn branch_object(shadow: &str, head: &str, format: ObjectFormat) -> R<()> {
     Ok(())
 }
 
-/// The index write, in a repository whose object format is `format` (SHA-1: the write is
-/// refused in any other before it starts).
+/// The index write, in a repository whose object format is `format`, every index read and
+/// every object name of that format.
 #[allow(clippy::too_many_arguments)]
 fn mutate(
     store: &mut GitStore,
@@ -1900,9 +1872,6 @@ fn mutate(
     authority: &Authority,
     format: ObjectFormat,
 ) -> R<Reply> {
-    if format != ObjectFormat::Sha1 {
-        return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
-    }
     let working = join(path, &change.name);
     let index_path = paths::join(git, "index");
     let fresh = run.status(store, tree)?;
@@ -1919,7 +1888,8 @@ fn mutate(
     }
     let shadow_index = paths::join(shadow, "index");
     let entries = if exists(&shadow_index)? {
-        index::ordinary(Some(&bounded_read(&shadow_index, METADATA)?))?
+        index::ordinary(Some(&bounded_read(&shadow_index, METADATA)?), format)
+            .map_err(|e| e.or_reason(GitReason::Index))?
     } else {
         Vec::new()
     };
@@ -2043,13 +2013,34 @@ fn mutate(
         OUTPUT,
         Io::default(),
     )?;
-    let patch = checked_patch(git_status::decode(&patch)?, old.as_ref(), target.as_ref())?;
+    let rendered = git_status::decode(&patch)?;
+    let patch = patch::checked(rendered, old.as_ref(), target.as_ref(), format)
+        .map_err(|e| e.or_reason(GitReason::Index))?;
     let objects = paths::join(git, "objects");
-    run.validate_objects(&objects, format)?;
+    run.validate_objects(&objects, format)
+        .map_err(|e| e.or_reason(GitReason::Metadata))?;
     let fixed = run.metadata_witness(git, false)?;
     if run.metadata_witness(git, true)? != metadata
         || Some(&run.action_witness(path, &change.name)?) != authority.files.get(&change.id)
     {
+        return Err(GitFailure::stale());
+    }
+    // The configuration is still the one the format was read from, and the real index parses
+    // with the format into the entries the patch was made from.
+    #[cfg(test)]
+    for (name, bytes) in LATE_WRITES.with(std::cell::RefCell::take) {
+        overwrite(&paths::join(git, name), &bytes)?;
+    }
+    let copied = paths::parent(shadow).map(|home| paths::join(home, "source-config"));
+    let copied = bounded_read(&copied.ok_or(GitError::Invalid)?, 64 * 1024)?;
+    if bounded_read(&paths::join(git, "config"), 64 * 1024)? != copied {
+        return Err(GitFailure::stale());
+    }
+    let real = exists(&index_path)?
+        .then(|| bounded_read(&index_path, METADATA))
+        .transpose()?;
+    let special = GitFailure::with(GitError::Unsupported, GitReason::Index);
+    if index::ordinary(real.as_deref(), format).map_err(|_| special)? != entries {
         return Err(GitFailure::stale());
     }
     run.folder()?;
@@ -2066,7 +2057,7 @@ fn mutate(
             ignore_query: false,
         },
     )?;
-    let mut actual = index::ordinary(Some(&bounded_read(&index_path, METADATA)?))?;
+    let mut actual = index::ordinary(Some(&bounded_read(&index_path, METADATA)?), format)?;
     let mut expected: Vec<IndexEntry> = entries
         .into_iter()
         .filter(|e| e.name != change.name)
@@ -2341,6 +2332,12 @@ fn history_read(
 thread_local! {
     /// The last private folder this thread created (tests check its removal).
     static LAST_TEMPORARY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// A private configuration that replaces the one rendered from the repository's (tests of
+    /// the write's format check).
+    static PRIVATE_CONFIG: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// Metadata files (by name in the real `.git`) written over after the write's last witness
+    /// check (tests of its checks of the configuration and the index).
+    static LATE_WRITES: std::cell::RefCell<Vec<(&'static str, Vec<u8>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[cfg(test)]
@@ -2408,27 +2405,29 @@ mod tests {
         let patch = format!(
             "diff --git a/a.txt b/a.txt\nindex {a}..{b} 100644\nGIT binary patch\nliteral 1\nIcmZpc00001\n\nliteral 1\nIcmZpc00001\n\n"
         );
-        let checked = checked_patch(&patch, Some(&entry(&a)), Some(&entry(&b))).unwrap();
+        let checked = patch::checked(&patch, Some(&entry(&a)), Some(&entry(&b)), SHA1).unwrap();
         assert!(checked.contains(&format!("\nindex {a}..{b}\nGIT binary patch\n")));
         assert!(
-            checked_patch(
+            patch::checked(
                 &format!("{patch}diff --git a/b b/b\n"),
                 None,
-                Some(&entry(&b))
+                Some(&entry(&b)),
+                SHA1
             )
             .is_err()
         );
         assert!(
-            checked_patch(
+            patch::checked(
                 "diff --git a/a b/a\n--- a/a\n+++ b/a\n",
                 Some(&entry(&a)),
-                Some(&entry(&b))
+                Some(&entry(&b)),
+                SHA1
             )
             .is_err()
         );
         // The proven empty-file creation needs no binary section.
         let created = "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n";
-        assert!(checked_patch(created, None, Some(&entry(EMPTY_BLOB))).is_ok());
+        assert!(patch::checked(created, None, Some(&entry(SHA1.empty_blob())), SHA1).is_ok());
     }
 
     /// A disposable repository under the canonical temporary folder, built with the fixed
@@ -2776,8 +2775,7 @@ mod tests {
     /// A SHA-256 repository through the same boundary, with the results of the SHA-1 one:
     /// status with its branch, a comparison, a history page, a commit's details and a
     /// historical comparison; from loose objects and references, then from one pack and
-    /// packed references, then on a detached `HEAD`. Its index is not SHA-1's, so no change
-    /// offers Stage or Unstage.
+    /// packed references, then on a detached `HEAD`. Stage and Unstage are offered as there.
     #[cfg(windows)]
     #[test]
     fn a_sha256_repository_through_the_isolated_boundary() {
@@ -2822,11 +2820,11 @@ mod tests {
                     ("docs/notas.txt".to_owned(), '?', '?'),
                 ]
             );
-            for change in &status.changes {
-                assert!(!change.stage && !change.unstage, "{change:?}");
-                assert_eq!(change.action_reason, Some(NOT_ORDINARY));
-            }
             let main = by(&status, "src/main.ts");
+            assert!(main.stage && !main.unstage, "{main:?}");
+            assert!(by(&status, "LEIA-ME.md").unstage);
+            assert!(by(&status, "docs/notas.txt").stage);
+            assert!(status.changes.iter().all(|c| c.action_reason.is_none()));
             match run(&mut store, Request::Compare(main.id), &root, &cancel) {
                 Ok(Reply::Comparison(c)) => assert_eq!(
                     (c.original.as_str(), c.modified.as_str()),
@@ -2999,20 +2997,76 @@ mod tests {
         }
     }
 
-    /// The index write stays SHA-1's. In a SHA-256 repository no change offers it, with an
-    /// index or before it has one, a request for it is refused, and even a snapshot that
-    /// allowed Stage or Unstage is refused once the configuration names the format, after the
-    /// version and configuration runs only; the real index is the same, byte for byte.
+    /// A run of `root` that runs no Git, for the witnesses a test gives a forged snapshot.
+    #[cfg(windows)]
+    fn probe<'a>(root: &'a Root, cancel: &'a AtomicBool) -> Run<'a> {
+        Run {
+            root,
+            cancel,
+            deadline: Instant::now() + Duration::from_millis(TIMEOUT_MS),
+            temporary: None,
+            write_started: false,
+            phase: GitReason::Layout,
+            executable: String::new(),
+            base: Vec::new(),
+            nodes: 0,
+            limit: NODES,
+            timing: Timing::start(),
+        }
+    }
+
+    /// The real Git's porcelain status of the fixture, its rows sorted.
+    #[cfg(windows)]
+    fn real_status(fixture: &Fixture) -> Vec<String> {
+        let out = fixture.git(
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+            b"",
+        );
+        let mut rows: Vec<String> = String::from_utf8(out)
+            .unwrap()
+            .split('\0')
+            .filter(|r| !r.is_empty())
+            .map(str::to_owned)
+            .collect();
+        rows.sort();
+        rows
+    }
+
+    /// Stage and Unstage in a SHA-256 repository, as in a SHA-1 one: before it has an index (a
+    /// new file staged and unstaged on its unborn branch), then a modified, a new and a deleted
+    /// file, and an empty file created and deleted. After each write the index is an ordinary
+    /// SHA-256 one, and the real Git's status is compared at four points. An index then written
+    /// without its checksum reads, Git agreeing, and offers neither action.
     #[cfg(windows)]
     #[test]
-    fn the_index_write_refuses_a_sha256_repository() {
+    fn stage_and_unstage_in_a_sha256_repository() {
         let Some(fixture) = Fixture::new("sha256-write") else {
             return;
         };
         let root = fixture.root();
         let mut store = GitStore::new();
         let cancel = AtomicBool::new(false);
-        // A new repository without an index: its untracked file is not offered either.
+        let index = join(&fixture.repo, ".git/index");
+        let act = |store: &mut GitStore, name: &str, stage: bool| {
+            let status = status_of(store, &root);
+            let Some(change) = status.changes.iter().find(|c| c.name == name) else {
+                panic!("no change of {name} in {status:?}");
+            };
+            let request = if stage {
+                assert!(change.stage, "{change:?}");
+                Request::Stage(change.id)
+            } else {
+                assert!(change.unstage, "{change:?}");
+                Request::Unstage(change.id)
+            };
+            assert_eq!(
+                run(store, request, &root, &cancel),
+                Ok(Reply::Mutated),
+                "{name}"
+            );
+            let written = std::fs::read(&index).unwrap();
+            assert!(index::ordinary(Some(&written), SHA256).is_ok(), "{name}");
+        };
         fixture.git(
             &[
                 "init",
@@ -3023,66 +3077,349 @@ mod tests {
             b"",
         );
         fixture.write("novo.txt", "novo\n");
-        assert!(!exists(&join(&fixture.repo, ".git/index")).unwrap());
-        let fresh = status_of(&mut store, &root);
-        assert_eq!(columns(&fresh), [("novo.txt".to_owned(), '?', '?')]);
-        assert!(!fresh.changes[0].stage && fresh.changes[0].action_reason == Some(NOT_ORDINARY));
+        assert!(!exists(&index).unwrap());
+        act(&mut store, "novo.txt", true);
+        assert_eq!(real_status(&fixture), ["A  novo.txt"]);
+        act(&mut store, "novo.txt", false);
+        assert_eq!(real_status(&fixture), ["?? novo.txt"]);
         std::fs::remove_file(join(&fixture.repo, "novo.txt")).unwrap();
         fixture.repo_teste_in(SHA256);
-        let index = join(&fixture.repo, ".git/index");
-        let before = std::fs::read(&index).unwrap();
-        let status = status_of(&mut store, &root);
-        let main = status
-            .changes
-            .iter()
-            .find(|c| c.name == "src/main.ts")
-            .unwrap()
-            .clone();
-        assert!(!main.stage && main.action_reason == Some(NOT_ORDINARY));
-        // Without the action's witness the request is stale.
+        act(&mut store, "src/main.ts", true);
+        act(&mut store, "LEIA-ME.md", false);
+        act(&mut store, "docs/notas.txt", true);
+        std::fs::remove_file(join(&fixture.repo, "src/util.ts")).unwrap();
+        act(&mut store, "src/util.ts", true);
+        fixture.write("vazio.txt", "");
+        act(&mut store, "vazio.txt", true);
         assert_eq!(
-            run(&mut store, Request::Stage(main.id), &root, &cancel),
-            Err(GitFailure::stale())
+            real_status(&fixture),
+            [
+                " M LEIA-ME.md",
+                "A  docs/notas.txt",
+                "A  vazio.txt",
+                "D  src/util.ts",
+                "M  src/main.ts"
+            ]
         );
-        // A snapshot that offered the action, with its witness, reaches the format's refusal.
-        for (name, request) in [
-            ("src/main.ts", Request::Stage as fn(u64) -> Request),
-            ("LEIA-ME.md", Request::Unstage),
-        ] {
-            let status = status_of(&mut store, &root);
-            let id = status.changes.iter().find(|c| c.name == name).unwrap().id;
-            let probe = Run {
-                root: &root,
-                cancel: &cancel,
-                deadline: Instant::now() + Duration::from_millis(TIMEOUT_MS),
-                temporary: None,
-                write_started: false,
-                phase: GitReason::Layout,
-                executable: String::new(),
-                base: Vec::new(),
-                nodes: 0,
-                limit: NODES,
-                timing: Timing::start(),
+        let staged = fixture.git(&["ls-files", "--stage", "--", "vazio.txt"], b"");
+        assert!(
+            String::from_utf8(staged)
+                .unwrap()
+                .contains(SHA256.empty_blob())
+        );
+        act(&mut store, "src/util.ts", false);
+        std::fs::remove_file(join(&fixture.repo, "vazio.txt")).unwrap();
+        act(&mut store, "vazio.txt", true);
+        act(&mut store, "docs/notas.txt", false);
+        assert_eq!(
+            real_status(&fixture),
+            [
+                " D src/util.ts",
+                " M LEIA-ME.md",
+                "?? docs/notas.txt",
+                "M  src/main.ts"
+            ]
+        );
+        assert!(!exists(&join(&fixture.repo, ".git/index.lock")).unwrap());
+        let before = real_status(&fixture);
+        let time = std::fs::metadata(&index).unwrap().modified().unwrap();
+        let mut unchecked = std::fs::read(&index).unwrap();
+        let end = unchecked.len() - SHA256.bytes();
+        unchecked[end..].fill(0);
+        std::fs::write(&index, &unchecked).unwrap();
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&index)
+            .unwrap();
+        file.set_modified(time).unwrap();
+        let status = status_of(&mut store, &root);
+        assert_eq!(status.changes.len(), before.len());
+        for change in &status.changes {
+            assert!(!change.stage && !change.unstage, "{change:?}");
+            assert_eq!(change.action_reason, Some(NOT_ORDINARY));
+        }
+        assert_eq!(real_status(&fixture), before);
+    }
+
+    /// An index of the other format, with its checksum or written without one, refuses as a
+    /// special index: a write that a snapshot of the same metadata allowed, status and
+    /// history stop right after the version and configuration runs, before the object folder
+    /// is copied, instead of letting Git misread it, and the index is the same, byte for byte.
+    /// (Without its checksum, a SHA-256 index read in a SHA-1 repository reaches the check of
+    /// its entries; a SHA-1 one in a SHA-256 repository ends in content, not in a zero
+    /// trailer of that length, and fails the checksum.) Replaced after the write's last
+    /// witness check, where no witness can see it, the real index is read once more before
+    /// the write: one of the other format refuses as special, one of the format with other
+    /// entries as stale, and nothing is written. The repository's own index reads again.
+    #[cfg(windows)]
+    #[test]
+    fn an_index_of_the_other_format_refuses_the_write() {
+        let special = GitFailure::with(GitError::Unsupported, GitReason::Index);
+        for (format, other) in [(SHA256, SHA1), (SHA1, SHA256)] {
+            let (Some(fixture), Some(foreign)) = (
+                Fixture::new(&format!("index-{}", format.value())),
+                Fixture::new(&format!("index-of-{}", other.value())),
+            ) else {
+                return;
             };
-            let witness = probe.action_witness(&root.path, name).unwrap();
-            if let (Some((_, status)), Some(authority)) =
-                (store.status.as_mut(), &mut store.authority)
-            {
-                for change in status.changes.iter_mut().filter(|c| c.id == id) {
-                    change.stage = true;
-                    change.unstage = true;
-                }
-                authority.files.insert(id, witness);
+            fixture.repo_teste_in(format);
+            foreign.repo_teste_in(other);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let cancel = AtomicBool::new(false);
+            let git = join(&fixture.repo, ".git");
+            let index = join(&git, "index");
+            let own = std::fs::read(&index).unwrap();
+            // Each index written keeps the time Git gave the first, so Git still checks the
+            // content of the files changed in the same second (a newer index would hide them).
+            let time = std::fs::metadata(&index).unwrap().modified().unwrap();
+            let put = |bytes: &[u8]| {
+                std::fs::write(&index, bytes).unwrap();
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&index)
+                    .unwrap();
+                file.set_modified(time).unwrap();
+            };
+            let checked = std::fs::read(join(&foreign.repo, ".git/index")).unwrap();
+            let mut unchecked = checked.clone();
+            let end = unchecked.len() - other.bytes();
+            unchecked[end..].fill(0);
+            for (foreign_index, name, stage) in [
+                (checked.clone(), "src/main.ts", true),
+                (unchecked, "LEIA-ME.md", false),
+            ] {
+                put(&own);
+                let status = status_of(&mut store, &root);
+                let Some(change) = status.changes.iter().find(|c| c.name == name) else {
+                    panic!("no change of {name} in {status:?}");
+                };
+                assert!(
+                    change.stage == stage && change.unstage != stage,
+                    "{change:?}"
+                );
+                let request = if stage {
+                    Request::Stage(change.id)
+                } else {
+                    Request::Unstage(change.id)
+                };
+                // The snapshot's witness follows the foreign index, so only its format refuses.
+                put(&foreign_index);
+                let metadata = probe(&root, &cancel).metadata_witness(&git, true).unwrap();
+                store.authority.as_mut().unwrap().metadata = metadata;
+                assert_eq!(
+                    run(&mut store, request, &root, &cancel),
+                    Err(special),
+                    "{format:?} {name}"
+                );
+                let spent = store.take_timing();
+                assert_eq!(
+                    (spent.of(Phase::Objects), spent.programs),
+                    (0, 2),
+                    "{spent:?}"
+                );
+                assert_eq!(std::fs::read(&index).unwrap(), foreign_index);
+                assert!(!exists(&join(&git, "index.lock")).unwrap());
+                assert_eq!(
+                    run(&mut store, Request::Status, &root, &cancel).map(|_| ()),
+                    Err(special)
+                );
+                let spent = store.take_timing();
+                assert_eq!(
+                    (spent.of(Phase::Objects), spent.programs),
+                    (0, 2),
+                    "{spent:?}"
+                );
+                assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(special));
+                let spent = store.take_timing();
+                assert_eq!(
+                    (spent.of(Phase::Objects), spent.programs),
+                    (0, 2),
+                    "{spent:?}"
+                );
             }
+            put(&own);
+            fixture.git(&["add", "--", "docs/notas.txt"], b"");
+            let other_entries = std::fs::read(&index).unwrap();
+            for (replacement, refusal) in [(checked, special), (other_entries, GitFailure::stale())]
+            {
+                put(&own);
+                let status = status_of(&mut store, &root);
+                let main = status
+                    .changes
+                    .iter()
+                    .find(|c| c.name == "src/main.ts")
+                    .unwrap();
+                LATE_WRITES.with(|c| c.borrow_mut().push(("index", replacement.clone())));
+                let result = run(&mut store, Request::Stage(main.id), &root, &cancel);
+                let reached = LATE_WRITES.with(|c| c.borrow().is_empty());
+                assert!(reached, "the write's last check was reached");
+                assert_eq!(result, Err(refusal), "{format:?}");
+                assert_eq!(std::fs::read(&index).unwrap(), replacement);
+                assert!(!exists(&join(&git, "index.lock")).unwrap());
+            }
+            put(&own);
+            assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+        }
+    }
+
+    /// A private configuration of the other format (as if it were rendered wrong) never
+    /// reaches the write: the private copy's Git names another format right after the
+    /// configuration run, so Stage and Unstage stop after the version, configuration and format
+    /// runs, before the object folder is copied, with the configuration's message, and the
+    /// index is the same, byte for byte. With the configuration rendered from the repository's
+    /// the same write passes.
+    #[cfg(windows)]
+    #[test]
+    fn a_private_configuration_of_the_other_format_writes_nothing() {
+        let special = GitFailure::with(GitError::Unsupported, GitReason::Configuration);
+        for (format, other) in [(SHA256, SHA1), (SHA1, SHA256)] {
+            let Some(fixture) = Fixture::new(&format!("private-{}", format.value())) else {
+                return;
+            };
+            fixture.repo_teste_in(format);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let cancel = AtomicBool::new(false);
+            let index = join(&fixture.repo, ".git/index");
+            let named = format!(
+                "core.repositoryformatversion\n1\0extensions.objectformat\n{}\0",
+                other.value()
+            );
+            let wrong = RepositoryConfig::parse(&named).unwrap().render();
+            for (name, stage) in [("src/main.ts", true), ("LEIA-ME.md", false)] {
+                let status = status_of(&mut store, &root);
+                let id = status.changes.iter().find(|c| c.name == name).unwrap().id;
+                let request = if stage {
+                    Request::Stage(id)
+                } else {
+                    Request::Unstage(id)
+                };
+                let before = std::fs::read(&index).unwrap();
+                PRIVATE_CONFIG.with(|c| *c.borrow_mut() = Some(wrong.clone()));
+                let result = run(&mut store, request, &root, &cancel);
+                PRIVATE_CONFIG.with(|c| *c.borrow_mut() = None);
+                assert_eq!(result, Err(special), "{format:?} {name}");
+                let spent = store.take_timing();
+                assert_eq!(
+                    (spent.of(Phase::Objects), spent.programs),
+                    (0, 3),
+                    "{spent:?}"
+                );
+                assert_eq!(std::fs::read(&index).unwrap(), before);
+                assert!(!exists(&join(&fixture.repo, ".git/index.lock")).unwrap());
+            }
+            let status = status_of(&mut store, &root);
+            let main = status
+                .changes
+                .iter()
+                .find(|c| c.name == "src/main.ts")
+                .unwrap();
             assert_eq!(
-                run(&mut store, request(id), &root, &cancel),
-                Err(GitFailure::with(GitError::Unsupported, GitReason::Index)),
+                run(&mut store, Request::Stage(main.id), &root, &cancel),
+                Ok(Reply::Mutated)
+            );
+        }
+    }
+
+    /// An `index` that is not a plain file refuses as a special index, and a `HEAD` or
+    /// `packed-refs` that is a folder as metadata, before any Git program runs; with each put
+    /// back the repository reads again.
+    #[cfg(windows)]
+    #[test]
+    fn an_index_head_or_packed_refs_of_another_kind_refuses() {
+        let Some(fixture) = Fixture::new("kinds") else {
+            return;
+        };
+        fixture.repo_teste();
+        fixture.git(&["pack-refs", "--all"], b"");
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        for (name, reason) in [
+            ("index", GitReason::Index),
+            ("HEAD", GitReason::Metadata),
+            ("packed-refs", GitReason::Metadata),
+        ] {
+            let path = join(&fixture.repo, &format!(".git/{name}"));
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
+            assert_eq!(
+                run(&mut store, Request::Status, &root, &cancel).map(|_| ()),
+                Err(GitFailure::with(GitError::Unsupported, reason)),
                 "{name}"
             );
+            assert_eq!(store.take_timing().programs, 0, "{name}");
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::write(&path, bytes).unwrap();
+            assert!(run(&mut store, Request::Status, &root, &cancel).is_ok());
+        }
+    }
+
+    /// The repository's configuration changed after the write's last witness check, where no
+    /// witness can see it, is not the one the format was read from: the write is stale and
+    /// nothing is written. Put back, the same write passes.
+    #[cfg(windows)]
+    #[test]
+    fn a_configuration_changed_before_the_write_writes_nothing() {
+        let Some(fixture) = Fixture::new("late-config") else {
+            return;
+        };
+        fixture.repo_teste_in(SHA256);
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        let index = join(&fixture.repo, ".git/index");
+        let config = join(&fixture.repo, ".git/config");
+        let original = std::fs::read(&config).unwrap();
+        let mut changed = original.clone();
+        changed.extend(b"# changed\n");
+        let status = status_of(&mut store, &root);
+        let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+        let before = std::fs::read(&index).unwrap();
+        LATE_WRITES.with(|c| c.borrow_mut().push(("config", changed.clone())));
+        let result = run(&mut store, Request::Stage(main.unwrap().id), &root, &cancel);
+        assert!(LATE_WRITES.with(|c| c.borrow().is_empty()), "reached");
+        assert_eq!(result, Err(GitFailure::stale()));
+        assert_eq!(std::fs::read(&config).unwrap(), changed);
+        assert_eq!(std::fs::read(&index).unwrap(), before);
+        assert!(!exists(&join(&fixture.repo, ".git/index.lock")).unwrap());
+        std::fs::write(&config, &original).unwrap();
+        let status = status_of(&mut store, &root);
+        let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+        assert_eq!(
+            run(&mut store, Request::Stage(main.unwrap().id), &root, &cancel),
+            Ok(Reply::Mutated)
+        );
+    }
+
+    /// In either format, a repository whose objects Git packed with its accelerators (a
+    /// reverse index, a commit graph) still offers Stage, and the write refuses it as
+    /// metadata (not as the working tree's), before anything is written.
+    #[cfg(windows)]
+    #[test]
+    fn a_packed_repository_refuses_the_write_as_metadata() {
+        for format in ObjectFormat::ALL {
+            let Some(fixture) = Fixture::new(&format!("packed-{}", format.value())) else {
+                return;
+            };
+            fixture.repo_teste_in(format);
+            fixture.git(&["-c", "gc.auto=0", "repack", "-a", "-d", "--quiet"], b"");
+            fixture.git(&["commit-graph", "write", "--reachable"], b"");
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let cancel = AtomicBool::new(false);
+            let index = join(&fixture.repo, ".git/index");
+            let before = std::fs::read(&index).unwrap();
+            let status = status_of(&mut store, &root);
+            let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+            let main = main.unwrap();
+            assert!(main.stage, "{main:?}");
             assert_eq!(
-                store.take_timing().programs,
-                2,
-                "the version and the configuration"
+                run(&mut store, Request::Stage(main.id), &root, &cancel),
+                Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata)),
+                "{format:?}"
             );
             assert_eq!(std::fs::read(&index).unwrap(), before);
             assert!(!exists(&join(&fixture.repo, ".git/index.lock")).unwrap());

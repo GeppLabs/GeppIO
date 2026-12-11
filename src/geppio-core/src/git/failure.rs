@@ -135,6 +135,15 @@ impl GitFailure {
         Self::new(GitError::Stale)
     }
 
+    /// `self`, with `reason` when it is a refusal (`Unsupported`) without one.
+    pub fn or_reason(self, reason: GitReason) -> Self {
+        if self.kind == GitError::Unsupported && self.reason.is_none() {
+            Self::with(GitError::Unsupported, reason)
+        } else {
+            self
+        }
+    }
+
     /// The public message: the reason's own message, else the kind's.
     pub fn message(self) -> Msg {
         self.reason
@@ -168,6 +177,15 @@ mod tests {
         assert!(pt.starts_with("Configuração Git não suportada"));
         let budget = GitFailure::with(GitError::Limit, GitReason::WorktreeBudget);
         assert_eq!(budget.message(), GitError::Limit.message());
+        // Only a refusal without a reason takes one.
+        let index = GitFailure::with(GitError::Unsupported, GitReason::Index);
+        assert_eq!(GitFailure::unsupported().or_reason(GitReason::Index), index);
+        assert_eq!(index.or_reason(GitReason::Metadata), index);
+        assert_eq!(budget.or_reason(GitReason::Index), budget);
+        assert_eq!(
+            GitFailure::stale().or_reason(GitReason::Index),
+            GitFailure::stale()
+        );
         assert_eq!(
             GitFailure::from(ExplorerError::Stale).message(),
             GitError::Stale.message()

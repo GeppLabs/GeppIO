@@ -1,0 +1,354 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura do painel inferior",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "code-activity-explorer",
+      "name": "Explorador",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [8.0, 167.0, 32.0, 32.0],
+      "id": "code-activity-git",
+      "name": "Alterações Git",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [8.0, 126.0, 32.0, 32.0],
+      "id": "code-activity-search",
+      "name": "Busca no projeto",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [716.0, 55.0, 123.0, 34.0],
+      "id": "code-editor-new",
+      "name": "Novo documento",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [847.0, 55.0, 97.0, 34.0],
+      "id": "code-editor-open",
+      "name": "Abrir arquivo",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [435.0, 103.0, 176.0, 16.0],
+      "id": "code-editor-recovery",
+      "name": "Recuperação ativa · texto simples",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [952.0, 55.0, 103.0, 34.0],
+      "id": "code-editor-save",
+      "name": "Salvar arquivo",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1164.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-all",
+      "name": "Salvar todos",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [1063.0, 55.0, 93.0, 34.0],
+      "id": "code-editor-save-as",
+      "name": "Salvar como",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [617.0, 103.0, 69.0, 16.0],
+      "id": "code-editor-split",
+      "name": "Dividir editor",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [349.0, 103.0, 80.0, 16.0],
+      "id": "code-editor-tabs",
+      "name": "Organizar abas",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [75.0, 137.0, 121.0, 34.0],
+      "id": "code-git-window",
+      "name": "Abrir Git em janela",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 85.0, 32.0, 32.0],
+      "id": "code-quick-open",
+      "name": "Abrir arquivo do projeto…",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 208.0, 32.0, 32.0],
+      "id": "code-tools-window",
+      "name": "Abrir relatórios do projeto",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [242.0, 329.0, 63.0, 21.0],
+      "id": "git-code-action-index-20",
+      "name": "Despreparar src/main.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [259.0, 387.0, 46.0, 21.0],
+      "id": "git-code-action-working-19",
+      "name": "Preparar notes.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [259.0, 445.0, 46.0, 21.0],
+      "id": "git-code-action-working-21",
+      "name": "Preparar draft.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [74.0, 180.0, 60.0, 16.0],
+      "id": "git-code-changes",
+      "name": "Alterações",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [74.0, 326.0, 164.0, 28.0],
+      "id": "git-code-file-index-20",
+      "name": "src/main.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [74.0, 384.0, 181.0, 28.0],
+      "id": "git-code-file-working-19",
+      "name": "notes.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [74.0, 442.0, 181.0, 28.0],
+      "id": "git-code-file-working-21",
+      "name": "draft.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [138.0, 180.0, 48.0, 16.0],
+      "id": "git-code-history",
+      "name": "Histórico",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [207.0, 95.0, 87.0, 34.0],
+      "id": "git-code-refresh",
+      "name": "Atualizar Git",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [74.0, 296.0, 231.0, 459.0],
+      "id": "git-code-scroll",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1046.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 200.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: <project>",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da barra lateral",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [252.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [734.0, 620.0, 50.0, 34.0],
+      "id": "terminal-close",
+      "name": "Encerrar",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [607.0, 620.0, 42.0, 34.0],
+      "id": "terminal-copy",
+      "name": "Copiar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 655.0, 901.0, 109.0],
+      "id": "terminal-host",
+      "name": null,
+      "role": "terminal",
+      "states": []
+    },
+    {
+      "bounds": [657.0, 620.0, 69.0, 34.0],
+      "id": "terminal-interrupt",
+      "name": "Interromper",
+      "role": "button",
+      "states": ["disabled"]
+    },
+    {
+      "bounds": [517.0, 620.0, 82.0, 34.0],
+      "id": "terminal-start",
+      "name": "Iniciar terminal",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "codeActivity": "git",
+    "explorer/git": true,
+    "git": {
+      "branch": "main",
+      "busy": false,
+      "changes": [" M notes.txt", "M  src/main.txt", "?? draft.txt"],
+      "commit": null,
+      "comparison": null,
+      "comparisonInline": null,
+      "comparisonLeft": null,
+      "error": null,
+      "history": null,
+      "mode": "changes",
+      "repo": true,
+      "staged": 1,
+      "unstaged": 1,
+      "untracked": 1,
+      "window": null
+    }
+  }
+}

@@ -313,7 +313,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it (the results also in English) |
 | `code-search-replace` | search options and an empty result, a replacement previewed and applied (checked on disk), one interrupted (the preview also in English) |
 | `code-git` | a Git repository: Explorer decorations, the Git activity, a comparison, staging and unstaging, the history, the Git window (the activity also in English) |
-| `code-git-sha256` | the same repository in the SHA-256 object format: Explorer decorations, the Git activity, a comparison, the history (that no change offers Stage or Unstage there is proven by `the_index_write_refuses_a_sha256_repository` in `src/geppio/src/git_fs.rs`, not by the snapshots) |
+| `code-git-sha256` | the same repository in the SHA-256 object format: Explorer decorations, the Git activity, a comparison, staging and unstaging, the history |
 | `code-terminal` | the terminal in the fixture project: no session, running, ended; toolbar, status and phase only (no session and running also in English) |
 | `code-recovery` | an unsaved draft written, offered again after the application reopens on the same profile, and restored (the notice and the copies also in English) |
 | `project-reports` | the project reports in their floating window: a report, the list of reports, another report (the first report also in English) |
@@ -354,7 +354,7 @@ It refuses to start, naming the build command, when `target/perf/geppio.exe` is 
 | `t7-rest-code` | the same in GeppIO Code with a small project open, reduced motion off; the focus and the pointer stay where opening the project left them (the focus is noted) | 0 frames |
 | `t-git-save` | in a repository of 1,000 files of generated text with one commit (about 10 MiB of loose objects, made with the system `git`), `notes.txt` changed by one character and saved with Ctrl+S, at rest: from the keystroke to the end of the first frame painted after the window took the Git result that followed the save (`since_input.shown.git`), with the frames to it, the longest of them, and the state's `gitRun` (the wait, the run per phase, the Git programs, the private copy); the snapshot must show `notes.txt` modified, and a refusal is noted with its code | none yet (budget `none`) |
 | `t-git-save-10000` | the same in a repository of 10,000 files in 20 folders, about 50 MiB of objects in one pack (loose, its objects and files would pass Git's budget of 20,000 entries) | none yet |
-| `t-git-save-sha256` | the same as `t-git-save` in a repository of the SHA-256 object format; an `unsupported` refusal (the configuration, the metadata or the index listing) fails it, any other code is noted | none yet |
+| `t-git-save-sha256` | the same as `t-git-save` in a repository of the SHA-256 object format; an `unsupported` refusal (the configuration, the metadata, the index's framing or the index listing) fails it, any other code is noted | none yet |
 | `t-open-file`, `t-open-file-1m` | six documents of 64 KiB (1,800 lines) or 1 MiB (30,000 lines), each opened once from the Explorer by a click, at rest: from the click to the end of the first frame painted after its text went into its new editor (`since_input.shown.text`), with the frames to it and the longest of them | none yet |
 
 How it measures:
