@@ -10,11 +10,16 @@
 //! - copies only `HEAD`, `index`, `packed-refs`, `refs/`, loose objects, matching pack/idx
 //!   pairs and bounded `info/exclude`/`info/attributes` into a fresh private folder under the
 //!   host's temporary folder (never inside the project), and runs Git with that copy as its
-//!   `--git-dir` and a configuration rebuilt from a few validated local `core` values
-//!   (`fsmonitor = false`, no hooks, aliases, filters, drivers, includes or network);
-//! - parses the original configuration as data only (`config --no-includes --file`) and
-//!   refuses extensions, filters, `core.worktree`, external excludes or attributes, a bare
-//!   repository and an unknown format;
+//!   `--git-dir` and a configuration rebuilt from a few validated local `core` values and the
+//!   object format (`fsmonitor = false`, no hooks, aliases, filters, drivers, includes or
+//!   network);
+//! - parses the original configuration as data only (`config --no-includes --file`,
+//!   [`RepositoryConfig`]) before the folders are copied: SHA-1 or SHA-256 objects with
+//!   references in files; any other extension, filters, `core.worktree`, external excludes or
+//!   attributes, a bare repository and an unknown format refuse. Every object name read
+//!   afterwards, from the copy's walk to each parser of Git's output, has the format's
+//!   length, and each object the history reads is hashed with its digest; the index write
+//!   runs only in a SHA-1 repository;
 //! - walks the working tree breadth-first, asking Git's `check-ignore` per level, so
 //!   ignored untracked trees are never entered, and checks folder, rule-file and link
 //!   witnesses around status;
@@ -35,12 +40,15 @@ use std::time::{Duration, Instant};
 
 use geppio_core::explorer::NodeId;
 use geppio_core::explorer::store;
+use geppio_core::git::config::RepositoryConfig;
+use geppio_core::git::format::{ObjectEntry, ObjectFormat, fan_out};
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, NODES,
     OUTPUT, TEXT, TIMEOUT_MS,
 };
+use geppio_core::git::listing;
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS, relative_name};
 use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason, GitStatus};
@@ -58,10 +66,8 @@ use crate::i18n::Msg;
 
 type R<T> = Result<T, GitFailure>;
 
-/// The empty blob's name.
-const EMPTY_BLOB: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
-/// The configuration every private copy starts from.
-const SAFE_CONFIG: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
+/// The empty blob's name in the one format the index write runs in.
+const EMPTY_BLOB: &str = ObjectFormat::Sha1.empty_blob();
 /// Why a change cannot be staged or unstaged.
 const OUT_OF_BOUNDS: Msg = Msg::GitStageOutOfBounds;
 const NOT_ORDINARY: Msg = Msg::GitStageNotOrdinary;
@@ -547,7 +553,9 @@ impl Run<'_> {
     }
 
     /// The private copy's recursive walk (`walk`): every name safe, no link, single-link
-    /// files only, and in `objects` only loose objects and pack/idx pairs.
+    /// files only, and in `objects` only loose objects and pack/idx pairs named in `format`
+    /// ([`ObjectFormat::object_entry`]; no MIDX, commit-graph, alternates, promisor or bitmap
+    /// data, and a name of the other format refuses).
     fn walk(
         &mut self,
         git: &str,
@@ -555,6 +563,7 @@ impl Run<'_> {
         target: &str,
         depth: usize,
         bytes: &mut usize,
+        format: ObjectFormat,
     ) -> R<()> {
         self.check()?;
         if depth > 32 {
@@ -577,25 +586,16 @@ impl Run<'_> {
             };
             let child = paths::join(source, name);
             if in_objects {
-                let relative = &child[objects.len() + 1..];
-                let object: Vec<&str> = relative.split('\\').collect();
-                // Optional accelerators can name further files: copy only ordinary loose
-                // objects and matching pack/idx pairs (no MIDX, commit-graph, alternates,
-                // promisor or bitmap data).
-                if object[0].eq_ignore_ascii_case("info") {
-                    continue;
-                }
-                if object[0].eq_ignore_ascii_case("pack") {
-                    if object.len() > 1 && !pack_name(&object[1..].join("/")) {
-                        continue;
-                    }
-                } else if !hex_name(object[0], 2)
-                    || (object.len() > 1 && (object.len() != 2 || !hex_name(object[1], 38)))
-                {
-                    return Err(GitFailure::unsupported());
+                let relative: Vec<&str> = child[objects.len() + 1..].split('\\').collect();
+                match format.object_entry(&relative) {
+                    ObjectEntry::Copy => {}
+                    ObjectEntry::Skip => continue,
+                    ObjectEntry::Refuse => return Err(GitFailure::unsupported()),
                 }
             }
-            // Never let a racing redirect enter the private object database.
+            // Never let a racing redirect enter the private object database. Defence in
+            // depth: `object_entry` already skips `objects/info`, and `body` refuses the
+            // original's alternates before the copy.
             if object_info
                 && ["alternates", "http-alternates"].contains(&name.to_lowercase().as_str())
             {
@@ -611,7 +611,7 @@ impl Run<'_> {
             let destination = paths::join(target, name);
             if meta.kind == Kind::Directory {
                 make_dir(&destination)?;
-                self.walk(git, &child, &destination, depth + 1, bytes)?;
+                self.walk(git, &child, &destination, depth + 1, bytes, format)?;
             } else {
                 *bytes += meta.size as usize;
                 if *bytes > METADATA {
@@ -730,11 +730,12 @@ impl Run<'_> {
     }
 
     /// `validateObjectDestination`: the real object folder holds only loose objects and
-    /// pack/idx pairs (no accelerators, promisor files, alternates or `info` content).
-    fn validate_objects(&self, objects: &str) -> R<()> {
+    /// pack/idx pairs named in `format` (no accelerators, promisor files, alternates or `info`
+    /// content).
+    fn validate_objects(&self, objects: &str, format: ObjectFormat) -> R<()> {
         let mut nodes = 0usize;
         let mut size = 0u64;
-        self.objects_walk(objects, objects, 0, &mut nodes, &mut size)
+        self.objects_walk(objects, objects, 0, &mut nodes, &mut size, format)
     }
 
     fn objects_walk(
@@ -744,6 +745,7 @@ impl Run<'_> {
         depth: usize,
         nodes: &mut usize,
         size: &mut u64,
+        format: ObjectFormat,
     ) -> R<()> {
         self.check()?;
         inspect(path, Expect::Directory)?;
@@ -760,13 +762,13 @@ impl Run<'_> {
             let child = paths::join(path, name);
             let parts: Vec<&str> = child[objects.len() + 1..].split('\\').collect();
             let allowed = if parts.len() == 1 {
-                hex_name(name, 2) || name == "pack" || name == "info"
+                fan_out(name) || name == "pack" || name == "info"
             } else {
                 parts.len() == 2
                     && if parts[0] == "pack" {
-                        pack_name(name)
+                        format.pack_file(name)
                     } else {
-                        hex_name(parts[0], 2) && hex_name(name, 38)
+                        fan_out(parts[0]) && format.loose_file(name)
                     }
             };
             if !allowed {
@@ -774,7 +776,7 @@ impl Run<'_> {
             }
             let meta = lstat(&child)?;
             if meta.kind == Kind::Directory && parts.len() == 1 {
-                self.objects_walk(objects, &child, depth + 1, nodes, size)?;
+                self.objects_walk(objects, &child, depth + 1, nodes, size, format)?;
             } else {
                 inspect(&child, Expect::File)?;
                 *size += meta.size;
@@ -786,8 +788,11 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The history head of a metadata folder (the original or the private copy).
-    fn history_head(&self, git: &str) -> R<Head> {
+    /// The history head of a metadata folder: the private copy's, every name of the
+    /// repository's `format`; or the original's, read before its configuration (`None`), whose
+    /// names are only compared with the private copy's or witnessed
+    /// ([`listing::names_object`]).
+    fn history_head(&self, git: &str, format: Option<ObjectFormat>) -> R<Head> {
         self.check()?;
         let mut witness = Sha256::new();
         witness.update(inspect(git, Expect::Directory)?.as_bytes());
@@ -813,7 +818,7 @@ impl Run<'_> {
         let head = git_status::decode(&head_bytes)?;
         let head = head.strip_suffix('\n').unwrap_or(head);
         let Some(reference) = head.strip_prefix("ref: ") else {
-            if !history::oid(head) {
+            if !listing::names_object(head, format) {
                 return Err(GitFailure::unsupported());
             }
             return Ok(Head {
@@ -857,7 +862,7 @@ impl Run<'_> {
             let bytes = read(&loose, 256, &mut witness)?;
             let text = git_status::decode(&bytes)?;
             let text = text.strip_suffix('\n').unwrap_or(text);
-            if !history::oid(text) {
+            if !listing::names_object(text, format) {
                 return Err(GitFailure::unsupported());
             }
             oid = Some(text.to_owned());
@@ -876,25 +881,13 @@ impl Run<'_> {
                 }
                 let row = git_status::decode(&bytes[offset..end])?;
                 offset = end + 1;
-                let peeled = row.len() == 41
-                    && row.starts_with('^')
-                    && row[1..]
-                        .bytes()
-                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-                if row.starts_with('#') || peeled {
-                    continue;
-                }
-                if row.as_bytes().get(40) != Some(&b' ')
-                    || !history::oid(&row[..40])
-                    || row.len() == 41
+                if let Some((name, named)) = listing::packed_ref(row, format)?
+                    && named == reference
                 {
-                    return Err(GitFailure::unsupported());
-                }
-                if row[41..] == *reference {
                     if oid.is_some() {
                         return Err(GitFailure::unsupported());
                     }
-                    oid = Some(row[..40].to_owned());
+                    oid = Some(name.to_owned());
                 }
             }
         }
@@ -1109,12 +1102,13 @@ impl Run<'_> {
         self.invoke(&["cat-file", "blob", oid], TEXT, Io::default())
     }
 
-    /// `objects`: checked `cat-file` batches of at most a page of objects.
-    fn objects(&self, oids: &[String], kind: ObjectKind) -> R<Vec<Vec<u8>>> {
+    /// `objects`: checked `cat-file` batches of at most a page of objects, each hashed with
+    /// the `format`'s digest.
+    fn objects(&self, oids: &[String], kind: ObjectKind, format: ObjectFormat) -> R<Vec<Vec<u8>>> {
         if oids.is_empty() {
             return Ok(Vec::new());
         }
-        history::check_batch(oids)?;
+        history::check_batch(oids, format)?;
         let input = history::batch_input(oids);
         let check = self.invoke(
             &["cat-file", "--batch-check"],
@@ -1136,33 +1130,19 @@ impl Run<'_> {
                     ..Io::default()
                 },
             )?;
-            for body in history::batch_frames(&frames, &headers[range.clone()], &oids[range], kind)?
-            {
+            let headers = &headers[range.clone()];
+            for body in history::batch_frames(&frames, headers, &oids[range], kind, format)? {
                 out.push(body.to_vec());
             }
         }
         Ok(out)
     }
 
-    fn object(&self, oid: &str, kind: ObjectKind) -> R<Vec<u8>> {
-        self.objects(&[oid.to_owned()], kind)?
+    fn object(&self, oid: &str, kind: ObjectKind, format: ObjectFormat) -> R<Vec<u8>> {
+        self.objects(&[oid.to_owned()], kind, format)?
             .pop()
             .ok_or_else(GitFailure::unsupported)
     }
-}
-
-fn hex_name(name: &str, len: usize) -> bool {
-    name.len() == len && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-/// `pack-<40 hex>.pack` or `.idx`.
-fn pack_name(name: &str) -> bool {
-    name.strip_prefix("pack-")
-        .and_then(|rest| {
-            rest.strip_suffix(".pack")
-                .or_else(|| rest.strip_suffix(".idx"))
-        })
-        .is_some_and(|hexed| hex_name(hexed, 40))
 }
 
 /// The host's temporary folder as a canonical drive path.
@@ -1279,58 +1259,9 @@ fn sweep_stale(base: &str, started: std::time::SystemTime, now: std::time::Syste
     removed
 }
 
-/// The validated local `core` options a private configuration may carry, from
-/// `config --no-includes --null --file <copy> --list`. Extensions, filters, a work tree,
-/// external excludes or attributes, a bare repository and an unknown format refuse.
-pub fn safe_config(listing: &str) -> R<String> {
-    let mut safe = SAFE_CONFIG.to_owned();
-    for record in listing.split('\0').filter(|r| !r.is_empty()) {
-        let (key, value) = match record.split_once('\n') {
-            Some((key, value)) => (key.to_lowercase(), Some(value)),
-            None => (record.to_lowercase(), None),
-        };
-        let refused = key.starts_with("extensions.")
-            || key.starts_with("filter.")
-            || matches!(
-                key.as_str(),
-                "core.worktree" | "core.excludesfile" | "core.attributesfile"
-            )
-            || (key == "core.bare" && value != Some("false"))
-            || (key == "core.repositoryformatversion" && value != Some("0"));
-        if refused {
-            return Err(GitFailure::unsupported());
-        }
-        let Some(value) = value else {
-            continue;
-        };
-        match key.as_str() {
-            "core.filemode" | "core.ignorecase" | "core.symlinks" => {
-                if !matches!(value, "true" | "false") {
-                    return Err(GitFailure::unsupported());
-                }
-                safe.push_str(&format!("{} = {value}\n", &key[5..]));
-            }
-            "core.autocrlf" => {
-                if !matches!(value, "true" | "false" | "input") {
-                    return Err(GitFailure::unsupported());
-                }
-                safe.push_str(&format!("autocrlf = {value}\n"));
-            }
-            "core.eol" => {
-                if !matches!(value, "lf" | "crlf" | "native") {
-                    return Err(GitFailure::unsupported());
-                }
-                safe.push_str(&format!("eol = {value}\n"));
-            }
-            _ => {}
-        }
-    }
-    Ok(safe)
-}
-
 /// The patch the index write applies: exactly one file's header, a binary patch (or the
 /// proven empty-file creation or deletion), with unchanged modes left out so Git keeps the
-/// mode it reads under its lock.
+/// mode it reads under its lock. Its names are SHA-1's, the one format the write runs in.
 pub fn checked_patch(
     rendered: &str,
     old: Option<&IndexEntry>,
@@ -1355,9 +1286,13 @@ pub fn checked_patch(
         if !done
             && let Some(rest) = body.strip_prefix("index ")
             && rest.len() == 40 + 2 + 40 + 7
-            && rest.get(..40).is_some_and(|h| hex_name(h, 40))
+            && rest
+                .get(..40)
+                .is_some_and(|h| ObjectFormat::Sha1.hex_name(h))
             && rest.get(40..42) == Some("..")
-            && rest.get(42..82).is_some_and(|h| hex_name(h, 40))
+            && rest
+                .get(42..82)
+                .is_some_and(|h| ObjectFormat::Sha1.hex_name(h))
             && matches!(rest.get(82..), Some(" 100644" | " 100755"))
         {
             out.push_str(&body[..6 + 82]);
@@ -1505,7 +1440,7 @@ pub fn run_with(
         if let Some((head, apply)) = publish.take() {
             let git = paths::join(&root.path, ".git");
             let republished = (|| {
-                if run.history_head(&git)?.witness != head.witness {
+                if run.history_head(&git, None)?.witness != head.witness {
                     return Err(GitFailure::stale());
                 }
                 run.folder()?;
@@ -1599,7 +1534,7 @@ fn body(
     }
     let mut head: Option<Head> = None;
     if history_op {
-        let read = run.history_head(&git)?;
+        let read = run.history_head(&git, None)?;
         if let Some((_, state)) = &store.history
             && state.witness != read.witness
         {
@@ -1649,6 +1584,7 @@ fn body(
     let shadow = paths::join(&temporary, "repository");
     make_dir(&shadow)?;
     let mut bytes = 0usize;
+    let mut folders = Vec::new();
     for name in ["HEAD", "index", "packed-refs", "refs", "objects"] {
         let source = paths::join(&git, name);
         let target = paths::join(&shadow, name);
@@ -1660,35 +1596,36 @@ fn body(
         }
         let meta = lstat(&source)?;
         if meta.kind == Kind::Directory {
+            // Filled once the configuration gave the format of the names inside.
             make_dir(&target)?;
-            run.walk(&git, &source, &target, 0, &mut bytes)?;
-        } else {
-            bytes += meta.size as usize;
-            if bytes > METADATA {
-                return Err(GitFailure::limit());
-            }
-            write_new(
-                &target,
-                &bounded_read(&source, (meta.size as usize).min(METADATA))?,
-            )?;
-            run.timing.copied(meta.size);
-            if name == "index" {
-                // Git trusts the index time to detect racily clean entries: a newer copy
-                // could hide a same-size edit, so the copy keeps the original time rounded
-                // down to the second. The real index is untouched.
-                let original = std::fs::symlink_metadata(host(&source)?)
-                    .and_then(|m| m.modified())
-                    .map_err(|_| GitFailure::new(GitError::Unavailable))?;
-                let seconds = original
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_secs());
-                let rounded = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(host(&target)?)
-                    .and_then(|f| f.set_modified(rounded))
-                    .map_err(|_| GitFailure::new(GitError::Unavailable))?;
-            }
+            folders.push((name, source, target));
+            continue;
+        }
+        bytes += meta.size as usize;
+        if bytes > METADATA {
+            return Err(GitFailure::limit());
+        }
+        write_new(
+            &target,
+            &bounded_read(&source, (meta.size as usize).min(METADATA))?,
+        )?;
+        run.timing.copied(meta.size);
+        if name == "index" {
+            // Git trusts the index time to detect racily clean entries: a newer copy could
+            // hide a same-size edit, so the copy keeps the original time rounded down to the
+            // second. The real index is untouched.
+            let original = std::fs::symlink_metadata(host(&source)?)
+                .and_then(|m| m.modified())
+                .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+            let seconds = original
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let rounded = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(host(&target)?)
+                .and_then(|f| f.set_modified(rounded))
+                .map_err(|_| GitFailure::new(GitError::Unavailable))?;
         }
         run.timing.mark(Phase::copy_of(name));
     }
@@ -1701,11 +1638,6 @@ fn body(
                 &paths::join(&info, name),
                 &bounded_read(&source, 64 * 1024)?,
             )?;
-        }
-    }
-    for name in ["alternates", "http-alternates"] {
-        if exists(&join(&shadow, &format!("objects/info/{name}")))? {
-            return Err(GitFailure::unsupported());
         }
     }
     let source_config = paths::join(&temporary, "source-config");
@@ -1725,16 +1657,17 @@ fn body(
         format!("--work-tree={worktree}"),
     ];
     let config = paths::join(&shadow, "config");
-    write_new(&config, SAFE_CONFIG.as_bytes())?;
+    write_new(&config, RepositoryConfig::base().render().as_bytes())?;
     run.timing.mark(Phase::Copy);
     // Even version and configuration parsing are bound to the private metadata, so the
-    // temporary folder never discovers another repository above it.
+    // temporary folder never discovers another repository above it. Both read only the base
+    // configuration and the copied one as data: no object, index or reference.
     let version = run.invoke(&["--version"], OUTPUT, Io::default())?;
     if !supported_version(git_status::decode(&version)?) {
         return Err(GitError::Version.into());
     }
     run.phase = GitReason::Configuration;
-    let listing = run.invoke(
+    let records = run.invoke(
         &[
             "config",
             "--no-includes",
@@ -1746,70 +1679,79 @@ fn body(
         OUTPUT,
         Io::default(),
     )?;
-    overwrite(
-        &config,
-        safe_config(git_status::decode(&listing)?)?.as_bytes(),
-    )?;
+    let checked = RepositoryConfig::parse(git_status::decode(&records)?)?;
+    let format = checked.format();
+    // The index write stays SHA-1's: refused in any other format before it starts.
+    if mutation.is_some() && format != ObjectFormat::Sha1 {
+        return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
+    }
+    overwrite(&config, checked.render().as_bytes())?;
+    run.timing.mark(Phase::Setup);
+    run.phase = GitReason::Metadata;
+    for (name, source, target) in folders {
+        run.walk(&git, &source, &target, 0, &mut bytes, format)?;
+        run.timing.mark(Phase::copy_of(name));
+    }
+    // Defence in depth: the walk never copies `objects/info`, and the original's alternates
+    // were refused above.
+    for name in ["alternates", "http-alternates"] {
+        if exists(&join(&shadow, &format!("objects/info/{name}")))? {
+            return Err(GitFailure::unsupported());
+        }
+    }
     run.phase = GitReason::Index;
-    let listing = match run.invoke(&["ls-files", "--stage", "-z"], OUTPUT, Io::default()) {
+    let cap = listing::staged_cap(format);
+    let entries = match run.invoke(&["ls-files", "--stage", "-z"], cap, Io::default()) {
         Err(e) if e.kind == GitError::Unavailable => {
             return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
         }
         other => other?,
     };
-    let listing = git_status::decode(&listing)?;
-    let rows: Vec<&str> = listing.split('\0').filter(|r| !r.is_empty()).collect();
+    let entries = git_status::decode(&entries)?;
+    let rows: Vec<&str> = entries.split('\0').filter(|r| !r.is_empty()).collect();
     if rows.len() > run.limit {
         return Err(GitFailure::limit());
     }
     let mut tracked: Vec<(String, String, u8)> = Vec::with_capacity(rows.len());
     for row in rows {
-        // `^(100644|100755|120000|160000) [a-f0-9]{40} [0-3]\t`, checked on bytes so the
-        // slices below fall on ASCII boundaries.
-        let b = row.as_bytes();
-        let ok = b.len() > 50
-            && matches!(&b[..6], b"100644" | b"100755" | b"120000" | b"160000")
-            && b[6] == b' '
-            && b[7..47]
-                .iter()
-                .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
-            && b[47] == b' '
-            && matches!(b[48], b'0'..=b'3')
-            && b[49] == b'\t';
-        if !ok || !relative_name(&row[50..]) {
-            return Err(GitFailure::unsupported());
-        }
-        tracked.push((
-            row[..6].to_owned(),
-            row[50..].to_owned(),
-            row.as_bytes()[48] - b'0',
-        ));
+        let (mode, name, stage) =
+            listing::staged(row, format).ok_or_else(GitFailure::unsupported)?;
+        tracked.push((mode.to_owned(), name.to_owned(), stage));
     }
     run.timing.mark(Phase::Setup);
+    run.phase = GitReason::Metadata;
+    // A status's branch, and the object it names, are checked before the walk and Git's
+    // status run.
+    let mut branch = None;
+    if request == Request::Status {
+        let head = git_status::text(&bounded_read(&paths::join(&shadow, "HEAD"), 4096)?)?;
+        let (name, detached) = branch_of(&head, format)?;
+        if !detached {
+            branch_object(&shadow, &head, format)?;
+        }
+        branch = Some((name, detached));
+    }
     if let Some(head) = head {
-        run.phase = GitReason::Metadata;
-        let private = run.history_head(&shadow)?;
+        // The private copy's names are of the format, so the equal original's are too.
+        let private = run.history_head(&shadow, Some(format))?;
         if private.oid != head.oid || private.reference != head.reference {
             store.history = None;
             return Err(GitFailure::stale());
         }
-        return history_read(store, request, run, head, publish);
+        return history_read(store, request, run, head, publish, format);
     }
     run.phase = GitReason::WorktreeSpecial;
     let tree = run.working_tree(&path, &tracked)?;
     run.timing.mark(Phase::Walk);
-    if request == Request::Status {
+    if let Some((branch, detached)) = branch {
         let mut changes = run.status(store, &tree)?;
-        let head = git_status::text(&bounded_read(&paths::join(&shadow, "HEAD"), 4096)?)?;
-        let (branch, detached) = branch_of(&head)?;
         let index_path = paths::join(&shadow, "index");
-        let ordinary = if exists(&index_path)? {
-            bounded_read(&index_path, METADATA)
-                .ok()
-                .is_some_and(|bytes| index::ordinary(Some(&bytes)).is_ok())
-        } else {
-            true
-        };
+        // The index write runs only in SHA-1, so no change of another format offers it.
+        let ordinary = format == ObjectFormat::Sha1
+            && (!exists(&index_path)?
+                || bounded_read(&index_path, METADATA)
+                    .ok()
+                    .is_some_and(|bytes| index::ordinary(Some(&bytes)).is_ok()));
         let mut witnesses = HashMap::new();
         for change in &mut changes {
             run.check()?;
@@ -1855,7 +1797,7 @@ fn body(
     }
     if let (Some((_, stage)), Some(change), Some(authority)) = (mutation, selected, authority) {
         return mutate(
-            store, run, &path, &git, &shadow, &tree, &change, stage, &metadata, &authority,
+            store, run, &path, &git, &shadow, &tree, &change, stage, &metadata, &authority, format,
         );
     }
     // Compare: HEAD → saved disk bytes.
@@ -1881,7 +1823,7 @@ fn body(
     let tree_rows: Vec<&str> = tree_rows.split('\0').filter(|r| !r.is_empty()).collect();
     let mut original = Vec::new();
     if let Some(first) = tree_rows.first() {
-        let oid = ls_tree_blob(first).ok_or_else(GitFailure::unsupported)?;
+        let (_, oid, _) = listing::tree_blob(first, format).ok_or_else(GitFailure::unsupported)?;
         if tree_rows.len() != 1 {
             return Err(GitFailure::unsupported());
         }
@@ -1906,28 +1848,44 @@ fn body(
     }))
 }
 
-/// The tree `write-tree` printed: exactly one object name before it becomes an argument.
-fn tree_name(output: &[u8]) -> R<String> {
-    let name = git_status::decode(output)?.trim();
-    if !hex_name(name, 40) {
-        return Err(GitFailure::unsupported());
+/// The private copy's branch (`HEAD` is `ref: <reference>`, checked by [`branch_of`]) names
+/// an object of the format, by the rule of [`Run::history_head`]: its loose reference, less
+/// its trailing LF, is a name of the format, and its `packed-refs` row parses with the
+/// format. Anything else (another length, a symbolic branch, other text) refuses as metadata:
+/// Git would read it as a broken branch and list every file as added. An unborn branch
+/// passes.
+fn branch_object(shadow: &str, head: &str, format: ObjectFormat) -> R<()> {
+    let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let Some(reference) = head.strip_prefix("ref: ") else {
+        return Ok(());
+    };
+    let loose = join(shadow, reference);
+    let packed = paths::join(shadow, "packed-refs");
+    let named = if exists(&loose)? && lstat(&loose)?.kind == Kind::File {
+        let bytes = bounded_read(&loose, 256)?;
+        let text = git_status::decode(&bytes)?;
+        listing::names_object(text.strip_suffix('\n').unwrap_or(text), Some(format))
+    } else if exists(&packed)? {
+        let bytes = bounded_read(&packed, METADATA)?;
+        let suffix = format!(" {reference}");
+        String::from_utf8_lossy(&bytes)
+            .split('\n')
+            .filter(|row| row.ends_with(&suffix))
+            .all(|row| {
+                matches!(listing::packed_ref(row, Some(format)),
+                    Ok(Some((_, named))) if named == reference)
+            })
+    } else {
+        true
+    };
+    if !named {
+        return Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
     }
-    Ok(name.to_owned())
+    Ok(())
 }
 
-/// The object of `^(100644|100755) blob ([a-f0-9]{40})\t`.
-fn ls_tree_blob(row: &str) -> Option<&str> {
-    let b = row.as_bytes();
-    let ok = b.len() > 53
-        && matches!(&b[..6], b"100644" | b"100755")
-        && &b[6..12] == b" blob "
-        && b[12..52]
-            .iter()
-            .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
-        && b[52] == b'\t';
-    ok.then(|| &row[12..52])
-}
-
+/// The index write, in a repository whose object format is `format` (SHA-1: the write is
+/// refused in any other before it starts).
 #[allow(clippy::too_many_arguments)]
 fn mutate(
     store: &mut GitStore,
@@ -1940,7 +1898,11 @@ fn mutate(
     stage: bool,
     metadata: &str,
     authority: &Authority,
+    format: ObjectFormat,
 ) -> R<Reply> {
+    if format != ObjectFormat::Sha1 {
+        return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
+    }
     let working = join(path, &change.name);
     let index_path = paths::join(git, "index");
     let fresh = run.status(store, tree)?;
@@ -1977,10 +1939,7 @@ fn mutate(
                 ..Io::default()
             },
         )?;
-        let oid = git_status::decode(&oid)?.trim().to_owned();
-        if !hex_name(&oid, 40) {
-            return Err(GitFailure::unsupported());
-        }
+        let oid = listing::printed(&oid, format)?;
         run.blob(&oid)?;
         target = Some(IndexEntry {
             name: change.name.clone(),
@@ -1992,7 +1951,7 @@ fn mutate(
     } else if !stage {
         let head = git_status::text(&bounded_read(&paths::join(shadow, "HEAD"), 4096)?)?;
         // The same checks as the status branch before the name joins a path.
-        let (_, detached) = branch_of(&head)?;
+        let (_, detached) = branch_of(&head, format)?;
         let head = head.trim();
         let reference = (!detached).then(|| head[5..].to_owned());
         let packed_path = paths::join(shadow, "packed-refs");
@@ -2019,14 +1978,14 @@ fn mutate(
             let rows = git_status::decode(&rows)?.to_owned();
             let rows: Vec<&str> = rows.split('\0').filter(|r| !r.is_empty()).collect();
             if let Some(first) = rows.first() {
-                let oid = ls_tree_blob(first);
-                let named = first.get(53..) == Some(change.name.as_str());
-                let (Some(oid), true, 1) = (oid, named, rows.len()) else {
+                let Some((mode, oid, _)) = listing::tree_blob(first, format)
+                    .filter(|(_, _, named)| *named == change.name && rows.len() == 1)
+                else {
                     return Err(GitFailure::unsupported());
                 };
                 target = Some(IndexEntry {
                     name: change.name.clone(),
-                    mode: first[..6].to_owned(),
+                    mode: mode.to_owned(),
                     oid: oid.to_owned(),
                 });
                 run.blob(oid)?;
@@ -2038,7 +1997,7 @@ fn mutate(
     {
         return Err(GitFailure::unsupported());
     }
-    let before_tree = tree_name(&run.invoke(&["write-tree"], 256, Io::default())?)?;
+    let before_tree = listing::printed(&run.invoke(&["write-tree"], 256, Io::default())?, format)?;
     match &target {
         Some(t) => run.invoke(
             &[
@@ -2065,7 +2024,7 @@ fn mutate(
     }) {
         return Err(GitFailure::unsupported());
     }
-    let after_tree = tree_name(&run.invoke(&["write-tree"], 256, Io::default())?)?;
+    let after_tree = listing::printed(&run.invoke(&["write-tree"], 256, Io::default())?, format)?;
     overwrite(&join(shadow, "info/attributes"), b"* -diff\n")?;
     let patch = run.invoke(
         &[
@@ -2086,7 +2045,7 @@ fn mutate(
     )?;
     let patch = checked_patch(git_status::decode(&patch)?, old.as_ref(), target.as_ref())?;
     let objects = paths::join(git, "objects");
-    run.validate_objects(&objects)?;
+    run.validate_objects(&objects, format)?;
     let fixed = run.metadata_witness(git, false)?;
     if run.metadata_witness(git, true)? != metadata
         || Some(&run.action_witness(path, &change.name)?) != authority.files.get(&change.id)
@@ -2125,13 +2084,15 @@ fn mutate(
 }
 
 /// `GitHistoryStore.read`: a page, a commit's details or a historical comparison, from the
-/// private copy; the retained state is published only after the grant and HEAD hold.
+/// private copy, every object name of `format`; the retained state is published only after
+/// the grant and HEAD hold.
 fn history_read(
     store: &mut GitStore,
     request: Request,
     run: &mut Run<'_>,
     head: Head,
     publish: &mut Publish,
+    format: ObjectFormat,
 ) -> R<Reply> {
     let root = run.root.id;
     let state = if request == Request::History {
@@ -2194,7 +2155,7 @@ fn history_read(
             let distinct: HashSet<&String> = oids.iter().collect();
             if oids.len() > remaining + 1
                 || state.next.as_ref().is_some_and(|n| oids.first() != Some(n))
-                || !oids.iter().all(|o| history::oid(o))
+                || !oids.iter().all(|o| format.oid(o))
                 || distinct.len() != oids.len()
             {
                 return Err(GitFailure::unsupported());
@@ -2208,11 +2169,11 @@ fn history_read(
             let mut summaries = Vec::new();
             let mut summary_bytes = 0;
             for (i, bytes) in run
-                .objects(&listed, ObjectKind::Commit)?
+                .objects(&listed, ObjectKind::Commit, format)?
                 .into_iter()
                 .enumerate()
             {
-                let value = history::parse_commit(&bytes)?;
+                let value = history::parse_commit(&bytes, format)?;
                 if value.parents.first() != oids.get(i + 1) {
                     return Err(GitFailure::unsupported());
                 }
@@ -2243,7 +2204,8 @@ fn history_read(
                 limited,
             };
             let page_bytes = page.bytes();
-            let bytes = state.bytes + page_bytes + listed.len() * 80;
+            // Each listed commit retains its name and its parent's.
+            let bytes = state.bytes + page_bytes + listed.len() * 2 * format.hex_len();
             if page_bytes > HISTORY_PAGE_BYTES || bytes > HISTORY_RETAINED_BYTES {
                 return Err(GitFailure::limit());
             }
@@ -2253,7 +2215,7 @@ fn history_read(
                 .filter(|(_, s)| s.snapshot == state.snapshot)
                 .and_then(|(_, s)| s.detail.clone());
             if let Some((_, files)) = &detail
-                && bytes + HistoryState::held_bytes(files) > HISTORY_RETAINED_BYTES
+                && bytes + HistoryState::held_bytes(files, format) > HISTORY_RETAINED_BYTES
             {
                 return Err(GitFailure::limit());
             }
@@ -2278,10 +2240,11 @@ fn history_read(
                 .get(&commit)
                 .cloned()
                 .ok_or_else(GitFailure::stale)?;
-            let value = history::parse_commit(&run.object(&oid, ObjectKind::Commit)?)?;
+            let commit_bytes = run.object(&oid, ObjectKind::Commit, format)?;
+            let value = history::parse_commit(&commit_bytes, format)?;
             let parent = value.parents.first().cloned();
             if let Some(parent) = &parent {
-                run.object(parent, ObjectKind::Commit)?;
+                run.object(parent, ObjectKind::Commit, format)?;
             }
             let mut args = vec![
                 "diff-tree",
@@ -2307,7 +2270,7 @@ fn history_read(
             }
             args.push("--");
             let raw = run.invoke(&args, OUTPUT, Io::default())?;
-            let files: Vec<Changed> = history::changed_files(&raw, &mut || store.issue())?;
+            let files: Vec<Changed> = history::changed_files(&raw, format, &mut || store.issue())?;
             let detail = Detail {
                 id: commit,
                 hash: oid[..12].to_owned(),
@@ -2325,7 +2288,7 @@ fn history_read(
                     })
                     .collect(),
             };
-            if state.bytes + HistoryState::held_bytes(&files) + detail.bytes()
+            if state.bytes + HistoryState::held_bytes(&files, format) + detail.bytes()
                 > HISTORY_RETAINED_BYTES
             {
                 return Err(GitFailure::limit());
@@ -2357,7 +2320,7 @@ fn history_read(
                 if side.mode == "000000" {
                     return Ok(String::new());
                 }
-                let bytes = run.object(&side.oid, ObjectKind::Blob)?;
+                let bytes = run.object(&side.oid, ObjectKind::Blob, format)?;
                 history::literal(&bytes)
                     .map_err(|_| GitFailure::with(GitError::Unsupported, GitReason::HistoryBinary))
             };
@@ -2384,35 +2347,8 @@ thread_local! {
 mod tests {
     use super::*;
 
-    #[test]
-    fn configuration_is_rebuilt_from_validated_core_values_only() {
-        let listing = "core.repositoryformatversion\n0\0core.filemode\nfalse\0core.bare\nfalse\0core.ignorecase\ntrue\0core.autocrlf\ninput\0core.eol\nlf\0core.hookspath\nC:/x\0alias.x\n!evil\0user.name\nDev\0core.fsmonitor\nC:/hook.bat\0";
-        let safe = safe_config(listing).unwrap();
-        assert_eq!(
-            safe,
-            format!(
-                "{SAFE_CONFIG}filemode = false\nignorecase = true\nautocrlf = input\neol = lf\n"
-            )
-        );
-        assert!(!safe.contains("hook") && !safe.contains("alias") && !safe.contains("C:/"));
-        for refused in [
-            "extensions.worktreeConfig\ntrue\0",
-            "filter.lfs.clean\ngit-lfs clean\0",
-            "FILTER.x.smudge\ncmd\0",
-            "core.worktree\n..\0",
-            "core.excludesFile\nx\0",
-            "core.attributesfile\nx\0",
-            "core.bare\ntrue\0",
-            "core.bare\0",
-            "core.repositoryformatversion\n1\0",
-            "core.filemode\nyes\0",
-            "core.autocrlf\nmaybe\0",
-            "core.eol\ncr\0",
-            "extensions.objectformat\0",
-        ] {
-            assert!(safe_config(refused).is_err(), "{refused}");
-        }
-    }
+    const SHA1: ObjectFormat = ObjectFormat::Sha1;
+    const SHA256: ObjectFormat = ObjectFormat::Sha256;
 
     #[test]
     fn versions_branches_and_patches() {
@@ -2428,27 +2364,40 @@ mod tests {
         ] {
             assert_eq!(supported_version(text), ok, "{text}");
         }
-        assert_eq!(
-            branch_of("ref: refs/heads/main\n").unwrap(),
-            ("main".into(), false)
-        );
-        assert_eq!(
-            branch_of("ref: refs/heads/feature/x\n").unwrap().0,
-            "feature/x"
-        );
-        let detached = "8f283991ce48".to_owned() + &"a".repeat(28);
-        assert_eq!(branch_of(&detached).unwrap(), ("8f283991ce48".into(), true));
-        for bad in [
-            "ref: refs/heads/a..b",
-            "ref: refs/heads/a.lock",
-            "ref: refs/heads/.x",
-            "ref: refs/heads/a~1",
-            "ref: refs/heads/",
-            "ref: refs/tags/v1",
-            "abc",
-        ] {
-            assert!(branch_of(bad).is_err(), "{bad}");
+        for format in [SHA1, SHA256] {
+            assert_eq!(
+                branch_of("ref: refs/heads/main\n", format).unwrap(),
+                ("main".into(), false)
+            );
+            assert_eq!(
+                branch_of("ref: refs/heads/feature/x\n", format).unwrap().0,
+                "feature/x"
+            );
+            for bad in [
+                "ref: refs/heads/a..b",
+                "ref: refs/heads/a.lock",
+                "ref: refs/heads/.x",
+                "ref: refs/heads/a~1",
+                "ref: refs/heads/",
+                "ref: refs/tags/v1",
+                "abc",
+            ] {
+                assert!(branch_of(bad, format).is_err(), "{bad}");
+            }
         }
+        // A detached object's name has the format's length.
+        let detached = "8f283991ce48".to_owned() + &"a".repeat(28);
+        assert_eq!(
+            branch_of(&detached, SHA1).unwrap(),
+            ("8f283991ce48".into(), true)
+        );
+        assert!(branch_of(&detached, SHA256).is_err());
+        let detached = "8f283991ce48".to_owned() + &"a".repeat(52);
+        assert_eq!(
+            branch_of(&detached, SHA256).unwrap(),
+            ("8f283991ce48".into(), true)
+        );
+        assert!(branch_of(&detached, SHA1).is_err());
         let a = "1".repeat(40);
         let b = "2".repeat(40);
         let entry = |oid: &str| IndexEntry {
@@ -2480,12 +2429,6 @@ mod tests {
         // The proven empty-file creation needs no binary section.
         let created = "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n";
         assert!(checked_patch(created, None, Some(&entry(EMPTY_BLOB))).is_ok());
-        assert!(pack_name(&format!("pack-{a}.idx")) && !pack_name(&format!("pack-{a}.bitmap")));
-        assert_eq!(
-            ls_tree_blob(&format!("100644 blob {a}\tsrc/main.ts")),
-            Some(a.as_str())
-        );
-        assert_eq!(ls_tree_blob(&format!("120000 blob {a}\tx")), None);
     }
 
     /// A disposable repository under the canonical temporary folder, built with the fixed
@@ -2558,7 +2501,17 @@ mod tests {
         /// `repo-teste` of the captures: three commits, then one staged, one modified and
         /// one untracked file.
         fn repo_teste(&self) {
-            self.git(&["init", "--quiet", "--initial-branch=main"], b"");
+            self.repo_teste_in(SHA1);
+        }
+
+        /// [`Self::repo_teste`] in the object format `format`, named so that Git's default
+        /// never decides it.
+        fn repo_teste_in(&self, format: ObjectFormat) {
+            let object_format = format!("--object-format={}", format.value());
+            self.git(
+                &["init", "--quiet", "--initial-branch=main", &object_format],
+                b"",
+            );
             let commits: [(&str, &[(&str, &str)]); 3] = [
                 (
                     "Cria o projeto\n",
@@ -2815,6 +2768,327 @@ mod tests {
         assert!(!exists(&last).unwrap(), "private copies are removed");
     }
 
+    #[cfg(windows)]
+    fn history_of(store: &mut GitStore, root: &Root) -> R<Reply> {
+        run(store, Request::History, root, &AtomicBool::new(false))
+    }
+
+    /// A SHA-256 repository through the same boundary, with the results of the SHA-1 one:
+    /// status with its branch, a comparison, a history page, a commit's details and a
+    /// historical comparison; from loose objects and references, then from one pack and
+    /// packed references, then on a detached `HEAD`. Its index is not SHA-1's, so no change
+    /// offers Stage or Unstage.
+    #[cfg(windows)]
+    #[test]
+    fn a_sha256_repository_through_the_isolated_boundary() {
+        let Some(fixture) = Fixture::new("sha256") else {
+            return;
+        };
+        fixture.repo_teste_in(SHA256);
+        let shown = fixture.git(&["rev-parse", "--show-object-format"], b"");
+        assert_eq!(shown, b"sha256\n");
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        let by =
+            |s: &GitStatus, name: &str| s.changes.iter().find(|c| c.name == name).cloned().unwrap();
+        for packed in [false, true] {
+            if packed {
+                fixture.git(&["-c", "gc.auto=0", "repack", "-a", "-d", "--quiet"], b"");
+                fixture.git(&["pack-refs", "--all"], b"");
+                assert!(!exists(&join(&fixture.repo, ".git/refs/heads/main")).unwrap());
+                // One pack named for SHA-256, and no loose object left.
+                let objects = join(&fixture.repo, ".git/objects");
+                let packs: Vec<String> = std::fs::read_dir(paths::join(&objects, "pack"))
+                    .unwrap()
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .filter(|name| SHA256.pack_file(name) && name.ends_with(".pack"))
+                    .collect();
+                assert_eq!(packs.len(), 1, "{packs:?}");
+                for folder in std::fs::read_dir(&objects).unwrap() {
+                    let folder = folder.unwrap();
+                    if fan_out(&folder.file_name().to_string_lossy()) {
+                        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+                    }
+                }
+            }
+            let status = status_of(&mut store, &root);
+            assert_eq!((status.branch.as_str(), status.detached), ("main", false));
+            assert_eq!(
+                columns(&status),
+                [
+                    ("LEIA-ME.md".to_owned(), 'M', ' '),
+                    ("src/main.ts".to_owned(), ' ', 'M'),
+                    ("docs/notas.txt".to_owned(), '?', '?'),
+                ]
+            );
+            for change in &status.changes {
+                assert!(!change.stage && !change.unstage, "{change:?}");
+                assert_eq!(change.action_reason, Some(NOT_ORDINARY));
+            }
+            let main = by(&status, "src/main.ts");
+            match run(&mut store, Request::Compare(main.id), &root, &cancel) {
+                Ok(Reply::Comparison(c)) => assert_eq!(
+                    (c.original.as_str(), c.modified.as_str()),
+                    (
+                        "export function main() {\n  return 1\n}\n",
+                        "export function main() {\n  return 2\n}\n"
+                    )
+                ),
+                other => panic!("compare: {other:?}"),
+            }
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("history");
+            };
+            let subjects: Vec<&str> = page.commits.iter().map(|c| c.subject.as_str()).collect();
+            assert_eq!(
+                subjects,
+                [
+                    "Documenta o guia de uso",
+                    "Adiciona o módulo principal",
+                    "Cria o projeto"
+                ]
+            );
+            assert!(page.cursor.is_none() && !page.unborn && !page.detached);
+            assert_eq!(page.commits[0].hash.len(), 12);
+            let second = page.commits[1].id;
+            let detail = match run(
+                &mut store,
+                Request::HistoryCommit {
+                    snapshot: page.snapshot,
+                    commit: second,
+                },
+                &root,
+                &cancel,
+            ) {
+                Ok(Reply::Commit(detail)) => detail,
+                other => panic!("commit: {other:?}"),
+            };
+            let names: Vec<(&str, char)> = detail
+                .files
+                .iter()
+                .map(|f| (f.name.as_str(), f.status))
+                .collect();
+            assert_eq!(names, [("src/main.ts", 'A'), ("src/util.ts", 'A')]);
+            assert_eq!(detail.parents.len(), 1);
+            match run(
+                &mut store,
+                Request::HistoryCompare {
+                    snapshot: page.snapshot,
+                    commit: second,
+                    file: detail.files[0].id,
+                },
+                &root,
+                &cancel,
+            ) {
+                Ok(Reply::Comparison(c)) => assert_eq!(
+                    (c.original.as_str(), c.modified.as_str()),
+                    ("", "export function main() {\n  return 1\n}\n")
+                ),
+                other => panic!("history compare: {other:?}"),
+            }
+        }
+        // A detached `HEAD` names a SHA-256 commit.
+        fixture.git(&["checkout", "--quiet", "--detach"], b"");
+        let head = fixture.git(&["rev-parse", "HEAD"], b"");
+        let status = status_of(&mut store, &root);
+        assert!(status.detached);
+        assert_eq!(status.branch.as_bytes(), &head[..12]);
+        let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+            panic!("detached history");
+        };
+        assert!(page.detached && page.commits.len() == 3);
+        let last = LAST_TEMPORARY
+            .with(|t| t.borrow().clone())
+            .expect("a private copy");
+        assert!(!exists(&last).unwrap(), "private copies are removed");
+    }
+
+    /// In either format, an object or a reference named with the other format's length
+    /// refuses the operation as metadata: a loose object or a pack refuses status; a branch,
+    /// its `packed-refs` row or a detached `HEAD` refuses status and history, and so does a
+    /// branch that names its object otherwise (symbolically, in uppercase, with more text).
+    /// GeppIO reads only `HEAD`'s branch, so a tag of the other length is left to Git, except
+    /// a `packed-refs` row while the branch is packed too, which history parses whole: a loose
+    /// tag passes; a `packed-refs` row passes a SHA-1 Git and stops a SHA-256 one (a failed
+    /// run). With each one removed the repository reads again.
+    #[cfg(windows)]
+    #[test]
+    fn a_name_of_the_other_format_refuses() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        for (format, other) in [(SHA1, SHA256), (SHA256, SHA1)] {
+            let Some(fixture) = Fixture::new(&format!("other-{}", format.value())) else {
+                return;
+            };
+            fixture.repo_teste_in(format);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let status = |store: &mut GitStore| {
+                run(store, Request::Status, &root, &AtomicBool::new(false)).map(|_| ())
+            };
+            let git = join(&fixture.repo, ".git");
+            let foreign = "e".repeat(other.hex_len());
+            // A loose object, then a pack, named for the other format.
+            let folder = paths::join(&git, "objects\\ee");
+            std::fs::create_dir_all(&folder).unwrap();
+            let loose = paths::join(&folder, &foreign[2..]);
+            std::fs::write(&loose, b"x").unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            std::fs::remove_file(&loose).unwrap();
+            let pack = join(&git, &format!("objects/pack/pack-{foreign}.idx"));
+            std::fs::create_dir_all(paths::parent(&pack).unwrap()).unwrap();
+            std::fs::write(&pack, b"x").unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            std::fs::remove_file(&pack).unwrap();
+            assert_eq!(status(&mut store), Ok(()));
+            // A branch, a detached `HEAD` and a packed reference naming the other length, and
+            // a branch naming its object otherwise.
+            let history = |store: &mut GitStore| history_of(store, &root).map(|_| ());
+            let branch = join(&git, "refs/heads/main");
+            let named = std::fs::read_to_string(&branch).unwrap();
+            let object = named.trim_end().to_owned();
+            for odd in [
+                format!("{foreign}\n"),
+                "ref: refs/heads/outra\n".to_owned(),
+                named.to_uppercase(),
+                format!("{object} x\n"),
+            ] {
+                std::fs::write(&branch, &odd).unwrap();
+                assert_eq!(status(&mut store), Err(refused), "{format:?} {odd:?}");
+                assert_eq!(history(&mut store), Err(refused), "{format:?} {odd:?}");
+            }
+            std::fs::write(&branch, &named).unwrap();
+            let head = join(&git, "HEAD");
+            let symbolic = std::fs::read(&head).unwrap();
+            std::fs::write(&head, format!("{foreign}\n")).unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            assert_eq!(history(&mut store), Err(refused), "{format:?}");
+            std::fs::write(&head, &symbolic).unwrap();
+            std::fs::remove_file(&branch).unwrap();
+            let packed = join(&git, "packed-refs");
+            let header = "# pack-refs with: peeled fully-peeled sorted \n";
+            std::fs::write(&packed, format!("{header}{foreign} refs/heads/main\n")).unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            assert_eq!(history(&mut store), Err(refused), "{format:?}");
+            // A tag of the other length: with the branch packed beside it, history parses
+            // every row and refuses. Status checks only the branch's row and leaves the rest
+            // to Git: a SHA-1 Git finds its branch without reading the 64-hex tag row, a
+            // SHA-256 Git stops on the 40-hex row, which is a failed run (unavailable).
+            let tagged = format!("{header}{object} refs/heads/main\n{foreign} refs/tags/v1\n");
+            std::fs::write(&packed, tagged).unwrap();
+            let by_git = match format {
+                ObjectFormat::Sha1 => Ok(()),
+                ObjectFormat::Sha256 => Err(GitFailure::new(GitError::Unavailable)),
+            };
+            assert_eq!(status(&mut store), by_git, "{format:?}");
+            assert_eq!(history(&mut store), Err(refused), "{format:?}");
+            // With the branch loose GeppIO reads no `packed-refs`, but Git's status and
+            // history runs still do (to resolve names), with the same outcome.
+            std::fs::write(&branch, &named).unwrap();
+            assert_eq!(status(&mut store), by_git, "{format:?}");
+            assert_eq!(history(&mut store), by_git, "{format:?}");
+            std::fs::remove_file(&packed).unwrap();
+            let tag = join(&git, "refs/tags/v1");
+            std::fs::create_dir_all(paths::parent(&tag).unwrap()).unwrap();
+            std::fs::write(&tag, format!("{foreign}\n")).unwrap();
+            assert_eq!(status(&mut store), Ok(()), "{format:?}");
+            assert_eq!(history(&mut store), Ok(()), "{format:?}");
+            std::fs::remove_file(&tag).unwrap();
+            assert_eq!(status(&mut store), Ok(()));
+            assert_eq!(history(&mut store), Ok(()));
+        }
+    }
+
+    /// The index write stays SHA-1's. In a SHA-256 repository no change offers it, with an
+    /// index or before it has one, a request for it is refused, and even a snapshot that
+    /// allowed Stage or Unstage is refused once the configuration names the format, after the
+    /// version and configuration runs only; the real index is the same, byte for byte.
+    #[cfg(windows)]
+    #[test]
+    fn the_index_write_refuses_a_sha256_repository() {
+        let Some(fixture) = Fixture::new("sha256-write") else {
+            return;
+        };
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        // A new repository without an index: its untracked file is not offered either.
+        fixture.git(
+            &[
+                "init",
+                "--quiet",
+                "--initial-branch=main",
+                "--object-format=sha256",
+            ],
+            b"",
+        );
+        fixture.write("novo.txt", "novo\n");
+        assert!(!exists(&join(&fixture.repo, ".git/index")).unwrap());
+        let fresh = status_of(&mut store, &root);
+        assert_eq!(columns(&fresh), [("novo.txt".to_owned(), '?', '?')]);
+        assert!(!fresh.changes[0].stage && fresh.changes[0].action_reason == Some(NOT_ORDINARY));
+        std::fs::remove_file(join(&fixture.repo, "novo.txt")).unwrap();
+        fixture.repo_teste_in(SHA256);
+        let index = join(&fixture.repo, ".git/index");
+        let before = std::fs::read(&index).unwrap();
+        let status = status_of(&mut store, &root);
+        let main = status
+            .changes
+            .iter()
+            .find(|c| c.name == "src/main.ts")
+            .unwrap()
+            .clone();
+        assert!(!main.stage && main.action_reason == Some(NOT_ORDINARY));
+        // Without the action's witness the request is stale.
+        assert_eq!(
+            run(&mut store, Request::Stage(main.id), &root, &cancel),
+            Err(GitFailure::stale())
+        );
+        // A snapshot that offered the action, with its witness, reaches the format's refusal.
+        for (name, request) in [
+            ("src/main.ts", Request::Stage as fn(u64) -> Request),
+            ("LEIA-ME.md", Request::Unstage),
+        ] {
+            let status = status_of(&mut store, &root);
+            let id = status.changes.iter().find(|c| c.name == name).unwrap().id;
+            let probe = Run {
+                root: &root,
+                cancel: &cancel,
+                deadline: Instant::now() + Duration::from_millis(TIMEOUT_MS),
+                temporary: None,
+                write_started: false,
+                phase: GitReason::Layout,
+                executable: String::new(),
+                base: Vec::new(),
+                nodes: 0,
+                limit: NODES,
+                timing: Timing::start(),
+            };
+            let witness = probe.action_witness(&root.path, name).unwrap();
+            if let (Some((_, status)), Some(authority)) =
+                (store.status.as_mut(), &mut store.authority)
+            {
+                for change in status.changes.iter_mut().filter(|c| c.id == id) {
+                    change.stage = true;
+                    change.unstage = true;
+                }
+                authority.files.insert(id, witness);
+            }
+            assert_eq!(
+                run(&mut store, request(id), &root, &cancel),
+                Err(GitFailure::with(GitError::Unsupported, GitReason::Index)),
+                "{name}"
+            );
+            assert_eq!(
+                store.take_timing().programs,
+                2,
+                "the version and the configuration"
+            );
+            assert_eq!(std::fs::read(&index).unwrap(), before);
+            assert!(!exists(&join(&fixture.repo, ".git/index.lock")).unwrap());
+        }
+    }
+
     /// A hostile repository configuration (an fsmonitor hook, hooks, an alias and a hooks
     /// path) never runs: the control run of plain Git with the same configuration does.
     #[cfg(windows)]
@@ -2897,8 +3171,9 @@ mod tests {
         );
     }
 
-    /// A filter in the repository configuration refuses the whole snapshot with the
-    /// configuration message; a folder without `.git` is not a repository.
+    /// A filter, or an extension other than the object format's, in the repository
+    /// configuration refuses the whole snapshot with the configuration message; SHA-1 named
+    /// with version 1 reads; a folder without `.git` is not a repository.
     #[cfg(windows)]
     #[test]
     fn filters_and_missing_metadata_refuse() {
@@ -2914,6 +3189,30 @@ mod tests {
         );
         fixture.repo_teste();
         let config = join(&fixture.repo, ".git/config");
+        let original = std::fs::read_to_string(&config).unwrap();
+        assert!(original.contains("repositoryformatversion = 0"));
+        let named = format!(
+            "{}[extensions]\n\tobjectformat = sha1\n",
+            original.replace("repositoryformatversion = 0", "repositoryformatversion = 1")
+        );
+        std::fs::write(&config, &named).unwrap();
+        assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+        std::fs::write(&config, format!("{named}\tpartialclone = origin\n")).unwrap();
+        assert_eq!(
+            run(&mut store, Request::Status, &root, &cancel),
+            Err(GitFailure::with(
+                GitError::Unsupported,
+                GitReason::Configuration
+            ))
+        );
+        // The configuration is refused before the object folder is copied.
+        let spent = store.take_timing();
+        assert_eq!(
+            (spent.of(Phase::Objects), spent.programs),
+            (0, 2),
+            "{spent:?}"
+        );
+        std::fs::write(&config, &original).unwrap();
         let mut text = std::fs::read_to_string(&config).unwrap();
         text.push_str("[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n");
         std::fs::write(&config, text).unwrap();

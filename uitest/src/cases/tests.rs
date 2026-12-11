@@ -151,6 +151,8 @@ fn the_fixtures_git_keeps_none_of_the_runner_s_git_variables() {
         "GIT_DIR",
         "git_index_file",
         "GIT_CONFIG_PARAMETERS",
+        "GIT_DEFAULT_HASH",
+        "GIT_DEFAULT_REF_FORMAT",
         "PATH",
         "GIT_AUTHOR_NAME",
     ]
@@ -163,8 +165,15 @@ fn the_fixtures_git_keeps_none_of_the_runner_s_git_variables() {
             (name.to_string_lossy().to_ascii_uppercase(), value)
         })
         .collect();
-    // The runner's own Git variables are removed; any other variable is left as it is.
-    for removed in ["GIT_DIR", "GIT_INDEX_FILE", "GIT_CONFIG_PARAMETERS"] {
+    // The runner's own Git variables are removed (the default object and reference formats
+    // among them); any other variable is left as it is.
+    for removed in [
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DEFAULT_HASH",
+        "GIT_DEFAULT_REF_FORMAT",
+    ] {
         assert_eq!(envs.get(removed), Some(&None), "{removed}: {envs:?}");
     }
     assert!(!envs.contains_key("PATH"), "{envs:?}");

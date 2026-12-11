@@ -7,9 +7,9 @@
 //!   link count is not checked for this one fixed file.
 //! - **Environment**: exactly [`environment`]: a private temporary home, no system or global
 //!   configuration, no system attributes, no optional locks, no replace objects, no prompt,
-//!   no network protocol, literal pathspecs and the C locale; only `SystemRoot`, `WINDIR`,
-//!   `TEMP` and `TMP` are inherited. `GIT_INDEX_FILE` and `GIT_OBJECT_DIRECTORY` are added
-//!   only for destinations the caller validated ([`Io`]).
+//!   no network protocol, no fetch of a missing object, literal pathspecs and the C locale;
+//!   only `SystemRoot`, `WINDIR`, `TEMP` and `TMP` are inherited. `GIT_INDEX_FILE` and
+//!   `GIT_OBJECT_DIRECTORY` are added only for destinations the caller validated ([`Io`]).
 //! - **Invocation**: [`run`] starts `git.exe --no-optional-locks --no-pager <args>` with
 //!   exactly that environment, no shell, no window and the temporary home as its folder
 //!   ([`geppio_platform::Child`]). Its piped standard streams are the only handles it
@@ -93,6 +93,7 @@ pub fn environment(home: &str, lookup: impl Fn(&str) -> Option<String>) -> Vec<(
         ("GIT_NO_REPLACE_OBJECTS", "1"),
         ("GIT_TERMINAL_PROMPT", "0"),
         ("GIT_ALLOW_PROTOCOL", ""),
+        ("GIT_NO_LAZY_FETCH", "1"),
         ("GIT_LITERAL_PATHSPECS", "1"),
         ("LC_ALL", "C"),
         ("LANG", "C"),
@@ -386,6 +387,7 @@ mod tests {
                 "GIT_NO_REPLACE_OBJECTS",
                 "GIT_TERMINAL_PROMPT",
                 "GIT_ALLOW_PROTOCOL",
+                "GIT_NO_LAZY_FETCH",
                 "GIT_LITERAL_PATHSPECS",
                 "LC_ALL",
                 "LANG",
@@ -398,6 +400,7 @@ mod tests {
         assert_eq!(value("HOME"), Some(r"C:\T\geppio-git-read-1"));
         assert_eq!(value("GIT_CONFIG_GLOBAL"), Some("NUL"));
         assert_eq!(value("GIT_ALLOW_PROTOCOL"), Some(""));
+        assert_eq!(value("GIT_NO_LAZY_FETCH"), Some("1"));
         assert_eq!(value("PATH"), None);
         assert_eq!(value("TMP"), None, "an empty inherited value is not passed");
     }

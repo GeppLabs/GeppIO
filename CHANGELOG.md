@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.63
+
+- GeppIO reads Git repositories of the SHA-256 object format, GeppIO's own included: the Explorer's letters, the Git panel's changes, comparisons and the history work there as in other repositories. Before, such a repository showed the Git metadata message. Stage and Unstage are not offered in it yet: each change says that special indexes do not allow the action.
+- Every object name GeppIO reads from a repository must have the length of the repository's format, and Git never fetches a missing object for GeppIO. A current branch or detached commit named with the other format's length now shows the Git metadata message; before, Git could list every file as added.
+- A current branch that points to another branch, or whose file holds anything but its commit's name in lowercase, now shows the Git metadata message too, until a later version lets Git read the branch; before, its changes showed. The history already refused it.
+- The rest is test tooling: the test repositories name their object format, an application case covers a SHA-256 repository, and a timed run measures a save to its Git result in one.
+
 ## 0.2.0-beta.62
 
 - Nothing changes in what you see. GeppIO's repository now has a SHA-256 history: `GeppLabs/GeppIO` holds every version with new commit ids, and the earlier history up to 0.2.0-beta.61 stays read-only in `GeppLabs/GeppIO-legacy`. The guidance for agents and the Git documentation name the new repository, and the repository checks confirm it.

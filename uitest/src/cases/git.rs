@@ -1,6 +1,7 @@
 //! GeppIO Code over a Git repository the runner builds with the system `git`
 //! ([`super::fixtures::prepare_repository`]): the Explorer's decorations, the Git activity,
-//! a comparison, staging and unstaging, the history and the Git window.
+//! a comparison, staging and unstaging, the history and the Git window; and over the same
+//! repository in the SHA-256 object format, whose reads are the same.
 use serde_json::Value;
 
 use super::Case;
@@ -8,28 +9,44 @@ use super::code::{element_named, experience_code, open_project};
 use crate::{Failure, launch::Launch, session::Session};
 
 /// The cases of this module, in run order.
-pub const CASES: &[Case] = &[Case {
-    name: "code-git",
-    description: "a Git repository: decorations, changes, a comparison, staging, history, the Git window",
-    launches: &[LAUNCH, super::english(LAUNCH, &["activity"])],
-    snapshots: &[
-        "explorer",
-        "activity",
-        "comparison",
-        "staged",
-        "unstaged",
-        "history",
-        "window",
-    ],
-    skip: Some(super::fixtures::git_missing),
-    run: git_flow,
-}];
+pub const CASES: &[Case] = &[
+    Case {
+        name: "code-git",
+        description: "a Git repository: decorations, changes, a comparison, staging, history, the Git window",
+        launches: &[LAUNCH, super::english(LAUNCH, &["activity"])],
+        snapshots: &[
+            "explorer",
+            "activity",
+            "comparison",
+            "staged",
+            "unstaged",
+            "history",
+            "window",
+        ],
+        skip: Some(super::fixtures::git_missing),
+        run: git_flow,
+    },
+    Case {
+        name: "code-git-sha256",
+        description: "a SHA-256 Git repository: decorations, changes, a comparison, history",
+        launches: &[SHA256_LAUNCH],
+        snapshots: &["explorer", "activity", "comparison", "history"],
+        skip: Some(super::fixtures::git_missing),
+        run: sha256_flow,
+    },
+];
 
 /// The repository fixture, light theme at 100%.
 pub const LAUNCH: Launch = Launch {
     project: super::fixtures::REPOSITORY,
     prepare: Some(super::fixtures::prepare_repository),
     ..Launch::PLAIN
+};
+
+/// The same repository in the SHA-256 object format.
+pub const SHA256_LAUNCH: Launch = Launch {
+    prepare: Some(super::fixtures::prepare_repository_sha256),
+    ..LAUNCH
 };
 
 fn git(state: &Value) -> &Value {
@@ -48,7 +65,9 @@ fn change(s: &mut Session, prefix: &str, name: &str) -> Result<String, Failure> 
     Ok(id[prefix.len()..].to_owned())
 }
 
-pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
+/// The repository opened, its Explorer and its Git activity, and the comparison of
+/// `notes.txt`, closed again; returns the number of its change row.
+fn open_and_compare(s: &mut Session) -> Result<String, Failure> {
     s.keep_state(&["codeActivity", "git", "explorer/git"]);
     experience_code(s)?;
     open_project(s)?;
@@ -71,6 +90,19 @@ pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
     s.wait_for("the comparison closed", |st| {
         git(st)["comparison"].is_null()
     })?;
+    Ok(notes)
+}
+
+fn history(s: &mut Session) -> Result<(), Failure> {
+    s.click("git-code-history")?;
+    s.wait_for("the history", |st| {
+        idle_git(st) && git(st)["history"].as_array().is_some_and(|h| !h.is_empty())
+    })?;
+    s.snapshot("history")
+}
+
+pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
+    let notes = open_and_compare(s)?;
     s.click(&format!("git-code-action-working-{notes}"))?;
     s.wait_for("notes.txt staged", |st| {
         idle_git(st) && git(st)["staged"] == 2 && git(st)["unstaged"] == 0
@@ -82,14 +114,19 @@ pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
         idle_git(st) && git(st)["staged"] == 1 && git(st)["unstaged"] == 1
     })?;
     s.snapshot("unstaged")?;
-    s.click("git-code-history")?;
-    s.wait_for("the history", |st| {
-        idle_git(st) && git(st)["history"].as_array().is_some_and(|h| !h.is_empty())
-    })?;
-    s.snapshot("history")?;
+    history(s)?;
     s.click("code-git-window")?;
     s.wait_for("the Git window", |st| {
         idle_git(st) && git(st)["window"].is_object()
     })?;
     s.snapshot("window")
+}
+
+/// The reads of [`git_flow`] in the SHA-256 repository: its Explorer, its activity, a
+/// comparison and the history. That no change offers Stage or Unstage there is proven by the
+/// boundary test `the_index_write_refuses_a_sha256_repository` (`git_fs.rs`); the snapshots
+/// cannot show it.
+pub fn sha256_flow(s: &mut Session) -> Result<(), Failure> {
+    open_and_compare(s)?;
+    history(s)
 }

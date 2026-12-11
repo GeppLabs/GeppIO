@@ -1,7 +1,8 @@
 //! The scenarios timed from an input to the frame that shows its result: their place in the
 //! catalog, and the projects they generate.
 use super::fixtures::{
-    self, DOCUMENT_LIMIT, GIT_LARGE, GIT_SMALL, OPEN_SMALL, OPEN_SMALL_LINES, noise,
+    self, DOCUMENT_LIMIT, GIT_LARGE, GIT_SMALL, GIT_SMALL_SHA256, OPEN_SMALL, OPEN_SMALL_LINES,
+    noise,
 };
 use super::{Budget, catalog, shown};
 
@@ -20,6 +21,7 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
         [
             "t-git-save",
             "t-git-save-10000",
+            "t-git-save-sha256",
             "t-open-file",
             "t-open-file-1m"
         ]
@@ -69,6 +71,16 @@ fn generated_text_is_fixed_and_hard_to_compress() {
 fn the_repositories_are_sized_as_the_scenarios_say() {
     assert_eq!((GIT_SMALL.tracked(), GIT_SMALL.entries()), (1_001, 11));
     assert_eq!((GIT_LARGE.tracked(), GIT_LARGE.entries()), (10_001, 21));
+    // The SHA-256 repository is the small one in another object format, so its numbers sit
+    // beside `t-git-save`'s.
+    assert_eq!(
+        fixtures::Repository {
+            format: GIT_SMALL.format,
+            ..GIT_SMALL_SHA256
+        },
+        GIT_SMALL
+    );
+    assert_ne!(GIT_SMALL_SHA256.format, GIT_SMALL.format);
     // About three quarters of the text once compressed: some 10 and 50 MiB of objects.
     let mib = |r: fixtures::Repository| (r.tracked() * r.bytes) as f64 * 0.77 / 1_048_576.0;
     assert!((9.0..11.0).contains(&mib(GIT_SMALL)), "{}", mib(GIT_SMALL));

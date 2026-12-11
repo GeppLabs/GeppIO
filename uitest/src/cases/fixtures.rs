@@ -1,5 +1,5 @@
 //! The folders cases open: the plain project, the project with reports and the Git
-//! repository the runner builds with the system `git`.
+//! repository the runner builds with the system `git`, in either object format.
 use std::{ffi::OsString, path::Path, process::Command};
 
 use crate::Failure;
@@ -87,12 +87,17 @@ const GIT_CONFIG: &[&str] = &[
 
 /// Runs the system `git` in `folder` ([`git_command`], with the variables of this process).
 pub(crate) fn git(folder: &Path, args: &[&str]) -> Result<(), Failure> {
+    git_output(folder, args).map(|_| ())
+}
+
+/// [`git`], returning what it printed.
+fn git_output(folder: &Path, args: &[&str]) -> Result<String, Failure> {
     let inherited = std::env::vars_os().map(|(name, _)| name);
     let output = git_command(folder, args, inherited)
         .output()
         .map_err(|e| Failure::new(format!("git {}: {e}", args.join(" "))))?;
     if output.status.success() {
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
         Err(Failure::new(format!(
             "git {} failed: {}",
@@ -100,6 +105,21 @@ pub(crate) fn git(folder: &Path, args: &[&str]) -> Result<(), Failure> {
             String::from_utf8_lossy(&output.stderr).trim()
         )))
     }
+}
+
+/// Creates the repository in `folder` with `init`'s object format `format` ([`SHA1`] or
+/// [`SHA256`]) and checks that Git made it in that format.
+pub(crate) fn init(folder: &Path, format: &str) -> Result<(), Failure> {
+    git(folder, &["init", "--quiet", format])?;
+    let made = git_output(folder, &["rev-parse", "--show-object-format"])?;
+    let named = format.strip_prefix("--object-format=").unwrap_or(format);
+    if made.trim() != named {
+        return Err(Failure::new(format!(
+            "git made a repository in {}, not {named}",
+            made.trim()
+        )));
+    }
+    Ok(())
 }
 
 /// The system `git` with `args` for the fixture repository in `folder`, and nothing else:
@@ -151,17 +171,32 @@ pub fn git_missing() -> Option<String> {
     (!found).then(|| "git not found".to_owned())
 }
 
-/// Turns the folder holding [`REPOSITORY`] into a repository with one commit on `main`,
-/// then leaves `README.md` committed, `notes.txt` modified, `src/main.txt` modified and
-/// staged and `draft.txt` untracked.
+/// Turns the folder holding [`REPOSITORY`] into a SHA-1 repository with one commit on
+/// `main`, then leaves `README.md` committed, `notes.txt` modified, `src/main.txt` modified
+/// and staged and `draft.txt` untracked.
 pub fn prepare_repository(folder: &Path) -> Result<(), Failure> {
+    prepare_in(folder, SHA1)
+}
+
+/// The same repository in the SHA-256 object format.
+pub fn prepare_repository_sha256(folder: &Path) -> Result<(), Failure> {
+    prepare_in(folder, SHA256)
+}
+
+/// `init`'s object format: SHA-1, named so that Git's default never decides it.
+pub(crate) const SHA1: &str = "--object-format=sha1";
+/// The SHA-256 object format.
+pub(crate) const SHA256: &str = "--object-format=sha256";
+
+/// [`prepare_repository`] with `init`'s object format `format`.
+fn prepare_in(folder: &Path, format: &str) -> Result<(), Failure> {
     let write = |relative: &str, text: &str| {
         let path = relative
             .split('/')
             .fold(folder.to_path_buf(), |path, part| path.join(part));
         std::fs::write(&path, text).map_err(|e| Failure::new(format!("{relative}: {e}")))
     };
-    git(folder, &["init", "--quiet"])?;
+    init(folder, format)?;
     git(folder, &["add", "--all"])?;
     git(
         folder,

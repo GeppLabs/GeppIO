@@ -12,12 +12,14 @@ mod tools;
 mod workbench;
 
 pub(crate) use code::{element_named, experience_code};
-pub(crate) use fixtures::{git, git_missing};
+pub(crate) use fixtures::{SHA1, SHA256, git, git_missing, init};
+
+use std::time::Instant;
 
 use crate::{
     Failure,
     launch::{Language, Launch},
-    session::Session,
+    session::{CONDITION, Session},
 };
 
 /// `launch` in English, recording only `only` (all of the case's snapshots when empty).
@@ -94,11 +96,32 @@ fn first_id(tree: &serde_json::Value, prefix: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The first id on screen that starts with `prefix`, or a failure naming the prefix.
+/// The first id on screen that starts with `prefix`, waited for as a click waits for its
+/// target: the elements are those of the last frame drawn, which can be one frame behind the
+/// state a step has just waited for, so the tree is read again after each idle wait, for at
+/// most [`CONDITION`]; then a failure naming the prefix and the ids on screen.
 pub(crate) fn id_with(s: &mut Session, prefix: &str) -> Result<String, Failure> {
-    let tree = s.tree()?;
-    first_id(&tree, prefix)
-        .ok_or_else(|| Failure::new(format!("no element whose id starts with `{prefix}`")))
+    let deadline = Instant::now() + CONDITION;
+    loop {
+        let tree = s.tree()?;
+        if let Some(id) = first_id(&tree, prefix) {
+            return Ok(id);
+        }
+        if Instant::now() >= deadline {
+            let ids: Vec<&str> = tree["elements"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e["id"].as_str())
+                .collect();
+            return Err(Failure::new(format!(
+                "no element whose id starts with `{prefix}` within {} s; ids on screen: {}",
+                CONDITION.as_secs(),
+                ids.join(", ")
+            )));
+        }
+        s.wait_idle()?;
+    }
 }
 
 /// A chosen case and, when it was named by its English folder (`edit-mode@en`), the one

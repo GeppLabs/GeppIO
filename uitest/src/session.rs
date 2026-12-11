@@ -23,8 +23,9 @@ pub const PROTOCOL: &str = "geppio-automation-v1";
 const STARTUP: Duration = Duration::from_secs(60);
 /// How long a request may take, beyond its own wait.
 const REPLY: Duration = Duration::from_secs(30);
-/// How long `wait_for` waits for its condition, and a click or a hover for its target.
-const CONDITION: Duration = Duration::from_secs(15);
+/// How long `wait_for` waits for its condition, a click or a hover for its target, and
+/// [`crate::cases::id_with`] for an element.
+pub(crate) const CONDITION: Duration = Duration::from_secs(15);
 /// How long the application may take to quit.
 const QUIT: Duration = Duration::from_secs(10);
 

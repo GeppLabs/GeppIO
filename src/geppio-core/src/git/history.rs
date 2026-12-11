@@ -1,6 +1,7 @@
 //! First-parent history: the pure parsers and the retained snapshot.
-//! The host runs Git; everything it reads back is checked here: object names, `cat-file`
-//! batch headers and frames (sizes, framing and the object hash), commit headers, the raw
+//! The host runs Git; everything it reads back is checked here against the repository's
+//! object format ([`ObjectFormat`]): object names, `cat-file` batch headers and frames (sizes,
+//! framing and the object hash, with the format's digest), commit headers, the raw
 //! NUL-delimited tree comparison, and the history budgets.
 
 use std::collections::BTreeMap;
@@ -9,18 +10,9 @@ use std::ops::Range;
 use geppio_i18n::{Msg, Text, plural};
 
 use super::failure::{GitError, GitFailure, GitReason};
+use super::format::ObjectFormat;
 use super::limits::{HISTORY_COMMIT_BYTES, HISTORY_FILES, HISTORY_PAGE, OUTPUT, TEXT};
-use super::sha::{Sha1, hex};
 use super::status::relative_name;
-
-/// 40 lowercase hex digits, not all zero.
-pub fn oid(value: &str) -> bool {
-    value.len() == 40
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        && value.bytes().any(|b| b != b'0')
-}
 
 /// `literal`: strict UTF-8 without control characters other than tab, LF and CR.
 pub fn literal(bytes: &[u8]) -> Result<String, GitFailure> {
@@ -66,9 +58,9 @@ pub fn batch_input(oids: &[String]) -> Vec<u8> {
     input
 }
 
-/// The checks before any `cat-file` read: at most a page of valid names.
-pub fn check_batch(oids: &[String]) -> Result<(), GitFailure> {
-    if oids.len() > HISTORY_PAGE || !oids.iter().all(|o| oid(o)) {
+/// The checks before any `cat-file` read: at most a page of names of the format.
+pub fn check_batch(oids: &[String], format: ObjectFormat) -> Result<(), GitFailure> {
+    if oids.len() > HISTORY_PAGE || !oids.iter().all(|o| format.oid(o)) {
         return Err(GitFailure::unsupported());
     }
     Ok(())
@@ -137,12 +129,14 @@ pub fn batch_chunks(headers: &[(String, usize)]) -> Result<Vec<(Range<usize>, us
 }
 
 /// Splits one `cat-file --batch` output into its object bodies: every frame is the header
-/// line, the declared bytes and a LF, and every body hashes to its object name.
+/// line, the declared bytes and a LF, and every body hashes to its object name with the
+/// format's digest.
 pub fn batch_frames<'a>(
     frames: &'a [u8],
     headers: &[(String, usize)],
     oids: &[String],
     kind: ObjectKind,
+    format: ObjectFormat,
 ) -> Result<Vec<&'a [u8]>, GitFailure> {
     let total: usize = headers.iter().map(|(h, s)| h.len() + s + 2).sum();
     if frames.len() != total || headers.len() != oids.len() {
@@ -163,10 +157,7 @@ pub fn batch_frames<'a>(
             return Err(GitFailure::unsupported());
         }
         offset += 1;
-        let mut hash = Sha1::new();
-        hash.update(format!("{} {size}\0", kind.as_str()).as_bytes())
-            .update(value);
-        if hex(&hash.finish()) != *expected {
+        if format.object_name(kind.as_str(), value) != *expected {
             return Err(GitFailure::unsupported());
         }
         out.push(value);
@@ -221,22 +212,22 @@ fn signature<'a>(row: &'a str, keyword: &str) -> Option<(&'a str, i64)> {
     Some((name, seconds.parse().ok()?))
 }
 
-/// Tree, parents, author and committer in order; any other header is a plain
-/// `key value` line or a continuation (signatures and merge tags stay inert data).
-pub fn parse_commit(bytes: &[u8]) -> Result<Commit, GitFailure> {
+/// Tree, parents (names of the format), author and committer in order; any other header is
+/// a plain `key value` line or a continuation (signatures and merge tags stay inert data).
+pub fn parse_commit(bytes: &[u8], format: ObjectFormat) -> Result<Commit, GitFailure> {
     let invalid = || GitFailure::unsupported();
     let raw = literal(bytes)?;
     let split = raw.find("\n\n").ok_or_else(invalid)?;
     let header: Vec<&str> = raw[..split].split('\n').collect();
     let message = raw[split + 2..].to_owned();
     match header.first().and_then(|row| row.strip_prefix("tree ")) {
-        Some(tree) if oid(tree) => {}
+        Some(tree) if format.oid(tree) => {}
         _ => return Err(invalid()),
     }
     let mut pos = 1;
     let mut parents = Vec::new();
     while let Some(parent) = header.get(pos).and_then(|row| row.strip_prefix("parent ")) {
-        if !oid(parent) {
+        if !format.oid(parent) {
             return Err(invalid());
         }
         parents.push(parent.to_owned());
@@ -336,11 +327,14 @@ pub struct Changed {
 const MODES: [&str; 5] = ["000000", "100644", "100755", "120000", "160000"];
 
 /// The records of `diff-tree -r --raw -z --no-abbrev --no-renames`, at most
-/// [`HISTORY_FILES`], each name once.
+/// [`HISTORY_FILES`], each name once, every object name of the format.
 pub fn changed_files(
     bytes: &[u8],
+    format: ObjectFormat,
     issue: &mut impl FnMut() -> u64,
 ) -> Result<Vec<Changed>, GitFailure> {
+    // `:<mode> <mode> <name> <name> <status>` and room to spare.
+    let header_cap = 2 * format.hex_len() + 30;
     let invalid = || GitFailure::unsupported();
     let mut changes: Vec<Changed> = Vec::new();
     let mut offset = 0;
@@ -361,7 +355,7 @@ pub fn changed_files(
         let (Some(zero), Some(end)) = (zero, end) else {
             return Err(invalid());
         };
-        if zero - offset > 110 || end - zero > 8193 {
+        if zero - offset > header_cap || end - zero > 8193 {
             return Err(invalid());
         }
         let header = literal(&bytes[offset..zero])?;
@@ -371,8 +365,6 @@ pub fn changed_files(
             .ok_or_else(invalid)?
             .split(' ')
             .collect();
-        let hexed =
-            |s: &str| s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let [from, to, left, right, status] = fields[..] else {
             return Err(invalid());
         };
@@ -382,14 +374,14 @@ pub fn changed_files(
         };
         if !MODES.contains(&from)
             || !MODES.contains(&to)
-            || !hexed(left)
-            || !hexed(right)
+            || !format.hex_name(left)
+            || !format.hex_name(right)
             || !relative_name(&name)
             || changes.iter().any(|c| c.name == name)
             || (from == "000000") != (status == 'A')
             || (to == "000000") != (status == 'D')
-            || (from != "000000") != oid(left)
-            || (to != "000000") != oid(right)
+            || (from != "000000") != format.oid(left)
+            || (to != "000000") != format.oid(right)
         {
             return Err(invalid());
         }
@@ -540,11 +532,11 @@ pub struct HistoryState {
 }
 
 impl HistoryState {
-    /// The bytes an expanded commit's files retain.
-    pub fn held_bytes(files: &[Changed]) -> usize {
+    /// The bytes an expanded commit's files retain, each side's object name of the format.
+    pub fn held_bytes(files: &[Changed], format: ObjectFormat) -> usize {
         16 + files
             .iter()
-            .map(|f| 40 + 26 + json_len(&f.name) + 2 * (40 + 12 + 24))
+            .map(|f| 40 + 26 + json_len(&f.name) + 2 * (format.hex_len() + 12 + 24))
             .sum::<usize>()
     }
 }
@@ -553,6 +545,8 @@ impl HistoryState {
 mod tests {
     use super::*;
 
+    const SHA1: ObjectFormat = ObjectFormat::Sha1;
+    const SHA256: ObjectFormat = ObjectFormat::Sha256;
     const TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const P1: &str = "2caf44f16edb000000000000000000000000000a";
 
@@ -565,7 +559,7 @@ mod tests {
 
     #[test]
     fn commits_parse_dates_subjects_and_inert_headers() {
-        let c = parse_commit(&commit("", "Cria o projeto\n")).unwrap();
+        let c = parse_commit(&commit("", "Cria o projeto\n"), SHA1).unwrap();
         assert_eq!(c.parents, [P1]);
         assert_eq!(c.author, "GeppIO Teste");
         assert_eq!(c.date, "2026-01-05T19:00:00.000Z");
@@ -574,7 +568,7 @@ mod tests {
             "gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n",
             "\n  Documenta o guia de uso  \n\nExplica.\n",
         );
-        let c = parse_commit(&signed).unwrap();
+        let c = parse_commit(&signed, SHA1).unwrap();
         assert_eq!(c.subject, "Documenta o guia de uso");
         assert_eq!(c.message, "\n  Documenta o guia de uso  \n\nExplica.\n");
         for bad in [
@@ -589,14 +583,15 @@ mod tests {
             format!("tree {TREE}\nauthor A <a> 1 +0000\ncommitter A <a> 1 +0000\n\n\x01")
                 .into_bytes(),
         ] {
-            assert!(
-                parse_commit(&bad).is_err(),
+            assert_eq!(
+                parse_commit(&bad, SHA1),
+                Err(GitFailure::unsupported()),
                 "{}",
                 String::from_utf8_lossy(&bad)
             );
         }
         let root = format!("tree {TREE}\nauthor  Nome  <> -1 +0000\ncommitter A <a> 1 +0000\n\n");
-        let c = parse_commit(root.as_bytes()).unwrap();
+        let c = parse_commit(root.as_bytes(), SHA1).unwrap();
         assert_eq!(
             (c.author.as_str(), c.date.as_str(), c.subject.as_str()),
             (" Nome ", "1969-12-31T23:59:59.000Z", "")
@@ -616,10 +611,7 @@ mod tests {
     #[test]
     fn batch_frames_are_checked_against_sizes_and_hashes() {
         let blob = b"export const x = 1\n";
-        let mut h = Sha1::new();
-        h.update(format!("blob {}\0", blob.len()).as_bytes())
-            .update(blob);
-        let name = hex(&h.finish());
+        let name = SHA1.object_name("blob", blob);
         let oids = vec![name.clone()];
         let check = format!("{name} blob {}\n", blob.len());
         let headers = batch_headers(check.as_bytes(), &oids, ObjectKind::Blob).unwrap();
@@ -629,25 +621,36 @@ mod tests {
         frames.extend_from_slice(blob);
         frames.push(b'\n');
         assert_eq!(
-            batch_frames(&frames, &headers, &oids, ObjectKind::Blob).unwrap(),
+            batch_frames(&frames, &headers, &oids, ObjectKind::Blob, SHA1).unwrap(),
             [&blob[..]]
         );
+        let refused = GitFailure::unsupported();
         let mut tampered = frames.clone();
         tampered[check.len()] = b'E';
-        assert!(batch_frames(&tampered, &headers, &oids, ObjectKind::Blob).is_err());
-        assert!(
+        assert_eq!(
+            batch_frames(&tampered, &headers, &oids, ObjectKind::Blob, SHA1),
+            Err(refused)
+        );
+        assert_eq!(
             batch_frames(
                 &frames[..frames.len() - 1],
                 &headers,
                 &oids,
-                ObjectKind::Blob
-            )
-            .is_err()
+                ObjectKind::Blob,
+                SHA1
+            ),
+            Err(refused)
         );
         // Wrong kind, wrong order, leading zeros and oversized blobs refuse.
-        assert!(batch_headers(check.as_bytes(), &oids, ObjectKind::Commit).is_err());
+        assert_eq!(
+            batch_headers(check.as_bytes(), &oids, ObjectKind::Commit),
+            Err(refused)
+        );
         let zero = format!("{name} blob 019\n");
-        assert!(batch_headers(zero.as_bytes(), &oids, ObjectKind::Blob).is_err());
+        assert_eq!(
+            batch_headers(zero.as_bytes(), &oids, ObjectKind::Blob),
+            Err(refused)
+        );
         let big = format!("{name} blob {}\n", TEXT + 1);
         assert_eq!(
             batch_headers(big.as_bytes(), &oids, ObjectKind::Blob),
@@ -656,7 +659,7 @@ mod tests {
                 GitReason::HistoryBlobSize
             ))
         );
-        assert!(check_batch(&["0".repeat(40)]).is_err());
+        assert_eq!(check_batch(&["0".repeat(40)], SHA1), Err(refused));
     }
 
     #[test]
@@ -668,7 +671,7 @@ mod tests {
             "2".repeat(40)
         );
         let mut next = 10;
-        let files = changed_files(raw.as_bytes(), &mut || {
+        let files = changed_files(raw.as_bytes(), SHA1, &mut || {
             next += 1;
             next
         })
@@ -687,16 +690,95 @@ mod tests {
             format!(":000000 100644 {z} {a} A\0x"),
             format!(":000000 100644 {z} {a} A\0x\0:000000 100644 {z} {a} A\0x\0"),
         ] {
-            assert!(changed_files(bad.as_bytes(), &mut n).is_err(), "{bad}");
+            assert_eq!(
+                changed_files(bad.as_bytes(), SHA1, &mut n),
+                Err(GitFailure::unsupported()),
+                "{bad}"
+            );
         }
+    }
+
+    /// Names, `cat-file` batches, commits, raw records and the retained bytes follow the
+    /// format, and a name of the other format refuses; Git's empty blob and empty tree are the
+    /// known answers of the two digests.
+    #[test]
+    fn object_names_batches_and_records_in_both_formats() {
+        assert_eq!(
+            SHA256.object_name("blob", b""),
+            "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"
+        );
+        assert_eq!(
+            SHA256.object_name("tree", b""),
+            "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+        );
+        assert_eq!(SHA1.object_name("blob", b""), SHA1.empty_blob());
+        assert_eq!(SHA1.object_name("tree", b""), TREE);
+        let refused = GitFailure::unsupported();
+        for (format, other) in [(SHA1, SHA256), (SHA256, SHA1)] {
+            // A batch of one blob, hashed with the format's digest.
+            let blob = b"export const x = 1\n";
+            let name = format.object_name("blob", blob);
+            let oids = vec![name.clone()];
+            check_batch(&oids, format).unwrap();
+            assert_eq!(
+                check_batch(&[other.object_name("blob", blob)], format),
+                Err(refused)
+            );
+            let check = format!("{name} blob {}\n", blob.len());
+            let headers = batch_headers(check.as_bytes(), &oids, ObjectKind::Blob).unwrap();
+            let mut frames = check.into_bytes();
+            frames.extend_from_slice(blob);
+            frames.push(b'\n');
+            assert_eq!(
+                batch_frames(&frames, &headers, &oids, ObjectKind::Blob, format).unwrap(),
+                [&blob[..]]
+            );
+            assert_eq!(
+                batch_frames(&frames, &headers, &oids, ObjectKind::Blob, other),
+                Err(refused)
+            );
+            // A commit's tree and parent.
+            let (tree, parent) = (format.empty_tree(), "2".repeat(format.hex_len()));
+            let signed = format!(
+                "tree {tree}\nparent {parent}\nauthor A <a> 1 +0000\ncommitter A <a> 1 +0000\ngpgsig-sha256 x\n y\n\nm\n"
+            );
+            assert_eq!(
+                parse_commit(signed.as_bytes(), format).unwrap().parents,
+                std::slice::from_ref(&parent)
+            );
+            assert_eq!(parse_commit(signed.as_bytes(), other), Err(refused));
+            let foreign = format!(
+                "tree {tree}\nparent {}\nauthor A <a> 1 +0000\ncommitter A <a> 1 +0000\n\nm\n",
+                "2".repeat(other.hex_len())
+            );
+            assert_eq!(parse_commit(foreign.as_bytes(), format), Err(refused));
+            // Raw records: a SHA-256 header (146 bytes) is within its format's cap.
+            let (zero, a, b) = (
+                "0".repeat(format.hex_len()),
+                "1".repeat(format.hex_len()),
+                "2".repeat(format.hex_len()),
+            );
+            let raw =
+                format!(":000000 100644 {zero} {a} A\0new.ts\0:100755 100755 {a} {b} M\0old.ts\0");
+            let files = changed_files(raw.as_bytes(), format, &mut || 1).unwrap();
+            assert_eq!(files[1].after.oid, b);
+            assert_eq!(
+                changed_files(raw.as_bytes(), other, &mut || 1),
+                Err(refused)
+            );
+            // The retained bytes grow by the longer names: 2 × 2 × 24 more for SHA-256.
+            let held = if format == SHA1 { 468 } else { 564 };
+            assert_eq!(HistoryState::held_bytes(&files, format), held);
+        }
+        assert!(SHA256.oid(&"a".repeat(64)) && !SHA256.oid(&"a".repeat(40)));
     }
 
     #[test]
     fn object_names_and_lines() {
-        assert!(oid(&"a".repeat(40)));
-        assert!(!oid(&"0".repeat(40)) && !oid(&"A".repeat(40)) && !oid("abc"));
+        assert!(SHA1.oid(&"a".repeat(40)));
+        assert!(!SHA1.oid(&"0".repeat(40)) && !SHA1.oid(&"A".repeat(40)) && !SHA1.oid("abc"));
         assert_eq!(lines(b"a\nb\n").unwrap(), ["a", "b"]);
-        assert!(lines(b"a\nb").is_err());
+        assert_eq!(lines(b"a\nb"), Err(GitFailure::unsupported()));
         assert_eq!(json_len("a\"b"), 6);
     }
 }

@@ -1,6 +1,6 @@
-//! Project-owned SHA-1 and SHA-256 (FIPS 180-4), the two digests the Git model needs:
-//! SHA-1 for Git's own object names and index checksum, and SHA-256 for the change
-//! witnesses.
+//! Project-owned SHA-1 and SHA-256 (FIPS 180-4), the two digests the Git model needs: the
+//! object names of the two object formats ([`super::format`]), SHA-1 for the ordinary
+//! index's checksum, and SHA-256 for the change witnesses.
 
 /// An incremental SHA-1.
 #[derive(Clone, Debug)]
@@ -262,5 +262,25 @@ mod tests {
             hex(&sha1(&million)),
             "34aa973cd4c4daa4f61eeb2bdbad27316534016f"
         );
+        // SHA-256 names the objects of SHA-256 repositories: the empty input, a million `a`,
+        // and every length across the padding's edges hashed whole or split.
+        assert_eq!(
+            hex(&Sha256::new().finish()),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        let mut h = Sha256::new();
+        h.update(&million);
+        assert_eq!(
+            hex(&h.finish()),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+        let data: Vec<u8> = (0..130u8).collect();
+        for len in 0..=data.len() {
+            let mut whole = Sha256::new();
+            whole.update(&data[..len]);
+            let mut split = Sha256::new();
+            split.update(&data[..len / 3]).update(&data[len / 3..len]);
+            assert_eq!(whole.finish(), split.finish(), "{len}");
+        }
     }
 }

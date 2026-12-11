@@ -195,6 +195,14 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(shown::git_save_large),
     },
     Scenario {
+        name: "t-git-save-sha256",
+        budget_id: UNBUDGETED,
+        covers: "the same as t-git-save in a repository of the SHA-256 object format",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_save_sha256),
+    },
+    Scenario {
         name: "t-open-file",
         budget_id: UNBUDGETED,
         covers: "a 64 KiB file opened from the Explorer to its first frame with the text",

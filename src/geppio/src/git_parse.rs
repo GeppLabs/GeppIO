@@ -1,6 +1,7 @@
 //! Two small outputs of Git read as data in the Git owner of a window ([`crate::git_fs`]):
 //! the version line and the branch of a private `HEAD`.
 use geppio_core::git::GitFailure;
+use geppio_core::git::format::ObjectFormat;
 
 /// `^git version 2\.(?:[4-9]\d|[1-9]\d{2,})\.`: Git 2.40 or later.
 pub fn supported_version(text: &str) -> bool {
@@ -18,14 +19,12 @@ pub fn supported_version(text: &str) -> bool {
 }
 
 /// The branch of a private `HEAD` (`ref: refs/heads/<name>`), or a detached object's first 12
-/// hex digits, and whether it is detached.
-pub fn branch_of(head: &str) -> Result<(String, bool), GitFailure> {
+/// hex digits (a name of the repository's `format`), and whether it is detached.
+pub fn branch_of(head: &str, format: ObjectFormat) -> Result<(String, bool), GitFailure> {
     let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     match head.strip_prefix("ref: refs/heads/") {
         None => {
-            let detached =
-                head.len() == 40 && head.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-            if !detached {
+            if !format.hex_name(head) {
                 return Err(GitFailure::unsupported());
             }
             Ok((head[..12].to_owned(), true))

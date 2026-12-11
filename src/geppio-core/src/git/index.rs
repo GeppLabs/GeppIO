@@ -1,6 +1,7 @@
 //! The ordinary index: the documented v2/v3 index framing the write gate
-//! accepts. Special flags, modes and every extension but the data-only `TREE` cache refuse
-//! before Git ever sees the real index.
+//! accepts, with SHA-1 object names and checksum. Special flags, modes and every extension
+//! but the data-only `TREE` cache refuse before Git ever sees the real index; so does the
+//! index of a SHA-256 repository, whose checksum is not SHA-1's.
 
 use std::collections::HashSet;
 
@@ -149,7 +150,7 @@ pub(crate) mod tests {
 
     #[test]
     fn special_indexes_refuse() {
-        let refused = |index: Vec<u8>| ordinary(Some(&index)).is_err();
+        let refused = |index: Vec<u8>| ordinary(Some(&index)) == Err(GitFailure::unsupported());
         // Unsorted, duplicate (case-folded), a file over a folder, a symlink, a null object.
         assert!(refused(build(
             &[("b", 0o100644, 1), ("a", 0o100644, 1)],
@@ -187,5 +188,28 @@ pub(crate) mod tests {
         let mut v4 = build(&[("a", 0o100644, 1)], &[]);
         v4[7] = 4;
         assert!(refused(v4));
+    }
+
+    /// The index of a SHA-256 repository (32-byte names, a SHA-256 checksum) fails the
+    /// ordinary index's SHA-1 checksum. (Whether the write is offered is decided by the
+    /// repository's format, in the host.)
+    #[test]
+    fn a_sha256_index_fails_the_sha1_checksum() {
+        use crate::git::format::ObjectFormat;
+        let mut index = b"DIRC".to_vec();
+        index.extend(2u32.to_be_bytes());
+        index.extend(1u32.to_be_bytes());
+        index.extend([0u8; 24]);
+        index.extend(0o100644u32.to_be_bytes());
+        index.extend([0u8; 12]);
+        index.extend([1u8; 32]);
+        index.extend(5u16.to_be_bytes());
+        index.extend(b"a.txt\0");
+        while !(index.len() - 12).is_multiple_of(8) {
+            index.push(0);
+        }
+        let sum = ObjectFormat::Sha256.digest(&index);
+        index.extend(sum);
+        assert_eq!(ordinary(Some(&index)), Err(GitFailure::unsupported()));
     }
 }

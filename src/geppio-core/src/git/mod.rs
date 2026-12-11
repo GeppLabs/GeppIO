@@ -3,21 +3,31 @@
 //!
 //! - [`limits`]: `GIT_LIMITS` and `GIT_HISTORY_LIMITS`.
 //! - [`failure`]: refusal kinds, host-only reasons and their path-free messages.
+//! - [`format`]: the repository's object format, SHA-1 or SHA-256: name lengths, the digest,
+//!   the empty blob and tree, and the object folder's names the private copy takes.
+//! - [`config`]: the repository's configuration checked as data, and the private
+//!   configuration rebuilt from it with the object format.
 //! - [`status`]: porcelain status, relative names, strict text, the snapshot model.
+//! - [`listing`]: `ls-files --stage` and `ls-tree` rows, a printed object name, and what
+//!   `HEAD`, a loose reference or a `packed-refs` row names.
 //! - [`index`]: the ordinary index the write gate accepts.
-//! - [`history`]: object names, `cat-file` batches, commits, raw tree comparisons, dates and
-//!   the retained history snapshot.
+//! - [`history`]: `cat-file` batches, commits, raw tree comparisons, dates and the retained
+//!   history snapshot.
 //! - [`labels`]: list labels and groups, Explorer badges, the Explorer's Git line and the
 //!   context bar chips.
 //! - [`diff`]: the two-column line and character comparison ([`similar`]).
-//! - [`sha`]: SHA-1 (object names, index checksum) and SHA-256 (witnesses).
+//! - [`sha`]: SHA-1 and SHA-256, the digests of the two object formats; SHA-1 for the index
+//!   checksum and SHA-256 for the witnesses.
 
+pub mod config;
 pub mod diff;
 pub mod failure;
+pub mod format;
 pub mod history;
 pub mod index;
 pub mod labels;
 pub mod limits;
+pub mod listing;
 pub mod sha;
 pub mod status;
 

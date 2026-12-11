@@ -156,11 +156,21 @@ pub fn git_save_large(executable: &Path) -> Result<Run, Failure> {
     git_save_in(executable, fixtures::git_large, fixtures::GIT_LARGE)
 }
 
+/// The same in the repository of 1,000 files in the SHA-256 object format.
+pub fn git_save_sha256(executable: &Path) -> Result<Run, Failure> {
+    git_save_in(
+        executable,
+        fixtures::git_small_sha256,
+        fixtures::GIT_SMALL_SHA256,
+    )
+}
+
 /// `notes.txt` opened, then per sample: a character typed at its start, the window at rest,
 /// Ctrl+S, and the time from that keystroke to the end of the first frame painted after
 /// the window took the Git result that followed the save. The state's `gitRun` gives how
 /// that status went: its wait, its run per phase, the Git programs it started, its private
-/// copy. A result that is a snapshot must show the saved file modified; a refusal is noted.
+/// copy. A result that is a snapshot must show the saved file modified; a refusal is noted,
+/// and an `unsupported` one fails the run in the SHA-256 repository.
 fn git_save_in(
     executable: &Path,
     prepare: Prepare,
@@ -178,7 +188,7 @@ fn git_save_in(
     let (files, bytes) = s.project_folder().map_or((0, 0), objects);
     run.notes.push(format!(
         "{} tracked files of {} bytes of generated text in {} folders; {files} object files \
-         of {bytes} bytes in all ({}); one commit",
+         of {bytes} bytes in all ({}); one commit; init {}",
         repository.tracked(),
         repository.bytes,
         repository.folders,
@@ -187,6 +197,7 @@ fn git_save_in(
         } else {
             "loose, as committing leaves them"
         },
+        repository.format,
     ));
     experience_code(&mut s)?;
     let opened = open_repository(&mut s, repository.entries())?;
@@ -194,6 +205,22 @@ fn git_save_in(
         "the first Git check of the project, at its opening: {}",
         opened["gitRun"]["last"]
     ));
+    // The SHA-256 scenario times what reading that format made possible: a refusal of the
+    // format fails it. The state names a failure's kind only, and in this generated
+    // repository `unsupported` comes only from the configuration, the metadata or the index
+    // listing; any other code (a timeout of the slow first check) is noted, as in
+    // `t-git-save`.
+    let strict = repository.format == crate::cases::SHA256;
+    let format_refused = |code: &str| strict && code == "unsupported";
+    if let Some(code) = opened["git"]["error"]
+        .as_str()
+        .filter(|c| format_refused(c))
+    {
+        return Err(Failure::new(format!(
+            "Git refused the SHA-256 repository at its opening ({code}): {}",
+            opened["git"]
+        )));
+    }
     drive::open_document(&mut s, fixtures::SAVED, 1)?;
     let editor = id_with(&mut s, "editor-left-")?;
     s.click(&editor)?;
@@ -217,6 +244,11 @@ fn git_save_in(
         }
         let last = &git_run["last"];
         match last["error"].as_str() {
+            Some(code) if format_refused(code) => {
+                return Err(Failure::new(format!(
+                    "Git refused the SHA-256 repository after a save ({code})"
+                )));
+            }
             Some(code) => refused.push(code.to_owned()),
             None => {
                 let changes = state["git"]["changes"].as_array().cloned();

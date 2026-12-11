@@ -3,6 +3,7 @@
 use std::{fmt::Write as _, io::Write as _, path::Path};
 
 use crate::Failure;
+use crate::cases::{SHA1, SHA256};
 
 /// The document limit of the application: a larger file does not open, and an edit that
 /// would make a draft larger is refused.
@@ -277,12 +278,19 @@ pub const GIT_SMALL: Repository = Repository {
     files: 100,
     bytes: 13_600,
     packed: false,
+    format: SHA1,
 };
 pub const GIT_LARGE: Repository = Repository {
     folders: 20,
     files: 500,
     bytes: 6_800,
     packed: true,
+    format: SHA1,
+};
+/// The small repository in the SHA-256 object format.
+pub const GIT_SMALL_SHA256: Repository = Repository {
+    format: SHA256,
+    ..GIT_SMALL
 };
 
 // Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
@@ -293,13 +301,14 @@ const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
 
 /// A generated repository: `folders` folders `d0`, `d1`… of `files` files each, of `bytes`
 /// characters of generated text, plus [`SAVED`]; one commit; its objects loose as committing
-/// leaves them, or `packed` into one pack.
+/// leaves them, or `packed` into one pack; in the object format `init` is given (`format`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Repository {
     pub folders: usize,
     pub files: usize,
     pub bytes: usize,
     pub packed: bool,
+    pub format: &'static str,
 }
 
 impl Repository {
@@ -345,9 +354,10 @@ pub fn noise(seed: u64, bytes: usize) -> Vec<u8> {
 }
 
 /// Writes `repository`'s files into `folder` and commits them with the system `git`, its
-/// identity, date and configuration fixed and its automatic housekeeping off.
+/// identity, date and configuration fixed, its object format named and checked, and its
+/// automatic housekeeping off.
 fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
-    use crate::cases::git;
+    use crate::cases::{git, init};
     write(folder, SAVED, b"alpha\nbeta\ngamma\n")?;
     for d in 0..repository.folders {
         for f in 0..repository.files {
@@ -356,7 +366,7 @@ fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
             write(folder, &name, &noise(seed, repository.bytes))?;
         }
     }
-    git(folder, &["init", "--quiet"])?;
+    init(folder, repository.format)?;
     git(folder, &["-c", "gc.auto=0", "add", "--all"])?;
     git(
         folder,
@@ -387,6 +397,11 @@ pub fn git_small(folder: &Path) -> Result<(), Failure> {
 /// loose, its objects and files would pass Git's budget of 20,000 entries.
 pub fn git_large(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_LARGE)
+}
+
+/// The repository of about 1,000 files and 10 MiB of loose objects, in SHA-256.
+pub fn git_small_sha256(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_SMALL_SHA256)
 }
 
 /// The files the open scenarios open, one per sample: `doc0.rs`, `doc1.rs`…
