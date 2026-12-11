@@ -25,9 +25,10 @@ gpui_platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# The view-test kit, the record of the elements on screen, the UI framework's test platform
-# and the in-memory disk, for tests only.
+# The view-test kit, the record of the elements on screen, the UI framework's test platform,
+# the in-memory disk and the Explorer model's counted work, for tests only.
 [dev-dependencies]
+geppio-core = { workspace = true, features = ["test-support"] }
 geppio-fs = { workspace = true, features = ["test-support"] }
 geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }

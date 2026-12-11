@@ -1,7 +1,7 @@
 //! The memory of the own process ([`process_memory`]): its private bytes and its working set,
 //! read from the system's counters for the calling process. Read-only: it takes no argument,
 //! names no other process and changes nothing. The test-only automation channel reports it
-//! (`stats`); nothing else calls it.
+//! (`stats`) and the Explorer's measurements, which are tests, read it; nothing else calls it.
 #[cfg(windows)]
 mod windows;
 

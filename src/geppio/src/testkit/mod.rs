@@ -18,6 +18,10 @@ mod tests_explorer_listing;
 #[cfg(test)]
 mod tests_explorer_listing_work;
 #[cfg(test)]
+mod tests_explorer_measure;
+#[cfg(test)]
+mod tests_explorer_numbers;
+#[cfg(test)]
 mod tests_explorer_work;
 #[cfg(test)]
 mod tests_git;
@@ -97,8 +101,13 @@ impl Profile {
 }
 
 impl Drop for Profile {
+    /// Removes the folder through its verbatim spelling, so an entry whose name the plain
+    /// spelling would rewrite (a trailing dot, which a test of a refused name makes) goes too.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let verbatim = PathBuf::from(format!(r"\\?\{}", self.0.display()));
+        if std::fs::remove_dir_all(&verbatim).is_err() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 

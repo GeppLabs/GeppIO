@@ -1,12 +1,13 @@
 //! The per-entry listing rules of `DirectoryStore.list`, independent of the grant: which
 //! enumerated names are skipped, inspected or refuse the whole listing, how an `lstat`
-//! result is shown, and the sorted, byte-bounded result.
+//! result is shown, and the sorted result. A folder may hold any number of entries; the
+//! grant bounds the total it holds ([`super::limits::TOTAL`]).
 //!
 //! Enumeration uses `opendir` and stops at the first refusal, so the host
 //! should call [`admit`] before each `lstat`. [`accept`] applies the same rules to an
 //! already enumerated and classified directory.
 
-use super::limits::{self, ENTRIES, ExplorerError};
+use super::limits::ExplorerError;
 use super::{NodeKind, sort};
 use geppio_fs::name::{self as names, ListedName};
 
@@ -45,22 +46,17 @@ pub fn classify(kind: StatKind, links: u64) -> NodeKind {
 /// The decision for the next enumerated name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admit<'a> {
-    /// `.git` in any case (directory, file or link): hidden before every budget, never
-    /// inspected.
+    /// `.git` in any case (directory, file or link): hidden, never inspected.
     Skip,
     /// A visible entry: `lstat` it and add it.
     Inspect(&'a str),
 }
 
-/// The rule for the next enumerated name when `accepted` entries are already listed:
-/// [`Admit::Skip`] for `.git`, `Err(Limit)` once [`ENTRIES`] are listed, `Err(Unsupported)`
-/// for a name that is not [`names::shown`] (refusing the whole listing rather than hiding it).
-pub fn admit(accepted: usize, name: &ListedName) -> Result<Admit<'_>, ExplorerError> {
+/// The rule for the next enumerated name: [`Admit::Skip`] for `.git`, `Err(Unsupported)` for
+/// a name that is not [`names::shown`] (refusing the whole listing rather than hiding it).
+pub fn admit(name: &ListedName) -> Result<Admit<'_>, ExplorerError> {
     if name.as_str().is_some_and(names::is_git) {
         return Ok(Admit::Skip);
-    }
-    if accepted >= ENTRIES {
-        return Err(ExplorerError::Limit);
     }
     match name.as_str() {
         Some(text) if names::shown(text).is_ok() => Ok(Admit::Inspect(text)),
@@ -75,15 +71,10 @@ pub struct Entry {
     pub kind: NodeKind,
 }
 
-/// Sorts listed entries and applies the serialized-children budget.
-pub fn finish(mut entries: Vec<Entry>) -> Result<Vec<Entry>, ExplorerError> {
+/// Sorts listed entries.
+pub fn finish(mut entries: Vec<Entry>) -> Vec<Entry> {
     sort::sort_by_name(&mut entries, |entry| (entry.name.as_str(), entry.kind));
-    limits::within_bytes(
-        entries
-            .iter()
-            .map(|entry| (entry.name.as_str(), entry.kind)),
-    )?;
-    Ok(entries)
+    entries
 }
 
 /// The listing of one enumerated directory, in enumeration order, each name with the kind
@@ -93,14 +84,14 @@ pub fn accept(
 ) -> Result<Vec<Entry>, ExplorerError> {
     let mut entries = Vec::new();
     for (name, kind) in raw {
-        if let Admit::Inspect(name) = admit(entries.len(), &name)? {
+        if let Admit::Inspect(name) = admit(&name)? {
             entries.push(Entry {
                 name: name.to_owned(),
                 kind,
             });
         }
     }
-    finish(entries)
+    Ok(finish(entries))
 }
 
 #[cfg(test)]
@@ -108,13 +99,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn git_is_skipped_before_the_count() {
+    fn git_is_skipped_and_any_number_of_entries_is_accepted() {
         let text = |name: &str| ListedName::Text(name.to_owned());
         let mut raw = vec![(text(".GIT"), NodeKind::Directory)];
-        raw.extend((0..ENTRIES).map(|i| (text(&format!("f{i}")), NodeKind::File)));
-        assert_eq!(accept(raw.clone()).map(|e| e.len()), Ok(ENTRIES));
+        raw.extend((0..20_000).map(|i| (text(&format!("f{i}")), NodeKind::File)));
+        assert_eq!(accept(raw.clone()).map(|e| e.len()), Ok(20_000));
         raw.push((text("CON"), NodeKind::File));
-        assert_eq!(accept(raw), Err(ExplorerError::Limit));
+        assert_eq!(accept(raw), Err(ExplorerError::Unsupported));
         assert_eq!(
             accept([(ListedName::Invalid, NodeKind::File)]),
             Err(ExplorerError::Unsupported)

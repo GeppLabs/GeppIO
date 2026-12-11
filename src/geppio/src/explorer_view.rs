@@ -173,7 +173,7 @@ impl ExplorerUi {
             busy: false,
             ticket: 0,
             has_git: None,
-            tree: ExplorerTree::new(),
+            tree: ExplorerTree::new(cx.background_executor().clone()),
             git_scroll: ScrollHandle::new(),
             git_inline: std::rc::Rc::default(),
             protected,
@@ -439,9 +439,10 @@ impl Workbench {
         }
         if ticket != self.explorer.ticket {
             // A superseded operation: its grant comes back revoked with an empty session, so
-            // the Explorer is never left busy without a grant nor shows a root it lost.
+            // the Explorer is never left busy without a grant nor shows a root it lost. What it
+            // held and listed is freed off the interface's thread.
             if self.explorer.held.is_none() {
-                held.store.revoke();
+                (self.explorer.tree).drop_later((held.store.revoke_releasing(), next));
                 self.explorer.workspace = Some(status);
                 self.explorer.held = Some(held);
                 self.explorer
@@ -717,8 +718,7 @@ impl Workbench {
                 );
             }
             _ => {
-                let ui = &mut self.explorer;
-                ui.update(None, |s| explorer_fs::cancel_restoration(&mut held, s));
+                self.workspace_restore_canceled(&mut held, (session, kept));
                 self.explorer.held = Some(held);
                 self.explorer.busy = false;
                 self.workspace_restore_ended(cx);
@@ -1299,7 +1299,7 @@ impl Workbench {
         panel = panel.child(div().flex_1().min_h_0().children(tree));
         // `.explorer-feedback` (`max-height: min(20%, 4rem)`), then the last write's notice
         // (`data-explorer-write-feedback`) in the same style.
-        let lines = self.explorer_status_lines(interactive, (height, m), tr);
+        let lines = self.explorer_status_lines((interactive, live), (height, m), tr, cx);
         panel.children(lines).into_any_element()
     }
 

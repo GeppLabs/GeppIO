@@ -99,6 +99,39 @@ fn plural_forms_split_at_one() {
 }
 
 #[test]
+fn numbers_are_grouped_in_threes_as_each_language_writes_them() {
+    let both = |n: u64| (number(Locale::En, n), number(Locale::PtBr, n));
+    let pair = |en: &str, pt: &str| (en.to_owned(), pt.to_owned());
+    assert_eq!(both(0), pair("0", "0"));
+    assert_eq!(both(999), pair("999", "999"));
+    assert_eq!(both(1_000), pair("1,000", "1.000"));
+    assert_eq!(both(100_000), pair("100,000", "100.000"));
+    assert_eq!(both(1_000_000), pair("1,000,000", "1.000.000"));
+    assert_eq!(both(12_345), pair("12,345", "12.345"));
+    assert_eq!(
+        both(u64::MAX),
+        pair("18,446,744,073,709,551,615", "18.446.744.073.709.551.615")
+    );
+}
+
+#[test]
+fn a_grouped_count_renders_in_the_language_of_its_text() {
+    let (one, other) = (Msg::ExplorerListingOne, Msg::ExplorerListingOther);
+    let many = Text::count_grouped(100_000, one, other);
+    assert_eq!(many.args(), &[TextArg::Number(100_000)]);
+    let filled = |locale, n: &str| format(locale, other, &[n]);
+    assert_eq!(many.render(Locale::En), filled(Locale::En, "100,000"));
+    assert_eq!(many.render(Locale::PtBr), filled(Locale::PtBr, "100.000"));
+    assert_eq!(Text::count_grouped(1, one, other).msg(), one);
+    assert_eq!(TextArg::grouped(1_000).render(Locale::PtBr), "1.000");
+    // A plain count stays as written.
+    assert_eq!(
+        Text::count(1_000, one, other).render(Locale::En),
+        filled(Locale::En, "1000")
+    );
+}
+
+#[test]
 fn dates_follow_the_language() {
     let t = DateTime {
         year: 2026,

@@ -21,6 +21,7 @@ One English term in code; one English and one pt-BR term in the interface.
 | The open folder | `project` | Project | Projeto |
 | A file opened without a project | `single_file` | Single file | Arquivo avulso |
 | Explorer | `explorer` | Explorer | Explorador |
+| What the Explorer counts, a file or a folder | `node` | Item | Item, itens |
 | Git changes | `changes` | Changes | Alterações |
 | Project search | `search` | Search in project | Busca no projeto |
 | Quick Open | `quick_open` | Open project file | Abrir arquivo do projeto |

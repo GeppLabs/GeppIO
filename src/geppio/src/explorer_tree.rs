@@ -30,6 +30,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use geppio_core::explorer::shown::{self, Inline};
 use geppio_core::explorer::write::Mutation;
@@ -39,8 +40,8 @@ use geppio_core::git::labels::{Decorations, decorations};
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
 use geppui::{RowKey, ScrollTo, Tree, TreeHierarchy, TreeNodes, TreeRow, TreeState};
 use gpui::{
-    AnyElement, App, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    SharedString, Styled, Window, div, prelude::FluentBuilder,
+    AnyElement, App, BackgroundExecutor, Context, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::explorer_rows::{EDGE, Ink, Intent, Intents, Look, PAD_RIGHT, Prepared, ROW};
@@ -69,8 +70,6 @@ pub(crate) const INLINE: RowKey = 1 << 63;
 /// More folders than this changed at once: the tree reads its rows again whole, which then
 /// costs less than one replacement per folder.
 const BULK: usize = 10;
-/// The lowercased characters of a name that type-ahead keeps per row.
-const TYPED: usize = 16;
 
 /// The row of node `id`.
 fn key(id: NodeId) -> RowKey {
@@ -100,6 +99,8 @@ enum What {
     Decorated,
     Badged,
     Bare,
+    Folded,
+    Recomputed,
 }
 
 /// A listing whose progress row shows: its operation's ticket, its folder and the entries
@@ -111,13 +112,19 @@ pub(crate) struct Shown {
     pub count: usize,
 }
 
-/// The shown rows' names for type-ahead: their first [`TYPED`] lowercased characters, one
-/// after the other, with where each row's ends; a line's is empty and never matches.
-struct Typed {
-    shown: usize,
-    text: String,
-    ends: Vec<usize>,
+/// What type-ahead reads at one depth of the shown rows as it walks them: the listing the
+/// rows at that depth come from, the index of the next row there, and the node read last at
+/// that depth (the folder of the rows one level deeper).
+#[derive(Default)]
+struct Level {
+    listing: Option<Arc<[ExplorerNode]>>,
+    next: usize,
+    current: Option<NodeId>,
 }
+
+/// A folder whose rows the tree asks about: whether a line of its own comes first, and its
+/// listing.
+type Below = (NodeId, bool, Option<Arc<[ExplorerNode]>>);
 
 /// The session as the tree reads it: a copy taken at the last sync (the listings are shared
 /// with the session, so it costs per listed folder), and what the frames prepare from it.
@@ -129,11 +136,13 @@ struct Source {
     frame: RefCell<HashMap<RowKey, Prepared>>,
     /// The last child [`TreeHierarchy::child`] returned, and whether it is a folder.
     last: Cell<Option<(RowKey, bool)>>,
-    /// The type-ahead names, made at the first type-ahead after a sync.
-    typed: RefCell<Option<Typed>>,
     /// The listing whose progress shows: its operation's ticket, its folder and the entries
     /// listed so far.
     listing: Cell<Option<Shown>>,
+    /// The folder whose rows the tree asked about last, whether a line of its own comes first
+    /// and its listing: the tree asks about one folder's children in a row, each a plain index
+    /// here. Cleared whenever the session or a progress row changes.
+    below_last: RefCell<Option<Below>>,
     /// A folder whose progress row went while the tree held it folded and the session open:
     /// the next sync unfolds it.
     reopen: Cell<Option<NodeId>>,
@@ -156,6 +165,8 @@ impl Source {
                 What::Decorated => w.decorated += n,
                 What::Badged => w.badged += n,
                 What::Bare => w.bare += n,
+                What::Folded => w.folded += n,
+                What::Recomputed => w.recomputed += n,
             }
             self.work.set(w);
         }
@@ -178,7 +189,8 @@ impl Source {
         let Some(id) = node_of(key) else {
             let folder = owner(key);
             if let Some(Shown { ticket, count, .. }) = self.listed(folder) {
-                let text = Text::count(count, Msg::ExplorerListingOne, Msg::ExplorerListingOther);
+                let text =
+                    Text::count_grouped(count, Msg::ExplorerListingOne, Msg::ExplorerListingOther);
                 let stop = tr.t(Msg::ExplorerStop);
                 let name = match s.node(folder) {
                     Some(node) => tr.f(Msg::ExplorerStopListing, &[&tr.arg(&node.label())]),
@@ -196,7 +208,7 @@ impl Source {
             let line = line.unwrap_or(Inline::Empty);
             let text = match line {
                 Inline::Empty => tr.t(Msg::ExplorerEmptyFolder),
-                Inline::Refused(error) => tr.t(error.message()),
+                Inline::Refused(error) => tr.text(&error.text()),
             };
             return Prepared::Line { folder, line, text };
         };
@@ -235,33 +247,65 @@ impl Source {
         self.prepare(&s, key, &badges, crate::i18n::current())
     }
 
-    /// Type-ahead's names of the shown rows of `tree`, made when they are not yet.
-    fn typed(&self, tree: &TreeState) -> std::cell::RefMut<'_, Option<Typed>> {
-        let mut typed = self.typed.borrow_mut();
-        if typed.as_ref().is_none_or(|t| t.shown != tree.shown()) {
-            let s = self.session.borrow();
-            let tr = crate::i18n::current();
-            let mut made = Typed {
-                shown: tree.shown(),
-                text: String::new(),
-                ends: Vec::with_capacity(tree.shown()),
-            };
-            for row in 0..made.shown {
-                let node = tree.row(row).and_then(|(key, _)| node_of(key));
-                if let Some(node) = node.and_then(|id| s.node(id)) {
-                    let name = if node.name.is_empty() {
-                        tr.arg(&node.label()).to_string()
-                    } else {
-                        node.name.clone()
-                    };
-                    made.text
-                        .extend(name.chars().flat_map(char::to_lowercase).take(TYPED));
-                }
-                made.ends.push(made.text.len());
-            }
-            *typed = Some(made);
+    /// Node `id`, shown at `depth` in the rows type-ahead walks, given to `f`: from the
+    /// listing its folder shares, at the index after the node read before it at that depth,
+    /// or, when the walk did not come there from its folder (the first row it reads, the
+    /// root), from the session, which then gives that depth's listing and place once.
+    fn reach<R>(
+        &self,
+        s: &ExplorerSession,
+        levels: &mut Vec<Level>,
+        (id, depth): (NodeId, usize),
+        f: impl FnOnce(&ExplorerNode) -> R,
+    ) -> Option<R> {
+        levels.truncate(depth + 1);
+        if depth > 0 && levels.len() == depth {
+            let folder = levels[depth - 1].current;
+            levels.push(Level {
+                listing: folder.and_then(|folder| s.listing(folder)),
+                ..Level::default()
+            });
         }
-        typed
+        if let Some(level) = levels.get_mut(depth) {
+            let at = level.next;
+            let listed = level.listing.as_deref().and_then(|nodes| nodes.get(at));
+            if listed.is_some_and(|node| node.id == id) {
+                (level.next, level.current) = (at + 1, Some(id));
+                return level
+                    .listing
+                    .as_deref()
+                    .and_then(|nodes| nodes.get(at))
+                    .map(f);
+            }
+        }
+        let node = s.node(id)?;
+        let listing = s.parent(id).and_then(|folder| s.listing(folder));
+        let place = listing
+            .as_deref()
+            .and_then(|nodes| nodes.iter().position(|n| n.id == id));
+        levels.truncate(depth);
+        levels.resize_with(depth, Level::default);
+        levels.push(Level {
+            listing,
+            next: place.map_or(0, |at| at + 1),
+            current: Some(id),
+        });
+        Some(f(node))
+    }
+}
+
+/// Whether `node`'s name, lowercased as it is read, starts with `prefix`: nothing is copied,
+/// and the reading stops at the first character that differs. A volume root, which has no
+/// name, is read by its label.
+fn folds_to(node: &ExplorerNode, prefix: &str) -> bool {
+    let starts = |name: &str| {
+        let mut folded = name.chars().flat_map(char::to_lowercase);
+        prefix.chars().all(|c| folded.next() == Some(c))
+    };
+    if node.name.is_empty() {
+        starts(&crate::i18n::current().arg(&node.label()))
+    } else {
+        starts(&node.name)
     }
 }
 
@@ -273,8 +317,7 @@ impl TreeHierarchy for Source {
             None => s.shown_children(None),
             Some(None) => 0,
             Some(Some(id)) => {
-                let (line, listed) = self.below(&s, id);
-                usize::from(line) + listed.len()
+                self.with_below(&s, id, |line, listed| usize::from(line) + listed.len())
             }
         }
     }
@@ -284,15 +327,14 @@ impl TreeHierarchy for Source {
         let s = self.session.borrow();
         let found = match parent {
             None => s.root().map(|root| (key(root.id), true)),
-            Some(parent) => {
-                let (line, listed) = self.below(&s, owner(parent));
+            Some(parent) => self.with_below(&s, owner(parent), |line, listed| {
                 match index.checked_sub(usize::from(line)) {
                     Some(at) => listed
                         .get(at)
                         .map(|node| (key(node.id), node.kind == NodeKind::Directory)),
                     None => Some((parent | INLINE, false)),
                 }
-            }
+            }),
         };
         self.last.set(found);
         found.map_or(INLINE, |(key, _)| key)
@@ -343,31 +385,36 @@ impl TreeNodes for Rows {
         self.source.prepared(node).description()
     }
 
-    /// Type-ahead over the shown rows' names, kept lowercased between two syncs; lines never
-    /// match.
+    /// Type-ahead over the shown rows' names, from `start` on and round to it: each row is
+    /// reached through its folder's shared listing and its name compared as it is read, with
+    /// no copy, until a row matches; lines never match. A match near the cursor reads the rows
+    /// it passed; a miss reads every row once.
     fn find_prefix(&self, prefix: &str, start: usize, tree: &TreeState) -> Option<usize> {
-        let typed = self.source.typed(tree);
-        let typed = typed.as_ref()?;
-        let kept: String = prefix.chars().take(TYPED).collect();
-        let count = typed.shown;
-        let name = |row: usize| {
-            let from = row.checked_sub(1).map_or(0, |before| typed.ends[before]);
-            &typed.text[from..typed.ends[row]]
-        };
-        (0..count)
+        let s = self.source.session.borrow();
+        let count = tree.shown();
+        let mut levels: Vec<Level> = Vec::new();
+        let mut read = 0;
+        let found = (0..count)
             .map(|step| (start % count.max(1) + step) % count)
             .find(|row| {
-                let held = name(*row);
-                !held.is_empty()
-                    && held.starts_with(&kept)
-                    && (kept.len() == prefix.len()
-                        || self
-                            .source
-                            .prepared(tree.row(*row).map_or(INLINE, |(k, _)| k))
-                            .name()
-                            .to_lowercase()
-                            .starts_with(prefix))
-            })
+                if *row == 0 {
+                    // Round to the top: the walk starts again from the root.
+                    levels.clear();
+                }
+                let Some((id, depth)) = tree
+                    .row(*row)
+                    .and_then(|(key, depth)| node_of(key).map(|id| (id, depth)))
+                else {
+                    return false;
+                };
+                read += 1;
+                let reached = self
+                    .source
+                    .reach(&s, &mut levels, (id, depth), |node| folds_to(node, prefix));
+                reached.unwrap_or(false)
+            });
+        self.source.count(What::Folded, read);
+        found
     }
 
     fn render(&self, rows: &[TreeRow], window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
@@ -443,10 +490,12 @@ pub(crate) struct ExplorerTree {
     state: TreeState,
     /// The static copy's state: the same rows, a list of its own.
     copy: TreeState,
+    /// Where data the Explorer no longer shows is freed, off the interface's thread.
+    drops: BackgroundExecutor,
 }
 
 impl ExplorerTree {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(drops: BackgroundExecutor) -> Self {
         let state = TreeState::measured(ROW);
         Self {
             source: Rc::new(Source {
@@ -454,15 +503,22 @@ impl ExplorerTree {
                 git: RefCell::new((None, Rc::default())),
                 frame: RefCell::default(),
                 last: Cell::default(),
-                typed: RefCell::default(),
                 listing: Cell::default(),
+                below_last: RefCell::default(),
                 reopen: Cell::default(),
                 #[cfg(test)]
                 work: Cell::default(),
             }),
             copy: state.sharing_rows(),
             state,
+            drops,
         }
+    }
+
+    /// Frees `value` off the interface's thread: a session a change displaced (with the
+    /// listings and index no one else shares), a revoked grant's nodes.
+    pub(crate) fn drop_later<T: Send + 'static>(&self, value: T) {
+        self.drops.spawn(async move { drop(value) }).detach();
     }
 
     /// The node the cursor is on (a folder's line stands for its folder), else the first
@@ -498,7 +554,7 @@ impl ExplorerTree {
         let source = self.source.clone();
         source.count(What::Syncs, 1);
         let old = source.session.replace(session.clone());
-        source.typed.replace(None);
+        source.below_last.replace(None);
         let nodes: &dyn TreeHierarchy = &*source;
         let root = |s: &ExplorerSession| s.root().map(|root| root.id);
         if root(&old) != root(session) {
@@ -542,6 +598,9 @@ impl ExplorerTree {
         {
             self.select(focus);
         }
+        // The copy the tree read until now holds the last references to what the change
+        // replaced (a listing read again, the index): they are freed off this thread.
+        self.drop_later(old);
     }
 
     /// Shows `listing`'s progress as its folder's line, first under the folder. A new count
@@ -572,7 +631,7 @@ impl ExplorerTree {
         }
         let lined = source.own_line(id);
         source.listing.set(Some(listing));
-        source.typed.replace(None);
+        source.below_last.replace(None);
         let nodes: &dyn TreeHierarchy = &*source;
         if !self.state.is_expanded(key(id)) {
             self.state.set_expanded(key(id), true, nodes);
@@ -597,7 +656,7 @@ impl ExplorerTree {
             return false;
         };
         let source = self.source.clone();
-        source.typed.replace(None);
+        source.below_last.replace(None);
         let nodes: &dyn TreeHierarchy = &*source;
         let open = source.session.borrow().is_expanded(id);
         match (self.state.is_expanded(key(id)), open) {
@@ -722,14 +781,29 @@ impl Source {
     }
 
     /// What shows under unfolded folder `id`: whether a line of its own comes first, then
-    /// its listing. While its listing shows its progress, the line is the progress row, and
-    /// the listing shows only when the session holds the folder unfolded.
-    fn below<'s>(&self, s: &'s ExplorerSession, id: NodeId) -> (bool, &'s [ExplorerNode]) {
-        let (line, listed) = shown::below(s, id);
-        match self.listed(id) {
-            Some(_) if s.is_expanded(id) => (true, listed),
-            Some(_) => (true, &[]),
-            None => (line.is_some(), listed),
+    /// its listing, given to `f`. While its listing shows its progress, the line is the
+    /// progress row, and the listing shows only when the session holds the folder unfolded.
+    /// The last folder asked about is kept, so asking about its children one by one costs an
+    /// index each.
+    fn with_below<R>(
+        &self,
+        s: &ExplorerSession,
+        id: NodeId,
+        f: impl FnOnce(bool, &[ExplorerNode]) -> R,
+    ) -> R {
+        let mut last = self.below_last.borrow_mut();
+        if last.as_ref().is_none_or(|(at, _, _)| *at != id) {
+            self.count(What::Recomputed, 1);
+            let (line, _) = shown::below(s, id);
+            *last = Some(match self.listed(id) {
+                Some(_) if s.is_expanded(id) => (id, true, s.listing(id)),
+                Some(_) => (id, true, None),
+                None => (id, line.is_some(), s.listing(id)),
+            });
+        }
+        match last.as_ref() {
+            Some((_, line, listed)) => f(*line, listed.as_deref().unwrap_or_default()),
+            None => f(false, &[]),
         }
     }
 }
@@ -849,6 +923,11 @@ pub(crate) struct Work {
     pub decorated: usize,
     pub badged: usize,
     pub bare: usize,
+    /// Rows type-ahead read, each once, comparing its name as it read it.
+    pub folded: usize,
+    /// Folders whose line and listing the tree's questions looked up, not kept from the
+    /// question before.
+    pub recomputed: usize,
 }
 
 #[cfg(test)]

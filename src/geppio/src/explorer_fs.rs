@@ -3,8 +3,9 @@
 //! remembered-project flows (open, close, configure, forget, restore and the window close)
 //! and the one operation the host runs off the UI thread at a time ([`run`]).
 //!
-//! Reading: `lstat` is `symlink_metadata` plus the identity query (which opens the object
-//! itself with no access right), `realpath` is `canonicalize`, and listing is `read_dir`.
+//! Reading: `lstat` is one open of the object as itself with no access right, whose kind,
+//! links and identity come from that handle (`crate::host_fs`), `realpath` is `canonicalize`,
+//! and listing is `read_dir`.
 //! Writing: an empty file by exclusive creation
 //! (`create_new`), a folder by non-recursive `create_dir`, and a file rename by
 //! [`geppio_platform::rename_no_replace`]; each one inside the selected folder, after the
@@ -96,7 +97,7 @@ impl ExplorerBridge for HostBridge<'_> {
             root,
             node,
             name,
-            (self.bound, self.remembered),
+            (self.bound, self.remembered, self.listing),
             &mut self.moved,
         )
     }
@@ -644,15 +645,18 @@ pub fn run(
 
 /// "Cancelar restauração" (or an expired restoration): the grant the reads created is
 /// revoked, so none of its node ids opens anything again; the record is untouched.
-pub fn restore_canceled(held: &mut Held) -> ExplorerSession {
-    held.store.revoke();
-    ExplorerSession::new()
+pub fn restore_canceled(held: &mut Held) -> (ExplorerSession, store::Released) {
+    let released = held.store.revoke_releasing();
+    (ExplorerSession::new(), released)
 }
 
 /// [`restore_canceled`], its new session in the place of the one shown
-/// ([`ExplorerSession::replace_with`]).
-pub fn cancel_restoration(held: &mut Held, shown: &mut ExplorerSession) {
-    shown.replace_with(restore_canceled(held));
+/// ([`ExplorerSession::replace_with`]); what the grant held, to be freed off the interface's
+/// thread.
+pub fn cancel_restoration(held: &mut Held, shown: &mut ExplorerSession) -> store::Released {
+    let (session, released) = restore_canceled(held);
+    shown.replace_with(session);
+    released
 }
 
 /// The remembered files of the selected project that no open document holds (`bound`), as
@@ -784,14 +788,15 @@ fn known_refusal(error: &std::io::Error) -> bool {
 /// paths) refuses with the `unavailable()` message. A bound rename source is allowed:
 /// the rename goes ahead and `moved` receives the old and new
 /// paths once it is confirmed, so the document follows. The rename is the platform's
-/// non-replacing handle rename.
+/// non-replacing handle rename. The checks list the receiving folder through the operation's
+/// `listing`, so Stop and the window's close end them, before anything is written.
 pub fn write(
     store: &mut DirectoryStore,
     operation: Mutation,
     root: NodeId,
     node: NodeId,
     name: &str,
-    (bound, remembered): (&[String], &[String]),
+    (bound, remembered, listing): (&[String], &[String], &Listing),
     moved: &mut Option<(String, String)>,
 ) -> Receipt {
     if names::created(name).is_err() {
@@ -806,17 +811,26 @@ pub fn write(
         root,
         node,
         name,
-        (bound, remembered, moved),
+        (bound, remembered, moved, listing),
         &mut possible,
     ) {
         Ok(receipt) => receipt,
         Err(_) if possible => Receipt::unconfirmed(),
         Err(Fail::Exists) => Receipt::collision(),
         Err(Fail::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => Receipt::collision(),
-        Err(Fail::Explorer(error)) => Receipt::refused(error.message()),
+        Err(Fail::Explorer(error)) => Receipt::refused(error.text()),
         Err(Fail::Io(_)) => Receipt::refused(write::REFUSED),
     }
 }
+
+/// A write's context: the bound and the remembered paths, where a confirmed rename of a bound
+/// file goes, and the operation's listings.
+type Context<'a> = (
+    &'a [String],
+    &'a [String],
+    &'a mut Option<(String, String)>,
+    &'a Listing,
+);
 
 fn attempt(
     store: &mut DirectoryStore,
@@ -824,10 +838,12 @@ fn attempt(
     root: NodeId,
     node: NodeId,
     name: &str,
-    (bound, remembered, moved): (&[String], &[String], &mut Option<(String, String)>),
+    (bound, remembered, moved, listing): Context<'_>,
     possible: &mut bool,
 ) -> Result<Receipt, Fail> {
     let fs = &mut HostFs;
+    // The checks list the receiving folder: in the operation's pages, which a stop ends.
+    let paged = || listing.fs(None);
     let target = store.mutation_target(root, node, operation, name)?;
     let is_bound = |path: &str| {
         let path = path.to_lowercase();
@@ -847,7 +863,7 @@ fn attempt(
     {
         return Ok(Receipt::refused(write::BOUND));
     }
-    store.authorize(&target, fs)?;
+    store.authorize(&target, &mut paged())?;
     let destination = verbatim(&target.destination)?;
     // The receiving folder is held open, as the identity the grant froze for it, through
     // the write: it cannot be renamed, moved or replaced meanwhile. Creation still names
@@ -868,9 +884,12 @@ fn attempt(
                 frozen_identity(&source.chain).ok_or(Fail::Explorer(ExplorerError::Stale))?;
             let from = verbatim(&source.path)?;
             // Authorize once more right before the rename is submitted.
-            match store.authorize(&target, fs) {
+            match store.authorize(&target, &mut paged()) {
                 Ok(()) => {}
                 Err(WriteRefusal::Exists) => return Ok(Receipt::collision()),
+                Err(WriteRefusal::Explorer(ExplorerError::Canceled)) => {
+                    return Ok(Receipt::refused(ExplorerError::Canceled.text()));
+                }
                 Err(WriteRefusal::Explorer(_)) => {
                     return Ok(Receipt::refused(write::RENAME_DENIED));
                 }
@@ -967,7 +986,8 @@ fn attempt(
 mod tests {
     use std::path::Path;
 
-    use geppio_core::explorer::ExplorerFs as _;
+    use geppio_core::explorer::ExplorerFs;
+    use geppio_core::explorer::listing::{Stat, StatKind};
 
     use super::*;
 
@@ -988,7 +1008,7 @@ mod tests {
         }
     }
 
-    /// [`super::run`] with listings that nothing stops.
+    /// [`super::run`] with listings that nothing stops, the grant's counts checked after it.
     fn run(
         op: Op,
         session: ExplorerSession,
@@ -996,7 +1016,16 @@ mod tests {
         protected: &[PathBuf],
         open: &OpenTabs,
     ) -> Outcome {
-        super::run(op, session, held, protected, open, &listing(1))
+        agreeing(super::run(op, session, held, protected, open, &listing(1)))
+    }
+
+    /// `outcome`, once the counts its grant keeps agree with its nodes (recomputed from them).
+    #[track_caller]
+    fn agreeing(outcome: Outcome) -> Outcome {
+        if let Err(why) = outcome.held.store.counts_agree() {
+            panic!("the grant's counts: {why}");
+        }
+        outcome
     }
 
     /// The listings of an operation `ticket`, reporting to a slot of their own.
@@ -2005,7 +2034,7 @@ mod tests {
         let root = commit.session.root().map(|r| r.id).expect("root");
         let mut held = commit.held;
         assert!(held.store.folder(root, &mut HostFs).is_ok());
-        let session = restore_canceled(&mut held);
+        let (session, _) = restore_canceled(&mut held);
         assert!(session.root().is_none() && held.store.descriptor().is_none());
         assert_eq!(
             held.store.folder(root, &mut HostFs),
@@ -2016,14 +2045,14 @@ mod tests {
     /// `op` on the outcome `from`, with the operation's listings `listing`.
     #[cfg(windows)]
     fn listed_by(scratch: &Scratch, from: Outcome, op: Op, listing: &Listing) -> Outcome {
-        super::run(
+        agreeing(super::run(
             op,
             from.session,
             from.held,
             &[scratch.root.with_extension("profile")],
             &OpenTabs::default(),
             listing,
-        )
+        ))
     }
 
     /// The names of folder `id`'s cached listing, with their ids.
@@ -2237,7 +2266,14 @@ mod tests {
             );
             let offer = check.offer.expect("the consent");
             let op = Op::RestoreCommit(offer.project);
-            super::run(op, check.session, check.held, &protected, &none, listing)
+            agreeing(super::run(
+                op,
+                check.session,
+                check.held,
+                &protected,
+                &none,
+                listing,
+            ))
         };
         let stopped = listing(5);
         stopped.stop();
@@ -2253,5 +2289,457 @@ mod tests {
         let restoring = reads.restoring.expect("the reads");
         assert_eq!(restoring.files.len(), 2);
         assert!(restoring.missing.is_empty());
+    }
+
+    /// The host's `lstat` gives a folder's and a file's kind, their single link and the
+    /// identity the identity query gives for the same object; nothing at the path is refused
+    /// for an inspection and gone for a listed entry.
+    #[cfg(windows)]
+    #[test]
+    fn the_host_gives_kind_links_and_the_identity_query_s_identity() {
+        let scratch = Scratch::new("one-open").expect("scratch folder");
+        scratch.dir("sub");
+        scratch.file("a.txt");
+        for (name, kind) in [("sub", StatKind::Directory), ("a.txt", StatKind::File)] {
+            let path = scratch.text(name);
+            let stat = HostFs.lstat(&path).expect("an object");
+            let id = geppio_platform::file_identity(&verbatim(&path).unwrap()).unwrap();
+            assert_eq!(stat.kind, kind, "{name}");
+            assert_eq!(stat.links, 1, "{name}");
+            assert_eq!(stat.identity, identity_text(id), "{name}");
+        }
+        // Nothing at the path: refused for an inspection, gone for a listed entry.
+        let missing = scratch.text("missing.txt");
+        assert_eq!(HostFs.lstat(&missing), Err(ExplorerError::Unavailable));
+        assert_eq!(HostFs.lstat_entry(&missing), Ok(None));
+    }
+
+    /// A junction and a symbolic link answer for themselves, as links that are never
+    /// followed: their identity is their own, not their target's; the listing shows them
+    /// blocked. The symbolic link needs the right to make one, so it is checked only where
+    /// the system lets the test make it, and the test says when it could not.
+    #[cfg(windows)]
+    #[test]
+    fn links_answer_for_themselves_and_are_never_followed() {
+        let mut scratch = Scratch::new("one-open-links").expect("scratch folder");
+        scratch.dir("target");
+        scratch.file(r"target\a.txt");
+        assert!(
+            scratch.junction("junction", "target"),
+            "mklink /J must succeed"
+        );
+        let link = std::os::windows::fs::symlink_file(
+            scratch.root.join(r"target\a.txt"),
+            scratch.root.join("symlink.txt"),
+        )
+        .is_ok();
+        let target = HostFs.lstat(&scratch.text("target")).unwrap();
+        let junction = HostFs.lstat(&scratch.text("junction")).unwrap();
+        assert_eq!(junction.kind, StatKind::Link);
+        assert_ne!(junction.identity, target.identity, "not followed");
+        if !link {
+            eprintln!(
+                "links_answer_for_themselves_and_are_never_followed: the symbolic link was not \
+                 checked (no right to make one here)"
+            );
+        }
+        if link {
+            let file = HostFs.lstat(&scratch.text(r"target\a.txt")).unwrap();
+            let symlink = HostFs.lstat(&scratch.text("symlink.txt")).unwrap();
+            assert_eq!(symlink.kind, StatKind::Link);
+            assert_ne!(symlink.identity, file.identity, "not followed");
+        }
+        let listed = select(&scratch, scratch.text(""));
+        let kinds = children(&listed);
+        assert!(kinds.contains(&("junction".to_owned(), NodeKind::Blocked)));
+        if link {
+            assert!(kinds.contains(&("symlink.txt".to_owned(), NodeKind::Blocked)));
+            let _ = std::fs::remove_file(scratch.root.join("symlink.txt"));
+        }
+    }
+
+    /// A file with two links is listed blocked and never opened: its inspection demands one
+    /// link.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_with_two_links_is_blocked() {
+        let scratch = Scratch::new("one-open-hard").expect("scratch folder");
+        scratch.file("a.txt");
+        std::fs::hard_link(scratch.root.join("a.txt"), scratch.root.join("b.txt"))
+            .expect("a second link");
+        let stat = HostFs.lstat(&scratch.text("a.txt")).unwrap();
+        assert_eq!((stat.kind, stat.links), (StatKind::File, 2));
+        let listed = select(&scratch, scratch.text(""));
+        assert_eq!(
+            children(&listed),
+            [
+                ("a.txt".to_owned(), NodeKind::Blocked),
+                ("b.txt".to_owned(), NodeKind::Blocked)
+            ]
+        );
+        assert_eq!(
+            store::inspect(&scratch.text("a.txt"), Expect::File, &mut HostFs).map(drop),
+            Err(ExplorerError::Unsupported)
+        );
+    }
+
+    /// The host calls, with an entry removed right after the enumeration named it, before
+    /// the listing inspects it.
+    #[cfg(windows)]
+    struct Vanishing<'a> {
+        folder: &'a Path,
+        gone: &'static str,
+    }
+
+    #[cfg(windows)]
+    impl ExplorerFs for Vanishing<'_> {
+        type Dir = <HostFs as ExplorerFs>::Dir;
+        fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
+            HostFs.lstat(path)
+        }
+        fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+            HostFs.lstat_entry(path)
+        }
+        fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
+            HostFs.realpath(path)
+        }
+        fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+            HostFs.open_dir(path)
+        }
+        fn next_entry(
+            &mut self,
+            dir: &mut Self::Dir,
+        ) -> Option<Result<geppio_fs::ListedName, ExplorerError>> {
+            let entry = HostFs.next_entry(dir)?;
+            if entry
+                .as_ref()
+                .is_ok_and(|name| name.as_str() == Some(self.gone))
+            {
+                std::fs::remove_file(self.folder.join(self.gone)).expect("the entry removed");
+            }
+            Some(entry)
+        }
+    }
+
+    /// An entry gone between the enumeration and its inspection is skipped: the folder
+    /// lists without it, and it takes no id. A stopped operation's host never takes a stop
+    /// for an entry gone: the listing ends as stopped.
+    #[cfg(windows)]
+    #[test]
+    fn an_entry_gone_before_its_inspection_is_skipped_and_a_stop_is_not() {
+        let scratch = Scratch::new("vanishing").expect("scratch folder");
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            scratch.file(name);
+        }
+        let mut store = DirectoryStore::new();
+        let root = store.select(&scratch.text(""), &mut HostFs).unwrap().id;
+        let mut fs = Vanishing {
+            folder: &scratch.root,
+            gone: "b.txt",
+        };
+        let listed = store.list(root, root, &mut fs).expect("listed without it");
+        let names: Vec<&str> = listed.iter().map(|node| node.name.as_str()).collect();
+        assert_eq!(names, ["a.txt", "c.txt"]);
+        assert_eq!(store.retained(), 3);
+        assert_eq!(store.counts_agree(), Ok(()));
+        // Stopped: an entry gone reads as stopped, never as gone.
+        let stopped = listing(9);
+        stopped.stop();
+        let mut paged = stopped.fs(Some(root));
+        assert_eq!(
+            paged.lstat_entry(&scratch.text("b.txt")),
+            Err(ExplorerError::Canceled)
+        );
+        assert_eq!(
+            store.list_in_pages(root, root, 1, &mut paged),
+            Err(ExplorerError::Canceled)
+        );
+        assert_eq!(store.retained(), 3, "a stop changes nothing");
+        assert_eq!(store.counts_agree(), Ok(()));
+    }
+
+    /// The work of a refresh of the root and three open folders, each of which gained a file,
+    /// with `held` more files held in a folder listed and then closed (not listed again): what
+    /// the grant looked at, and what the session's index wrote and copied. The refresh's
+    /// session is a copy of the one shown, as the window hands it over.
+    #[cfg(windows)]
+    fn refresh_work(held: usize) -> (usize, geppio_core::explorer::session::SessionWork) {
+        const OPEN: [&str; 3] = ["open1", "open2", "open3"];
+        let scratch = Scratch::new("refresh-work").expect("scratch folder");
+        for folder in OPEN {
+            scratch.dir(folder);
+            for i in 0..3 {
+                scratch.file(&format!(r"{folder}\f{i}.txt"));
+            }
+        }
+        scratch.dir("closed");
+        for i in 0..held {
+            scratch.file(&format!(r"closed\f{i:05}.txt"));
+        }
+        let profile = [scratch.root.with_extension("profile")];
+        let step = |from: Outcome, op: Op| {
+            run(op, from.session, from.held, &profile, &OpenTabs::default())
+        };
+        let mut outcome = select(&scratch, scratch.text(""));
+        let closed = child(&outcome, "closed");
+        let open: Vec<NodeId> = OPEN.iter().map(|name| child(&outcome, name)).collect();
+        for folder in open.iter().copied().chain([closed]) {
+            outcome = step(outcome, Op::Toggle(folder, NodeKind::Directory));
+        }
+        let mut shown = outcome.session.clone();
+        shown.toggle(
+            closed,
+            NodeKind::Directory,
+            &mut MemoryBridge(&mut DirectoryStore::new()),
+        );
+        assert!(!shown.is_expanded(closed) && shown.children(closed).is_some());
+        // One more file in each open folder; the refresh lists the root and them alone.
+        for folder in OPEN {
+            scratch.file(&format!(r"{folder}\new.txt"));
+        }
+        let mut grant = outcome.held;
+        grant.store.take_visited();
+        shown.take_work();
+        let mut refreshed = run(
+            Op::Refresh,
+            shown.clone(),
+            grant,
+            &profile,
+            &OpenTabs::default(),
+        );
+        for folder in &open {
+            assert_eq!(refreshed.session.children(*folder).map(<[_]>::len), Some(4));
+        }
+        assert_eq!(refreshed.held.store.retained(), 1 + 4 + 3 * 4 + held);
+        drop(shown);
+        (
+            refreshed.held.store.take_visited(),
+            refreshed.session.take_work(),
+        )
+    }
+
+    /// A refresh of K open folders costs those folders, whatever the tree holds besides, at 10
+    /// held files as at 3,000: the grant looks at the root's children (4 held, 4 listed) and at
+    /// each open folder's (3 held, 4 listed); the session's index writes the three new listings
+    /// (4 entries each) and is copied once for the whole refresh, not once per listing (the
+    /// window's copy shares it until the first change).
+    #[cfg(windows)]
+    #[test]
+    fn a_refresh_costs_its_folders_not_the_whole_tree() {
+        let small = refresh_work(10);
+        let large = refresh_work(3_000);
+        assert_eq!(small, large, "the same work at 3,000 held files as at 10");
+        let (visited, index) = small;
+        assert_eq!(visited, (4 + 4) + 3 * (3 + 4));
+        assert_eq!((index.indexed, index.copies), (3 * 4, 1));
+    }
+
+    /// A write's checks list its folder in the operation's pages: a stopped operation (the
+    /// window's close) writes nothing, and its notice says that the listing stopped.
+    #[cfg(windows)]
+    #[test]
+    fn a_stopped_operation_lists_no_folder_for_a_write_and_writes_nothing() {
+        let scratch = Scratch::new("write-stopped").expect("scratch folder");
+        scratch.file("a.txt");
+        let selected = select(&scratch, scratch.text(""));
+        let root = selected.session.root().expect("root").id;
+        let stopped = listing(7);
+        stopped.stop();
+        let op = Op::Mutate {
+            operation: Mutation::CreateFile,
+            node: root,
+            parent: None,
+            name: "new.txt".to_owned(),
+            bound: Vec::new(),
+        };
+        let profile = [scratch.root.with_extension("profile")];
+        let outcome = agreeing(super::run(
+            op,
+            selected.session,
+            selected.held,
+            &profile,
+            &OpenTabs::default(),
+            &stopped,
+        ));
+        assert!(!scratch.root.join("new.txt").exists(), "nothing written");
+        let notice = outcome.session.mutation_notice().map(Text::msg);
+        assert_eq!(notice, Some(ExplorerError::Canceled.message()));
+        assert!(stopped.ended_stopped());
+    }
+
+    /// The message of a write refused at the ceiling, and at the depth, by its id with the
+    /// number the formatter writes, in both languages.
+    #[cfg(windows)]
+    #[track_caller]
+    fn says(outcome: &Outcome, msg: Msg, number: usize) {
+        let notice = outcome
+            .session
+            .mutation_notice()
+            .expect("the write's notice");
+        assert_eq!(notice.msg(), msg);
+        for locale in [crate::i18n::Locale::PtBr, crate::i18n::Locale::En] {
+            let n = geppio_i18n::number(locale, number as u64);
+            assert_eq!(
+                notice.render(locale),
+                geppio_i18n::format(locale, msg, &[&n])
+            );
+        }
+    }
+
+    /// A creation that would pass the ceiling is refused before anything is written, and so
+    /// is one in a folder at the depth; each says why, with its number.
+    #[cfg(windows)]
+    #[test]
+    fn a_creation_at_the_ceiling_or_the_depth_says_why() {
+        use geppio_core::explorer::limits::{DEPTH, TOTAL};
+        let scratch = Scratch::new("write-limits").expect("scratch folder");
+        scratch.file("a.txt");
+        scratch.file("b.txt");
+        let profile = [scratch.root.with_extension("profile")];
+        // A grant that holds three nodes at most: the root and its two files fill it.
+        let small = Held {
+            store: DirectoryStore::new().with_ceiling(3),
+            ..held()
+        };
+        let path = Ok(scratch.text(""));
+        let none = OpenTabs::default();
+        let full = run(
+            Op::Select(path),
+            ExplorerSession::new(),
+            small,
+            &profile,
+            &none,
+        );
+        assert_eq!(full.held.store.retained(), 3);
+        let root = full.session.root().expect("root").id;
+        let refused = mutate(&scratch, full, Mutation::CreateFile, root, None, "c.txt");
+        assert!(!scratch.root.join("c.txt").exists(), "nothing written");
+        says(&refused, Msg::ExplorerErrorLimit, TOTAL);
+        // A chain of folders down to the depth, each listed.
+        let deep: Vec<String> = (0..DEPTH).map(|level| format!("d{level}")).collect();
+        scratch.dir(&deep.join("\\"));
+        let mut outcome = select(&scratch, scratch.text(""));
+        let mut folder = outcome.session.root().expect("root").id;
+        let mut parent = None;
+        for name in &deep {
+            let id = outcome
+                .session
+                .children(folder)
+                .and_then(|nodes| nodes.iter().find(|node| node.name == *name))
+                .map(|node| node.id)
+                .expect("the next level is listed");
+            outcome = run(
+                Op::Toggle(id, NodeKind::Directory),
+                outcome.session,
+                outcome.held,
+                &profile,
+                &none,
+            );
+            (parent, folder) = (Some(folder), id);
+        }
+        let refused = mutate(
+            &scratch,
+            outcome,
+            Mutation::CreateFile,
+            folder,
+            parent,
+            "x.txt",
+        );
+        says(&refused, Msg::ExplorerErrorDepth, DEPTH - 1);
+    }
+
+    /// A folder whose listing would pass the byte budget is refused, and so is a creation
+    /// that would pass it, before anything is written; both say why, in both languages.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_or_a_creation_past_the_byte_budget_says_so() {
+        let scratch = Scratch::new("write-bytes").expect("scratch folder");
+        scratch.file("a.txt");
+        scratch.file("b.txt");
+        let profile = [scratch.root.with_extension("profile")];
+        let none = OpenTabs::default();
+        let whole = select(&scratch, scratch.text("")).held.store.held_bytes();
+        let budget = |bytes: usize| Held {
+            store: DirectoryStore::new().with_byte_budget(bytes),
+            ..held()
+        };
+        let says_size = |text: Option<Text>| {
+            let text = text.expect("a message");
+            assert_eq!(text.msg(), Msg::ExplorerErrorSize);
+            for locale in [crate::i18n::Locale::PtBr, crate::i18n::Locale::En] {
+                assert_eq!(
+                    text.render(locale),
+                    geppio_i18n::text(locale, Msg::ExplorerErrorSize)
+                );
+            }
+        };
+        // One byte short: the root's listing is refused, shown under the root.
+        let path = || Ok(scratch.text(""));
+        let short = run(
+            Op::Select(path()),
+            ExplorerSession::new(),
+            budget(whole - 1),
+            &profile,
+            &none,
+        );
+        let root = short.session.root().expect("root").id;
+        assert_eq!(short.session.error_of(root), Some(ExplorerError::Size));
+        says_size(short.session.error_of(root).map(ExplorerError::text));
+        assert_eq!(short.held.store.retained(), 1);
+        // Exactly enough: the folder lists, and a creation, which needs more, is refused.
+        let full = run(
+            Op::Select(path()),
+            ExplorerSession::new(),
+            budget(whole),
+            &profile,
+            &none,
+        );
+        let root = full.session.root().expect("root").id;
+        assert_eq!(full.session.children(root).map(<[_]>::len), Some(2));
+        let refused = mutate(&scratch, full, Mutation::CreateFile, root, None, "c.txt");
+        assert!(!scratch.root.join("c.txt").exists(), "nothing written");
+        says_size(refused.session.mutation_notice().cloned());
+    }
+
+    /// A creation counts the identity it has not witnessed yet at the longest a host writes:
+    /// at a budget that a short identity would fit and the longest would not, it is refused
+    /// before anything is written, rather than written and then left out of the tree.
+    #[cfg(windows)]
+    #[test]
+    fn a_creation_counts_its_new_identity_at_the_longest() {
+        use crate::host_fs::IDENTITY_TEXT_BYTES;
+        let scratch = Scratch::new("write-identity").expect("scratch folder");
+        scratch.file("a.txt");
+        let profile = [scratch.root.with_extension("profile")];
+        let none = OpenTabs::default();
+        let probe = select(&scratch, scratch.text(""));
+        let whole = probe.held.store.held_bytes();
+        let (folder, chain) = probe.held.store.descriptor().expect("a root");
+        let own = chain.split('/').next().map_or(0, str::len);
+        assert!(
+            own < IDENTITY_TEXT_BYTES,
+            "the folder's own identity is shorter"
+        );
+        let (name, destination) = ("c.txt", paths::join(folder, "c.txt"));
+        // One byte short of the longest identity.
+        let room = destination.len() + name.len() + 1 + chain.len() + IDENTITY_TEXT_BYTES - 1;
+        let tight = Held {
+            store: DirectoryStore::new().with_byte_budget(whole + room),
+            ..held()
+        };
+        let path = Ok(scratch.text(""));
+        let listed = run(
+            Op::Select(path),
+            ExplorerSession::new(),
+            tight,
+            &profile,
+            &none,
+        );
+        let root = listed.session.root().expect("root").id;
+        assert_eq!(listed.session.children(root).map(<[_]>::len), Some(1));
+        let refused = mutate(&scratch, listed, Mutation::CreateFile, root, None, name);
+        assert!(!scratch.root.join(name).exists(), "nothing written");
+        let notice = refused.session.mutation_notice().map(Text::msg);
+        assert_eq!(notice, Some(Msg::ExplorerErrorSize));
     }
 }

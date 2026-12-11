@@ -437,20 +437,34 @@ fn the_explorer_tree_reports_levels_positions_and_states(cx: &mut TestAppContext
     );
 }
 
-/// Makes `big/` with 513 files in the project: the Explorer refuses to list it.
-fn too_big(project: &std::path::Path) {
-    let big = project.join("big");
-    std::fs::create_dir(&big).expect("a folder of the test project");
-    for i in 0..513 {
-        std::fs::write(big.join(format!("f{i:03}.txt")), "").expect("a file of the test project");
+/// The verbatim spelling of `path`, which names an entry the plain spelling would rewrite
+/// (a trailing dot).
+fn verbatim(path: &std::path::Path) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!(r"\\?\{}", path.display()))
+}
+
+/// Makes `name/` in the project with three files and `bad.`, a name the Explorer does not
+/// support (a trailing dot): the Explorer refuses to list it.
+pub(super) fn refused(project: &std::path::Path, name: &str) {
+    let folder = project.join(name);
+    std::fs::create_dir(&folder).expect("a folder of the test project");
+    for i in 0..3 {
+        std::fs::write(folder.join(format!("f{i:03}.txt")), "").expect("a file of the project");
     }
+    std::fs::write(verbatim(&folder.join("bad.")), "").expect("a name the Explorer refuses");
+}
+
+/// Removes `name/bad.`: the folder lists again.
+fn accepted(project: &std::path::Path, name: &str) {
+    let bad = verbatim(&project.join(name).join("bad."));
+    std::fs::remove_file(bad).expect("the refused name removed");
 }
 
 #[gpui::test]
 fn a_refused_listing_shows_its_message_and_retry_in_the_tree(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
-    too_big(&project);
+    refused(&project, "big");
     app.click("explorer-refresh");
     app.click(&row_of(app, "big"));
     let folder = id_of(app, "big");
@@ -458,22 +472,22 @@ fn a_refused_listing_shows_its_message_and_retry_in_the_tree(cx: &mut TestAppCon
     let retry = format!("explorer-retry-{}", folder.0);
     let row = element(app, &line);
     assert_eq!((row.role, row.level), (Some(Role::TreeItem), Some(3)));
-    assert_eq!(row.name, Some(TR.t(ExplorerError::Limit.message())));
+    assert_eq!(row.name, Some(TR.text(&ExplorerError::Unsupported.text())));
     assert!(app.exists(&retry));
     // The whole message, wrapped, and Retry: the row takes their height.
     let (row, button) = (app.bounds(&line), app.bounds(&retry));
     assert!(row.size.height > px(40.0));
     assert!(button.top() >= row.top() && button.bottom() <= row.bottom());
     agree(app);
-    // Retry lists it again: still refused, then listed once one entry went.
+    // Retry lists it again: still refused, then listed once the refused name went.
     app.click(&retry);
     assert!(app.exists(&line));
-    std::fs::remove_file(project.join("big/f000.txt")).expect("an entry removed");
+    accepted(&project, "big");
     app.click(&retry);
     assert!(!app.exists(&line), "listed: the refusal's row went");
     assert!(expanded(app, "big"));
     let listed = app.read(|wb, _| wb.explorer.session().children(folder).map(<[_]>::len));
-    assert_eq!(listed, Some(512));
+    assert_eq!(listed, Some(3));
     agree(app);
 }
 
@@ -481,7 +495,7 @@ fn a_refused_listing_shows_its_message_and_retry_in_the_tree(cx: &mut TestAppCon
 fn the_keyboard_reaches_retry_on_a_refused_listing(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
-    too_big(&project);
+    refused(&project, "big");
     app.click("explorer-refresh");
     app.click(&row_of(app, "big"));
     let folder = id_of(app, "big");
@@ -490,11 +504,11 @@ fn the_keyboard_reaches_retry_on_a_refused_listing(cx: &mut TestAppContext) {
     app.press("down");
     let line = app.read(|wb, _| wb.explorer.tree.state().list().cursor().map(|(k, _)| k));
     assert_eq!(line, Some(folder.0 | INLINE));
-    std::fs::remove_file(project.join("big/f000.txt")).expect("an entry removed");
+    accepted(&project, "big");
     // Enter there lists the folders again.
     app.press("enter");
     let listed = app.read(|wb, _| wb.explorer.session().children(folder).map(<[_]>::len));
-    assert_eq!(listed, Some(512), "Enter on the line retried");
+    assert_eq!(listed, Some(3), "Enter on the line retried");
     agree(app);
 }
 
@@ -749,7 +763,7 @@ fn the_ids_on_screen_stay_sound_in_the_explorers_states(cx: &mut TestAppContext)
     assert_eq!(form, Some((Mutation::RenameFile, readme)));
     assert_ids_are_sound(app, "the rename form");
     app.press("escape");
-    too_big(&project);
+    refused(&project, "big");
     app.click("explorer-refresh");
     app.click(&row_of(app, "big"));
     assert_ids_are_sound(app, "a refused listing");
@@ -798,6 +812,30 @@ fn rows_built_late_keep_their_hover_tooltip_and_pencil(cx: &mut TestAppContext) 
         "the focused row shows its pencil"
     );
     assert_eq!(pencil(app, readme), px(0.0));
+}
+
+/// A file row shows its pencil while the pointer is over it, though the cursor is elsewhere,
+/// and the pencil there takes a press: the row's rename form opens.
+#[gpui::test]
+fn the_pencil_shows_on_the_file_row_under_the_pointer(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    let notes = id_of(app, "notes.txt");
+    let pencil = format!("explorer-rename-{}", notes.0);
+    let width = |app: &mut ViewTest<Workbench>| app.bounds(&pencil).size.width;
+    assert_ne!(cursor(app), Some(notes), "the cursor is on another row");
+    assert_eq!(width(app), px(0.0), "hidden, it takes no room");
+    app.hover(&row_of(app, "notes.txt"));
+    assert!(width(app) > px(0.0), "the row under the pointer shows it");
+    let other = format!("explorer-rename-{}", id_of(app, "README.md").0);
+    assert_eq!(
+        app.bounds(&other).size.width,
+        px(0.0),
+        "the others keep theirs hidden"
+    );
+    app.click(&pencil);
+    let form = app.read(|wb, _| wb.explorer.form.as_ref().map(|f| (f.operation, f.node)));
+    assert_eq!(form, Some((Mutation::RenameFile, notes)));
 }
 
 /// A chain of `levels` folders below the root, each holding the next and one file, all
@@ -901,7 +939,7 @@ fn the_static_copy_has_its_own_list_and_takes_no_input(cx: &mut TestAppContext) 
     // The Workbench's Explorer widget, added to the docked Sidebar.
     let mut opened = open_project_with(cx, false, 0);
     let (app, project) = opened.parts();
-    too_big(&project);
+    refused(&project, "big");
     app.click("explorer-refresh");
     app.click(&row_of(app, "big"));
     app.click(&row_of(app, "src"));

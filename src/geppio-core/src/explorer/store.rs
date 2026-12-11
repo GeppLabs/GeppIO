@@ -2,18 +2,24 @@
 //!
 //! Native paths and identity chains stay here; callers only see [`ExplorerNode`] metadata.
 //! Every operating-system call goes through [`ExplorerFs`] in a fixed order, so the
-//! host implements four calls and nothing else; a fifth, [`ExplorerFs::page`], hears a
-//! listing's progress after each page of entries and may stop it. Each operation runs to
+//! host implements four calls and nothing else; two more have defaults:
+//! [`ExplorerFs::lstat_entry`] tells a listed entry that is gone from one that fails, and
+//! [`ExplorerFs::page`] hears a listing's progress after each page of entries and may stop
+//! it. Each operation runs to
 //! completion with exclusive access (`&mut self`), so the current-grant and same-object
 //! guards across asynchronous waits always hold here; the identity-chain comparisons remain.
+//!
+//! Held nodes are indexed by the folder that listed them, so a listing, a write's checks and
+//! a created file's registration touch their folder and what they replace, never every held
+//! node.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
 
 use super::grant::RootGrant;
-use super::limits::{self, DEPTH, ENTRIES, ExplorerError, NODES, PAGE};
+use super::limits::{DEPTH, ExplorerError, HELD_BYTES, PAGE, TOTAL};
 use super::listing::{Admit, Stat, StatKind, admit, classify};
 use super::write::Mutation;
 use super::{ExplorerNode, NodeId, NodeKind, sort};
@@ -26,19 +32,34 @@ pub trait ExplorerFs {
     type Dir;
     /// `lstat`: never follows a link.
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError>;
+    /// `lstat` of an entry its folder's enumeration just named: `Ok(None)` when nothing is at
+    /// the path any more (the entry went between the enumeration and its inspection), which
+    /// the listing skips; any other failure as [`Self::lstat`]'s, a stop
+    /// ([`ExplorerError::Canceled`]) included. By default, [`Self::lstat`]'s answer.
+    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+        self.lstat(path).map(Some)
+    }
     /// `realpath`: the canonical spelling of an existing path. A canonical path the host
     /// cannot express as `str` should be refused with [`ExplorerError::Unsupported`].
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError>;
     /// `opendir`.
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError>;
+    /// The most bytes an identity this host writes ([`Stat::identity`]) can take. A creation
+    /// counts the identity it has not witnessed yet at this length against the byte budget
+    /// ([`HELD_BYTES`]), so one that passes the check is never refused once written. By
+    /// default 0: the folder's own identity's length is counted instead.
+    fn identity_bytes(&self) -> usize {
+        0
+    }
     /// The next enumerated name (without `.` and `..`), `None` at the end.
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>>;
     /// Told during a listing after each page of admitted entries, the last page possibly
     /// shorter, with the number admitted so far (`listed`), before the folder is checked
     /// again and before anything is committed: a listing of `n` entries in pages of `p`
-    /// tells it `ceil(n / p)` times. [`Flow::Stop`] ends the listing as
-    /// [`ExplorerError::Canceled`], which changes no held node or id (the counter of ids
-    /// still advances, as when a listing is refused partway). By default the listing goes on.
+    /// tells it `ceil(n / p)` times (fewer when the ceiling refuses it first).
+    /// [`Flow::Stop`] ends the listing as [`ExplorerError::Canceled`], which changes no held
+    /// node or id (the counter of ids still advances, as when a listing is refused partway).
+    /// By default the listing goes on.
     fn page(&mut self, listed: usize) -> Flow {
         let _ = listed;
         Flow::Continue
@@ -100,7 +121,8 @@ pub fn inspect(
     })
 }
 
-/// One retained node: its native path, frozen identity chain and depth below the root.
+/// One retained node: its native path, frozen identity chain, depth below the root and the
+/// folder that listed it.
 #[derive(Clone, Debug)]
 struct Node {
     path: String,
@@ -108,6 +130,31 @@ struct Node {
     kind: NodeKind,
     display: ExplorerNode,
     depth: usize,
+    /// The held folder that listed it; none for the root.
+    parent: Option<NodeId>,
+}
+
+impl Node {
+    /// The bytes it holds of path, name and identity chain (what [`HELD_BYTES`] counts).
+    fn bytes(&self) -> usize {
+        self.path.len() + self.display.name.len() + self.chain.len()
+    }
+}
+
+/// What a held folder holds below it, at every depth: its nodes and their bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Holds {
+    nodes: usize,
+    bytes: usize,
+}
+
+/// An entry admitted while its folder lists: its name, identity and kind alone. Its path and
+/// identity chain are built when the listing is committed, so a large folder holds little
+/// while it lists, and nothing once it is stopped or refused.
+struct Candidate {
+    name: String,
+    identity: String,
+    kind: NodeKind,
 }
 
 /// The navigation grant: at most one selected root and the nodes listed below it.
@@ -115,8 +162,31 @@ struct Node {
 pub struct DirectoryStore {
     root: Option<NodeId>,
     nodes: BTreeMap<NodeId, Node>,
+    /// Each listed folder's held children (each child's [`Node::parent`]).
+    children: HashMap<NodeId, Vec<NodeId>>,
+    /// What each held folder holds below it, at every depth (nothing when absent).
+    under: HashMap<NodeId, Holds>,
+    /// The bytes every held node holds ([`Node::bytes`]).
+    bytes: usize,
     generation: u64,
     issued: u64,
+    /// The ceiling a test set ([`Self::with_ceiling`]); [`TOTAL`] otherwise.
+    ceiling: Option<usize>,
+    /// The byte budget a test set ([`Self::with_byte_budget`]); [`HELD_BYTES`] otherwise.
+    budget: Option<usize>,
+    /// The held nodes the listings' commits and the registrations looked at, for the counted
+    /// tests.
+    #[cfg(feature = "test-support")]
+    visited: usize,
+}
+
+/// The nodes a revocation released ([`DirectoryStore::revoke_releasing`]): dropping them frees
+/// their memory, which the caller may do where it costs nothing visible.
+#[derive(Debug, Default)]
+pub struct Released {
+    _nodes: BTreeMap<NodeId, Node>,
+    _children: HashMap<NodeId, Vec<NodeId>>,
+    _under: HashMap<NodeId, Holds>,
 }
 
 impl DirectoryStore {
@@ -146,16 +216,49 @@ impl DirectoryStore {
         self.generation
     }
 
-    /// Retained metadata nodes, root and blocked entries included (the [`NODES`] budget).
+    /// Retained metadata nodes, root and blocked entries included (the [`TOTAL`] ceiling).
     pub fn retained(&self) -> usize {
         self.nodes.len()
     }
 
+    /// The ceiling of held nodes: [`TOTAL`], or the one a test set.
+    fn ceiling(&self) -> usize {
+        self.ceiling.unwrap_or(TOTAL)
+    }
+
+    /// The budget of held bytes: [`HELD_BYTES`], or the one a test set.
+    fn budget(&self) -> usize {
+        self.budget.unwrap_or(HELD_BYTES)
+    }
+
+    /// The refusal of a grant that would hold `nodes` nodes of `bytes` bytes: past the ceiling
+    /// ([`ExplorerError::Limit`]) or past the byte budget ([`ExplorerError::Size`]).
+    fn past(&self, nodes: usize, bytes: usize) -> Option<ExplorerError> {
+        if nodes > self.ceiling() {
+            Some(ExplorerError::Limit)
+        } else if bytes > self.budget() {
+            Some(ExplorerError::Size)
+        } else {
+            None
+        }
+    }
+
     /// Drops the grant and every node (`revoke`).
     pub fn revoke(&mut self) {
+        drop(self.revoke_releasing());
+    }
+
+    /// [`Self::revoke`], handing the released nodes to the caller, who drops them where it
+    /// costs nothing visible (off the interface's thread). The grant is revoked at once.
+    pub fn revoke_releasing(&mut self) -> Released {
         self.generation += 1;
         self.root = None;
-        self.nodes.clear();
+        self.bytes = 0;
+        Released {
+            _nodes: std::mem::take(&mut self.nodes),
+            _children: std::mem::take(&mut self.children),
+            _under: std::mem::take(&mut self.under),
+        }
     }
 
     /// One fresh id, in order of creation.
@@ -180,16 +283,16 @@ impl DirectoryStore {
             name: paths::basename(path).to_owned(),
             kind: NodeKind::Directory,
         };
-        self.nodes.insert(
-            id,
-            Node {
-                path: evidence.path,
-                chain: evidence.chain,
-                kind: NodeKind::Directory,
-                display: display.clone(),
-                depth: 0,
-            },
-        );
+        let root = Node {
+            path: evidence.path,
+            chain: evidence.chain,
+            kind: NodeKind::Directory,
+            display: display.clone(),
+            depth: 0,
+            parent: None,
+        };
+        self.bytes = root.bytes();
+        self.nodes.insert(id, root);
         self.root = Some(id);
         Ok(display)
     }
@@ -275,6 +378,7 @@ impl DirectoryStore {
             nodes,
             generation: self.generation,
             issued: self.issued,
+            ..DirectoryStore::default()
         })
     }
 
@@ -289,17 +393,22 @@ impl DirectoryStore {
 
     /// Lists the immediate children of a held folder (`list`).
     ///
-    /// The folder must be inside the root and unchanged, and above [`DEPTH`]. Entries are
-    /// admitted with [`admit`] before their `lstat`, so `.git` is never inspected, the first
-    /// excess or refused name refuses everything, and enumeration stops there. After every
-    /// [`PAGE`] admitted entries, and after the last shorter page, the host hears how many
-    /// were admitted ([`ExplorerFs::page`]) and may stop the listing. Unchanged identities
-    /// (same path, chain and kind) keep their ids. After a final revalidation of the folder,
-    /// the sorted children must fit the byte budget; then the previous descendants that are
-    /// neither listed again nor below an unchanged listed folder are pruned, and the grant
-    /// must stay within [`NODES`]. The listing is committed whole and sorted at its end; a
-    /// refused or stopped listing changes no held node or id (the counter of ids still
-    /// advances for the entries it inspected).
+    /// The folder must be inside the root and unchanged, and above [`DEPTH`]
+    /// ([`ExplorerError::Depth`]). Entries are admitted with [`admit`] before their `lstat`,
+    /// so `.git` is never inspected, the first refused name refuses everything, and
+    /// enumeration stops there; an entry gone before its `lstat` is skipped
+    /// ([`ExplorerFs::lstat_entry`]). A folder may hold any number of entries. After every
+    /// [`PAGE`] admitted entries, and after the last shorter page, the listing is refused
+    /// ([`ExplorerError::Limit`]) when the nodes held outside the folder's subtree plus the
+    /// entries admitted so far pass the ceiling ([`TOTAL`]); otherwise the host hears how many
+    /// were admitted ([`ExplorerFs::page`]) and may stop the listing. After a final
+    /// revalidation of the folder, a listing that names an entry twice is refused
+    /// ([`ExplorerError::Unsupported`]). Unchanged identities (same name, chain and kind)
+    /// keep their ids; the previous children that are not listed again with their ids are
+    /// dropped with everything held below them, and the listing is refused when what stays
+    /// below the children it keeps would take the grant past the ceiling. The listing is
+    /// committed whole and sorted at its end; a refused or stopped listing changes no held
+    /// node or id (the counter of ids still advances for the entries it inspected).
     pub fn list(
         &mut self,
         root: NodeId,
@@ -324,94 +433,303 @@ impl DirectoryStore {
             return Err(ExplorerError::Unsupported);
         }
         if parent.depth >= DEPTH {
-            return Err(ExplorerError::Limit);
+            return Err(ExplorerError::Depth);
         }
-        let (path, chain, depth) = (parent.path.clone(), parent.chain.clone(), parent.depth);
-        let prefix = paths::descendant_prefix(&path);
-        // Every node is searched; only descendants can share a child's path.
-        let mut held: HashMap<&str, Vec<&Node>> = HashMap::new();
-        for node in self
+        let (path, chain) = (parent.path.clone(), parent.chain.len());
+        // The listing replaces the folder's subtree: what is held outside it stays, and each
+        // admitted entry is one node of known bytes (its path, name and chain: the folder's
+        // path and chain with the entry's name and identity); the commit adds what stays below
+        // the children it keeps.
+        let under = self.under(id);
+        let outside = self
             .nodes
-            .values()
-            .filter(|node| node.path.starts_with(&prefix))
-        {
-            held.entry(node.path.as_str()).or_default().push(node);
-        }
-        let mut candidates: Vec<Node> = Vec::new();
+            .len()
+            .checked_sub(under.nodes)
+            .zip(self.bytes.checked_sub(under.bytes))
+            .ok_or(ExplorerError::Unsupported)?;
+        let mut bytes = outside.1;
+        // The fresh id of the n-th admitted entry (from 0) is `first + n + 1`.
+        let first = self.issued;
+        let mut candidates: Vec<Candidate> = Vec::new();
+        let mut child = paths::descendant_prefix(&path);
+        let base = child.len();
         let mut dir = fs.open_dir(&path)?;
         while let Some(entry) = fs.next_entry(&mut dir) {
             let raw = entry?;
-            let Admit::Inspect(name) = admit(candidates.len(), &raw)? else {
+            let Admit::Inspect(name) = admit(&raw)? else {
                 continue;
             };
-            let child = paths::join(&path, name);
-            let stat = fs.lstat(&child)?;
-            let kind = classify(stat.kind, stat.links);
+            child.truncate(base);
+            child.push_str(name);
+            // An entry gone since its folder named it is skipped; a stop is never swallowed.
+            let Some(stat) = fs.lstat_entry(&child)? else {
+                continue;
+            };
             self.issued += 1;
-            let fresh = NodeId(self.issued);
-            // A child is inspected only on access; its identity and parent chain freeze now.
-            let child_chain = format!("{}/{chain}", stat.identity);
-            let child_id = held
-                .get(child.as_str())
-                .and_then(|nodes| {
-                    nodes
-                        .iter()
-                        .find(|node| node.chain == child_chain && node.kind == kind)
-                })
-                .map_or(fresh, |node| node.display.id);
-            candidates.push(Node {
-                path: child,
-                chain: child_chain,
-                kind,
-                display: ExplorerNode {
-                    id: child_id,
-                    name: name.to_owned(),
-                    kind,
-                },
-                depth: depth + 1,
+            bytes =
+                bytes.saturating_add(child.len() + name.len() + stat.identity.len() + 1 + chain);
+            candidates.push(Candidate {
+                name: name.to_owned(),
+                kind: classify(stat.kind, stat.links),
+                identity: stat.identity,
             });
-            if candidates.len().is_multiple_of(page) && fs.page(candidates.len()) == Flow::Stop {
-                return Err(ExplorerError::Canceled);
+            if candidates.len().is_multiple_of(page) {
+                let past = self.past(outside.0 + candidates.len(), bytes);
+                at_page(past, candidates.len(), fs)?;
             }
         }
-        if !candidates.len().is_multiple_of(page) && fs.page(candidates.len()) == Flow::Stop {
-            return Err(ExplorerError::Canceled);
+        if !candidates.len().is_multiple_of(page) {
+            let past = self.past(outside.0 + candidates.len(), bytes);
+            at_page(past, candidates.len(), fs)?;
         }
         drop(dir);
         self.target(root, id, fs)?;
-        let mut children: Vec<ExplorerNode> =
-            candidates.iter().map(|c| c.display.clone()).collect();
-        sort::sort_nodes(&mut children);
-        limits::within_bytes(children.iter().map(|c| (c.name.as_str(), c.kind)))?;
-        let mut listed: HashMap<&str, Vec<&Node>> = HashMap::new();
-        for candidate in &candidates {
-            listed
-                .entry(candidate.display.name.as_str())
-                .or_default()
-                .push(candidate);
+        self.commit(id, first, candidates)
+    }
+
+    /// What is held below folder `id`, at every depth.
+    fn under(&self, id: NodeId) -> Holds {
+        self.under.get(&id).copied().unwrap_or_default()
+    }
+
+    /// Commits a finished listing of folder `id`: each candidate keeps the id of the child
+    /// held with its name, chain and kind, or takes its fresh id (`first + n + 1`); the other
+    /// children are dropped with everything held below them. Refused, changing nothing, when
+    /// it names an entry twice or the grant would then pass the ceiling or the byte budget.
+    fn commit(
+        &mut self,
+        id: NodeId,
+        first: u64,
+        candidates: Vec<Candidate>,
+    ) -> Result<Vec<ExplorerNode>, ExplorerError> {
+        let Some(parent) = self.nodes.get(&id) else {
+            return Err(ExplorerError::Stale);
+        };
+        let (path, chain, depth) = (parent.path.clone(), parent.chain.clone(), parent.depth);
+        // A folder names each entry once; a file system that names one twice (a share, a file
+        // system of another program) is not trusted with the folder.
+        let mut names: HashSet<&str> = HashSet::with_capacity(candidates.len());
+        if !candidates.iter().all(|c| names.insert(c.name.as_str())) {
+            return Err(ExplorerError::Unsupported);
         }
-        let replaced: Vec<NodeId> = self
-            .nodes
+        drop(names);
+        let mut visited = 0;
+        let old = self.children.get(&id).cloned().unwrap_or_default();
+        let mut held: HashMap<&str, &Node> = HashMap::with_capacity(old.len());
+        for node in old.iter().filter_map(|child| self.nodes.get(child)) {
+            visited += 1;
+            held.insert(node.display.name.as_str(), node);
+        }
+        let mut listed: Vec<(NodeId, Option<Node>)> = Vec::with_capacity(candidates.len());
+        for (n, candidate) in (0_u64..).zip(candidates) {
+            visited += 1;
+            let Candidate {
+                name,
+                identity,
+                kind,
+            } = candidate;
+            // A child is inspected only on access; its identity and parent chain freeze now.
+            let mut child_chain = identity;
+            child_chain.push('/');
+            child_chain.push_str(&chain);
+            let kept = held
+                .get(name.as_str())
+                .filter(|node| node.chain == child_chain && node.kind == kind);
+            match kept {
+                Some(node) => listed.push((node.display.id, None)),
+                None => {
+                    let fresh = NodeId(first + n + 1);
+                    let node = Node {
+                        path: paths::join(&path, &name),
+                        chain: child_chain,
+                        kind,
+                        display: ExplorerNode {
+                            id: fresh,
+                            name,
+                            kind,
+                        },
+                        depth: depth + 1,
+                        parent: Some(id),
+                    };
+                    listed.push((fresh, Some(node)));
+                }
+            }
+        }
+        drop(held);
+        let kept: HashSet<NodeId> = listed
             .iter()
-            .filter(|&(&key, node)| {
-                key != id && node.path.starts_with(&prefix) && !kept(node, &prefix, &listed)
-            })
-            .map(|(&key, _)| key)
+            .filter(|(_, node)| node.is_none())
+            .map(|(child, _)| *child)
             .collect();
-        let added = candidates
+        let mut dropped = Vec::new();
+        for child in old.iter().filter(|child| !kept.contains(child)) {
+            self.below(*child, &mut dropped);
+        }
+        visited += dropped.len();
+        #[cfg(feature = "test-support")]
+        {
+            self.visited += visited;
+        }
+        #[cfg(not(feature = "test-support"))]
+        let _ = visited;
+        // What the folder holds below it after the commit: its children, and below the ones
+        // it keeps what they hold.
+        let mut now = Holds {
+            nodes: listed.len(),
+            bytes: 0,
+        };
+        for (child, node) in &listed {
+            let below = self.under(*child);
+            let own = node
+                .as_ref()
+                .or_else(|| self.nodes.get(child))
+                .map_or(0, Node::bytes);
+            now.nodes += below.nodes;
+            now.bytes += own + below.bytes;
+        }
+        let before = self.under(id);
+        let nodes = (self.nodes.len().checked_sub(before.nodes))
+            .and_then(|outside| outside.checked_add(now.nodes));
+        let bytes = (self.bytes.checked_sub(before.bytes))
+            .and_then(|outside| outside.checked_add(now.bytes));
+        let (Some(nodes), Some(bytes)) = (nodes, bytes) else {
+            return Err(ExplorerError::Unsupported);
+        };
+        if let Some(refusal) = self.past(nodes, bytes) {
+            return Err(refusal);
+        }
+        self.bytes = bytes;
+        for gone in &dropped {
+            self.nodes.remove(gone);
+            self.children.remove(gone);
+            self.under.remove(gone);
+        }
+        let mut ids = Vec::with_capacity(listed.len());
+        for (child, node) in listed {
+            ids.push(child);
+            if let Some(node) = node {
+                self.nodes.insert(child, node);
+            }
+        }
+        self.recount(id, now);
+        let mut shown: Vec<ExplorerNode> = ids
             .iter()
-            .filter(|c| !self.nodes.contains_key(&c.display.id))
-            .count();
-        if self.nodes.len() - replaced.len() + added > NODES {
-            return Err(ExplorerError::Limit);
+            .filter_map(|child| self.nodes.get(child).map(|node| node.display.clone()))
+            .collect();
+        sort::sort_nodes(&mut shown);
+        self.children
+            .insert(id, shown.iter().map(|node| node.id).collect());
+        Ok(shown)
+    }
+
+    /// Folder `id` now holds `now` below it: its count and its ancestors' follow, one step
+    /// per level.
+    fn recount(&mut self, id: NodeId, now: Holds) {
+        let before = self.under(id);
+        self.under.insert(id, now);
+        let mut at = self.nodes.get(&id).and_then(|node| node.parent);
+        while let Some(ancestor) = at {
+            let holds = self.under.entry(ancestor).or_default();
+            holds.nodes = (holds.nodes + now.nodes).saturating_sub(before.nodes);
+            holds.bytes = (holds.bytes + now.bytes).saturating_sub(before.bytes);
+            at = self.nodes.get(&ancestor).and_then(|node| node.parent);
         }
-        for key in &replaced {
-            self.nodes.remove(key);
+    }
+
+    /// The held nodes the listings' commits and the registrations looked at since the grant
+    /// was made or this was last called (the `test-support` feature).
+    #[cfg(feature = "test-support")]
+    pub fn take_visited(&mut self) -> usize {
+        std::mem::take(&mut self.visited)
+    }
+
+    /// A grant whose ceiling is `ceiling` instead of [`TOTAL`], so a test reaches it with
+    /// small folders (the `test-support` feature); the application's grant holds [`TOTAL`].
+    #[cfg(feature = "test-support")]
+    pub fn with_ceiling(mut self, ceiling: usize) -> Self {
+        self.ceiling = Some(ceiling);
+        self
+    }
+
+    /// A grant whose byte budget is `budget` instead of [`HELD_BYTES`], so a test reaches it
+    /// with small folders (the `test-support` feature).
+    #[cfg(feature = "test-support")]
+    pub fn with_byte_budget(mut self, budget: usize) -> Self {
+        self.budget = Some(budget);
+        self
+    }
+
+    /// The bytes every held node holds, as [`HELD_BYTES`] counts them (the `test-support`
+    /// feature).
+    #[cfg(feature = "test-support")]
+    pub fn held_bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Whether the counts the grant keeps agree with its nodes, recomputed from the nodes
+    /// themselves (the `test-support` feature): the bytes of every node add up to the total,
+    /// and each node's count and bytes of what is held below it, at every depth, are the ones
+    /// kept for it; no count or listing is kept for a node the grant does not hold. The first
+    /// disagreement, or `Ok`.
+    #[cfg(feature = "test-support")]
+    pub fn counts_agree(&self) -> Result<(), String> {
+        let bytes: usize = self.nodes.values().map(Node::bytes).sum();
+        if bytes != self.bytes {
+            return Err(format!(
+                "the nodes hold {bytes} bytes, the grant counts {}",
+                self.bytes
+            ));
         }
-        for candidate in candidates {
-            self.nodes.entry(candidate.display.id).or_insert(candidate);
+        for &id in self.nodes.keys() {
+            let mut below = Vec::new();
+            self.below(id, &mut below);
+            let mut found = Holds::default();
+            for node in below.iter().skip(1) {
+                let Some(node) = self.nodes.get(node) else {
+                    return Err(format!(
+                        "{id:?} lists {node:?}, which the grant does not hold"
+                    ));
+                };
+                found.nodes += 1;
+                found.bytes += node.bytes();
+            }
+            if found != self.under(id) {
+                let kept = self.under(id);
+                return Err(format!("below {id:?}: held {found:?}, counted {kept:?}"));
+            }
         }
-        Ok(children)
+        let stray = self.under.keys().chain(self.children.keys());
+        match stray.into_iter().find(|id| !self.nodes.contains_key(id)) {
+            Some(id) => Err(format!("{id:?} is counted or listed, but not held")),
+            None => Ok(()),
+        }
+    }
+
+    /// Node `id` and every node held below it, in `out`.
+    fn below(&self, id: NodeId, out: &mut Vec<NodeId>) {
+        let mut pending = vec![id];
+        while let Some(next) = pending.pop() {
+            out.push(next);
+            if let Some(children) = self.children.get(&next) {
+                pending.extend(children.iter().copied());
+            }
+        }
+    }
+}
+
+/// The end of a page of a listing: refused when what it would hold is `past` a limit, else
+/// the host hears the page and may stop the listing.
+fn at_page(
+    past: Option<ExplorerError>,
+    admitted: usize,
+    fs: &mut impl ExplorerFs,
+) -> Result<(), ExplorerError> {
+    if let Some(refusal) = past {
+        return Err(refusal);
+    }
+    match fs.page(admitted) {
+        Flow::Continue => Ok(()),
+        Flow::Stop => Err(ExplorerError::Canceled),
     }
 }
 
@@ -508,10 +826,9 @@ impl DirectoryStore {
     /// Resolves a write intent: the node must be held by the current root; `name` must be a
     /// name the Explorer may create (`geppio_fs::name::created`) and every component of the
     /// node's path, which exists, a shown name (`geppio_fs::name::shown`) other than `.git`;
-    /// creation
-    /// starts from a folder, a rename from a file whose parent folder is held with the chain
-    /// the file extends; that folder must be above [`DEPTH`] (a missing parent is reported as
-    /// the limit); the destination stays a direct child of it.
+    /// creation starts from a folder, a rename from a file whose parent folder (the held
+    /// folder that listed it) has the chain the file extends; that folder must be above
+    /// [`DEPTH`] ([`ExplorerError::Depth`]); the destination stays a direct child of it.
     pub fn mutation_target(
         &self,
         root: NodeId,
@@ -540,17 +857,20 @@ impl DirectoryStore {
         }
         let parent = if operation.renames() {
             let folder = paths::parent(&held.path);
-            self.nodes.values().find(|node| {
-                Some(node.path.as_str()) == folder
-                    && node.kind == NodeKind::Directory
-                    && held.chain.ends_with(&format!("/{}", node.chain))
-            })
+            held.parent
+                .and_then(|parent| self.nodes.get(&parent))
+                .filter(|node| {
+                    Some(node.path.as_str()) == folder
+                        && node.kind == NodeKind::Directory
+                        && held.chain.ends_with(&format!("/{}", node.chain))
+                })
         } else {
             Some(held)
         };
-        let parent = parent
-            .filter(|parent| parent.depth < DEPTH)
-            .ok_or(ExplorerError::Limit)?;
+        let parent = parent.ok_or(ExplorerError::Stale)?;
+        if parent.depth >= DEPTH {
+            return Err(ExplorerError::Depth);
+        }
         let destination = paths::join(&parent.path, name);
         if names::units(&destination) > PATH || paths::parent(&destination) != Some(&parent.path) {
             return Err(ExplorerError::Unsupported);
@@ -600,9 +920,9 @@ impl DirectoryStore {
     }
 
     /// `authorize`: the folder is verified and listed again; no listed entry may already
-    /// have the name in any case; a creation must leave room for one more entry and node;
-    /// the proposed listing (without the renamed file, with the new name) must fit the byte
-    /// budget; a renamed file must still be the held one; then the folder is verified again.
+    /// have the name in any case; a creation must leave room for one more node under
+    /// [`TOTAL`] ([`ExplorerError::Limit`], before anything is written); a renamed file must
+    /// still be the held one; then the folder is verified again.
     pub fn authorize(
         &mut self,
         target: &MutationTarget,
@@ -617,21 +937,17 @@ impl DirectoryStore {
         {
             return Err(WriteRefusal::Exists);
         }
-        let rename = target.operation.renames();
-        if !rename && (children.len() >= ENTRIES || self.nodes.len() >= NODES) {
-            return Err(ExplorerError::Limit.into());
+        // The created node's identity is not witnessed yet: it is counted at the longest the
+        // host writes, and never shorter than the folder's own.
+        let own = target.parent_chain.split('/').next().map_or(0, str::len);
+        let identity = own.max(fs.identity_bytes());
+        let bytes = target.destination.len() + target.name.len() + identity + 1;
+        let bytes = self.bytes + bytes + target.parent_chain.len();
+        if let Some(refusal) = self.past(self.nodes.len() + 1, bytes)
+            && !target.operation.renames()
+        {
+            return Err(refusal.into());
         }
-        let kind = if target.operation == Mutation::CreateDirectory {
-            NodeKind::Directory
-        } else {
-            NodeKind::File
-        };
-        let proposed = children
-            .iter()
-            .filter(|child| !rename || child.id != target.node)
-            .map(|child| (child.name.as_str(), child.kind))
-            .chain([(target.name.as_str(), kind)]);
-        limits::within_bytes(proposed)?;
         if let Some(source) = &target.source {
             self.target(target.root, target.node, fs)?;
             if !self.holds(target.node, &source.path, &source.chain, NodeKind::File) {
@@ -644,8 +960,10 @@ impl DirectoryStore {
 
     /// After a confirmed creation, the new file joins the grant with the
     /// chain witnessed at creation, unless the folder changed, the chain does not extend the
-    /// folder's, or the node budget is full. A node already held at the destination is
-    /// reused only when it is that same file.
+    /// folder's, or the grant would pass its ceiling ([`TOTAL`]) or its byte budget
+    /// ([`HELD_BYTES`]). A node already held at the
+    /// destination is reused only when it is that same file. Only the folder's own children
+    /// are looked at.
     pub fn register_file(&mut self, target: &MutationTarget, chain: &str) -> Option<NodeId> {
         if target.operation != Mutation::CreateFile
             || !self.holds(
@@ -658,53 +976,125 @@ impl DirectoryStore {
         {
             return None;
         }
-        if let Some(known) = self
-            .nodes
-            .values()
-            .find(|node| node.path == target.destination)
+        let mut visited = 0;
+        let siblings = self.children.get(&target.parent_id);
+        let known = siblings
+            .into_iter()
+            .flatten()
+            .filter_map(|child| self.nodes.get(child))
+            .find(|node| {
+                visited += 1;
+                node.path == target.destination
+            })
+            .map(|known| {
+                (
+                    known.chain == chain && known.kind == NodeKind::File,
+                    known.display.id,
+                )
+            });
+        #[cfg(feature = "test-support")]
         {
-            return (known.chain == chain && known.kind == NodeKind::File)
-                .then_some(known.display.id);
+            self.visited += visited;
         }
-        if self.nodes.len() >= NODES {
-            return None;
+        #[cfg(not(feature = "test-support"))]
+        let _ = visited;
+        if let Some((same, known)) = known {
+            return same.then_some(known);
         }
-        let id = self.issue();
+        let id = NodeId(self.issued + 1);
         let display = ExplorerNode {
             id,
             name: target.name.clone(),
             kind: NodeKind::File,
         };
-        self.nodes.insert(
-            id,
-            Node {
-                path: target.destination.clone(),
-                chain: chain.to_owned(),
-                kind: NodeKind::File,
-                display,
-                depth: target.parent_depth + 1,
-            },
-        );
+        let node = Node {
+            path: target.destination.clone(),
+            chain: chain.to_owned(),
+            kind: NodeKind::File,
+            display,
+            depth: target.parent_depth + 1,
+            parent: Some(target.parent_id),
+        };
+        let bytes = node.bytes();
+        if self
+            .past(self.nodes.len() + 1, self.bytes + bytes)
+            .is_some()
+        {
+            return None;
+        }
+        self.issue();
+        self.nodes.insert(id, node);
+        self.bytes += bytes;
+        self.children.entry(target.parent_id).or_default().push(id);
+        let mut holds = self.under(target.parent_id);
+        holds.nodes += 1;
+        holds.bytes += bytes;
+        self.recount(target.parent_id, holds);
         Some(id)
     }
 }
 
-/// Whether a previous descendant survives a new listing of its folder: it was listed again
-/// with the same path and chain, or it lies below a listed folder whose chain it extends.
-fn kept(node: &Node, prefix: &str, listed: &HashMap<&str, Vec<&Node>>) -> bool {
-    let rest = &node.path[prefix.len()..];
-    let (first, deeper) = match rest.find(paths::SEPARATOR) {
-        Some(at) => (&rest[..at], true),
-        None => (rest, false),
-    };
-    listed.get(first).is_some_and(|candidates| {
-        candidates.iter().any(|candidate| {
-            if deeper {
-                candidate.kind == NodeKind::Directory
-                    && node.chain.ends_with(&format!("/{}", candidate.chain))
-            } else {
-                node.chain == candidate.chain
-            }
-        })
-    })
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A node held as the store holds a listed one.
+    fn node(id: u64, path: &str, chain: &str, kind: NodeKind, parent: Option<u64>) -> Node {
+        Node {
+            path: path.to_owned(),
+            chain: chain.to_owned(),
+            kind,
+            display: ExplorerNode {
+                id: NodeId(id),
+                name: paths::basename(path).to_owned(),
+                kind,
+            },
+            depth: usize::from(parent.is_some()),
+            parent: parent.map(NodeId),
+        }
+    }
+
+    /// A rename needs the file's folder held as its parent, with the chain the file extends:
+    /// a parent the grant does not hold, or one that is not the file's folder, is stale.
+    #[test]
+    fn a_rename_whose_folder_is_not_its_held_parent_is_stale() {
+        let mut store = DirectoryStore::new();
+        let (root, file) = (NodeId(1), NodeId(2));
+        store.root = Some(root);
+        let folder = node(1, r"C:\p", "7:2:2000/7:1:1000", NodeKind::Directory, None);
+        store.nodes.insert(root, folder);
+        let rename = |store: &DirectoryStore| {
+            store
+                .mutation_target(root, file, Mutation::RenameFile, "b.txt")
+                .map(|target| target.parent_id)
+        };
+        // Held below the root, with the root's chain: the root is its folder.
+        let a = node(
+            2,
+            r"C:\p\a.txt",
+            "7:3:3000/7:2:2000/7:1:1000",
+            NodeKind::File,
+            Some(1),
+        );
+        store.nodes.insert(file, a.clone());
+        assert_eq!(rename(&store), Ok(root));
+        // Its parent link names a node the grant does not hold.
+        store.nodes.insert(
+            file,
+            Node {
+                parent: Some(NodeId(9)),
+                ..a.clone()
+            },
+        );
+        assert_eq!(rename(&store), Err(ExplorerError::Stale));
+        // Its chain does not extend its parent's.
+        store.nodes.insert(
+            file,
+            Node {
+                chain: "7:3:3000/7:8:8000/7:1:1000".to_owned(),
+                ..a
+            },
+        );
+        assert_eq!(rename(&store), Err(ExplorerError::Stale));
+    }
 }

@@ -269,8 +269,11 @@ impl Look {
                 } else {
                     control
                 };
+                // The wrapper has an id: the framework applies a hover style that changes the
+                // layout (the pencil's width) only to an element with one.
                 el.child(
                     div()
+                        .id(SharedString::from(format!("explorer-pencil-{}", id.0)))
                         .flex_none()
                         .overflow_hidden()
                         .when(current, |el| el.ml(m.px(gap)))

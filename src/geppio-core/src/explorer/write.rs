@@ -6,7 +6,7 @@
 //! the session's half of the flow in [`ExplorerSession::mutate`](super::ExplorerSession::mutate),
 //! and the operating-system calls in the host.
 
-use geppio_i18n::Msg;
+use geppio_i18n::{Msg, Text};
 
 use super::{NodeId, NodeKind};
 use geppio_fs::name as names;
@@ -103,22 +103,23 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub outcome: Outcome,
-    pub message: Msg,
+    pub message: Text,
 }
 
 impl Receipt {
-    /// A refusal with `message`.
-    pub fn refused(message: Msg) -> Self {
+    /// A refusal with `message` (a fixed message, or one that names a number, such as the
+    /// ceiling's).
+    pub fn refused(message: impl Into<Text>) -> Self {
         Self {
             outcome: Outcome::Refused,
-            message,
+            message: message.into(),
         }
     }
     /// The unconfirmed outcome ([`UNCONFIRMED`]).
     pub fn unconfirmed() -> Self {
         Self {
             outcome: Outcome::Unconfirmed,
-            message: UNCONFIRMED,
+            message: UNCONFIRMED.into(),
         }
     }
     /// The collision refusal ([`COLLISION`]).
@@ -133,7 +134,8 @@ impl Receipt {
                 Mutation::CreateFile => Msg::ExplorerFileCreated,
                 Mutation::CreateDirectory => Msg::ExplorerFolderCreated,
                 Mutation::RenameFile => Msg::ExplorerFileRenamed,
-            },
+            }
+            .into(),
         }
     }
 }
@@ -256,7 +258,9 @@ mod tests {
         assert_eq!(Mutation::parse("delete"), None);
         assert_eq!(
             pt(Some(
-                Receipt::confirmed(Mutation::CreateDirectory, None).message
+                Receipt::confirmed(Mutation::CreateDirectory, None)
+                    .message
+                    .msg()
             )),
             Some("Pasta criada.")
         );

@@ -73,6 +73,8 @@ pub enum Shown {
     Text,
     /// A Git status result: a new snapshot, or the failure that clears it.
     Git,
+    /// The result of an Explorer operation, such as a folder's listing, once it ended.
+    Explorer,
 }
 
 #[cfg(feature = "automation")]
@@ -82,6 +84,7 @@ impl Shown {
         match self {
             Self::Text => "text",
             Self::Git => "git",
+            Self::Explorer => "explorer",
         }
     }
 }

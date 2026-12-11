@@ -5,13 +5,15 @@
 
 use std::collections::HashMap;
 
+use geppio_core::explorer::listing::Stat;
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
-use geppio_core::explorer::store::DirectoryStore;
+use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::write::{self, Receipt};
 use geppio_core::explorer::{ExplorerError, ExplorerNode, Mutation, NodeId, NodeKind};
+use geppio_fs::name::ListedName;
 
 use super::fake::{Bridge, FakeFs, FakeKind, units};
-use super::{listed, node_json, refusal_json};
+use super::{agree, grant, listed, node_json, refusal_json, with_bytes};
 use crate::common::json::Json;
 use crate::common::{Cases, EXACT, array, count, get, object, pt, text};
 
@@ -21,7 +23,7 @@ fn explorer_pages_match_the_recorded_results() {
     let mut golden = cases.golden("pages", EXACT);
     for case in cases.section("pages") {
         let page = get(&case, "page").as_f64().expect("a page size") as usize;
-        let (mut fs, mut store) = (FakeFs::new(), DirectoryStore::new());
+        let (mut fs, mut store) = (FakeFs::new(), grant(&case));
         let mut root: Option<ExplorerNode> = None;
         // Every folder listed so far, by name (the cases' names are unique).
         let mut known: HashMap<String, NodeId> = HashMap::new();
@@ -66,7 +68,13 @@ fn explorer_pages_match_the_recorded_results() {
                 }
                 other => panic!("unknown pages step {other}"),
             };
+            let outcome = if outcome.is_null() {
+                outcome
+            } else {
+                with_bytes(&case, &store, outcome)
+            };
             observed.push(outcome);
+            agree(&store, &case, step);
         }
         golden.record(&case, Json::Array(observed));
     }
@@ -302,4 +310,119 @@ fn a_write_whose_new_listing_is_stopped_says_the_tree_was_not_updated() {
     assert_eq!(session.children(docs), None, "nor listed");
     assert_eq!(session.revision(), revision);
     assert!(says_stopped(&session));
+}
+
+/// The fake volume where named entries are gone between the enumeration and their
+/// inspection, or where the host was stopped, which it says at the next inspection.
+struct Vanishing {
+    fs: FakeFs,
+    gone: Vec<&'static str>,
+    stopped: bool,
+}
+
+impl ExplorerFs for Vanishing {
+    type Dir = <FakeFs as ExplorerFs>::Dir;
+    fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
+        self.fs.lstat(path)
+    }
+    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+        if self.stopped {
+            return Err(ExplorerError::Canceled);
+        }
+        let name = path.rsplit('\\').next().unwrap_or(path);
+        if self.gone.contains(&name) {
+            return Ok(None);
+        }
+        self.fs.lstat(path).map(Some)
+    }
+    fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
+        self.fs.realpath(path)
+    }
+    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+        self.fs.open_dir(path)
+    }
+    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
+        self.fs.next_entry(dir)
+    }
+    fn page(&mut self, listed: usize) -> Flow {
+        self.fs.page(listed)
+    }
+}
+
+/// An entry gone before its inspection is left out of the listing and takes no id; the
+/// pages count only the entries admitted. A stop heard at an inspection ends the listing as
+/// stopped, never as an entry gone, and changes nothing.
+#[test]
+fn an_entry_gone_before_its_inspection_is_skipped_and_a_stop_is_not() {
+    let mut fs = FakeFs::new();
+    fs.create(units(r"C:\p"), FakeKind::Directory, 1);
+    for name in ["a", "b", "c"] {
+        fs.create(units(&format!(r"C:\p\{name}")), FakeKind::File, 1);
+    }
+    let mut host = Vanishing {
+        fs,
+        gone: vec!["b"],
+        stopped: false,
+    };
+    let mut store = DirectoryStore::new();
+    let root = store.select(r"C:\p", &mut host).expect("root").id;
+    let listed = store
+        .list_in_pages(root, root, 1, &mut host)
+        .expect("listed");
+    let shown: Vec<(&str, NodeId)> = listed.iter().map(|n| (n.name.as_str(), n.id)).collect();
+    assert_eq!(shown, [("a", NodeId(2)), ("c", NodeId(3))]);
+    assert_eq!(host.fs.pages, [1, 2]);
+    assert_eq!(store.retained(), 3);
+    host.stopped = true;
+    assert_eq!(
+        store.list(root, root, &mut host),
+        Err(ExplorerError::Canceled)
+    );
+    assert_eq!(store.retained(), 3, "a stop changes nothing");
+}
+
+/// A listing that names an entry twice (a share or a file system of another program can) is
+/// refused as unsupported and changes nothing: on a first listing, and on a listing of a
+/// folder whose children and grandchildren are held.
+#[test]
+fn a_listing_that_names_an_entry_twice_is_refused() {
+    let mut fs = FakeFs::new();
+    fs.create(units(r"C:\p"), FakeKind::Directory, 1);
+    fs.create(units(r"C:\p\a"), FakeKind::File, 1);
+    fs.create(units(r"C:\p\sub"), FakeKind::Directory, 1);
+    fs.create(units(r"C:\p\sub\x"), FakeKind::File, 1);
+    let mut store = DirectoryStore::new();
+    let root = store.select(r"C:\p", &mut fs).expect("root").id;
+    let listed = store.list(root, root, &mut fs).expect("listed");
+    let sub = listed.iter().find(|n| n.name == "sub").expect("sub").id;
+    store.list(root, sub, &mut fs).expect("sub listed");
+    assert_eq!(store.retained(), 4);
+    // The volume now names `a` twice, and `sub` twice.
+    let folder = fs.entries.get_mut(&units(r"C:\p")).expect("the folder");
+    folder.children.push(units("a"));
+    assert_eq!(
+        store.list(root, root, &mut fs),
+        Err(ExplorerError::Unsupported)
+    );
+    assert_eq!(store.retained(), 4, "a refusal changes nothing");
+    let folder = fs.entries.get_mut(&units(r"C:\p")).expect("the folder");
+    folder.children.pop();
+    folder.children.push(units("sub"));
+    assert_eq!(
+        store.list(root, root, &mut fs),
+        Err(ExplorerError::Unsupported)
+    );
+    assert_eq!(store.retained(), 4);
+    assert_eq!(
+        store.list(root, sub, &mut fs).map(|nodes| nodes.len()),
+        Ok(1),
+        "the grant still holds sub"
+    );
+    let mut fresh = DirectoryStore::new();
+    let root = fresh.select(r"C:\p", &mut fs).expect("root").id;
+    assert_eq!(
+        fresh.list(root, root, &mut fs),
+        Err(ExplorerError::Unsupported)
+    );
+    assert_eq!(fresh.retained(), 1);
 }

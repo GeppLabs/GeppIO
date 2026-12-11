@@ -1,5 +1,5 @@
 //! The timed scenarios of the Issue's budgets, in run order, and choosing them by name.
-use super::{Budget, Drive, MEASURED, Scenario, WARMUP, scenarios, shown};
+use super::{Budget, Drive, MEASURED, Scenario, WARMUP, explorer, scenarios, shown};
 use crate::Failure;
 
 /// A scenario sampled with [`WARMUP`] samples set aside and [`MEASURED`] kept.
@@ -77,6 +77,14 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(scenarios::explorer_scroll_bar),
     },
     Scenario {
+        name: "t2-explorer-folder",
+        budget_id: "T2",
+        covers: "a folder of 20,000 files listed (time to the frame that shows it), then scrolled",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(explorer::folder),
+    },
+    Scenario {
         name: "t2-search",
         budget_id: "T2",
         covers: "one page per wheel step in the project search at 1,000 results",
@@ -126,6 +134,14 @@ pub const SCENARIOS: &[Scenario] = &[
         budget: BASELINE,
         samples: None,
         drive: Drive::Run(scenarios::memory_documents),
+    },
+    Scenario {
+        name: "t5-memory-explorer",
+        budget_id: "T5",
+        covers: "private bytes at rest with about 25,000 and 100,000 nodes, and an empty project",
+        budget: BASELINE,
+        samples: None,
+        drive: Drive::Run(explorer::memory_held),
     },
     Scenario {
         name: "t6-terminal",

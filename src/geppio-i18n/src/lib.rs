@@ -1,5 +1,5 @@
 //! The interface text of GeppIO: message ids, the English and pt-BR catalogs, positional
-//! formatting, messages with arguments, plural forms and dates.
+//! formatting, messages with arguments, plural forms, grouped numbers and dates.
 //!
 //! The catalogs are `locales/en.json` (the reference) and `locales/pt-BR.json`: flat JSON
 //! objects from an id such as `bars.archive_title` to its text. The build script checks
@@ -13,6 +13,7 @@
 
 mod dates;
 mod format;
+mod numbers;
 mod text;
 
 mod messages {
@@ -22,6 +23,7 @@ mod messages {
 pub use dates::{DateTime, clock, date_time};
 pub use format::fill;
 pub use messages::Msg;
+pub use numbers::number;
 pub use text::{Text, TextArg, plural};
 
 /// A language the interface is offered in.

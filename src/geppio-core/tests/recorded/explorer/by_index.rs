@@ -78,13 +78,26 @@ impl Seen {
             rows != self.0,
             "{what}: the revision moves exactly when the rows change"
         );
-        // Every held node, shown or below a collapsed folder, is found again by its id.
+        // Every held node, shown or below a collapsed folder, is found again by its id, and
+        // the index places nothing else: no node of a listing that went.
+        let root = session.root().map(|root| root.id);
+        let mut listed = 0;
         for (folder, nodes) in session.listings() {
+            assert!(
+                Some(folder) == root || session.node(folder).is_some(),
+                "{what}: a listing of a folder the session holds"
+            );
             for node in nodes {
                 assert_eq!(session.node(node.id), Some(node), "{what}");
                 assert_eq!(session.parent(node.id), Some(folder), "{what}");
+                listed += 1;
             }
         }
+        assert_eq!(
+            session.indexed(),
+            listed,
+            "{what}: the index holds the listed nodes"
+        );
         *self = Self(rows, session.revision());
     }
 }

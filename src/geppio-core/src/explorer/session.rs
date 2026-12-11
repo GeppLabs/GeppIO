@@ -11,13 +11,15 @@
 //! operations one at a time. The bridge returns typed refusals.
 //!
 //! Listings are shared between a session and its copies, and so is the index of where each
-//! listed node sits, so copying a session costs per listed folder, not per node. The tree
-//! the rows show can be read by index ([`ExplorerSession::shown_children`],
+//! listed node sits, so copying a session costs per listed folder, not per node. A new
+//! listing updates the index for its folder alone: the nodes it places and the ones it
+//! forgets, with what was listed below them; the first change after a copy copies the index
+//! once. The tree the rows show can be read by index ([`ExplorerSession::shown_children`],
 //! [`ExplorerSession::shown_child`], [`ExplorerSession::parent`], [`ExplorerSession::node`],
 //! [`ExplorerSession::path`]) without building every row, and
 //! [`ExplorerSession::revision`] tells when those rows changed.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use geppio_i18n::{Msg, Text, TextArg};
@@ -57,13 +59,16 @@ pub struct ExplorerSession {
     root: Option<ExplorerNode>,
     /// Each listed folder's children, shared with the session's copies.
     children: BTreeMap<NodeId, Arc<[ExplorerNode]>>,
-    /// Where each node reachable through the listings sits (the root has no place). Rebuilt
-    /// by every [`prune`](Self::prune), so it always follows the listings, and shared with the
-    /// session's copies; the listings change only together with a new index (a load is
-    /// followed by a prune, a reset starts a new one). Following places from a node leads to
-    /// the root: a node is placed once, under a folder placed before it. A read checks that
-    /// the place still lists the node it names.
+    /// Where each node reachable through the listings sits (the root has no place). Updated
+    /// with every listing that changes ([`relist`](Self::relist)), so it always follows the
+    /// listings, and shared with the session's copies until one of them changes a listing
+    /// (a reset starts a new one). Following places from a node leads to the root: a node is
+    /// placed under the folder that lists it, which is placed itself. A read checks that the
+    /// place still lists the node it names.
     places: Arc<BTreeMap<NodeId, Place>>,
+    /// The work done on the index, for the counted tests.
+    #[cfg(feature = "test-support")]
+    work: SessionWork,
     /// Advances exactly when the rows change ([`revision`](Self::revision)); a session that
     /// replaces another goes on past it ([`replace_with`](Self::replace_with)).
     revision: u64,
@@ -112,6 +117,11 @@ impl ExplorerSession {
     pub fn children(&self, id: NodeId) -> Option<&[ExplorerNode]> {
         self.children.get(&id).map(|nodes| &nodes[..])
     }
+    /// The cached listing of a folder as the session shares it: a copy costs a count, so a
+    /// reader may keep it while it asks about the folder's children one by one.
+    pub fn listing(&self, id: NodeId) -> Option<Arc<[ExplorerNode]>> {
+        self.children.get(&id).cloned()
+    }
     /// Every cached listing, by folder id.
     pub fn listings(&self) -> impl Iterator<Item = (NodeId, &[ExplorerNode])> {
         self.children.iter().map(|(&id, nodes)| (id, &nodes[..]))
@@ -121,7 +131,8 @@ impl ExplorerSession {
         self.expanded.contains(&id)
     }
     /// The expanded folder ids, ascending. This may briefly hold an id
-    /// that a listing during [`toggle`](Self::toggle) detached; the next prune drops it.
+    /// that a listing during [`toggle`](Self::toggle) detached; the next listing or refresh
+    /// forgets it.
     pub fn expanded(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.expanded.iter().copied()
     }
@@ -178,7 +189,7 @@ impl ExplorerSession {
     pub fn select(&mut self, bridge: &mut impl ExplorerBridge) {
         self.error = None;
         match bridge.select() {
-            Err(error) => self.error = Some(error.message().into()),
+            Err(error) => self.error = Some(error.text()),
             Ok(None) => {}
             Ok(Some(root)) => {
                 let id = root.id;
@@ -200,7 +211,7 @@ impl ExplorerSession {
         };
         self.error = None;
         match bridge.release(root) {
-            Err(error) => self.error = Some(error.message().into()),
+            Err(error) => self.error = Some(error.text()),
             Ok(()) => {
                 self.scroll = 0.0;
                 self.focus = None;
@@ -257,9 +268,10 @@ impl ExplorerSession {
     }
 
     /// Lists again only the root and the expanded folders reachable through expanded
-    /// folders, depth first in tree order, skipping below a refused listing, then prunes
-    /// detached metadata (`refresh`). A stopped listing ends the refresh: the folders listed
-    /// before it keep their new listings, the others their previous ones.
+    /// folders, depth first in tree order, skipping below a refused listing (`refresh`). Each
+    /// listing updates the index for its folder alone, so a refresh costs its folders, not
+    /// the tree. A stopped listing ends the refresh: the folders listed before it keep their
+    /// new listings, the others their previous ones.
     pub fn refresh(&mut self, bridge: &mut impl ExplorerBridge) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
@@ -268,7 +280,7 @@ impl ExplorerSession {
         self.mutation_notice = None;
         self.disk_version += 1;
         self.visit(root, bridge);
-        self.prune();
+        self.forget_unreachable();
     }
 
     /// Lists `id` and the expanded folders below it; whether no listing was stopped.
@@ -291,9 +303,10 @@ impl ExplorerSession {
 
     /// Lists one folder and applies the result (`load`): a refusal is kept for that folder
     /// (its previous listing stays cached); a listing replaces the cache, clears the error
-    /// (and the panel's message of a stopped listing) and prunes; a listing the host stopped
-    /// ([`ExplorerError::Canceled`]) changes nothing here but the panel's message, which
-    /// says so (and no held node or id in the grant).
+    /// (and the panel's message of a stopped listing), updates the index for that folder
+    /// ([`Self::relist`]) and forgets the state of nodes no longer held; a listing the host
+    /// stopped ([`ExplorerError::Canceled`]) changes nothing here but the panel's message,
+    /// which says so (and no held node or id in the grant).
     /// Whether the listing was not stopped.
     pub fn load(&mut self, id: NodeId, bridge: &mut impl ExplorerBridge) -> bool {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
@@ -301,7 +314,7 @@ impl ExplorerSession {
         };
         match bridge.list(root, id) {
             Err(ExplorerError::Canceled) => {
-                self.error = Some(ExplorerError::Canceled.message().into());
+                self.error = Some(ExplorerError::Canceled.text());
                 return false;
             }
             Err(error) => {
@@ -328,52 +341,88 @@ impl ExplorerSession {
                     self.revision += 1;
                 }
                 if !same {
-                    self.children.insert(id, children.into());
+                    self.relist(id, children.into());
                 }
-                self.prune();
+                self.forget_unreachable();
             }
         }
         true
     }
 
-    /// Keeps only metadata reachable from the root through cached listings (`prune`), and
-    /// places each reachable node for the reads by index. The rows stay as they are: they
-    /// show only reachable nodes.
-    pub fn prune(&mut self) {
+    /// Puts `listing` in the place of folder `id`'s cached one and updates the index for
+    /// that folder alone: each node it lists is placed at its index, and each node it no
+    /// longer lists is forgotten with everything listed below it (its listing, and whether
+    /// it was expanded, refused or the active file). The cost is the two listings and what
+    /// is forgotten; the first change after a copy of the session also copies the index once.
+    /// A folder the root does not reach keeps no listing.
+    fn relist(&mut self, id: NodeId, listing: Arc<[ExplorerNode]>) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
         };
-        let mut places = BTreeMap::new();
-        let mut pending = vec![root];
-        while let Some(id) = pending.pop() {
-            let listed = self
-                .children
-                .get(&id)
-                .into_iter()
-                .flat_map(|nodes| nodes.iter());
-            for (index, node) in listed.enumerate() {
-                if node.id != root && !places.contains_key(&node.id) {
-                    places.insert(node.id, Place { parent: id, index });
-                    pending.push(node.id);
-                }
+        if id != root && !self.places.contains_key(&id) {
+            self.children.remove(&id);
+            return;
+        }
+        #[cfg(feature = "test-support")]
+        if Arc::strong_count(&self.places) > 1 {
+            self.work.copies += 1;
+        }
+        let places = Arc::make_mut(&mut self.places);
+        let now: HashSet<NodeId> = listing.iter().map(|node| node.id).collect();
+        let mut gone: Vec<NodeId> = self
+            .children
+            .insert(id, listing.clone())
+            .map(|old| {
+                old.iter()
+                    .map(|node| node.id)
+                    .filter(|node| !now.contains(node))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut indexed = 0;
+        while let Some(node) = gone.pop() {
+            indexed += usize::from(places.remove(&node).is_some());
+            self.expanded.remove(&node);
+            self.errors.remove(&node);
+            if self.active == Some(node) {
+                self.active = None;
+            }
+            if let Some(below) = self.children.remove(&node) {
+                gone.extend(below.iter().map(|child| child.id));
             }
         }
+        for (index, node) in listing.iter().enumerate() {
+            if node.id != root {
+                places.insert(node.id, Place { parent: id, index });
+                indexed += 1;
+            }
+        }
+        #[cfg(feature = "test-support")]
+        {
+            self.work.indexed += indexed;
+        }
+        #[cfg(not(feature = "test-support"))]
+        let _ = indexed;
+        debug_assert!(
+            listing
+                .iter()
+                .all(|node| node.id == root || self.placed(node.id).is_some()),
+            "the index places every node where its folder lists it"
+        );
+    }
+
+    /// Forgets that nodes the session no longer holds were expanded, refused or the active
+    /// file: an expansion written back after a listing detached its folder
+    /// ([`Self::toggle`]). Its cost is that state's, not the tree's.
+    fn forget_unreachable(&mut self) {
+        let Some(root) = self.root.as_ref().map(|root| root.id) else {
+            return;
+        };
+        let places = &self.places;
         let reachable = |id: &NodeId| *id == root || places.contains_key(id);
-        self.children.retain(|id, _| reachable(id));
         self.expanded.retain(|id| reachable(id));
         self.errors.retain(|id, _| reachable(id));
         self.active = self.active.filter(|id| reachable(id));
-        debug_assert!(
-            places.iter().all(|(id, place)| {
-                let listed = self.children.get(&place.parent);
-                listed
-                    .and_then(|nodes| nodes.get(place.index))
-                    .map(|node| node.id)
-                    == Some(*id)
-            }),
-            "the index places every node where its folder lists it"
-        );
-        self.places = Arc::new(places);
     }
 
     /// Opens a file through the document owner (`open`): `open(root, id)` confirms it or
@@ -560,7 +609,7 @@ impl ExplorerSession {
         self.error = None;
         self.mutation_notice = None;
         let receipt = bridge.mutate(operation, root.id, node, name);
-        self.mutation_notice = Some(receipt.message.into());
+        self.mutation_notice = Some(receipt.message);
         if receipt.outcome == Outcome::Refused {
             return None;
         }
@@ -640,5 +689,30 @@ pub fn find_child<'a>(
     match (matches.next(), matches.next()) {
         (Some(only), None) => Some(only),
         _ => None,
+    }
+}
+
+/// The work a session did on its index, for the counted tests (the `test-support` feature): it
+/// grows with the listings that changed, never with the nodes held elsewhere.
+#[cfg(feature = "test-support")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SessionWork {
+    /// Index entries written or removed.
+    pub indexed: usize,
+    /// Copies of the whole index, made by the first change after a copy of the session.
+    pub copies: usize,
+}
+
+#[cfg(feature = "test-support")]
+impl ExplorerSession {
+    /// The work done on the index since the session was made or this was last called (a
+    /// copy of the session carries the count it was copied with).
+    pub fn take_work(&mut self) -> SessionWork {
+        std::mem::take(&mut self.work)
+    }
+
+    /// How many nodes the index places: exactly the nodes of the listings it holds.
+    pub fn indexed(&self) -> usize {
+        self.places.len()
     }
 }

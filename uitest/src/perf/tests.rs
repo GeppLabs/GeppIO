@@ -194,9 +194,10 @@ fn the_explorer_scenarios_come_in_order_and_share_one_budget_and_sampling() {
             "t2-explorer-1024",
             "t2-explorer-2048",
             "t2-explorer",
-            "t2-explorer-bar"
+            "t2-explorer-bar",
+            "t2-explorer-folder"
         ],
-        "growing, then the largest with the pointer on the scroll bar"
+        "growing, then the largest with the pointer on the scroll bar, then one large folder"
     );
     for s in explorer {
         assert_eq!(s.budget_id, "T2");
@@ -235,6 +236,7 @@ fn scenarios_are_selected_by_name_or_budget() {
             "t2-explorer-2048",
             "t2-explorer",
             "t2-explorer-bar",
+            "t2-explorer-folder",
             "t2-search"
         ]
     );

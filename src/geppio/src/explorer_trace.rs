@@ -78,7 +78,8 @@ impl Workbench {
     }
 
     /// The listing in flight, for the cases (the test builds only): the folder whose
-    /// progress row shows (its name, `null` when none) and its count; whether Stop was asked
+    /// progress row shows (its name, `null` when none or when the folder is not a row yet)
+    /// and its count, or the count on the line under the tree; whether Stop was asked
     /// for the operation in flight or, with none in flight, whether the Explorer says that a
     /// listing stopped; and the count announced when the last listing that showed progress
     /// ended.
@@ -91,7 +92,7 @@ impl Workbench {
         let listing = &self.explorer.listing;
         serde_json::json!({
             "folder": folder.map(|node| tr.arg(&node.label())),
-            "count": shown.map_or(0, |shown| shown.count),
+            "count": shown.or(listing.line()).map_or(0, |shown| shown.count),
             "stopped": listing.stopped(session),
             "announced": listing.announced().map(|text| tr.text(text)),
         })

@@ -10,6 +10,6 @@
 - **No panics** outside a documented invariant: no `unwrap`, `panic!`, `todo!` or `unimplemented!` in non-test code; an `expect` states the invariant it relies on.
 - **No I/O on the UI thread:** rendering and event handlers never read or write files, start processes or wait.
 - **Model code is deterministic:** file systems, clocks and id sources are passed in. Its features take name, path and size rules from `geppio-fs`, never from one another, so each could become a crate of its own.
-- **File code never depends on a view:** the application's modules that touch the disk (`host_fs`, `document_fs`, `explorer_fs` and the other `*_fs` modules, `writes`, `layout_store`, `prefs`) depend on one another in one direction only (`explorer_fs` → `document_fs` → `host_fs`) and on the model; what they show goes through a view (`writes_ui` shows the writer's failures).
+- **File code never depends on a view:** the application's modules that touch the disk (`host_fs`, `document_fs`, `explorer_fs` and the other `*_fs` modules, `writes`, `layout_store`, `prefs`) depend on one another in one direction only (`explorer_fs` → `document_fs` → `host_fs`, and the Explorer's listings `explorer_fs` → `explorer_listing` → `host_fs`) and on the model; what they show goes through a view (`writes_ui` shows the writer's failures).
 - **Comments** are English and say what the code does and why, for a reader who knows only this repository.
 - **Tests** address interface elements by id, never by screen coordinates.

@@ -353,6 +353,8 @@ fn a_snapshot_that_differs_in_one_path_rebuilds_only_the_shown_rows(cx: &mut Tes
             decorated: 1,
             badged: 1 + 2 + 2,
             bare: 0,
+            folded: 0,
+            recomputed: 0,
         }
     );
     assert!(app.exists(&badge(app, "f00.txt")));

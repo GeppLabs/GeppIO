@@ -28,14 +28,18 @@ serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true
 
-# The crate's own integration tests use the sample widgets.
+# The crate's own integration tests use the sample widgets and read what tests read.
 [dev-dependencies]
-geppio-core = { workspace = true, features = ["samples"] }
+geppio-core = { workspace = true, features = ["samples", "test-support"] }
 
 [features]
 # The sample widgets (`workbench::samples`): for tests and the test-only build of the
 # application, never for a shipped one.
 samples = []
+# What tests read of the model and nothing else does: the work the Explorer's grant and session
+# count for the counted tests (`DirectoryStore::take_visited`, `ExplorerSession::take_work`) and
+# the size of the session's index. Tests only.
+test-support = []
 
 [lints]
 workspace = true

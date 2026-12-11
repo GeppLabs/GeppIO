@@ -117,6 +117,16 @@ impl Listing {
         self.stopped.load(Ordering::SeqCst)
     }
 
+    /// `Ok` while the operation was not stopped; once it was, the listing that asks ends
+    /// stopped, which the operation then says ([`Self::ended_stopped`]).
+    fn go_on(&self) -> Result<(), ExplorerError> {
+        if self.is_stopping() {
+            self.stopped.store(true, Ordering::SeqCst);
+            return Err(ExplorerError::Canceled);
+        }
+        Ok(())
+    }
+
     /// The host's calls with this operation's stop, for listings that report as `folder`'s
     /// (none: they report nothing, as the folders a remembered file is looked up through).
     pub fn fs(&self, folder: Option<NodeId>) -> PagedFs<'_> {
@@ -168,26 +178,6 @@ impl Listing {
     }
 }
 
-#[cfg(test)]
-impl Listing {
-    /// Pages of `page` entries and a report every `every` entries.
-    pub fn sized(mut self, page: usize, every: usize) -> Self {
-        (self.page, self.every) = (page, every.max(1));
-        self
-    }
-
-    /// Stops the listing of `folder` once it admitted `count` entries.
-    pub fn stopping_at(mut self, folder: NodeId, count: usize) -> Self {
-        self.stop_at = Some((folder, count));
-        self
-    }
-
-    /// The listing of `folder` ended, as that listing reports it.
-    pub fn report_end(&self, folder: NodeId, count: usize) {
-        self.send(folder, count, true);
-    }
-}
-
 /// The host's calls for one operation's listings ([`HostFs`]): an entry is not inspected,
 /// and a page not taken, once the operation was stopped; a listing of a folder reports its
 /// progress.
@@ -203,13 +193,20 @@ impl ExplorerFs for PagedFs<'_> {
 
     /// Refused as stopped once the operation was stopped, so a stop is heard within one entry.
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
-        if self.listing.is_stopping() {
-            return Err(ExplorerError::Canceled);
-        }
+        self.listing.go_on()?;
         HostFs.lstat(path)
+    }
+    /// Refused as stopped, never as an entry gone, once the operation was stopped: the listing
+    /// skips only an entry that is gone, so a stop always ends it.
+    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+        self.listing.go_on()?;
+        HostFs.lstat_entry(path)
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         HostFs.realpath(path)
+    }
+    fn identity_bytes(&self) -> usize {
+        HostFs.identity_bytes()
     }
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
         HostFs.open_dir(path)
@@ -228,7 +225,7 @@ impl ExplorerFs for PagedFs<'_> {
         {
             self.listing.stop();
         }
-        if self.listing.is_stopping() {
+        if self.listing.go_on().is_err() {
             return Flow::Stop;
         }
         let every = self.listing.every;
@@ -239,6 +236,26 @@ impl ExplorerFs for PagedFs<'_> {
             self.listing.report(folder, listed);
         }
         Flow::Continue
+    }
+}
+
+#[cfg(test)]
+impl Listing {
+    /// Pages of `page` entries and a report every `every` entries.
+    pub fn sized(mut self, page: usize, every: usize) -> Self {
+        (self.page, self.every) = (page, every.max(1));
+        self
+    }
+
+    /// Stops the listing of `folder` once it admitted `count` entries.
+    pub fn stopping_at(mut self, folder: NodeId, count: usize) -> Self {
+        self.stop_at = Some((folder, count));
+        self
+    }
+
+    /// The listing of `folder` ended, as that listing reports it.
+    pub fn report_end(&self, folder: NodeId, count: usize) {
+        self.send(folder, count, true);
     }
 }
 

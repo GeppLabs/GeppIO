@@ -17,7 +17,7 @@ use gpui::{Role, SharedString, TestAppContext};
 use serde_json::json;
 
 use super::tests::assert_ids_are_sound;
-use super::tests_explorer::{TR, agree, element, focus_tree, id_of, open_project, row_of};
+use super::tests_explorer::{TR, agree, element, focus_tree, id_of, open_project, refused, row_of};
 use crate::explorer_listing::Listing;
 use crate::explorer_tree::{ID, INLINE};
 use crate::explorer_view::Closing;
@@ -91,7 +91,7 @@ pub(super) fn stop(folder: NodeId) -> String {
 }
 
 pub(super) fn listing_text(count: usize) -> SharedString {
-    TR.text(&Text::count(
+    TR.text(&Text::count_grouped(
         count,
         Msg::ExplorerListingOne,
         Msg::ExplorerListingOther,
@@ -99,7 +99,7 @@ pub(super) fn listing_text(count: usize) -> SharedString {
 }
 
 fn listed_text(count: usize) -> SharedString {
-    TR.text(&Text::count(
+    TR.text(&Text::count_grouped(
         count,
         Msg::ExplorerListedOne,
         Msg::ExplorerListedOther,
@@ -266,12 +266,17 @@ fn progress_from_a_superseded_listing_is_dropped(cx: &mut TestAppContext) {
     report(app, &first, big, 32);
     assert_eq!(state(app)["folder"], serde_json::Value::Null);
     assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerLoading))));
-    // A report about a folder that is not a row shows nothing: "Loading…" stays.
-    report(app, &second, NodeId(1 << 40), 4);
+    // A report about a folder that is not a row shows on the line under the tree, with
+    // Stop; the status line stays, empty.
+    let elsewhere = NodeId(1 << 40);
+    report(app, &second, elsewhere, 4);
     assert_eq!(state(app)["folder"], serde_json::Value::Null);
-    assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerLoading))));
-    // Its own show, under the open folder and above its listing.
+    assert_eq!(state(app)["count"], 4);
+    assert!(app.exists(&stop(elsewhere)));
+    assert_eq!(status(app), Some(None));
+    // Its own show, under the open folder and above its listing; the line goes.
     report(app, &second, big, 4);
+    assert!(!app.exists(&stop(elsewhere)));
     assert_eq!(state(app)["count"], 4);
     assert_eq!(element(app, &line(big)).name, Some(listing_text(4)));
     assert!(
@@ -316,7 +321,7 @@ fn a_listing_that_showed_progress_announces_its_count(cx: &mut TestAppContext) {
     let (app, project) = opened.parts();
     folder_of(&project, "big", 20);
     folder_of(&project, "one", 1);
-    folder_of(&project, "huge", 513);
+    refused(&project, "huge");
     app.click("explorer-refresh");
     let (big, one, huge) = (id_of(app, "big"), id_of(app, "one"), id_of(app, "huge"));
     pause(app);

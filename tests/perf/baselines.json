@@ -340,6 +340,66 @@
           "longest_frame_median_us": 60445,
           "fixture": "six Rust documents of 1,048,576 bytes and 30,000 lines, each opened once"
         }
+      },
+      "explorer-folder": {
+        "taken": {
+          "date": "2026-12-10",
+          "version": "0.2.0-beta.61",
+          "commit": "a1118c2dc7370a261943bbe1a4758c6e17a6ffd7 with the change of 0.2.0-beta.61 in the worktree",
+          "build": "perf",
+          "value": "3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer; the scroll was over its budget, so each ran t2-explorer-folder twice: 6 runs, each with one listing and 50 measured pages (5 set aside); the median of the 6"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "load_percent": "7 to 15 at the start and end of the runs",
+          "note": "The listing is measured by the application itself (stats' since_input.shown.explorer) from the click on the folder to the end of the first frame painted after its operation ended. Each entry is opened once as itself (no access right) for its kind, links and identity; the fixture is generated anew for each run, just before it, in the system's temp folder."
+        },
+        "t2-explorer-folder": {
+          "list_us": [1254816, 1265849, 1252141, 1252886, 1251206, 1248486],
+          "list_median_us": 1252514,
+          "list_us_per_entry": 62.6,
+          "list_frames": [7, 7, 7, 7, 7, 7],
+          "list_longest_frame_us": [4927, 4604, 4887, 4637, 4604, 4680],
+          "scroll_p50_us": [4177, 4183, 4146, 4202, 4174, 4206],
+          "scroll_p95_us": [4624, 4652, 4580, 4826, 4615, 4700],
+          "fixture": "one folder of 20,000 empty files; 20,002 rows once it is open"
+        }
+      },
+      "t5-explorer": {
+        "taken": {
+          "date": "2026-12-10",
+          "version": "0.2.0-beta.61",
+          "commit": "a1118c2dc7370a261943bbe1a4758c6e17a6ffd7 with the change of 0.2.0-beta.61 in the worktree",
+          "build": "perf",
+          "value": "the median of 3 runs of scripts/uitest.sh perf t5-memory-explorer, one launch with the empty project and one with the memory project in each"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "load_percent": "7 to 15 at the start and end of the runs",
+          "note": "Private bytes at rest in GeppIO Code. A file of the project sits eight levels below the volume root here (the project is a folder of the system's temp folder); its identity chain, and so its bytes, grow with that depth."
+        },
+        "t5-memory-explorer": {
+          "private_bytes_empty": [93327360, 93908992, 91910144],
+          "private_bytes_one": [118595584, 119111680, 118853632],
+          "private_bytes_all": [199032832, 199389184, 198955008],
+          "nodes_one": 25003,
+          "nodes_all": 99997,
+          "median_private_bytes": {"empty": 93327360, "one": 118853632, "all": 199032832},
+          "bytes_per_node": {"one": 1021, "all": 1057},
+          "fixture": "an empty project; four folders of 24,998 empty files, one open, then all four"
+        }
       }
     }
   },

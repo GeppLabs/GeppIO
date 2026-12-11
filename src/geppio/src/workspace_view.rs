@@ -337,6 +337,19 @@ impl Workbench {
         cx.notify();
     }
 
+    /// A restoration canceled or expired: its grant is revoked and the tree shows no folder;
+    /// what the grant held, the restoration's session and its reads are freed off the
+    /// interface's thread.
+    pub(crate) fn workspace_restore_canceled(
+        &mut self,
+        held: &mut Held,
+        reads: (ExplorerSession, Option<Restoring>),
+    ) {
+        let ui = &mut self.explorer;
+        let released = ui.update(None, |s| explorer_fs::cancel_restoration(held, s));
+        ui.tree.drop_later((released, reads));
+    }
+
     /// A restoration ended (committed, refused, canceled or expired): the documents unlock.
     pub(crate) fn workspace_restore_ended(&mut self, cx: &mut Context<Self>) {
         if !self.explorer.restoring {

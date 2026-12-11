@@ -145,7 +145,8 @@ pub fn small(folder: &Path) -> Result<(), Failure> {
     write(folder, "src/main.rs", b"fn main() {}\n")
 }
 
-/// The Explorer's node budget: the root, every folder and every file it holds.
+/// The rows of `t2-explorer`: the root, every folder and every file it holds (the Explorer's
+/// node budget until its ceiling rose to 100,000).
 pub const EXPLORER_NODES: usize = 4096;
 /// The smaller Explorer projects, each a frame whose automation ids the test build's
 /// record of one frame (8,192) keeps whole, so the Explorer's cost can be followed as its
@@ -155,8 +156,8 @@ pub const EXPLORER_SMALLER: [usize; 2] = [1024, 2048];
 pub const EXPLORER_FOLDERS: usize = 8;
 
 /// The files of each folder of an Explorer project of `nodes` nodes with the root and its
-/// folders: as many as `nodes` leaves, the first folders fullest. The node budget gives at
-/// most 511 per folder, under the Explorer's limit of 512.
+/// folders: as many as `nodes` leaves, the first folders fullest (at most 511 per folder at
+/// 4,096 nodes).
 pub fn explorer_files(nodes: usize) -> Vec<usize> {
     let files = nodes.saturating_sub(1 + EXPLORER_FOLDERS);
     (0..EXPLORER_FOLDERS)
@@ -189,6 +190,45 @@ pub fn explorer_1024(folder: &Path) -> Result<(), Failure> {
 /// T2: the Explorer at the second of [`EXPLORER_SMALLER`].
 pub fn explorer_2048(folder: &Path) -> Result<(), Failure> {
     explorer(folder, EXPLORER_SMALLER[1])
+}
+
+/// The files of the large folder of `t2-explorer-folder`.
+pub const FOLDER_FILES: usize = 20_000;
+/// The folders of the memory project of `t5-memory-explorer` and their files: with the root
+/// and its folders, about 25,000 nodes once one folder is open and about 100,000, under the
+/// Explorer's ceiling, once all are.
+pub const MEMORY_FOLDERS: usize = 4;
+pub const MEMORY_FILES: usize = 24_998;
+
+/// `count` empty files `f00000.txt`… created new in a new folder `name` of `folder`.
+fn empty_files(folder: &Path, name: &str, count: usize) -> Result<(), Failure> {
+    let inner = folder.join(name);
+    let failed = |e: std::io::Error| Failure::new(format!("{name}: {e}"));
+    std::fs::create_dir(&inner).map_err(failed)?;
+    for i in 0..count {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(inner.join(format!("f{i:05}.txt")))
+            .map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// T2: one folder, `big`, of [`FOLDER_FILES`] empty files.
+pub fn explorer_folder(folder: &Path) -> Result<(), Failure> {
+    empty_files(folder, "big", FOLDER_FILES)
+}
+
+/// T5: [`MEMORY_FOLDERS`] folders `d0`… of [`MEMORY_FILES`] empty files each.
+pub fn explorer_memory(folder: &Path) -> Result<(), Failure> {
+    (0..MEMORY_FOLDERS)
+        .try_for_each(|index| empty_files(folder, &format!("d{index}"), MEMORY_FILES))
+}
+
+/// T5: an empty project.
+pub fn empty(_: &Path) -> Result<(), Failure> {
+    Ok(())
 }
 
 /// The search scenario's query.
@@ -245,8 +285,9 @@ pub const GIT_LARGE: Repository = Repository {
     packed: true,
 };
 
-// The Explorer lists at most 512 entries in a folder; the large repository's 10,000 loose
-// objects and files would pass Git's budget of 20,000 entries.
+// Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
+// small; the large repository's 10,000 loose objects and files would pass Git's budget of
+// 20,000 entries.
 const _: () = assert!(GIT_SMALL.files <= 512 && GIT_LARGE.files <= 512);
 const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
 

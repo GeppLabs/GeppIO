@@ -2,6 +2,18 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.61
+
+- The Explorer opens folders of any size whole: a folder with more than 512 items no longer shows "Explorer limit exceeded". Listing a folder is faster.
+- The Explorer shows at most 100,000 items at a time. A listing that would pass it stops and says "The Explorer shows at most 100,000 items. Open a smaller folder." Creating a file or folder at that point says the same, before anything is written.
+- A folder 32 levels below the project folder says "The Explorer lists folders up to 31 levels below the project folder."
+- A folder whose items would take more memory than the Explorer allows (very long names, or a project folder very deep below its drive) says "This folder is too large for the Explorer. Open a smaller folder.", and so does creating an item there, before anything is written.
+- The Explorer's counts are written with the language's digit grouping: "Listing… 4,096 items" in English, "Listando… 4.096 itens" in Portuguese, and the same in the count said when a listing ends.
+- While a project folder you just opened is listing, its progress ("Listing… N items") and Stop show on the line under the tree.
+- An item removed while its folder is being listed is left out of the listing instead of making the whole folder fail. A folder that names the same item twice, as some network folders and folders provided by other programs can, is refused as not supported.
+- A file's rename pencil now shows on the row under the pointer, as intended, and not only on the selected row.
+- The rest is test tooling: timed runs of a folder of 20,000 files (its listing and its scroll) and of the memory with about 25,000 and 100,000 items, and measurements run on demand of a listing's time per item, the memory per item and the memory while a folder of 200,000 items lists.
+
 ## 0.2.0-beta.60
 
 - Nothing changes in what you see: an intermittent failure of the checks, in the test that moves a widget by keyboard and then clicks Undo, is fixed. Tests that open windows in English and in Portuguese at the same time no longer change each other's interface language, the application's tests open their windows in Portuguese on every machine unless a test asks for English, and a click or a drag in a test whose target moves away, goes or takes no room just before the press now fails and names it.

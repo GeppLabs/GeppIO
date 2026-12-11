@@ -12,13 +12,14 @@
 //! next ones only change the line's count (drawn when the row is on screen), and the end of
 //! an open folder's listing takes the row away (a folder listed for the first time keeps it
 //! until the operation's end shows the folder as it then is). Stop acts
-//! only on the operation whose row was drawn. While the row shows, the status line under the
-//! tree stays, empty, instead of saying "Loading…"; it says "Loading…" for every other
-//! operation (and for a listing whose folder is not a row yet, such as a new root's).
+//! only on the operation whose row was drawn. A listing whose folder is not a row of the tree
+//! yet, such as a new root's, shows the same "Listing… N items" with Stop on a line under the
+//! tree until its operation ends. While either shows, the status line under the tree stays,
+//! empty, instead of saying "Loading…"; it says "Loading…" for every other operation.
 use std::sync::Arc;
 
 use geppio_core::explorer::{ExplorerSession, NodeId};
-use geppui::{Accessible, AutomationId, Metrics};
+use geppui::{Accessible, AutomationId, Metrics, button};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
     Task, div, prelude::FluentBuilder,
@@ -41,6 +42,9 @@ pub(crate) struct ListingUi {
     follow: Option<Task<()>>,
     /// The last folder whose progress the operation in flight showed.
     showed: Option<NodeId>,
+    /// The listing in flight whose folder is not a row of the tree (a new root's): its
+    /// progress shows on a line under the tree, with Stop, until its operation ends.
+    line: Option<Shown>,
     /// The count of the last operation's listing that showed progress, until the next
     /// operation starts.
     announced: Option<Text>,
@@ -64,6 +68,11 @@ impl ListingUi {
     /// The count announced after the last operation's listing that showed progress.
     pub(crate) fn announced(&self) -> Option<&Text> {
         self.announced.as_ref()
+    }
+
+    /// The listing whose progress the line under the tree shows.
+    pub(crate) fn line(&self) -> Option<Shown> {
+        self.line
     }
 }
 
@@ -106,7 +115,7 @@ impl Workbench {
         ui.listing.stop_in_flight();
         ui.tree.end_listing();
         let state = &mut ui.listing;
-        (state.showed, state.announced) = (None, None);
+        (state.showed, state.announced, state.line) = (None, None, None);
         let listing = Listing::new(ticket, state.progress.clone());
         state.current = Some(listing.clone());
         if state.follow.is_none() {
@@ -128,7 +137,8 @@ impl Workbench {
 
     /// Applies the last report while its operation is the one in flight: the folder's
     /// progress row shows, or its count changes, or, when the folder's listing ended, the row
-    /// goes. The window draws again only when one of them did.
+    /// goes; a folder that is not a row shows its progress on the line under the tree. The
+    /// window draws again only when one of them did.
     fn explorer_progressed(&mut self, cx: &mut Context<Self>) {
         let ui = &mut self.explorer;
         let Some(report) = ui.listing.progress.take() else {
@@ -139,21 +149,36 @@ impl Workbench {
             return;
         }
         let showing = |ui: &ExplorerUi| ui.tree.listing().map(|shown| shown.folder);
-        let changed = if report.ended {
+        let shown = Shown {
+            ticket: report.ticket,
+            folder: report.folder,
+            count: report.count,
+        };
+        let lined = ui
+            .listing
+            .line
+            .is_some_and(|line| line.folder == report.folder);
+        let changed = if lined {
+            // The line stays until the operation ends, with the last count.
+            let changed = ui.listing.line != Some(shown);
+            ui.listing.line = Some(shown);
+            changed
+        } else if report.ended {
             // A folder listed for the first time (folded in the session) keeps its row until
             // the operation's end opens it, or closes it: no frame shows it closed between.
             let first = !ui.session().is_expanded(report.folder);
             !first && showing(ui) == Some(report.folder) && ui.tree.end_listing()
         } else {
-            let changed = ui.tree.show_listing(Shown {
-                ticket: report.ticket,
-                folder: report.folder,
-                count: report.count,
-            });
+            let changed = ui.tree.show_listing(shown);
+            ui.listing.showed = Some(report.folder);
             if showing(ui) == Some(report.folder) {
-                ui.listing.showed = Some(report.folder);
+                // One listing shows at a time: another folder's line goes.
+                changed | ui.listing.line.take().is_some()
+            } else {
+                // Not a row of the tree yet: the line under the tree shows it.
+                ui.listing.line = Some(shown);
+                true
             }
-            changed
         };
         if changed {
             cx.notify();
@@ -173,14 +198,17 @@ impl Workbench {
 
     /// The operation `ticket` ended with the session `next`, before the window shows it: its
     /// progress row goes, and when its last listing that showed progress ended listed, its
-    /// count is announced.
+    /// count is announced. The timed runs hear that the window shows its result.
     pub(crate) fn explorer_listing_end(&mut self, ticket: u64, next: &ExplorerSession) {
         let ui = &mut self.explorer;
         if ui.listing.current.as_ref().map(Listing::ticket) != Some(ticket) {
             return;
         }
+        self.automation.shown(crate::automation::Shown::Explorer);
+        let ui = &mut self.explorer;
         let ended = ui.listing.current.take();
         ui.tree.end_listing();
+        ui.listing.line = None;
         let stopped = ended.as_ref().is_some_and(Listing::ended_stopped);
         ui.listing.announced = ui
             .listing
@@ -189,7 +217,7 @@ impl Workbench {
             .filter(|folder| !stopped && next.error_of(*folder).is_none())
             .and_then(|folder| next.children(folder))
             .map(|listed| {
-                Text::count(
+                Text::count_grouped(
                     listed.len(),
                     Msg::ExplorerListedOne,
                     Msg::ExplorerListedOther,
@@ -198,13 +226,14 @@ impl Workbench {
     }
 
     /// The Explorer's status line under the tree: while an operation runs, "Loading…", or
-    /// empty while a folder's progress row shows the listing (the line stays, so what it says
-    /// when the listing ends goes to a status that is there already); otherwise the panel's
-    /// message, else the count of the last listing that showed progress, else no line.
+    /// empty while a folder's progress row or the line of a listing whose folder is not a row
+    /// shows it (the status line stays, so what it says when the listing ends goes to a status
+    /// that is there already); otherwise the panel's message, else the count of the last
+    /// listing that showed progress, else no line.
     pub(crate) fn explorer_feedback(&self, tr: Tr) -> Option<SharedString> {
         let ui = &self.explorer;
         if ui.busy {
-            return Some(match ui.tree.listing() {
+            return Some(match ui.tree.listing().or(ui.listing.line) {
                 Some(_) => SharedString::default(),
                 None => tr.t(Msg::ExplorerLoading),
             });
@@ -216,15 +245,22 @@ impl Workbench {
             .map(|text| tr.text(text))
     }
 
-    /// The status lines under the tree: the Explorer's line ([`Self::explorer_feedback`];
-    /// with `ids`, as `explorer-feedback`, a status named by its text; empty, it takes no
-    /// room), then the last write's notice. The static copy (`ids` off) repeats no id.
+    /// The status lines under the tree: while an operation runs, the progress of a listing
+    /// whose folder is not a row of the tree ([`Self::explorer_listing_line`]); the
+    /// Explorer's line ([`Self::explorer_feedback`]; with `ids`, as `explorer-feedback`, a
+    /// status named by its text; empty, it takes no room), then the last write's notice. The
+    /// static copy (`ids` off) repeats no id; `live` is false for it and while Edit locks the
+    /// widget, when Stop does not act.
     pub(crate) fn explorer_status_lines(
         &self,
-        ids: bool,
+        (ids, live): (bool, bool),
         (height, m): (f32, Metrics),
         tr: Tr,
+        cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let progress = (self.explorer.listing.line)
+            .filter(|_| self.explorer.busy)
+            .map(|shown| self.explorer_listing_line(shown, (ids, live), (m, tr), cx));
         let line = |id: &'static str, text: SharedString, ids: bool| {
             let line = if ids {
                 div().automation_id(id)
@@ -246,7 +282,66 @@ impl Workbench {
         let notice = notice.map(|text| line("explorer-write-feedback", tr.text(text), false));
         let feedback = self.explorer_feedback(tr);
         let feedback = feedback.map(|text| line("explorer-feedback", text, ids));
-        feedback.into_iter().chain(notice).collect()
+        progress.into_iter().chain(feedback).chain(notice).collect()
+    }
+
+    /// The line under the tree that shows the progress of a listing whose folder is not a
+    /// row of the tree yet, such as a new root's (`explorer-listing`, named by its text):
+    /// "Listing… N items" and Stop (`explorer-stop-N`, for the folder's id), drawn as a
+    /// folder's progress row in the tree is. Stop acts only on the listing of the operation
+    /// whose line this is. It is no live region: the status line under it says the count when
+    /// the listing ends.
+    fn explorer_listing_line(
+        &self,
+        shown: Shown,
+        (ids, live): (bool, bool),
+        (m, tr): (Metrics, Tr),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = geppui::theme(cx);
+        let one = Msg::ExplorerListingOne;
+        let text = tr.text(&Text::count_grouped(
+            shown.count,
+            one,
+            Msg::ExplorerListingOther,
+        ));
+        let stop = tr.t(Msg::ExplorerStop);
+        // The static copy draws the button's label alone: no control, no id to repeat.
+        let control = if ids {
+            let ticket = shown.ticket;
+            button(SharedString::from(format!(
+                "explorer-stop-{}",
+                shown.folder.0
+            )))
+            .plain()
+            .label(stop)
+            .text(12.0, 400.0)
+            .foreground(t.text_muted)
+            .disabled(!live)
+            .on_click(cx.listener(move |this, _, _, cx| this.explorer_stop_listing(ticket, cx)))
+            .into_any_element()
+        } else {
+            div().text_size(m.px(12.0)).child(stop).into_any_element()
+        };
+        let line = if ids {
+            div()
+                .automation_id("explorer-listing")
+                .accessible(gpui::Role::Group, text.clone())
+        } else {
+            div().id("explorer-listing")
+        };
+        line.flex_none()
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(m.px(4.0))
+            .px(m.px(10.0))
+            .py(m.px(6.0))
+            .text_color(t.text_muted)
+            .child(div().child(text))
+            .child(control)
+            .into_any_element()
     }
 }
 

@@ -1,6 +1,7 @@
 //! The host's read-only file calls the file modules share: the verbatim spelling every call
-//! receives ([`verbatim`]), the Explorer's `lstat`, `realpath` and listing over the standard
-//! library and [`geppio_platform::file_identity`] ([`HostFs`]), the canonical spellings the
+//! receives ([`verbatim`]), the Explorer's `lstat` (one open of the object as itself,
+//! [`geppio_platform::file_status`]), `realpath` and listing over the standard library
+//! ([`HostFs`]), the canonical spellings the
 //! protected-folder checks compare ([`overlaps_protected`], [`inside_protected`]) and the text
 //! form of an identity in a chain ([`frozen_identity`], [`identity_text`]).
 //!
@@ -35,31 +36,19 @@ pub struct HostFs;
 impl ExplorerFs for HostFs {
     type Dir = std::fs::ReadDir;
 
-    /// `lstat`: never follows a link. On Windows the standard library reports symbolic links
-    /// and junctions (mount points) as links; other reparse points
-    /// (cloud placeholders, for example) are their directory or file kind. The kind and the identity are read from the same verbatim path.
+    /// `lstat`: never follows a link. Nothing at the path is [`ExplorerError::Unavailable`].
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
-        let path = verbatim(path)?;
-        let meta = std::fs::symlink_metadata(&path).map_err(|_| ExplorerError::Unavailable)?;
-        let kind = meta.file_type();
-        let kind = if kind.is_symlink() {
-            StatKind::Link
-        } else if kind.is_dir() {
-            StatKind::Directory
-        } else if kind.is_file() {
-            StatKind::File
-        } else {
-            StatKind::Other
-        };
-        let id = geppio_platform::file_identity(&path).ok_or(ExplorerError::Unavailable)?;
-        Ok(Stat {
-            kind,
-            links: u64::from(id.links),
-            identity: format!(
-                "{}:{}:{}",
-                id.volume_serial, id.file_index, id.creation_time
-            ),
-        })
+        status(path)?.ok_or(ExplorerError::Unavailable)
+    }
+
+    /// `lstat` of a listed entry: `Ok(None)` when nothing is at its path any more.
+    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+        status(path)
+    }
+
+    /// The longest identity text this host writes ([`IDENTITY_TEXT_BYTES`]).
+    fn identity_bytes(&self) -> usize {
+        IDENTITY_TEXT_BYTES
     }
 
     /// `realpath`: the canonical spelling without the verbatim `\\?\` prefix; a canonical
@@ -84,6 +73,42 @@ impl ExplorerFs for HostFs {
                 .map(|entry| ListedName::from_os(&entry.file_name()))
                 .map_err(|_| ExplorerError::Unavailable),
         )
+    }
+}
+
+/// The object at `path` as `lstat` reports it, from one open of the object as itself
+/// ([`geppio_platform::file_status`]: no access right, every sharing right, a link or
+/// junction never followed): its kind, links and identity all describe that one object.
+/// `Ok(None)` when nothing is at the path; any other failure is
+/// [`ExplorerError::Unavailable`].
+///
+/// The kind follows the standard library's rule: a reparse point whose tag is a name
+/// surrogate (a symbolic link, a junction or mount point) is a link; any other object is a
+/// folder when it has the directory attribute, else a file, so another reparse point (a
+/// cloud placeholder, for example) keeps its folder or file kind. The open asks for no access
+/// right, so it reads no content and recalls nothing.
+fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
+    let path = verbatim(path)?;
+    let status = geppio_platform::file_status(&path).map_err(|_| ExplorerError::Unavailable)?;
+    Ok(status.map(stat_of))
+}
+
+/// What one open of an object reported, as `lstat` shows it (see [`status`]).
+fn stat_of(status: geppio_platform::Status) -> Stat {
+    let (attributes, identity) = (status.stamp.attributes, status.stamp.identity);
+    let link = attributes & geppio_platform::REPARSE_POINT != 0
+        && geppio_platform::name_surrogate(status.reparse_tag);
+    let kind = if link {
+        StatKind::Link
+    } else if attributes & geppio_platform::DIRECTORY != 0 {
+        StatKind::Directory
+    } else {
+        StatKind::File
+    };
+    Stat {
+        kind,
+        links: u64::from(identity.links),
+        identity: identity_text(identity),
     }
 }
 
@@ -172,10 +197,84 @@ pub fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
     parts.next().is_none().then_some(identity)
 }
 
+/// The longest text of an identity ([`identity_text`]): a 32-bit volume serial (10 decimal
+/// digits at most), a 64-bit file index and a 64-bit creation time (20 each), and the two
+/// colons between them. A creation counts the identity it has not witnessed yet at this
+/// length against the Explorer's byte budget, so it is never refused once written.
+pub const IDENTITY_TEXT_BYTES: usize = 10 + 1 + 20 + 1 + 20;
+
 /// The text form of an identity in a chain.
 pub fn identity_text(id: geppio_platform::Identity) -> String {
     format!(
         "{}:{}:{}",
         id.volume_serial, id.file_index, id.creation_time
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use geppio_core::explorer::NodeKind;
+    use geppio_core::explorer::listing::classify;
+    use geppio_platform::{Identity, Stamp, Status};
+
+    use super::*;
+
+    /// A status as one open reports it.
+    fn status(attributes: u32, reparse_tag: u32, links: u32) -> Status {
+        Status {
+            stamp: Stamp {
+                identity: Identity {
+                    volume_serial: 7,
+                    file_index: 42,
+                    creation_time: 1000,
+                    links,
+                },
+                attributes,
+                change_time: 0,
+            },
+            size: 0,
+            reparse_tag,
+        }
+    }
+
+    /// The kind follows the standard library's rule from the attributes and the reparse tag
+    /// of the one open: a name surrogate (a symbolic link, a junction or mount point) is a
+    /// link, in a folder or not; any other reparse point (a cloud placeholder) keeps its
+    /// folder or file kind; a file with more than one link is blocked by the listing.
+    #[test]
+    fn one_open_gives_the_kind_links_and_identity() {
+        const DIRECTORY: u32 = geppio_platform::DIRECTORY;
+        const REPARSE: u32 = geppio_platform::REPARSE_POINT;
+        const SYMLINK: u32 = 0xA000_000C;
+        const MOUNT_POINT: u32 = 0xA000_0003;
+        const CLOUD: u32 = 0x9000_001A;
+        let kind = |attributes, tag| stat_of(status(attributes, tag, 1)).kind;
+        assert_eq!(kind(0, 0), StatKind::File);
+        assert_eq!(kind(DIRECTORY, 0), StatKind::Directory);
+        assert_eq!(kind(REPARSE, SYMLINK), StatKind::Link);
+        assert_eq!(kind(DIRECTORY | REPARSE, SYMLINK), StatKind::Link);
+        assert_eq!(kind(DIRECTORY | REPARSE, MOUNT_POINT), StatKind::Link);
+        assert_eq!(kind(DIRECTORY | REPARSE, CLOUD), StatKind::Directory);
+        assert_eq!(kind(REPARSE, CLOUD), StatKind::File);
+        // A name-surrogate tag without the reparse attribute is no link.
+        assert_eq!(kind(DIRECTORY, SYMLINK), StatKind::Directory);
+        let shared = stat_of(status(0, 0, 2));
+        assert_eq!(shared.links, 2);
+        assert_eq!(classify(shared.kind, shared.links), NodeKind::Blocked);
+        assert_eq!(stat_of(status(0, 0, 1)).identity, "7:42:1000");
+    }
+
+    /// The longest identity text is what a creation counts for the identity it has not
+    /// witnessed yet: no identity is longer.
+    #[test]
+    fn no_identity_text_is_longer_than_its_bound() {
+        let longest = Identity {
+            volume_serial: u32::MAX,
+            file_index: u64::MAX,
+            creation_time: u64::MAX,
+            links: 1,
+        };
+        assert_eq!(identity_text(longest).len(), IDENTITY_TEXT_BYTES);
+        assert_eq!(HostFs.identity_bytes(), IDENTITY_TEXT_BYTES);
+    }
 }

@@ -1,12 +1,12 @@
 //! A message with its arguments: what model code hands to a view instead of a sentence.
 
-use crate::{Locale, Msg, fill, text};
+use crate::{Locale, Msg, fill, number, text};
 
 /// A message and the values of its placeholders, rendered in a language only at the view.
 ///
 /// `Text::new(Msg::GitStaged)` is a fixed text; `Text::new(Msg::SearchResults).arg(3)`
 /// fills `{0}` with `3`; an argument can itself be a `Text` (or a `Msg`), rendered in the
-/// same language.
+/// same language, or a [`TextArg::Number`], written with that language's digit grouping.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Text {
     msg: Msg,
@@ -21,6 +21,9 @@ pub struct Text {
 pub enum TextArg {
     Plain(String),
     Text(Text),
+    /// A whole number written with the language's digit grouping ([`number`]): `100,000` in
+    /// English, `100.000` in pt-BR.
+    Number(u64),
 }
 
 impl Text {
@@ -43,6 +46,12 @@ impl Text {
     /// `one` when `count` is exactly 1, else `other`, with the count as `{0}`.
     pub fn count(count: usize, one: Msg, other: Msg) -> Self {
         Self::new(plural(count, one, other)).arg(count)
+    }
+
+    /// [`Self::count`] with the count written in the language's digit grouping
+    /// ([`TextArg::Number`]).
+    pub fn count_grouped(count: usize, one: Msg, other: Msg) -> Self {
+        Self::new(plural(count, one, other)).arg(TextArg::grouped(count))
     }
 
     /// This text with one more argument, for the next placeholder.
@@ -70,10 +79,16 @@ impl Text {
 }
 
 impl TextArg {
+    /// `count` as a [`TextArg::Number`].
+    pub fn grouped(count: usize) -> Self {
+        Self::Number(u64::try_from(count).unwrap_or(u64::MAX))
+    }
+
     pub fn render(&self, locale: Locale) -> String {
         match self {
             Self::Plain(value) => value.clone(),
             Self::Text(text) => text.render(locale),
+            Self::Number(value) => number(locale, *value),
         }
     }
 }

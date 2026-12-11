@@ -18,21 +18,21 @@
     {
       "case": "limits",
       "result": {
-        "bytes": 262144,
         "depth": 32,
-        "entries": 512,
-        "idLength": 36,
+        "heldBytes": 268435456,
         "messages": {
           "busy": "Aguarde a operação de arquivo em andamento.",
           "canceled": "Listagem interrompida.",
+          "depth": "O Explorador lista pastas até 31 níveis abaixo da pasta do projeto.",
           "invalid": "Solicitação do Explorador inválida.",
-          "limit": "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor.",
+          "limit": "O Explorador mostra no máximo 100.000 itens. Abra uma pasta menor.",
+          "size": "Esta pasta é grande demais para o Explorador. Abra uma pasta menor.",
           "stale": "A pasta ou o item mudou. Atualize a árvore ou abra a pasta novamente.",
           "unavailable": "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente.",
           "unsupported": "Pasta ou item não suportado: links e caminhos especiais não são permitidos."
         },
         "name": 255,
-        "nodes": 4096,
+        "nodes": 100000,
         "path": 8192
       }
     }
@@ -69,7 +69,17 @@
         "ok": true
       }
     },
-    {"case": "entries-513", "result": {"code": "limit", "ok": false}},
+    {
+      "case": "entries-513",
+      "result": {
+        "bytes": 39905,
+        "count": 513,
+        "digest": "ffff3267",
+        "head": [[2, "f0.txt", "file"], [3, "f1.txt", "file"], [12, "f10.txt", "file"]],
+        "last": [101, "f99.txt", "file"],
+        "ok": true
+      }
+    },
     {
       "case": "git-and-512",
       "result": {
@@ -81,13 +91,23 @@
         "ok": true
       }
     },
-    {"case": "blocked-count", "result": {"code": "limit", "ok": false}},
+    {
+      "case": "blocked-count",
+      "result": {
+        "bytes": 39282,
+        "count": 513,
+        "digest": "34449222",
+        "head": [[2, "b0", "blocked"], [3, "b1", "blocked"], [12, "b10", "blocked"]],
+        "last": [401, "h99", "blocked"],
+        "ok": true
+      }
+    },
     {"case": "refused-name", "result": {"code": "unsupported", "ok": false}},
     {"case": "refused-tilde", "result": {"code": "unsupported", "ok": false}},
     {"case": "refused-trailing-dot", "result": {"code": "unsupported", "ok": false}},
     {"case": "refused-unpaired-surrogate", "result": {"code": "unsupported", "ok": false}},
     {"case": "refused-at-512", "result": {"code": "unsupported", "ok": false}},
-    {"case": "refused-after-512", "result": {"code": "limit", "ok": false}},
+    {"case": "refused-after-512", "result": {"code": "unsupported", "ok": false}},
     {
       "case": "mixed-order",
       "result": {
@@ -144,7 +164,44 @@
         "ok": true
       }
     },
-    {"case": "bytes-over-limit", "result": {"code": "limit", "ok": false}}
+    {
+      "case": "bytes-over-limit",
+      "result": {
+        "bytes": 262145,
+        "count": 402,
+        "digest": "d99080cc",
+        "head": [
+          [
+            2,
+            "b0中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+            "file"
+          ],
+          [
+            102,
+            "b100中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+            "file"
+          ],
+          [
+            103,
+            "b101中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+            "file"
+          ]
+        ],
+        "last": [403, "z1中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中x", "file"],
+        "ok": true
+      }
+    },
+    {
+      "case": "a_folder_of_20000_entries_lists_whole",
+      "result": {
+        "bytes": 1588891,
+        "count": 20000,
+        "digest": "e3c53453",
+        "head": [[2, "f0.txt", "file"], [3, "f1.txt", "file"], [12, "f10.txt", "file"]],
+        "last": [10001, "f9999.txt", "file"],
+        "ok": true
+      }
+    }
   ],
   "names": [
     {"case": 0, "result": {"basename": false, "safe": false}},
@@ -480,6 +537,241 @@
             "ok": true
           },
           "nodes": 10
+        }
+      ]
+    },
+    {
+      "case": "the_listing_that_would_pass_the_ceiling_stops_at_its_page",
+      "result": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "nodes": 1},
+        {
+          "calls": [3],
+          "expected": {
+            "bytes": 229,
+            "children": [[2, "a", "directory"], [3, "b", "directory"], [4, "c", "directory"]],
+            "ok": true
+          },
+          "nodes": 4
+        },
+        {
+          "calls": [100, 200, 300, 400, 500, 600, 700, 800, 900],
+          "expected": {"code": "limit", "ok": false},
+          "nodes": 4
+        },
+        {
+          "calls": [100, 200, 300, 400, 500, 600],
+          "expected": {
+            "bytes": 44291,
+            "count": 600,
+            "digest": "727224eb",
+            "head": [[1005, "f0", "file"], [1006, "f1", "file"], [1015, "f10", "file"]],
+            "last": [1104, "f99", "file"],
+            "ok": true
+          },
+          "nodes": 604
+        },
+        {
+          "calls": [100, 200, 300, 396],
+          "expected": {
+            "bytes": 29195,
+            "count": 396,
+            "digest": "43a58b16",
+            "head": [[1605, "f0", "file"], [1606, "f1", "file"], [1615, "f10", "file"]],
+            "last": [1704, "f99", "file"],
+            "ok": true
+          },
+          "nodes": 1000
+        },
+        null,
+        {"calls": [100, 200, 300], "expected": {"code": "limit", "ok": false}, "nodes": 1000},
+        null,
+        {
+          "calls": [100, 200, 300, 400, 500, 599],
+          "expected": {
+            "bytes": 44219,
+            "count": 599,
+            "digest": "fdbc4325",
+            "head": [[1006, "f1", "file"], [1015, "f10", "file"], [1105, "f100", "file"]],
+            "last": [1104, "f99", "file"],
+            "ok": true
+          },
+          "nodes": 999
+        },
+        {
+          "calls": [100, 200, 300, 397],
+          "expected": {
+            "bytes": 29273,
+            "count": 397,
+            "digest": "8a957890",
+            "head": [[1605, "f0", "file"], [1606, "f1", "file"], [1615, "f10", "file"]],
+            "last": [3393, "one-more", "file"],
+            "ok": true
+          },
+          "nodes": 1000
+        },
+        null,
+        {"calls": [4], "expected": {"code": "limit", "ok": false}, "nodes": 1000},
+        null,
+        {
+          "calls": [4],
+          "expected": {
+            "bytes": 306,
+            "children": [
+              [3398, "a", "directory"],
+              [3, "b", "directory"],
+              [4, "c", "directory"],
+              [3401, "new.txt", "file"]
+            ],
+            "ok": true
+          },
+          "nodes": 402
+        }
+      ]
+    },
+    {
+      "case": "a_listing_past_the_ceiling_of_100000_is_refused",
+      "result": [
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "nodes": 1},
+        {
+          "calls": [1],
+          "expected": {"bytes": 80, "children": [[2, "full", "directory"]], "ok": true},
+          "nodes": 2
+        },
+        {
+          "calls": [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000],
+          "expected": {"code": "limit", "ok": false},
+          "nodes": 2
+        },
+        null,
+        {
+          "calls": [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 99998],
+          "expected": {
+            "bytes": 7588743,
+            "count": 99998,
+            "digest": "3552c609",
+            "head": [[100002, "f1", "file"], [100011, "f10", "file"], [100101, "f100", "file"]],
+            "last": [199999, "f99998", "file"],
+            "ok": true
+          },
+          "nodes": 100000
+        }
+      ]
+    },
+    {
+      "case": "a_listing_past_the_byte_budget_is_refused",
+      "result": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "heldBytes": 22, "nodes": 1},
+        {
+          "calls": [3],
+          "expected": {
+            "bytes": 229,
+            "children": [[2, "a", "directory"], [3, "b", "directory"], [4, "c", "directory"]],
+            "ok": true
+          },
+          "heldBytes": 131,
+          "nodes": 4
+        },
+        {
+          "calls": [100, 200, 300, 400, 500, 600, 700, 800],
+          "expected": {"code": "size", "ok": false},
+          "heldBytes": 131,
+          "nodes": 4
+        },
+        {
+          "calls": [100, 200, 300, 400, 500, 600],
+          "expected": {
+            "bytes": 44291,
+            "count": 600,
+            "digest": "3961a364",
+            "head": [[905, "f0", "file"], [906, "f1", "file"], [915, "f10", "file"]],
+            "last": [1004, "f99", "file"],
+            "ok": true
+          },
+          "heldBytes": 32107,
+          "nodes": 604
+        },
+        {
+          "calls": [100, 200, 300, 396],
+          "expected": {
+            "bytes": 29195,
+            "count": 396,
+            "digest": "8118aef3",
+            "head": [[1505, "f0", "file"], [1506, "f1", "file"], [1515, "f10", "file"]],
+            "last": [1604, "f99", "file"],
+            "ok": true
+          },
+          "heldBytes": 54857,
+          "nodes": 1000
+        },
+        null,
+        {
+          "calls": [100, 200, 300],
+          "expected": {"code": "size", "ok": false},
+          "heldBytes": 54857,
+          "nodes": 1000
+        },
+        null,
+        null,
+        {
+          "calls": [100, 200, 300, 400, 500, 598],
+          "expected": {
+            "bytes": 44147,
+            "count": 598,
+            "digest": "342a0f9e",
+            "head": [[915, "f10", "file"], [1005, "f100", "file"], [1006, "f101", "file"]],
+            "last": [1004, "f99", "file"],
+            "ok": true
+          },
+          "heldBytes": 54765,
+          "nodes": 998
+        },
+        {
+          "calls": [100, 200, 300, 397],
+          "expected": {
+            "bytes": 29273,
+            "count": 397,
+            "digest": "f95a21dd",
+            "head": [[1505, "f0", "file"], [1506, "f1", "file"], [1515, "f10", "file"]],
+            "last": [3292, "one-more", "file"],
+            "ok": true
+          },
+          "heldBytes": 54833,
+          "nodes": 999
+        },
+        null,
+        {"calls": [4], "expected": {"code": "size", "ok": false}, "heldBytes": 54833, "nodes": 999},
+        null,
+        {
+          "calls": [4],
+          "expected": {
+            "bytes": 306,
+            "children": [
+              [3297, "a", "directory"],
+              [3, "b", "directory"],
+              [4, "c", "directory"],
+              [3300, "new.txt", "file"]
+            ],
+            "ok": true
+          },
+          "heldBytes": 23006,
+          "nodes": 402
         }
       ]
     }
@@ -2968,6 +3260,7 @@
         null,
         null,
         null,
+        null,
         {
           "state": {
             "active": null,
@@ -3245,10 +3538,7 @@
             "diskVersion": 2,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 3, 9],
             "focus": 9,
@@ -3291,10 +3581,7 @@
             "diskVersion": 2,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 3, 9],
             "focus": 9,
@@ -3337,10 +3624,7 @@
             "diskVersion": 2,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 3, 9],
             "focus": 3,
@@ -3384,10 +3668,7 @@
             "diskVersion": 2,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 2,
@@ -3435,10 +3716,7 @@
             "diskVersion": 2,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9, 524],
             "focus": 524,
@@ -3487,10 +3765,7 @@
             "diskVersion": 5,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ],
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."],
               [
                 524,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
@@ -3543,10 +3818,7 @@
             "diskVersion": 5,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ],
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."],
               [
                 524,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
@@ -3594,10 +3866,7 @@
             "diskVersion": 7,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ],
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."],
               [
                 524,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
@@ -3645,10 +3914,7 @@
             "diskVersion": 7,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ],
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."],
               [
                 524,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
@@ -3700,10 +3966,7 @@
             "diskVersion": 7,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ],
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."],
               [
                 524,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
@@ -3754,10 +4017,7 @@
             "diskVersion": 7,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9, 524],
             "focus": 524,
@@ -3810,10 +4070,7 @@
                 2,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
               ],
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9, 524],
             "focus": 524,
@@ -3865,10 +4122,7 @@
                 2,
                 "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente."
               ],
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 3, 9, 524],
             "focus": 524,
@@ -3913,10 +4167,7 @@
             "diskVersion": 10,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9, 524],
             "focus": 524,
@@ -3962,10 +4213,7 @@
             "diskVersion": 12,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 524,
@@ -4012,10 +4260,7 @@
             "diskVersion": 12,
             "error": null,
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 5,
@@ -4063,10 +4308,7 @@
             "diskVersion": 13,
             "error": "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente.",
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 5,
@@ -4112,10 +4354,7 @@
             "diskVersion": 13,
             "error": "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente.",
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 5,
@@ -4161,10 +4400,7 @@
             "diskVersion": 13,
             "error": "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente.",
             "errors": [
-              [
-                9,
-                "Limite do Explorador excedido (512 entradas, 32 níveis ou 4.096 nós). Escolha uma pasta menor."
-              ]
+              [9, "Pasta ou item não suportado: links e caminhos especiais não são permitidos."]
             ],
             "expanded": [1, 2, 3, 9],
             "focus": 5,
@@ -4708,7 +4944,17 @@
           },
           "nodes": 523
         },
-        {"expected": {"code": "limit", "ok": false}, "nodes": 523},
+        {
+          "expected": {
+            "destination": "C:\\proj\\full\\one-more",
+            "ok": true,
+            "parent": "C:\\proj\\full",
+            "parentChain": "7:15:15000/7:2:2000/7:1:1000",
+            "source": null,
+            "sourceChain": null
+          },
+          "nodes": 523
+        },
         {
           "expected": {
             "bytes": 37779,
@@ -4840,7 +5086,20 @@
         {"expected": {"bytes": 79, "children": [[31, "d29", "directory"]], "ok": true}, "nodes": 31},
         {"expected": {"bytes": 79, "children": [[32, "d30", "directory"]], "ok": true}, "nodes": 32},
         {"expected": {"bytes": 79, "children": [[33, "d31", "directory"]], "ok": true}, "nodes": 33},
-        {"expected": {"code": "limit", "ok": false}, "nodes": 33}
+        {"expected": {"code": "depth", "ok": false}, "nodes": 33},
+        {"expected": {"code": "depth", "ok": false}, "nodes": 33},
+        {"expected": {"code": "depth", "ok": false}, "nodes": 33},
+        {
+          "expected": {
+            "destination": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29\\d30\\x.txt",
+            "ok": true,
+            "parent": "C:\\deep\\d0\\d1\\d2\\d3\\d4\\d5\\d6\\d7\\d8\\d9\\d10\\d11\\d12\\d13\\d14\\d15\\d16\\d17\\d18\\d19\\d20\\d21\\d22\\d23\\d24\\d25\\d26\\d27\\d28\\d29\\d30",
+            "parentChain": "7:33:33000/7:32:32000/7:31:31000/7:30:30000/7:29:29000/7:28:28000/7:27:27000/7:26:26000/7:25:25000/7:24:24000/7:23:23000/7:22:22000/7:21:21000/7:20:20000/7:19:19000/7:18:18000/7:17:17000/7:16:16000/7:15:15000/7:14:14000/7:13:13000/7:12:12000/7:11:11000/7:10:10000/7:9:9000/7:8:8000/7:7:7000/7:6:6000/7:5:5000/7:4:4000/7:3:3000/7:2:2000/7:1:1000",
+            "source": null,
+            "sourceChain": null
+          },
+          "nodes": 33
+        }
       ]
     },
     {
@@ -5010,7 +5269,17 @@
           "nodes": 3592
         },
         null,
-        {"expected": {"code": "limit", "ok": false}, "nodes": 3592},
+        {
+          "expected": {
+            "bytes": 39390,
+            "count": 513,
+            "digest": "1af6910b",
+            "head": [[3082, "b0", "blocked"], [3083, "b1", "blocked"], [3092, "b10", "blocked"]],
+            "last": [6161, "extra", "file"],
+            "ok": true
+          },
+          "nodes": 3593
+        },
         null,
         {
           "expected": {
@@ -5023,14 +5292,14 @@
               [7, "d5", "directory"],
               [8, "d6", "directory"],
               [9, "d7", "directory"],
-              [6168, "n0", "file"],
-              [6169, "n1", "file"],
-              [6170, "n2", "file"],
-              [6171, "n3", "file"]
+              [6169, "n0", "file"],
+              [6170, "n1", "file"],
+              [6171, "n2", "file"],
+              [6172, "n3", "file"]
             ],
             "ok": true
           },
-          "nodes": 3596
+          "nodes": 3597
         },
         null,
         {
@@ -5044,14 +5313,51 @@
               [7, "d5", "directory"],
               [8, "d6", "directory"],
               [9, "d7", "directory"],
-              [6168, "n0", "file"],
-              [6169, "n1", "file"],
-              [6170, "n2", "file"]
+              [6169, "n0", "file"],
+              [6170, "n1", "file"],
+              [6171, "n2", "file"]
             ],
             "ok": true
           },
-          "nodes": 3595
+          "nodes": 3596
         }
+      ]
+    },
+    {
+      "case": "a_creation_at_the_ceiling_is_refused",
+      "result": [
+        null,
+        null,
+        null,
+        {"expected": {"ok": true, "root": [1, "c", "directory"]}, "nodes": 1},
+        {"expected": {"bytes": 80, "children": [[2, "full", "directory"]], "ok": true}, "nodes": 2},
+        {
+          "expected": {
+            "bytes": 73743,
+            "count": 998,
+            "digest": "207992f2",
+            "head": [[3, "f0", "file"], [4, "f1", "file"], [13, "f10", "file"]],
+            "last": [1000, "f997", "file"],
+            "ok": true
+          },
+          "nodes": 1000
+        },
+        {"expected": {"code": "limit", "ok": false}, "nodes": 1000},
+        {"expected": {"code": "limit", "ok": false}, "nodes": 1000},
+        {
+          "expected": {
+            "destination": "C:\\c\\full\\g0",
+            "ok": true,
+            "parent": "C:\\c\\full",
+            "parentChain": "7:3:3000/7:2:2000/7:1:1000",
+            "source": "C:\\c\\full\\f0",
+            "sourceChain": "7:4:4000/7:3:3000/7:2:2000/7:1:1000"
+          },
+          "nodes": 1000
+        },
+        null,
+        {"expected": {"created": 4992, "ok": true}, "nodes": 1000},
+        {"expected": {"code": "limit", "ok": false}, "nodes": 1000}
       ]
     }
   ]

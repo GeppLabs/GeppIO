@@ -17,8 +17,9 @@
 //!
 //! No filesystem access happens here. [`store::ExplorerFs`] is the seam where the host
 //! supplies `lstat`, `realpath` and directory enumeration, and hears a listing's pages (it
-//! may stop one); [`session::ExplorerBridge`] sits between the session and the grant. The differential tests in `tests/differential.rs`
-//! replay `tests/fixtures/explorer.json`, the recorded expected results.
+//! may stop one); [`session::ExplorerBridge`] sits between the session and the grant. The
+//! recorded-result tests (`tests/recorded/explorer/`) replay `tests/cases/explorer.json`
+//! against `tests/golden/explorer.json`.
 
 pub mod grant;
 pub mod limits;
@@ -40,10 +41,8 @@ pub use write::{Mutation, Outcome, Receipt};
 
 /// An opaque node identity, valid only inside the [`DirectoryStore`] that issued it.
 ///
-/// Ids are UUID strings; they never appear in output except
-/// through the serialized-children byte budget, which counts every id as
-/// [`limits::ID_LENGTH`] characters. The store issues ids in order of
-/// creation, so a fixture's n-th UUID is `NodeId(n)`.
+/// Ids never appear in output. The store issues ids in order of creation, so a fixture's
+/// n-th id is `NodeId(n)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(pub u64);
 

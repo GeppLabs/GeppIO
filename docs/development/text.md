@@ -17,7 +17,7 @@ Model code (`geppio-core`) never formats a sentence and does not know the langua
 - a `Text` for a text with values: `Text::new(Msg::GitDetachedHead).arg(object)`. An argument is a plain value shown as written (a name, a number, a path) or another `Text` or `Msg`, rendered in the same language;
 - or a typed value the view maps to a `Msg`.
 
-`TextArg` is "a plain value or a message"; a field that holds either (a widget title: a message for a product widget, plain text for a test widget) uses it too.
+`TextArg` is "a plain value or a message", or a whole number written with the language's digit grouping (`TextArg::Number`, see [Numbers](#numbers)); a field that holds either of the first two (a widget title: a message for a product widget, plain text for a test widget) uses it too.
 
 When the model compares or sorts, it compares data (enums, ids), never display text.
 
@@ -38,6 +38,10 @@ The application renders at the edge, with the current language, through `src/gep
 ## Plurals
 
 Both languages split a count into one form for exactly 1 and another for every other count (0 included). A counted text has two ids ending in `_one` and `_other`; `Text::count(n, Msg::…One, Msg::…Other)` picks one and puts the count in `{0}`, and `geppio_i18n::plural(n, one, other)` picks the id alone.
+
+## Numbers
+
+`geppio_i18n::number(locale, n)` writes a whole number with its digits in groups of three: `100,000` in English and `100.000` in pt-BR; below 1,000 there is no separator. A message argument written so is a `TextArg::Number` (`TextArg::grouped(n)`), and `Text::count_grouped(n, Msg::…One, Msg::…Other)` is `Text::count` with the count grouped. The Explorer's counts and the numbers its limits name use it; other counts are still plain digits.
 
 ## Dates and times
 

@@ -80,6 +80,7 @@ impl Tr {
         match arg {
             TextArg::Plain(value) => value.clone().into(),
             TextArg::Text(text) => self.text(text),
+            TextArg::Number(_) => arg.render(self.0).into(),
         }
     }
     /// A local date and time as the current language writes it.

@@ -8,7 +8,7 @@ mod fake;
 mod grant_copy;
 mod paging;
 
-use crate::common::json::{self, Json};
+use crate::common::json::{self, Json, JsonExt};
 use geppio_core::explorer::limits::{self, ExplorerError};
 use geppio_core::explorer::listing::{self, Stat};
 use geppio_core::explorer::session::{self, ExplorerSession};
@@ -20,7 +20,7 @@ use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::native as paths;
 
 use crate::common::{
-    Case, Cases, EXACT, array, count, fnv1a, get, object, pt, pt_arg, pt_text, text, with_some,
+    Case, Cases, EXACT, array, count, fnv1a, get, object, pt_arg, pt_text, text, with_some,
 };
 use fake::{Bridge, FakeFs, FakeKind, OpenFs, apply, open_file, spelled, units};
 
@@ -71,12 +71,10 @@ fn children_json(children: &[ExplorerNode]) -> String {
         .collect();
     format!("[{}]", items.join(","))
 }
-/// The children spelled out, or their count, first three, last and digest; the serialized
-/// byte count either way.
+/// The children spelled out, or their count, first three, last and digest; the byte count
+/// of their JSON serialization either way.
 fn listing_json(children: &[ExplorerNode]) -> Json {
     let serialized = children_json(children);
-    let accounted = limits::serialized_bytes(children.iter().map(|c| (c.name.as_str(), c.kind)));
-    assert_eq!(accounted, serialized.len(), "byte accounting");
     let base = object([("ok", true.into()), ("bytes", count(serialized.len()))]);
     if children.len() <= SPELLED_OUT {
         let nodes = children.iter().map(node_json).collect();
@@ -93,6 +91,33 @@ fn listing_json(children: &[ExplorerNode]) -> Json {
         with_some(value, key, Some(member))
     })
 }
+/// A grant with the case's `ceiling` and byte budget (`bytes`), when it sets ones smaller than
+/// the Explorer's, so it reaches them with small folders.
+fn grant(case: &Json) -> DirectoryStore {
+    let mut store = DirectoryStore::new();
+    if let Some(ceiling) = case.get("ceiling").and_then(Json::as_f64) {
+        store = store.with_ceiling(ceiling as usize);
+    }
+    if let Some(budget) = case.get("bytes").and_then(Json::as_f64) {
+        store = store.with_byte_budget(budget as usize);
+    }
+    store
+}
+
+/// The grant's counts agree with its nodes after `step` of `case`.
+#[track_caller]
+fn agree(store: &DirectoryStore, case: &Case, step: &Json) {
+    if let Err(why) = store.counts_agree() {
+        panic!("{}: after {}: {why}", case.label(), step.stringify());
+    }
+}
+
+/// `outcome` with the bytes the grant holds, in a case that sets a byte budget.
+fn with_bytes(case: &Json, store: &DirectoryStore, outcome: Json) -> Json {
+    let held = case.get("bytes").map(|_| count(store.held_bytes()));
+    with_some(outcome, "heldBytes", held)
+}
+
 fn listed(result: Result<Vec<ExplorerNode>, ExplorerError>) -> Json {
     result.map_or_else(refusal_json, |children| listing_json(&children))
 }
@@ -150,16 +175,14 @@ fn explorer_limits_and_messages() {
     for case in cases.section("limits") {
         let mut messages = json::JsonObject::new();
         for error in ExplorerError::ALL {
-            messages.insert(error.code().to_owned(), pt(error.message()).into());
+            messages.insert(error.code().to_owned(), pt_text(&error.text()).into());
         }
         let result = object([
-            ("entries", count(limits::ENTRIES)),
             ("depth", count(limits::DEPTH)),
-            ("nodes", count(limits::NODES)),
+            ("nodes", count(limits::TOTAL)),
+            ("heldBytes", count(limits::HELD_BYTES)),
             ("name", count(names::MAX_UNITS)),
-            ("bytes", count(limits::BYTES)),
             ("path", count(geppio_fs::path::MAX_UNITS)),
-            ("idLength", count(limits::ID_LENGTH)),
             ("messages", Json::Object(messages)),
         ]);
         golden.record(&case, result);
@@ -334,12 +357,6 @@ fn explorer_listings_match_the_recorded_results() {
                 let shown: Vec<(&str, NodeKind)> =
                     children.iter().map(|c| (c.name.as_str(), c.kind)).collect();
                 assert_eq!(named, shown, "{}", case.label());
-                assert_eq!(
-                    limits::serialized_bytes(named.iter().copied()),
-                    children_json(children).len(),
-                    "{}: bytes",
-                    case.label()
-                );
             }
             (Err(a), Err(b)) => assert_eq!(a, b, "{}", case.label()),
             _ => panic!("{}: the rules and the grant disagree", case.label()),
@@ -434,15 +451,17 @@ fn explorer_store_scenarios_match_the_recorded_results() {
     let cases = Cases::load("explorer");
     let mut golden = cases.golden("stores", EXACT);
     for case in cases.section("stores") {
-        let (mut fs, mut store) = (FakeFs::new(), DirectoryStore::new());
+        let (mut fs, mut store) = (FakeFs::new(), grant(&case));
         let mut observed = Vec::new();
         for step in array(&case, "steps") {
             if text(step, "op") == "fs" {
                 fs.apply(get(step, "change"));
                 observed.push(Json::Null);
             } else {
-                observed.push(store_step(&mut fs, &mut store, step));
+                let outcome = store_step(&mut fs, &mut store, step);
+                observed.push(with_bytes(&case, &store, outcome));
             }
+            agree(&store, &case, step);
         }
         golden.record(&case, Json::Array(observed));
     }
@@ -473,7 +492,7 @@ fn session_json(session: &ExplorerSession, bridge: &Bridge) -> Json {
         .collect();
     let errors = session
         .errors()
-        .map(|(id, error)| Json::Array(vec![id_json(id), pt(error.message()).into()]))
+        .map(|(id, error)| Json::Array(vec![id_json(id), pt_text(&error.text()).into()]))
         .collect();
     let rows = tree::rows(session);
     let row_json = rows

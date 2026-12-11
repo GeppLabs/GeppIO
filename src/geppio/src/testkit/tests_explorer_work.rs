@@ -8,7 +8,9 @@ use geppui::list::OVERSCAN;
 use geppui::testing::ViewTest;
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
-use super::tests_explorer::{Memory, agree, focus_tree, node, showing};
+use super::tests_explorer::{
+    Memory, agree, focus_tree, id_of, node, open_project_with, row_of, showing,
+};
 use super::tests_rest::{MEMORY_TICK, assert_at_rest};
 use crate::explorer_rows::ROW;
 use crate::explorer_tree::{ID, Work};
@@ -289,4 +291,79 @@ fn an_idle_explorer_asks_for_no_frame(cx: &mut TestAppContext) {
     assert_at_rest(&mut app, &[]);
     let frames = app.cx().update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(frames, 0, "still none");
+}
+
+/// The pointer crossing file rows, each of which shows its rename pencil while the pointer is
+/// over it (a hover that changes the row's layout): each row it comes onto costs one render
+/// of the rows laid out, asks the tree nothing and syncs nothing; the pencil shows there and
+/// goes from the row it left.
+#[gpui::test]
+fn the_pointer_crossing_rows_draws_their_pencils_in_one_frame_each(cx: &mut TestAppContext) {
+    let mut opened = open_project_with(cx, true, 6);
+    let (app, _) = opened.parts();
+    let names = [
+        "f00.txt", "f01.txt", "f02.txt", "f03.txt", "f04.txt", "f05.txt",
+    ];
+    let pencil = |app: &mut ViewTest<Workbench>, name: &str| {
+        let id = format!("explorer-rename-{}", id_of(app, name).0);
+        app.bounds(&id).size.width
+    };
+    app.hover(&row_of(app, names[0]));
+    work(app);
+    let laid = app.read(|wb, _| wb.explorer.tree.state().list().rendered_range().len());
+    for pair in names.windows(2) {
+        let requested = app.frames_requested();
+        app.hover(&row_of(app, pair[1]));
+        let crossed = work(app);
+        assert_eq!((crossed.asked, crossed.syncs), (0, 0), "{crossed:?}");
+        assert_eq!((crossed.renders, crossed.built), (1, laid), "{crossed:?}");
+        assert_eq!(
+            app.frames_requested() - requested,
+            1,
+            "one frame per row crossed"
+        );
+        assert!(
+            pencil(app, pair[1]) > px(0.0),
+            "the pencil shows under the pointer"
+        );
+        assert_eq!(
+            pencil(app, pair[0]),
+            px(0.0),
+            "and goes from the row it left"
+        );
+    }
+}
+
+/// What type-ahead read over `large(folders, files)`, from the project's row: a key that
+/// matches nothing, then (once the typed text lapsed) a key that matches the next row, then
+/// a second key that matches the row after it.
+fn typed_work(cx: &mut TestAppContext, folders: u64, files: u64) -> [usize; 3] {
+    let mut app = showing(cx, large(folders, files).0);
+    focus_tree(&mut app);
+    app.press("home");
+    work(&app);
+    let typed = |app: &mut ViewTest<Workbench>, keys: &str| {
+        app.press(keys);
+        work(app).folded
+    };
+    let miss = typed(&mut app, "z");
+    app.advance(std::time::Duration::from_secs(1));
+    // `folder-0000` is the next row; `file-00000.txt`, the row after it, is the first that
+    // starts with `fi`.
+    let near = typed(&mut app, "f");
+    let next = typed(&mut app, "i");
+    [miss, near, next]
+}
+
+#[gpui::test]
+fn type_ahead_reads_the_rows_it_passes_and_a_miss_reads_each_row_once(cx: &mut TestAppContext) {
+    for (folders, files) in [(20, 50), (20, 5000)] {
+        let [miss, near, next] = typed_work(cx, folders, files);
+        assert_eq!(miss, rows(folders, files), "a miss reads every row once");
+        assert_eq!(
+            (near, next),
+            (1, 2),
+            "a match reads the rows from the cursor to it"
+        );
+    }
 }

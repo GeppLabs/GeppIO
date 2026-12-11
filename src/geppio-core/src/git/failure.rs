@@ -67,7 +67,7 @@ impl From<ExplorerError> for GitError {
             ExplorerError::Stale => GitError::Stale,
             ExplorerError::Busy => GitError::Busy,
             ExplorerError::Unsupported => GitError::Unsupported,
-            ExplorerError::Limit => GitError::Limit,
+            ExplorerError::Limit | ExplorerError::Size | ExplorerError::Depth => GitError::Limit,
             ExplorerError::Unavailable | ExplorerError::Canceled => GitError::Unavailable,
         }
     }
@@ -177,6 +177,11 @@ mod tests {
             GitError::from(ExplorerError::Canceled),
             GitError::Unavailable
         );
+        // The Explorer's ceiling and depth, which Git's inspections never meet either, read as
+        // Git's own limit.
+        assert_eq!(GitError::from(ExplorerError::Limit), GitError::Limit);
+        assert_eq!(GitError::from(ExplorerError::Depth), GitError::Limit);
+        assert_eq!(GitError::from(ExplorerError::Size), GitError::Limit);
         for kind in [
             GitError::Invalid,
             GitError::Stale,

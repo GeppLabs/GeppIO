@@ -55,7 +55,7 @@ const RUN: [(&str, &str); 7] = [
 ];
 
 /// Reads `stats` until the frames since the last input showed `what`, for at most [`LIMIT`].
-fn shown(s: &mut Session, what: &str) -> Result<Reached, Failure> {
+pub(super) fn shown(s: &mut Session, what: &str) -> Result<Reached, Failure> {
     let started = Instant::now();
     loop {
         let since = s.since_input()?;

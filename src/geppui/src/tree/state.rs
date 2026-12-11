@@ -598,9 +598,11 @@ impl TreeState {
         parent: Option<RowKey>,
         depth: usize,
     ) -> Vec<Entry> {
-        let mut out = Vec::new();
-        // Each level: its parent, its depth, the next child and the number of children.
-        let mut stack = vec![(parent, depth, 0, nodes.children(parent))];
+        // Each level: its parent, its depth, the next child and the number of children. The
+        // rows are at least the first level's.
+        let first = nodes.children(parent);
+        let mut out = Vec::with_capacity(first);
+        let mut stack = vec![(parent, depth, 0, first)];
         while let Some(top) = stack.last_mut() {
             let (parent, depth, next, count) = *top;
             if next == count {

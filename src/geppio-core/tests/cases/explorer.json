@@ -1197,6 +1197,19 @@
           "path": "C:\\l\\z1中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中x"
         }
       ]
+    },
+    {
+      "name": "a_folder_of_20000_entries_lists_whole",
+      "ops": [
+        {
+          "op": "many",
+          "dir": "C:\\l",
+          "prefix": "f",
+          "suffix": ".txt",
+          "count": 20000,
+          "kind": "file"
+        }
+      ]
     }
   ],
   "stores": [
@@ -1573,11 +1586,15 @@
         {"op": "list", "root": 1, "node": 30},
         {"op": "list", "root": 1, "node": 31},
         {"op": "list", "root": 1, "node": 32},
-        {"op": "list", "root": 1, "node": 33}
+        {"op": "list", "root": 1, "node": 33},
+        {"op": "target", "root": 1, "node": 33, "operation": "create-file", "name": "x.txt"},
+        {"op": "target", "root": 1, "node": 33, "operation": "create-directory", "name": "x"},
+        {"op": "target", "root": 1, "node": 32, "operation": "create-file", "name": "x.txt"}
       ]
     },
     {
       "name": "node-budget",
+      "ceiling": 4096,
       "steps": [
         {"op": "fs", "change": {"op": "dir", "path": "C:\\budget"}},
         {"op": "fs", "change": {"op": "dir", "path": "C:\\budget\\d0"}},
@@ -1701,6 +1718,33 @@
         {"op": "fs", "change": {"op": "remove", "path": "C:\\budget\\n3"}},
         {"op": "list", "root": 1, "node": 1}
       ]
+    },
+    {
+      "name": "a_creation_at_the_ceiling_is_refused",
+      "ceiling": 1000,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\c"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\c\\full"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\c\\full",
+            "prefix": "f",
+            "count": 998,
+            "kind": "file"
+          }
+        },
+        {"op": "select", "path": "C:\\c"},
+        {"op": "list", "root": 1, "node": 1},
+        {"op": "list", "root": 1, "node": 2},
+        {"op": "create", "root": 1, "node": 2, "name": "one-more.txt"},
+        {"op": "target", "root": 1, "node": 2, "operation": "create-directory", "name": "one-more"},
+        {"op": "target", "root": 1, "node": 3, "operation": "rename-file", "name": "g0"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\c\\full\\f1"}},
+        {"op": "create", "root": 1, "node": 2, "name": "one-more.txt"},
+        {"op": "create", "root": 1, "node": 2, "name": "and-another.txt"}
+      ]
     }
   ],
   "sessions": [
@@ -1805,10 +1849,11 @@
             "op": "many",
             "dir": "C:\\proj\\big",
             "prefix": "f",
-            "count": 513,
+            "count": 512,
             "kind": "file"
           }
         },
+        {"op": "fs", "change": {"op": "file", "path": "C:\\proj\\big\\nul"}},
         {"op": "fs", "change": {"op": "dir", "path": "C:\\second"}},
         {"op": "select", "path": "C:\\missing"},
         {"op": "select", "path": "C:\\proj\\link"},
@@ -1940,6 +1985,104 @@
         {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\big\\f0"}},
         {"op": "list", "name": "big", "stopAt": 2},
         {"op": "list", "name": "big"}
+      ]
+    },
+    {
+      "name": "the_listing_that_would_pass_the_ceiling_stops_at_its_page",
+      "page": 100,
+      "ceiling": 1000,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\a"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\a", "prefix": "f", "count": 600, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\b"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\b", "prefix": "f", "count": 396, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\c"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\c", "prefix": "f", "count": 1500, "kind": "file"}
+        },
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "c"},
+        {"op": "list", "name": "a"},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\p\\b\\one-more"}},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\a\\f0"}},
+        {"op": "list", "name": "a"},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\p\\new.txt"}},
+        {"op": "list", "name": ""},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\p\\a"}},
+        {"op": "list", "name": ""}
+      ]
+    },
+    {
+      "name": "a_listing_past_the_ceiling_of_100000_is_refused",
+      "page": 10000,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\full"}},
+        {
+          "op": "fs",
+          "change": {
+            "op": "many",
+            "dir": "C:\\p\\full",
+            "prefix": "f",
+            "count": 99999,
+            "kind": "file"
+          }
+        },
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "full"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\full\\f0"}},
+        {"op": "list", "name": "full"}
+      ]
+    },
+    {
+      "name": "a_listing_past_the_byte_budget_is_refused",
+      "page": 100,
+      "bytes": 54857,
+      "steps": [
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\a"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\a", "prefix": "f", "count": 600, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\b"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\b", "prefix": "f", "count": 396, "kind": "file"}
+        },
+        {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\c"}},
+        {
+          "op": "fs",
+          "change": {"op": "many", "dir": "C:\\p\\c", "prefix": "f", "count": 1500, "kind": "file"}
+        },
+        {"op": "select", "path": "C:\\p"},
+        {"op": "list", "name": ""},
+        {"op": "list", "name": "c"},
+        {"op": "list", "name": "a"},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\p\\b\\one-more"}},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\a\\f0"}},
+        {"op": "fs", "change": {"op": "remove", "path": "C:\\p\\a\\f1"}},
+        {"op": "list", "name": "a"},
+        {"op": "list", "name": "b"},
+        {"op": "fs", "change": {"op": "file", "path": "C:\\p\\new.txt"}},
+        {"op": "list", "name": ""},
+        {"op": "fs", "change": {"op": "replace", "path": "C:\\p\\a"}},
+        {"op": "list", "name": ""}
       ]
     }
   ]
