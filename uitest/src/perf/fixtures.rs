@@ -354,10 +354,10 @@ pub fn noise(seed: u64, bytes: usize) -> Vec<u8> {
 }
 
 /// Writes `repository`'s files into `folder` and commits them with the system `git`, its
-/// identity, date and configuration fixed, its object format named and checked, and its
-/// automatic housekeeping off.
+/// identity, date and configuration fixed, its object format and its references in files
+/// named and checked, and its automatic housekeeping off.
 fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
-    use crate::cases::{git, init};
+    use crate::cases::{FILES, git, init};
     write(folder, SAVED, b"alpha\nbeta\ngamma\n")?;
     for d in 0..repository.folders {
         for f in 0..repository.files {
@@ -366,7 +366,7 @@ fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
             write(folder, &name, &noise(seed, repository.bytes))?;
         }
     }
-    init(folder, repository.format)?;
+    init(folder, repository.format, FILES)?;
     git(folder, &["-c", "gc.auto=0", "add", "--all"])?;
     git(
         folder,

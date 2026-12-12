@@ -6,10 +6,11 @@
 //! - [`format`]: the repository's object format, SHA-1 or SHA-256: name lengths, the digest,
 //!   the empty blob and tree, and the object folder's names the private copy takes.
 //! - [`config`]: the repository's configuration checked as data, and the private
-//!   configuration rebuilt from it with the object format.
+//!   configuration rebuilt from it with the object format and the ref storage.
 //! - [`status`]: porcelain status, relative names, strict text, the snapshot model.
-//! - [`listing`]: `ls-files --stage` and `ls-tree` rows, a printed object name, and what
-//!   `HEAD`, a loose reference or a `packed-refs` row names.
+//! - [`listing`]: `ls-files --stage` and `ls-tree` rows, a printed object name, the branch
+//!   and the object Git prints for `HEAD`, `packed-refs` rows and the tables
+//!   `reftable/tables.list` names.
 //! - [`index`]: the index of either format: the framing every operation checks before Git
 //!   reads it, and the ordinary index the write gate accepts.
 //! - [`patch`]: the one-file patch the index write applies.

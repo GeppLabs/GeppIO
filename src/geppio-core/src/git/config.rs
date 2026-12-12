@@ -3,24 +3,49 @@
 //! private configuration Git runs with, rebuilt from the checked values only.
 //!
 //! Accepted: version 0 without extensions; version 1 with `extensions.objectformat` exactly
-//! `sha1` or `sha256` and, if present, `extensions.refstorage` exactly `files`, in any order of
-//! the keys. Every other extension, an extension with version 0, another version or value,
-//! filters, a work tree, external excludes or attributes and a bare repository refuse. The
-//! private configuration carries the object format and nothing else of the extensions.
+//! `sha1` or `sha256`, `extensions.refstorage` exactly `files` or `reftable`, or both (SHA-1
+//! when only the ref storage is named), in any order of the keys. Every other extension, an
+//! extension with version 0, version 1 without either, another version or value, filters, a
+//! work tree, external excludes or attributes and a bare repository refuse. The private
+//! configuration carries the object format and the ref storage and nothing else of the
+//! extensions.
 
 use super::failure::GitFailure;
 use super::format::ObjectFormat;
+
+/// Where the repository keeps its references (`extensions.refstorage`; files when the
+/// configuration names none).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RefStorage {
+    /// `HEAD`, the loose references under `refs/` and `packed-refs`.
+    Files,
+    /// The tables `reftable/tables.list` names.
+    Reftable,
+}
+
+impl RefStorage {
+    /// The value of `extensions.refstorage` that names it, as `rev-parse --show-ref-format`
+    /// prints it.
+    pub const fn value(self) -> &'static str {
+        match self {
+            RefStorage::Files => "files",
+            RefStorage::Reftable => "reftable",
+        }
+    }
+}
 
 /// The `core` values every private configuration fixes after its version: not bare, and no
 /// file-system monitor, untracked cache or preloading.
 const FIXED: &str =
     "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
 
-/// A checked repository configuration: its object format and the validated local `core`
-/// values (`filemode`, `ignorecase`, `symlinks`, `autocrlf`, `eol`) in the order read.
+/// A checked repository configuration: its object format, its ref storage and the validated
+/// local `core` values (`filemode`, `ignorecase`, `symlinks`, `autocrlf`, `eol`) in the order
+/// read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepositoryConfig {
     format: ObjectFormat,
+    storage: RefStorage,
     core: String,
 }
 
@@ -41,6 +66,7 @@ impl RepositoryConfig {
     pub fn base() -> Self {
         Self {
             format: ObjectFormat::Sha1,
+            storage: RefStorage::Files,
             core: String::new(),
         }
     }
@@ -48,6 +74,11 @@ impl RepositoryConfig {
     /// The object format the configuration names, which the rendered one carries.
     pub fn format(&self) -> ObjectFormat {
         self.format
+    }
+
+    /// The ref storage the configuration names, which the rendered one carries.
+    pub fn storage(&self) -> RefStorage {
+        self.storage
     }
 
     /// Checks the NUL-separated `key\nvalue` records of the original configuration.
@@ -98,33 +129,51 @@ impl RepositoryConfig {
                 _ => {}
             }
         }
-        let format = match (version.unwrap_or("0"), format, storage) {
+        let named_storage = match storage {
+            None => None,
+            Some(named) => Some(
+                [RefStorage::Files, RefStorage::Reftable]
+                    .into_iter()
+                    .find(|storage| storage.value() == named)
+                    .ok_or_else(refuse)?,
+            ),
+        };
+        let format = match (version.unwrap_or("0"), format, named_storage) {
             ("0", None, None) => ObjectFormat::Sha1,
-            ("1", Some(named), None | Some("files")) => ObjectFormat::ALL
+            ("1", Some(named), _) => ObjectFormat::ALL
                 .into_iter()
                 .find(|format| format.value() == named)
                 .ok_or_else(refuse)?,
+            ("1", None, Some(_)) => ObjectFormat::Sha1,
             _ => return Err(refuse()),
         };
-        Ok(Self { format, core })
+        let storage = named_storage.unwrap_or(RefStorage::Files);
+        Ok(Self {
+            format,
+            storage,
+            core,
+        })
     }
 
-    /// The private configuration: version 0 for SHA-1; for SHA-256 version 1 and
-    /// `[extensions] objectformat = sha256`; the fixed and the validated `core` values.
+    /// The private configuration: version 0 for SHA-1 with references in files; otherwise
+    /// version 1 and `[extensions]` with `objectformat = sha256` and `refstorage = reftable`
+    /// where they apply; the fixed and the validated `core` values.
     pub fn render(&self) -> String {
-        let version = match self.format {
-            ObjectFormat::Sha1 => 0,
-            ObjectFormat::Sha256 => 1,
-        };
+        let sha256 = self.format != ObjectFormat::Sha1;
+        let reftable = self.storage != RefStorage::Files;
+        let version = u8::from(sha256 || reftable);
         let mut text = format!(
             "[core]\nrepositoryformatversion = {version}\n{FIXED}{}",
             self.core
         );
-        if self.format != ObjectFormat::Sha1 {
-            text.push_str(&format!(
-                "[extensions]\nobjectformat = {}\n",
-                self.format.value()
-            ));
+        if sha256 || reftable {
+            text.push_str("[extensions]\n");
+        }
+        if sha256 {
+            text.push_str(&format!("objectformat = {}\n", self.format.value()));
+        }
+        if reftable {
+            text.push_str(&format!("refstorage = {}\n", self.storage.value()));
         }
         text
     }
@@ -204,7 +253,6 @@ mod tests {
             "core.repositoryformatversion\n01\0extensions.objectformat\nsha1\0".to_owned(),
             "core.repositoryformatversion\0".to_owned(),
             v1.to_owned(),
-            format!("{v1}{files}"),
             // Every other extension, with or beside the object format.
             format!("{v1}extensions.objectformat\nsha256\0extensions.compatobjectformat\nsha1\0"),
             format!("{v1}extensions.objectformat\nsha1\0extensions.partialclone\norigin\0"),
@@ -216,7 +264,6 @@ mod tests {
             format!("{v1}extensions.objectformat\nsha512\0"),
             format!("{v1}extensions.objectformat\nSHA256\0"),
             format!("{v1}extensions.objectformat\0"),
-            format!("{v1}extensions.objectformat\nsha256\0extensions.refstorage\nreftable\0"),
             format!("{v1}extensions.objectformat\nsha256\0extensions.refstorage\0"),
             format!("{v1}extensions.objectformat\nsha1\0extensions.objectformat\nsha256\0"),
             format!("{v1}core.repositoryformatversion\n0\0extensions.objectformat\nsha1\0"),
@@ -246,5 +293,79 @@ mod tests {
             RepositoryConfig::parse(sha1).unwrap().render(),
             format!("{BASE}eol = lf\n")
         );
+    }
+
+    /// `refstorage` is `files` or `reftable`, with version 1, beside either object format or
+    /// alone (SHA-1, as Git writes it for a SHA-1 repository with `reftable` references); the
+    /// private configuration carries `reftable` and nothing else new.
+    #[test]
+    fn the_configuration_accepts_the_ref_storage() {
+        let v1 = "core.repositoryformatversion\n1\0";
+        let of = |listing: &str| {
+            RepositoryConfig::parse(listing)
+                .ok()
+                .map(|c| (c.format(), c.storage()))
+        };
+        let (sha1, sha256) = (ObjectFormat::Sha1, ObjectFormat::Sha256);
+        let (files, reftable) = (RefStorage::Files, RefStorage::Reftable);
+        for (listing, expected) in [
+            (
+                format!("{v1}extensions.refstorage\nreftable\0"),
+                (sha1, reftable),
+            ),
+            (
+                format!("extensions.refstorage\nreftable\0{v1}"),
+                (sha1, reftable),
+            ),
+            (format!("{v1}extensions.refstorage\nfiles\0"), (sha1, files)),
+            (
+                format!("extensions.objectformat\nsha256\0extensions.refstorage\nreftable\0{v1}"),
+                (sha256, reftable),
+            ),
+            (
+                format!("{v1}extensions.objectformat\nsha1\0extensions.refstorage\nreftable\0"),
+                (sha1, reftable),
+            ),
+            (
+                format!("{v1}extensions.objectformat\nsha256\0"),
+                (sha256, files),
+            ),
+            (String::new(), (sha1, files)),
+        ] {
+            assert_eq!(of(&listing), Some(expected), "{listing:?}");
+        }
+        for refused in [
+            "extensions.refstorage\nreftable\0".to_owned(),
+            "core.repositoryformatversion\n0\0extensions.refstorage\nreftable\0".to_owned(),
+            "core.repositoryformatversion\n2\0extensions.refstorage\nreftable\0".to_owned(),
+            format!("{v1}extensions.refstorage\nREFTABLE\0"),
+            format!("{v1}extensions.refstorage\nreftables\0"),
+            format!("{v1}extensions.refstorage\0"),
+            format!("{v1}extensions.refstorage\nfiles\0extensions.refstorage\nreftable\0"),
+            format!("{v1}extensions.refstorage\nreftable\0extensions.compatobjectformat\nsha1\0"),
+        ] {
+            assert_eq!(of(&refused), None, "{refused:?}");
+        }
+        let fixed =
+            "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
+        let render = |listing: &str| RepositoryConfig::parse(listing).unwrap().render();
+        assert_eq!(
+            render(&format!(
+                "{v1}extensions.refstorage\nreftable\0core.symlinks\nfalse\0"
+            )),
+            format!(
+                "[core]\nrepositoryformatversion = 1\n{fixed}symlinks = false\n[extensions]\nrefstorage = reftable\n"
+            )
+        );
+        assert_eq!(
+            render(&format!(
+                "{v1}extensions.refstorage\nreftable\0extensions.objectformat\nsha256\0"
+            )),
+            format!(
+                "[core]\nrepositoryformatversion = 1\n{fixed}[extensions]\nobjectformat = sha256\nrefstorage = reftable\n"
+            )
+        );
+        // `refstorage = files` alone is the plain version 0 configuration.
+        assert_eq!(render(&format!("{v1}extensions.refstorage\nfiles\0")), BASE);
     }
 }

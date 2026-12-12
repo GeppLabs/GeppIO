@@ -618,7 +618,7 @@
  "git.error_unavailable": "Não foi possível consultar o Git. Atualize e tente novamente.",
  "git.error_uncertain": "O Git pode ter alterado o índice antes da interrupção. Atualize para conferir; a operação não será repetida nem desfeita automaticamente.",
  "git.error_unsupported": "Operação Git não suportada para este formato ou arquivo. O status pode continuar disponível quando uma ação individual é recusada.",
- "git.error_version": "Versão do Git não suportada. Este piloto requer Git para Windows 2.40 ou superior na instalação padrão.",
+ "git.error_version": "Versão do Git não suportada. Este piloto requer Git para Windows 2.45 ou superior na instalação padrão.",
  "git.explorer_changes_one": "Git · {0} · {1} arquivo com alterações",
  "git.explorer_changes_other": "Git · {0} · {1} arquivos com alterações",
  "git.explorer_clean": "Git · {0} · árvore limpa",

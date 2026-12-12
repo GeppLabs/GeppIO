@@ -188,7 +188,7 @@ fn git_save_in(
     let (files, bytes) = s.project_folder().map_or((0, 0), objects);
     run.notes.push(format!(
         "{} tracked files of {} bytes of generated text in {} folders; {files} object files \
-         of {bytes} bytes in all ({}); one commit; init {}",
+         of {bytes} bytes in all ({}); one commit; init {} {}",
         repository.tracked(),
         repository.bytes,
         repository.folders,
@@ -198,6 +198,7 @@ fn git_save_in(
             "loose, as committing leaves them"
         },
         repository.format,
+        crate::cases::FILES,
     ));
     experience_code(&mut s)?;
     let opened = open_repository(&mut s, repository.entries())?;

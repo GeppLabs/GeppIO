@@ -16,7 +16,8 @@ pub enum Phase {
     Copy,
     /// The copy of the object store.
     Objects,
-    /// The setup runs: the version, the configuration listing and the index listing.
+    /// The setup runs: the version, the configuration listing, the index listing and the
+    /// reads of `HEAD`.
     Setup,
     /// The working tree's walk, less its ignore checks.
     Walk,

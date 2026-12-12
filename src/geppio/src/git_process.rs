@@ -15,7 +15,8 @@
 //!   ([`geppio_platform::Child`]). Its piped standard streams are the only handles it
 //!   inherits. Output is capped (stdout and stderr together), a deadline and a cancellation
 //!   stop it, stderr is discarded unread by any view, and any exit code but 0 (or 1 for the
-//!   one `check-ignore` query) is a refusal.
+//!   one `check-ignore` query, and a [`query`]'s own code without output, which answers none)
+//!   is a refusal.
 //! - **Process tree**: the launcher starts suspended and joins a job before it runs, so a
 //!   stop ends the real Git it starts too; when no job can be made nothing runs. A result is
 //!   returned once both pipes closed, within the remaining time. A read's job is killed if
@@ -192,6 +193,60 @@ pub fn run(
     timeout: Duration,
     io: Io<'_>,
 ) -> Result<Vec<u8>, GitFailure> {
+    let ignore_query = io.ignore_query;
+    let (status, stdout) = execute(executable, args, home, cancelled, cap, timeout, io)?;
+    if accepted(status, ignore_query) {
+        Ok(stdout)
+    } else {
+        Err(GitError::Unavailable.into())
+    }
+}
+
+/// [`run`] for a query that reads only and may answer none, with no input: its output, or
+/// `None` when it exits with `none` (never 0) and prints nothing on its output
+/// (`symbolic-ref -q HEAD` on a detached `HEAD` and `rev-parse --verify -q HEAD` on an unborn
+/// branch exit with 1, `show-ref --exists` of a missing reference with 2).
+#[allow(clippy::too_many_arguments)]
+pub fn query(
+    executable: &str,
+    args: &[String],
+    home: &Path,
+    cancelled: &dyn Fn() -> bool,
+    cap: usize,
+    timeout: Duration,
+    none: i32,
+) -> Result<Option<Vec<u8>>, GitFailure> {
+    let (status, stdout) = execute(
+        executable,
+        args,
+        home,
+        cancelled,
+        cap,
+        timeout,
+        Io::default(),
+    )?;
+    answer(status, stdout, none)
+}
+
+/// A [`query`]'s answer: its output on 0, none on `none` without output, else a refusal.
+fn answer(code: Option<i32>, stdout: Vec<u8>, none: i32) -> Result<Option<Vec<u8>>, GitFailure> {
+    match code {
+        Some(0) => Ok(Some(stdout)),
+        Some(code) if code == none && stdout.is_empty() => Ok(None),
+        _ => Err(GitError::Unavailable.into()),
+    }
+}
+
+/// One invocation to its end: its exit code and stdout, or the failure that stopped it.
+fn execute(
+    executable: &str,
+    args: &[String],
+    home: &Path,
+    cancelled: &dyn Fn() -> bool,
+    cap: usize,
+    timeout: Duration,
+    io: Io<'_>,
+) -> Result<(Option<i32>, Vec<u8>), GitFailure> {
     if cancelled() {
         return Err(GitFailure::stale());
     }
@@ -306,11 +361,7 @@ pub fn run(
     let (Ok(stdout), Ok(_)) = (stdout, stderr) else {
         return Err(GitError::Unavailable.into());
     };
-    if accepted(status, io.ignore_query) {
-        Ok(stdout)
-    } else {
-        Err(GitError::Unavailable.into())
-    }
+    Ok((status, stdout))
 }
 
 /// Whether Git's exit code is a result: 0, or 1 (no match) for the `check-ignore` query. A
@@ -353,6 +404,30 @@ mod tests {
             ));
             assert!(!accepted(Some(128), ignore_query));
             assert!(!accepted(None, ignore_query));
+        }
+        // A query answers none only on its own code, without output.
+        assert_eq!(
+            answer(Some(0), b"x\n".to_vec(), 1),
+            Ok(Some(b"x\n".to_vec()))
+        );
+        assert_eq!(answer(Some(0), Vec::new(), 1), Ok(Some(Vec::new())));
+        assert_eq!(answer(Some(1), Vec::new(), 1), Ok(None));
+        assert_eq!(answer(Some(2), Vec::new(), 2), Ok(None));
+        let refused = Err(GitFailure::new(GitError::Unavailable));
+        assert_eq!(answer(Some(1), b"x".to_vec(), 1), refused);
+        assert_eq!(answer(Some(1), Vec::new(), 2), refused);
+        assert_eq!(answer(Some(2), Vec::new(), 1), refused);
+        for none in [1, 2] {
+            assert_eq!(answer(Some(128), Vec::new(), none), refused);
+            assert_eq!(
+                answer(
+                    Some(geppio_platform::TERMINATED_EXIT_CODE),
+                    Vec::new(),
+                    none
+                ),
+                refused
+            );
+            assert_eq!(answer(None, Vec::new(), none), refused);
         }
     }
 

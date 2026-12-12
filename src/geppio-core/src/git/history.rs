@@ -516,12 +516,15 @@ impl Detail {
     }
 }
 
-/// The host's retained history (`GitHistoryStore` state): one snapshot pinned to a HEAD
-/// witness, its commit tokens, the next page's start and the expanded commit's files.
+/// The host's retained history (`GitHistoryStore` state): one snapshot pinned to a witness of
+/// the references and the commit `HEAD` resolved to, its commit tokens, the next page's start
+/// and the expanded commit's files.
 #[derive(Clone, Debug, Default)]
 pub struct HistoryState {
     pub snapshot: u64,
     pub witness: String,
+    /// The commit `HEAD` resolved to when the snapshot was taken (`None` on an unborn branch).
+    pub head: Option<String>,
     pub cursor: Option<u64>,
     pub next: Option<String>,
     /// Token → full object name.

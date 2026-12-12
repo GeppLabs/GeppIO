@@ -618,7 +618,7 @@
  "git.error_unavailable": "Could not query Git. Refresh and try again.",
  "git.error_uncertain": "Git may have changed the index before the interruption. Refresh to check; the operation will not be repeated or undone automatically.",
  "git.error_unsupported": "Git operation not supported for this format or file. The status may remain available when an individual action is refused.",
- "git.error_version": "Unsupported Git version. This pilot requires Git for Windows 2.40 or later in the default installation.",
+ "git.error_version": "Unsupported Git version. This pilot requires Git for Windows 2.45 or later in the default installation.",
  "git.explorer_changes_one": "Git · {0} · {1} file with changes",
  "git.explorer_changes_other": "Git · {0} · {1} files with changes",
  "git.explorer_clean": "Git · {0} · clean tree",

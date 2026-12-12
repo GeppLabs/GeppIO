@@ -1,51 +1,30 @@
-//! Two small outputs of Git read as data in the Git owner of a window ([`crate::git_fs`]):
-//! the version line and the branch of a private `HEAD`.
-use geppio_core::git::GitFailure;
-use geppio_core::git::format::ObjectFormat;
+//! One small output of Git read as data in the Git owner of a window ([`crate::git_fs`]): the
+//! version line.
 
-/// `^git version 2\.(?:[4-9]\d|[1-9]\d{2,})\.`: Git 2.40 or later.
-pub fn supported_version(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix("git version 2.") else {
-        return false;
-    };
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    let dotted = rest[digits.len()..].starts_with('.');
-    dotted
-        && match digits.len() {
-            2 => digits.as_bytes()[0] >= b'4',
-            n if n >= 3 => !digits.starts_with('0'),
-            _ => false,
-        }
+/// A version number at the start of `text` (`0`, or digits without a leading zero) and what
+/// follows its dot.
+fn number(text: &str) -> Option<(&str, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (digits, rest) = text.split_at(end);
+    let plain = !digits.is_empty() && (digits == "0" || !digits.starts_with('0'));
+    let rest = rest.strip_prefix('.')?;
+    plain.then_some((digits, rest))
 }
 
-/// The branch of a private `HEAD` (`ref: refs/heads/<name>`), or a detached object's first 12
-/// hex digits (a name of the repository's `format`), and whether it is detached.
-pub fn branch_of(head: &str, format: ObjectFormat) -> Result<(String, bool), GitFailure> {
-    let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
-    match head.strip_prefix("ref: refs/heads/") {
-        None => {
-            if !format.hex_name(head) {
-                return Err(GitFailure::unsupported());
-            }
-            Ok((head[..12].to_owned(), true))
-        }
-        Some(branch) => {
-            let reference = &head[5..];
-            let bad = reference.contains("..")
-                || reference.contains("@{")
-                || reference
-                    .chars()
-                    .any(|c| (c as u32) <= 32 || c as u32 == 127 || "~^:?*[\\".contains(c))
-                || reference.split('/').any(|part| {
-                    part.is_empty()
-                        || part.starts_with('.')
-                        || part.ends_with('.')
-                        || part.ends_with(".lock")
-                });
-            if bad || branch.is_empty() || branch.encode_utf16().count() > 255 {
-                return Err(GitFailure::unsupported());
-            }
-            Ok((branch.to_owned(), false))
-        }
+/// `git version <major>.<minor>.`: Git 2.45 or later in 2, and any Git 3. Git 4 and later are
+/// refused until a review admits them.
+pub fn supported_version(text: &str) -> bool {
+    let Some((major, rest)) = text.strip_prefix("git version ").and_then(number) else {
+        return false;
+    };
+    let Some((minor, _)) = number(rest) else {
+        return false;
+    };
+    match major {
+        "2" => minor.len() > 2 || (minor.len() == 2 && minor >= "45"),
+        "3" => true,
+        _ => false,
     }
 }

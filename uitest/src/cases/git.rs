@@ -1,7 +1,8 @@
 //! GeppIO Code over a Git repository the runner builds with the system `git`
 //! ([`super::fixtures::prepare_repository`]): the Explorer's decorations, the Git activity,
 //! a comparison, staging and unstaging, the history and the Git window; and over the same
-//! repository in the SHA-256 object format, whose reads and index actions are the same.
+//! repository with Git 3.0's defaults (the SHA-256 object format and `reftable` references),
+//! whose reads and index actions are the same.
 use serde_json::Value;
 
 use super::Case;
@@ -28,7 +29,7 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "code-git-sha256",
-        description: "a SHA-256 Git repository: decorations, changes, a comparison, staging, history",
+        description: "a Git repository of SHA-256 objects and reftable references: decorations, changes, a comparison, staging, history",
         launches: &[SHA256_LAUNCH],
         snapshots: &[
             "explorer",
@@ -50,7 +51,7 @@ pub const LAUNCH: Launch = Launch {
     ..Launch::PLAIN
 };
 
-/// The same repository in the SHA-256 object format.
+/// The same repository with Git 3.0's defaults: SHA-256 objects, `reftable` references.
 pub const SHA256_LAUNCH: Launch = Launch {
     prepare: Some(super::fixtures::prepare_repository_sha256),
     ..LAUNCH
@@ -134,8 +135,8 @@ pub fn git_flow(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("window")
 }
 
-/// [`git_flow`] in the SHA-256 repository, without the Git window: its Explorer, its
-/// activity, a comparison, staging and unstaging, and the history.
+/// [`git_flow`] in the repository with Git 3.0's defaults, without the Git window: its
+/// Explorer, its activity, a comparison, staging and unstaging, and the history.
 pub fn sha256_flow(s: &mut Session) -> Result<(), Failure> {
     let notes = open_and_compare(s)?;
     stage_and_unstage(s, &notes)?;

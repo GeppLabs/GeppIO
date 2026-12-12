@@ -7,20 +7,25 @@
 //!   command and after cleanup, and stops on cancellation or after 15 seconds;
 //! - accepts only an exact top-level `.git` directory: linked worktrees, shallow clones,
 //!   alternates, grafts, replace refs and every link or special file in the metadata refuse;
-//! - copies only `HEAD`, `index`, `packed-refs`, `refs/`, loose objects, matching pack/idx
-//!   pairs and bounded `info/exclude`/`info/attributes` into a fresh private folder under the
-//!   host's temporary folder (never inside the project), and runs Git with that copy as its
-//!   `--git-dir` and a configuration rebuilt from a few validated local `core` values and the
-//!   object format (`fsmonitor = false`, no hooks, aliases, filters, drivers, includes or
+//! - copies only `HEAD`, `index`, `packed-refs`, `refs/`, `reftable/` (its list and the
+//!   tables it names), loose objects, matching pack/idx pairs and bounded
+//!   `info/exclude`/`info/attributes` into a fresh private folder under the host's temporary
+//!   folder (never inside the project), and runs Git with that copy as its `--git-dir` and a
+//!   configuration rebuilt from a few validated local `core` values, the object format and
+//!   the ref storage (`fsmonitor = false`, no hooks, aliases, filters, drivers, includes or
 //!   network);
 //! - parses the original configuration as data only (`config --no-includes --file`,
 //!   [`RepositoryConfig`]) before the folders are copied: SHA-1 or SHA-256 objects with
-//!   references in files; any other extension, filters, `core.worktree`, external excludes or
-//!   attributes, a bare repository and an unknown format refuse. Every object name read
-//!   afterwards, from the copy's walk to each parser of Git's output, has the format's
-//!   length, each object the history reads is hashed with its digest, and the index's
-//!   framing and trailer are checked by the format before Git reads it ([`index::framed`]);
-//!   the index write runs only once the private copy's Git names the same format;
+//!   references in files or in `reftable`; any other extension, filters, `core.worktree`,
+//!   external excludes or attributes, a bare repository and an unknown format refuse. Every
+//!   object name read afterwards, from the copy's walk and `packed-refs` to each parser of
+//!   Git's output, has the format's length, each object the history reads is hashed with its
+//!   digest, and the index's framing and trailer are checked by the format before Git reads
+//!   it ([`index::framed`]); the index write runs only once the private copy's Git names the
+//!   same object format and ref storage;
+//! - lets Git read the branch and the commit of `HEAD` in the private copy, in either ref
+//!   storage ([`Run::head`]): a `HEAD` that names no branch and no commit refuses, and the
+//!   history's later reads must find the commit its snapshot witnessed;
 //! - walks the working tree breadth-first, asking Git's `check-ignore` per level, so
 //!   ignored untracked trees are never entered, and checks folder, rule-file and link
 //!   witnesses around status;
@@ -43,7 +48,7 @@ use std::time::{Duration, Instant};
 
 use geppio_core::explorer::NodeId;
 use geppio_core::explorer::store;
-use geppio_core::git::config::RepositoryConfig;
+use geppio_core::git::config::{RefStorage, RepositoryConfig};
 use geppio_core::git::format::{ObjectEntry, ObjectFormat, fan_out};
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
@@ -62,11 +67,15 @@ use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
-use crate::git_parse::{branch_of, supported_version};
+use crate::git_parse::supported_version;
 use crate::git_process::{self, Io};
 use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, plain_path, verbatim};
 use crate::i18n::Msg;
+
+mod refs;
+
+use refs::{Head, REFERENCES};
 
 type R<T> = Result<T, GitFailure>;
 
@@ -437,15 +446,6 @@ fn resolve_target(link: &str, text: &str) -> Option<String> {
 
 // ---- the operation --------------------------------------------------------------------------
 
-/// The history head: the branch (or detached object) and its object from the original or the
-/// private metadata, with a witness of everything read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Head {
-    reference: Option<String>,
-    oid: Option<String>,
-    witness: String,
-}
-
 /// The working tree's witnesses (`inspectWorkingTree`'s verifier).
 #[derive(Default)]
 struct Worktree {
@@ -490,6 +490,22 @@ impl Run<'_> {
     }
 
     fn invoke(&self, args: &[&str], cap: usize, io: Io<'_>) -> R<Vec<u8>> {
+        self.call(args, cap, Ok(io))?
+            .ok_or(GitFailure::new(GitError::Unavailable))
+    }
+
+    /// A read that answers none with the exit code `none` ([`git_process::query`]).
+    fn query(&self, args: &[&str], none: i32) -> R<Option<Vec<u8>>> {
+        #[cfg(test)]
+        if QUERY_NONE.with(|q| args.first().is_some_and(|a| q.borrow().contains(a))) {
+            return Ok(None);
+        }
+        self.call(args, 4096, Err(none))
+    }
+
+    /// One Git run on the private copy: [`git_process::run`] with `Ok(io)`, or a query that
+    /// answers none with the exit code in `Err`.
+    fn call(&self, args: &[&str], cap: usize, io: Result<Io<'_>, i32>) -> R<Option<Vec<u8>>> {
         self.check()?;
         let home = self
             .temporary
@@ -502,16 +518,17 @@ impl Run<'_> {
             .saturating_duration_since(Instant::now())
             .max(Duration::from_millis(1));
         let cancel = self.cancel;
+        let cancelled = || cancel.load(Ordering::SeqCst);
+        let (executable, home) = (&self.executable, Path::new(home));
         self.timing.ran();
-        let output = git_process::run(
-            &self.executable,
-            &full,
-            Path::new(home),
-            &|| cancel.load(Ordering::SeqCst),
-            cap,
-            remaining,
-            io,
-        )?;
+        let output = match io {
+            Ok(io) => {
+                git_process::run(executable, &full, home, &cancelled, cap, remaining, io).map(Some)
+            }
+            Err(none) => {
+                git_process::query(executable, &full, home, &cancelled, cap, remaining, none)
+            }
+        }?;
         self.check()?;
         self.folder()?;
         Ok(output)
@@ -603,48 +620,61 @@ impl Run<'_> {
             {
                 return Err(GitFailure::unsupported());
             }
-            let meta = lstat(&child)?;
-            let single = file_identity(&host(&child)?).is_some_and(|i| i.links == 1);
-            if meta.kind == Kind::Link
-                || (meta.kind != Kind::Directory && (meta.kind != Kind::File || !single))
-            {
-                return Err(GitFailure::unsupported());
-            }
             let destination = paths::join(target, name);
+            let meta = lstat(&child)?;
             if meta.kind == Kind::Directory {
                 make_dir(&destination)?;
                 self.walk(git, &child, &destination, depth + 1, bytes, format)?;
             } else {
-                *bytes += meta.size as usize;
-                if *bytes > METADATA {
-                    return Err(GitFailure::limit());
-                }
-                let cap = (METADATA - *bytes + meta.size as usize).min(meta.size as usize);
-                write_new(&destination, &bounded_read(&child, cap)?)?;
-                self.timing.copied(meta.size);
+                self.copy_file(&child, meta, &destination, bytes)?;
             }
         }
         Ok(())
     }
 
-    /// `metadataWitness`: the whole refs namespace, HEAD, config, packed-refs, the info
-    /// rules and (with `index`) the index, by identity, times and content.
+    /// One file of the private copy, `meta` its `lstat`: a plain single-link file within the
+    /// metadata budget, written new; returns its bytes.
+    fn copy_file(
+        &self,
+        source: &str,
+        meta: Meta,
+        destination: &str,
+        bytes: &mut usize,
+    ) -> R<Vec<u8>> {
+        let single = file_identity(&host(source)?).is_some_and(|i| i.links == 1);
+        if meta.kind != Kind::File || !single {
+            return Err(GitFailure::unsupported());
+        }
+        *bytes += meta.size as usize;
+        if *bytes > METADATA {
+            return Err(GitFailure::limit());
+        }
+        let cap = (METADATA - *bytes + meta.size as usize).min(meta.size as usize);
+        let copied = bounded_read(source, cap)?;
+        write_new(destination, &copied)?;
+        self.timing.copied(meta.size);
+        Ok(copied)
+    }
+
+    /// `metadataWitness`: the whole refs namespace (`refs/`, `packed-refs`, `reftable/`),
+    /// HEAD, config, the info rules and (with `index`) the index, by identity, times and
+    /// content.
     fn metadata_witness(&self, git: &str, index: bool) -> R<String> {
+        let mut names = vec!["config", "info\\attributes", "info\\exclude"];
+        names.extend(REFERENCES);
+        if index {
+            names.push("index");
+        }
+        self.witness(git, &names)
+    }
+
+    /// The witness of the metadata entries `names` (files or whole folders), by identity,
+    /// times and content.
+    fn witness(&self, git: &str, names: &[&str]) -> R<String> {
         let mut hash = Sha256::new();
         hash.update(inspect(git, Expect::Directory)?.as_bytes());
         let mut nodes = 0usize;
         let mut bytes = 0usize;
-        let mut names = vec![
-            "HEAD",
-            "config",
-            "packed-refs",
-            "refs",
-            "info\\attributes",
-            "info\\exclude",
-        ];
-        if index {
-            names.push("index");
-        }
         for name in names {
             let path = name
                 .split('\\')
@@ -788,116 +818,6 @@ impl Run<'_> {
             }
         }
         Ok(())
-    }
-
-    /// The history head of a metadata folder: the private copy's, every name of the
-    /// repository's `format`; or the original's, read before its configuration (`None`), whose
-    /// names are only compared with the private copy's or witnessed
-    /// ([`listing::names_object`]).
-    fn history_head(&self, git: &str, format: Option<ObjectFormat>) -> R<Head> {
-        self.check()?;
-        let mut witness = Sha256::new();
-        witness.update(inspect(git, Expect::Directory)?.as_bytes());
-        let read = |path: &str, cap: usize, witness: &mut Sha256| -> R<Vec<u8>> {
-            self.check()?;
-            let before = lstat(path)?;
-            if before.size > cap as u64 {
-                return Err(GitFailure::limit());
-            }
-            let bytes = bounded_read(path, before.size as usize)?;
-            let after = lstat(path)?;
-            self.check()?;
-            if before != after {
-                return Err(GitFailure::stale());
-            }
-            witness
-                .update(&path.as_bytes()[git.len()..])
-                .update(before.witness().as_bytes())
-                .update(&bytes);
-            Ok(bytes)
-        };
-        let head_bytes = read(&paths::join(git, "HEAD"), 4096, &mut witness)?;
-        let head = git_status::decode(&head_bytes)?;
-        let head = head.strip_suffix('\n').unwrap_or(head);
-        let Some(reference) = head.strip_prefix("ref: ") else {
-            if !listing::names_object(head, format) {
-                return Err(GitFailure::unsupported());
-            }
-            return Ok(Head {
-                reference: None,
-                oid: Some(head.to_owned()),
-                witness: hex(&witness.finish()),
-            });
-        };
-        if !reference.starts_with("refs/heads/") {
-            return Err(GitFailure::unsupported());
-        }
-        let reference = reference.to_owned();
-        if !relative_name(&reference)
-            || reference.contains("..")
-            || reference.contains("@{")
-            || reference.contains(['~', '^', '?', '*', '[', ' '])
-            || reference
-                .split('/')
-                .any(|p| p.starts_with('.') || p.ends_with(".lock"))
-        {
-            return Err(GitFailure::unsupported());
-        }
-        let parts: Vec<&str> = reference.split('/').collect();
-        let loose = parts
-            .iter()
-            .fold(git.to_owned(), |p, part| paths::join(&p, part));
-        let packed = paths::join(git, "packed-refs");
-        let mut parent = git.to_owned();
-        let mut has_parent = true;
-        for part in &parts[..parts.len() - 1] {
-            self.check()?;
-            parent = paths::join(&parent, part);
-            if !exists(&parent)? {
-                has_parent = false;
-                break;
-            }
-            witness.update(inspect(&parent, Expect::Directory)?.as_bytes());
-        }
-        let mut oid: Option<String> = None;
-        if has_parent && exists(&loose)? {
-            let bytes = read(&loose, 256, &mut witness)?;
-            let text = git_status::decode(&bytes)?;
-            let text = text.strip_suffix('\n').unwrap_or(text);
-            if !listing::names_object(text, format) {
-                return Err(GitFailure::unsupported());
-            }
-            oid = Some(text.to_owned());
-        } else if exists(&packed)? {
-            let bytes = read(&packed, METADATA, &mut witness)?;
-            let mut offset = 0;
-            while offset < bytes.len() {
-                self.check()?;
-                let end = bytes[offset..]
-                    .iter()
-                    .position(|&b| b == b'\n')
-                    .map(|p| p + offset)
-                    .ok_or_else(GitFailure::unsupported)?;
-                if end - offset > 8192 {
-                    return Err(GitFailure::unsupported());
-                }
-                let row = git_status::decode(&bytes[offset..end])?;
-                offset = end + 1;
-                if let Some((name, named)) = listing::packed_ref(row, format)?
-                    && named == reference
-                {
-                    if oid.is_some() {
-                        return Err(GitFailure::unsupported());
-                    }
-                    oid = Some(name.to_owned());
-                }
-            }
-        }
-        Ok(Head {
-            reference: Some(reference),
-            oid,
-            witness: hex(&witness.finish()),
-        })
     }
 
     /// `inspectWorkingTree`: a breadth-first walk where Git decides the ignores per level;
@@ -1388,10 +1308,10 @@ pub fn run_with(
             return Err(error);
         }
         run.timing.mark(Phase::Cleanup);
-        if let Some((head, apply)) = publish.take() {
+        if let Some((witness, apply)) = publish.take() {
             let git = paths::join(&root.path, ".git");
             let republished = (|| {
-                if run.history_head(&git, None)?.witness != head.witness {
+                if run.witness(&git, &REFERENCES)? != witness {
                     return Err(GitFailure::stale());
                 }
                 run.folder()?;
@@ -1421,7 +1341,8 @@ pub fn run_with(
     }
 }
 
-type Publish = Option<(Head, Box<dyn FnOnce(&mut GitStore)>)>;
+/// A history snapshot to publish once the original's reference witness still holds.
+type Publish = Option<(String, Box<dyn FnOnce(&mut GitStore)>)>;
 
 fn body(
     store: &mut GitStore,
@@ -1450,7 +1371,7 @@ fn body(
     inspect(&git, Expect::Directory)?;
     run.phase = GitReason::Metadata;
     // Parents are validated before any path-bearing child is probed.
-    for name in ["info", "refs", "objects", "objects\\info"] {
+    for name in ["info", "refs", "reftable", "objects", "objects\\info"] {
         let child = join(&git, &name.replace('\\', "/"));
         if exists(&child)? {
             inspect(&child, Expect::Directory)?;
@@ -1483,16 +1404,16 @@ fn body(
     if mutation.is_some() && (selected.is_none() || authority.is_none()) {
         return Err(GitFailure::stale());
     }
-    let mut head: Option<Head> = None;
+    let mut witnessed: Option<String> = None;
     if history_op {
-        let read = run.history_head(&git, None)?;
+        let read = run.witness(&git, &REFERENCES)?;
         if let Some((_, state)) = &store.history
-            && state.witness != read.witness
+            && state.witness != read
         {
             store.history = None;
             return Err(GitFailure::stale());
         }
-        head = Some(read);
+        witnessed = Some(read);
         *checked_head = true;
     }
     let metadata = if matches!(request, Request::Compare(_)) || history_op {
@@ -1536,7 +1457,7 @@ fn body(
     make_dir(&shadow)?;
     let mut bytes = 0usize;
     let mut folders = Vec::new();
-    let mut copied_index = None;
+    let (mut copied_index, mut copied_packed) = (None, None);
     for name in ["HEAD", "index", "packed-refs", "refs", "objects"] {
         let source = paths::join(&git, name);
         let target = paths::join(&shadow, name);
@@ -1584,6 +1505,8 @@ fn body(
                 .and_then(|f| f.set_modified(rounded))
                 .map_err(|_| GitFailure::new(GitError::Unavailable))?;
             copied_index = Some(copied);
+        } else if name == "packed-refs" {
+            copied_packed = Some(copied);
         }
         run.timing.mark(Phase::copy_of(name));
     }
@@ -1644,16 +1567,28 @@ fn body(
     if let Some(copied) = &copied_index {
         index::framed(copied, format).map_err(|_| special)?;
     }
+    // Git could miss the branch among rows of the other format and take it for unborn.
+    if let Some(copied) = &copied_packed {
+        listing::packed_refs(copied, format)
+            .map_err(|_| GitFailure::with(GitError::Unsupported, GitReason::Metadata))?;
+    }
+    let storage = checked.storage();
     let private = checked.render();
     #[cfg(test)]
     let private = PRIVATE_CONFIG
         .with(|c| c.borrow().clone())
         .unwrap_or(private);
     overwrite(&config, private.as_bytes())?;
-    // The write runs only where the private copy's Git names the configured format.
+    // The write runs only where the private copy's Git names the configured object format
+    // and ref storage.
     if mutation.is_some() {
-        let shown = run.invoke(&["rev-parse", "--show-object-format"], 256, Io::default())?;
-        if git_status::decode(&shown)?.trim_end() != format.value() {
+        let shown = run.invoke(
+            &["rev-parse", "--show-object-format", "--show-ref-format"],
+            256,
+            Io::default(),
+        )?;
+        let named = [format.value(), storage.value()];
+        if !git_status::decode(&shown)?.lines().eq(named) {
             return Err(GitFailure::with(
                 GitError::Unsupported,
                 GitReason::Configuration,
@@ -1665,6 +1600,14 @@ fn body(
     for (name, source, target) in folders {
         run.walk(&git, &source, &target, 0, &mut bytes, format)?;
         run.timing.mark(Phase::copy_of(name));
+    }
+    if storage == RefStorage::Reftable {
+        run.reftable(&git, &shadow, &mut bytes)?;
+        run.timing.mark(Phase::Copy);
+    }
+    #[cfg(test)]
+    if let Some(edit) = PRIVATE_EDIT.with(std::cell::RefCell::take) {
+        edit(&shadow);
     }
     // Defence in depth: the walk never copies `objects/info`, and the original's alternates
     // were refused above.
@@ -1692,28 +1635,30 @@ fn body(
             listing::staged(row, format).ok_or_else(GitFailure::unsupported)?;
         tracked.push((mode.to_owned(), name.to_owned(), stage));
     }
-    run.timing.mark(Phase::Setup);
     run.phase = GitReason::Metadata;
-    // A status's branch, and the object it names, are checked before the walk and Git's
-    // status run.
-    let mut branch = None;
-    if request == Request::Status {
-        let head = git_status::text(&bounded_read(&paths::join(&shadow, "HEAD"), 4096)?)?;
-        let (name, detached) = branch_of(&head, format)?;
-        if !detached {
-            branch_object(&shadow, &head, format)?;
-        }
-        branch = Some((name, detached));
+    // `HEAD`'s branch and commit, read by Git, before the walk and Git's status run (a
+    // comparison reads `HEAD`'s tree directly).
+    let head = match request {
+        Request::Compare(_) => None,
+        _ => Some(run.head(format)?),
+    };
+    run.timing.mark(Phase::Setup);
+    if let (Some(witnessed), Some(head)) = (witnessed, &head) {
+        return history_read(
+            store,
+            request,
+            run,
+            head.clone(),
+            witnessed,
+            publish,
+            format,
+        );
     }
-    if let Some(head) = head {
-        // The private copy's names are of the format, so the equal original's are too.
-        let private = run.history_head(&shadow, Some(format))?;
-        if private.oid != head.oid || private.reference != head.reference {
-            store.history = None;
-            return Err(GitFailure::stale());
-        }
-        return history_read(store, request, run, head, publish, format);
-    }
+    let branch = head
+        .as_ref()
+        .filter(|_| request == Request::Status)
+        .map(Head::shown);
+    let unborn = head.is_some_and(|head| head.oid.is_none());
     run.phase = GitReason::WorktreeSpecial;
     let tree = run.working_tree(&path, &tracked)?;
     run.timing.mark(Phase::Walk);
@@ -1768,8 +1713,9 @@ fn body(
         return Ok(Reply::Status(status));
     }
     if let (Some((_, stage)), Some(change), Some(authority)) = (mutation, selected, authority) {
+        let action = (stage, unborn);
         return mutate(
-            store, run, &path, &git, &shadow, &tree, &change, stage, &metadata, &authority, format,
+            store, run, &path, &git, &shadow, &tree, &change, action, &metadata, &authority, format,
         );
     }
     // Compare: HEAD → saved disk bytes.
@@ -1820,44 +1766,9 @@ fn body(
     }))
 }
 
-/// The private copy's branch (`HEAD` is `ref: <reference>`, checked by [`branch_of`]) names
-/// an object of the format, by the rule of [`Run::history_head`]: its loose reference, less
-/// its trailing LF, is a name of the format, and its `packed-refs` row parses with the
-/// format. Anything else (another length, a symbolic branch, other text) refuses as metadata:
-/// Git would read it as a broken branch and list every file as added. An unborn branch
-/// passes.
-fn branch_object(shadow: &str, head: &str, format: ObjectFormat) -> R<()> {
-    let head = head.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
-    let Some(reference) = head.strip_prefix("ref: ") else {
-        return Ok(());
-    };
-    let loose = join(shadow, reference);
-    let packed = paths::join(shadow, "packed-refs");
-    let named = if exists(&loose)? && lstat(&loose)?.kind == Kind::File {
-        let bytes = bounded_read(&loose, 256)?;
-        let text = git_status::decode(&bytes)?;
-        listing::names_object(text.strip_suffix('\n').unwrap_or(text), Some(format))
-    } else if exists(&packed)? {
-        let bytes = bounded_read(&packed, METADATA)?;
-        let suffix = format!(" {reference}");
-        String::from_utf8_lossy(&bytes)
-            .split('\n')
-            .filter(|row| row.ends_with(&suffix))
-            .all(|row| {
-                matches!(listing::packed_ref(row, Some(format)),
-                    Ok(Some((_, named))) if named == reference)
-            })
-    } else {
-        true
-    };
-    if !named {
-        return Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
-    }
-    Ok(())
-}
-
 /// The index write, in a repository whose object format is `format`, every index read and
-/// every object name of that format.
+/// every object name of that format; `(stage, unborn)`: Stage or Unstage, and whether Git
+/// read `HEAD` as an unborn branch.
 #[allow(clippy::too_many_arguments)]
 fn mutate(
     store: &mut GitStore,
@@ -1867,7 +1778,7 @@ fn mutate(
     shadow: &str,
     tree: &Worktree,
     change: &GitChange,
-    stage: bool,
+    (stage, unborn): (bool, bool),
     metadata: &str,
     authority: &Authority,
     format: ObjectFormat,
@@ -1919,26 +1830,11 @@ fn mutate(
             oid,
         });
     } else if !stage {
-        let head = git_status::text(&bounded_read(&paths::join(shadow, "HEAD"), 4096)?)?;
-        // The same checks as the status branch before the name joins a path.
-        let (_, detached) = branch_of(&head, format)?;
-        let head = head.trim();
-        let reference = (!detached).then(|| head[5..].to_owned());
-        let packed_path = paths::join(shadow, "packed-refs");
-        let packed = if exists(&packed_path)? {
-            git_status::decode(&bounded_read(&packed_path, METADATA)?)?.to_owned()
-        } else {
-            String::new()
-        };
-        let unborn = match &reference {
-            Some(reference) => {
-                !exists(&join(shadow, reference))?
-                    && !packed
-                        .split('\n')
-                        .any(|line| line.ends_with(&format!(" {reference}")))
-            }
-            None => false,
-        };
+        // Unstaging on an unborn branch removes the entry, which Git lists as added there;
+        // otherwise it takes `HEAD`'s.
+        if unborn && change.index != 'A' {
+            return Err(GitFailure::stale());
+        }
         if !unborn {
             let rows = run.invoke(
                 &["ls-tree", "-z", "HEAD", "--", &change.name],
@@ -2075,13 +1971,15 @@ fn mutate(
 }
 
 /// `GitHistoryStore.read`: a page, a commit's details or a historical comparison, from the
-/// private copy, every object name of `format`; the retained state is published only after
-/// the grant and HEAD hold.
+/// private copy, every object name of `format`; `head` is the private copy's `HEAD`, which a
+/// snapshot's later reads must find at the commit it witnessed, and the retained state is
+/// published only after the grant and the original's reference `witness` hold.
 fn history_read(
     store: &mut GitStore,
     request: Request,
     run: &mut Run<'_>,
     head: Head,
+    witness: String,
     publish: &mut Publish,
     format: ObjectFormat,
 ) -> R<Reply> {
@@ -2089,7 +1987,8 @@ fn history_read(
     let state = if request == Request::History {
         HistoryState {
             snapshot: store.issue(),
-            witness: head.witness.clone(),
+            witness: witness.clone(),
+            head: head.oid.clone(),
             cursor: None,
             next: head.oid.clone(),
             commits: BTreeMap::new(),
@@ -2104,10 +2003,11 @@ fn history_read(
             .map(|(_, s)| s.clone())
             .ok_or_else(GitFailure::stale)?
     };
+    // The private copy's `HEAD` resolves to the commit the snapshot witnessed.
     if store
         .history
         .as_ref()
-        .is_some_and(|(_, s)| s.witness != head.witness)
+        .is_some_and(|(_, s)| s.witness != witness || s.head != head.oid)
     {
         store.history = None;
         return Err(GitFailure::stale());
@@ -2212,7 +2112,8 @@ fn history_read(
             }
             let updated = HistoryState {
                 snapshot: state.snapshot,
-                witness: head.witness.clone(),
+                witness: witness.clone(),
+                head: state.head,
                 cursor,
                 next,
                 commits,
@@ -2220,7 +2121,7 @@ fn history_read(
                 detail,
             };
             *publish = Some((
-                head,
+                witness,
                 Box::new(move |store: &mut GitStore| store.history = Some((root, updated))),
             ));
             Ok(Reply::Page(page))
@@ -2287,7 +2188,7 @@ fn history_read(
             let mut updated = state;
             updated.detail = Some((commit, files));
             *publish = Some((
-                head,
+                witness,
                 Box::new(move |store: &mut GitStore| store.history = Some((root, updated))),
             ));
             Ok(Reply::Commit(detail))
@@ -2328,6 +2229,10 @@ fn history_read(
     }
 }
 
+/// A test's change to a private copy, given the copy's metadata folder.
+#[cfg(test)]
+type PrivateEdit = Box<dyn FnOnce(&str)>;
+
 #[cfg(test)]
 thread_local! {
     /// The last private folder this thread created (tests check its removal).
@@ -2338,6 +2243,12 @@ thread_local! {
     /// Metadata files (by name in the real `.git`) written over after the write's last witness
     /// check (tests of its checks of the configuration and the index).
     static LATE_WRITES: std::cell::RefCell<Vec<(&'static str, Vec<u8>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// A change to the private copy once it is made, before Git reads it (tests of what the
+    /// copy's `HEAD` must resolve to).
+    static PRIVATE_EDIT: std::cell::RefCell<Option<PrivateEdit>> = const { std::cell::RefCell::new(None) };
+    /// The Git queries (by their command; `for-each-ref`: an empty listing) that answer none
+    /// without running (tests of a read of `HEAD` that fails as if the branch were missing).
+    static QUERY_NONE: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[cfg(test)]
@@ -2349,52 +2260,69 @@ mod tests {
 
     #[test]
     fn versions_branches_and_patches() {
+        // Git 2.45 or later in 2, any Git 3; Git 4 and later wait for a review.
         for (text, ok) in [
-            ("git version 2.40.0.windows.1\n", true),
+            ("git version 2.45.0", true),
+            ("git version 2.45.0.windows.1\n", true),
             ("git version 2.53.0.windows.2", true),
             ("git version 2.100.1", true),
+            ("git version 3.0.0", true),
+            ("git version 3.1.0.windows.1", true),
+            ("git version 3.10.2", true),
+            ("git version 3.0.0-rc0", true),
+            ("git version 2.44.0", false),
+            ("git version 2.44.9.windows.1", false),
+            ("git version 2.045.0", false),
+            ("git version 3.0", false),
+            ("git version 2.40.0.windows.1\n", false),
             ("git version 2.39.5", false),
             ("git version 2.4.0", false),
-            ("git version 3.0.0", false),
+            ("git version 4.0.0", false),
+            ("git version 10.0.0", false),
+            ("git version 3", false),
+            ("git version 3.", false),
+            ("git version 03.0.0", false),
+            ("git version 3.01.0", false),
             ("git version 2.0100.0", false),
             ("git version 2.45", false),
+            ("git version 1.45.0", false),
+            ("version 3.0.0", false),
         ] {
             assert_eq!(supported_version(text), ok, "{text}");
         }
-        for format in [SHA1, SHA256] {
-            assert_eq!(
-                branch_of("ref: refs/heads/main\n", format).unwrap(),
-                ("main".into(), false)
-            );
-            assert_eq!(
-                branch_of("ref: refs/heads/feature/x\n", format).unwrap().0,
-                "feature/x"
-            );
-            for bad in [
-                "ref: refs/heads/a..b",
-                "ref: refs/heads/a.lock",
-                "ref: refs/heads/.x",
-                "ref: refs/heads/a~1",
-                "ref: refs/heads/",
-                "ref: refs/tags/v1",
-                "abc",
-            ] {
-                assert!(branch_of(bad, format).is_err(), "{bad}");
-            }
+        // The version message names that floor in both languages.
+        for locale in [geppio_i18n::Locale::En, geppio_i18n::Locale::PtBr] {
+            let text = geppio_i18n::text(locale, Msg::GitErrorVersion);
+            assert!(text.contains(" 2.45 ") && !text.contains("2.40"), "{text}");
         }
-        // A detached object's name has the format's length.
-        let detached = "8f283991ce48".to_owned() + &"a".repeat(28);
+        // The branch and the detached object Git prints for `HEAD`.
         assert_eq!(
-            branch_of(&detached, SHA1).unwrap(),
-            ("8f283991ce48".into(), true)
+            listing::branch(b"refs/heads/feature/x\n"),
+            Ok("refs/heads/feature/x".to_owned())
         );
-        assert!(branch_of(&detached, SHA256).is_err());
+        assert!(listing::branch(b"refs/tags/v1\n").is_err());
+        let head = |reference: Option<&str>, oid: Option<String>| Head {
+            reference: reference.map(str::to_owned),
+            oid,
+        };
         let detached = "8f283991ce48".to_owned() + &"a".repeat(52);
         assert_eq!(
-            branch_of(&detached, SHA256).unwrap(),
+            listing::object(format!("{detached}\n").as_bytes(), SHA256).as_ref(),
+            Ok(&detached)
+        );
+        assert!(listing::object(detached.as_bytes(), SHA1).is_err());
+        assert_eq!(
+            head(None, Some(detached.clone())).shown(),
             ("8f283991ce48".into(), true)
         );
-        assert!(branch_of(&detached, SHA1).is_err());
+        assert_eq!(
+            head(Some("refs/heads/feature/x"), Some(detached)).shown(),
+            ("feature/x".into(), false)
+        );
+        assert_eq!(
+            head(Some("refs/heads/main"), None).shown(),
+            ("main".into(), false)
+        );
         let a = "1".repeat(40);
         let b = "2".repeat(40);
         let entry = |oid: &str| IndexEntry {
@@ -2489,6 +2417,24 @@ mod tests {
             .unwrap_or_else(|e| panic!("fixture git {args:?}: {e:?}"))
         }
 
+        /// A query of plain Git on the real repository (controls only): its output, or none
+        /// on the exit code `none` without output.
+        fn query(&self, args: &[&str], none: i32) -> R<Option<Vec<u8>>> {
+            let mut full = vec!["-C".to_owned(), self.repo.clone()];
+            full.extend(args.iter().map(|a| (*a).to_owned()));
+            let home = Path::new(&self.home);
+            let limit = Duration::from_secs(30);
+            git_process::query(
+                &self.executable,
+                &full,
+                home,
+                &|| false,
+                OUTPUT,
+                limit,
+                none,
+            )
+        }
+
         fn write(&self, name: &str, text: &str) {
             let path = join(&self.repo, name);
             if let Some(parent) = paths::parent(&path) {
@@ -2503,14 +2449,38 @@ mod tests {
             self.repo_teste_in(SHA1);
         }
 
-        /// [`Self::repo_teste`] in the object format `format`, named so that Git's default
-        /// never decides it.
+        /// [`Self::repo_teste`] in the object format `format`, its references in files, both
+        /// named so that Git's default never decides them.
         fn repo_teste_in(&self, format: ObjectFormat) {
-            let object_format = format!("--object-format={}", format.value());
+            self.repo_teste_with(format, RefStorage::Files);
+        }
+
+        /// `git init` of the object format and ref storage named, on branch `main`; checks
+        /// what Git made.
+        fn init(&self, format: ObjectFormat, storage: RefStorage) {
             self.git(
-                &["init", "--quiet", "--initial-branch=main", &object_format],
+                &[
+                    "init",
+                    "--quiet",
+                    "--initial-branch=main",
+                    &format!("--object-format={}", format.value()),
+                    &format!("--ref-format={}", storage.value()),
+                ],
                 b"",
             );
+            let made = self.git(
+                &["rev-parse", "--show-object-format", "--show-ref-format"],
+                b"",
+            );
+            assert_eq!(
+                String::from_utf8(made).unwrap(),
+                format!("{}\n{}\n", format.value(), storage.value())
+            );
+        }
+
+        /// [`Self::repo_teste`] in the object format and ref storage named.
+        fn repo_teste_with(&self, format: ObjectFormat, storage: RefStorage) {
+            self.init(format, storage);
             let commits: [(&str, &[(&str, &str)]); 3] = [
                 (
                     "Cria o projeto\n",
@@ -2571,6 +2541,18 @@ mod tests {
         }
     }
 
+    /// A status's changes as the real Git's porcelain rows (`XY name`), sorted.
+    #[cfg(windows)]
+    fn rows(status: &GitStatus) -> Vec<String> {
+        let mut rows: Vec<String> = status
+            .changes
+            .iter()
+            .map(|c| format!("{}{} {}", c.index, c.working, c.name))
+            .collect();
+        rows.sort();
+        rows
+    }
+
     #[cfg(windows)]
     fn columns(status: &GitStatus) -> Vec<(String, char, char)> {
         status
@@ -2581,9 +2563,9 @@ mod tests {
     }
 
     /// A status records where its time went: the phases that start Git or write files, the Git
-    /// programs it starts (the version, the configuration and index listings, one ignore check
-    /// per level of the walk, the status) and the files its private copy took; a folder that is
-    /// not a repository stops before it starts or copies anything.
+    /// programs it starts (the version, the configuration and index listings, the two reads of
+    /// `HEAD`, one ignore check per level of the walk, the status) and the files its private
+    /// copy took; a folder that is not a repository stops before it starts or copies anything.
     #[cfg(windows)]
     #[test]
     fn a_status_records_its_phases_and_the_programs_it_ran() {
@@ -2595,9 +2577,9 @@ mod tests {
         let mut store = GitStore::new();
         status_of(&mut store, &root);
         let spent = store.take_timing();
-        // Three setup runs, an ignore check per level of the walk (the root's entries, then
-        // those of `src` and `docs`), the status.
-        assert_eq!(spent.programs, 3 + 2 + 1, "{spent:?}");
+        // Three setup runs, the branch and the commit of `HEAD`, an ignore check per level of
+        // the walk (the root's entries, then those of `src` and `docs`), the status.
+        assert_eq!(spent.programs, 3 + 2 + 2 + 1, "{spent:?}");
         assert!(spent.files > 3 && spent.bytes > 0, "{spent:?}");
         for phase in [
             Phase::Copy,
@@ -2903,19 +2885,22 @@ mod tests {
     }
 
     /// In either format, an object or a reference named with the other format's length
-    /// refuses the operation as metadata: a loose object or a pack refuses status; a branch,
-    /// its `packed-refs` row or a detached `HEAD` refuses status and history, and so does a
-    /// branch that names its object otherwise (symbolically, in uppercase, with more text).
-    /// GeppIO reads only `HEAD`'s branch, so a tag of the other length is left to Git, except
-    /// a `packed-refs` row while the branch is packed too, which history parses whole: a loose
-    /// tag passes; a `packed-refs` row passes a SHA-1 Git and stops a SHA-256 one (a failed
-    /// run). With each one removed the repository reads again.
+    /// refuses the operation as metadata: a loose object or a pack refuses status; a branch
+    /// or a detached `HEAD` Git cannot read, and any `packed-refs` row of the other length
+    /// (where Git could miss the branch and take it for unborn), refuse status and history; in
+    /// `reftable`, a table of the other format does too. A loose tag of the other length is
+    /// left to Git, which never reads it here. With each one removed the repository reads
+    /// again.
     #[cfg(windows)]
     #[test]
     fn a_name_of_the_other_format_refuses() {
         let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
         for (format, other) in [(SHA1, SHA256), (SHA256, SHA1)] {
-            let Some(fixture) = Fixture::new(&format!("other-{}", format.value())) else {
+            let (Some(fixture), Some(tables), Some(foreign_tables)) = (
+                Fixture::new(&format!("other-{}", format.value())),
+                Fixture::new(&format!("other-reftable-{}", format.value())),
+                Fixture::new(&format!("other-reftable-of-{}", other.value())),
+            ) else {
                 return;
             };
             fixture.repo_teste_in(format);
@@ -2939,22 +2924,21 @@ mod tests {
             assert_eq!(status(&mut store), Err(refused), "{format:?}");
             std::fs::remove_file(&pack).unwrap();
             assert_eq!(status(&mut store), Ok(()));
-            // A branch, a detached `HEAD` and a packed reference naming the other length, and
-            // a branch naming its object otherwise.
+            // A branch, a symbolic branch's target and a detached `HEAD` naming the other
+            // length, which Git cannot read.
             let history = |store: &mut GitStore| history_of(store, &root).map(|_| ());
             let branch = join(&git, "refs/heads/main");
             let named = std::fs::read_to_string(&branch).unwrap();
             let object = named.trim_end().to_owned();
-            for odd in [
-                format!("{foreign}\n"),
-                "ref: refs/heads/outra\n".to_owned(),
-                named.to_uppercase(),
-                format!("{object} x\n"),
-            ] {
-                std::fs::write(&branch, &odd).unwrap();
-                assert_eq!(status(&mut store), Err(refused), "{format:?} {odd:?}");
-                assert_eq!(history(&mut store), Err(refused), "{format:?} {odd:?}");
-            }
+            let outra = join(&git, "refs/heads/outra");
+            std::fs::write(&branch, format!("{foreign}\n")).unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            assert_eq!(history(&mut store), Err(refused), "{format:?}");
+            std::fs::write(&branch, "ref: refs/heads/outra\n").unwrap();
+            std::fs::write(&outra, format!("{foreign}\n")).unwrap();
+            assert_eq!(status(&mut store), Err(refused), "{format:?}");
+            assert_eq!(history(&mut store), Err(refused), "{format:?}");
+            std::fs::remove_file(&outra).unwrap();
             std::fs::write(&branch, &named).unwrap();
             let head = join(&git, "HEAD");
             let symbolic = std::fs::read(&head).unwrap();
@@ -2962,30 +2946,45 @@ mod tests {
             assert_eq!(status(&mut store), Err(refused), "{format:?}");
             assert_eq!(history(&mut store), Err(refused), "{format:?}");
             std::fs::write(&head, &symbolic).unwrap();
-            std::fs::remove_file(&branch).unwrap();
+            // Any `packed-refs` row of the other length, the branch's or a tag's, with the
+            // branch packed or loose. With the branch packed, plain Git shows why: a SHA-1 Git
+            // misses it and takes it for unborn, a SHA-256 one fails.
             let packed = join(&git, "packed-refs");
             let header = "# pack-refs with: peeled fully-peeled sorted \n";
-            std::fs::write(&packed, format!("{header}{foreign} refs/heads/main\n")).unwrap();
-            assert_eq!(status(&mut store), Err(refused), "{format:?}");
-            assert_eq!(history(&mut store), Err(refused), "{format:?}");
-            // A tag of the other length: with the branch packed beside it, history parses
-            // every row and refuses. Status checks only the branch's row and leaves the rest
-            // to Git: a SHA-1 Git finds its branch without reading the 64-hex tag row, a
-            // SHA-256 Git stops on the 40-hex row, which is a failed run (unavailable).
             let tagged = format!("{header}{object} refs/heads/main\n{foreign} refs/tags/v1\n");
-            std::fs::write(&packed, tagged).unwrap();
             let by_git = match format {
-                ObjectFormat::Sha1 => Ok(()),
+                ObjectFormat::Sha1 => Ok(None),
                 ObjectFormat::Sha256 => Err(GitFailure::new(GitError::Unavailable)),
             };
-            assert_eq!(status(&mut store), by_git, "{format:?}");
-            assert_eq!(history(&mut store), Err(refused), "{format:?}");
-            // With the branch loose GeppIO reads no `packed-refs`, but Git's status and
-            // history runs still do (to resolve names), with the same outcome.
-            std::fs::write(&branch, &named).unwrap();
-            assert_eq!(status(&mut store), by_git, "{format:?}");
-            assert_eq!(history(&mut store), by_git, "{format:?}");
+            for (file, loose) in [
+                (format!("{header}{foreign} refs/heads/main\n"), false),
+                (tagged.clone(), false),
+                (tagged, true),
+                (
+                    format!("{header}{object} refs/heads/main\n^{foreign}\n"),
+                    true,
+                ),
+            ] {
+                if loose {
+                    std::fs::write(&branch, &named).unwrap();
+                } else if exists(&branch).unwrap() {
+                    std::fs::remove_file(&branch).unwrap();
+                }
+                std::fs::write(&packed, &file).unwrap();
+                if !loose {
+                    let read = fixture.query(&["rev-parse", "--verify", "-q", "HEAD"], 1);
+                    assert_eq!(read, by_git, "plain Git, {format:?} {file:?}");
+                }
+                assert_eq!(status(&mut store), Err(refused), "{format:?} {file:?}");
+                assert_eq!(history(&mut store), Err(refused), "{format:?} {file:?}");
+            }
+            // The branch packed alone reads.
+            std::fs::remove_file(&branch).unwrap();
+            std::fs::write(&packed, format!("{header}{object} refs/heads/main\n")).unwrap();
+            assert_eq!(status(&mut store), Ok(()), "{format:?}");
+            assert_eq!(history(&mut store), Ok(()), "{format:?}");
             std::fs::remove_file(&packed).unwrap();
+            std::fs::write(&branch, &named).unwrap();
             let tag = join(&git, "refs/tags/v1");
             std::fs::create_dir_all(paths::parent(&tag).unwrap()).unwrap();
             std::fs::write(&tag, format!("{foreign}\n")).unwrap();
@@ -2994,6 +2993,201 @@ mod tests {
             std::fs::remove_file(&tag).unwrap();
             assert_eq!(status(&mut store), Ok(()));
             assert_eq!(history(&mut store), Ok(()));
+            // In `reftable`, a table of the other format named in the list.
+            tables.repo_teste_with(format, RefStorage::Reftable);
+            foreign_tables.repo_teste_with(other, RefStorage::Reftable);
+            let root = tables.root();
+            let list = join(&tables.repo, ".git/reftable/tables.list");
+            let own = std::fs::read(&list).unwrap();
+            let theirs = join(&foreign_tables.repo, ".git/reftable");
+            let named = std::fs::read_to_string(paths::join(&theirs, "tables.list")).unwrap();
+            let table = named.lines().last().unwrap();
+            std::fs::copy(
+                paths::join(&theirs, table),
+                join(&tables.repo, &format!(".git/reftable/{table}")),
+            )
+            .unwrap();
+            let mut store = GitStore::new();
+            let cancel = AtomicBool::new(false);
+            for listed in [
+                format!("{table}\n"),
+                format!("{}{table}\n", String::from_utf8_lossy(&own)),
+            ] {
+                std::fs::write(&list, listed).unwrap();
+                assert_eq!(
+                    run(&mut store, Request::Status, &root, &cancel).map(|_| ()),
+                    Err(refused),
+                    "{format:?}"
+                );
+                assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(refused));
+            }
+            std::fs::write(&list, &own).unwrap();
+            assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+        }
+    }
+
+    /// In either format, a `packed-refs` file that Git's halving lookup could misread refuses
+    /// as metadata before Git reads the branch: a comment inside (a long one, before or after
+    /// another record), where plain Git misses the packed branch and finds it missing, as the
+    /// control shows, or empty lines inside. Status and history refuse, and so does Unstage
+    /// under an authority of that metadata, leaving the index the same, byte for byte. Put
+    /// back, the repository reads again.
+    #[cfg(windows)]
+    #[test]
+    fn a_packed_refs_file_git_could_misread_refuses() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        let cancel = AtomicBool::new(false);
+        for format in ObjectFormat::ALL {
+            let Some(fixture) = Fixture::new(&format!("packed-layout-{}", format.value())) else {
+                return;
+            };
+            fixture.repo_teste_in(format);
+            fixture.git(&["pack-refs", "--all"], b"");
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let git = join(&fixture.repo, ".git");
+            let (packed, index) = (join(&git, "packed-refs"), join(&git, "index"));
+            let original = std::fs::read(&packed).unwrap();
+            let object = String::from_utf8(fixture.git(&["rev-parse", "HEAD"], b"")).unwrap();
+            let object = object.trim_end();
+            let header = "# pack-refs with: peeled fully-peeled sorted \n";
+            let (a, main) = (
+                format!("{object} refs/heads/a\n"),
+                format!("{object} refs/heads/main\n"),
+            );
+            let comment = format!("#{}\n", "z".repeat(1000));
+            for (file, misread) in [
+                (format!("{header}{a}{comment}{main}"), true),
+                (format!("{header}{comment}{main}"), true),
+                (format!("{header}{a}{}{main}", "\n".repeat(40)), false),
+                (format!("{header}{}{main}", "\n".repeat(20)), false),
+            ] {
+                let status = status_of(&mut store, &root);
+                let leia = status.changes.iter().find(|c| c.name == "LEIA-ME.md");
+                let leia = leia.unwrap().id;
+                std::fs::write(&packed, &file).unwrap();
+                if misread {
+                    let read = fixture.query(&["rev-parse", "--verify", "-q", "HEAD"], 1);
+                    let found = fixture.query(&["show-ref", "--exists", "refs/heads/main"], 2);
+                    assert_eq!((read, found), (Ok(None), Ok(None)), "plain Git, {file:?}");
+                }
+                let metadata = probe(&root, &cancel).metadata_witness(&git, true).unwrap();
+                store.authority.as_mut().unwrap().metadata = metadata;
+                let before = std::fs::read(&index).unwrap();
+                let unstaged = run(&mut store, Request::Unstage(leia), &root, &cancel);
+                assert_eq!(unstaged, Err(refused), "{format:?} {file:?}");
+                assert_eq!(std::fs::read(&index).unwrap(), before);
+                let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
+                assert_eq!(status, Err(refused), "{format:?} {file:?}");
+                assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(refused));
+                std::fs::write(&packed, &original).unwrap();
+            }
+            assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+            assert!(history_of(&mut store, &root).is_ok());
+        }
+    }
+
+    /// A `HEAD` whose branch names a tree or a file, or which is detached at one, refuses
+    /// status and history as metadata, in either format: Git peels it to no commit and finds
+    /// the branch there. A branch naming an annotated tag reads as the tag's commit, as Git
+    /// reads it.
+    #[cfg(windows)]
+    #[test]
+    fn a_head_that_names_no_commit_refuses() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        for format in ObjectFormat::ALL {
+            let Some(fixture) = Fixture::new(&format!("no-commit-{}", format.value())) else {
+                return;
+            };
+            fixture.repo_teste_in(format);
+            fixture.git(&["tag", "-a", "-m", "Marca", "v1"], b"");
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let name = |revision: &str| {
+                String::from_utf8(fixture.git(&["rev-parse", revision], b"")).unwrap()
+            };
+            let (commit, tree, blob, tag) = (
+                name("HEAD"),
+                name("HEAD^{tree}"),
+                name("HEAD:LEIA-ME.md"),
+                name("v1"),
+            );
+            let expected = columns(&status_of(&mut store, &root));
+            let git = join(&fixture.repo, ".git");
+            let (branch, head) = (join(&git, "refs/heads/main"), join(&git, "HEAD"));
+            let symbolic = std::fs::read(&head).unwrap();
+            for (path, object) in [(&branch, &tree), (&branch, &blob), (&head, &tree)] {
+                std::fs::write(path, object).unwrap();
+                let status = run(&mut store, Request::Status, &root, &AtomicBool::new(false));
+                assert_eq!(status.map(|_| ()), Err(refused), "{format:?} {object}");
+                assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(refused));
+                std::fs::write(&head, &symbolic).unwrap();
+                std::fs::write(&branch, &commit).unwrap();
+            }
+            std::fs::write(&branch, &tag).unwrap();
+            let status = status_of(&mut store, &root);
+            assert_eq!(
+                (status.branch.as_str(), columns(&status)),
+                ("main", expected)
+            );
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("history from the tag's commit");
+            };
+            assert_eq!(page.commits[0].hash, commit[..12]);
+        }
+    }
+
+    /// A current branch that points to another branch reads again, in both ref storages and
+    /// both object formats: Git resolves it, and the branch shown is the one it names; with
+    /// that branch missing it is an unborn branch, as Git reads it. In files, a branch whose
+    /// file holds its commit in uppercase or followed by more text is that commit for Git.
+    #[cfg(windows)]
+    #[test]
+    fn a_branch_that_points_to_another_branch_reads_again() {
+        for storage in [RefStorage::Files, RefStorage::Reftable] {
+            for format in ObjectFormat::ALL {
+                let tag = format!("symbolic-{}-{}", storage.value(), format.value());
+                let Some(fixture) = Fixture::new(&tag) else {
+                    return;
+                };
+                fixture.repo_teste_with(format, storage);
+                let root = fixture.root();
+                let mut store = GitStore::new();
+                let commit = String::from_utf8(fixture.git(&["rev-parse", "HEAD"], b"")).unwrap();
+                let expected = columns(&status_of(&mut store, &root));
+                fixture.git(&["branch", "outra"], b"");
+                fixture.git(
+                    &["symbolic-ref", "refs/heads/main", "refs/heads/outra"],
+                    b"",
+                );
+                let status = status_of(&mut store, &root);
+                assert_eq!((status.branch.as_str(), status.detached), ("outra", false));
+                assert_eq!(columns(&status), expected, "{tag}");
+                let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                    panic!("history");
+                };
+                assert!(page.commits.len() == 3 && !page.unborn && !page.detached);
+                fixture.git(&["update-ref", "-d", "refs/heads/outra"], b"");
+                // Git's own view of an unborn branch: every entry of the index is added.
+                let status = status_of(&mut store, &root);
+                assert_eq!(status.branch, "outra");
+                assert_eq!(rows(&status), real_status(&fixture), "{tag}");
+                assert!(rows(&status).contains(&"A  package.json".to_owned()));
+                let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                    panic!("unborn history");
+                };
+                assert!(page.unborn && page.commits.is_empty() && !page.detached);
+                if storage == RefStorage::Files {
+                    let branch = join(&fixture.repo, ".git/refs/heads/main");
+                    for odd in [commit.to_uppercase(), format!("{} x\n", commit.trim_end())] {
+                        std::fs::write(&branch, &odd).unwrap();
+                        let status = status_of(&mut store, &root);
+                        assert_eq!(status.branch, "main", "{odd:?}");
+                        assert_eq!(columns(&status), expected, "{odd:?}");
+                        assert!(history_of(&mut store, &root).is_ok(), "{odd:?}");
+                    }
+                }
+            }
         }
     }
 
@@ -3067,15 +3261,7 @@ mod tests {
             let written = std::fs::read(&index).unwrap();
             assert!(index::ordinary(Some(&written), SHA256).is_ok(), "{name}");
         };
-        fixture.git(
-            &[
-                "init",
-                "--quiet",
-                "--initial-branch=main",
-                "--object-format=sha256",
-            ],
-            b"",
-        );
+        fixture.init(SHA256, RefStorage::Files);
         fixture.write("novo.txt", "novo\n");
         assert!(!exists(&index).unwrap());
         act(&mut store, "novo.txt", true);
@@ -3887,5 +4073,625 @@ mod tests {
             std::fs::metadata(&marker).is_ok(),
             "the textconv driver is effective"
         );
+    }
+
+    /// Stages (`true`) or unstages `name` from a fresh status, which must offer it; the index
+    /// written is an ordinary one of `format`.
+    #[cfg(windows)]
+    fn act(store: &mut GitStore, fixture: &Fixture, name: &str, stage: bool, format: ObjectFormat) {
+        let root = fixture.root();
+        let status = status_of(store, &root);
+        let Some(change) = status.changes.iter().find(|c| c.name == name) else {
+            panic!("no change of {name} in {status:?}");
+        };
+        assert!(
+            if stage { change.stage } else { change.unstage },
+            "{change:?}"
+        );
+        let request = if stage {
+            Request::Stage(change.id)
+        } else {
+            Request::Unstage(change.id)
+        };
+        let cancel = AtomicBool::new(false);
+        assert_eq!(
+            run(store, request, &root, &cancel),
+            Ok(Reply::Mutated),
+            "{name}"
+        );
+        let written = std::fs::read(join(&fixture.repo, ".git/index")).unwrap();
+        assert!(index::ordinary(Some(&written), format).is_ok(), "{name}");
+    }
+
+    /// A repository with `reftable` references, in both object formats (SHA-256 with
+    /// `reftable` is Git 3.0's default), through the same boundary: on its unborn branch,
+    /// status, an empty history, Stage and Unstage; then status with its branch, a comparison,
+    /// the history with a commit's details, Stage and Unstage, the real Git agreeing. After Git
+    /// compacts its tables into one it reads the same, with a table the list does not name and
+    /// another file beside the list.
+    #[cfg(windows)]
+    #[test]
+    fn a_reftable_repository_through_the_isolated_boundary() {
+        for format in ObjectFormat::ALL {
+            let Some(fixture) = Fixture::new(&format!("reftable-{}", format.value())) else {
+                return;
+            };
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let cancel = AtomicBool::new(false);
+            fixture.init(format, RefStorage::Reftable);
+            fixture.write("novo.txt", "novo\n");
+            let status = status_of(&mut store, &root);
+            assert_eq!((status.branch.as_str(), status.detached), ("main", false));
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("unborn history");
+            };
+            assert!(page.unborn && page.commits.is_empty() && !page.detached);
+            act(&mut store, &fixture, "novo.txt", true, format);
+            assert_eq!(real_status(&fixture), ["A  novo.txt"]);
+            act(&mut store, &fixture, "novo.txt", false, format);
+            assert_eq!(real_status(&fixture), ["?? novo.txt"]);
+            std::fs::remove_file(join(&fixture.repo, "novo.txt")).unwrap();
+            fixture.repo_teste_with(format, RefStorage::Reftable);
+            let expected = [
+                ("LEIA-ME.md".to_owned(), 'M', ' '),
+                ("src/main.ts".to_owned(), ' ', 'M'),
+                ("docs/notas.txt".to_owned(), '?', '?'),
+            ];
+            let status = status_of(&mut store, &root);
+            assert_eq!((status.branch.as_str(), status.detached), ("main", false));
+            assert_eq!(columns(&status), expected);
+            let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+            match run(
+                &mut store,
+                Request::Compare(main.unwrap().id),
+                &root,
+                &cancel,
+            ) {
+                Ok(Reply::Comparison(c)) => assert_eq!(
+                    (c.original.as_str(), c.modified.as_str()),
+                    (
+                        "export function main() {\n  return 1\n}\n",
+                        "export function main() {\n  return 2\n}\n"
+                    )
+                ),
+                other => panic!("compare: {other:?}"),
+            }
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("history");
+            };
+            let subjects: Vec<&str> = page.commits.iter().map(|c| c.subject.as_str()).collect();
+            assert_eq!(
+                subjects,
+                [
+                    "Documenta o guia de uso",
+                    "Adiciona o módulo principal",
+                    "Cria o projeto"
+                ]
+            );
+            assert!(!page.unborn && !page.detached);
+            let commit = Request::HistoryCommit {
+                snapshot: page.snapshot,
+                commit: page.commits[1].id,
+            };
+            let Ok(Reply::Commit(detail)) = run(&mut store, commit, &root, &cancel) else {
+                panic!("commit");
+            };
+            let names: Vec<(&str, char)> = detail
+                .files
+                .iter()
+                .map(|f| (f.name.as_str(), f.status))
+                .collect();
+            assert_eq!(names, [("src/main.ts", 'A'), ("src/util.ts", 'A')]);
+            // Compacted, with a table the list does not name and another file beside it.
+            fixture.git(&["pack-refs", "--all"], b"");
+            let reftable = join(&fixture.repo, ".git/reftable");
+            let list = std::fs::read_to_string(paths::join(&reftable, "tables.list")).unwrap();
+            assert_eq!(list.lines().count(), 1, "{list}");
+            let unlisted = "0x0000000000ff-0x0000000000ff-00000000.ref";
+            std::fs::write(paths::join(&reftable, unlisted), b"not a table").unwrap();
+            std::fs::write(paths::join(&reftable, "notas.tmp"), b"").unwrap();
+            assert_eq!(columns(&status_of(&mut store, &root)), expected);
+            act(&mut store, &fixture, "src/main.ts", true, format);
+            act(&mut store, &fixture, "LEIA-ME.md", false, format);
+            act(&mut store, &fixture, "docs/notas.txt", true, format);
+            assert_eq!(
+                real_status(&fixture),
+                [" M LEIA-ME.md", "A  docs/notas.txt", "M  src/main.ts"]
+            );
+            assert!(matches!(history_of(&mut store, &root), Ok(Reply::Page(_))));
+            let last = LAST_TEMPORARY
+                .with(|t| t.borrow().clone())
+                .expect("a private copy");
+            assert!(!exists(&last).unwrap(), "private copies are removed");
+        }
+    }
+
+    /// In `reftable`, a branch that moves rewrites only the tables, which both witnesses
+    /// cover: the status snapshot no longer authorizes Stage, and the history snapshot's next
+    /// read is stale, nothing written; a lock file beside the list makes a run stale until it
+    /// goes. With the branch back and a fresh status, the same Stage passes.
+    #[cfg(windows)]
+    #[test]
+    fn a_branch_move_in_reftable_invalidates_the_authority() {
+        let Some(fixture) = Fixture::new("reftable-move") else {
+            return;
+        };
+        fixture.repo_teste_with(SHA256, RefStorage::Reftable);
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        let git = join(&fixture.repo, ".git");
+        let index = paths::join(&git, "index");
+        let status = status_of(&mut store, &root);
+        let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+        let main = main.unwrap().id;
+        let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+            panic!("history");
+        };
+        let head = String::from_utf8(fixture.git(&["rev-parse", "HEAD"], b"")).unwrap();
+        // Only the tables change: `HEAD`, `refs/heads` and the index stay as they were.
+        let fixed =
+            || ["HEAD", "refs/heads", "index"].map(|path| std::fs::read(join(&git, path)).unwrap());
+        let before = fixed();
+        let before_index = std::fs::read(&index).unwrap();
+        fixture.git(&["update-ref", "refs/heads/main", "HEAD~1"], b"");
+        assert_eq!(fixed(), before);
+        assert_eq!(
+            run(&mut store, Request::Stage(main), &root, &cancel),
+            Err(GitFailure::stale())
+        );
+        assert_eq!(std::fs::read(&index).unwrap(), before_index);
+        let commit = Request::HistoryCommit {
+            snapshot: page.snapshot,
+            commit: page.commits[0].id,
+        };
+        assert_eq!(
+            run(&mut store, commit, &root, &cancel),
+            Err(GitFailure::stale())
+        );
+        fixture.git(&["update-ref", "refs/heads/main", head.trim_end()], b"");
+        let lock = join(&git, "reftable/tables.list.lock");
+        std::fs::write(&lock, b"").unwrap();
+        assert_eq!(
+            run(&mut store, Request::Status, &root, &cancel).map(|_| ()),
+            Err(GitFailure::stale())
+        );
+        std::fs::remove_file(&lock).unwrap();
+        act(&mut store, &fixture, "src/main.ts", true, SHA256);
+    }
+
+    /// A private copy whose `HEAD` does not resolve to the commit witnessed refuses. A
+    /// `reftable` copy without its list or with an empty one (where Git's own status lists
+    /// every file as added) or without its tables refuses status, history and Unstage as
+    /// metadata, writing nothing. In both ref storages, a branch whose commit `rev-parse` does
+    /// not give is unborn only when `show-ref` finds it missing and Git's full listing of the
+    /// references does not hold it: otherwise status and Unstage refuse as metadata, and even
+    /// then the write refuses an Unstage of a change that is not an added file, which it would
+    /// remove; and a history snapshot whose next read's copy resolves `HEAD` to another commit
+    /// is stale.
+    #[cfg(windows)]
+    #[test]
+    fn a_private_copy_whose_head_does_not_resolve_refuses() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        let cancel = AtomicBool::new(false);
+        let Some(fixture) = Fixture::new("unresolved") else {
+            return;
+        };
+        fixture.repo_teste_with(SHA256, RefStorage::Reftable);
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let index = join(&fixture.repo, ".git/index");
+        // The copy without its list (0), with an empty list (1), without its tables (2).
+        let unresolved = |kind: u8| -> PrivateEdit {
+            Box::new(move |shadow: &str| {
+                let folder = join(shadow, "reftable");
+                let list = paths::join(&folder, "tables.list");
+                match kind {
+                    0 => std::fs::remove_file(&list).unwrap(),
+                    1 => std::fs::write(&list, b"").unwrap(),
+                    _ => {
+                        for entry in std::fs::read_dir(&folder).unwrap() {
+                            let entry = entry.unwrap();
+                            if entry.file_name() != "tables.list" {
+                                std::fs::remove_file(entry.path()).unwrap();
+                            }
+                        }
+                    }
+                }
+            })
+        };
+        // The control: Git's own status of the copy without its list, and with an empty one.
+        let control = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let observed = |kind: u8| -> PrivateEdit {
+            let seen = control.clone();
+            let (executable, home) = (fixture.executable.clone(), fixture.home.clone());
+            let repo = fixture.repo.clone();
+            let edit = unresolved(kind);
+            Box::new(move |shadow: &str| {
+                edit(shadow);
+                let args = [
+                    format!("--git-dir={shadow}"),
+                    format!("--work-tree={repo}"),
+                    "status".to_owned(),
+                    "--porcelain=v1".to_owned(),
+                ];
+                let home = Path::new(&home);
+                let limit = Duration::from_secs(30);
+                let output = git_process::run(
+                    &executable,
+                    &args,
+                    home,
+                    &|| false,
+                    OUTPUT,
+                    limit,
+                    Io::default(),
+                );
+                seen.borrow_mut().push(output.unwrap());
+            })
+        };
+        let consumed = || PRIVATE_EDIT.with(|e| e.borrow().is_none());
+        for kind in 0..3 {
+            let status = status_of(&mut store, &root);
+            let leia = status.changes.iter().find(|c| c.name == "LEIA-ME.md");
+            let leia = leia.unwrap().id;
+            let before = std::fs::read(&index).unwrap();
+            let edit = if kind < 2 {
+                observed(kind)
+            } else {
+                unresolved(kind)
+            };
+            PRIVATE_EDIT.with(|e| *e.borrow_mut() = Some(edit));
+            assert_eq!(
+                run(&mut store, Request::Unstage(leia), &root, &cancel),
+                Err(refused),
+                "{kind}"
+            );
+            assert!(consumed(), "{kind}");
+            assert_eq!(std::fs::read(&index).unwrap(), before);
+            for request in [Request::Status, Request::History] {
+                PRIVATE_EDIT.with(|e| *e.borrow_mut() = Some(unresolved(kind)));
+                let result = run(&mut store, request, &root, &cancel).map(|_| ());
+                assert_eq!(result, Err(refused), "{kind} {request:?}");
+                assert!(consumed(), "{kind} {request:?}");
+            }
+        }
+        for output in control.borrow().iter() {
+            let output = String::from_utf8(output.clone()).unwrap();
+            assert!(output.contains("A  package.json"), "{output}");
+        }
+        assert_eq!(control.borrow().len(), 2);
+        // A branch that exists, in both ref storages: `rev-parse` gives no commit (a read that
+        // failed), then `show-ref` finds it missing too; Git's full listing of the references
+        // (here from a real table, or `packed-refs` and loose files) still holds it, so both
+        // refuse. With the listing empty as well, Git's status still finds the commit, and the
+        // write refuses on its own an Unstage that would remove the entry.
+        let Some(files) = Fixture::new("unresolved-files") else {
+            return;
+        };
+        files.repo_teste_with(SHA256, RefStorage::Files);
+        for fixture in [&fixture, &files] {
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let index = join(&fixture.repo, ".git/index");
+            let before = std::fs::read(&index).unwrap();
+            for none in [&["rev-parse"][..], &["rev-parse", "show-ref"]] {
+                let status = status_of(&mut store, &root);
+                let leia = status.changes.iter().find(|c| c.name == "LEIA-ME.md");
+                let leia = leia.unwrap().id;
+                QUERY_NONE.with(|q| *q.borrow_mut() = none.to_vec());
+                let unstaged = run(&mut store, Request::Unstage(leia), &root, &cancel);
+                let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
+                QUERY_NONE.with(|q| q.borrow_mut().clear());
+                assert_eq!(
+                    (unstaged.map(|_| ()), status),
+                    (Err(refused), Err(refused)),
+                    "{none:?}"
+                );
+            }
+            QUERY_NONE.with(|q| *q.borrow_mut() = vec!["rev-parse", "show-ref", "for-each-ref"]);
+            let shown = status_of(&mut store, &root);
+            let leia = shown.changes.iter().find(|c| c.name == "LEIA-ME.md");
+            let removal = run(
+                &mut store,
+                Request::Unstage(leia.unwrap().id),
+                &root,
+                &cancel,
+            );
+            QUERY_NONE.with(|q| q.borrow_mut().clear());
+            assert!(
+                rows(&shown).contains(&"M  LEIA-ME.md".to_owned()),
+                "{shown:?}"
+            );
+            assert_eq!(removal, Err(GitFailure::stale()));
+            assert_eq!(std::fs::read(&index).unwrap(), before);
+        }
+        // A history snapshot's next read finds `HEAD` at another commit in its copy.
+        for storage in [RefStorage::Files, RefStorage::Reftable] {
+            let Some(fixture) = Fixture::new(&format!("witnessed-{}", storage.value())) else {
+                return;
+            };
+            fixture.repo_teste_with(SHA256, storage);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let head = String::from_utf8(fixture.git(&["rev-parse", "HEAD"], b"")).unwrap();
+            let parent = String::from_utf8(fixture.git(&["rev-parse", "HEAD~1"], b"")).unwrap();
+            let saved = paths::join(&fixture.base, "saved-reftable");
+            if storage == RefStorage::Reftable {
+                fixture.git(&["update-ref", "refs/heads/main", parent.trim_end()], b"");
+                let tables = join(&fixture.repo, ".git/reftable");
+                std::fs::create_dir(&saved).unwrap();
+                for entry in std::fs::read_dir(&tables).unwrap() {
+                    let entry = entry.unwrap();
+                    std::fs::copy(
+                        entry.path(),
+                        paths::join(&saved, &entry.file_name().to_string_lossy()),
+                    )
+                    .unwrap();
+                }
+                fixture.git(&["update-ref", "refs/heads/main", head.trim_end()], b"");
+            }
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("history");
+            };
+            let older: Box<dyn FnOnce(&str)> = match storage {
+                RefStorage::Files => Box::new(move |shadow: &str| {
+                    std::fs::write(join(shadow, "refs/heads/main"), parent).unwrap();
+                }),
+                RefStorage::Reftable => Box::new(move |shadow: &str| {
+                    let tables = join(shadow, "reftable");
+                    std::fs::remove_dir_all(&tables).unwrap();
+                    std::fs::create_dir(&tables).unwrap();
+                    for entry in std::fs::read_dir(&saved).unwrap() {
+                        let entry = entry.unwrap();
+                        let name = entry.file_name().to_string_lossy().into_owned();
+                        std::fs::copy(entry.path(), paths::join(&tables, &name)).unwrap();
+                    }
+                }),
+            };
+            let commit = Request::HistoryCommit {
+                snapshot: page.snapshot,
+                commit: page.commits[1].id,
+            };
+            PRIVATE_EDIT.with(|e| *e.borrow_mut() = Some(older));
+            assert_eq!(
+                run(&mut store, commit, &root, &cancel),
+                Err(GitFailure::stale())
+            );
+            assert!(store.history.is_none(), "{storage:?}");
+            let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                panic!("history again");
+            };
+            let commit = Request::HistoryCommit {
+                snapshot: page.snapshot,
+                commit: page.commits[1].id,
+            };
+            assert!(matches!(
+                run(&mut store, commit, &root, &cancel),
+                Ok(Reply::Commit(_))
+            ));
+        }
+    }
+
+    /// A private configuration of the other ref storage (as if it were rendered wrong) never
+    /// reaches the write: the private copy's Git names another ref storage right after the
+    /// configuration run, so Stage stops after the version, configuration and format runs,
+    /// before the object folder is copied, with the configuration's message, and the index is
+    /// the same, byte for byte; a status refuses as metadata, since Git cannot read `HEAD`.
+    #[cfg(windows)]
+    #[test]
+    fn a_private_configuration_of_the_other_ref_storage_writes_nothing() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        let cancel = AtomicBool::new(false);
+        for storage in [RefStorage::Files, RefStorage::Reftable] {
+            let Some(fixture) = Fixture::new(&format!("private-{}", storage.value())) else {
+                return;
+            };
+            fixture.repo_teste_with(SHA256, storage);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let other = match storage {
+                RefStorage::Files => "extensions.refstorage\nreftable\0",
+                RefStorage::Reftable => "",
+            };
+            let listing = format!(
+                "core.repositoryformatversion\n1\0extensions.objectformat\nsha256\0{other}"
+            );
+            let wrong = RepositoryConfig::parse(&listing).unwrap().render();
+            let status = status_of(&mut store, &root);
+            let main = status.changes.iter().find(|c| c.name == "src/main.ts");
+            let before = std::fs::read(join(&fixture.repo, ".git/index")).unwrap();
+            PRIVATE_CONFIG.with(|c| *c.borrow_mut() = Some(wrong.clone()));
+            let result = run(&mut store, Request::Stage(main.unwrap().id), &root, &cancel);
+            let spent = store.take_timing();
+            let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
+            PRIVATE_CONFIG.with(|c| *c.borrow_mut() = None);
+            assert_eq!(
+                result,
+                Err(GitFailure::with(
+                    GitError::Unsupported,
+                    GitReason::Configuration
+                )),
+                "{storage:?}"
+            );
+            assert_eq!(
+                (spent.of(Phase::Objects), spent.programs),
+                (0, 3),
+                "{spent:?}"
+            );
+            assert_eq!(status, Err(refused), "{storage:?}");
+            assert_eq!(
+                std::fs::read(join(&fixture.repo, ".git/index")).unwrap(),
+                before
+            );
+        }
+    }
+
+    /// The private copy of `reftable/` holds `tables.list` and exactly the tables it names: a
+    /// table the list does not name and another file stay out. A named table missing from the
+    /// folder, or a lock file (the list's or a table's, in either letter case), makes the run
+    /// stale; a list missing or malformed, the folder missing or a junction in its place, and
+    /// a hard-linked table refuse as metadata. With each put back, the repository reads again.
+    #[cfg(windows)]
+    #[test]
+    fn the_reftable_copy_takes_only_the_listed_tables() {
+        let Some(fixture) = Fixture::new("reftable-copy") else {
+            return;
+        };
+        fixture.repo_teste_with(SHA256, RefStorage::Reftable);
+        fixture.git(&["pack-refs", "--all"], b"");
+        let root = fixture.root();
+        let mut store = GitStore::new();
+        let cancel = AtomicBool::new(false);
+        let reftable = join(&fixture.repo, ".git/reftable");
+        let list_path = paths::join(&reftable, "tables.list");
+        let list = std::fs::read_to_string(&list_path).unwrap();
+        let table = list.trim_end().to_owned();
+        assert_eq!(list.lines().count(), 1, "{list}");
+        let unlisted = paths::join(&reftable, "0x0000000000ff-0x0000000000ff-00000000.ref");
+        std::fs::write(&unlisted, b"not a table").unwrap();
+        std::fs::write(paths::join(&reftable, "notas.tmp"), b"").unwrap();
+        // What the copy holds.
+        let copied = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = copied.clone();
+        let listed: PrivateEdit = Box::new(move |shadow: &str| {
+            for entry in std::fs::read_dir(join(shadow, "reftable")).unwrap() {
+                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+                seen.borrow_mut().push(name);
+            }
+        });
+        PRIVATE_EDIT.with(|e| *e.borrow_mut() = Some(listed));
+        assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+        let mut expected = vec!["tables.list".to_owned(), table.clone()];
+        expected.sort();
+        copied.borrow_mut().sort();
+        assert_eq!(*copied.borrow(), expected);
+        let status = |store: &mut GitStore| run(store, Request::Status, &root, &cancel).map(|_| ());
+        let metadata = Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
+        // Stale: a named table missing, a lock file.
+        let missing = "0x000000000010-0x000000000010-0badc0de.ref";
+        std::fs::write(&list_path, format!("{table}\n{missing}\n")).unwrap();
+        assert_eq!(status(&mut store), Err(GitFailure::stale()));
+        std::fs::write(&list_path, &list).unwrap();
+        for lock in [
+            "tables.list.lock".to_owned(),
+            format!("{table}.lock"),
+            "X.LOCK".into(),
+        ] {
+            let path = paths::join(&reftable, &lock);
+            std::fs::write(&path, b"").unwrap();
+            assert_eq!(status(&mut store), Err(GitFailure::stale()), "{lock}");
+            std::fs::remove_file(&path).unwrap();
+        }
+        // Metadata: the list malformed or missing, the folder missing or a junction.
+        std::fs::write(&list_path, "x\n").unwrap();
+        assert_eq!(status(&mut store), metadata);
+        std::fs::remove_file(&list_path).unwrap();
+        assert_eq!(status(&mut store), metadata);
+        std::fs::write(&list_path, &list).unwrap();
+        let away = join(&fixture.repo, ".git/reftable-away");
+        std::fs::rename(&reftable, &away).unwrap();
+        assert_eq!(status(&mut store), metadata);
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", &reftable, &away])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if made {
+            let result = status(&mut store);
+            let _ = std::process::Command::new("cmd")
+                .args(["/c", "rmdir", &reftable])
+                .status();
+            assert_eq!(result, metadata, "junction");
+        }
+        std::fs::rename(&away, &reftable).unwrap();
+        // A hard-linked table.
+        let linked = paths::join(&fixture.base, "linked.ref");
+        std::fs::hard_link(paths::join(&reftable, &table), &linked).unwrap();
+        assert_eq!(status(&mut store), metadata);
+        std::fs::remove_file(&linked).unwrap();
+        assert_eq!(status_of(&mut store, &root).changes.len(), 3);
+    }
+
+    /// In both ref storages, the history's snapshot witnesses every reference: a tag created
+    /// while the current branch stays makes its next read stale and drops it; a new snapshot
+    /// reads. A `HEAD` that names a reference outside the branches refuses status and history
+    /// as metadata.
+    #[cfg(windows)]
+    #[test]
+    fn the_history_witness_covers_every_reference() {
+        let refused = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+        let cancel = AtomicBool::new(false);
+        for storage in [RefStorage::Files, RefStorage::Reftable] {
+            let Some(fixture) = Fixture::new(&format!("references-{}", storage.value())) else {
+                return;
+            };
+            fixture.repo_teste_with(SHA256, storage);
+            let root = fixture.root();
+            let mut store = GitStore::new();
+            let detail = |store: &mut GitStore| {
+                let Ok(Reply::Page(page)) = history_of(store, &root) else {
+                    panic!("history");
+                };
+                Request::HistoryCommit {
+                    snapshot: page.snapshot,
+                    commit: page.commits[1].id,
+                }
+            };
+            let commit = detail(&mut store);
+            fixture.git(&["tag", "v1"], b"");
+            assert_eq!(
+                run(&mut store, commit, &root, &cancel),
+                Err(GitFailure::stale()),
+                "{storage:?}"
+            );
+            assert!(store.history.is_none(), "{storage:?}");
+            let commit = detail(&mut store);
+            assert!(matches!(
+                run(&mut store, commit, &root, &cancel),
+                Ok(Reply::Commit(_))
+            ));
+            fixture.git(&["symbolic-ref", "HEAD", "refs/tags/v1"], b"");
+            let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
+            assert_eq!(status, Err(refused), "{storage:?}");
+            assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(refused));
+            fixture.git(&["symbolic-ref", "HEAD", "refs/heads/main"], b"");
+            assert_eq!(status_of(&mut store, &root).branch, "main");
+        }
+    }
+
+    /// A detached `HEAD` in both ref storages and both object formats: status shows its
+    /// commit's first 12 digits as detached, the history pages from it, and Unstage takes
+    /// `HEAD`'s entry back.
+    #[cfg(windows)]
+    #[test]
+    fn a_detached_head_in_both_ref_formats() {
+        for storage in [RefStorage::Files, RefStorage::Reftable] {
+            for format in ObjectFormat::ALL {
+                let tag = format!("detached-{}-{}", storage.value(), format.value());
+                let Some(fixture) = Fixture::new(&tag) else {
+                    return;
+                };
+                fixture.repo_teste_with(format, storage);
+                fixture.git(&["checkout", "--quiet", "--detach"], b"");
+                let head = fixture.git(&["rev-parse", "HEAD"], b"");
+                let root = fixture.root();
+                let mut store = GitStore::new();
+                let status = status_of(&mut store, &root);
+                assert!(status.detached, "{tag}");
+                assert_eq!(status.branch.as_bytes(), &head[..12]);
+                assert_eq!(status.changes.len(), 3);
+                let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
+                    panic!("detached history");
+                };
+                assert!(page.detached && !page.unborn && page.commits.len() == 3);
+                act(&mut store, &fixture, "LEIA-ME.md", false, format);
+                assert_eq!(
+                    real_status(&fixture),
+                    [" M LEIA-ME.md", " M src/main.ts", "?? docs/notas.txt"]
+                );
+            }
+        }
     }
 }
