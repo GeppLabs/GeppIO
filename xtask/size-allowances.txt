@@ -1,3 +1,6 @@
+../GeppUI/src/geppui-board/src/reflow.rs 818
+../GeppUI/src/geppui/src/editor/find_widget.rs 1057
+../GeppUI/src/geppui/src/editor/view.rs 2727
 src/geppio-core/src/workbench/commands.rs 991
 src/geppio-core/src/workbench/presentations.rs 851
 src/geppio-core/src/workbench/session.rs 1454
@@ -15,6 +18,3 @@ src/geppio/src/recovery_view.rs 840
 src/geppio/src/search_view.rs 1587
 src/geppio/src/terminal_view.rs 2012
 src/geppio/src/workbench.rs 1972
-src/geppui-board/src/reflow.rs 818
-src/geppui/src/editor/find_widget.rs 1057
-src/geppui/src/editor/view.rs 2727

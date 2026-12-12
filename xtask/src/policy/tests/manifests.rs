@@ -84,6 +84,47 @@ fn path_dependencies_stay_inside_the_repository() {
     assert!(!inside_repository("examples/consumer", "../../../outside"));
 }
 
+/// The root manifest may take the three libraries from GeppUI beside the repository, each by
+/// its name from its own folder and by that relative path only.
+#[test]
+fn the_root_takes_only_the_libraries_from_geppui_beside_it() {
+    let libraries = "geppui-board = { path = \"../GeppUI/src/geppui-board\" }\n\
+                     geppui = { path = \"../GeppUI/src/geppui\" }\n\
+                     geppui-board-view = { path = \"../GeppUI/src/geppui-board-view\" }\n";
+    let text = root(libraries, "");
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &text).0),
+        Vec::<String>::new()
+    );
+    let elsewhere = root(
+        "other = { path = \"../GeppUI/src/geppui\" }\n\
+         geppui = { path = \"../GeppUI/src/geppui-board\" }\n\
+         geppui-board = { path = \"../GeppUI/src/geppui-board/\" }\n\
+         geppui-board-view = { path = \"../GeppUI/../GeppUI/src/geppui-board-view\" }\n\
+         geppui-text = { path = \"../GeppUI/src/geppui-text\" }\n\
+         sibling = { path = \"../Other/src/geppui\" }\n\
+         drive = { path = \"C:/GeppUI/src/geppui\" }\n",
+        "",
+    );
+    let found = messages(&check_root("Cargo.toml", &elsewhere).0);
+    assert_eq!(found.len(), 7, "{found:#?}");
+    assert!(
+        found[0].contains(
+            "`other` path `../GeppUI/src/geppui` leaves the repository; only GeppUI's \
+             libraries may, each from its path: `geppui-board` from \
+             `../GeppUI/src/geppui-board`, `geppui` from `../GeppUI/src/geppui`, \
+             `geppui-board-view` from `../GeppUI/src/geppui-board-view`"
+        ),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .all(|message| message.contains("leaves the repository")),
+        "{found:#?}"
+    );
+}
+
 #[test]
 fn git_dependencies_are_only_the_pinned_framework() {
     let text = format!(
@@ -172,6 +213,67 @@ fn member_dependencies_come_from_the_workspace_only() {
     }
 }
 
+/// A crate takes its workspace from the folders above it, never from one it names: GeppUI's
+/// libraries, built from beside the repository, are checked by the same rule.
+#[test]
+fn a_package_never_names_its_workspace() {
+    for entry in [
+        "workspace = \"../../Shadow\"",
+        "workspace = '../Shadow'",
+        "workspace.path = \"x\"",
+    ] {
+        let text = MEMBER.replace(
+            "version.workspace = true\n",
+            &format!("version.workspace = true\n{entry}\n"),
+        );
+        let found = messages(&check_member("../GeppUI/src/geppui/Cargo.toml", &text));
+        assert_eq!(
+            found,
+            vec![
+                "../GeppUI/src/geppui/Cargo.toml: line 4: `[package] workspace` is not \
+                 allowed: a crate takes its workspace, and what it inherits, from the root \
+                 manifest above it"
+            ],
+            "{entry}"
+        );
+    }
+}
+
+/// A feature turned on in `[workspace.dependencies]` reaches every crate that takes the
+/// dependency, so a test-only one would reach the shipped build.
+#[test]
+fn the_workspace_turns_on_no_test_only_feature() {
+    let text = root(
+        "tool = { version = \"=1.0.0\", features = [\"derive\", \"automation\"] }\n\
+         lib = { path = \"src/lib\", features = [\"other/test-support\"] }\n\
+         fine = { version = \"=1.0.0\", features = [\"derive\"] }\n",
+        "",
+    );
+    let found = messages(&check_root("Cargo.toml", &text).0);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found[0].starts_with(
+            "Cargo.toml: line 13: `tool` turns on `automation` for every crate that takes it \
+             from the workspace, shipped builds included"
+        ),
+        "{found:#?}"
+    );
+    assert!(
+        found[1].starts_with("Cargo.toml: line 14: `lib` turns on `other/test-support`"),
+        "{found:#?}"
+    );
+    let framework = root("", "").replace(
+        &format!("rev = \"{PIN}\" }}\ngpui_platform"),
+        &format!("rev = \"{PIN}\", features = [\"test-support\"] }}\ngpui_platform"),
+    );
+    let found = messages(&check_root("Cargo.toml", &framework).0);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].contains("`gpui` turns on `test-support`"),
+        "{found:#?}"
+    );
+}
+
 #[test]
 fn members_need_workspace_lints_and_allowed_tables() {
     let without_lints = MEMBER.replace("[lints]\nworkspace = true\n", "");
@@ -195,55 +297,6 @@ fn members_need_workspace_lints_and_allowed_tables() {
             .iter()
             .all(|message| message.contains("is not allowed"))
     );
-}
-
-fn consumer(gpui_rev: &str, extra: &str) -> String {
-    format!(
-        "[package]\nname = \"consumer\"\n\n[workspace]\n\n[dependencies]\n\
-         geppui = {{ path = \"../../src/geppui\" }}\n{}{}\n[profile.dev]\ndebug = 0\n{extra}",
-        framework("gpui", gpui_rev),
-        framework("gpui_platform", PIN),
-    )
-}
-
-#[test]
-fn the_consumer_uses_the_workspace_pin() {
-    let base = "examples/consumer";
-    assert!(check_consumer("c/Cargo.toml", base, &consumer(PIN, ""), Some(PIN)).is_empty());
-
-    let found = messages(&check_consumer(
-        "c/Cargo.toml",
-        base,
-        &consumer(OTHER_PIN, ""),
-        Some(PIN),
-    ));
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains(&format!(
-        "`gpui` is at `rev` {OTHER_PIN}, the workspace pins {PIN}"
-    )));
-
-    let elsewhere = consumer(PIN, "").replace("../../src/geppui", "../../../geppui");
-    let found = messages(&check_consumer("c/Cargo.toml", base, &elsewhere, Some(PIN)));
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains("leaves the repository"));
-
-    let fork = consumer(PIN, "").replacen(UI_FRAMEWORK_REPOSITORY, "https://example.org/fork", 1);
-    let found = messages(&check_consumer("c/Cargo.toml", base, &fork, Some(PIN)));
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains("git source `https://example.org/fork`"));
-}
-
-#[test]
-fn the_consumer_keeps_both_framework_crates_and_its_tables() {
-    let base = "examples/consumer";
-    let without = consumer(PIN, "").replace(&framework("gpui_platform", PIN), "");
-    let found = messages(&check_consumer("c/Cargo.toml", base, &without, Some(PIN)));
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains("`gpui_platform` must come from"));
-
-    let patched = consumer(PIN, "[patch.crates-io]\n[profile.release]\n");
-    let found = messages(&check_consumer("c/Cargo.toml", base, &patched, Some(PIN)));
-    assert_eq!(found.len(), 2, "{found:#?}");
 }
 
 /// The compile guard of the `automation` feature takes debug assertions as the sign of a test
@@ -359,16 +412,6 @@ fn the_perf_profile_must_be_release_with_debug_assertions_only() {
         assert_eq!(found.len(), 1, "{other:?}: {found:#?}");
         assert!(found[0].contains("is not allowed"), "{found:#?}");
     }
-    // The example outside the workspace has neither extra profile.
-    let consumer = consumer(PIN, "[profile.perf]\ninherits = \"release\"\n");
-    let found = messages(&check_consumer(
-        "c/Cargo.toml",
-        "examples/consumer",
-        &consumer,
-        Some(PIN),
-    ));
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains("`[profile.perf]` is not allowed"));
 }
 
 #[test]

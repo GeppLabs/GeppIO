@@ -14,20 +14,25 @@ fn a_library_that_names_the_product_fails_in_any_case() {
     let names = vec!["AcmeLabs".to_owned(), "Widgetry".to_owned()];
     let files = vec![
         (
-            "src/geppui/src/a.rs".to_owned(),
+            "../GeppUI/src/geppui/src/a.rs".to_owned(),
             "fn a() {}\n// the widgetry app\n".to_owned(),
         ),
         (
-            "src/geppui-board/Cargo.toml".to_owned(),
+            "../GeppUI/src/geppui-board/Cargo.toml".to_owned(),
             "description = \"for ACMELABS\"\n".to_owned(),
         ),
         (
-            "src/geppui-board-view/src/c.rs".to_owned(),
+            "../GeppUI/src/geppui-board-view/src/c.rs".to_owned(),
             "/// Draws the Widgetry board.\n".to_owned(),
         ),
         (
             "src/widgetry-core/src/b.rs".to_owned(),
             "// Widgetry may name itself\n".to_owned(),
+        ),
+        // Only the files beside the repository, in GeppUI, are the libraries'.
+        (
+            "src/geppui/src/d.rs".to_owned(),
+            "// part of Widgetry\n".to_owned(),
         ),
     ];
     let found: Vec<(String, bool)> = check(&names, &files)
@@ -37,9 +42,9 @@ fn a_library_that_names_the_product_fails_in_any_case() {
     assert_eq!(
         found,
         [
-            ("src/geppui/src/a.rs".to_owned(), true),
-            ("src/geppui-board/Cargo.toml".to_owned(), true),
-            ("src/geppui-board-view/src/c.rs".to_owned(), true),
+            ("../GeppUI/src/geppui/src/a.rs".to_owned(), true),
+            ("../GeppUI/src/geppui-board/Cargo.toml".to_owned(), true),
+            ("../GeppUI/src/geppui-board-view/src/c.rs".to_owned(), true),
         ]
     );
     assert!(

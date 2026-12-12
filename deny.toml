@@ -1,10 +1,11 @@
 # Transitive-dependency policy, enforced by cargo-deny 0.20.2.
 # Run: cargo deny --locked check -W unmaintained   (unmaintained advisories are recorded warnings)
-# It applies to every lockfile of the repository: the workspace's, the example program's
-# (examples/geppui-consumer) and the plugin engine module's (src/geppio-plugin-engine/module),
-# each checked from its own folder. The module's workspace holds the JavaScript engine (rquickjs,
-# compiled only to WebAssembly) and the precompiler (wasmtime with its Cranelift compiler, run
-# only at build time); the application's workspace has wasmtime without a compiler.
+# It applies to every lockfile of the repository: the workspace's (which also resolves the
+# dependencies of GeppUI's libraries, built from ../GeppUI) and the plugin engine module's
+# (src/geppio-plugin-engine/module), each checked from its own folder. The module's workspace
+# holds the JavaScript engine (rquickjs, compiled only to WebAssembly) and the precompiler
+# (wasmtime with its Cranelift compiler, run only at build time); the application's workspace
+# has wasmtime without a compiler.
 [graph]
 # Windows is the only validated target; Linux and macOS sources get their own review.
 targets = ["x86_64-pc-windows-msvc"]

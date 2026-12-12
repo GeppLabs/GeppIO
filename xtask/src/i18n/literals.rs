@@ -1,7 +1,8 @@
 //! The text that stays out of the Rust source: no lookup of a message by its pt-BR sentence
 //! (the transitional `legacy` path is gone), and no string literal holding a non-ASCII
 //! letter in non-test code, except the entries of [`ALLOWLIST`], each with its reason (a
-//! literal that is not interface text). A sentence the user reads is a catalog message.
+//! literal that is not interface text). A sentence the user reads is a catalog message. The
+//! libraries' code (GeppUI's, beside the repository) follows the same rule, without exceptions.
 
 use std::collections::BTreeSet;
 
@@ -10,6 +11,7 @@ use serde_json::Value;
 use super::{SOURCE_FOLDER, TEXT_DOC, is_test_file, non_test};
 use crate::report::Violation;
 use crate::rust_source;
+use crate::sibling::is_library;
 
 /// Literals with a non-ASCII letter that non-test source may hold: one per line, the path,
 /// the literal as a JSON string and the reason, separated by tabs; `#` starts a comment.
@@ -24,7 +26,7 @@ pub fn check(sources: &[(String, String)], allowlist: Option<&str>) -> Vec<Viola
     violations.extend(super::libraries::allowlisted(&allowed));
     let mut seen = BTreeSet::new();
     for (path, text) in sources {
-        if is_test_file(path) || !path.starts_with(SOURCE_FOLDER) {
+        if is_test_file(path) || !(path.starts_with(SOURCE_FOLDER) || is_library(path)) {
             continue;
         }
         let code = non_test(text);

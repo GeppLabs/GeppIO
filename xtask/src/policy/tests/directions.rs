@@ -1,5 +1,5 @@
 use super::super::directions::*;
-use super::{messages, metadata};
+use super::{beside, messages, metadata};
 use crate::metadata::Metadata;
 
 /// The workspace as documented: every member declares exactly what the table allows.
@@ -59,78 +59,114 @@ fn a_member_missing_from_the_table_fails() {
     );
 }
 
+/// The libraries come from GeppUI beside the repository: their declared dependencies are
+/// checked like a member's, under their own manifests' paths.
 #[test]
 fn a_dependency_the_table_does_not_allow_fails() {
-    let metadata = metadata(
-        &[
-            ("geppui", &["gpui", "serde"]),
-            ("geppio-core", &["gpui"]),
-            ("geppui-board", &["regex"]),
-            ("serde", &["geppui"]),
-        ],
-        &["geppui", "geppio-core", "geppui-board"],
-        &[],
+    let metadata = beside(
+        metadata(
+            &[
+                ("geppui", &["gpui", "serde"]),
+                ("geppio-core", &["gpui"]),
+                ("geppui-board", &["regex"]),
+                ("serde", &["geppui"]),
+            ],
+            &["geppio-core"],
+            &[],
+        ),
+        &["geppui", "geppui-board"],
     );
     assert_eq!(
         messages(&check_declared(&metadata)),
         vec![
             "src/geppio-core/Cargo.toml: `geppio-core` may not depend on `gpui` \
              (docs/architecture/crates.md)",
-            "src/geppui/Cargo.toml: `geppui` may not depend on `serde` \
+            "../GeppUI/src/geppui/Cargo.toml: `geppui` may not depend on `serde` \
              (docs/architecture/crates.md)",
-            "src/geppui-board/Cargo.toml: `geppui-board` may not depend on `regex` \
+            "../GeppUI/src/geppui-board/Cargo.toml: `geppui-board` may not depend on `regex` \
              (docs/architecture/crates.md)",
         ]
     );
 }
 
 #[test]
-fn a_clean_resolved_graph_passes() {
-    let metadata = metadata(
-        &[
-            ("geppui-board", &[]),
-            ("geppui", &[]),
-            ("geppio-core", &[]),
-            ("gpui", &[]),
-            ("regex", &[]),
-        ],
-        &["geppui-board", "geppui", "geppio-core"],
-        &[
-            ("geppui", &["geppui-board", "gpui"]),
-            ("geppio-core", &["geppui-board", "regex"]),
-        ],
+fn a_library_missing_from_the_table_fails() {
+    let metadata = beside(
+        metadata(&[("geppui-extra", &[])], &[], &[]),
+        &["geppui-extra"],
     );
+    assert_eq!(
+        messages(&check_declared(&metadata)),
+        vec![
+            "../GeppUI/src/geppui-extra/Cargo.toml: library `geppui-extra` is not in the crate \
+             direction table (docs/architecture/crates.md)"
+        ]
+    );
+}
+
+/// A package from a registry is not checked, whatever it declares.
+#[test]
+fn registry_packages_are_not_checked() {
+    let metadata = metadata(&[("serde", &["geppio-core"])], &[], &[]);
+    assert!(check_declared(&metadata).is_empty());
     assert!(check_reachability(&metadata).is_empty());
 }
 
 #[test]
+fn a_clean_resolved_graph_passes() {
+    let metadata = beside(
+        metadata(
+            &[
+                ("geppui-board", &[]),
+                ("geppui", &[]),
+                ("geppio-core", &[]),
+                ("gpui", &[]),
+                ("regex", &[]),
+            ],
+            &["geppio-core"],
+            &[
+                ("geppui", &["geppui-board", "gpui"]),
+                ("geppio-core", &["geppui-board", "regex"]),
+            ],
+        ),
+        &["geppui-board", "geppui"],
+    );
+    assert!(check_reachability(&metadata).is_empty());
+}
+
+/// No library reaches a product crate and the layout engine reaches nothing, also when they
+/// come from GeppUI beside the repository.
+#[test]
 fn forbidden_reachability_fails_even_through_other_packages() {
-    let metadata = metadata(
-        &[
-            ("geppui-board", &[]),
-            ("geppui", &[]),
-            ("geppio-core", &[]),
-            ("gpui", &[]),
-            ("helper", &[]),
-            ("regex", &[]),
-        ],
-        &["geppui-board", "geppui", "geppio-core"],
-        &[
-            ("geppui-board", &["regex"]),
-            ("geppio-core", &["helper"]),
-            ("helper", &["gpui"]),
-            ("geppui", &["helper", "geppio-core"]),
-        ],
+    let metadata = beside(
+        metadata(
+            &[
+                ("geppui-board", &[]),
+                ("geppui", &[]),
+                ("geppio-core", &[]),
+                ("gpui", &[]),
+                ("helper", &[]),
+                ("regex", &[]),
+            ],
+            &["geppio-core"],
+            &[
+                ("geppui-board", &["regex"]),
+                ("geppio-core", &["helper"]),
+                ("helper", &["gpui"]),
+                ("geppui", &["helper", "geppio-core"]),
+            ],
+        ),
+        &["geppui-board", "geppui"],
     );
     assert_eq!(
         messages(&check_reachability(&metadata)),
         vec![
             "src/geppio-core/Cargo.toml: `geppio-core` reaches `gpui` in the resolved graph \
              (docs/architecture/crates.md)",
-            "src/geppui/Cargo.toml: `geppui` reaches `geppio-core` in the resolved graph \
-             (docs/architecture/crates.md)",
-            "src/geppui-board/Cargo.toml: `geppui-board` reaches `regex` in the resolved graph \
-             (docs/architecture/crates.md)",
+            "../GeppUI/src/geppui/Cargo.toml: `geppui` reaches `geppio-core` in the resolved \
+             graph (docs/architecture/crates.md)",
+            "../GeppUI/src/geppui-board/Cargo.toml: `geppui-board` reaches `regex` in the \
+             resolved graph (docs/architecture/crates.md)",
         ]
     );
 }

@@ -8,7 +8,16 @@ This is a beta. Windows is the supported system; Linux and macOS come later.
 
 ## Build and run
 
-You need the Visual Studio Build Tools with the C++ workload and the Windows SDK, and rustup. `rust-toolchain.toml` selects the Rust version.
+You need the Visual Studio Build Tools with the C++ workload and the Windows SDK, rustup, and Git. `rust-toolchain.toml` selects the Rust version.
+
+GeppIO's component libraries come from [GeppUI](https://github.com/GeppLabs/GeppUI), which must be beside this folder as `GeppUI`, at the commit `xtask/geppui-commit.txt` records:
+
+```powershell
+git clone https://github.com/GeppLabs/GeppUI ../GeppUI
+git -C ../GeppUI checkout <the commit in xtask/geppui-commit.txt>
+```
+
+Then:
 
 ```powershell
 . scripts/env.ps1
@@ -31,9 +40,6 @@ cargo deny --locked check -W unmaintained
 
 | Crate | What it is |
 | --- | --- |
-| `src/geppui-board` | GeppUI Board: a pure layout engine for boards of widgets (areas, arrangements, reflow, guides, transfers, edit transactions). No dependencies. |
-| `src/geppui` | GeppUI: a component library (theme, controls, text field, popover, dialog, scroll, lists, tab strip, splitter and a code editor). |
-| `src/geppui-board-view` | The Board component: draws a board of widgets and runs its drag, resize, guide and transfer gestures over the layout engine. |
 | `src/geppio-platform` | The operating-system services behind safe, typed functions: the only crate with `unsafe` code. No dependencies, except the WebAssembly runtime for loading the plugin engine. |
 | `src/geppio-fs` | The path authority: file names, paths, size limits, the data folder and the atomic file every stored file is written with. |
 | `src/geppio-format` | The strict reading rules every stored and exchanged JSON file follows: size, unique keys, depth, kind and version, typed records. |
@@ -44,9 +50,10 @@ cargo deny --locked check -W unmaintained
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
 | `src/geppio` | The desktop application. |
-| `examples/geppui-consumer` | A small program that uses GeppUI from outside the workspace. |
 | `xtask` | The repository checks, and `bless`, which rewrites the model's recorded results. |
 | `uitest` | The runner of the application cases (`geppio-uitest`). |
+
+The component libraries, GeppUI Board (a pure layout engine for boards of widgets), GeppUI (theme, controls, text field, popover, dialog, scroll, lists, tab strip, splitter and a code editor) and the Board component, come from `../GeppUI` (`src/geppui-board`, `src/geppui`, `src/geppui-board-view` there).
 
 More in [docs](docs/README.md).
 

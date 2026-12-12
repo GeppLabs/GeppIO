@@ -1,13 +1,13 @@
-//! The reusable libraries (`src/geppui*/`) hold no text of the product's interface in a
-//! language: none of their Rust files (code, comments and tests) holds, as a whole word, a
-//! pt-BR catalog text that differs from its English text, and the allowlist of non-ASCII
-//! literals names no library file. Their texts come from the caller.
+//! The reusable libraries (GeppUI's, under `../GeppUI/src/`) hold no text of the product's
+//! interface in a language: none of their Rust files (code, comments and tests) holds, as a
+//! whole word, a pt-BR catalog text that differs from its English text, and the allowlist of
+//! non-ASCII literals names no library file. Their texts come from the caller.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{ALLOWLIST, PT_BR};
-use crate::policy::LIBRARY_FOLDERS;
 use crate::report::Violation;
+use crate::sibling::is_library;
 
 /// Catalog texts shorter than this many letters are not looked for (too many ordinary
 /// words of other languages share them).
@@ -27,7 +27,7 @@ pub fn check(
         .collect();
     let mut violations = Vec::new();
     for (path, source) in sources {
-        if !path.starts_with(LIBRARY_FOLDERS) {
+        if !is_library(path) {
             continue;
         }
         for (index, line) in source.lines().enumerate() {
@@ -50,7 +50,7 @@ pub fn check(
 pub fn allowlisted(entries: &[(usize, (String, String))]) -> Vec<Violation> {
     entries
         .iter()
-        .filter(|(_, (path, _))| path.starts_with(LIBRARY_FOLDERS))
+        .filter(|(_, (path, _))| is_library(path))
         .map(|(line, (path, _))| {
             Violation::at(
                 ALLOWLIST,

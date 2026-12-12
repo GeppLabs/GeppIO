@@ -1,4 +1,4 @@
-//! The command line: `check [policy|repo|size|i18n|golden]`, `check release-binary <path>`,
+//! The command line: `check [geppui|policy|repo|size|i18n|golden]`, `check release-binary <path>`,
 //! `release-binary --record <bytes>`, `size --update`, `bless`, `deps-hash`, `help`.
 
 use crate::error::Error;
@@ -6,6 +6,7 @@ use crate::release_size;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Check {
+    Geppui,
     Policy,
     Repo,
     Size,
@@ -14,7 +15,8 @@ pub enum Check {
 }
 
 impl Check {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::Geppui,
         Self::Policy,
         Self::Repo,
         Self::Size,
@@ -24,6 +26,7 @@ impl Check {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Geppui => "geppui",
             Self::Policy => "policy",
             Self::Repo => "repo",
             Self::Size => "size",
@@ -56,7 +59,11 @@ Usage: cargo run --locked -p xtask -- <command>
 
 Commands:
   check            run every check below
+  check geppui     ../GeppUI is GeppUI's repository at the commit xtask/geppui-commit.txt
+                   records, without uncommitted changes, with this workspace's UI framework
+                   commit; the root manifest takes the libraries from it
   check policy     crate directions, manifests, lockfile sources, unsafe and FFI location
+                   (the libraries' files are GeppUI's, in ../GeppUI)
   check repo       required files, licence, changelog, Markdown links, symbolic links,
                    machine paths, Git authority paragraph
   check size       lines of code per file against the limit and xtask/size-allowances.txt;
@@ -81,6 +88,7 @@ pub fn parse(args: &[String]) -> Result<Command, Error> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["check"] => Ok(Command::Check(Check::ALL.to_vec())),
+        ["check", "geppui"] => Ok(Command::Check(vec![Check::Geppui])),
         ["check", "policy"] => Ok(Command::Check(vec![Check::Policy])),
         ["check", "repo"] => Ok(Command::Check(vec![Check::Repo])),
         ["check", "size"] => Ok(Command::Check(vec![Check::Size])),
@@ -121,6 +129,10 @@ mod tests {
         assert_eq!(
             parse_words(&["check"]).unwrap(),
             Command::Check(Check::ALL.to_vec())
+        );
+        assert_eq!(
+            parse_words(&["check", "geppui"]).unwrap(),
+            Command::Check(vec![Check::Geppui])
         );
         assert_eq!(
             parse_words(&["check", "policy"]).unwrap(),
@@ -178,6 +190,7 @@ mod tests {
             &["release-binary", "--record", "1", "2"],
             &["bless", "layout"],
             &["check", "golden", "layout"],
+            &["check", "geppui", "policy"],
         ] {
             assert!(
                 matches!(parse_words(words), Err(Error::Usage(_))),

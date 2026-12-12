@@ -1,11 +1,13 @@
-//! Crate directions: which dependencies each workspace member may declare, and what the
-//! resolved graph may reach. The table mirrors `docs/architecture/crates.md`; change both
+//! Crate directions: which dependencies each crate built from a path may declare (the
+//! workspace members and the component libraries from GeppUI beside the repository), and what
+//! the resolved graph may reach. The table mirrors `docs/architecture/crates.md`; change both
 //! together.
 
 use crate::metadata::Metadata;
 use crate::report::Violation;
 
-/// Each workspace member and the dependencies it may declare (normal, dev and build alike).
+/// Each crate built from a path and the dependencies it may declare (normal, dev and build
+/// alike): the three libraries, from `../GeppUI`, then the workspace members.
 pub const DIRECTIONS: &[(&str, &[&str])] = &[
     ("geppui-board", &[]),
     ("geppui", &["gpui", "regex"]),
@@ -88,7 +90,7 @@ pub const ENGINE: &str = "geppio-plugin-engine";
 /// the engine's runtime and what that reaches (its `engine` feature, the pinned module's
 /// loader), and depends on `std` alone without it.
 const PLATFORM: &str = "geppio-platform";
-/// The members that reach no other package: the pure layout engine.
+/// The crates that reach no other package: the pure layout engine.
 const LEAVES: [&str; 1] = ["geppui-board"];
 /// The crates that never reach the UI framework: the model's and the plugin engine's.
 const NO_UI_FRAMEWORK: [&str; 5] = [
@@ -111,15 +113,21 @@ fn allowed(member: &str) -> Option<&'static [&'static str]> {
         .map(|(_, allowed)| *allowed)
 }
 
-/// Every member is in the table and declares only the dependencies it allows.
+/// Every crate built from a path is in the table and declares only the dependencies it
+/// allows.
 pub fn check_declared(metadata: &Metadata) -> Vec<Violation> {
     let mut violations = Vec::new();
-    for package in metadata.member_packages() {
+    for package in metadata.path_packages() {
         let Some(allowed) = allowed(&package.name) else {
+            let kind = if metadata.is_member(package) {
+                "workspace member"
+            } else {
+                "library"
+            };
             violations.push(Violation::new(
                 &package.manifest,
                 format!(
-                    "workspace member `{}` is not in the crate direction table ({CRATES_DOC})",
+                    "{kind} `{}` is not in the crate direction table ({CRATES_DOC})",
                     package.name
                 ),
             ));
@@ -172,7 +180,7 @@ pub fn check_reachability(metadata: &Metadata) -> Vec<Violation> {
         })
         .collect();
     let mut violations = Vec::new();
-    for package in metadata.member_packages() {
+    for package in metadata.path_packages() {
         let reached = metadata.reachable_names(&package.id);
         let mut forbidden: Vec<&str> = Vec::new();
         if LEAVES.contains(&package.name.as_str()) {

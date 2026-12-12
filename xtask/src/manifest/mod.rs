@@ -177,7 +177,9 @@ fn split_entry(line: &str) -> Option<(&str, &str)> {
     (!key.is_empty() && !value.is_empty()).then_some((key, value))
 }
 
-/// The text of a whole-value string: `"basic"` (with `\"` and `\\`) or `'literal'`.
+/// The text of a whole-value string: `"basic"` (with `\"` and `\\`) or `'literal'`. Any other
+/// escape (`\u002E`, `\n`, ...) makes it `None`: a value whose text cargo would decode
+/// differently is never read as something else.
 pub fn string(value: &str) -> Option<String> {
     let value = value.trim();
     if let Some(inner) = value
@@ -191,7 +193,10 @@ pub fn string(value: &str) -> Option<String> {
     let mut characters = inner.chars();
     while let Some(character) = characters.next() {
         match character {
-            '\\' => out.push(characters.next()?),
+            '\\' => match characters.next()? {
+                escaped @ ('"' | '\\') => out.push(escaped),
+                _ => return None,
+            },
             '"' => return None,
             other => out.push(other),
         }

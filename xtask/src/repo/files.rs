@@ -27,6 +27,10 @@ pub const LICENSE_SHA256: &str = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10
 /// The Git authority paragraph of `AGENTS.md` names the one repository changes are pushed to.
 pub const GIT_AUTHORITY: &str = "verified `origin/main` of `GeppLabs/GeppIO` (ID `1492863615`)";
 
+/// The same paragraph names the component libraries' repository, which GeppIO builds from
+/// `../GeppUI`, as the one other repository changes are pushed to.
+pub const GEPPUI_AUTHORITY: &str = "`main` of `GeppLabs/GeppUI` (ID `1492988794`)";
+
 /// Folders where a symbolic link would let a build or a check read outside the tree.
 const NO_LINK_FOLDERS: [&str; 5] = ["src/", "xtask/", "examples/", "docs/", "scripts/"];
 
@@ -57,13 +61,16 @@ pub fn check_license(bytes: &[u8]) -> Vec<Violation> {
 }
 
 pub fn check_git_authority(agents: &str) -> Vec<Violation> {
-    if agents.contains(GIT_AUTHORITY) {
-        return Vec::new();
-    }
-    vec![Violation::new(
-        "AGENTS.md",
-        format!("the Git authority paragraph must say \"{GIT_AUTHORITY}\""),
-    )]
+    [GIT_AUTHORITY, GEPPUI_AUTHORITY]
+        .into_iter()
+        .filter(|required| !agents.contains(required))
+        .map(|required| {
+            Violation::new(
+                "AGENTS.md",
+                format!("the Git authority paragraph must say \"{required}\""),
+            )
+        })
+        .collect()
 }
 
 /// The declaration file for plugin authors, as the repository tracks it.

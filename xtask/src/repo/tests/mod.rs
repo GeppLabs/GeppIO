@@ -36,13 +36,14 @@ fn every_rule_contributes_to_the_repo_check() {
     };
     let found = messages(&check(&inputs));
     let required = super::files::REQUIRED_FILES.len() - 1;
-    assert_eq!(found.len(), required + 6, "{found:#?}");
+    assert_eq!(found.len(), required + 7, "{found:#?}");
     assert!(found[required].starts_with("LICENSE: SHA-256 is "));
     assert!(found[required + 1].starts_with("CHANGELOG.md: line 3: the first heading"));
     assert!(found[required + 2].starts_with("README.md: line 1: link `gone.md`"));
     assert!(found[required + 3].starts_with("deny.toml: line 1: absolute machine path"));
     assert!(found[required + 4].starts_with("AGENTS.md: the Git authority paragraph"));
-    assert!(found[required + 5].starts_with("sdk/geppio-plugin.d.ts: line 2: not what"));
+    assert!(found[required + 5].starts_with("AGENTS.md: the Git authority paragraph"));
+    assert!(found[required + 6].starts_with("sdk/geppio-plugin.d.ts: line 2: not what"));
 }
 
 #[test]

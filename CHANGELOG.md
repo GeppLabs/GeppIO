@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.66
+
+- Nothing changes in what you see. GeppUI's component libraries and the example program that uses them now live in their own repository, `GeppLabs/GeppUI`, with their own version line (0.1.0). GeppIO builds the libraries from a GeppUI folder beside its own, `../GeppUI`, at the GeppUI commit it records in `xtask/geppui-commit.txt`.
+- Building GeppIO needs that folder: clone GeppUI beside GeppIO and check out the recorded commit. The repository checks confirm it (the recorded commit, no uncommitted change, the same UI framework release, GeppUI's repository) and keep checking the libraries' rules on GeppUI's files; CI checks GeppUI out at the recorded commit beside GeppIO and confirms that the commit is on GeppUI's `main`.
+- The guidance for agents names GeppUI's repository beside GeppIO's: a change to the libraries is delivered in GeppUI first, then recorded here, and the repository checks confirm the guidance names both.
+
 ## 0.2.0-beta.65
 
 - GeppIO works with Git 3: any Git 3 release is accepted, and Git 2 from 2.45 on. Git 2.40 to 2.44 and Git 4 or later now show the Git version message, which names 2.45 as the minimum instead of 2.40.

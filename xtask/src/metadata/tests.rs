@@ -19,14 +19,25 @@ fn sample() -> String {
                 "manifest_path": "C:\\repo\\src\\b\\Cargo.toml",
                 "dependencies": [{ "name": "y", "kind": "build" }]
             },
-            { "id": "x 1", "name": "x", "manifest_path": "C:\\cache\\x\\Cargo.toml", "dependencies": [] },
-            { "id": "y 1", "name": "y", "manifest_path": "C:\\cache\\y\\Cargo.toml", "dependencies": [] }
+            {
+                "id": "x 1", "name": "x", "source": "registry+https://example.org/index",
+                "manifest_path": "C:\\cache\\x\\Cargo.toml", "dependencies": []
+            },
+            {
+                "id": "y 1", "name": "y", "source": "registry+https://example.org/index",
+                "manifest_path": "C:\\cache\\y\\Cargo.toml", "dependencies": []
+            },
+            {
+                "id": "path+file:///ui/src/c#1.0.0", "name": "c", "source": null,
+                "manifest_path": "C:\\ui\\src\\c\\Cargo.toml", "dependencies": []
+            }
         ],
         "resolve": { "nodes": [
             { "id": "path+file:///repo/a#0.1.0", "dependencies": ["path+file:///repo/b#0.1.0", "x 1"], "features": [] },
             { "id": "path+file:///repo/b#0.1.0", "dependencies": ["y 1"], "features": [] },
             { "id": "x 1", "dependencies": [], "features": ["default", "std"] },
-            { "id": "y 1", "dependencies": [], "features": [] }
+            { "id": "y 1", "dependencies": [], "features": [] },
+            { "id": "path+file:///ui/src/c#1.0.0", "dependencies": [], "features": [] }
         ] }
     })
     .to_string()
@@ -45,6 +56,28 @@ fn members_dependencies_and_manifests_are_read() {
     assert!(members[1].runtime.is_empty());
     let outside = metadata.packages.iter().find(|p| p.name == "x").unwrap();
     assert_eq!(outside.manifest, "C:/cache/x/Cargo.toml");
+    assert!(!outside.local);
+}
+
+/// The packages built from a path are the members and the libraries beside the repository,
+/// whose manifests are named from the repository's root.
+#[test]
+fn path_packages_include_the_libraries_beside_the_repository() {
+    let metadata = Metadata::parse(&sample()).unwrap();
+    let local: Vec<(&str, &str, bool)> = metadata
+        .path_packages()
+        .into_iter()
+        .map(|p| (p.name.as_str(), p.manifest.as_str(), metadata.is_member(p)))
+        .collect();
+    assert_eq!(
+        local,
+        vec![
+            ("a", "src/a/Cargo.toml", true),
+            ("b", "src/b/Cargo.toml", true),
+            ("c", "../ui/src/c/Cargo.toml", false),
+        ]
+    );
+    assert_eq!(metadata.member_packages().len(), 2);
 }
 
 #[test]

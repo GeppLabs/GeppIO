@@ -291,35 +291,79 @@ fn a_library_holding_a_pt_br_text_fails() {
             Some(PT_TEXT),
             &[
                 ("src/a/src/lib.rs", USES),
-                ("src/geppui/src/dialog.rs", library),
-                ("src/geppui-board-view/src/render.rs", library)
+                ("../GeppUI/src/geppui/src/dialog.rs", library),
+                ("../GeppUI/src/geppui-board-view/src/render.rs", library)
             ]
         ),
         vec![
-            "src/geppui/src/dialog.rs: line 1: holds the src/geppio-i18n/locales/pt-BR.json text \
-             \"Fechar\": libraries take their texts from the caller, with English defaults \
-             (docs/development/text.md)",
-            "src/geppui-board-view/src/render.rs: line 1: holds the \
+            "../GeppUI/src/geppui/src/dialog.rs: line 1: holds the \
+             src/geppio-i18n/locales/pt-BR.json text \"Fechar\": libraries take their texts \
+             from the caller, with English defaults (docs/development/text.md)",
+            "../GeppUI/src/geppui-board-view/src/render.rs: line 1: holds the \
              src/geppio-i18n/locales/pt-BR.json text \"Fechar\": libraries take their texts \
              from the caller, with English defaults (docs/development/text.md)"
         ]
     );
 }
 
+/// GeppUI's library files, beside the repository, follow the literal rule; a `Msg` variant
+/// they name does not make an id used.
+#[test]
+fn a_library_literal_with_a_non_ascii_letter_fails() {
+    let library = "fn a() { label(\"Ação\"); }\n";
+    let found = run(
+        Some(EN_TEXT),
+        Some(PT_TEXT),
+        &[
+            ("src/a/src/lib.rs", USES),
+            ("../GeppUI/src/geppui/src/a.rs", library),
+        ],
+    );
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with(
+            "../GeppUI/src/geppui/src/a.rs: line 1: string literal \"A\\u{e7}\\u{e3}o\" holds"
+        ),
+        "{found:#?}"
+    );
+    let found = run(
+        Some(EN_TEXT),
+        Some(PT_TEXT),
+        &[
+            (
+                "src/a/src/lib.rs",
+                "fn f(tr: Tr) { tr.t(Msg::CommonClose); }\n",
+            ),
+            (
+                "../GeppUI/src/geppui/src/b.rs",
+                "fn b() { Msg::EditSaved; }\n",
+            ),
+        ],
+    );
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].contains("id `edit.saved` is not used"),
+        "{found:#?}"
+    );
+}
+
 #[test]
 fn a_library_takes_no_allowlist_exception() {
     let library = "const A: &str = \"Ação\";\n";
-    let allowlist = "src/geppui/src/a.rs\t\"Ação\"\ta sample\n";
+    let allowlist = "../GeppUI/src/geppui/src/a.rs\t\"Ação\"\ta sample\n";
     assert_eq!(
         run_with(
             Some(EN_TEXT),
             Some(PT_TEXT),
-            &[("src/a/src/lib.rs", USES), ("src/geppui/src/a.rs", library)],
+            &[
+                ("src/a/src/lib.rs", USES),
+                ("../GeppUI/src/geppui/src/a.rs", library)
+            ],
             Some(allowlist)
         ),
         vec![
-            "xtask/i18n-allowlist.txt: line 1: src/geppui/src/a.rs is a library: its literals \
-             take no exception"
+            "xtask/i18n-allowlist.txt: line 1: ../GeppUI/src/geppui/src/a.rs is a library: its \
+             literals take no exception"
         ]
     );
 }

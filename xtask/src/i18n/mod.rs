@@ -29,7 +29,8 @@ const TEXT_DOC: &str = "docs/development/text.md";
 pub struct Inputs<'a> {
     pub en: Option<&'a str>,
     pub pt_br: Option<&'a str>,
-    /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDER`].
+    /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDER`] and of the libraries' (under
+    /// [`crate::sibling::SOURCES`]).
     pub rust_sources: &'a [(String, String)],
     /// The text of [`ALLOWLIST`]; `None` when the file does not exist.
     pub allowlist: Option<&'a str>,
@@ -164,11 +165,11 @@ pub fn variant(id: &str) -> String {
         .collect()
 }
 
-/// The `Msg` variants named by non-test source.
+/// The `Msg` variants named by non-test source under [`SOURCE_FOLDER`].
 fn variants_used(sources: &[(String, String)]) -> BTreeSet<String> {
     let mut variants = BTreeSet::new();
     for (path, text) in sources {
-        if is_test_file(path) {
+        if is_test_file(path) || !path.starts_with(SOURCE_FOLDER) {
             continue;
         }
         let stripped = rust_source::strip(non_test(text));

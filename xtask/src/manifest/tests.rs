@@ -65,6 +65,12 @@ fn strings_are_read_whole_or_not_at_all() {
     assert_eq!(string("\"=1.0.0\"").as_deref(), Some("=1.0.0"));
     assert_eq!(string("'lit'").as_deref(), Some("lit"));
     assert_eq!(string("\"a\\\"b\"").as_deref(), Some("a\"b"));
+    assert_eq!(string("\"a\\\\b\"").as_deref(), Some("a\\b"));
+    // Any other escape is not read: cargo would decode it into another text.
+    assert_eq!(string("\"\\u002E\""), None);
+    assert_eq!(string("\"\\u002E\\u002E/Elsewhere\""), None);
+    assert_eq!(string("\"a\\nb\""), None);
+    assert_eq!(string("\"a\\\""), None);
     assert_eq!(string("\"a\" \"b\""), None);
     assert_eq!(string("true"), None);
     assert_eq!(string("{ version = \"1\" }"), None);

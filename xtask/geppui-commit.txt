@@ -1,0 +1,6 @@
+# The GeppUI commit this workspace builds its component libraries from: the commit of
+# GeppUI's repository (https://github.com/GeppLabs/GeppUI) checked out beside this one, as
+# `../GeppUI`. `check geppui` compares `../GeppUI`'s HEAD with it and CI checks GeppUI out at
+# it. A GeppUI change is delivered in GeppUI first; the GeppIO delivery that uses it records
+# its commit here.
+b677ac17f01bc52330757a5b32422a7744b2d9263bf5abcf3a56e36698a7dc67

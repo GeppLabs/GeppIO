@@ -9,7 +9,7 @@ Read first: `docs/architecture/crates.md` (current crates, rules, planned struct
 
 ## Decide where code goes
 
-1. **Is it reusable without GeppIO?** It belongs in a `geppui-*` library: no product names, no fixed user-facing text (take a labels struct from the caller), no product colours, no `unsafe`.
+1. **Is it reusable without GeppIO?** It belongs in a `geppui-*` library, in GeppUI (`../GeppUI`, delivered there first, then recorded here): no product names, no fixed user-facing text (take a labels struct from the caller), no product colours, no `unsafe`.
 2. **Does it call the operating system through FFI?** Only the platform crate, `geppio-platform`, may contain `unsafe` or FFI. Expose a safe, typed function there and call that. **Does it touch a file or a folder?** File names, paths, size limits, the data folder and atomic writes belong to `geppio-fs`; use its types instead of joining paths or calling `std::fs` in a feature. Its granted folder (`Root`) and deny set are not adopted yet: read their module documentation first.
 3. **Is it a rule or a calculation?** It belongs in the model: no UI framework, no I/O, no clock, no randomness. Pass file systems, clocks and id sources in.
 4. **Is it a screen or an interaction?** It belongs in a feature UI. Features reach each other through events and the shared services, never through each other's fields or methods.

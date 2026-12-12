@@ -102,10 +102,13 @@ fn tests_files_and_folders_are_exempt() {
         "test.rs",
         "Tests.rs",
     ] {
-        assert!(is_measured(&format!("src/geppui/src/{name}")), "{name}");
+        assert!(
+            is_measured(&format!("../GeppUI/src/geppui/src/{name}")),
+            "{name}"
+        );
     }
     assert!(!is_measured("xtask/src/size/tests.rs"));
-    assert!(!is_measured("src/geppui/src/list/tests_work.rs"));
+    assert!(!is_measured("../GeppUI/src/geppui/src/list/tests_work.rs"));
     assert!(!is_measured(
         "src/geppio-plugin-host/src/grant/update_tests.rs"
     ));

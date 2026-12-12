@@ -1,6 +1,7 @@
 //! Manifest rules: the allowed tables, members taking every dependency from the workspace,
-//! exact registry pins, path dependencies inside the repository and the single pinned git
-//! source of the UI framework.
+//! exact registry pins, path dependencies inside the repository (the root manifest may also
+//! take the component libraries from GeppUI beside it, each from its one path) and the single
+//! pinned git source of the UI framework.
 
 use crate::manifest::{self, Entry, Manifest};
 use crate::report::Violation;
@@ -48,7 +49,6 @@ const MEMBER_TABLES: &[&str] = &[
 const MEMBER_ARRAY_TABLES: &[&str] = &["bin"];
 const MEMBER_DEPENDENCY_TABLES: &[&str] =
     &["dependencies", "dev-dependencies", "build-dependencies"];
-const CONSUMER_TABLES: &[&str] = &["package", "workspace", "dependencies", "profile.dev"];
 
 /// The one git repository a dependency may come from, and the crates taken from it.
 pub const UI_FRAMEWORK_REPOSITORY: &str = "https://github.com/zed-industries/zed";
@@ -107,10 +107,18 @@ pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
     for entry in entries {
         match manifest::string(&entry.value) {
             Some(version) => check_version(path, entry, &version, &mut violations),
-            None => check_table_dependency(path, "", entry, &mut revisions, &mut violations),
+            None => check_table_dependency(
+                path,
+                "",
+                &crate::sibling::LIBRARIES,
+                entry,
+                &mut revisions,
+                &mut violations,
+            ),
         }
     }
     let pin = framework_pin(path, &revisions, &mut violations);
+    violations.extend(check_workspace_features(path, &manifest));
     if let Some(table) = manifest.table(UITEST_PROFILE) {
         let exact = table.entries.len() == UITEST_ENTRIES.len()
             && UITEST_ENTRIES
@@ -188,10 +196,12 @@ pub(super) fn check_version(
 }
 
 /// A dependency written as an inline table: git, path or registry. `base` is the manifest's
-/// folder relative to the repository root.
+/// folder relative to the repository root; `outside` lists the only dependencies that may
+/// leave the repository, each by its name and its one path.
 pub(super) fn check_table_dependency(
     path: &str,
     base: &str,
+    outside: &[(&str, &str)],
     entry: &Entry,
     revisions: &mut Vec<(String, String)>,
     violations: &mut Vec<Violation>,
@@ -243,11 +253,26 @@ pub(super) fn check_table_dependency(
             ));
         }
     } else if let Some(target) = field("path") {
-        if !inside_repository(base, &target) {
+        let allowed = outside
+            .iter()
+            .any(|(library, folder)| *library == name && *folder == target);
+        if !allowed && !inside_repository(base, &target) {
+            let only = if outside.is_empty() {
+                String::new()
+            } else {
+                let paths: Vec<String> = outside
+                    .iter()
+                    .map(|(library, folder)| format!("`{library}` from `{folder}`"))
+                    .collect();
+                format!(
+                    "; only GeppUI's libraries may, each from its path: {}",
+                    paths.join(", ")
+                )
+            };
             violations.push(Violation::at(
                 path,
                 entry.line,
-                format!("`{name}` path `{target}` leaves the repository"),
+                format!("`{name}` path `{target}` leaves the repository{only}"),
             ));
         }
     } else {
@@ -336,6 +361,22 @@ pub fn check_member(path: &str, text: &str) -> Vec<Violation> {
         }
     }
     violations.extend(check_test_only_features(path, &manifest));
+    // A `workspace` key would take the crate's inherited settings and dependencies from
+    // another workspace's root than the one above it.
+    let redirects = manifest
+        .tables
+        .iter()
+        .filter(|table| !table.array && table.name == "package")
+        .flat_map(|table| &table.entries)
+        .filter(|entry| entry.key == "workspace" || entry.key.starts_with("workspace."));
+    for entry in redirects {
+        violations.push(Violation::at(
+            path,
+            entry.line,
+            "`[package] workspace` is not allowed: a crate takes its workspace, and what it \
+             inherits, from the root manifest above it",
+        ));
+    }
     let lints = manifest.table("lints");
     if lints.and_then(|table| table.get("workspace")) != Some("true") {
         let line = lints.map_or(1, |table| table.line);
@@ -371,41 +412,39 @@ fn takes_workspace_dependency(entry: &Entry, optional: bool) -> bool {
     workspace && others_allowed
 }
 
-/// The example outside the workspace: allowed tables, the same framework source and pin,
-/// path dependencies inside the repository, exact registry pins.
-pub fn check_consumer(path: &str, base: &str, text: &str, pin: Option<&str>) -> Vec<Violation> {
-    let manifest = Manifest::parse(text);
-    let mut violations = check_shape(path, &manifest, CONSUMER_TABLES, &[]);
-    let mut revisions = Vec::new();
+/// The entries of a root manifest's `[workspace.dependencies]` that turn on a test-only feature
+/// (by the last segment of its name, [`TEST_ONLY_FEATURES`]): every crate that takes the
+/// dependency from the workspace would have it, shipped builds included. Used for this
+/// workspace's root manifest and GeppUI's.
+pub fn check_workspace_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
+    let mut violations = Vec::new();
     let entries = manifest
-        .table("dependencies")
-        .map(|table| table.entries.as_slice())
-        .unwrap_or_default();
+        .tables
+        .iter()
+        .filter(|table| !table.array && table.name == "workspace.dependencies")
+        .flat_map(|table| &table.entries);
     for entry in entries {
-        match manifest::string(&entry.value) {
-            Some(version) => check_version(path, entry, &version, &mut violations),
-            None => check_table_dependency(path, base, entry, &mut revisions, &mut violations),
-        }
-    }
-    for name in UI_FRAMEWORK_CRATES {
-        let rev = revisions
-            .iter()
-            .find(|(crate_name, _)| crate_name == name)
-            .map(|(_, rev)| rev.as_str());
-        match (rev, pin) {
-            (None, _) => violations.push(Violation::new(
-                path,
-                format!(
-                    "`{name}` must come from {UI_FRAMEWORK_REPOSITORY} at the workspace's `rev`"
-                ),
-            )),
-            (Some(rev), Some(pin)) if rev != pin => {
-                violations.push(Violation::new(
+        let features = manifest::inline_table(&entry.value)
+            .into_iter()
+            .flatten()
+            .filter(|(key, _)| key == "features")
+            .filter_map(|(_, value)| manifest::string_array(&value))
+            .flatten();
+        for feature in features {
+            let name = feature.rsplit('/').next().unwrap_or(&feature);
+            if TEST_ONLY_FEATURES.contains(&name) {
+                violations.push(Violation::at(
                     path,
-                    format!("`{name}` is at `rev` {rev}, the workspace pins {pin}"),
+                    entry.line,
+                    format!(
+                        "`{}` turns on `{feature}` for every crate that takes it from the \
+                         workspace, shipped builds included: test support is turned on only by \
+                         a crate's `test-support`, `automation` or `samples` feature or in its \
+                         `[dev-dependencies]`",
+                        entry.key
+                    ),
                 ));
             }
-            _ => {}
         }
     }
     violations

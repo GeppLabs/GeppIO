@@ -86,9 +86,9 @@ fn path_packages(text: &str) -> Vec<(usize, String, String)> {
     found
 }
 
-/// In a lockfile outside the workspace (the example's, the engine module's), every workspace
-/// crate it records has the workspace's version: one recorded at an older version makes its
-/// locked build fail, so the lockfile is refreshed in the change that bumps the version.
+/// In a lockfile outside the workspace (the engine module's), every workspace crate it records
+/// has the workspace's version: one recorded at an older version makes its locked build fail,
+/// so the lockfile is refreshed in the change that bumps the version.
 pub fn check_member_versions(
     path: &str,
     text: &str,

@@ -5,7 +5,7 @@ description: Guides building or changing GeppIO screens with GeppUI components, 
 
 # Building interface
 
-Read first: `docs/architecture/crates.md` (library rules) and the public API of `src/geppui`.
+Read first: `docs/architecture/crates.md` (library rules) and the public API of `geppui`, in `../GeppUI/src/geppui` (GeppUI's repository: a new or changed component is delivered there first, then recorded here).
 
 ## Use the library
 

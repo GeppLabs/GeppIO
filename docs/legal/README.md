@@ -4,7 +4,7 @@ GeppIO is licensed under the Apache License 2.0 ([LICENSE](../../LICENSE)).
 
 | Component | Use | Notice |
 | --- | --- | --- |
-| Heroicons v2.2.0 (24/outline), MIT | The icons embedded in GeppUI, with stroke width 1.8 | [heroicons-LICENSE.txt](heroicons-LICENSE.txt) |
+| Heroicons v2.2.0 (24/outline), MIT | The icons embedded in GeppUI, with stroke width 1.8; GeppUI's repository holds them, and GeppIO's executable embeds them through GeppUI | [heroicons-LICENSE.txt](heroicons-LICENSE.txt) |
 | QuickJS-NG 0.18.0, MIT | The JavaScript engine compiled into the plugin engine's module (`src/geppio-plugin-engine/module/engine.cwasm`) | [quickjs-ng-LICENSE.txt](quickjs-ng-LICENSE.txt) |
 | rquickjs, rquickjs-core and rquickjs-sys 0.15.0, MIT | The engine's Rust binding and its WebAssembly shim, compiled into the same module | [rquickjs-LICENSE.txt](rquickjs-LICENSE.txt) |
 | wasi-libc (the `libc.a` of the WASI SDK release 24, as rquickjs-sys 0.15.0 holds it), MIT (also offered under Apache-2.0 and Apache-2.0 WITH LLVM-exception) | The C library linked into the same module | [wasi-libc-LICENSE.txt](wasi-libc-LICENSE.txt); its parts: musl, MIT, [musl-COPYRIGHT.txt](musl-COPYRIGHT.txt); cloudlibc, BSD-2-Clause, [cloudlibc-LICENSE.txt](cloudlibc-LICENSE.txt); dlmalloc, CC0 (no notice) |

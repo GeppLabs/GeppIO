@@ -2,7 +2,8 @@
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
 //! no I/O or clock, a plugin host that reads no clock and reaches the file system only through
 //! its grants file, record types that hold no value type of the JSON library, libraries that
-//! name no product, and the absence of cargo configuration directories.
+//! name no product, and the absence of cargo configuration directories. The libraries' files
+//! are GeppUI's, beside the repository ([`crate::sibling`]).
 
 mod directions;
 mod engine;
@@ -15,7 +16,7 @@ mod records;
 mod sources;
 
 pub use engine::{ENGINE_MODULE_MANIFEST, ENGINE_MODULE_MEMBERS};
-pub use libraries::LIBRARY_FOLDERS;
+pub use manifests::{UI_FRAMEWORK_CRATES, UI_FRAMEWORK_REPOSITORY, check_workspace_features};
 pub use sources::SOURCE_FOLDERS;
 
 use crate::metadata::Metadata;
@@ -23,32 +24,35 @@ use crate::report::Violation;
 use crate::tree::Entry;
 
 pub const ROOT_MANIFEST: &str = "Cargo.toml";
-pub const CONSUMER_FOLDER: &str = "examples/geppui-consumer";
-pub const CONSUMER_MANIFEST: &str = "examples/geppui-consumer/Cargo.toml";
-pub const LOCKFILES: [&str; 3] = [
-    "Cargo.lock",
-    "examples/geppui-consumer/Cargo.lock",
-    "src/geppio-plugin-engine/module/Cargo.lock",
-];
+/// The workspace's lockfile and the plugin engine module's. GeppUI's lockfiles are checked by
+/// GeppUI's own checks; this workspace's lockfile resolves the libraries' dependencies.
+pub const LOCKFILES: [&str; 2] = ["Cargo.lock", "src/geppio-plugin-engine/module/Cargo.lock"];
 
 /// What `check policy` reads. A file that could not be found is `None`.
 pub struct Inputs<'a> {
     pub metadata: &'a Metadata,
     pub root_manifest: Option<&'a str>,
-    /// `(path, text)` of every workspace member's manifest.
+    /// `(path, text)` of the manifest of every crate built from a path: the workspace members
+    /// and the libraries beside the repository.
     pub member_manifests: &'a [(String, Option<String>)],
-    pub consumer_manifest: Option<&'a str>,
     /// `(path, text)` of the plugin engine module's root manifest and of its members'.
     pub engine_manifests: &'a [(String, Option<String>)],
     /// `(path, text)` of each file in [`LOCKFILES`].
     pub lockfiles: &'a [(String, Option<String>)],
     pub entries: &'a [Entry],
-    /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDERS`].
+    /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDERS`] and of the libraries'
+    /// (under [`crate::sibling::SOURCES`]).
     pub rust_sources: &'a [(String, String)],
 }
 
+/// The UI framework's commit the root manifest pins, when its two crates agree on one.
+pub fn framework_pin(root_manifest: &str) -> Option<String> {
+    manifests::check_root(ROOT_MANIFEST, root_manifest).1
+}
+
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
-    let mut violations = directions::check_declared(inputs.metadata);
+    let mut violations = check_locations(inputs.metadata);
+    violations.extend(directions::check_declared(inputs.metadata));
     violations.extend(directions::check_reachability(inputs.metadata));
     violations.extend(directions::check_no_compiler(inputs.metadata));
     let pin = match inputs.root_manifest {
@@ -71,15 +75,6 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
             }
             None => violations.push(missing(path)),
         }
-    }
-    match inputs.consumer_manifest {
-        Some(text) => violations.extend(manifests::check_consumer(
-            CONSUMER_MANIFEST,
-            CONSUMER_FOLDER,
-            text,
-            pin.as_deref(),
-        )),
-        None => violations.push(missing(CONSUMER_MANIFEST)),
     }
     for (path, text) in inputs.engine_manifests {
         let Some(text) = text else {
@@ -145,6 +140,35 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         .map(|(_, text)| text.as_str());
     violations.extend(crate::release_binary::check_samples(samples));
     violations
+}
+
+/// Every crate cargo builds from a path lies inside the repository, except GeppUI's three
+/// libraries, each from exactly `../GeppUI/src/<its name>/Cargo.toml`: what the root manifest
+/// says is checked against what cargo resolved, whatever GeppUI's own manifests name.
+fn check_locations(metadata: &Metadata) -> Vec<Violation> {
+    let library = |name: &str, manifest: &str| {
+        crate::sibling::LIBRARIES
+            .iter()
+            .any(|(library, folder)| *library == name && manifest == format!("{folder}/Cargo.toml"))
+    };
+    metadata
+        .path_packages()
+        .into_iter()
+        .filter(|package| {
+            !manifests::inside_repository("", &package.manifest)
+                && !library(&package.name, &package.manifest)
+        })
+        .map(|package| {
+            Violation::new(
+                &package.manifest,
+                format!(
+                    "`{}` is built from outside this repository: only GeppUI's libraries may \
+                     be, each from `../GeppUI/src/<its name>/Cargo.toml`",
+                    package.name
+                ),
+            )
+        })
+        .collect()
 }
 
 /// The libraries' files that name the product ([`libraries`]).

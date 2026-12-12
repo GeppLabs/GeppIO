@@ -54,6 +54,7 @@ pub fn check_root(text: &str) -> Vec<Violation> {
             None => check_table_dependency(
                 path,
                 ENGINE_MODULE_FOLDER,
+                &[],
                 entry,
                 &mut revisions,
                 &mut violations,

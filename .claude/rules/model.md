@@ -3,8 +3,6 @@ paths:
   - "src/geppio-core/**"
   - "src/geppio-format/**"
   - "src/geppio-plugin-api/**"
-  - "src/geppui-board/**"
-  - "src/geppui-text/**"
 ---
 
 # Model code

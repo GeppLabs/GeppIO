@@ -11,7 +11,7 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 
 - Load the environment first: `source scripts/env.sh` (Git Bash) or `. scripts/env.ps1` (PowerShell). It selects the right toolchain, 4 build jobs and 2 test threads.
 - **One cargo command at a time.** Never start a second while one runs, and never build while the application runs. A hook refuses the command if you try; wait, then retry.
-- Keep one `target/`. The example builds with `--target-dir ../../target`.
+- Keep one `target/`. In `../GeppUI`, build with `CARGO_TARGET_DIR` set to this repository's `target/`.
 
 ## Pick the checks
 
@@ -19,8 +19,8 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 | --- | --- |
 | Any Rust change | `cargo fmt --all --check`, then `cargo test --locked -p <crate>` for each touched crate |
 | Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings` (the checks on GitHub run it too); `cargo test --locked --workspace`; `cargo run --locked -p xtask -- check` |
-| Manifest or lockfile | also `cargo deny --locked check -W unmaintained`, in the folder of each lockfile that changed (the root, `examples/geppui-consumer`, `src/geppio-plugin-engine/module`; a version change touches the three) |
-| A `geppui` library's public API | also build `examples/geppui-consumer` (`cargo build --locked --target-dir ../../target`) |
+| Manifest or lockfile | also `cargo deny --locked check -W unmaintained`, in the folder of each lockfile that changed (the root and `src/geppio-plugin-engine/module`; a version change touches both) |
+| A `geppui` library | in `../GeppUI`, GeppUI's own checks (its `AGENTS.md`); here, the new commit in `xtask/geppui-commit.txt`, then `cargo run --locked -p xtask -- check` and the tests |
 | Screens or interaction | also the `testing-ui` skill |
 | A security boundary | also the `reviewing-security` skill |
 | The automation channel or anything timed with it | also `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings`; the optimised test build is `cargo build --locked --profile perf -p geppio --features automation` (as slow as the release build, into `target/perf/`), and `check release-binary` must refuse it; `scripts/uitest.sh perf` times the budgets' scenarios on it ("Timed runs" in `docs/development/testing.md`) |

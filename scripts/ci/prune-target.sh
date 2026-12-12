@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Removes the workspace's own build artefacts from target/, leaving the dependencies' artefacts,
-# so a saved cache does not change with every commit.
+# Removes the build artefacts of the workspace's own crates and of GeppUI's libraries from
+# target/, leaving the dependencies' artefacts, so a saved cache does not change with every
+# commit.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -d "$root/target" ] || exit 0

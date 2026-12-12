@@ -2,6 +2,8 @@
 
 Install the Visual Studio Build Tools with the C++ workload and the Windows SDK, and rustup. `rust-toolchain.toml` selects the toolchain.
 
+GeppIO builds its component libraries from GeppUI's repository, [`GeppLabs/GeppUI`](https://github.com/GeppLabs/GeppUI), cloned beside this one as `../GeppUI` and checked out at the commit `xtask/geppui-commit.txt` records; `cargo run --locked -p xtask -- check geppui` confirms the folder, its commit and that it has no uncommitted change. A change to the libraries is made, checked and delivered in GeppUI first, by its own `AGENTS.md`; the GeppIO delivery that uses it then records its commit in `xtask/geppui-commit.txt` (and refreshes the root lockfile when GeppUI's version or dependencies changed).
+
 Before running cargo, load the environment:
 
 ```powershell
@@ -20,7 +22,9 @@ The release build (`cargo build --locked --release -p geppio`) optimises the who
 
 The optimised test build (`cargo build --locked --profile perf -p geppio --features automation`, into `target/perf/`) is the release build with debug assertions and the [automation channel](testing.md#automation-channel), for timed measurements only. It shares nothing with `target/release/`, so it compiles every dependency again and takes as long as the release build from scratch; it is never shipped, and `check release-binary` fails on it.
 
-Run one cargo command at a time, and do not build while the application is running. Keep a single `target/` folder; the example builds into it with `--target-dir ../../target`.
+Run one cargo command at a time, and do not build while the application is running. Keep a single `target/` folder.
+
+`cargo fmt --all` also reaches GeppUI's libraries, because cargo formats a workspace's local path dependencies with it: `cargo fmt --all --check` (the checks) only reads them, but `cargo fmt --all` would rewrite their files in `../GeppUI`, which change only in GeppUI's own deliveries. Format GeppIO's code with `cargo fmt`, without `--all`: it covers every member of the workspace and nothing of GeppUI's.
 
 ## The plugin engine's module
 

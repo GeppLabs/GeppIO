@@ -2,6 +2,8 @@
 
 The rules every task follows are in `AGENTS.md`. The pieces below load when they are needed. Keep them true: the `maintaining-agent-guidance` skill says what to update when the repository changes.
 
+GeppUI's component libraries live in their own repository, checked out beside this one as `../GeppUI`, with guidance of its own (its `AGENTS.md`); work on them happens there and is delivered there first ([Git](github.md#geppui)). This repository's guidance covers GeppIO and the recorded GeppUI commit.
+
 ## Skills (`.claude/skills/`)
 
 | Skill | Use it to |

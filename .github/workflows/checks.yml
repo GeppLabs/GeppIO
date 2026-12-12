@@ -17,20 +17,47 @@ env:
   CARGO_DENY_SHA256: '975a22143262fd27476d19ee00c7af67978426e40e1dee94eed6bbade1cf87dc'
 # Three Windows jobs run in parallel, one per compile profile, and a fourth for the plugin
 # engine's module, so the wall time is the slowest job and not their sum. Each of the three
-# restores a cache of dependency artefacts keyed on the toolchain,
-# the dependency part of the lockfiles and the build profiles of the root manifest only: a
-# version bump of the workspace does not change the key. Caches are saved from main only, and only
-# when the exact key was not restored (packing an unchanged cache again cost about two minutes
-# per job), after the workspace's own artefacts are removed, so they stay small and reusable.
+# checks GeppIO out into GeppIO/ and, beside it in GeppUI/, the GeppUI commit
+# xtask/geppui-commit.txt records (GeppIO builds GeppUI's component libraries from ../GeppUI);
+# that commit must be on GeppUI's main, and the job's steps run in GeppIO/. Each of the three
+# restores a cache of dependency artefacts keyed on the toolchain, the dependency part of the
+# lockfile and the build profiles of the root manifest only: a version bump of the workspace
+# or of GeppUI does not change the key. Caches are saved from main only, and only when the
+# exact key was not restored (packing an unchanged cache again cost about two minutes per
+# job), after the workspace's and GeppUI's own artefacts are removed, so they stay small and
+# reusable.
 jobs:
   lint:
     name: Lint and policy
     runs-on: windows-latest
     timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: GeppIO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: GeppIO
           persist-credentials: false
+      - name: The recorded GeppUI commit
+        id: geppui
+        shell: bash
+        run: bash scripts/ci/geppui-commit.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GeppLabs/GeppUI
+          ref: ${{ steps.geppui.outputs.commit }}
+          path: GeppUI
+          fetch-depth: 0
+          persist-credentials: false
+      # The full name of the remote branch: a tag named `origin/main` would win the short name.
+      - name: The recorded GeppUI commit is checked out and on GeppUI's main
+        shell: bash
+        env:
+          COMMIT: ${{ steps.geppui.outputs.commit }}
+        run: >-
+          git -C ../GeppUI merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main &&
+          test "$(git -C ../GeppUI rev-parse HEAD)" = "$COMMIT"
       - name: Dependency key
         id: deps
         shell: bash
@@ -42,7 +69,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: lint-${{ runner.os }}-${{ steps.deps.outputs.key }}
           restore-keys: lint-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
       - name: Install the pinned toolchain
@@ -56,9 +83,6 @@ jobs:
       - name: Repository checks
         run: cargo run --locked -p xtask -- check
       - name: Dependency, license, advisory and source policy
-        run: cargo deny --locked check -W unmaintained
-      - name: Example policy
-        working-directory: examples/geppui-consumer
         run: cargo deny --locked check -W unmaintained
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -75,16 +99,39 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: lint-${{ runner.os }}-${{ steps.deps.outputs.key }}
   test:
     name: Tests
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: GeppIO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: GeppIO
           persist-credentials: false
+      - name: The recorded GeppUI commit
+        id: geppui
+        shell: bash
+        run: bash scripts/ci/geppui-commit.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GeppLabs/GeppUI
+          ref: ${{ steps.geppui.outputs.commit }}
+          path: GeppUI
+          fetch-depth: 0
+          persist-credentials: false
+      # The full name of the remote branch: a tag named `origin/main` would win the short name.
+      - name: The recorded GeppUI commit is checked out and on GeppUI's main
+        shell: bash
+        env:
+          COMMIT: ${{ steps.geppui.outputs.commit }}
+        run: >-
+          git -C ../GeppUI merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main &&
+          test "$(git -C ../GeppUI rev-parse HEAD)" = "$COMMIT"
       - name: Dependency key
         id: deps
         shell: bash
@@ -96,7 +143,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: test-${{ runner.os }}-${{ steps.deps.outputs.key }}
           restore-keys: test-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
       - name: Install the pinned toolchain
@@ -114,16 +161,39 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: test-${{ runner.os }}-${{ steps.deps.outputs.key }}
   release:
-    name: Release build and example
+    name: Release build
     runs-on: windows-latest
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: GeppIO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: GeppIO
           persist-credentials: false
+      - name: The recorded GeppUI commit
+        id: geppui
+        shell: bash
+        run: bash scripts/ci/geppui-commit.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GeppLabs/GeppUI
+          ref: ${{ steps.geppui.outputs.commit }}
+          path: GeppUI
+          fetch-depth: 0
+          persist-credentials: false
+      # The full name of the remote branch: a tag named `origin/main` would win the short name.
+      - name: The recorded GeppUI commit is checked out and on GeppUI's main
+        shell: bash
+        env:
+          COMMIT: ${{ steps.geppui.outputs.commit }}
+        run: >-
+          git -C ../GeppUI merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main &&
+          test "$(git -C ../GeppUI rev-parse HEAD)" = "$COMMIT"
       - name: Dependency key
         id: deps
         shell: bash
@@ -135,7 +205,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: release-${{ runner.os }}-${{ steps.deps.outputs.key }}
           restore-keys: release-${{ runner.os }}-${{ steps.deps.outputs.toolchain }}-
       - name: Install the pinned toolchain
@@ -147,9 +217,6 @@ jobs:
       # summary, never a failure.
       - name: Release executable without test-only parts, and its size
         run: cargo run --locked -p xtask -- check release-binary target/release/geppio.exe
-      - name: Example outside the workspace
-        working-directory: examples/geppui-consumer
-        run: cargo build --locked --target-dir ../../target
       - name: Keep only dependency artefacts
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash
@@ -161,7 +228,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
+            GeppIO/target
           key: release-${{ runner.os }}-${{ steps.deps.outputs.key }}
   # The plugin engine's module, in its own workspace: the pinned C compiler (downloaded over
   # HTTPS and checked by its SHA-256, then each kept file by its own; cached by those hashes and

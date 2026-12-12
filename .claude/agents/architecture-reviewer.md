@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Read-only review of structure - crate directions, where code was placed, module size and shape, library purity and public API quality of the geppui crates. Use proactively after adding or moving a module or crate, extracting code into a library, splitting a large file, or adding a public API.
+description: Read-only review of structure - crate directions, where code was placed, module size and shape, library purity and public API quality of the geppui crates (in GeppUI, `../GeppUI`). Use proactively after adding or moving a module or crate, extracting code into a library, splitting a large file, or adding a public API.
 tools: Read, Grep, Glob
 skills:
   - structuring-crates

@@ -1,5 +1,6 @@
 //! The parts of `cargo metadata --format-version 1` the policy checks read: the workspace
-//! members, every package's declared dependencies and the resolved dependency graph.
+//! members, the packages built from a path (the members and the component libraries beside
+//! the repository), every package's declared dependencies and the resolved dependency graph.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,8 +12,11 @@ use crate::error::Error;
 pub struct Package {
     pub id: String,
     pub name: String,
-    /// The manifest path relative to the workspace root, with `/` separators.
+    /// The manifest path relative to the workspace root, with `/` separators; a package built
+    /// from a path in a folder beside the root's starts with `../`.
     pub manifest: String,
+    /// Built from a path, not taken from a registry or a git repository.
+    pub local: bool,
     /// Declared dependencies of every kind (normal, dev and build), by package name.
     pub dependencies: Vec<String>,
     /// The normal ones among them: what the package links at run time.
@@ -96,6 +100,23 @@ impl Metadata {
         members
     }
 
+    /// The packages built from a path, sorted by name: the workspace members and the component
+    /// libraries the root manifest takes from beside the repository.
+    pub fn path_packages(&self) -> Vec<&Package> {
+        let mut local: Vec<&Package> = self
+            .packages
+            .iter()
+            .filter(|package| package.local)
+            .collect();
+        local.sort_by(|left, right| left.name.cmp(&right.name));
+        local
+    }
+
+    /// Whether `package` is a workspace member.
+    pub fn is_member(&self, package: &Package) -> bool {
+        self.members.contains(&package.id)
+    }
+
     /// The names of every package `id` reaches through the resolved graph, itself excluded.
     pub fn reachable_names(&self, id: &str) -> BTreeSet<String> {
         let mut seen = BTreeSet::new();
@@ -137,23 +158,37 @@ fn parse_package(package: &Value, workspace_root: &str) -> Result<Package, Error
         }
         dependencies.push(name);
     }
+    // `source` is null for a package built from a path.
+    let local = package.get("source").is_none_or(Value::is_null);
+    let manifest_path = field_str(package, "manifest_path")?;
     Ok(Package {
         id: field_str(package, "id")?.to_owned(),
         name: field_str(package, "name")?.to_owned(),
-        manifest: relative(field_str(package, "manifest_path")?, workspace_root),
+        manifest: relative(manifest_path, workspace_root, local),
+        local,
         dependencies,
         runtime,
     })
 }
 
-/// `path` relative to `root` with `/` separators; unchanged when it is outside `root`.
-fn relative(path: &str, root: &str) -> String {
+/// `path` relative to `root` with `/` separators. Outside `root`, a path package's path in a
+/// folder beside it starts with `../`; any other path stays as it is.
+fn relative(path: &str, root: &str, local: bool) -> String {
     let path = path.replace('\\', "/");
     let root = root.replace('\\', "/");
     let root = root.trim_end_matches('/');
-    match path.strip_prefix(root) {
-        Some(rest) if rest.starts_with('/') => rest.trim_start_matches('/').to_owned(),
-        _ => path,
+    let below = |folder: &str| {
+        path.strip_prefix(folder)
+            .filter(|rest| rest.starts_with('/'))
+            .map(|rest| rest.trim_start_matches('/').to_owned())
+    };
+    if let Some(inside) = below(root) {
+        return inside;
+    }
+    let parent = root.rsplit_once('/').map(|(parent, _)| parent);
+    match parent.filter(|_| local).and_then(below) {
+        Some(beside) => format!("../{beside}"),
+        None => path,
     }
 }
 

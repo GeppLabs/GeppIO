@@ -6,8 +6,11 @@ use crate::tree::{Entry, Kind};
 fn unsafe_outside_the_platform_crate_fails_with_its_line() {
     let source = "fn f() {}\nfn g() {\n    unsafe { h() }\n}\n";
     assert_eq!(
-        messages(&check_unsafe("src/geppui/src/a.rs", source)),
-        vec!["src/geppui/src/a.rs: line 3: `unsafe` is allowed only in src/geppio-platform/src/"]
+        messages(&check_unsafe("../GeppUI/src/geppui/src/a.rs", source)),
+        vec![
+            "../GeppUI/src/geppui/src/a.rs: line 3: `unsafe` is allowed only in \
+             src/geppio-platform/src/"
+        ]
     );
     // Anywhere else in the application too, including where native code used to live.
     for path in [
@@ -81,7 +84,7 @@ fn lowering_the_unsafe_lint_outside_the_platform_crate_fails() {
     // Raising the lint, and naming it in text, passes.
     let raised = "#![forbid(unsafe_code)]\n#[deny(unsafe_code)]\nfn a() {}\n\
                   // allow(unsafe_code)\nlet s = \"#![allow(unsafe_code)]\";\nlet unsafe_code = 1;\n";
-    assert!(check_unsafe("src/geppui/src/lib.rs", raised).is_empty());
+    assert!(check_unsafe("../GeppUI/src/geppui/src/lib.rs", raised).is_empty());
 }
 
 #[test]
@@ -216,12 +219,12 @@ fn a_cargo_configuration_directory_anywhere_fails() {
     let entries = vec![
         Entry::new(".cargo", Kind::Directory),
         Entry::new(".cargo/config.toml", Kind::File),
-        Entry::new("examples/geppui-consumer/.cargo", Kind::Directory),
+        Entry::new("uitest/.cargo", Kind::Directory),
         Entry::new("src/geppio/cargo", Kind::Directory),
         Entry::new("docs/.cargo-notes.md", Kind::File),
     ];
     let found = messages(&check_cargo_configuration(&entries));
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with(".cargo: "));
-    assert!(found[1].starts_with("examples/geppui-consumer/.cargo: "));
+    assert!(found[1].starts_with("uitest/.cargo: "));
 }

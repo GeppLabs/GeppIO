@@ -1,8 +1,9 @@
 //! Repository checks for the GeppIO workspace, run as
 //! `cargo run --locked -p xtask -- <command>` (see [`cli::USAGE`]).
 //!
-//! This file gathers the real inputs (files under the repository root, the tree and
-//! `cargo metadata`) and hands them to the checks, which are pure functions.
+//! This file gathers the real inputs (files under the repository root, the tree, GeppUI's
+//! folder beside it and `cargo metadata`) and hands them to the checks, which are pure
+//! functions.
 
 mod cli;
 mod deps_hash;
@@ -18,6 +19,7 @@ mod release_size;
 mod repo;
 mod report;
 mod rust_source;
+mod sibling;
 mod size;
 mod tree;
 
@@ -58,13 +60,15 @@ fn run(command: Command) -> Result<bool, Error> {
         }
         Command::Check(checks) => {
             let entries = tree::walk(&root)?;
+            let libraries = inputs::library_entries(&root)?;
             let mut clean = true;
             for check in checks {
                 let violations = match check {
-                    Check::Policy => policy_violations(&root, &entries)?,
+                    Check::Geppui => geppui_violations(&root, &libraries)?,
+                    Check::Policy => policy_violations(&root, &entries, &libraries)?,
                     Check::Repo => repo_violations(&root, &entries)?,
-                    Check::Size => size_violations(&root, &entries)?,
-                    Check::I18n => i18n_violations(&root, &entries)?,
+                    Check::Size => size_violations(&root, &entries, &libraries)?,
+                    Check::I18n => i18n_violations(&root, &entries, &libraries)?,
                     Check::Golden => {
                         let files =
                             read_selected(&root, &entries, |e| golden::is_recorded(&e.path))?;
@@ -168,10 +172,40 @@ fn is_rust_source(entry: &Entry) -> bool {
             .any(|folder| entry.path.starts_with(folder))
 }
 
-fn policy_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+fn is_rust_file(entry: &Entry) -> bool {
+    entry.extension() == Some("rs")
+}
+
+/// `check geppui`: GeppUI's folder beside the repository, as the libraries' source.
+fn geppui_violations(root: &Path, libraries: &[Entry]) -> Result<Vec<Violation>, Error> {
+    let record = read_text(root, sibling::RECORD)?;
+    let folder = inputs::sibling_folder(root)?;
+    let links = inputs::sibling_links(root)?;
+    let root_manifest = read_text(root, policy::ROOT_MANIFEST)?;
+    let geppui_manifest = match folder {
+        sibling::Folder::Repository { .. } => read_text(root, sibling::ROOT_MANIFEST)?,
+        _ => None,
+    };
+    Ok(sibling::check(&sibling::Inputs {
+        record: record.as_deref(),
+        folder: &folder,
+        root_manifest: root_manifest.as_deref(),
+        geppui_manifest: geppui_manifest.as_deref(),
+        entries: libraries,
+        links: &links,
+    }))
+}
+
+/// `check policy`. The manifests are those of every crate built from a path, the libraries'
+/// from GeppUI included, and the Rust sources include the libraries'.
+fn policy_violations(
+    root: &Path,
+    entries: &[Entry],
+    libraries: &[Entry],
+) -> Result<Vec<Violation>, Error> {
     let metadata = Metadata::parse(&inputs::cargo_metadata(root)?)?;
     let mut member_manifests = Vec::new();
-    for package in metadata.member_packages() {
+    for package in metadata.path_packages() {
         let text = read_text(root, &package.manifest)?;
         member_manifests.push((package.manifest.clone(), text));
     }
@@ -180,19 +214,18 @@ fn policy_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, E
         lockfiles.push((path.to_owned(), read_text(root, path)?));
     }
     let root_manifest = read_text(root, policy::ROOT_MANIFEST)?;
-    let consumer_manifest = read_text(root, policy::CONSUMER_MANIFEST)?;
     let mut engine_manifests = Vec::new();
     let engine_paths = std::iter::once(policy::ENGINE_MODULE_MANIFEST)
         .chain(policy::ENGINE_MODULE_MEMBERS.iter().map(|(path, _)| *path));
     for path in engine_paths {
         engine_manifests.push((path.to_owned(), read_text(root, path)?));
     }
-    let rust_sources = read_selected(root, entries, is_rust_source)?;
+    let mut rust_sources = read_selected(root, entries, is_rust_source)?;
+    rust_sources.extend(read_selected(root, libraries, is_rust_file)?);
     Ok(policy::check(&policy::Inputs {
         metadata: &metadata,
         root_manifest: root_manifest.as_deref(),
         member_manifests: &member_manifests,
-        consumer_manifest: consumer_manifest.as_deref(),
         engine_manifests: &engine_manifests,
         lockfiles: &lockfiles,
         entries,
@@ -227,13 +260,18 @@ fn repo_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
     }))
 }
 
-fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
+fn i18n_violations(
+    root: &Path,
+    entries: &[Entry],
+    libraries: &[Entry],
+) -> Result<Vec<Violation>, Error> {
     let en = read_text(root, i18n::EN)?;
     let pt_br = read_text(root, i18n::PT_BR)?;
     let allowlist = read_text(root, i18n::ALLOWLIST)?;
-    let rust_sources = read_selected(root, entries, |entry| {
-        entry.extension() == Some("rs") && entry.path.starts_with(i18n::SOURCE_FOLDER)
+    let mut rust_sources = read_selected(root, entries, |entry| {
+        is_rust_file(entry) && entry.path.starts_with(i18n::SOURCE_FOLDER)
     })?;
+    rust_sources.extend(read_selected(root, libraries, is_rust_file)?);
     Ok(i18n::check(&i18n::Inputs {
         en: en.as_deref(),
         pt_br: pt_br.as_deref(),
@@ -243,15 +281,27 @@ fn i18n_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
     }))
 }
 
-fn measured_counts(root: &Path, entries: &[Entry]) -> Result<BTreeMap<String, usize>, Error> {
-    let sources = read_selected(root, entries, |entry| size::is_measured(&entry.path))?;
+/// The counts of the measured files of the repository and of GeppUI's libraries.
+fn measured_counts(
+    root: &Path,
+    entries: &[Entry],
+    libraries: &[Entry],
+) -> Result<BTreeMap<String, usize>, Error> {
+    let measured = |entry: &Entry| size::is_measured(&entry.path);
+    let mut sources = read_selected(root, entries, measured)?;
+    sources.extend(read_selected(root, libraries, measured)?);
     Ok(size::measure(&sources))
 }
 
 /// The counts against the limit and the allowances, then the test files and test folders
-/// that their parents do not declare only for tests.
-fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Error> {
-    let sources = read_selected(root, entries, |entry| entry.extension() == Some("rs"))?;
+/// that their parents do not declare only for tests; GeppUI's libraries included.
+fn size_violations(
+    root: &Path,
+    entries: &[Entry],
+    libraries: &[Entry],
+) -> Result<Vec<Violation>, Error> {
+    let mut sources = read_selected(root, entries, is_rust_file)?;
+    sources.extend(read_selected(root, libraries, is_rust_file)?);
     let counts = size::measure(&sources);
     let (allowances, mut violations) = match read_text(root, size::ALLOWANCES)? {
         Some(text) => size::parse_allowances(&text),
@@ -263,6 +313,7 @@ fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
     violations.extend(size::check(&counts, &allowances));
     let manifests: Vec<&str> = entries
         .iter()
+        .chain(libraries)
         .filter(|entry| entry.is_file() && entry.path.rsplit('/').next() == Some("Cargo.toml"))
         .map(|entry| entry.path.as_str())
         .collect();
@@ -274,7 +325,8 @@ fn size_violations(root: &Path, entries: &[Entry]) -> Result<Vec<Violation>, Err
 /// left as it is.
 fn size_update(root: &Path) -> Result<bool, Error> {
     let entries = tree::walk(root)?;
-    let counts = measured_counts(root, &entries)?;
+    let libraries = inputs::library_entries(root)?;
+    let counts = measured_counts(root, &entries, &libraries)?;
     let current = read_text(root, size::ALLOWANCES)?
         .ok_or_else(|| Error::io(size::ALLOWANCES, ErrorKind::NotFound.into()))?;
     let (allowances, malformed) = size::parse_allowances(&current);
@@ -300,7 +352,8 @@ fn size_init(root: &Path) -> Result<bool, Error> {
         return Err(Error::AllowancesExist);
     }
     let entries = tree::walk(root)?;
-    let initial = size::initial(&measured_counts(root, &entries)?);
+    let libraries = inputs::library_entries(root)?;
+    let initial = size::initial(&measured_counts(root, &entries, &libraries)?);
     inputs::write_text(root, size::ALLOWANCES, &size::format_allowances(&initial))?;
     println!("{} now lists {} files", size::ALLOWANCES, initial.len());
     Ok(true)

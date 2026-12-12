@@ -1,13 +1,12 @@
-//! The reusable libraries (`src/geppui*/`) name no product: none of their files (code,
-//! comments, tests and manifests) holds the product's name or its owner's, in any letter
-//! case. The names come from the root manifest's `[workspace.package] repository` URL (its
-//! last two path segments), so no tracked file lists them.
+//! The reusable libraries (GeppUI's, under `../GeppUI/src/`) name no product: none of their
+//! Rust files and manifests (code, comments and tests) holds the product's name or its
+//! owner's, in any letter case. The names come from this workspace's root manifest's
+//! `[workspace.package] repository` URL (its last two path segments), so no tracked file lists
+//! them.
 
 use crate::manifest::{self, Manifest};
 use crate::report::Violation;
-
-/// The folders of the reusable libraries: every member folder whose path starts so.
-pub const LIBRARY_FOLDERS: &str = "src/geppui";
+use crate::sibling::is_library;
 
 /// The product's names: the owner and the name of the repository the root manifest's
 /// `[workspace.package] repository` points to, without a `.git` suffix. Empty when the key
@@ -43,7 +42,7 @@ pub(crate) fn check(names: &[String], files: &[(String, String)]) -> Vec<Violati
     let lowered: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
     let mut violations = Vec::new();
     for (path, text) in files {
-        if !path.starts_with(LIBRARY_FOLDERS) {
+        if !is_library(path) {
             continue;
         }
         for (index, line) in text.lines().enumerate() {

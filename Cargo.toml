@@ -2,9 +2,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "src/geppui-board",
-    "src/geppui",
-    "src/geppui-board-view",
     "src/geppio-i18n",
     "src/geppio-platform",
     "src/geppio-fs",
@@ -17,11 +14,11 @@ members = [
     "xtask",
     "uitest",
 ]
-# The example program and the plugin engine's module have workspaces and lockfiles of their own.
-exclude = ["examples/geppui-consumer", "src/geppio-plugin-engine/module"]
+# The plugin engine's module has a workspace and a lockfile of its own.
+exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.65"
+version = "0.2.0-beta.66"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -43,9 +40,11 @@ regex = "=1.13.2"
 # Line and character diff of the Git comparison. Only `std` (its deadline clock): no `text`
 # layer and no optional dependency is compiled.
 similar = { version = "=3.2.1", default-features = false, features = ["std"] }
-geppui-board = { path = "src/geppui-board" }
-geppui = { path = "src/geppui" }
-geppui-board-view = { path = "src/geppui-board-view" }
+# The component libraries, from GeppUI's repository beside this one (`../GeppUI`), at the
+# commit `xtask/geppui-commit.txt` records; `xtask check geppui` confirms it.
+geppui-board = { path = "../GeppUI/src/geppui-board" }
+geppui = { path = "../GeppUI/src/geppui" }
+geppui-board-view = { path = "../GeppUI/src/geppui-board-view" }
 geppio-core = { path = "src/geppio-core" }
 geppio-format = { path = "src/geppio-format" }
 geppio-plugin-api = { path = "src/geppio-plugin-api" }
