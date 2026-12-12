@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.67
+
+- Nothing changes in what you see. The checks of the plugin engine's module on GitHub now check GeppUI out beside GeppIO at the recorded commit, as the other checks do: its tool builds against the whole workspace, which takes the libraries from GeppUI. The checks of 0.2.0-beta.66 failed there for that reason, so 0.2.0-beta.66 has no pre-release; this version carries its changes.
+
 ## 0.2.0-beta.66
 
 - Nothing changes in what you see. GeppUI's component libraries and the example program that uses them now live in their own repository, `GeppLabs/GeppUI`, with their own version line (0.1.0). GeppIO builds the libraries from a GeppUI folder beside its own, `../GeppUI`, at the GeppUI commit it records in `xtask/geppui-commit.txt`.

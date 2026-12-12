@@ -241,10 +241,35 @@ jobs:
     name: Engine module
     runs-on: windows-latest
     timeout-minutes: 30
+    # The module's tool crate builds against the root workspace, which takes the libraries from
+    # GeppUI: the same side-by-side layout as the other jobs.
+    defaults:
+      run:
+        working-directory: GeppIO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: GeppIO
           persist-credentials: false
+      - name: The recorded GeppUI commit
+        id: geppui
+        shell: bash
+        run: bash scripts/ci/geppui-commit.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GeppLabs/GeppUI
+          ref: ${{ steps.geppui.outputs.commit }}
+          path: GeppUI
+          fetch-depth: 0
+          persist-credentials: false
+      # The full name of the remote branch: a tag named `origin/main` would win the short name.
+      - name: The recorded GeppUI commit is checked out and on GeppUI's main
+        shell: bash
+        env:
+          COMMIT: ${{ steps.geppui.outputs.commit }}
+        run: >-
+          git -C ../GeppUI merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main &&
+          test "$(git -C ../GeppUI rev-parse HEAD)" = "$COMMIT"
       - name: Key
         id: keys
         shell: bash
@@ -274,7 +299,7 @@ jobs:
         shell: bash
         run: ./scripts/ci/install-cargo-deny.sh
       - name: Dependency, license, advisory and source policy of the module
-        working-directory: src/geppio-plugin-engine/module
+        working-directory: GeppIO/src/geppio-plugin-engine/module
         run: cargo deny --locked check -W unmaintained
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.sdk.outputs.cache-hit != 'true'
