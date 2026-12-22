@@ -294,8 +294,7 @@ pub const GIT_SMALL_SHA256: Repository = Repository {
 };
 
 // Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
-// small; the large repository's 10,000 loose objects and files would pass Git's budget of
-// 20,000 entries.
+// small; the large repository is packed, as Git leaves one of its size.
 const _: () = assert!(GIT_SMALL.files <= 512 && GIT_LARGE.files <= 512);
 const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
 
@@ -393,8 +392,7 @@ pub fn git_small(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_SMALL)
 }
 
-/// The Git scenario's repository of about 10,000 files and 50 MiB of objects in one pack:
-/// loose, its objects and files would pass Git's budget of 20,000 entries.
+/// The Git scenario's repository of about 10,000 files and 50 MiB of objects in one pack.
 pub fn git_large(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_LARGE)
 }

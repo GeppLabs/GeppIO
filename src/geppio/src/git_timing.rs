@@ -14,10 +14,10 @@ pub enum Phase {
     /// The private folder and the copy of the small metadata: `HEAD`, the index, the
     /// references, the rules and the configuration.
     Copy,
-    /// The copy of the object store.
+    /// The check of the object folder, whose objects Git reads in place.
     Objects,
-    /// The setup runs: the version, the configuration listing, the index listing and the
-    /// reads of `HEAD`.
+    /// The setup runs: the version, the configuration listing, the formats of the private
+    /// copy, the index listing and the reads of `HEAD`.
     Setup,
     /// The working tree's walk, less its ignore checks.
     Walk,
@@ -35,17 +35,6 @@ pub enum Phase {
     Unfinished,
     /// The private folder removed, and the grant checked once more.
     Cleanup,
-}
-
-impl Phase {
-    /// The copy phase of the metadata entry `name`: the object store, or the small metadata.
-    pub fn copy_of(name: &str) -> Self {
-        if name == "objects" {
-            Self::Objects
-        } else {
-            Self::Copy
-        }
-    }
 }
 
 #[cfg(any(test, feature = "automation"))]
@@ -84,8 +73,8 @@ impl Phase {
 }
 
 /// What one operation spent: microseconds per [`Phase`], the Git programs it started, and
-/// the files and bytes its private copy took (`HEAD`, the index, the references and the
-/// objects). Empty outside the test builds.
+/// the files and bytes its private copy took (`HEAD`, the index and the references). Empty
+/// outside the test builds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Phases {
     #[cfg(any(test, feature = "automation"))]
@@ -212,8 +201,6 @@ mod tests {
         assert_eq!(record.of(Phase::Walk), 2_000 + 4_000);
         assert_eq!(record.of(Phase::Ignore), 1_000);
         assert_eq!(record.of(Phase::Status), 0);
-        assert_eq!(Phase::copy_of("objects"), Phase::Objects);
-        assert_eq!(Phase::copy_of("refs"), Phase::Copy);
         let mut keys: Vec<&str> = Phase::ALL.iter().map(|p| p.key()).collect();
         keys.sort_unstable();
         keys.dedup();

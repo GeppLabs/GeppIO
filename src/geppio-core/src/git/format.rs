@@ -12,11 +12,17 @@ pub enum ObjectFormat {
     Sha256,
 }
 
-/// What the private copy does with an entry of the object folder.
+/// What an entry of the object folder is, by its name ([`ObjectFormat::object_entry`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectEntry {
-    Copy,
-    Skip,
+    /// A folder whose entries are checked in turn: the loose objects' folders, `pack`, `info`.
+    Folder,
+    /// A file whose objects Git reads: a loose object, a pack or its index.
+    Object,
+    /// What Git does not read here: its accelerators, whose reading the private configuration
+    /// turns off, its temporary files, and names in `pack` it never opens.
+    Unread,
+    /// Anything else, with what names objects elsewhere or in another format.
     Refuse,
 }
 
@@ -125,42 +131,51 @@ impl ObjectFormat {
         lower_hex(name, self.hex_len() - 2)
     }
 
-    /// `pack-<name>.pack` or `.idx` with a name of this format.
-    pub fn pack_file(self, name: &str) -> bool {
-        pack_hex(name).is_some_and(|hexed| self.hex_name(hexed))
+    /// What the entry `name` of the object folder is, or of its folder `inside`. Files that a
+    /// later Git could read in place are not passed over: an unknown name refuses at the
+    /// folder's top, in `info`, and beside a pack under the pack's name.
+    pub fn object_entry(self, inside: Option<&str>, name: &str) -> ObjectEntry {
+        let starts = |prefix: &str| {
+            let start = name.get(..prefix.len());
+            start.is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        };
+        match inside {
+            None if fan_out(name) || matches!(name, "pack" | "info") => ObjectEntry::Folder,
+            None if starts("tmp_objdir-") => ObjectEntry::Unread,
+            // Held while Git tidies the objects up on its own.
+            None if matches!(name, "maintenance.lock" | "schedule.lock") => ObjectEntry::Unread,
+            Some("pack") => self.pack_entry(name),
+            Some("info") if starts("packs") || starts("commit-graph") => ObjectEntry::Unread,
+            Some(folder) if fan_out(folder) && self.loose_file(name) => ObjectEntry::Object,
+            Some(folder) if fan_out(folder) && starts("tmp_obj_") => ObjectEntry::Unread,
+            _ => ObjectEntry::Refuse,
+        }
     }
 
-    /// What the private copy does with the object folder's entry at `parts` (its path below
-    /// the folder): loose objects and pack/idx pairs of this format are copied; `info` and the
-    /// pack folder's other files (accelerators, promisor and bitmap data) are skipped; a pack
-    /// named for the other format and every other name refuse.
-    pub fn object_entry(self, parts: &[&str]) -> ObjectEntry {
-        let Some(first) = parts.first() else {
-            return ObjectEntry::Refuse;
-        };
-        if first.eq_ignore_ascii_case("info") {
-            return ObjectEntry::Skip;
-        }
-        if first.eq_ignore_ascii_case("pack") {
-            if parts.len() == 1 {
-                return ObjectEntry::Copy;
+    /// What the entry `name` of the pack folder is. Git takes every `.idx` there for a pack's
+    /// index and reads the files that share its name; it opens no other name.
+    fn pack_entry(self, name: &str) -> ObjectEntry {
+        // A repack writes its packs as `.tmp-<process>-pack-<name>` and then renames them.
+        let settled = name
+            .strip_prefix(".tmp-")
+            .and_then(|rest| rest.split_once('-'))
+            .filter(|(process, _)| process.bytes().all(|b| b.is_ascii_digit()))
+            .map_or(name, |(_, settled)| settled);
+        let named = settled
+            .strip_prefix("pack-")
+            .and_then(|rest| rest.split_once('.'))
+            .filter(|(hexed, _)| self.hex_name(hexed));
+        let plain = settled.to_ascii_lowercase();
+        match named {
+            Some((_, "pack" | "idx")) => ObjectEntry::Object,
+            Some((_, "rev" | "mtimes" | "keep" | "bitmap")) => ObjectEntry::Unread,
+            _ if plain.starts_with("pack-")
+                || plain.ends_with(".idx")
+                || plain.ends_with(".promisor") =>
+            {
+                ObjectEntry::Refuse
             }
-            return match pack_hex(&parts[1..].join("/")).map(Self::of_hex_name) {
-                Some(Some(format)) if format == self => ObjectEntry::Copy,
-                Some(Some(_)) => ObjectEntry::Refuse,
-                _ => ObjectEntry::Skip,
-            };
-        }
-        let loose = fan_out(first)
-            && match parts {
-                [_] => true,
-                [_, file] => self.loose_file(file),
-                _ => false,
-            };
-        if loose {
-            ObjectEntry::Copy
-        } else {
-            ObjectEntry::Refuse
+            _ => ObjectEntry::Unread,
         }
     }
 }
@@ -168,16 +183,6 @@ impl ObjectFormat {
 /// A loose objects' folder name: two lowercase hex digits.
 pub fn fan_out(name: &str) -> bool {
     lower_hex(name, 2)
-}
-
-/// The lowercase hex name of `pack-<name>.pack` or `.idx`, of either format.
-fn pack_hex(name: &str) -> Option<&str> {
-    name.strip_prefix("pack-")
-        .and_then(|rest| {
-            rest.strip_suffix(".pack")
-                .or_else(|| rest.strip_suffix(".idx"))
-        })
-        .filter(|hexed| ObjectFormat::of_hex_name(hexed).is_some())
 }
 
 #[cfg(test)]
@@ -217,39 +222,129 @@ mod tests {
         assert_eq!(ObjectFormat::of_hex_name(&long), Some(SHA256));
         assert_eq!(ObjectFormat::of_hex_name(&"a".repeat(41)), None);
         assert!(SHA256.loose_file(&"b".repeat(62)) && !SHA256.loose_file(&"b".repeat(38)));
-        assert!(SHA1.pack_file(&format!("pack-{short}.idx")));
-        assert!(!SHA1.pack_file(&format!("pack-{long}.idx")));
-        assert!(SHA256.pack_file(&format!("pack-{long}.pack")));
-        assert!(!SHA1.pack_file(&format!("pack-{short}.bitmap")));
     }
 
+    /// The object folder's rules by place and name, in both formats: what Git writes there by
+    /// default is admitted, what names objects elsewhere or in the other format refuses, and
+    /// so does an unknown name where a later Git could give it a meaning.
     #[test]
-    fn the_copy_takes_only_objects_of_the_format() {
+    fn the_object_folder_admits_what_git_writes() {
+        use ObjectEntry::{Folder, Object, Refuse, Unread};
         let (short, long) = ("c".repeat(40), "c".repeat(64));
-        let (loose1, loose256) = ("d".repeat(38), "d".repeat(62));
-        for (format, mine, other, loose, foreign) in [
-            (SHA1, &short, &long, &loose1, &loose256),
-            (SHA256, &long, &short, &loose256, &loose1),
-        ] {
-            let entry = |parts: &[&str]| format.object_entry(parts);
-            assert_eq!(entry(&["ab"]), ObjectEntry::Copy);
-            assert_eq!(entry(&["ab", loose]), ObjectEntry::Copy);
-            assert_eq!(entry(&["ab", foreign]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["AB"]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["ab", loose, "x"]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["loose-object-idx"]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["info"]), ObjectEntry::Skip);
-            assert_eq!(entry(&["INFO", "alternates"]), ObjectEntry::Skip);
-            assert_eq!(entry(&["pack"]), ObjectEntry::Copy);
-            let pack = |hexed: &str, end: &str| format!("pack-{hexed}.{end}");
-            assert_eq!(entry(&["pack", &pack(mine, "pack")]), ObjectEntry::Copy);
-            assert_eq!(entry(&["pack", &pack(mine, "idx")]), ObjectEntry::Copy);
-            assert_eq!(entry(&["pack", &pack(other, "pack")]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["pack", &pack(other, "idx")]), ObjectEntry::Refuse);
-            assert_eq!(entry(&["pack", &pack(mine, "rev")]), ObjectEntry::Skip);
-            assert_eq!(entry(&["pack", "multi-pack-index"]), ObjectEntry::Skip);
-            assert_eq!(entry(&["pack", "pack-x.pack"]), ObjectEntry::Skip);
+        for (format, mine, other) in [(SHA1, &short, &long), (SHA256, &long, &short)] {
+            let check = |inside: Option<&str>, expected: ObjectEntry, names: &[String]| {
+                for name in names {
+                    let found = format.object_entry(inside, name);
+                    assert_eq!(found, expected, "{format:?} {inside:?} {name}");
+                }
+            };
+            let names = |list: &[&str]| -> Vec<String> {
+                let of = |name: &&str| name.replace("<own>", mine).replace("<other>", other);
+                list.iter().map(of).collect()
+            };
+            check(None, Folder, &names(&["00", "ab", "ff", "pack", "info"]));
+            check(
+                None,
+                Unread,
+                &names(&[
+                    "tmp_objdir-incoming-x1Y2z3",
+                    "maintenance.lock",
+                    "schedule.lock",
+                ]),
+            );
+            check(
+                None,
+                Refuse,
+                &names(&[
+                    "AB",
+                    "abc",
+                    "g0",
+                    "PACK",
+                    "Info",
+                    "loose-object-idx",
+                    "x",
+                    "",
+                ]),
+            );
+            check(Some("ab"), Object, &[mine[2..].to_owned()]);
+            check(Some("ab"), Unread, &names(&["tmp_obj_x1Y2z3"]));
+            check(
+                Some("ab"),
+                Refuse,
+                &[
+                    other[2..].to_owned(),
+                    mine[2..].to_uppercase(),
+                    mine.to_owned(),
+                    "x".to_owned(),
+                ],
+            );
+            check(
+                Some("pack"),
+                Object,
+                &names(&[
+                    "pack-<own>.pack",
+                    "pack-<own>.idx",
+                    ".tmp-4711-pack-<own>.pack",
+                    ".tmp-4711-pack-<own>.idx",
+                ]),
+            );
+            check(
+                Some("pack"),
+                Unread,
+                &names(&[
+                    "pack-<own>.rev",
+                    "pack-<own>.mtimes",
+                    "pack-<own>.keep",
+                    "pack-<own>.bitmap",
+                    ".tmp-4711-pack-<own>.rev",
+                    "multi-pack-index",
+                    "multi-pack-index-<own>.bitmap",
+                    "multi-pack-index-<own>.rev",
+                    "multi-pack-index.d",
+                    "multi-pack-index.lock",
+                    "tmp_pack_x1Y2z3",
+                    "tmp_idx_x1Y2z3",
+                    "desktop.ini",
+                ]),
+            );
+            check(
+                Some("pack"),
+                Refuse,
+                &names(&[
+                    "pack-<own>.promisor",
+                    "pack-<own>.PROMISOR",
+                    ".tmp-4711-pack-<own>.promisor",
+                    "x.promisor",
+                    "pack-<other>.pack",
+                    "pack-<other>.idx",
+                    "pack-<other>.rev",
+                    ".tmp-4711-pack-<other>.idx",
+                    "PACK-<own>.idx",
+                    "pack-<own>.IDX",
+                    "pack-<own>.later",
+                    "pack-<own>",
+                    "x.idx",
+                    "x.IDX",
+                    ".tmp-x-pack-<own>.idx",
+                ]),
+            );
+            check(
+                Some("info"),
+                Unread,
+                &names(&[
+                    "packs",
+                    "packs_x1Y2z3",
+                    "commit-graph",
+                    "commit-graph.lock",
+                    "commit-graphs",
+                ]),
+            );
+            check(
+                Some("info"),
+                Refuse,
+                &names(&["alternates", "ALTERNATES", "http-alternates", "x", "pack"]),
+            );
+            check(Some("other"), Refuse, &[mine[2..].to_owned()]);
         }
-        assert_eq!(SHA1.object_entry(&[]), ObjectEntry::Refuse);
     }
 }

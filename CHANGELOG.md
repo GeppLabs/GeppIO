@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.69
+
+- After Ctrl+S, the changes of a repository of 1,000 files are up to date in about 0.6 s; before, it took about 3 s. The Git check made when such a project opens takes about 0.7 s; before, about 8.2 s. Git now reads the repository's history where it is, instead of a copy made for each check.
+- Opening a prepared project could make Git contact an address named inside it, and no longer does: Git followed what the folder of a submodule says of its repository, which can be a network folder, although its result was never shown. Git no longer opens a submodule's folder, or anything that stands in its place. Where a folder with a repository of its own only passes for a submodule's, or is hidden in another way (by a prepared Git index, for example), the Git check stops with a message before Git looks there.
+- Repositories whose objects pass 64 MiB, or 20,000 files, show their changes, comparisons and history like any other; before, the Git size message showed. A repository with so many tracked files that Git's listing of them passes the output limit (about 10,000 in the timed case) still shows it.
+- Stage and Unstage work in a repository whose objects Git packed with the files it makes to read them faster (a reverse index, a commit graph, a multi-pack index, bitmaps), as Git leaves a repository after a clone or its own upkeep. Before, the Git metadata message showed and nothing was written.
+- A repository cloned from a folder of the same disk works. Its object files are shared with the original's, and before each such repository showed the Git metadata message.
+- Files of the project whose paths pass 260 characters are read by the Git panel.
+- A link or a junction in the repository's object folder, a file there under a name GeppIO does not know (a stray file in its `pack` folder is left alone), or a pack of a partial clone shows the Git metadata message in every Git action; before, some of these stopped only Stage and Unstage. A comparison, Stage or Unstage that finds a stored content that is not the one its name stands for (a damaged repository) shows the same message; before, that content was shown, or could be staged.
+- The first Git check in a window starts one more short Git program. Stage and Unstage of a changed file start three to five more, and of a new or deleted file two at most. They prepare the change in a private folder, so nothing in the repository's object folder is touched before the write. A Git check of a project with a submodule's folder in it starts two more.
+
 ## 0.2.0-beta.68
 
 - Nothing changes in what you see. The library that will run plugins moves to its security patch release 48.0.12, which fixes three vulnerabilities published on 2026-12-17. The plugin engine's module, built again with it, is byte for byte the same. The application does not contain that library yet, so it was not exposed.

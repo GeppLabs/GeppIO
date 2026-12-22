@@ -1,5 +1,5 @@
 //! The plain rows the host reads besides status and history, every object name of the
-//! repository's format: an `ls-files --stage -z` or `ls-tree -z` row, the one name
+//! repository's format: an `ls-files -t --stage -z` or `ls-tree -z` row, the one name
 //! `write-tree` or `hash-object` prints, the branch and the object Git prints for `HEAD`, the
 //! rows of `packed-refs` and the tables `reftable/tables.list` names.
 
@@ -8,20 +8,42 @@ use super::format::ObjectFormat;
 use super::limits::OUTPUT;
 use super::status::{decode, relative_name};
 
-/// The output cap of `ls-files --stage -z` in `format`, so the same entries fit in both
-/// formats: [`OUTPUT`] for SHA-1, whose shortest row takes 52 bytes (`<mode> <40 hex> <stage>`,
-/// a tab, a one-byte path and NUL), and for a longer name as much more as each of the
-/// entries that can fit there needs.
+/// The output cap of `ls-files -t --stage -z` in `format`, so the same entries fit in both
+/// formats: [`OUTPUT`] for SHA-1 without the tags, whose shortest row takes 52 bytes (`<mode>
+/// <40 hex> <stage>`, a tab, a one-byte path and NUL), and for the tag and a longer name as
+/// much more as each of the entries that can fit there needs.
 pub fn staged_cap(format: ObjectFormat) -> usize {
     let sha1 = ObjectFormat::Sha1.hex_len();
     let shortest = 6 + 1 + sha1 + 1 + 1 + 1 + 1 + 1;
-    OUTPUT + (format.hex_len() - sha1) * (OUTPUT / shortest)
+    OUTPUT + (TAG + format.hex_len() - sha1) * (OUTPUT / shortest)
 }
 
-/// `^(100644|100755|120000|160000) <name> [0-3]\t<path>`: the mode, path and stage of one
-/// `ls-files --stage -z` row, its path a relative name. Checked on bytes, so every slice
-/// falls on an ASCII boundary.
-pub fn staged(row: &str, format: ObjectFormat) -> Option<(&str, &str, u8)> {
+/// The tag of an `ls-files -t` row and its space.
+const TAG: usize = 2;
+
+/// An entry of the index, as `ls-files -t --stage -z` lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tracked {
+    pub mode: String,
+    pub name: String,
+    pub stage: u8,
+    /// Marked to be skipped (skip-worktree): Git does not look at its place in the working
+    /// tree.
+    pub skipped: bool,
+}
+
+impl Tracked {
+    /// A submodule's entry that is not in conflict.
+    pub fn submodule(&self) -> bool {
+        self.mode == "160000" && self.stage == 0
+    }
+}
+
+/// `^[HSM] (100644|100755|120000|160000) <name> [0-3]\t<path>`: one `ls-files -t --stage -z`
+/// row, its path a relative name. Checked on bytes, so every slice falls on an ASCII boundary.
+pub fn staged(row: &str, format: ObjectFormat) -> Option<Tracked> {
+    let tag = row.as_bytes().first()?;
+    let row = row.get(TAG..).filter(|_| row.as_bytes()[1] == b' ')?;
     let hex = format.hex_len();
     let b = row.as_bytes();
     let ok = b.len() > hex + 10
@@ -33,10 +55,15 @@ pub fn staged(row: &str, format: ObjectFormat) -> Option<(&str, &str, u8)> {
         && b[7 + hex] == b' '
         && matches!(b[8 + hex], b'0'..=b'3')
         && b[9 + hex] == b'\t';
-    if !ok || !relative_name(&row[hex + 10..]) {
+    if !ok || !matches!(tag, b'H' | b'S' | b'M') || !relative_name(&row[hex + 10..]) {
         return None;
     }
-    Some((&row[..6], &row[hex + 10..], b[8 + hex] - b'0'))
+    Some(Tracked {
+        mode: row[..6].to_owned(),
+        name: row[hex + 10..].to_owned(),
+        stage: b[8 + hex] - b'0',
+        skipped: *tag == b'S',
+    })
 }
 
 /// `^(100644|100755) blob <name>\t<path>`: the mode, blob and path of one `ls-tree -z` row.
@@ -204,21 +231,38 @@ mod tests {
         for (format, other) in [(SHA1, SHA256), (SHA256, SHA1)] {
             let name = "a1".repeat(format.hex_len() / 2);
             let foreign = "a1".repeat(other.hex_len() / 2);
+            let entry = |mode: &str, name: &str, stage, skipped| {
+                let (mode, name) = (mode.to_owned(), name.to_owned());
+                Some(Tracked {
+                    mode,
+                    name,
+                    stage,
+                    skipped,
+                })
+            };
             assert_eq!(
-                staged(&format!("100644 {name} 0\tsrc/main.ts"), format),
-                Some(("100644", "src/main.ts", 0))
+                staged(&format!("H 100644 {name} 0\tsrc/main.ts"), format),
+                entry("100644", "src/main.ts", 0, false)
             );
-            assert_eq!(
-                staged(&format!("160000 {name} 2\tsub"), format),
-                Some(("160000", "sub", 2))
-            );
+            let skipped = staged(&format!("S 160000 {name} 0\tsub"), format);
+            assert_eq!(skipped, entry("160000", "sub", 0, true));
+            assert!(skipped.is_some_and(|e| e.submodule()));
+            let conflicted = staged(&format!("M 160000 {name} 2\tsub"), format);
+            assert_eq!(conflicted, entry("160000", "sub", 2, false));
+            assert!(conflicted.is_some_and(|e| !e.submodule()));
             for bad in [
-                format!("100644 {foreign} 0\tsrc/main.ts"),
-                format!("100644 {name} 4\tx"),
-                format!("100600 {name} 0\tx"),
-                format!("100644 {name} 0\t"),
-                format!("100644 {name} 0\t.git/config"),
-                format!("100644 {} 0\tx", name.to_uppercase()),
+                format!("H 100644 {foreign} 0\tsrc/main.ts"),
+                format!("H 100644 {name} 4\tx"),
+                format!("H 100600 {name} 0\tx"),
+                format!("H 100644 {name} 0\t"),
+                format!("H 100644 {name} 0\t.git/config"),
+                format!("H 100644 {} 0\tx", name.to_uppercase()),
+                format!("100644 {name} 0\tx"),
+                format!("h 100644 {name} 0\tx"),
+                format!("H\t100644 {name} 0\tx"),
+                String::new(),
+                "H".to_owned(),
+                "\u{e9} ".to_owned(),
             ] {
                 assert_eq!(staged(&bad, format), None, "{bad}");
             }
@@ -253,14 +297,16 @@ mod tests {
     /// bytes as the SHA-1 cap's most entries need for their longer names.
     #[test]
     fn the_index_listing_cap_fits_the_same_entries_in_both_formats() {
-        assert_eq!(staged_cap(SHA1), OUTPUT);
-        assert_eq!(staged_cap(SHA1), 524_288);
-        // 10,082 rows of 52 bytes fit in 512 KiB; each is 24 bytes longer in SHA-256.
-        assert_eq!(staged_cap(SHA256), 524_288 + 10_082 * 24);
+        assert_eq!(OUTPUT, 524_288);
+        // 10,082 rows of 52 bytes fit in 512 KiB; the tag adds 2 bytes to each, and SHA-256 24.
+        assert_eq!(staged_cap(SHA1), 524_288 + 10_082 * 2);
+        assert_eq!(staged_cap(SHA256), 524_288 + 10_082 * 26);
         for path in [1usize, 11, 60, 300] {
             let row = |format: ObjectFormat| 6 + 1 + format.hex_len() + 1 + 1 + 1 + path + 1;
-            let entries = staged_cap(SHA1) / row(SHA1);
-            assert!(entries * row(SHA256) <= staged_cap(SHA256), "{path}");
+            let entries = OUTPUT / row(SHA1);
+            for format in ObjectFormat::ALL {
+                assert!(entries * (2 + row(format)) <= staged_cap(format), "{path}");
+            }
         }
     }
 

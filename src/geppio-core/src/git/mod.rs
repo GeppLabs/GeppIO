@@ -4,7 +4,7 @@
 //! - [`limits`]: `GIT_LIMITS` and `GIT_HISTORY_LIMITS`.
 //! - [`failure`]: refusal kinds, host-only reasons and their path-free messages.
 //! - [`format`]: the repository's object format, SHA-1 or SHA-256: name lengths, the digest,
-//!   the empty blob and tree, and the object folder's names the private copy takes.
+//!   the empty blob and tree, and what each name in the object folder is.
 //! - [`config`]: the repository's configuration checked as data, and the private
 //!   configuration rebuilt from it with the object format and the ref storage.
 //! - [`status`]: porcelain status, relative names, strict text, the snapshot model.

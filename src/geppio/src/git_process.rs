@@ -9,7 +9,9 @@
 //!   configuration, no system attributes, no optional locks, no replace objects, no prompt,
 //!   no network protocol, no fetch of a missing object, literal pathspecs and the C locale;
 //!   only `SystemRoot`, `WINDIR`, `TEMP` and `TMP` are inherited. `GIT_INDEX_FILE` and
-//!   `GIT_OBJECT_DIRECTORY` are added only for destinations the caller validated ([`Io`]).
+//!   `GIT_OBJECT_DIRECTORY` are added only for destinations the caller validated ([`Io`]), and
+//!   `GIT_ALTERNATE_OBJECT_DIRECTORIES` only for a command that reads ([`READS`]) and an
+//!   object folder the caller checked: Git reads objects there and writes none.
 //! - **Invocation**: [`run`] starts `git.exe --no-optional-locks --no-pager <args>` with
 //!   exactly that environment, no shell, no window and the temporary home as its folder
 //!   ([`geppio_platform::Child`]). Its piped standard streams are the only handles it
@@ -43,6 +45,27 @@ pub const FIXED_ARGS: [&str; 2] = ["--no-optional-locks", "--no-pager"];
 /// The trailing arguments of the only query that reads pathname records from stdin and
 /// may exit with 1 (no match).
 pub const IGNORE_QUERY: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
+
+/// The command that marks entries of the private index to be skipped, their names on its
+/// input. It writes the private index and no object, and reads the repository's to expand a
+/// sparse index.
+pub const MARK: [&str; 4] = ["update-index", "--skip-worktree", "-z", "--stdin"];
+
+/// The commands that may be told where the repository's objects are ([`Io::reads`]), beside
+/// [`MARK`]: each only reads. A command that writes objects would refresh the times of those
+/// it finds there.
+pub const READS: [&str; 10] = [
+    "cat-file",
+    "diff-tree",
+    "for-each-ref",
+    "log",
+    "ls-files",
+    "ls-tree",
+    "rev-parse",
+    "show-ref",
+    "status",
+    "symbolic-ref",
+];
 
 /// The fixed executable's path from the environment (`resolveGitExecutable`'s join).
 pub fn executable_path(lookup: impl Fn(&str) -> Option<String>) -> String {
@@ -111,10 +134,13 @@ pub fn environment(home: &str, lookup: impl Fn(&str) -> Option<String>) -> Vec<(
 }
 
 /// What a command reads and where it may write besides the private metadata: the stdin
-/// bytes, and the validated real index and object folder of the one index write.
+/// bytes, the checked object folder a reading command finds the repository's objects in, and
+/// the validated real index and object folder of the one index write.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Io<'a> {
     pub input: &'a [u8],
+    /// Only for one of [`READS`], and never with a destination of the write.
+    pub reads: Option<&'a str>,
     pub index: Option<&'a str>,
     pub objects: Option<&'a str>,
     /// The `check-ignore` pathname query (exit 1 allowed, no literal pathspecs).
@@ -123,6 +149,18 @@ pub struct Io<'a> {
 
 /// An invocation's full argument list and environment.
 pub type Invocation = (Vec<String>, Vec<(String, String)>);
+
+/// Whether `command` is one of [`READS`] without what would make it write: an output file, or
+/// a reference to change. What follows a `--` is a path, whatever it looks like.
+fn only_reads(command: &[&str]) -> bool {
+    let Some((name, rest)) = command.split_first() else {
+        return false;
+    };
+    let mut options = rest.iter().take_while(|arg| **arg != "--");
+    READS.contains(name)
+        && !options.any(|arg| arg.starts_with("--out"))
+        && (*name != "symbolic-ref" || rest == ["-q", "HEAD"])
+}
 
 /// The full argument list and environment of one invocation, after the fixed checks.
 pub fn invocation(
@@ -138,11 +176,31 @@ pub fn invocation(
             return Err(GitError::Invalid.into());
         }
     }
+    if let Some(folder) = io.reads {
+        // The command is what follows the options that hold their value (`--git-dir=…`): the
+        // value of any other option (`-C <folder>`) could pass for it.
+        let options = args
+            .iter()
+            .take_while(|arg| arg.starts_with("--") && arg.contains('='));
+        let command: Vec<&str> = args[options.count()..].iter().map(String::as_str).collect();
+        let reads = command == MARK || only_reads(&command);
+        let writes = io.index.is_some() || io.objects.is_some();
+        if !reads || writes || io.ignore_query || folder.contains(['"', '\n', '\0']) {
+            return Err(GitError::Invalid.into());
+        }
+    }
     let mut env = environment(home, lookup);
     if io.ignore_query {
         // check-ignore reads literal pathname records, not pathspecs; Git refuses
         // GIT_LITERAL_PATHSPECS for this command. Every other command keeps it.
         env.retain(|(k, _)| k != "GIT_LITERAL_PATHSPECS");
+    }
+    if let Some(folder) = io.reads {
+        // One quoted entry, so a `;` in the path does not end it; `/` needs no escape there.
+        env.push((
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES".to_owned(),
+            format!("\"{}\"", folder.replace('\\', "/")),
+        ));
     }
     if let Some(index) = io.index {
         env.push(("GIT_INDEX_FILE".to_owned(), index.to_owned()));
@@ -202,10 +260,11 @@ pub fn run(
     }
 }
 
-/// [`run`] for a query that reads only and may answer none, with no input: its output, or
-/// `None` when it exits with `none` (never 0) and prints nothing on its output
-/// (`symbolic-ref -q HEAD` on a detached `HEAD` and `rev-parse --verify -q HEAD` on an unborn
-/// branch exit with 1, `show-ref --exists` of a missing reference with 2).
+/// [`run`] for a query that reads only and may answer none, with no input and the object
+/// folder it may read in (`reads`, as [`Io::reads`]): its output, or `None` when it exits
+/// with `none` (never 0) and prints nothing on its output (`symbolic-ref -q HEAD` on a
+/// detached `HEAD` and `rev-parse --verify -q HEAD` on an unborn branch exit with 1,
+/// `show-ref --exists` of a missing reference with 2).
 #[allow(clippy::too_many_arguments)]
 pub fn query(
     executable: &str,
@@ -215,16 +274,13 @@ pub fn query(
     cap: usize,
     timeout: Duration,
     none: i32,
+    reads: Option<&str>,
 ) -> Result<Option<Vec<u8>>, GitFailure> {
-    let (status, stdout) = execute(
-        executable,
-        args,
-        home,
-        cancelled,
-        cap,
-        timeout,
-        Io::default(),
-    )?;
+    let io = Io {
+        reads,
+        ..Io::default()
+    };
+    let (status, stdout) = execute(executable, args, home, cancelled, cap, timeout, io)?;
     answer(status, stdout, none)
 }
 
@@ -501,7 +557,7 @@ mod tests {
             input: b"patch",
             index: Some(r"C:\r\.git\index"),
             objects: Some(r"C:\r\.git\objects"),
-            ignore_query: false,
+            ..Io::default()
         };
         let (_, env) = invocation(&args, r"C:\H", &write, lookup).unwrap();
         assert!(env.contains(&("GIT_INDEX_FILE".into(), r"C:\r\.git\index".into())));
@@ -529,5 +585,100 @@ mod tests {
             ..ignore
         };
         assert!(invocation(&query, r"C:\H", &oversized, lookup).is_err());
+    }
+
+    /// The repository's object folder is named to the commands that only read, as one quoted
+    /// entry whatever characters its path has, and never to a command that writes, to the
+    /// ignore query or beside a destination of the write.
+    #[test]
+    fn only_reading_commands_are_told_where_the_objects_are() {
+        const NAME: &str = "GIT_ALTERNATE_OBJECT_DIRECTORIES";
+        let args = |command: &[&str]| -> Vec<String> {
+            let base = [r"--git-dir=C:\H\repository", r"--work-tree=C:\r"];
+            base.iter()
+                .chain(command)
+                .map(|a| (*a).to_owned())
+                .collect()
+        };
+        let folder = r"C:\a;b\ação #1\.git\objects";
+        let io = Io {
+            reads: Some(folder),
+            ..Io::default()
+        };
+        for command in [
+            &["cat-file", "--batch"][..],
+            &["cat-file", "-e", "HEAD"],
+            &["diff-tree", "-r", "-z", "HEAD"],
+            &["for-each-ref", "--format=%(refname)"],
+            &["log", "--first-parent", "--format=%H"],
+            &["ls-files", "-t", "--stage", "-z"],
+            &["ls-tree", "-z", "HEAD", "--", "a.txt"],
+            &["ls-tree", "-z", "HEAD", "--", "--output=a.txt"],
+            &["rev-parse", "--verify", "-q", "HEAD^{commit}"],
+            &["show-ref", "--exists", "refs/heads/main"],
+            &["status", "--porcelain=v1", "-z"],
+            &["symbolic-ref", "-q", "HEAD"],
+            &["update-index", "--skip-worktree", "-z", "--stdin"],
+        ] {
+            let (_, env) = invocation(&args(command), r"C:\H", &io, lookup).unwrap();
+            let named: Vec<&str> = env
+                .iter()
+                .filter(|(k, _)| k == NAME)
+                .map(|(_, v)| v.as_str())
+                .collect();
+            assert_eq!(named, ["\"C:/a;b/ação #1/.git/objects\""], "{command:?}");
+            assert!(!env.iter().any(|(k, _)| k == "GIT_OBJECT_DIRECTORY"));
+        }
+        let refused = Err(GitFailure::new(GitError::Invalid));
+        let invoke =
+            |command: &[&str], io: &Io<'_>| invocation(&args(command), r"C:\H", io, lookup);
+        for command in [
+            &["hash-object", "-w", "--stdin"][..],
+            &["-C", r"C:\r", "hash-object", "-w", "--stdin"],
+            &["update-index", "--add"],
+            &["update-index", "--add", "-z", "--stdin"],
+            &["write-tree"],
+            &["apply", "--cached"],
+            &["-C", r"C:\r", "check-ignore", "--no-index", "--stdin", "-z"],
+            &["-C", "status", "write-tree"],
+            // The marking of entries is that command alone, not one that ends like it.
+            &[
+                "hash-object",
+                "-w",
+                "update-index",
+                "--skip-worktree",
+                "-z",
+                "--stdin",
+            ],
+            &["-C", "update-index", "--skip-worktree", "-z", "--stdin"],
+            &["update-index", "--skip-worktree", "--stdin"],
+            // Reading commands that would write a file or a reference.
+            &["log", r"--output=C:\x"],
+            &["diff-tree", "HEAD", "--output", r"C:\x"],
+            &["symbolic-ref", "HEAD", "refs/heads/x"],
+            &["symbolic-ref", "-q", "HEAD", "refs/heads/x"],
+            &["symbolic-ref", "--delete", "HEAD"],
+            &["--version"],
+        ] {
+            assert_eq!(invoke(command, &io), refused, "{command:?}");
+        }
+        for wrong in [
+            Io {
+                index: Some(r"C:\r\.git\index"),
+                ..io
+            },
+            Io {
+                objects: Some(folder),
+                ..io
+            },
+            Io {
+                reads: Some("C:\\a\"b"),
+                ..io
+            },
+        ] {
+            assert_eq!(invoke(&["status"], &wrong), refused, "{wrong:?}");
+        }
+        let (_, env) = invoke(&["status"], &Io::default()).unwrap();
+        assert!(!env.iter().any(|(k, _)| k == NAME));
     }
 }

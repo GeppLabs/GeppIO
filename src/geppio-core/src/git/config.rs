@@ -34,10 +34,13 @@ impl RefStorage {
     }
 }
 
-/// The `core` values every private configuration fixes after its version: not bare, and no
-/// file-system monitor, untracked cache or preloading.
-const FIXED: &str =
-    "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
+/// The `core` values every private configuration fixes after its version: not bare; no
+/// file-system monitor, untracked cache or preloading; and, for the object folder Git reads in
+/// place, no commit graph and no multi-pack index, which could describe other objects than
+/// the ones there, and paths past 260 characters.
+const FIXED: &str = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
+/// The files beside a pack that Git makes from it are not read either.
+const PACKS: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n";
 
 /// A checked repository configuration: its object format, its ref storage and the validated
 /// local `core` values (`filemode`, `ignorecase`, `symlinks`, `autocrlf`, `eol`) in the order
@@ -79,6 +82,13 @@ impl RepositoryConfig {
     /// The ref storage the configuration names, which the rendered one carries.
     pub fn storage(&self) -> RefStorage {
         self.storage
+    }
+
+    /// Whether the private configuration makes Git compare names without regard to the case of
+    /// ASCII letters (the last `ignorecase` read, as Git takes it).
+    pub fn folds_case(&self) -> bool {
+        let last = self.core.lines().rfind(|l| l.starts_with("ignorecase"));
+        last == Some("ignorecase = true")
     }
 
     /// Checks the NUL-separated `key\nvalue` records of the original configuration.
@@ -157,13 +167,13 @@ impl RepositoryConfig {
 
     /// The private configuration: version 0 for SHA-1 with references in files; otherwise
     /// version 1 and `[extensions]` with `objectformat = sha256` and `refstorage = reftable`
-    /// where they apply; the fixed and the validated `core` values.
+    /// where they apply; the fixed and the validated `core` values; the fixed `pack` values.
     pub fn render(&self) -> String {
         let sha256 = self.format != ObjectFormat::Sha1;
         let reftable = self.storage != RefStorage::Files;
         let version = u8::from(sha256 || reftable);
         let mut text = format!(
-            "[core]\nrepositoryformatversion = {version}\n{FIXED}{}",
+            "[core]\nrepositoryformatversion = {version}\n{FIXED}{}{PACKS}",
             self.core
         );
         if sha256 || reftable {
@@ -183,20 +193,34 @@ impl RepositoryConfig {
 mod tests {
     use super::*;
 
-    const BASE: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
+    const BASE: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
+    const PACK: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n";
 
     fn format_of(listing: &str) -> Option<ObjectFormat> {
         RepositoryConfig::parse(listing).ok().map(|c| c.format())
     }
 
+    /// Git takes the last value of a key, and none as a comparison byte for byte.
+    #[test]
+    fn the_case_rule_is_the_last_one_read() {
+        let folds = |listing: &str| RepositoryConfig::parse(listing).unwrap().folds_case();
+        assert!(!RepositoryConfig::base().folds_case());
+        assert!(!folds("core.repositoryformatversion\n0\0"));
+        let (yes, no) = ("core.ignorecase\ntrue\0", "core.ignorecase\nfalse\0");
+        assert!(folds(yes) && folds(&format!("{no}{yes}core.symlinks\nfalse\0")));
+        assert!(!folds(no) && !folds(&format!("{yes}{no}")));
+    }
+
     #[test]
     fn configuration_is_rebuilt_from_validated_core_values_only() {
-        assert_eq!(RepositoryConfig::base().render(), BASE);
+        assert_eq!(RepositoryConfig::base().render(), format!("{BASE}{PACK}"));
         let listing = "core.repositoryformatversion\n0\0core.filemode\nfalse\0core.bare\nfalse\0core.ignorecase\ntrue\0core.autocrlf\ninput\0core.eol\nlf\0core.hookspath\nC:/x\0alias.x\n!evil\0user.name\nDev\0core.fsmonitor\nC:/hook.bat\0";
         let safe = RepositoryConfig::parse(listing).unwrap().render();
         assert_eq!(
             safe,
-            format!("{BASE}filemode = false\nignorecase = true\nautocrlf = input\neol = lf\n")
+            format!(
+                "{BASE}filemode = false\nignorecase = true\nautocrlf = input\neol = lf\n{PACK}"
+            )
         );
         assert!(!safe.contains("hook") && !safe.contains("alias") && !safe.contains("C:/"));
         for refused in [
@@ -283,7 +307,9 @@ mod tests {
         assert_eq!(config.format(), ObjectFormat::Sha256);
         assert_eq!(
             config.render(),
-            "[core]\nrepositoryformatversion = 1\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\nfilemode = false\nsymlinks = false\n[extensions]\nobjectformat = sha256\n"
+            format!(
+                "[core]\nrepositoryformatversion = 1\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\nfilemode = false\nsymlinks = false\n{PACK}[extensions]\nobjectformat = sha256\n"
+            )
         );
         // Nothing else of the extensions: `refstorage = files` is what Git assumes anyway.
         assert!(!config.render().contains("refstorage"));
@@ -291,7 +317,7 @@ mod tests {
         let sha1 = "core.repositoryformatversion\n1\0extensions.objectformat\nsha1\0core.eol\nlf\0";
         assert_eq!(
             RepositoryConfig::parse(sha1).unwrap().render(),
-            format!("{BASE}eol = lf\n")
+            format!("{BASE}eol = lf\n{PACK}")
         );
     }
 
@@ -346,15 +372,14 @@ mod tests {
         ] {
             assert_eq!(of(&refused), None, "{refused:?}");
         }
-        let fixed =
-            "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\n";
+        let fixed = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
         let render = |listing: &str| RepositoryConfig::parse(listing).unwrap().render();
         assert_eq!(
             render(&format!(
                 "{v1}extensions.refstorage\nreftable\0core.symlinks\nfalse\0"
             )),
             format!(
-                "[core]\nrepositoryformatversion = 1\n{fixed}symlinks = false\n[extensions]\nrefstorage = reftable\n"
+                "[core]\nrepositoryformatversion = 1\n{fixed}symlinks = false\n{PACK}[extensions]\nrefstorage = reftable\n"
             )
         );
         assert_eq!(
@@ -362,10 +387,13 @@ mod tests {
                 "{v1}extensions.refstorage\nreftable\0extensions.objectformat\nsha256\0"
             )),
             format!(
-                "[core]\nrepositoryformatversion = 1\n{fixed}[extensions]\nobjectformat = sha256\nrefstorage = reftable\n"
+                "[core]\nrepositoryformatversion = 1\n{fixed}{PACK}[extensions]\nobjectformat = sha256\nrefstorage = reftable\n"
             )
         );
         // `refstorage = files` alone is the plain version 0 configuration.
-        assert_eq!(render(&format!("{v1}extensions.refstorage\nfiles\0")), BASE);
+        assert_eq!(
+            render(&format!("{v1}extensions.refstorage\nfiles\0")),
+            format!("{BASE}{PACK}")
+        );
     }
 }

@@ -1,0 +1,210 @@
+//! The repository's object folder, read in place ([`super`]): the check of its entries before
+//! the first run that names it, the short check around each of those runs, and the reads of
+//! single objects.
+//!
+//! The check opens no object: names and kinds come from the folders' own listings, so its cost
+//! follows the number of entries and never their size. It keeps no list and has no limit of
+//! its own; the operation's deadline and cancellation stop it.
+use geppio_core::explorer::listing::StatKind;
+use geppio_core::explorer::store::ExplorerFs as _;
+use geppio_core::git::format::{ObjectEntry, ObjectFormat};
+use geppio_core::git::index::IndexEntry;
+use geppio_core::git::limits::{OUTPUT, TEXT};
+use geppio_core::git::listing;
+use geppio_core::git::{GitError, GitFailure, GitReason};
+use geppio_core::host::Expect;
+use geppio_fs::ListedName;
+use geppio_fs::path::native as paths;
+
+use super::{R, Run, exists, host, inspect};
+use crate::git_process::Io;
+use crate::host_fs::HostFs;
+
+/// The refusal of the object folder.
+const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
+
+/// The object folder a run checked, which the reading commands that follow are told about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ObjectFolder {
+    path: String,
+    /// The identities of the folder with every folder above it, and of its `info` and `pack`.
+    held: String,
+}
+
+impl ObjectFolder {
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// Whether the folder is still the one checked and still redirects nowhere: its `info`
+    /// holds no alternates, which Git would follow, and neither it nor its `info` and `pack`
+    /// were replaced.
+    pub(super) fn unchanged(&self) -> R<()> {
+        if held(&self.path)? != self.held {
+            return Err(GitFailure::stale());
+        }
+        Ok(())
+    }
+}
+
+/// The identities of the object folder `path`, each folder above it included, and of its
+/// `info` and `pack` where they exist, all plain folders; a file that names other object
+/// folders (`info/alternates`, `info/http-alternates`) refuses.
+fn held(path: &str) -> R<String> {
+    let mut held =
+        inspect(path, Expect::Directory).map_err(|e| e.or_reason(GitReason::Metadata))?;
+    let info = paths::join(path, "info");
+    for folder in [&info, &paths::join(path, "pack")] {
+        held.push('|');
+        if let Some(stat) = HostFs.lstat_entry(folder)? {
+            if stat.kind != StatKind::Directory {
+                return Err(REFUSED);
+            }
+            held.push_str(&stat.identity);
+        }
+    }
+    for name in ["alternates", "http-alternates"] {
+        if exists(&paths::join(&info, name))? {
+            return Err(REFUSED);
+        }
+    }
+    Ok(held)
+}
+
+impl Run<'_> {
+    /// Checks the object folder of the repository at `git` ([`Run::check_objects`]) and names
+    /// it to the reading commands from here on ([`Run::invoke`]).
+    pub(super) fn open_objects(&mut self, git: &str, format: ObjectFormat) -> R<()> {
+        self.objects = Some(self.check_objects(git, format)?);
+        Ok(())
+    }
+
+    /// The object folder of the repository at `git`, every entry one that Git writes in a
+    /// repository of `format` ([`ObjectFormat::object_entry`]) and of the kind it writes,
+    /// never a link or a junction.
+    pub(super) fn check_objects(&self, git: &str, format: ObjectFormat) -> R<ObjectFolder> {
+        let path = paths::join(git, "objects");
+        let folder = ObjectFolder {
+            held: held(&path)?,
+            path,
+        };
+        for name in self.check_entries(&folder.path, None, format)? {
+            let inner = paths::join(&folder.path, &name);
+            self.check_entries(&inner, Some(&name), format)?;
+        }
+        Ok(folder)
+    }
+
+    /// The entries of the object folder, or of its folder `inside`, at `path`; returns the
+    /// names of the folders to check in turn.
+    fn check_entries(
+        &self,
+        path: &str,
+        inside: Option<&str>,
+        format: ObjectFormat,
+    ) -> R<Vec<String>> {
+        let unavailable = |_| GitFailure::new(GitError::Unavailable);
+        let entries = match std::fs::read_dir(host(path)?) {
+            Ok(entries) => entries,
+            // Gone since it was listed: Git removes a two-digit folder it emptied.
+            Err(e) if inside.is_some() && e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Vec::new());
+            }
+            Err(e) => return Err(unavailable(e)),
+        };
+        let mut folders = Vec::new();
+        for entry in entries {
+            self.check()?;
+            let entry = entry.map_err(unavailable)?;
+            let kind = entry.file_type().map_err(unavailable)?;
+            let listed = ListedName::from_os(&entry.file_name());
+            let name = listed.as_str().ok_or(REFUSED)?;
+            let rule = format.object_entry(inside, name);
+            let fits = match rule {
+                ObjectEntry::Folder => kind.is_dir(),
+                ObjectEntry::Object => kind.is_file(),
+                ObjectEntry::Unread => !kind.is_symlink(),
+                ObjectEntry::Refuse => false,
+            };
+            if !fits {
+                return Err(REFUSED);
+            }
+            if rule == ObjectEntry::Folder {
+                folders.push(name.to_owned());
+            }
+        }
+        Ok(folders)
+    }
+
+    /// The blob `oid`, its content the one its name stands for: Git prints an object's content
+    /// without comparing the two.
+    pub(super) fn blob(&self, oid: &str, format: ObjectFormat) -> R<Vec<u8>> {
+        let bytes = self.invoke(&["cat-file", "blob", oid], TEXT, Io::default())?;
+        if format.object_name("blob", &bytes) != oid {
+            return Err(REFUSED);
+        }
+        Ok(bytes)
+    }
+
+    /// Reads the blob `oid` ([`Run::blob`]) and stores it in the private folder, where the
+    /// preparation of a write finds it without the repository's object folder.
+    pub(super) fn keep_blob(&self, oid: &str, format: ObjectFormat) -> R<()> {
+        let bytes = self.blob(oid, format)?;
+        let io = Io {
+            input: &bytes,
+            ..Io::default()
+        };
+        let stored = self.prepare(&["hash-object", "-w", "--stdin"], 256, io)?;
+        if listing::printed(&stored, format)? != oid {
+            return Err(REFUSED);
+        }
+        Ok(())
+    }
+
+    /// Refuses when the repository holds, under the name `oid`, anything but the content the
+    /// name stands for: the write takes an object that already has its result's name as it is.
+    /// The private folder `shadow` holds that content too; it is put aside first, so Git looks
+    /// only where the write will.
+    pub(super) fn check_place(&self, shadow: &str, oid: &str, format: ObjectFormat) -> R<()> {
+        let (folder, file) = oid.split_at(2);
+        let own = paths::join(&paths::join(&paths::join(shadow, "objects"), folder), file);
+        std::fs::rename(host(&own)?, host(&paths::join(shadow, "staged"))?)
+            .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+        if self.query(&["cat-file", "-e", oid], 1)?.is_none() {
+            return Ok(());
+        }
+        // There, and Git cannot always read what it finds: then the write would stop on it.
+        match self.blob(oid, format) {
+            Err(e) if e.kind == GitError::Unavailable => Err(REFUSED),
+            read => read.map(|_| ()),
+        }
+    }
+
+    /// Puts `entry` in the private index.
+    pub(super) fn cache(&self, entry: &IndexEntry) -> R<()> {
+        let IndexEntry { name, mode, oid } = entry;
+        let args = ["update-index", "--add", "--cacheinfo", mode, oid, name];
+        self.prepare(&args, OUTPUT, Io::default()).map(|_| ())
+    }
+
+    /// The tree that holds `entry` and nothing else, written in the private folder `shadow`
+    /// from an index of that one entry, which replaces the private index; without an entry the
+    /// empty tree, which Git knows by its name.
+    pub(super) fn tree_of(
+        &self,
+        shadow: &str,
+        entry: Option<&IndexEntry>,
+        format: ObjectFormat,
+    ) -> R<String> {
+        let Some(entry) = entry else {
+            return Ok(format.empty_tree().to_owned());
+        };
+        let index = paths::join(shadow, "index");
+        if exists(&index)? {
+            std::fs::remove_file(host(&index)?)
+                .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+        }
+        self.cache(entry)?;
+        listing::printed(&self.prepare(&["write-tree"], 256, Io::default())?, format)
+    }
+}
