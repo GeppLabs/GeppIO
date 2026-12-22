@@ -1,6 +1,6 @@
 //! GeppIO Code cases over a small project folder the case creates: the Explorer and the
 //! editor, and the project search.
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::Case;
 use crate::{Failure, launch::Launch, session::Session};
@@ -9,7 +9,7 @@ use crate::{Failure, launch::Launch, session::Session};
 pub const CASES: &[Case] = &[
     Case {
         name: "code-explorer",
-        description: "the Explorer lists the project; a file opens, is edited and saved",
+        description: "the Explorer lists the project; a file opens, is edited, saved and opens again",
         launches: &[PROJECT_LAUNCH, super::english(PROJECT_LAUNCH, &["opened"])],
         snapshots: &["empty", "tree", "opened", "dirty", "saved"],
         skip: None,
@@ -127,6 +127,16 @@ pub fn explorer(s: &mut Session) -> Result<(), Failure> {
             String::from_utf8_lossy(&bytes)
         )));
     }
+    // The save put a new file in the place of the listed one: its row still opens it.
+    let tree = s.tree()?;
+    let close = super::first_id(&tree, "document-tab-close-")
+        .ok_or_else(|| Failure::new("the tab has no close button"))?;
+    s.click(&close)?;
+    s.wait_for("no document", |st| st["documents"]["active"].is_null())?;
+    s.click(&notes)?;
+    s.wait_for("the saved notes.txt open again from its row", |st| {
+        st["documents"]["tabs"] == json!([["notes.txt", false, "project"]])
+    })?;
     Ok(())
 }
 

@@ -303,7 +303,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `settings` | Settings opens from the rail and closes with Escape |
 | `app-switcher` | the app switcher goes to GeppIO Code and back |
 | `plugins-panel` | the Plugins panel with its empty state, closed with Escape |
-| `code-explorer` | the Explorer lists the project; a file opens, is edited and saved (the opened file also in English) |
+| `code-explorer` | the Explorer lists the project; a file opens, is edited and saved, and opens again from its row once its tab is closed (the opened file also in English) |
 | `code-explorer-files` | a file created in a folder, renamed, and one another program writes there found by a refresh: each takes its sorted place, the tab follows the rename and an unchanged row stays the same one (checked on disk) |
 | `code-search` | a project search lists its results and a result opens its file |
 | `title-bar-menus` | the project menu, the applications list, the profile menu and the notification center (also in English) |

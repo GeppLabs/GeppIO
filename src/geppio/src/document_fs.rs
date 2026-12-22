@@ -17,9 +17,10 @@
 //!   the chain froze; the new bytes go to an exclusive temporary `.geppio-<random>.tmp`
 //!   created under the pin ([`geppio_platform::create_in`]), are flushed and verified, the
 //!   target is checked again, then the temporary replaces it by a rename of its own handle
-//!   ([`geppio_platform::PinnedFile::rename_replace`]) and the result is read back. The
-//!   original is never truncated; a failure before the rename keeps it and deletes only this
-//!   operation's temporary, through its handle; a doubtful outcome after it is `unconfirmed`.
+//!   ([`geppio_platform::PinnedFile::rename_replace`]) and the result is read back as the
+//!   object that handle still is. The original is never truncated; a failure before the rename
+//!   keeps it and deletes only this operation's temporary, through its handle; a doubtful
+//!   outcome after it is `unconfirmed`.
 //! - **Save As**: a destination outside the app profiles with a valid basename and no `.git`
 //!   component in a plain folder; a new file is created exclusively under the pinned folder,
 //!   written, flushed and verified (a refusal before the flush deletes it through its
@@ -37,7 +38,7 @@ use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 use geppio_platform::{CreateOutcome, RenameOutcome, Stamp};
 
-use crate::host_fs::{HostFs, frozen_identity, verbatim};
+use crate::host_fs::{HostFs, file_id, frozen_identity, identity_text, verbatim};
 
 /// `FILE_ATTRIBUTE_READONLY`.
 const READ_ONLY: u32 = 0x1;
@@ -353,6 +354,17 @@ fn fault_after_rename() -> bool {
     }
 }
 
+/// Where a test does what another program may, between a rename of the application's own and
+/// the check of the file at its new name, `path` (nothing outside tests).
+pub(crate) fn after_rename(path: &str) {
+    #[cfg(test)]
+    if let Some(run) = AFTER_RENAME.with(std::cell::RefCell::take) {
+        run(path);
+    }
+    #[cfg(not(test))]
+    let _ = path;
+}
+
 /// The same file system object: volume, index and creation time (the link count may move).
 pub fn same_file(a: geppio_platform::Identity, b: geppio_platform::Identity) -> bool {
     same_identity(a, b)
@@ -362,6 +374,14 @@ fn same_identity(a: geppio_platform::Identity, b: geppio_platform::Identity) -> 
     a.volume_serial == b.volume_serial
         && a.file_index == b.file_index
         && a.creation_time == b.creation_time
+}
+
+/// Whether `now`, read at the name the application just gave the file, is the file `before`
+/// describes ([`FileId::renamed_from`](geppio_core::explorer::FileId::renamed_from)), with the
+/// same bytes.
+pub fn renamed_from(before: &Evidence, now: &Evidence) -> bool {
+    let (own, found) = (before.stamp.identity, now.stamp.identity);
+    file_id(found).renamed_from(file_id(own)) && before.bytes == now.bytes
 }
 
 /// A random temporary name in the target's folder (`.geppio-<uuid>.tmp`): 128 bits from
@@ -458,16 +478,10 @@ fn save_checked(
     let identity = staged.identity();
     // The temporary read back as the object this host created (for a frozen write: through
     // the chain its own identity and the pinned folder's make, local and opened as itself).
-    let created_chain = format!(
-        "{}:{}:{}/{}",
-        identity.volume_serial,
-        identity.file_index,
-        identity.creation_time,
-        original.parent_chain()
-    );
-    let read_created = |path: &str| {
+    let read_created = |path: &str, identity: geppio_platform::Identity| {
         if frozen {
-            read_bound(path, &created_chain, Binding::Local)
+            let chain = format!("{}/{}", identity_text(identity), original.parent_chain());
+            read_bound(path, &chain, Binding::Local)
         } else {
             read(path)
         }
@@ -477,7 +491,7 @@ fn save_checked(
         file.write_all(bytes).map_err(|_| DocumentError::Write)?;
         file.sync_all().map_err(|_| DocumentError::Write)?;
         check()?;
-        let (ready, _) = read_created(&temporary).map_err(|_| DocumentError::Conflict)?;
+        let (ready, _) = read_created(&temporary, identity).map_err(|_| DocumentError::Conflict)?;
         if ready.parent_chain() != original.parent_chain()
             || !same_identity(ready.stamp.identity, identity)
             || ready.bytes != bytes
@@ -509,12 +523,19 @@ fn save_checked(
         }
         RenameOutcome::Exists | RenameOutcome::Unknown => return Err(DocumentError::Unconfirmed),
     }
+    // The new name may have given the file the creation time of one that had it moments before:
+    // the handle that was renamed, which can be no other file, says which, and the read-back is
+    // held to the whole identity.
+    let renamed = staged.file().and_then(geppio_platform::handle_identity);
     staged.close();
     drop(pin);
+    after_rename(&original.path);
     if fault_after_rename() {
         return Err(DocumentError::Unconfirmed);
     }
-    let (evidence, _) = read_created(&original.path).map_err(|_| DocumentError::Unconfirmed)?;
+    let identity = renamed.ok_or(DocumentError::Unconfirmed)?;
+    let (evidence, _) =
+        read_created(&original.path, identity).map_err(|_| DocumentError::Unconfirmed)?;
     if !same_identity(evidence.stamp.identity, identity)
         || evidence.bytes != bytes
         || evidence.parent_chain() != original.parent_chain()
@@ -646,11 +667,36 @@ pub fn reload(original: &Evidence) -> Result<(Evidence, Decoded), DocumentError>
     Ok((verified, decoded))
 }
 
+/// What a test runs after a rename, with the path of the file there ([`after_rename`]).
+#[cfg(test)]
+type AfterRename = Box<dyn FnOnce(&str)>;
+
 #[cfg(test)]
 thread_local! {
     /// Test-only fault: the next write on this thread fails its read-back after the rename,
     /// as if the result could not be confirmed.
     pub(crate) static FAIL_AFTER_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test-only: what [`after_rename`] runs, once, after the next rename on this thread.
+    static AFTER_RENAME: std::cell::RefCell<Option<AfterRename>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// After the next rename on this thread another program deletes the file at the new name and
+/// writes one with the same bytes there, which the system gives the same creation time: only
+/// the index tells the two apart.
+#[cfg(all(test, windows))]
+pub(crate) fn swap_after_rename() {
+    AFTER_RENAME.set(Some(Box::new(|path| {
+        let created = || std::fs::metadata(path).and_then(|file| file.created());
+        let (bytes, time) = (std::fs::read(path), created());
+        std::fs::remove_file(path).expect("the name is free");
+        std::fs::write(path, bytes.expect("the renamed file")).expect("another file");
+        assert_eq!(
+            created().ok(),
+            time.ok(),
+            "this volume gives no freed name's creation time, so nothing is proven"
+        );
+    })));
 }
 
 #[cfg(test)]
@@ -862,6 +908,92 @@ mod tests {
         assert!(std::fs::rename(&inner, outer.join("b2")).is_err());
         drop(pin);
         std::fs::rename(&outer, dir.0.join("a2")).expect("free once released");
+    }
+
+    /// A save over a file that another program deleted and wrote anew moments before, as a
+    /// version control checkout does: the system gives the new file, and then the saved one,
+    /// the creation time of the deleted one, and the save is confirmed all the same.
+    #[cfg(windows)]
+    #[test]
+    fn a_save_over_a_file_written_anew_moments_before_is_confirmed() {
+        let dir = Scratch::new("anew");
+        for (name, frozen) in [("a.txt", false), ("b.txt", true)] {
+            let path = dir.path(name);
+            std::fs::write(&path, b"first\n").expect("seed");
+            crate::testkit::set_created(path.as_ref());
+            std::fs::remove_file(&path).expect("the name is free");
+            std::fs::write(&path, b"second\n").expect("written anew");
+            let (evidence, _) = read(&path).expect("read");
+            let write = |over: &Evidence, bytes: &[u8]| {
+                if frozen {
+                    save_frozen(over, bytes, &|| true)
+                } else {
+                    save(over, bytes)
+                }
+            };
+            let saved =
+                write(&evidence, b"third\n").unwrap_or_else(|code| panic!("{name}: {code:?}"));
+            assert_eq!(std::fs::read(&path).expect("bytes"), b"third\n");
+            let (before, after) = (evidence.stamp.identity, saved.stamp.identity);
+            assert_ne!(before.file_index, after.file_index, "another file");
+            assert_eq!(
+                before.creation_time, after.creation_time,
+                "{name}: this volume gives no freed name's creation time, so nothing is proven"
+            );
+            // The evidence is the file's that is there now: the next save goes ahead.
+            write(&saved, b"fourth\n").unwrap_or_else(|code| panic!("{name}: {code:?}"));
+            assert_eq!(std::fs::read(&path).expect("bytes"), b"fourth\n");
+        }
+        assert_eq!(dir.names(), ["a.txt", "b.txt"], "no temporary is left");
+    }
+
+    /// The read-back of a save is held to the file it wrote: another one with the same bytes,
+    /// put there before the check, is not confirmed.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_put_in_the_place_of_the_saved_one_is_not_confirmed() {
+        let dir = Scratch::new("swapped");
+        let path = dir.path("a.txt");
+        for frozen in [false, true] {
+            std::fs::write(&path, b"first\n").expect("seed");
+            let (evidence, _) = read(&path).expect("read");
+            swap_after_rename();
+            let saved = if frozen {
+                save_frozen(&evidence, b"second\n", &|| true)
+            } else {
+                save(&evidence, b"second\n")
+            };
+            assert_eq!(saved, Err(DocumentError::Unconfirmed), "frozen: {frozen}");
+            assert_eq!(std::fs::read(&path).expect("bytes"), b"second\n");
+        }
+    }
+
+    /// A document follows its file to the new name when it is the same one with the same
+    /// bytes, whatever its creation time.
+    #[test]
+    fn a_renamed_document_is_the_same_file_with_the_same_bytes() {
+        let evidence = |index: u64, created: u64, bytes: &[u8]| Evidence {
+            path: r"C:\p\a.txt".to_owned(),
+            chain: format!("7:{index}:{created}/7:1:1000"),
+            stamp: Stamp {
+                identity: geppio_platform::Identity {
+                    volume_serial: 7,
+                    file_index: index,
+                    creation_time: created,
+                    links: 1,
+                },
+                attributes: 0,
+                change_time: created,
+            },
+            size: bytes.len() as u64,
+            bytes: bytes.to_vec(),
+            fingerprint: None,
+        };
+        let own = evidence(3, 3000, b"text");
+        assert!(renamed_from(&own, &evidence(3, 3000, b"text")));
+        assert!(renamed_from(&own, &evidence(3, 1000, b"text")));
+        assert!(!renamed_from(&own, &evidence(4, 3000, b"text")));
+        assert!(!renamed_from(&own, &evidence(3, 3000, b"other")));
     }
 
     #[cfg(windows)]

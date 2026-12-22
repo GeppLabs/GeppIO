@@ -304,9 +304,9 @@ impl Outcome {
             Outcome::Refused(error) => Text::new(Msg::SearchReplaceRefused).arg(error),
         }
     }
-    /// Whether the file may have changed on disk (the tree and Git status follow).
-    pub fn wrote(&self) -> bool {
-        matches!(self, Outcome::Confirmed(_) | Outcome::Uncertain(_))
+    /// Whether what the file is on disk now is in doubt: its folder has to be listed again.
+    pub fn uncertain(&self) -> bool {
+        matches!(self, Outcome::Uncertain(_))
     }
 }
 
@@ -818,8 +818,8 @@ mod tests {
             pt(include_label("src/main.ts", 4, 10)),
             "Selecionar src/main.ts, linha 4, coluna 10"
         );
-        assert!(Outcome::Uncertain(texts::LOST).wrote());
-        assert!(!Outcome::Refused(texts::FILE_REFUSED).wrote());
+        assert!(Outcome::Uncertain(texts::LOST).uncertain());
+        assert!(!Outcome::Refused(texts::FILE_REFUSED).uncertain());
     }
 
     #[test]

@@ -41,6 +41,8 @@ use crate::i18n::{Msg, TextArg};
 pub(crate) use crate::workspace_view::RememberState;
 use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
+mod grant;
+
 /// The longest a window close waits for an operation or the project save.
 const CLOSE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -105,6 +107,10 @@ pub struct ExplorerUi {
     session: ExplorerSession,
     /// The navigation grant and the remembered project; away while an operation holds them.
     held: Option<Held>,
+    /// The selected root's folder as the last operation took the grant with it.
+    away: Option<String>,
+    /// The files the application replaced while an operation held the grant, in order.
+    replaced: Vec<grant::Replaced>,
     /// An operation (or the folder picker, or the restore consent) is running.
     pub busy: bool,
     /// The current operation's ticket: a result with another ticket is dropped.
@@ -170,6 +176,8 @@ impl ExplorerUi {
                 store: DirectoryStore::new(),
                 memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(profile, writer))),
             }),
+            away: None,
+            replaced: Vec::new(),
             busy: false,
             ticket: 0,
             has_git: None,
@@ -214,45 +222,10 @@ impl ExplorerUi {
         out
     }
 
-    /// The navigation grant and the memory, while no operation holds them.
-    pub(crate) fn held(&self) -> Option<&Held> {
-        self.held.as_ref()
-    }
-
     /// The open folder's name (never a path).
-    /// The selected root's native folder, while no operation holds the grant.
-    pub fn root_folder(&self) -> Option<String> {
-        self.held
-            .as_ref()
-            .and_then(|held| held.store.descriptor())
-            .map(|(path, _)| path.to_owned())
-    }
-
-    /// The selected root's native folder and frozen identity chain, while no operation
-    /// holds the grant (the Git operations revalidate both).
-    pub fn root_descriptor(&self) -> Option<(String, String)> {
-        self.held
-            .as_ref()
-            .and_then(|held| held.store.descriptor())
-            .map(|(path, chain)| (path.to_owned(), chain.to_owned()))
-    }
-
     pub fn root_name(&self) -> Option<SharedString> {
         let tr = crate::i18n::current();
         self.session.root().map(|root| tr.arg(&root.label()))
-    }
-
-    /// What the terminal's start, search, Quick Open and the reports revalidate
-    /// (`startupDirectory`): `None` while an operation holds the grant; otherwise the open
-    /// root, if any, as its id and a copy of the grant that carries the root only, with the
-    /// grant's generation, to revalidate the folder off the UI thread.
-    pub fn terminal_grant(&self) -> Option<Option<(NodeId, geppio_core::explorer::RootGrant)>> {
-        let held = self.held.as_ref()?;
-        Some(
-            self.session
-                .root()
-                .map(|root| (root.id, held.store.root_grant())),
-        )
     }
 }
 
@@ -341,7 +314,7 @@ impl Workbench {
 
     /// Hands the grant, the memory and a copy of the session to a background operation.
     fn explorer_start(&mut self, op: Op, after: After, cx: &mut Context<Self>) {
-        let Some(held) = self.explorer.held.take() else {
+        let Some(held) = self.explorer.take_held() else {
             // Only a running operation holds the grant; never stay busy without one.
             self.explorer.busy = false;
             cx.notify();

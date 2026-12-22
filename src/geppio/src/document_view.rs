@@ -259,6 +259,7 @@ async fn save_document(
         let Some(evidence) = job.evidence else {
             return SaveEnd::Failed;
         };
+        let replaced = Some(evidence.chain.clone());
         let result = cx
             .background_executor()
             .spawn(async move { document_fs::save(&evidence, &bytes) })
@@ -266,7 +267,7 @@ async fn save_document(
         return match result {
             Ok(evidence) => {
                 let _ = this.update(cx, |this, cx| {
-                    this.document_saved(id, evidence, job.text, false, cx)
+                    this.document_saved(id, evidence, replaced, job.text, false, cx)
                 });
                 SaveEnd::Done
             }
@@ -328,6 +329,7 @@ async fn save_document(
         });
         return SaveEnd::Failed;
     }
+    let replaced = destination.existing.as_ref().map(|file| file.chain.clone());
     let result = match destination.existing.clone() {
         Some(existing) => {
             if ask(cx, job.owner, dialogs::overwrite(&path)).await != 1 {
@@ -346,7 +348,7 @@ async fn save_document(
     match result {
         Ok(evidence) => {
             let _ = this.update(cx, |this, cx| {
-                this.document_saved(id, evidence, job.text, true, cx)
+                this.document_saved(id, evidence, replaced, job.text, true, cx)
             });
             SaveEnd::Done
         }
@@ -561,15 +563,8 @@ impl Workbench {
             return;
         };
         match result {
-            Ok(evidence)
-                if document_fs::same_file(evidence.stamp.identity, old.stamp.identity)
-                    && evidence.bytes == old.bytes =>
-            {
-                let (name, label) = document_fs::name_and_label(&evidence.path);
-                let location = self.project_folder().and_then(|(root, folder)| {
-                    document_fs::names_below(&folder, &evidence.path)
-                        .map(|names| Location { root, names })
-                });
+            Ok(evidence) if document_fs::renamed_from(&old, &evidence) => {
+                let (name, label, location) = self.document_place(&evidence.path);
                 self.documents.evidence.insert(id, evidence);
                 self.documents.registry.relocate(id, name, label, location);
                 self.documents.disk_version += 1;
@@ -590,11 +585,17 @@ impl Workbench {
         cx.notify();
     }
 
-    /// The open project's id and folder, for the documents' locations.
-    fn project_folder(&self) -> Option<(u64, String)> {
-        let root = self.explorer.session().root()?.id;
-        let folder = self.explorer.root_folder()?;
-        Some((root.0, folder))
+    /// The name and the label of a document whose file is at `path`, and its place in the open
+    /// project, if it is inside it.
+    fn document_place(&self, path: &str) -> (String, String, Option<Location>) {
+        let (name, label) = document_fs::name_and_label(path);
+        let location = self.explorer.project_place().and_then(|(root, folder)| {
+            document_fs::names_below(&folder, path).map(|names| Location {
+                root: root.0,
+                names,
+            })
+        });
+        (name, label, location)
     }
 
     /// Every editor's mode: read-only while busy or in Edit, history-only when limited. The
@@ -1605,23 +1606,19 @@ impl Workbench {
         })
     }
 
-    /// A confirmed save (`renamed` for a Save As: the new name, label and location).
+    /// A confirmed save (`renamed` for a Save As: the new name, label and location) in the
+    /// place of the file whose identity chain was `replaced`, if there was one.
     fn document_saved(
         &mut self,
         id: DocumentId,
         evidence: Evidence,
+        replaced: Option<String>,
         text: String,
         renamed: bool,
         cx: &mut Context<Self>,
     ) {
-        let destination = renamed.then(|| {
-            let (name, label) = document_fs::name_and_label(&evidence.path);
-            let location = self.project_folder().and_then(|(root, folder)| {
-                document_fs::names_below(&folder, &evidence.path)
-                    .map(|names| Location { root, names })
-            });
-            (name, label, location)
-        });
+        let destination = renamed.then(|| self.document_place(&evidence.path));
+        self.explorer_file_replaced(replaced.as_deref(), &evidence);
         self.documents.evidence.insert(id, evidence);
         self.documents.registry.saved(id, text, destination);
         self.documents.disk_version += 1;

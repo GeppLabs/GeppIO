@@ -11,6 +11,9 @@
 //!    and no folder's name does (only files are renamed, and a renamed one is another node).
 //!    So the chain built now is the chain that was frozen when the node was listed, and a path
 //!    always names the same way down. This stands in for storing the chain with the node.
+//!    One identity may change: a file's, when a confirmed write of the application's own
+//!    replaced exactly the file held ([`HeldNodes::identify`], called by `super::replaced`
+//!    alone). A file holds nothing below it, so no other node's chain changes with it.
 //! 3. A listing keeps an id only for the same name, identity and kind in the same folder. An
 //!    id that is not kept goes with everything held below it.
 //! 4. A path and a chain are built only through folders held here, from the node up to the
@@ -250,6 +253,32 @@ impl HeldNodes {
             .get(&id)
             .into_iter()
             .flat_map(|folder| folder.listing.iter().zip(folder.identities.iter().copied()))
+    }
+
+    /// The held files whose own identity is `identity`. A file that moved to another folder is
+    /// held in both until each is listed again, so there may be more than one.
+    pub(super) fn files(&self, identity: FileId) -> impl Iterator<Item = NodeId> {
+        self.folders.values().flat_map(move |folder| {
+            let nodes = folder.listing.iter().zip(folder.identities.iter());
+            nodes
+                .filter(move |(node, own)| **own == identity && node.kind == NodeKind::File)
+                .map(|(node, _)| node.id)
+        })
+    }
+
+    /// Puts `identity` in the place of node `id`'s own. Whether it is held (not the root).
+    pub(super) fn identify(&mut self, id: NodeId, identity: FileId) -> bool {
+        let listing_of = |folder| Some(&*self.folders.get(&folder)?.listing);
+        let found = self.places.find(id, listing_of);
+        let Some((folder, at)) = found.map(|(folder, _, at)| (folder, at)) else {
+            return false;
+        };
+        let held = self.folders.get_mut(&folder);
+        let Some(own) = held.and_then(|held| held.identities.get_mut(at)) else {
+            return false;
+        };
+        *own = identity;
+        true
     }
 
     /// The held node `id` with its path and its identity chain, or nothing when it is not

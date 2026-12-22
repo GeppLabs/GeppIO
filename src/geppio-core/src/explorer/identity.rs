@@ -37,6 +37,18 @@ impl FileId {
     pub fn first_of(chain: &str) -> Option<Self> {
         Self::parse(chain.split('/').next()?)
     }
+
+    /// Whether this, found at the name the application itself just gave the file `before`, is
+    /// that file: the same volume and index, whatever the creation times.
+    ///
+    /// The system gives a file that takes a name freed moments before the creation time of the
+    /// one that had it, and keeps its index. An index of 0 or of all ones stands for none (the
+    /// volume has no such number for the file): the whole identity is then compared, although
+    /// it may not tell the file from one put there moments later.
+    pub fn renamed_from(self, before: Self) -> bool {
+        let indexed = self.index != 0 && self.index != u64::MAX;
+        self == before || indexed && (self.volume, self.index) == (before.volume, before.index)
+    }
 }
 
 /// The text a chain records: `volume:index:creation`.
@@ -135,6 +147,41 @@ mod tests {
             "18446744073709551616:0:0",
         ] {
             assert_eq!(FileId::parse(refused), None, "{refused:?}");
+        }
+    }
+
+    /// The chain of what a folder holds is one identity and then the folder's whole chain.
+    #[test]
+    fn what_a_folder_holds_is_one_identity_more() {
+        let folder = "7:2:2000/7:1:1000";
+        let held = below("7:3:3000/7:2:2000/7:1:1000", folder);
+        assert_eq!(held, Some(id(7, 3, 3000)));
+        for (refused, folder) in [
+            (folder, folder),
+            ("7:3:3000", folder),
+            ("7:3:3000/7:2:2001/7:1:1000", folder),
+            ("7:4:4000/7:3:3000/7:2:2000/7:1:1000", folder),
+            ("7:3:30007:2:2000/7:1:1000", folder),
+            ("7:3:3000/17:2:2000/7:1:1000", folder),
+            ("7:03:3000/7:2:2000/7:1:1000", folder),
+            ("/7:2:2000/7:1:1000", folder),
+            ("7:3:3000", ""),
+        ] {
+            assert_eq!(below(refused, folder), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_renamed_file_keeps_its_volume_and_its_index() {
+        let own = id(7, 3, 3000);
+        assert!(own.renamed_from(own), "nothing changed");
+        assert!(id(7, 3, 1000).renamed_from(own), "another's creation time");
+        assert!(!id(7, 4, 3000).renamed_from(own), "another file");
+        assert!(!id(8, 3, 3000).renamed_from(own), "another volume");
+        // Without an index only the whole identity tells one file from another.
+        for none in [0, u64::MAX] {
+            assert!(id(7, none, 3000).renamed_from(id(7, none, 3000)));
+            assert!(!id(7, none, 1000).renamed_from(id(7, none, 3000)));
         }
     }
 

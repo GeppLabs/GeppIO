@@ -1016,7 +1016,7 @@ impl Workbench {
         self.search.feedback = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let mut wrote = false;
+            let mut uncertain = false;
             for file in pending {
                 let outcome = Self::replace_file(&this, generation, file, &live, cx).await;
                 let go_on = this
@@ -1027,7 +1027,7 @@ impl Workbench {
                         if generation != this.search.generation {
                             return false;
                         }
-                        wrote |= outcome.wrote();
+                        uncertain |= outcome.uncertain();
                         let go_on = this.search.review.record(file, outcome);
                         cx.notify();
                         go_on
@@ -1044,7 +1044,8 @@ impl Workbench {
                     this.search.apply_live = None;
                     this.search.review.finish_apply();
                     this.search.feedback = Some(replace::texts::DONE.into());
-                    if wrote {
+                    // The tree was told of every file confirmed: only a doubt lists it again.
+                    if uncertain {
                         this.explorer_refresh(cx);
                     }
                 }
@@ -1115,7 +1116,7 @@ impl Workbench {
             replacement,
         } = write;
         let binding = reviewed.open;
-        let path = reviewed.target.0.clone();
+        let target = reviewed.target.clone();
         let flag = live.clone();
         let protected = this
             .update(cx, |this, _| this.documents.protected_folders())
@@ -1135,7 +1136,7 @@ impl Workbench {
             })
             .await;
         this.update(cx, |this, cx| {
-            let outcome = this.replace_file_end(binding, &path, result, cx);
+            let outcome = this.replace_file_end(binding, &target, result, cx);
             this.document_end(cx);
             outcome
         })
@@ -1245,17 +1246,16 @@ impl Workbench {
     fn replace_file_end(
         &mut self,
         binding: Option<Binding>,
-        path: &str,
+        target: &Target,
         result: Result<Applied, ApplyFailure>,
         cx: &mut Context<Self>,
     ) -> Outcome {
-        let wrote = match &result {
-            Ok(applied) => applied.wrote,
-            Err(ApplyFailure::Uncertain) => true,
-            Err(ApplyFailure::Refused) => false,
-        };
-        if wrote {
-            // `writeCount` moved: Git and Quick Open are revoked, the tree expires.
+        let (path, chain, _) = &**target;
+        if let Ok(applied) = &result {
+            self.explorer_file_replaced(Some(chain), &applied.evidence);
+        }
+        if replace_fs::wrote(&result) {
+            // The disk changed: Git and Quick Open start over.
             self.quick_open_revoke(cx);
             self.git_sync(Some(crate::git_view::DiskChange::Saved), cx);
         }

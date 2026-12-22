@@ -22,6 +22,8 @@ mod tests_explorer_measure;
 #[cfg(test)]
 mod tests_explorer_numbers;
 #[cfg(test)]
+mod tests_explorer_saved;
+#[cfg(test)]
 mod tests_explorer_work;
 #[cfg(test)]
 mod tests_git;
@@ -117,6 +119,18 @@ pub fn temp_folder() -> PathBuf {
     let temp = std::fs::canonicalize(std::env::temp_dir()).expect("the temp folder exists");
     let text = temp.to_str().expect("the temp folder's path is Unicode");
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text))
+}
+
+/// Gives the file at `path` a creation time years ago. When the file then leaves its name, the
+/// system gives that time to the next file that takes the name within some seconds, so a test
+/// of it never depends on two files made in the same step of the clock.
+#[cfg(windows)]
+pub(crate) fn set_created(path: &std::path::Path) {
+    use std::os::windows::fs::FileTimesExt as _;
+    let file = std::fs::File::options().write(true).open(path);
+    let years_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    file.and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(years_ago)))
+        .expect("a creation time for a file of the test");
 }
 
 /// The data folder at `path`, an existing `geppio-test-*` folder directly under

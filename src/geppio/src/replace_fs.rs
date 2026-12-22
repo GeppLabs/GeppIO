@@ -101,6 +101,15 @@ pub struct Applied {
     pub wrote: bool,
 }
 
+/// Whether a file's write changed the disk, or may have.
+pub fn wrote(result: &Result<Applied, ApplyFailure>) -> bool {
+    match result {
+        Ok(applied) => applied.wrote,
+        Err(ApplyFailure::Uncertain) => true,
+        Err(ApplyFailure::Refused) => false,
+    }
+}
+
 /// How a file's write failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApplyFailure {

@@ -486,7 +486,7 @@
         "state": "Salvo"
       },
       "tabs": [
-        ["zeta.txt", false, "standalone"]
+        ["zeta.txt", false, "project"]
       ],
       "textLength": 0,
       "undo": false

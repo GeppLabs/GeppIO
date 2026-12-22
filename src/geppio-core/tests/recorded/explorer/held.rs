@@ -377,6 +377,164 @@ fn an_id_is_answered_only_while_its_folder_lists_it() {
     }
 }
 
+/// A file the application replaced is held as the one there now, under the same id: it opens,
+/// the listing is still the one shared, and its folder listed again finds it unchanged. Twice:
+/// the second write replaces the file the first one left.
+#[test]
+fn a_file_the_application_replaced_opens_under_the_same_id() {
+    let mut watched = Watched::new(&PROJECT);
+    watched.list(r"C:\p");
+    let listed = watched.list(r"C:\p\a");
+    let path = r"C:\p\a\one.txt";
+    let id = watched.id(path);
+    let above = watched.table[&watched.id(r"C:\p\a")].chain.clone();
+    for _ in 0..2 {
+        let before = watched.table[&id].chain.clone();
+        watched.change("replace", path);
+        let refused = watched.store.file(watched.root, id, &mut watched.fs);
+        assert_eq!(refused, Err(ExplorerError::Stale), "nobody told it yet");
+        let after = format!("{}/{above}", watched.identity(path));
+        assert!(watched.store.file_replaced(path, &before, &after));
+        watched.table.get_mut(&id).expect("held").chain = after;
+        watched.check();
+        let opens = watched.store.file(watched.root, id, &mut watched.fs);
+        assert_eq!(opens.as_deref(), Ok(path));
+    }
+    assert!(Arc::ptr_eq(&listed, &watched.list(r"C:\p\a")), "unchanged");
+}
+
+/// What is told of anything but the file held, in its folder and under its name, changes
+/// nothing: neither the path alone nor the identity alone is enough.
+#[test]
+fn only_the_very_file_that_was_replaced_takes_a_new_identity() {
+    let mut watched = Watched::new(&PROJECT);
+    // Listed as a blocked entry, which never opens.
+    watched
+        .fs
+        .create(units(r"C:\p\b\linked.txt"), FakeKind::File, 2);
+    for path in [r"C:\p", r"C:\p\a", r"C:\p\a\inner"] {
+        watched.list(path);
+    }
+    let chain = |path: &str| watched.table[&watched.id(path)].chain.clone();
+    let one = r"C:\p\a\one.txt";
+    let (before, folder, other) = (chain(one), chain(r"C:\p\a"), chain(r"C:\p\b"));
+    let (root, own) = (chain(r"C:\p"), "7:99:99000");
+    let after = format!("{own}/{folder}");
+    let file = before.split('/').next().expect("the file's own identity");
+    let same_index = format!("{file}1/{folder}");
+    let another = format!("7:98:98000/{folder}");
+    let elsewhere = format!("{file}/{other}");
+    let told: [(&str, &str, &str, String); 13] = [
+        ("another file was replaced", one, &another, after.clone()),
+        (
+            "only its creation time differs",
+            one,
+            &same_index,
+            after.clone(),
+        ),
+        (
+            "another name in the folder",
+            r"C:\p\a\two.txt",
+            &before,
+            after.clone(),
+        ),
+        (
+            "the same name elsewhere",
+            r"C:\p\b\one.txt",
+            &before,
+            after.clone(),
+        ),
+        (
+            "a file of another folder",
+            one,
+            &before,
+            format!("{own}/{other}"),
+        ),
+        (
+            "its folder was replaced",
+            one,
+            &elsewhere,
+            format!("{own}/{other}"),
+        ),
+        ("no folder", one, &before, own.to_owned()),
+        (
+            "one more folder",
+            one,
+            &before,
+            format!("{own}/{own}/{folder}"),
+        ),
+        (
+            "a second spelling",
+            one,
+            &before,
+            format!("7:099:99000/{folder}"),
+        ),
+        ("a folder", r"C:\p\a", &folder, format!("{own}/{root}")),
+        ("the root", r"C:\p", &root, format!("{own}/7:1:1000")),
+        ("no file before", one, "", after.clone()),
+        ("no file now", one, &before, String::new()),
+    ];
+    for (why, path, before, after) in &told {
+        assert!(!watched.store.file_replaced(path, before, after), "{why}");
+        watched.check();
+    }
+    // A blocked entry stays blocked: only a file with one link is ever opened.
+    let b = watched.id(r"C:\p\b");
+    let listed = watched.store.list(watched.root, b, &mut watched.fs);
+    let linked = listed
+        .expect("b lists")
+        .iter()
+        .find(|node| node.name == "linked.txt")
+        .cloned();
+    assert_eq!(linked.map(|node| node.kind), Some(NodeKind::Blocked));
+    let blocked = format!("{}/{other}", watched.identity(r"C:\p\b\linked.txt"));
+    let path = r"C:\p\b\linked.txt";
+    assert!(
+        !watched
+            .store
+            .file_replaced(path, &blocked, &format!("{own}/{other}"))
+    );
+    // The control: the same file, told in another case, which names the same file.
+    assert!(
+        watched
+            .store
+            .file_replaced(r"C:\P\A\ONE.TXT", &before, &after)
+    );
+    assert!(
+        !watched.store.file_replaced(one, &before, &after),
+        "told once"
+    );
+    // A revoked grant holds nothing to change.
+    watched.store.revoke();
+    assert!(!watched.store.file_replaced(one, &after, &before));
+}
+
+/// A file moved to another folder is held in both until the first is listed again. When the
+/// application replaces it, only the node in the folder it was replaced in follows.
+#[test]
+fn a_file_held_in_two_folders_changes_only_where_it_was_replaced() {
+    let mut watched = Watched::new(&PROJECT);
+    for path in [r"C:\p", r"C:\p\a"] {
+        watched.list(path);
+    }
+    let (from, to) = (r"C:\p\a\one.txt", r"C:\p\b\one.txt");
+    let ino = watched.fs.entries[&units(from)].ino;
+    watched.change("remove", from);
+    watched.change("file", to);
+    let moved = watched.fs.entries.get_mut(&units(to));
+    moved.expect("the moved file").ino = ino;
+    watched.list(r"C:\p\b");
+    let folder = watched.table[&watched.id(r"C:\p\b")].chain.clone();
+    let id = watched.id(to);
+    let before = watched.table[&id].chain.clone();
+    watched.change("replace", to);
+    let after = format!("{}/{folder}", watched.identity(to));
+    assert!(watched.store.file_replaced(to, &before, &after));
+    watched.table.get_mut(&id).expect("held").chain = after;
+    // The node in the first folder is still the file it was, which is not there any more.
+    watched.check();
+}
+
 /// A folder replaced on disk is another node: the old one goes, with its listing, the ones
 /// below it and all their ids.
 #[test]

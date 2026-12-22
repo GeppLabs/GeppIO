@@ -10,7 +10,7 @@ use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
 
 use super::held::Holds;
 use super::{DirectoryStore, Evidence, ExplorerFs};
-use crate::explorer::identity;
+use crate::explorer::identity::{self, FileId};
 use crate::explorer::limits::{DEPTH, ExplorerError};
 use crate::explorer::write::Mutation;
 use crate::explorer::{ExplorerNode, NodeId, NodeKind};
@@ -49,6 +49,19 @@ pub struct MutationTarget {
     pub destination: String,
     /// The renamed file's path and frozen identity chain.
     pub source: Option<Evidence>,
+}
+
+impl MutationTarget {
+    /// Whether `chain`, inspected at the destination after a rename the system confirmed, is
+    /// the renamed file directly inside the receiving folder ([`FileId::renamed_from`]): its
+    /// creation time may be another file's, which had the new name moments before.
+    pub fn renamed_to(&self, chain: &str) -> bool {
+        let source = self.source.as_ref();
+        let own = source.and_then(|source| FileId::first_of(&source.chain));
+        let found = identity::below(chain, &self.parent_chain);
+        own.zip(found)
+            .is_some_and(|(own, found)| found.renamed_from(own))
+    }
 }
 
 impl DirectoryStore {
@@ -209,5 +222,46 @@ impl DirectoryStore {
         let id = node.id;
         self.held.insert(folder, node, identity);
         Some(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A renamed file is known by its volume and its index, in the folder that received it.
+    #[test]
+    fn a_renamed_file_is_known_by_its_volume_and_index() {
+        let folder = "7:2:2000/7:1:1000";
+        let source = |chain: &str| Evidence {
+            path: r"C:\p\a.txt".to_owned(),
+            chain: format!("{chain}/{folder}"),
+        };
+        let mut target = MutationTarget {
+            operation: Mutation::RenameFile,
+            root: NodeId(1),
+            node: NodeId(2),
+            name: "b.txt".to_owned(),
+            parent_id: NodeId(1),
+            parent: r"C:\p".to_owned(),
+            parent_chain: folder.to_owned(),
+            destination: r"C:\p\b.txt".to_owned(),
+            source: Some(source("7:3:3000")),
+        };
+        let found = |own: &str| format!("{own}/{folder}");
+        assert!(target.renamed_to(&found("7:3:3000")));
+        assert!(target.renamed_to(&found("7:3:1000")), "another's creation");
+        for (why, chain) in [
+            ("another file", found("7:4:3000")),
+            ("another volume", found("8:3:3000")),
+            ("another folder", "7:3:3000/7:9:2000/7:1:1000".to_owned()),
+            ("a folder more", found("7:3:3000/7:5:5000")),
+            ("the folder itself", folder.to_owned()),
+            ("nothing", String::new()),
+        ] {
+            assert!(!target.renamed_to(&chain), "{why}");
+        }
+        target.source = None;
+        assert!(!target.renamed_to(&found("7:3:3000")), "not a rename");
     }
 }

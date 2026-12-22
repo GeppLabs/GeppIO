@@ -902,7 +902,7 @@ fn attempt(
             };
             *possible = true;
             match geppio_platform::rename_no_replace(&pin, &from, &target.name, expected) {
-                RenameOutcome::Moved => {}
+                RenameOutcome::Moved => crate::document_fs::after_rename(&target.destination),
                 RenameOutcome::Exists => return Ok(Receipt::collision()),
                 RenameOutcome::Denied => return Ok(Receipt::refused(write::RENAME_DENIED)),
                 RenameOutcome::Unknown => return Ok(Receipt::unconfirmed()),
@@ -949,7 +949,12 @@ fn attempt(
         Expect::File
     };
     let last = store::inspect(&target.destination, expect, fs)?;
-    if !last.chain.ends_with(&format!("/{}", target.parent_chain)) || chain != last.chain {
+    let confirmed = match operation {
+        // The new name may give the file another creation time: `chain` is what it was before.
+        Mutation::RenameFile => target.renamed_to(&last.chain),
+        _ => chain == last.chain && chain.ends_with(&format!("/{}", target.parent_chain)),
+    };
+    if !confirmed {
         return Ok(Receipt::unconfirmed());
     }
     if let Some(source) = &target.source {
@@ -1589,6 +1594,84 @@ mod tests {
             std::fs::read(scratch.root.join("README.md")).ok(),
             Some(b"y".to_vec())
         );
+    }
+
+    /// A rename to a name that another file left moments before: the system gives the renamed
+    /// file the other's creation time, and the rename is confirmed all the same.
+    #[cfg(windows)]
+    #[test]
+    fn a_rename_to_a_name_just_freed_is_confirmed() {
+        let Some(scratch) = Scratch::new("freed") else {
+            return;
+        };
+        std::fs::write(scratch.root.join("a.txt"), b"a").expect("scratch file");
+        std::fs::write(scratch.root.join("b.txt"), b"b").expect("scratch file");
+        crate::testkit::set_created(&scratch.root.join("b.txt"));
+        let created = |name: &str| {
+            let file = std::fs::metadata(scratch.root.join(name));
+            file.and_then(|file| file.created()).expect("a time")
+        };
+        let (own, other) = (created("a.txt"), created("b.txt"));
+        assert_ne!(own, other);
+        let o = select(&scratch, scratch.text(""));
+        let Some(root) = o.session.root().map(|root| root.id) else {
+            // The temp folder sits under a link on this machine: nothing to write.
+            return;
+        };
+        let b = child(&o, "b.txt");
+        let o = mutate(&scratch, o, Mutation::RenameFile, b, Some(root), "c.txt");
+        let a = child(&o, "a.txt");
+        let o = mutate(&scratch, o, Mutation::RenameFile, a, Some(root), "b.txt");
+        assert_eq!(
+            pt(o.session.mutation_notice()).as_deref(),
+            Some("Arquivo renomeado.")
+        );
+        assert_eq!(
+            created("b.txt"),
+            other,
+            "this volume gives no freed name's creation time, so nothing is proven"
+        );
+        assert_eq!(
+            std::fs::read(scratch.root.join("b.txt")).ok(),
+            Some(b"a".to_vec())
+        );
+        assert_eq!(
+            std::fs::read(scratch.root.join("c.txt")).ok(),
+            Some(b"b".to_vec())
+        );
+        assert!(!scratch.root.join("a.txt").exists());
+        // The new name is the focused node, and it opens.
+        let renamed = child(&o, "b.txt");
+        assert_eq!(o.session.focus(), Some(renamed));
+        let o = run(
+            Op::OpenFile(renamed),
+            o.session,
+            o.held,
+            &[scratch.root.with_extension("profile")],
+            &OpenTabs::default(),
+        );
+        assert!(matches!(o.opened, Some((id, Ok(_))) if id == renamed));
+    }
+
+    /// Another file put at the new name before the check is not the one renamed, although it
+    /// has the same bytes and the same creation time.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_put_in_the_place_of_the_renamed_one_is_not_confirmed() {
+        let Some(scratch) = Scratch::new("swapped") else {
+            return;
+        };
+        std::fs::write(scratch.root.join("a.txt"), b"a").expect("scratch file");
+        let o = select(&scratch, scratch.text(""));
+        let Some(root) = o.session.root().map(|root| root.id) else {
+            // The temp folder sits under a link on this machine: nothing to write.
+            return;
+        };
+        let a = child(&o, "a.txt");
+        crate::document_fs::swap_after_rename();
+        let o = mutate(&scratch, o, Mutation::RenameFile, a, Some(root), "b.txt");
+        let unconfirmed = Text::new(write::UNCONFIRMED);
+        assert_eq!(o.session.mutation_notice(), Some(&unconfirmed));
     }
 
     /// Folders that exist on the way to a write follow the shown rule: inside a folder named

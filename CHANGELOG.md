@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.72
+
+- A file opens again from the Explorer after you save it. Before, a click on it said that the folder or item had changed until you refreshed the tree, even with the file's tab open, and the file could not be renamed there.
+- Renaming a file to a name that another file had moments before is confirmed, and its open tab follows it. Before, the file was renamed, but GeppIO said that the change could not be confirmed.
+- An open file that you rename in the Explorer is still shown as a file of the project. Before, it became a "Single file" when it was renamed, and so did a file saved with "Save as" into the project while the Explorer was listing a folder.
+- Saving a file that you opened or reloaded just after another program deleted and wrote it again, as when you switch branches, is confirmed. Before, the save reached the disk, but GeppIO said that the final content could not be confirmed and refused to save the file again until you reloaded it.
+- Replacing matches in the project no longer refreshes the Explorer at the end, unless the result of a file is in doubt. The Explorer already knows the files that GeppIO replaced; what another program changed meanwhile shows at the next refresh.
+
 ## 0.2.0-beta.71
 
 - The Explorer takes much less memory. With 100,000 items open, the timed test build of the application uses about 106 MB; before, it used about 198 MB. What an item takes no longer grows with the depth of its folder.

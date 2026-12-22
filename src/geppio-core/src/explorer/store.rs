@@ -14,11 +14,13 @@
 //! node.
 //!
 //! Parts: the host's calls and the inspection of a path (`inspect`), what the grant holds and
-//! the paths and chains built from it (`held`), and the writes (`mutation`).
+//! the paths and chains built from it (`held`), the writes (`mutation`), and a file the
+//! application replaced (`replaced`).
 
 mod held;
 mod inspect;
 mod mutation;
+mod replaced;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
