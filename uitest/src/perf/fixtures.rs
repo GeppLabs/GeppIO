@@ -268,7 +268,7 @@ pub fn search(folder: &Path) -> Result<(), Failure> {
 pub const SEARCH_MATCHES: usize = SEARCH_FILES * SEARCH_LINES;
 const _: () = assert!(SEARCH_MATCHES > 1000);
 
-/// The file a Git scenario changes and saves, tracked and small, at the project's root.
+/// The file a Git scenario changes and saves, tracked and small ([`Repository::saved`]).
 pub const SAVED: &str = "notes.txt";
 /// The repositories of the Git scenarios: their folders, the files in each, and the
 /// generated text per file, sized so that the objects Git stores (compressed) come to about
@@ -279,6 +279,8 @@ pub const GIT_SMALL: Repository = Repository {
     bytes: 13_600,
     packed: false,
     format: SHA1,
+    nested: 0,
+    references: 0,
 };
 pub const GIT_LARGE: Repository = Repository {
     folders: 20,
@@ -286,11 +288,24 @@ pub const GIT_LARGE: Repository = Repository {
     bytes: 6_800,
     packed: true,
     format: SHA1,
+    nested: 0,
+    references: 0,
 };
 /// The small repository in the SHA-256 object format.
 pub const GIT_SMALL_SHA256: Repository = Repository {
     format: SHA256,
     ..GIT_SMALL
+};
+/// As many files as the small repository's, a few in each folder, the folders inside one
+/// another and beside many references: the shape of a source project such as GeppIO's own.
+pub const GIT_DEEP: Repository = Repository {
+    folders: 225,
+    files: 4,
+    bytes: 6_800,
+    packed: true,
+    format: SHA1,
+    nested: 3,
+    references: 80,
 };
 
 // Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
@@ -301,6 +316,8 @@ const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
 /// A generated repository: `folders` folders `d0`, `d1`… of `files` files each, of `bytes`
 /// characters of generated text, plus [`SAVED`]; one commit; its objects loose as committing
 /// leaves them, or `packed` into one pack; in the object format `init` is given (`format`).
+/// The folders are all at the root, or, with `nested`, that many at the root and in each
+/// folder while they last. `references` tags name the commit, each in its own file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Repository {
     pub folders: usize,
@@ -308,6 +325,8 @@ pub struct Repository {
     pub bytes: usize,
     pub packed: bool,
     pub format: &'static str,
+    pub nested: usize,
+    pub references: usize,
 }
 
 impl Repository {
@@ -316,9 +335,45 @@ impl Repository {
         self.folders * self.files + 1
     }
 
-    /// The entries of its root the Explorer lists: its folders and [`SAVED`].
+    /// The entries of its root the Explorer lists: its folders and [`SAVED`], or the first
+    /// of its nested folders.
     pub const fn entries(&self) -> usize {
-        self.folders + 1
+        if self.nested == 0 {
+            self.folders + 1
+        } else {
+            self.nested
+        }
+    }
+
+    /// The folders on the way to folder `index`, from the root, itself the last.
+    pub fn way(&self, index: usize) -> Vec<String> {
+        let mut way = vec![format!("d{index}")];
+        let mut at = index;
+        while self.nested > 0 && at >= self.nested {
+            at = at / self.nested - 1;
+            way.insert(0, format!("d{at}"));
+        }
+        way
+    }
+
+    /// The folders on the way to [`SAVED`]: none at the root, or the first folder of each
+    /// level, down to the deepest.
+    pub fn saved_in(&self) -> Vec<String> {
+        if self.nested == 0 {
+            return Vec::new();
+        }
+        let mut at = 0;
+        while (at + 1) * self.nested < self.folders {
+            at = (at + 1) * self.nested;
+        }
+        self.way(at)
+    }
+
+    /// [`SAVED`] from the root.
+    pub fn saved(&self) -> String {
+        let mut path = self.saved_in();
+        path.push(SAVED.to_owned());
+        path.join("/")
     }
 }
 
@@ -357,11 +412,12 @@ pub fn noise(seed: u64, bytes: usize) -> Vec<u8> {
 /// named and checked, and its automatic housekeeping off.
 fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
     use crate::cases::{FILES, git, init};
-    write(folder, SAVED, b"alpha\nbeta\ngamma\n")?;
+    write(folder, &repository.saved(), b"alpha\nbeta\ngamma\n")?;
     for d in 0..repository.folders {
+        let way = repository.way(d).join("/");
         for f in 0..repository.files {
             let seed = (d * repository.files + f) as u64;
-            let name = format!("d{d}/f{f:03}.txt");
+            let name = format!("{way}/f{f:03}.txt");
             write(folder, &name, &noise(seed, repository.bytes))?;
         }
     }
@@ -384,6 +440,14 @@ fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
             &["-c", "gc.auto=0", "repack", "-a", "-d", "--quiet"],
         )?;
     }
+    if repository.references > 0 {
+        let failed = |e: std::io::Error| Failure::new(format!("the fixture's branch: {e}"));
+        let refs = folder.join(".git").join("refs");
+        let commit = std::fs::read(refs.join("heads").join("main")).map_err(failed)?;
+        for index in 0..repository.references {
+            write(&refs, &format!("tags/v{index}"), &commit)?;
+        }
+    }
     Ok(())
 }
 
@@ -395,6 +459,11 @@ pub fn git_small(folder: &Path) -> Result<(), Failure> {
 /// The Git scenario's repository of about 10,000 files and 50 MiB of objects in one pack.
 pub fn git_large(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_LARGE)
+}
+
+/// The repository of 900 files in 225 folders inside one another, with 80 tags.
+pub fn git_deep(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_DEEP)
 }
 
 /// The repository of about 1,000 files and 10 MiB of loose objects, in SHA-256.

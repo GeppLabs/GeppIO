@@ -176,6 +176,22 @@ pub fn open_folder(s: &mut Session, entries: usize) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Opens the folder `name` in the Explorer with a click on its row, and waits until its
+/// entries are listed.
+pub fn open_row(s: &mut Session, name: &str) -> Result<(), Failure> {
+    let tree = s.tree()?;
+    let row = element_named(&tree, "explorer-tree-row-", name)
+        .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
+    let rows = |st: &Value| st["explorer"]["rows"].as_array().map_or(0, Vec::len);
+    let before = rows(&s.state()?);
+    s.click(&row)?;
+    s.wait_for(&format!("{name} listed"), |st| {
+        st["explorer"]["busy"] == Value::Bool(false) && rows(st) > before
+    })?;
+    // The rows are on screen too.
+    s.wait_idle()
+}
+
 /// Opens the project's file `name` from the Explorer and waits until it is the active one of
 /// `open` documents.
 pub fn open_document(s: &mut Session, name: &str, open: usize) -> Result<(), Failure> {

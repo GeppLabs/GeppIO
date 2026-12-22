@@ -165,12 +165,32 @@ pub fn git_save_sha256(executable: &Path) -> Result<Run, Failure> {
     )
 }
 
-/// `notes.txt` opened, then per sample: a character typed at its start, the window at rest,
-/// Ctrl+S, and the time from that keystroke to the end of the first frame painted after
-/// the window took the Git result that followed the save. The state's `gitRun` gives how
-/// that status went: its wait, its run per phase, the Git programs it started, its private
-/// copy. A result that is a snapshot must show the saved file modified; a refusal is noted,
-/// and an `unsupported` one fails the run in the SHA-256 repository.
+/// The same in the repository of 900 files in 225 folders, the saved one five folders down.
+pub fn git_save_deep(executable: &Path) -> Result<Run, Failure> {
+    git_save_in(executable, fixtures::git_deep, fixtures::GIT_DEEP)
+}
+
+/// Refuses the status `last` of a save (`gitRun.last`) unless one Git program answered it,
+/// asked about the saved file alone. An application from before `scope` says neither, and is
+/// timed as it is.
+pub(super) fn about_the_file(last: &Value) -> Result<(), Failure> {
+    match last["scope"].as_str() {
+        Some("paths") if last["programs"] == 1 => Ok(()),
+        None => Ok(()),
+        Some(_) => Err(Failure::new(format!(
+            "the save's status was not one program's answer about the saved file: {last}"
+        ))),
+    }
+}
+
+/// `notes.txt` opened, then per sample: a character typed at its start or, in turn, deleted
+/// again, the window at rest, Ctrl+S, and the time from that keystroke to the end of the first
+/// frame painted after the window took the Git result that followed the save. The state's
+/// `gitRun` gives how that status went: its wait, its run per phase, the Git programs it
+/// started, its private copy. A result that is a snapshot must be about the saved file alone,
+/// and show it modified after one save and no more after the next, so each save changes what
+/// is shown; a refusal is noted, and an `unsupported` one fails the run in the SHA-256
+/// repository. The window at rest includes the status of the whole project that may follow.
 fn git_save_in(
     executable: &Path,
     prepare: Prepare,
@@ -188,7 +208,7 @@ fn git_save_in(
     let (files, bytes) = s.project_folder().map_or((0, 0), objects);
     run.notes.push(format!(
         "{} tracked files of {} bytes of generated text in {} folders; {files} object files \
-         of {bytes} bytes in all ({}); one commit; init {} {}",
+         of {bytes} bytes in all ({}); one commit, {} tags; the saved file is {}; init {} {}",
         repository.tracked(),
         repository.bytes,
         repository.folders,
@@ -197,6 +217,8 @@ fn git_save_in(
         } else {
             "loose, as committing leaves them"
         },
+        repository.references,
+        repository.saved(),
         repository.format,
         crate::cases::FILES,
     ));
@@ -222,13 +244,21 @@ fn git_save_in(
             opened["git"]
         )));
     }
+    for folder in repository.saved_in() {
+        drive::open_row(&mut s, &folder)?;
+    }
     drive::open_document(&mut s, fixtures::SAVED, 1)?;
     let editor = id_with(&mut s, "editor-left-")?;
     s.click(&editor)?;
     s.press("ctrl-home")?;
     let mut refused = Vec::new();
     for index in 0..ASIDE + MEASURED {
-        s.type_text("a")?;
+        let modified = index % 2 == 0;
+        if modified {
+            s.type_text("a")?;
+        } else {
+            s.press("backspace")?;
+        }
         s.wait_for("the change in the document", |st| {
             st["documents"]["tabs"][0][1] == Value::Bool(true)
         })?;
@@ -252,11 +282,13 @@ fn git_save_in(
             }
             Some(code) => refused.push(code.to_owned()),
             None => {
+                about_the_file(last)?;
+                let row = format!(" M {}", repository.saved());
                 let changes = state["git"]["changes"].as_array().cloned();
-                let modified = format!(" M {}", fixtures::SAVED);
-                if !changes.is_some_and(|c| c.iter().any(|c| c == modified.as_str())) {
+                let shows = changes.map(|c| c.iter().any(|c| c == row.as_str()));
+                if shows != Some(modified) {
                     return Err(Failure::new(format!(
-                        "the snapshot after the save does not show it: {}",
+                        "the snapshot after the save does not show it (modified: {modified}): {}",
                         state["git"]
                     )));
                 }
@@ -264,6 +296,10 @@ fn git_save_in(
         }
         sample(&mut run, index, reached);
         if index >= ASIDE {
+            read(&mut run, "modified", modified.into());
+            // A status of the whole project follows this answer: its frame dims the Git panel.
+            let followed = state["git"]["busy"] == Value::Bool(true);
+            read(&mut run, "followed", followed.into());
             let number = |value: &Value, key: &str| {
                 value[key].as_u64().ok_or_else(|| {
                     Failure::new(format!(
@@ -281,8 +317,9 @@ fn git_save_in(
     }
     run.notes.push(if refused.is_empty() {
         format!(
-            "every save's status showed {} modified; samples from Ctrl+S to the end of the \
-             first frame painted after the window took it",
+            "the saves showed {} modified and unmodified in turn, each by one status about it \
+             alone; samples from Ctrl+S to the end of the first frame painted after the window \
+             took it",
             fixtures::SAVED
         )
     } else {

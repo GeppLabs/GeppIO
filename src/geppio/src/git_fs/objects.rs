@@ -16,7 +16,7 @@ use geppio_core::host::Expect;
 use geppio_fs::ListedName;
 use geppio_fs::path::native as paths;
 
-use super::{R, Run, exists, host, inspect};
+use super::{R, Run, exists, host, inspect, lstat};
 use crate::git_process::Io;
 use crate::host_fs::HostFs;
 
@@ -71,6 +71,23 @@ fn held(path: &str) -> R<String> {
     Ok(held)
 }
 
+/// The identity and times of the object folder of the repository at `git`, of its `info` and of
+/// its `pack`. An entry added to one of the three, removed from it or replaced in it changes
+/// them; an entry inside a two-digit folder does not. The three are plain folders where they
+/// exist: [`Run::steering`] or the whole status looked at them before.
+pub(super) fn times(git: &str) -> R<String> {
+    let folder = paths::join(git, "objects");
+    let mut times = lstat(&folder)?.witness();
+    for name in ["info", "pack"] {
+        let inner = paths::join(&folder, name);
+        times.push('|');
+        if exists(&inner)? {
+            times.push_str(&lstat(&inner)?.witness());
+        }
+    }
+    Ok(times)
+}
+
 impl Run<'_> {
     /// Checks the object folder of the repository at `git` ([`Run::check_objects`]) and names
     /// it to the reading commands from here on ([`Run::invoke`]).
@@ -95,6 +112,12 @@ impl Run<'_> {
         Ok(folder)
     }
 
+    /// Checks the entries of the object folder itself, not what is in its folders: a folder can
+    /// become a junction without a change to the [`times`] of the one it is in.
+    pub(super) fn check_folders(&self, objects: &ObjectFolder, format: ObjectFormat) -> R<()> {
+        self.check_entries(&objects.path, None, format).map(drop)
+    }
+
     /// The entries of the object folder, or of its folder `inside`, at `path`; returns the
     /// names of the folders to check in turn.
     fn check_entries(
@@ -104,6 +127,8 @@ impl Run<'_> {
         format: ObjectFormat,
     ) -> R<Vec<String>> {
         let unavailable = |_| GitFailure::new(GitError::Unavailable);
+        #[cfg(test)]
+        crate::host_fs::followed(path);
         let entries = match std::fs::read_dir(host(path)?) {
             Ok(entries) => entries,
             // Gone since it was listed: Git removes a two-digit folder it emptied.

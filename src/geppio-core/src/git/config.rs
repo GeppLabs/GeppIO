@@ -84,6 +84,15 @@ impl RepositoryConfig {
         self.storage
     }
 
+    /// The same configuration with the references in files: for a private copy that holds no
+    /// reference but its `HEAD`.
+    pub fn in_files(&self) -> Self {
+        Self {
+            storage: RefStorage::Files,
+            ..self.clone()
+        }
+    }
+
     /// Whether the private configuration makes Git compare names without regard to the case of
     /// ASCII letters (the last `ignorecase` read, as Git takes it).
     pub fn folds_case(&self) -> bool {
@@ -198,6 +207,22 @@ mod tests {
 
     fn format_of(listing: &str) -> Option<ObjectFormat> {
         RepositoryConfig::parse(listing).ok().map(|c| c.format())
+    }
+
+    /// The references in files change nothing else, and nothing at all where they are already.
+    #[test]
+    fn the_configuration_in_files_differs_in_the_ref_storage_only() {
+        let v1 = "core.repositoryformatversion\n1\0core.ignorecase\ntrue\0";
+        let (sha256, tables) = (
+            "extensions.objectformat\nsha256\0",
+            "extensions.refstorage\nreftable\0",
+        );
+        let parsed = |listing: String| RepositoryConfig::parse(&listing).unwrap();
+        let files = parsed(format!("{v1}{sha256}"));
+        assert_eq!(files.in_files(), files);
+        assert_eq!(parsed(format!("{v1}{sha256}{tables}")).in_files(), files);
+        let sha1 = parsed(format!("{v1}{tables}")).in_files().render();
+        assert_eq!(sha1, format!("{BASE}ignorecase = true\n{PACK}"));
     }
 
     /// Git takes the last value of a key, and none as a comparison byte for byte.

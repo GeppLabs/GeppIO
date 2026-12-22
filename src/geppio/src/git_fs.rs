@@ -38,6 +38,10 @@
 //!   around status;
 //! - removes its private folder at the end.
 //!
+//! After a file is saved, a status asks Git about that file alone ([`Request::Paths`],
+//! [`scoped`]) with what the last whole status left in memory ([`base`]); what one file's
+//! answer is not enough for runs the whole status.
+//!
 //! **The one write** ("Preparar"/"Despreparar"), in either object format, once the private
 //! copy's Git names the configured one. It witnesses the metadata and the selected file, and
 //! prepares a single full-index binary patch between two private trees ([`patch::checked`])
@@ -59,7 +63,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use geppio_core::explorer::NodeId;
 use geppio_core::explorer::store;
@@ -88,11 +92,16 @@ use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, plain_path, verbatim};
 use crate::i18n::Msg;
 
+mod authority;
+mod base;
 mod bounds;
 mod objects;
 mod refs;
+mod scoped;
 mod tracked;
 
+use authority::Authority;
+use base::{Base, RULES, Seen};
 pub use bounds::{Limits, WRITE_BOUND, write_budget};
 use objects::ObjectFolder;
 use refs::{Head, REFERENCES};
@@ -113,9 +122,12 @@ pub struct Root {
 }
 
 /// One Git operation (`GitOperation` with its opaque arguments).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Status,
+    /// The rows of these files alone, by their names from the root joined with `/`, in the
+    /// place of what the last [`Request::Status`] said of them; or [`Reply::Everything`].
+    Paths(Vec<String>),
     Compare(u64),
     Stage(u64),
     Unstage(u64),
@@ -136,7 +148,7 @@ pub enum Request {
 }
 
 impl Request {
-    fn history(self) -> bool {
+    fn history(&self) -> bool {
         matches!(
             self,
             Request::History
@@ -145,12 +157,16 @@ impl Request {
                 | Request::HistoryCompare { .. }
         )
     }
-    fn mutation(self) -> Option<(u64, bool)> {
+    fn mutation(&self) -> Option<(u64, bool)> {
         match self {
-            Request::Stage(id) => Some((id, true)),
-            Request::Unstage(id) => Some((id, false)),
+            Request::Stage(id) => Some((*id, true)),
+            Request::Unstage(id) => Some((*id, false)),
             _ => None,
         }
+    }
+    /// Whether the reply replaces the snapshot.
+    fn snapshot(&self) -> bool {
+        matches!(self, Request::Status | Request::Paths(_))
     }
 }
 
@@ -158,31 +174,28 @@ impl Request {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     Status(GitStatus),
+    /// The answer about some files is not enough: a [`Request::Status`] is needed.
+    Everything,
     Comparison(GitComparison),
     Mutated,
     Page(Page),
     Commit(Detail),
 }
 
-/// What a status snapshot authorizes: the metadata witness and each eligible change's file
-/// witness.
-#[derive(Clone, Debug)]
-struct Authority {
-    metadata: String,
-    files: HashMap<u64, String>,
-}
-
-/// The per-window owner (`GitStore`): the last status snapshot and its authority, and the
-/// retained history. It travels with the operation that holds it.
+/// The per-window owner (`GitStore`): the last status snapshot, its authority and its base,
+/// and the retained history. It travels with the operation that holds it.
 #[derive(Clone, Debug, Default)]
 pub struct GitStore {
     status: Option<(NodeId, GitStatus)>,
     authority: Option<Authority>,
+    base: Option<Base>,
     history: Option<(NodeId, HistoryState)>,
     issued: u64,
     /// The Git version and the private configuration whose object format and ref storage Git
     /// last confirmed. Its answer depends on nothing else, so no root change drops it.
     confirmed: Option<(String, String)>,
+    /// The same for the configuration of a status about some files, which names no `reftable`.
+    confirmed_alone: Option<(String, String)>,
     /// What the last operation spent per phase (kept in the test builds only).
     timing: Phases,
 }
@@ -197,11 +210,18 @@ impl GitStore {
         std::mem::take(&mut self.timing)
     }
 
-    /// `revoke`: drops every snapshot (root change, release, a superseded operation).
-    pub fn revoke(&mut self) {
+    /// `revoke`: drops every snapshot (root change, release, a superseded operation). What it
+    /// returns holds the names of the whole index, for the caller to free off its thread.
+    pub fn revoke(&mut self) -> impl Send + 'static + use<> {
+        self.history = None;
+        self.forget()
+    }
+
+    /// Drops the status snapshot with all that came with it.
+    fn forget(&mut self) -> Option<Base> {
         self.status = None;
         self.authority = None;
-        self.history = None;
+        self.base.take()
     }
 
     fn issue(&mut self) -> u64 {
@@ -312,6 +332,8 @@ fn join(parent: &str, relative: &str) -> String {
 /// unpaired surrogate is [`ListedName::Invalid`]): callers check the deadline, cancellation and
 /// the entry budget per name, so a huge folder is never read in full first.
 fn list(path: &str) -> R<impl Iterator<Item = R<ListedName>>> {
+    #[cfg(test)]
+    crate::host_fs::followed(path);
     let entries =
         std::fs::read_dir(host(path)?).map_err(|_| GitFailure::new(GitError::Unavailable))?;
     Ok(entries.map(|entry| {
@@ -376,6 +398,13 @@ fn write_new(path: &str, bytes: &[u8]) -> R<()> {
 /// Replaces a file of the private copy.
 fn overwrite(path: &str, bytes: &[u8]) -> R<()> {
     std::fs::write(host(path)?, bytes).map_err(|_| GitFailure::new(GitError::Unavailable))
+}
+
+/// Gives a file of the private copy the last write time `time`.
+fn set_modified(path: &str, time: SystemTime) -> R<()> {
+    let file = std::fs::OpenOptions::new().write(true).open(host(path)?);
+    file.and_then(|file| file.set_modified(time))
+        .map_err(|_| GitFailure::new(GitError::Unavailable))
 }
 
 fn make_dir(path: &str) -> R<()> {
@@ -484,6 +513,15 @@ struct Worktree {
 /// One name of the walk: its path, its name from the root, its depth, and whether ignore rules
 /// that only the index holds may reach it.
 type Place = (String, String, usize, bool);
+
+/// The status command, without the files it may be asked about alone.
+const STATUS: [&str; 5] = [
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=all",
+    "--ignore-submodules=all",
+];
 
 struct Run<'a> {
     root: &'a Root,
@@ -632,6 +670,37 @@ impl Run<'_> {
         Ok(output)
     }
 
+    /// The private folder of a run on the project at `root`, removed when the operation ends,
+    /// and the empty metadata folder in it. The temporary folder may be an alias or lie inside
+    /// the selected tree: scratch files are never created inside the grant.
+    fn private_folder(&mut self, root: &str) -> R<(String, String)> {
+        let scratch = scratch_base()?;
+        if paths::inside(root, &scratch) {
+            return Err(GitFailure::unsupported());
+        }
+        sweep_once(&scratch);
+        let temporary = make_temporary(&scratch)?;
+        self.temporary = Some(temporary.clone());
+        let shadow = paths::join(&temporary, "repository");
+        make_dir(&shadow)?;
+        Ok((temporary, shadow))
+    }
+
+    /// Refuses unless the private copy's Git names the object format and the ref storage its
+    /// configuration was given.
+    fn confirm(&self, format: ObjectFormat, storage: RefStorage) -> R<()> {
+        let formats = ["rev-parse", "--show-object-format", "--show-ref-format"];
+        let shown = self.invoke(&formats, 256, Io::default())?;
+        let named = [format.value(), storage.value()];
+        if !git_status::decode(&shown)?.lines().eq(named) {
+            return Err(GitFailure::with(
+                GitError::Unsupported,
+                GitReason::Configuration,
+            ));
+        }
+        Ok(())
+    }
+
     fn spend(&mut self) -> R<()> {
         self.nodes += 1;
         if self.nodes > self.limit {
@@ -778,28 +847,6 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// `actionWitness`: the selected file and every `.gitignore`/`.gitattributes` on its way.
-    fn action_witness(&self, root: &str, name: &str) -> R<String> {
-        self.check()?;
-        let mut hash = Sha256::new();
-        hash.update(file_witness(&join(root, name))?.as_bytes());
-        let parts: Vec<&str> = name.split('/').collect();
-        let mut directory = root.to_owned();
-        for component in std::iter::once("").chain(parts[..parts.len() - 1].iter().copied()) {
-            self.check()?;
-            if !component.is_empty() {
-                directory = paths::join(&directory, component);
-            }
-            for rule in [".gitignore", ".gitattributes"] {
-                self.check()?;
-                hash.update(rule.as_bytes())
-                    .update(b":")
-                    .update(file_witness(&paths::join(&directory, rule))?.as_bytes());
-            }
-        }
-        Ok(hex(&hash.finish()))
-    }
-
     /// `inspectWorkingTree`: a breadth-first walk where Git decides the ignores per level;
     /// tracked paths and their ancestors are always visited, ignored untracked trees never.
     /// `folds`: Git compares names without regard to the case of ASCII letters.
@@ -834,7 +881,7 @@ impl Run<'_> {
                 }
                 witness.folders.push((path.clone(), folder_witness(path)?));
                 let mut hidden = *hidden;
-                for rule in [".gitignore", ".gitattributes"] {
+                for rule in RULES {
                     let file = paths::join(path, rule);
                     let value = file_witness(&file).map_err(|_| {
                         GitFailure::with(GitError::Unsupported, GitReason::WorktreeRules)
@@ -999,17 +1046,7 @@ impl Run<'_> {
     fn status(&mut self, store: &mut GitStore, tree: &Worktree) -> R<Vec<GitChange>> {
         self.verify(tree)?;
         self.timing.mark(Phase::Verify);
-        let output = self.invoke(
-            &[
-                "status",
-                "--porcelain=v1",
-                "-z",
-                "--untracked-files=all",
-                "--ignore-submodules=all",
-            ],
-            OUTPUT,
-            Io::default(),
-        )?;
+        let output = self.invoke(&STATUS, OUTPUT, Io::default())?;
         self.timing.mark(Phase::Status);
         let changes = git_status::parse(&output, &mut || store.issue())?;
         self.timing.mark(Phase::Parse);
@@ -1194,6 +1231,7 @@ pub fn run_with(
     limits: Limits,
 ) -> R<Reply> {
     let history_op = request.history();
+    let (first_page, snapshot) = (request == Request::History, request.snapshot());
     let owns = match request {
         Request::HistoryPage { snapshot, .. }
         | Request::HistoryCommit { snapshot, .. }
@@ -1203,12 +1241,8 @@ pub fn run_with(
     if history_op && !owns {
         return Err(GitFailure::stale());
     }
-    if request == Request::History {
+    if first_page {
         store.history = None;
-    }
-    if request == Request::Status {
-        store.status = None;
-        store.authority = None;
     }
     let mut run = Run {
         root,
@@ -1232,9 +1266,7 @@ pub fn run_with(
     let result = result.map_err(|error| {
         if history_op && !checked_head {
             store.history = None;
-            if request != Request::History
-                && !matches!(error.kind, GitError::Timeout | GitError::Limit)
-            {
+            if !first_page && !matches!(error.kind, GitError::Timeout | GitError::Limit) {
                 return GitFailure::stale();
             }
         }
@@ -1298,11 +1330,18 @@ pub fn run_with(
         Ok(())
     })();
     store.timing = run.timing.record();
-    match finish {
+    let ended = match finish {
         Err(_) if run.write_started => Err(GitError::Uncertain.into()),
         Err(error) => Err(error),
         Ok(()) => result,
+    };
+    // A status that fails leaves nothing of the last one. One that was stopped, or met a file
+    // that changed or went, leaves it, or its own where it was stopped at its end: a file saved
+    // meanwhile is answered from it.
+    if snapshot && ended.as_ref().is_err_and(|e| !e.kind.is_passing()) {
+        store.forget();
     }
+    ended
 }
 
 /// A history snapshot to publish once the original's reference witness still holds.
@@ -1315,6 +1354,9 @@ fn body(
     checked_head: &mut bool,
     publish: &mut Publish,
 ) -> R<Reply> {
+    if let Request::Paths(files) = &request {
+        return run.scoped(store, files);
+    }
     let history_op = request.history();
     let path = run.folder()?;
     let git = paths::join(&path, ".git");
@@ -1387,6 +1429,8 @@ fn body(
         witnessed = Some(read);
         *checked_head = true;
     }
+    // For the base the status leaves: without it, the next save asks about everything.
+    let steering = (request == Request::Status).then(|| run.steering(&git).ok());
     let metadata = if matches!(request, Request::Compare(_)) || history_op {
         String::new()
     } else {
@@ -1410,22 +1454,9 @@ fn body(
             return Err(GitError::Busy.into());
         }
     }
-    if request == Request::Status {
-        store.status = None;
-        store.authority = None;
-    }
     run.executable = git_process::resolve_executable()?;
-    // The temporary folder may be an alias or lie inside the selected tree: never create
-    // scratch files inside the grant.
-    let scratch = scratch_base()?;
-    if paths::inside(&path, &scratch) {
-        return Err(GitFailure::unsupported());
-    }
-    sweep_once(&scratch);
-    let temporary = make_temporary(&scratch)?;
-    run.temporary = Some(temporary.clone());
-    let shadow = paths::join(&temporary, "repository");
-    make_dir(&shadow)?;
+    let program = base::program(&run.executable).ok();
+    let (temporary, shadow) = run.private_folder(&path)?;
     let mut bytes = 0usize;
     let mut references = None;
     let (mut copied_index, mut copied_packed) = (None, None);
@@ -1472,12 +1503,10 @@ fn body(
             let seconds = original
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let rounded = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
-            std::fs::OpenOptions::new()
-                .write(true)
-                .open(host(&target)?)
-                .and_then(|f| f.set_modified(rounded))
-                .map_err(|_| GitFailure::new(GitError::Unavailable))?;
+            set_modified(
+                &target,
+                std::time::UNIX_EPOCH + Duration::from_secs(seconds),
+            )?;
             copied_index = Some(copied);
         } else if name == "packed-refs" {
             copied_packed = Some(copied);
@@ -1558,20 +1587,9 @@ fn body(
     // object format and ref storage. Its answer depends on its version and on the private
     // configuration alone, so a read asks again only when one of them changed; the write
     // always asks.
-    let confirmed = Some((version, private));
+    let confirmed = Some((version.clone(), private));
     if mutation.is_some() || store.confirmed != confirmed {
-        let shown = run.invoke(
-            &["rev-parse", "--show-object-format", "--show-ref-format"],
-            256,
-            Io::default(),
-        )?;
-        let named = [format.value(), storage.value()];
-        if !git_status::decode(&shown)?.lines().eq(named) {
-            return Err(GitFailure::with(
-                GitError::Unsupported,
-                GitReason::Configuration,
-            ));
-        }
+        run.confirm(format, storage)?;
         store.confirmed = confirmed;
     }
     run.timing.mark(Phase::Setup);
@@ -1587,6 +1605,7 @@ fn body(
     if let Some(edit) = PRIVATE_EDIT.with(std::cell::RefCell::take) {
         edit(&shadow);
     }
+    let times = objects::times(&git).unwrap_or_default();
     run.open_objects(&git, format)?;
     run.timing.mark(Phase::Objects);
     run.phase = GitReason::Index;
@@ -1614,7 +1633,7 @@ fn body(
         .as_ref()
         .filter(|_| request == Request::Status)
         .map(Head::shown);
-    let unborn = head.is_some_and(|head| head.oid.is_none());
+    let unborn = head.as_ref().is_some_and(|head| head.oid.is_none());
     run.phase = GitReason::WorktreeSpecial;
     let tree = run.working_tree(&path, &tracked, checked.folds_case())?;
     if !matches!(request, Request::Compare(_)) {
@@ -1623,39 +1642,34 @@ fn body(
     run.timing.mark(Phase::Walk);
     if let Some((branch, detached)) = branch {
         let mut changes = run.status(store, &tree)?;
-        let index_path = paths::join(&shadow, "index");
-        let ordinary = !exists(&index_path)?
-            || bounded_read(&index_path, METADATA)
-                .ok()
-                .is_some_and(|bytes| index::ordinary(Some(&bytes), format).is_ok());
-        let mut witnesses = HashMap::new();
-        for change in &mut changes {
-            run.check()?;
-            let columns = [change.index, change.working];
-            let eligible = ordinary
-                && !change.conflict
-                && change.previous.is_none()
-                && columns
-                    .iter()
-                    .all(|c| matches!(c, ' ' | 'M' | 'A' | 'D' | '?'));
-            if eligible {
-                match run.action_witness(&path, &change.name) {
-                    Ok(witness) => {
-                        witnesses.insert(change.id, witness);
-                        change.stage = change.untracked || change.working != ' ';
-                        change.unstage = !change.untracked && change.index != ' ';
-                    }
-                    // A refusal here only withholds the action; a stale
-                    // or expired operation fails at the checks that follow.
-                    Err(_) => change.action_reason = Some(OUT_OF_BOUNDS),
-                }
-            } else {
-                change.action_reason = Some(NOT_ORDINARY);
-            }
-        }
+        let index = base::private_index(&shadow);
+        let ordinary = index.as_ref().is_ok_and(|read| {
+            let bytes = read.as_ref().map(|(bytes, _)| bytes.as_slice());
+            index::ordinary(bytes, format).is_ok()
+        });
+        let witnesses = run.authorize(&path, ordinary, changes.iter_mut())?;
         if metadata != run.metadata_witness(&git, true)? {
             return Err(GitFailure::stale());
         }
+        #[cfg(test)]
+        edit_objects(&["witnessed"], true);
+        // Nothing here refuses the status: without a base, a save asks about everything.
+        let left = match (steering.flatten(), &head, index) {
+            (Some(steering), Some(head), Ok(index)) => run.leave(Seen {
+                program,
+                shadow: &shadow,
+                steering,
+                times,
+                version,
+                config: &checked,
+                head,
+                tracked: &tracked,
+                tree: &tree,
+                index,
+                ordinary,
+            }),
+            _ => Err(GitFailure::stale()),
+        };
         run.check()?;
         run.timing.mark(Phase::Verify);
         let status = GitStatus {
@@ -1669,6 +1683,7 @@ fn body(
             metadata,
             files: witnesses,
         });
+        store.base = left.ok();
         return Ok(Reply::Status(status));
     }
     if let (Some((_, stage)), Some(change), Some(authority)) = (mutation, selected, authority) {
@@ -1901,8 +1916,7 @@ fn mutate(
     objects.unchanged()?;
     // Too little time left: refuse before anything is written (the snapshot stays).
     write_budget(run.deadline.saturating_duration_since(Instant::now()))?;
-    store.status = None;
-    store.authority = None;
+    store.forget();
     run.invoke_write(
         &["apply", "--cached", "--binary", "--whitespace=nowarn"],
         Io {
@@ -2213,7 +2227,7 @@ thread_local! {
     /// copy's `HEAD` must resolve to).
     static PRIVATE_EDIT: std::cell::RefCell<Option<PrivateEdit>> = const { std::cell::RefCell::new(None) };
     /// A change made while Git reads the repository's objects in place (tests of the check
-    /// around each of those runs).
+    /// around each of those runs), or once a status found the metadata as it was (`witnessed`).
     static OBJECTS_EDIT: std::cell::RefCell<Option<ObjectsEdit>> = const { std::cell::RefCell::new(None) };
     /// The Git queries (by their command; `for-each-ref`: an empty listing) that answer none
     /// without running (tests of a read of `HEAD` that fails as if the branch were missing).
@@ -2237,6 +2251,10 @@ fn edit_objects(args: &[&str], checked: bool) {
 mod tests_in_place;
 #[cfg(test)]
 mod tests_memory;
+#[cfg(test)]
+mod tests_places;
+#[cfg(test)]
+mod tests_scoped;
 #[cfg(test)]
 mod tests_tracked;
 
@@ -4326,7 +4344,7 @@ mod tests {
             assert_eq!(std::fs::read(&index).unwrap(), before);
             for request in [Request::Status, Request::History] {
                 PRIVATE_EDIT.with(|e| *e.borrow_mut() = Some(unresolved(kind)));
-                let result = run(&mut store, request, &root, &cancel).map(|_| ());
+                let result = run(&mut store, request.clone(), &root, &cancel).map(|_| ());
                 assert_eq!(result, Err(refused), "{kind} {request:?}");
                 assert!(consumed(), "{kind} {request:?}");
             }

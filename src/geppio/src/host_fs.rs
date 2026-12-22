@@ -19,9 +19,29 @@ use geppio_core::explorer::store::ExplorerFs;
 use geppio_core::explorer::{ExplorerError, FileId};
 use geppio_fs::ListedName;
 
+#[cfg(test)]
+thread_local! {
+    /// The paths this thread asked the system for, while a test notes them; one that was opened
+    /// as a folder, or resolved, which follows a link there, a second time with a `\` at its
+    /// end.
+    pub static ASKED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Notes in [`ASKED`] that what is at `path` is opened as a folder or resolved.
+#[cfg(test)]
+pub fn followed(path: &str) {
+    let _ = verbatim(&format!(r"{path}\"));
+}
+
 /// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
 /// lexical drive paths; anything else is refused rather than guessed.
 pub fn verbatim(path: &str) -> Result<String, ExplorerError> {
+    #[cfg(test)]
+    ASKED.with_borrow_mut(|asked| {
+        if let Some(asked) = asked {
+            asked.push(path.to_owned());
+        }
+    });
     let bytes = path.as_bytes();
     let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\";
     if !drive || path.contains('\0') {
@@ -50,6 +70,8 @@ impl ExplorerFs for HostFs {
     /// `realpath`: the canonical spelling without the verbatim `\\?\` prefix; a canonical
     /// UNC path or one that is not Unicode cannot be compared and is refused.
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
+        #[cfg(test)]
+        followed(path);
         let path = verbatim(path)?;
         let canonical = std::fs::canonicalize(&path).map_err(|_| ExplorerError::Unavailable)?;
         plain_path(&canonical).ok_or(ExplorerError::Unsupported)

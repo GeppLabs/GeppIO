@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.73
+
+- After Ctrl+S, the letter beside the saved file in the Explorer and its line in the Git panel are up to date in about 0.1 s in a repository of 1,000 files; before, it took about 0.6 s. In a repository of 900 files in 225 nested folders it also takes about 0.1 s; before, about 2.3 s. GeppIO now asks Git about the saved file alone and starts one Git program for it, instead of 8 in the first repository and 12 in the second (with `reftable` references, the first save after the project opens starts one more). The same goes for a file written by "Save as" or by replacing in the project, and for one created or renamed in the Explorer.
+- GeppIO still checks the whole project when the project opens, when you refresh, after Stage and Unstage, and after a save when the file alone is not enough. For example: the file is a `.gitignore` or a `.gitattributes`; the repository changed since the last whole check (a commit, another branch, a file staged by another program); or the file is part of a rename or of a conflict.
+- What other programs changed in other files no longer shows after every save. A check of the whole project follows a save by itself only when the last one ended at least ten times as long ago as it took, so these checks take at most about a tenth of the time. "Refresh Git" and "Refresh tree" show such changes at once, as before.
+- A save or "Refresh tree" no longer waits for a check of the whole project that is already running: that check stops. After a save, the file's answer comes first and the check then starts again, unless it had followed an earlier save by itself (during a project's first check there is no result yet, so the whole check starts again at once); "Refresh tree" starts a new one.
+- While GeppIO asks Git about the saved file alone, the Git panel does not dim and nothing in it moves; a click on a file, on Stage or on Unstage does nothing in that moment. The panel's lines still dim while a check of the whole project runs. The Explorer's Git line and the Git item in the status bar keep their text during every check, and say that Git is being queried only while there is no result to show.
+- Creating a folder, or creating or renaming a file under a name that the Explorer refuses, no longer makes the Git history load again.
+- On a disk that does not number its files, the Git check could pass over a folder it had not looked at, where Git could find another repository. It now stops with a message.
+- A repository with so many tracked files that Git's listing of them passes the output limit (about 10,000 in the timed case) still shows the Git size message, after a save too.
+
 ## 0.2.0-beta.72
 
 - A file opens again from the Explorer after you save it. Before, a click on it said that the folder or item had changed until you refreshed the tree, even with the file's tab open, and the file could not be renamed there.

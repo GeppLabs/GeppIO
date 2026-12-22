@@ -1315,6 +1315,8 @@ impl Workbench {
     pub(crate) fn document_end(&mut self, cx: &mut Context<Self>) {
         self.documents.busy = false;
         self.document_sync_editing(cx);
+        // What waited for the documents starts now, not at the next frame.
+        self.git_drain(cx);
         cx.notify();
     }
 
@@ -1618,15 +1620,13 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let destination = renamed.then(|| self.document_place(&evidence.path));
-        self.explorer_file_replaced(replaced.as_deref(), &evidence);
+        // Git is asked once this operation ends (`document_end`).
+        self.file_written(replaced.as_deref(), &evidence, cx);
         self.documents.evidence.insert(id, evidence);
         self.documents.registry.saved(id, text, destination);
         self.documents.disk_version += 1;
         self.document_sync_editing(cx);
         self.documents_changed(cx);
-        // The saved disk changed: the Git status follows (`diskVersion`), and the window
-        // draws again.
-        self.git_sync(Some(crate::git_view::DiskChange::Saved), cx);
     }
 
     /// A refused or failed operation on `id`: its error, and the notice (named when it is not

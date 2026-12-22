@@ -38,16 +38,22 @@ impl FileId {
         Self::parse(chain.split('/').next()?)
     }
 
+    /// Whether the volume numbers the object. An index of 0 or of all ones stands for none:
+    /// other objects of the volume have the same.
+    pub fn is_indexed(self) -> bool {
+        self.index != 0 && self.index != u64::MAX
+    }
+
     /// Whether this, found at the name the application itself just gave the file `before`, is
     /// that file: the same volume and index, whatever the creation times.
     ///
     /// The system gives a file that takes a name freed moments before the creation time of the
-    /// one that had it, and keeps its index. An index of 0 or of all ones stands for none (the
-    /// volume has no such number for the file): the whole identity is then compared, although
-    /// it may not tell the file from one put there moments later.
+    /// one that had it, and keeps its index. Without an index ([`Self::is_indexed`]) the whole
+    /// identity is compared, although it may not tell the file from one put there moments
+    /// later.
     pub fn renamed_from(self, before: Self) -> bool {
-        let indexed = self.index != 0 && self.index != u64::MAX;
-        self == before || indexed && (self.volume, self.index) == (before.volume, before.index)
+        self == before
+            || self.is_indexed() && (self.volume, self.index) == (before.volume, before.index)
     }
 }
 

@@ -240,6 +240,9 @@ pub struct Outcome {
         String,
         Result<crate::document_fs::Evidence, geppio_core::document::DocumentError>,
     )>,
+    /// A write that was not refused, confirmed or not: the files it changed
+    /// ([`crate::git_queue::written_names`]).
+    pub written: Option<Vec<String>>,
 }
 
 /// Whether the selected root holds a `.git` entry (file, folder or link), looked up
@@ -478,7 +481,7 @@ pub fn run(
     let looks = matches!(op, Op::Select(_) | Op::Refresh | Op::RestoreFinish(_));
     let mut offer = None;
     let mut opened = None;
-    let mut renamed = None;
+    let (mut renamed, mut written) = (None, None);
     let mut persisted = None;
     let mut restoring = None;
     let mut restored = None;
@@ -558,7 +561,10 @@ pub fn run(
                 remembered: &remembered,
                 moved: None,
             };
+            let names = crate::git_queue::written_names(&session, operation, node, parent, &name);
+            let version = session.disk_version();
             let created = session.mutate(operation, node, parent, &name, &mut bridge);
+            written = (session.disk_version() != version).then_some(names);
             // The rename binding: the open document follows its file, reread at the new name.
             if let Some((from, to)) = bridge.moved.take() {
                 renamed = Some((
@@ -641,6 +647,7 @@ pub fn run(
         offer,
         opened,
         renamed,
+        written,
     }
 }
 
@@ -1452,6 +1459,36 @@ mod tests {
             &[scratch.root.with_extension("profile")],
             &OpenTabs::default(),
         )
+    }
+
+    /// What a write says it changed, for Git: a new file by its name from the project's
+    /// folder, both names of a renamed one, no file for a new folder, and nothing at all when
+    /// it was refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_write_names_the_files_it_changed() {
+        let scratch = Scratch::new("write-names").expect("scratch folder");
+        scratch.dir("docs");
+        scratch.file("a.txt");
+        let o = select(&scratch, scratch.text(""));
+        assert_eq!(o.written, None, "no write");
+        let Some(root) = o.session.root().map(|root| root.id) else {
+            // The temp folder sits under a link on this machine: nothing to write.
+            return;
+        };
+        let names = |names: &[&str]| Some(names.iter().map(|n| (*n).to_owned()).collect());
+        let docs = child(&o, "docs");
+        let o = mutate(&scratch, o, Mutation::CreateFile, root, None, "a.txt");
+        assert_eq!(o.written, None, "refused");
+        let o = mutate(&scratch, o, Mutation::CreateFile, root, None, "b.txt");
+        assert_eq!(o.written, names(&["b.txt"]));
+        let o = mutate(&scratch, o, Mutation::CreateFile, docs, Some(root), "c.txt");
+        assert_eq!(o.written, names(&["docs/c.txt"]));
+        let made = o.session.children(docs).unwrap()[0].id;
+        let o = mutate(&scratch, o, Mutation::RenameFile, made, Some(docs), "d.txt");
+        assert_eq!(o.written, names(&["docs/d.txt", "docs/c.txt"]));
+        let o = mutate(&scratch, o, Mutation::CreateDirectory, root, None, "nova");
+        assert_eq!(o.written, names(&[]));
     }
 
     /// The three writes on a real folder: exclusive creation, non-recursive folder

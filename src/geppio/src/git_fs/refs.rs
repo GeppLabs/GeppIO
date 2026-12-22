@@ -30,6 +30,16 @@ impl Head {
             (None, oid) => (oid.as_deref().map_or("", |o| &o[..12]).to_owned(), true),
         }
     }
+
+    /// The text of a `HEAD` that Git reads as this one where no reference exists: the commit's
+    /// name, or the unborn branch.
+    pub(super) fn file(&self) -> Option<String> {
+        match (&self.oid, &self.reference) {
+            (Some(oid), _) => Some(format!("{oid}\n")),
+            (None, Some(reference)) => Some(format!("ref: {reference}\n")),
+            (None, None) => None,
+        }
+    }
 }
 
 /// What the history's witness covers in the original metadata: `HEAD`, and the references in

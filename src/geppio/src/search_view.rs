@@ -1251,13 +1251,13 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Outcome {
         let (path, chain, _) = &**target;
-        if let Ok(applied) = &result {
-            self.explorer_file_replaced(Some(chain), &applied.evidence);
-        }
         if replace_fs::wrote(&result) {
-            // The disk changed: Git and Quick Open start over.
+            // The disk changed: Quick Open starts over, and Git is asked about the file.
             self.quick_open_revoke(cx);
-            self.git_sync(Some(crate::git_view::DiskChange::Saved), cx);
+            match &result {
+                Ok(applied) => self.file_written(Some(chain), &applied.evidence, cx),
+                Err(_) => self.git_sync(self.git_changed_file(path), cx),
+            }
         }
         let outcome = match result {
             Ok(applied) => {

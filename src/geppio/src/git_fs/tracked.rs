@@ -3,6 +3,7 @@
 //! out, a submodule's or one that an entry leads to under a name the walk does not match.
 use std::collections::{HashMap, HashSet};
 
+use geppio_core::explorer::FileId;
 use geppio_core::git::format::ObjectFormat;
 use geppio_core::git::limits::OUTPUT;
 use geppio_core::git::listing::{self, Tracked};
@@ -11,26 +12,25 @@ use geppio_core::git::{GitError, GitFailure, GitReason};
 
 use super::{Kind, Meta, R, Run, exists, join, lstat};
 use crate::git_process::{Io, MARK};
+use crate::host_fs::file_id;
 
 /// The form in which the walk compares the index's names with the ones on disk.
 pub(super) fn key(name: &str) -> String {
     name.to_lowercase()
 }
 
-/// What tells one object of the disk from another.
-type Object = (u32, u64);
-
-fn object(meta: &Meta) -> Object {
-    let identity = meta.stamp.identity;
-    (identity.volume_serial, identity.file_index)
+/// What tells one object of the disk from another; `None` on a volume that does not number its
+/// objects, where nothing does.
+fn object(meta: &Meta) -> Option<FileId> {
+    Some(file_id(meta.stamp.identity)).filter(|id| id.is_indexed())
 }
 
 /// What the walk took for the index's names: the names on disk, in ASCII lowercase, which the
-/// disk takes for the same name, and every object it accepted.
+/// disk takes for the same name, and every object it accepted that can be told from others.
 #[derive(Default)]
 pub(super) struct Taken {
     names: HashSet<String>,
-    objects: HashSet<Object>,
+    objects: HashSet<FileId>,
 }
 
 impl Taken {
@@ -39,7 +39,12 @@ impl Taken {
     }
 
     pub(super) fn object(&mut self, meta: &Meta) {
-        self.objects.insert(object(meta));
+        self.objects.extend(object(meta));
+    }
+
+    /// Whether the object `meta` is one of them, whatever its name.
+    pub(super) fn is_taken(&self, meta: &Meta) -> bool {
+        object(meta).is_some_and(|object| self.objects.contains(&object))
     }
 
     fn has(&self, name: &str) -> bool {
@@ -118,7 +123,7 @@ impl Run<'_> {
             return Ok(false);
         }
         let meta = lstat(path)?;
-        if taken.objects.contains(&object(&meta)) {
+        if taken.is_taken(&meta) {
             return Ok(true);
         }
         if meta.kind == Kind::File {

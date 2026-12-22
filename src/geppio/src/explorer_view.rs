@@ -36,7 +36,7 @@ use gpui::{
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::explorer_tree::ExplorerTree;
-use crate::git_view::DiskChange;
+use crate::git_queue::DiskChange;
 use crate::i18n::{Msg, TextArg};
 pub(crate) use crate::workspace_view::RememberState;
 use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
@@ -345,12 +345,7 @@ impl Workbench {
         let ticket = self.explorer.ticket;
         let listing = self.explorer_listing_start(ticket, cx);
         let before = self.explorer.session.root().map(|root| root.id);
-        // What the operation may change on disk for the Git status (`diskVersion`).
-        let disk = match op {
-            Op::Refresh => Some(DiskChange::Saved),
-            Op::Mutate { .. } => Some(DiskChange::Written),
-            _ => None,
-        };
+        let refresh = matches!(op, Op::Refresh);
         let protected = self.explorer.protected.clone();
         // The window's documents as they are now: what the project remembers (a standalone
         // file the project closes for is left out, `workspace.close(…, standalone)`).
@@ -370,7 +365,7 @@ impl Workbench {
         cx.spawn(async move |this, cx| {
             let outcome = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.explorer_finish(ticket, outcome, (after, disk), before, cx)
+                this.explorer_finish(ticket, outcome, (after, refresh), before, cx)
             });
         })
         .detach();
@@ -383,7 +378,7 @@ impl Workbench {
         &mut self,
         ticket: u64,
         outcome: Outcome,
-        (after, disk): (After, Option<DiskChange>),
+        (after, refresh): (After, bool),
         before: Option<NodeId>,
         cx: &mut Context<Self>,
     ) {
@@ -398,6 +393,7 @@ impl Workbench {
             offer,
             opened,
             renamed,
+            written,
         } = outcome;
         self.explorer_listing_end(ticket, &next);
         // A confirmed rename of an open document's file happened on disk: the document
@@ -449,8 +445,7 @@ impl Workbench {
         let root = next.root().map(|root| root.id);
         let changed = root.is_some() && root != before;
         // A write that was not refused changed the tree (`mutationVersion`).
-        let mutated = matches!(disk, Some(DiskChange::Written))
-            && next.disk_version() != self.explorer.session.disk_version();
+        let mutated = written.is_some();
         // The tree follows; a new root starts a new tree, scrolled to the top.
         self.explorer.update(None, |s| s.replace_with(next));
         self.explorer.workspace = Some(status);
@@ -518,7 +513,7 @@ impl Workbench {
         // A finished write unlocks the editors.
         self.document_sync_editing(cx);
         // A new root, a refresh or a write: the Git status follows.
-        self.git_sync(disk, cx);
+        self.git_sync(DiskChange::by_explorer(written, refresh), cx);
         // A new root or a write revokes the search results and closes Quick Open.
         self.search_sync(mutated, cx);
         self.quick_open_sync(mutated, cx);
@@ -1179,7 +1174,7 @@ impl Workbench {
                 .accessible_name(tr.t(Msg::ExplorerGitRefreshName))
                 .text(11.0, 400.0)
                 .foreground(t.text_muted)
-                .disabled(git.busy || disabled || !live)
+                .disabled(git.occupied() || disabled || !live)
                 .on_click(cx.listener(|this, _, _, cx| this.git_refresh(cx)));
             let (inline, own_line) = match self.explorer.git_inline.get() {
                 Some((x, row)) => (Some((x, row, refresh)), None),

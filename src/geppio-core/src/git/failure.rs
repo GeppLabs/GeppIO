@@ -39,6 +39,12 @@ impl GitError {
         }
     }
 
+    /// Whether a project that was changing explains it: something went, or was another, between
+    /// two looks. The same question can succeed right after.
+    pub fn is_passing(self) -> bool {
+        matches!(self, GitError::Stale | GitError::Unavailable)
+    }
+
     /// `messages[kind]`.
     pub fn message(self) -> Msg {
         match self {

@@ -18,7 +18,7 @@ const PAST: Duration = Duration::from_secs(1_700_000_000);
 const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
 
 /// Every file and folder under `folder`: its size and last write time (a folder's size is 0).
-fn entries(folder: &str) -> BTreeMap<String, (u64, SystemTime)> {
+pub(super) fn entries(folder: &str) -> BTreeMap<String, (u64, SystemTime)> {
     let mut found = BTreeMap::new();
     let mut pending = vec![folder.to_owned()];
     while let Some(next) = pending.pop() {
@@ -75,13 +75,13 @@ pub(super) fn junction(link: &str, target: &str) {
 }
 
 /// Moves the folder `path` to `elsewhere` and leaves a junction to it.
-fn redirect(path: &str, elsewhere: &str) {
+pub(super) fn redirect(path: &str, elsewhere: &str) {
     std::fs::rename(path, elsewhere).unwrap();
     junction(path, elsewhere);
 }
 
 /// Undoes [`redirect`].
-fn restore(path: &str, elsewhere: &str) {
+pub(super) fn restore(path: &str, elsewhere: &str) {
     std::fs::remove_dir(path).unwrap();
     std::fs::rename(elsewhere, path).unwrap();
 }
@@ -166,7 +166,7 @@ fn requests(root: &Root) -> (GitStore, [Request; 7]) {
     };
     let (snapshot, commit) = (page.snapshot, page.commits[1].id);
     let details = Request::HistoryCommit { snapshot, commit };
-    let detail = match run(&mut store, details, root, &AtomicBool::new(false)) {
+    let detail = match run(&mut store, details.clone(), root, &AtomicBool::new(false)) {
         Ok(Reply::Commit(detail)) => detail,
         other => panic!("details: {other:?}"),
     };
@@ -183,8 +183,8 @@ fn requests(root: &Root) -> (GitStore, [Request; 7]) {
             file: detail.files[0].id,
         },
     ];
-    for request in [requests[1], requests[6]] {
-        let result = run(&mut store, request, root, &AtomicBool::new(false));
+    for request in [&requests[1], &requests[6]] {
+        let result = run(&mut store, request.clone(), root, &AtomicBool::new(false));
         assert!(matches!(result, Ok(Reply::Comparison(_))), "{result:?}");
     }
     (store, requests)
@@ -194,7 +194,7 @@ fn requests(root: &Root) -> (GitStore, [Request; 7]) {
 fn assert_all_refuse(root: &Root, (store, requests): &(GitStore, [Request; 7]), case: &str) {
     for request in requests {
         let mut store = store.clone();
-        let result = run(&mut store, *request, root, &AtomicBool::new(false));
+        let result = run(&mut store, request.clone(), root, &AtomicBool::new(false));
         // A read of a history already shown ends that history.
         let expected = match request {
             Request::HistoryCommit { .. } | Request::HistoryCompare { .. } => GitFailure::stale(),
@@ -239,7 +239,7 @@ fn a_status_copies_no_object() {
                 *found.borrow_mut() = Some(entries(&paths::join(shadow, "objects")));
             }));
         });
-        let result = run(&mut store, *request, &root, &AtomicBool::new(false));
+        let result = run(&mut store, request.clone(), &root, &AtomicBool::new(false));
         assert!(result.is_ok(), "{request:?}: {result:?}");
         assert_eq!(*seen.borrow(), Some(BTreeMap::new()), "{request:?}");
         let spent = store.take_timing();
@@ -300,7 +300,7 @@ fn an_alternates_file_is_refused() {
     // During a status's last run, a comparison's read of the object, a history page's first
     // read of objects and a write's first status.
     let index = std::fs::read(metadata(&fixture, "index")).unwrap();
-    let [status, compare, stage, _, history, ..] = held.1;
+    let [status, compare, stage, _, history, ..] = &held.1;
     for (command, request) in [
         ("status", status),
         ("cat-file", compare),
@@ -309,7 +309,7 @@ fn an_alternates_file_is_refused() {
     ] {
         let mut store = held.0.clone();
         edit_at(command, true, appear());
-        let result = run(&mut store, request, &root, &cancel);
+        let result = run(&mut store, request.clone(), &root, &cancel);
         assert!(edited(), "{request:?}");
         assert_eq!(result, Err(REFUSED), "{request:?}");
         std::fs::remove_file(&file).unwrap();
@@ -318,7 +318,7 @@ fn an_alternates_file_is_refused() {
     let before = entries(&metadata(&fixture, "objects"));
     let late = "objects\\info\\alternates";
     LATE_WRITES.with(|w| w.borrow_mut().push((late, elsewhere.clone())));
-    let result = run(&mut held.0.clone(), stage, &root, &cancel);
+    let result = run(&mut held.0.clone(), stage.clone(), &root, &cancel);
     assert!(LATE_WRITES.with(|w| w.borrow().is_empty()));
     assert_eq!(result, Err(REFUSED));
     std::fs::remove_file(&file).unwrap();
@@ -331,7 +331,7 @@ fn an_alternates_file_is_refused() {
     );
     // While the write runs: Git may have looked there, so its result is uncertain.
     edit_at("apply", true, appear());
-    let result = run(&mut held.0.clone(), stage, &root, &cancel);
+    let result = run(&mut held.0.clone(), stage.clone(), &root, &cancel);
     assert!(edited());
     assert_eq!(result, Err(GitError::Uncertain.into()));
 }
@@ -525,7 +525,8 @@ fn the_object_folder_is_never_touched_before_the_write() {
                 Request::Unstage(change(&status, "LEIA-ME.md").id)
             };
             LATE_WRITES.with(|w| w.borrow_mut().push(("config", changed.clone())));
-            let result = run(&mut store, request, &root, &AtomicBool::new(false));
+            let cancel = AtomicBool::new(false);
+            let result = run(&mut store, request.clone(), &root, &cancel);
             assert!(LATE_WRITES.with(|w| w.borrow().is_empty()), "{request:?}");
             assert_eq!(result, Err(GitFailure::stale()), "{request:?}");
             std::fs::write(&config, &original).unwrap();
@@ -551,6 +552,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
         };
         fixture.repo_teste_in(format);
         let root = fixture.root();
+        let cancel = AtomicBool::new(false);
         let (store, [_, compare, stage, unstage, ..]) = requests(&root);
         let loose = |oid: Vec<u8>| {
             let oid = String::from_utf8(oid).unwrap().trim().to_owned();
@@ -562,7 +564,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
         let other = std::fs::read(other).unwrap();
         let index = std::fs::read(metadata(&fixture, "index")).unwrap();
         for (name, requests) in [
-            ("HEAD:src/main.ts", vec![compare, stage]),
+            ("HEAD:src/main.ts", vec![compare, stage.clone()]),
             ("HEAD:LEIA-ME.md", vec![unstage]),
         ] {
             let (oid, path) = committed(name);
@@ -572,7 +574,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
             let shown = fixture.git(&["cat-file", "blob", &oid], b"");
             assert_eq!(shown, b"{ \"name\": \"repo-teste\" }\n");
             for request in requests {
-                let result = run(&mut store.clone(), request, &root, &AtomicBool::new(false));
+                let result = run(&mut store.clone(), request.clone(), &root, &cancel);
                 assert_eq!(result, Err(REFUSED), "{format:?} {request:?}");
             }
             std::fs::write(&path, own).unwrap();
@@ -594,7 +596,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
         }
         for planted in [&other[..], b"nothing Git reads"] {
             replace(&path, planted);
-            let result = run(&mut store.clone(), stage, &root, &AtomicBool::new(false));
+            let result = run(&mut store.clone(), stage.clone(), &root, &cancel);
             assert_eq!(result, Err(REFUSED), "{format:?}");
         }
         // The same from a pack: the name is in its index and the content is damaged.
@@ -611,7 +613,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
         let end = bytes.len() - format.hex_len() / 2;
         bytes[13..end].fill(0xA5);
         replace(&pack, &bytes);
-        let result = run(&mut store.clone(), stage, &root, &AtomicBool::new(false));
+        let result = run(&mut store.clone(), stage.clone(), &root, &cancel);
         assert_eq!(result, Err(REFUSED), "{format:?}, in a pack");
         for path in entries(&metadata(&fixture, "objects/pack")).keys() {
             writable(path);
@@ -621,7 +623,7 @@ fn an_object_that_does_not_match_its_name_refuses() {
         // The right content already there is taken.
         fixture.git(&["hash-object", "-w", "--", "src/main.ts"], b"");
         assert!(exists(&path).unwrap());
-        let result = run(&mut store.clone(), stage, &root, &AtomicBool::new(false));
+        let result = run(&mut store.clone(), stage.clone(), &root, &cancel);
         assert_eq!(result, Ok(Reply::Mutated));
     }
 }
@@ -645,7 +647,8 @@ fn a_wrong_private_format_never_names_the_objects() {
     let first = store.take_timing().programs;
     for request in [Request::Status, Request::Status, Request::History] {
         PRIVATE_CONFIG.with(|c| *c.borrow_mut() = Some(wrong.clone()));
-        let result = run(&mut store, request, &root, &AtomicBool::new(false));
+        let cancel = AtomicBool::new(false);
+        let result = run(&mut store, request.clone(), &root, &cancel);
         PRIVATE_CONFIG.with(|c| *c.borrow_mut() = None);
         assert_eq!(result, Err(refused), "{request:?}");
         let spent = store.take_timing();
@@ -786,9 +789,9 @@ fn a_link_in_the_object_folder_is_refused() {
         restore(path, &elsewhere);
     }
     let refused_inside = |case: &str| {
-        for request in held.1 {
+        for request in &held.1 {
             let mut store = held.0.clone();
-            let result = run(&mut store, request, &root, &cancel);
+            let result = run(&mut store, request.clone(), &root, &cancel);
             assert_eq!(result, Err(REFUSED), "{case}: {request:?}");
             // The version, the configuration and, for a write, the private copy's format.
             let programs = 2 + u32::from(request.mutation().is_some());
@@ -850,7 +853,7 @@ fn a_link_in_the_object_folder_is_refused() {
     let index = std::fs::read(metadata(&fixture, "index")).unwrap();
     let (path, away) = (fan_out.clone(), elsewhere.clone());
     edit_at("status", true, move || redirect(&path, &away));
-    let result = run(&mut held.0.clone(), held.1[2], &root, &cancel);
+    let result = run(&mut held.0.clone(), held.1[2].clone(), &root, &cancel);
     assert!(edited());
     assert_eq!(result, Err(REFUSED));
     restore(&fan_out, &elsewhere);

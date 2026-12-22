@@ -71,7 +71,7 @@ fn plain_rows(fixture: &Fixture) -> Vec<String> {
 }
 
 /// A folder at `path` with a file, and a `.git` file that names the repository at `git`.
-fn nested(path: &str, git: &str) {
+pub(super) fn nested(path: &str, git: &str) {
     let path = host(path).unwrap();
     std::fs::create_dir_all(&path).unwrap();
     std::fs::write(paths::join(&path, "inner.txt"), "dentro\n").unwrap();
@@ -81,7 +81,7 @@ fn nested(path: &str, git: &str) {
 
 /// A repository of one commit, its file changed since, and the folder of another, of an
 /// unknown version.
-fn beside_unknown(fixture: &Fixture) -> String {
+pub(super) fn beside_unknown(fixture: &Fixture) -> String {
     fixture.init(SHA1, RefStorage::Files);
     fixture.write("a.txt", "um\n");
     fixture.git(&["add", "--all"], b"");
@@ -94,7 +94,7 @@ fn beside_unknown(fixture: &Fixture) -> String {
 }
 
 /// Puts a submodule named `name` in the fixture's index, whatever Git thinks of the name.
-fn submodule(fixture: &Fixture, name: &str) {
+pub(super) fn submodule(fixture: &Fixture, name: &str) {
     let head = String::from_utf8(fixture.git(&["rev-parse", "HEAD"], b"")).unwrap();
     let entry = format!("160000,{},{name}", head.trim());
     let any = ["-c", "core.protectNTFS=false"];
@@ -491,4 +491,39 @@ fn a_repository_nested_under_an_unmatched_name_is_refused() {
     cache(&named('\u{c7}', '\u{c3}'));
     fixture.write(&named('\u{e7}', '\u{e3}'), "um\n");
     assert_eq!(attempt(&root), (Ok(plain_rows(&fixture)), true));
+}
+
+/// An object is one the walk took when its whole identity is; on a volume that does not number
+/// its objects (an index of 0, or of all ones) none is.
+#[test]
+fn an_object_without_an_index_is_none_the_walk_took() {
+    let meta = |volume_serial, file_index, creation_time| Meta {
+        kind: Kind::Directory,
+        size: 0,
+        modified: 1,
+        stamp: Stamp {
+            identity: geppio_platform::Identity {
+                volume_serial,
+                file_index,
+                creation_time,
+                links: 1,
+            },
+            attributes: 0x10,
+            change_time: 1,
+        },
+    };
+    let mut taken = Taken::default();
+    for index in [0, 7, u64::MAX] {
+        taken.object(&meta(5, index, 100));
+    }
+    assert!(taken.is_taken(&meta(5, 7, 100)));
+    for other in [
+        meta(5, 8, 100),
+        meta(6, 7, 100),
+        meta(5, 7, 101),
+        meta(5, 0, 100),
+        meta(5, u64::MAX, 100),
+    ] {
+        assert!(!taken.is_taken(&other), "{other:?}");
+    }
 }

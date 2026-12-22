@@ -14,7 +14,9 @@ use gpui::TestAppContext;
 use super::Profile;
 use super::tests_explorer::{focus_tree, id_of, open_project, row_of};
 use super::tests_explorer_listing::{pause, resume};
+use super::tests_git::{Script, alone, refresh};
 use crate::document_text::test_dialogs;
+use crate::git_fs::Request;
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 
@@ -411,6 +413,16 @@ fn the_row_of_an_older_file_stays_refused_after_a_save(cx: &mut TestAppContext) 
     assert_eq!(shown(app), refused_as_changed());
 }
 
+/// A scripted Git that shows no change: its next answers are to have none either.
+fn with_a_status(app: &mut ViewTest<Workbench>) -> Script {
+    let git = Script::install(app);
+    for _ in 0..3 {
+        git.status(&[]);
+    }
+    refresh(app);
+    git
+}
+
 /// Replaces `from` with `to` in the one place of the project that has it.
 fn replace_in_project(app: &mut ViewTest<Workbench>, from: &str, to: &str) {
     search(app, from);
@@ -428,10 +440,12 @@ fn a_replaced_file_in_project_opens_again(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     let (row, started) = (row_of(app, "notes.txt"), operations(app));
+    let git = with_a_status(app);
     replace_in_project(app, "alpha", "omega");
     let text = std::fs::read_to_string(project.join("notes.txt")).expect("the replaced file");
     assert_eq!(text, "omega\n", "the replacement reached the disk");
     assert_eq!(operations(app), started, "a replacement lists nothing");
+    assert_eq!(git.asked(), [Request::Status, alone(&["notes.txt"])]);
     assert_eq!(row_of(app, "notes.txt"), row, "the same row");
     app.click(&row);
     assert_eq!(shown(app), opened_as("notes.txt"));
@@ -445,11 +459,14 @@ fn a_replacement_in_doubt_lists_the_tree_again(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     let started = operations(app);
+    let git = with_a_status(app);
     crate::document_fs::FAIL_AFTER_RENAME.set(true);
     replace_in_project(app, "alpha", "omega");
     let text = std::fs::read_to_string(project.join("notes.txt")).expect("the replaced file");
     assert_eq!(text, "omega\n", "the replacement reached the disk");
     assert_eq!(operations(app), started + 1, "the refresh");
+    let asked = git.asked();
+    assert_eq!(asked[..2], [Request::Status, alone(&["notes.txt"])]);
     app.click(&row_of(app, "notes.txt"));
     assert_eq!(shown(app), opened_as("notes.txt"));
 }

@@ -271,9 +271,10 @@ impl Branch {
     }
 }
 
-/// The Explorer's Git line (`.explorer-git-status`).
+/// The Explorer's Git line (`.explorer-git-status`). While Git runs (`busy`), a snapshot
+/// stays until its replacement comes: the line then reads as at rest.
 pub fn explorer_line(busy: bool, error: Option<&Text>, status: Option<&GitStatus>) -> Text {
-    if busy {
+    if busy && status.is_none() {
         return Text::new(Msg::GitExplorerQuerying);
     }
     if let Some(error) = error {
@@ -301,6 +302,7 @@ pub fn explorer_title(error: Option<&Text>) -> Text {
 
 /// The context bar's two chips for an open project: the branch chip (`None` before the
 /// first snapshot, which shows the product name) and the state chip, each with its tooltip.
+/// While Git runs (`busy`), they keep what a snapshot says, as [`explorer_line`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chips {
     pub branch: Option<Branch>,
@@ -310,7 +312,7 @@ pub struct Chips {
 }
 
 pub fn context_chips(busy: bool, error: Option<&Text>, status: Option<&GitStatus>) -> Chips {
-    let state = if busy {
+    let state = if busy && status.is_none() {
         Text::new(Msg::GitChipQuerying)
     } else if error.is_some() {
         Text::new(Msg::GitChipUnavailable)
@@ -464,8 +466,10 @@ mod tests {
         );
         assert_eq!(
             pt(&explorer_line(true, None, Some(&status))),
-            "Git: consultando…"
+            "Git · main · 4 arquivos com alterações",
+            "the snapshot stays while Git runs"
         );
+        assert_eq!(pt(&explorer_line(true, None, None)), "Git: consultando…");
         assert_eq!(
             pt(&explorer_line(false, None, None)),
             "Git: aguardando consulta"
@@ -505,5 +509,6 @@ mod tests {
         assert_eq!(pt(&failed.state), "Indisponível");
         assert_eq!(failed.state_title, error);
         assert_eq!(pt(&context_chips(true, None, None).state), "Consultando…");
+        assert_eq!(context_chips(true, None, Some(&status)), chips);
     }
 }

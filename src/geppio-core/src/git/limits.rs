@@ -17,6 +17,15 @@ pub const TIMEOUT_MS: u64 = 15_000;
 /// make Git ask for gigabytes a second.
 pub const MEMORY: usize = 1024 * 1024 * 1024;
 
+/// Files one status asked about some files alone takes.
+pub const SCOPED_PATHS: usize = 64;
+/// UTF-16 units of their names on its command line; the system takes 32,767 of a whole line.
+pub const SCOPED_UNITS: usize = 24_000;
+/// The largest index kept in memory for those questions, in bytes, and written to the private
+/// folder of each. At the most files that Git's listing may name here it takes about 1 MiB; what
+/// makes it larger is an extension.
+pub const BASE_INDEX: usize = 8 * 1024 * 1024;
+
 /// Commits per history page.
 pub const HISTORY_PAGE: usize = 50;
 /// Commits in one history snapshot.

@@ -54,6 +54,8 @@ impl Moment {
 struct Last {
     /// The number of changes of the snapshot, or the failure's code.
     outcome: Result<usize, &'static str>,
+    /// Git was asked about some files alone, not about the whole project.
+    scoped: bool,
     /// From the query asked for to its start: the disk held by another operation, a frame,
     /// a query still running.
     wait: Duration,
@@ -69,7 +71,7 @@ struct Last {
 
 /// The status queries of a window, for the timed runs: the test builds keep the last one and
 /// count those whose result the window took; any other build keeps nothing.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Runs {
     /// The first ask since the last start.
     #[cfg(any(test, feature = "automation"))]
@@ -85,6 +87,9 @@ pub(crate) struct Runs {
     /// them that drew the snapshot's lines.
     #[cfg(test)]
     waiting: std::cell::Cell<(usize, usize)>,
+    /// View tests: what holds each query back as it starts.
+    #[cfg(test)]
+    pub(crate) gate: Option<std::sync::Arc<crate::signal::Signal>>,
 }
 
 impl Runs {
@@ -137,11 +142,12 @@ impl Runs {
     }
 
     /// The window took the status query's result (`outcome`: the changes of the snapshot, or
-    /// the failure), which ran for `run` and reached the window at `entered`; what the run
-    /// spent per phase is `phases`.
+    /// the failure), which was about some files alone (`scoped`) or everything, ran for `run`
+    /// and reached the window at `entered`; what the run spent per phase is `phases`.
     pub(crate) fn applied(
         &mut self,
         outcome: Result<usize, GitError>,
+        scoped: bool,
         run: Duration,
         entered: Moment,
         phases: Phases,
@@ -154,6 +160,7 @@ impl Runs {
             self.applied += 1;
             self.last = Some(Last {
                 outcome: outcome.map_err(GitError::code),
+                scoped,
                 wait,
                 run,
                 deliver: entered.saturating_duration_since(ended),
@@ -162,16 +169,17 @@ impl Runs {
             });
         }
         #[cfg(not(any(test, feature = "automation")))]
-        let _ = (outcome, run, entered, phases);
+        let _ = (outcome, scoped, run, entered, phases);
     }
 }
 
 impl Workbench {
-    /// The window took a status query's `result`, which ran for `ran` off the UI thread and
-    /// reached the window at `entered`, spending `phases`: the next frame shows it, and the
-    /// timed runs read how it went.
+    /// The window took a status query's `result`, about some files alone (`scoped`) or about
+    /// everything, which ran for `ran` off the UI thread and reached the window at `entered`,
+    /// spending `phases`: the next frame shows it, and the timed runs read how it went.
     pub(crate) fn git_status_applied(
         &mut self,
+        scoped: bool,
         result: &Result<Reply, GitFailure>,
         ran: Duration,
         entered: Moment,
@@ -183,7 +191,7 @@ impl Workbench {
             Ok(_) => Ok(git.status.as_ref().map_or(0, |s| s.changes.len())),
             Err(failure) => Err(failure.kind),
         };
-        git.runs.applied(outcome, ran, entered, phases);
+        git.runs.applied(outcome, scoped, ran, entered, phases);
     }
 
     /// The trace's view of Git: names and counts, and the changed files by their path
@@ -224,9 +232,10 @@ impl Workbench {
 
     /// The status queries, for the timed runs (the test builds only): whether one is asked
     /// for and has not started, how many results the window took, and the last one: its
-    /// outcome (`changes`, or the failure's `error` code), its wait, run, delivery and
-    /// application, the run's microseconds per phase, the Git programs it started and the
-    /// files and bytes of its private copy. Numbers only.
+    /// outcome (`changes`, or the failure's `error` code), whether it was about some files
+    /// alone (`scope`: `paths` or `full`), its wait, run, delivery and application, the run's
+    /// microseconds per phase, the Git programs it started and the files and bytes of its
+    /// private copy. Numbers and fixed words only.
     #[cfg(any(test, feature = "automation"))]
     pub(crate) fn trace_git_runs(&self) -> serde_json::Value {
         use crate::git_timing::Phase;
@@ -240,6 +249,7 @@ impl Workbench {
             serde_json::json!({
                 "changes": last.outcome.ok(),
                 "error": last.outcome.err(),
+                "scope": if last.scoped { "paths" } else { "full" },
                 "waitUs": us(last.wait),
                 "runUs": us(last.run),
                 "deliverUs": us(last.deliver),
@@ -251,7 +261,7 @@ impl Workbench {
             })
         });
         serde_json::json!({
-            "pending": self.git.pending,
+            "pending": !self.git.owed.is_nothing(),
             "applied": runs.applied,
             "last": last,
         })

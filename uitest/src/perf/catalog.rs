@@ -203,6 +203,14 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(shown::git_save_sha256),
     },
     Scenario {
+        name: "t-git-save-deep",
+        budget_id: UNBUDGETED,
+        covers: "the same at 900 files in 225 folders and 80 tags, the file five folders down",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_save_deep),
+    },
+    Scenario {
         name: "t-open-file",
         budget_id: UNBUDGETED,
         covers: "a 64 KiB file opened from the Explorer to its first frame with the text",
