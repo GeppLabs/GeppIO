@@ -107,8 +107,13 @@ impl ObjectFormat {
     /// The name of an object of `kind` (`blob`, `tree`, `commit`) holding `body`: the digest of
     /// `<kind> <size>\0<body>`, in hex.
     pub fn object_name(self, kind: &str, body: &[u8]) -> String {
+        hex(&self.object_digest(kind, body))
+    }
+
+    /// [`Self::object_name`] in bytes.
+    pub(super) fn object_digest(self, kind: &str, body: &[u8]) -> Vec<u8> {
         let header = format!("{kind} {}\0", body.len());
-        hex(&self.digest_of(&[header.as_bytes(), body]))
+        self.digest_of(&[header.as_bytes(), body])
     }
 
     /// Exactly the format's lowercase hex digits (the all-zero name included).

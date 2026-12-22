@@ -5,9 +5,10 @@
 
 use std::sync::Arc;
 
-use super::tests::{Fixture, rows, run_unhurried, status_of};
+use super::tests::{Fixture, rows, status_of};
 use super::tests_in_place::{
-    change, edit_at, edited, entries, junction, metadata, plain_with, redirect, restore, sorted,
+    change, edit_at, edited, entries, given_index, junction, metadata, plain_with, redirect,
+    restore, sorted,
 };
 use super::tests_tracked::{beside_unknown, nested, submodule};
 use super::*;
@@ -19,7 +20,7 @@ const NO_RULE: &str = "# nada\n";
 /// The answer about `files` alone, from what the last whole status left in `store`.
 pub(super) fn ask(store: &mut GitStore, root: &Root, files: &[&str]) -> Reply {
     let request = Request::Paths(files.iter().map(|f| (*f).to_owned()).collect());
-    run_unhurried(store, request, root, &AtomicBool::new(false))
+    run(store, request, root, &AtomicBool::new(false))
         .unwrap_or_else(|e| panic!("{files:?}: {e:?}"))
 }
 
@@ -50,11 +51,13 @@ pub(super) fn whole(root: &Root) -> GitStatus {
 }
 
 /// The rows plain Git gives of `files`, or of everything without one, with the options of this
-/// boundary's status, and whether it opened a repository of an unknown version. The index
-/// stays as it was.
+/// boundary's status but as `--porcelain=v1` prints them, and whether it opened a repository of
+/// an unknown version. The index stays as it was.
 pub(super) fn plain_status(fixture: &Fixture, files: &[&str]) -> (Vec<String>, bool) {
     let mut args = vec!["--no-optional-locks", "-c", "core.quotePath=false"];
-    args.extend(STATUS.iter().filter(|arg| **arg != "-z"));
+    let shorter = |arg: &&str| !matches!(*arg, "--porcelain=v2" | "--branch" | "-z");
+    args.extend(STATUS.into_iter().filter(shorter));
+    args.push("--porcelain=v1");
     if !files.is_empty() {
         args.push("--");
         args.extend(files);
@@ -199,9 +202,10 @@ fn a_repository_without_a_commit_answers_one_path() {
     }
 }
 
-/// One program for a save, where a whole status starts eight, and one file made in the private
-/// folder that takes any time: the index. With the references in `reftable`, Git confirms
-/// once the configuration that names none, and a whole status does not undo that.
+/// One program for a save, where a whole status of the same project starts three, and one file
+/// made in the private folder that takes any time: the index. With the references in
+/// `reftable`, Git confirms once the configuration that names none, and a whole status does not
+/// undo that.
 #[test]
 fn a_scoped_status_starts_one_program() {
     for (storage, first) in [(RefStorage::Files, 1), (RefStorage::Reftable, 2)] {
@@ -210,9 +214,7 @@ fn a_scoped_status_starts_one_program() {
         };
         fixture.repo_teste_with(SHA1, storage);
         let root = fixture.root();
-        let index = std::fs::metadata(metadata(&fixture, "index"))
-            .unwrap()
-            .len();
+        let index = given_index(&fixture);
         let mut store = GitStore::new();
         status_of(&mut store, &root);
         for (time, expected) in [first, 1].into_iter().enumerate() {
@@ -226,7 +228,7 @@ fn a_scoped_status_starts_one_program() {
             assert_eq!((spent.files, spent.bytes), (1, index), "{storage:?}");
         }
         status_of(&mut store, &root);
-        assert_eq!(programs(&mut store), 8, "the control");
+        assert_eq!(programs(&mut store), 3, "the control");
         asked(&mut store, &root, &["package.json"]);
         assert_eq!(programs(&mut store), 1, "{storage:?}");
     }
@@ -378,7 +380,7 @@ fn siblings_and_submodules_stay_closed() {
             shown.contains(&format!("?? {folder}/")),
             "the control: {shown:?}"
         );
-        let refused = run_unhurried(
+        let refused = run(
             &mut GitStore::new(),
             Request::Status,
             &root,
@@ -676,7 +678,7 @@ fn stage_after_a_scoped_status_still_checks_the_content_witness() {
     let stage = |store: &GitStore, status: &GitStatus| {
         let row = change(status, "src/main.ts");
         assert!(row.stage && !row.unstage, "{row:?}");
-        run_unhurried(&mut store.clone(), Request::Stage(row.id), &root, &cancel)
+        run(&mut store.clone(), Request::Stage(row.id), &root, &cancel)
     };
     let shown = asked(&mut store, &root, &["src/main.ts"]);
     let time = std::fs::metadata(&branch).unwrap().modified().unwrap();
@@ -730,7 +732,7 @@ fn a_changed_object_folder_is_checked_again() {
     let inside = paths::join(&fan_out, &"0".repeat(38));
     junction(&inside, &elsewhere);
     asked(&mut store, &root, &["package.json"]);
-    let refused = run_unhurried(
+    let refused = run(
         &mut store.clone(),
         Request::Status,
         &root,
@@ -761,7 +763,7 @@ fn a_write_beside_the_path_does_not_disturb_it() {
     assert!(edited());
     assert!(has(&shown, " M package.json") && !has(&shown, "?? outro.txt"));
     edit_at("status", true, beside("mais.txt"));
-    let whole = run_unhurried(
+    let whole = run(
         &mut GitStore::new(),
         Request::Status,
         &root,
@@ -791,19 +793,19 @@ fn an_interrupted_status_keeps_the_last_snapshot() {
             "stopped" => stop.store(true, Ordering::SeqCst),
             _ => std::fs::write(path, "outro\n").unwrap(),
         });
-        let ended = run_unhurried(&mut store, Request::Status, &root, &cancel);
+        let ended = run(&mut store, Request::Status, &root, &cancel);
         assert!(edited());
         assert_eq!(ended, Err(GitFailure::stale()), "{case}");
         fixture.write("src/main.ts", case);
         let row = Request::Stage(change(&shown, "src/main.ts").id);
-        let staged = run_unhurried(&mut store.clone(), row, &root, &AtomicBool::new(false));
+        let staged = run(&mut store.clone(), row, &root, &AtomicBool::new(false));
         assert_eq!(staged, Err(GitFailure::stale()), "{case}");
         let kept = asked(&mut store, &root, &["src/main.ts"]);
         assert_eq!((&kept, programs(&mut store)), (&shown, 1), "{case}");
     }
     let shallow = metadata(&fixture, "shallow");
     std::fs::write(&shallow, "").unwrap();
-    let failed = run_unhurried(&mut store, Request::Status, &root, &AtomicBool::new(false));
+    let failed = run(&mut store, Request::Status, &root, &AtomicBool::new(false));
     assert_eq!(failed.map_err(|e| e.kind), Err(GitError::Unsupported));
     std::fs::remove_file(&shallow).unwrap();
     assert_eq!(ask(&mut store, &root, &["src/main.ts"]), Reply::Everything);
@@ -835,7 +837,7 @@ fn the_private_folder_goes_after_a_scoped_status() {
             }
         });
         let request = Request::Paths(vec!["src/main.ts".to_owned()]);
-        let ended = run_unhurried(&mut store, request, &root, &cancel);
+        let ended = run(&mut store, request, &root, &cancel);
         assert!(edited(), "{case}");
         match case {
             "answered" => assert!(matches!(ended, Ok(Reply::Status(_))), "{ended:?}"),

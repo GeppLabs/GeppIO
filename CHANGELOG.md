@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.76
+
+- "Refresh Git" is faster: in a repository of 1,000 files it takes about 0.37 s instead of 0.6 s, as GeppIO starts 3 Git programs for it instead of 8. In a repository of 900 files in 225 nested folders the gain is small: about 2.0 s instead of 2.2 s. Other checks of the whole project gain the same while Git, the repository's configuration and the current commit are the ones of the last check; the first check of a project, the first after a new commit, and those of a repository that is on no branch gain less. GeppIO now reads the repository's list of tracked files (the index) itself, asks Git for the branch, the commit and the changes at once, and does not ask again what Git already said while nothing that decides the answer changed.
+- A project of 10,000 files now shows its Git state and its history, and its files can be compared and staged. Before, it showed the message that a Git limit was exceeded. "Refresh Git" takes about 1.5 s there. The limits themselves are the same, 20,000 files and folders among them.
+- An index prepared to hide a staged change from Git no longer hides it from GeppIO. Git trusts notes in the index that sum up each folder, and skips a folder whose note matches the last commit. For the changes it shows, GeppIO now makes these notes itself from the files that the index lists.
+- An index whose file and folder names take more than 16 MiB together is refused with the message that a Git limit was exceeded, which does not name this limit. Even a small index file can stand for that much.
+- Stage and Unstage still check everything again before they write.
+- The rest is test tooling: three new timed scenarios measure "Refresh Git", and the tests give each Git operation 180 s, so that a busy machine does not fail them. In the application the limit is still 15 s.
+
 ## 0.2.0-beta.75
 
 - Creating a file or a folder, or renaming a file, no longer reads the whole folder again before and after, when nothing else changed the folder since the Explorer listed it. This matters in folders of thousands of files, where a creation waited for two listings and a rename for three. A file you save in the folder counts as a change: the next creation or rename there reads the folder again first.

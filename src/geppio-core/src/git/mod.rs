@@ -1,21 +1,24 @@
-//! The first-party Git pilot's pure model. The host (`crates/geppio/src/git_*.rs`) runs the fixed,
-//! isolated `git.exe` and hands every byte it reads back to these parsers.
+//! The pure model of the first-party Git support. The host (`src/geppio/src/git_*.rs`) runs the
+//! fixed, isolated `git.exe` and hands every byte it reads back to these parsers.
 //!
-//! - [`limits`]: `GIT_LIMITS` and `GIT_HISTORY_LIMITS`.
+//! - [`limits`]: the bounds of an operation and of the history.
 //! - [`failure`]: refusal kinds, host-only reasons and their path-free messages.
 //! - [`format`]: the repository's object format, SHA-1 or SHA-256: name lengths, the digest,
 //!   the empty blob and tree, and what each name in the object folder is.
 //! - [`config`]: the repository's configuration checked as data, and the private
 //!   configuration rebuilt from it with the object format and the ref storage.
-//! - [`status`]: porcelain status, relative names, strict text, the snapshot model.
+//! - [`version`]: the versions of Git that may run.
+//! - [`status`]: Git's status with the branch and the commit, relative names, strict text, the
+//!   snapshot model.
 //! - [`owed`], [`names`] and [`merge`]: a status asked about some files alone: what is owed
 //!   to Git, whether the index knows a file by the disk's name for it, and the answer put in
 //!   the place of the files' last rows.
-//! - [`listing`]: `ls-files --stage` and `ls-tree` rows, a printed object name, the branch
-//!   and the object Git prints for `HEAD`, `packed-refs` rows and the tables
-//!   `reftable/tables.list` names.
-//! - [`index`]: the index of either format: the framing every operation checks before Git
-//!   reads it, and the ordinary index the write gate accepts.
+//! - [`listing`]: `ls-files --stage` and `ls-tree` rows, the order of an index's entries, a
+//!   printed object name, the branch and the object Git prints for `HEAD`, `packed-refs` rows
+//!   and the tables `reftable/tables.list` names.
+//! - [`index_entries`]: the entries of an index of either format, read without Git, and the
+//!   index written from them, which is the one Git reads.
+//! - [`index`]: the ordinary index the write gate accepts.
 //! - [`patch`]: the one-file patch the index write applies.
 //! - [`history`]: `cat-file` batches, commits, raw tree comparisons, dates and the retained
 //!   history snapshot.
@@ -31,6 +34,7 @@ pub mod failure;
 pub mod format;
 pub mod history;
 pub mod index;
+pub mod index_entries;
 pub mod labels;
 pub mod limits;
 pub mod listing;
@@ -40,6 +44,7 @@ pub mod owed;
 pub mod patch;
 pub mod sha;
 pub mod status;
+pub mod version;
 
 pub use failure::{GitError, GitFailure, GitReason};
 pub use status::{GitChange, GitComparison, GitStatus};

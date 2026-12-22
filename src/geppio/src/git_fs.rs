@@ -8,7 +8,7 @@
 //!   the write included, may commit more than 1 GiB of memory ([`Limits`]);
 //! - accepts only an exact top-level `.git` directory: linked worktrees, shallow clones,
 //!   alternates, grafts, replace refs and every link or special file in the metadata refuse;
-//! - copies only `HEAD`, `index`, `packed-refs`, `refs/`, `reftable/` (its list and the
+//! - copies only `HEAD`, `packed-refs`, `refs/`, `reftable/` (its list and the
 //!   tables it names) and bounded `info/exclude`/`info/attributes` into a fresh private
 //!   folder under the host's temporary folder (never inside the project), and runs Git with
 //!   that copy as its `--git-dir` and a configuration rebuilt from a few validated local
@@ -20,23 +20,30 @@
 //!   named only to commands that read ([`git_process::READS`]), beside the private copy's own
 //!   empty one, so none of them writes there;
 //! - parses the original configuration as data only (`config --no-includes --file`,
-//!   [`RepositoryConfig`]) before the references are copied: SHA-1 or SHA-256 objects with
-//!   references in files or in `reftable`; any other extension, filters, `core.worktree`,
+//!   [`RepositoryConfig`]) before `refs/` and `reftable/` are copied: SHA-1 or SHA-256 objects
+//!   with references in files or in `reftable`; any other extension, filters, `core.worktree`,
 //!   external excludes or attributes, a bare repository and an unknown format refuse. Every
 //!   object name read afterwards, from the object folder's entries and `packed-refs` to each
 //!   parser of Git's output, has the format's length, each object the history or a comparison
 //!   reads is hashed with its digest, and the index's framing and trailer are checked by the
-//!   format before Git reads it ([`index::framed`]); the object folder is named, and the index
-//!   write runs, only once the private copy's Git names the same object format and ref storage;
+//!   format as its entries are read; the object folder is named, and the index write runs, only
+//!   once the private copy's Git names the same object format and ref storage;
+//! - reads the index itself and gives Git one written from those entries ([`tracked`]): the
+//!   project's own is untrusted data, and Git reads it only in the write, and right before it
+//!   the same bytes in the private folder;
 //! - lets Git read the branch and the commit of `HEAD` in the private copy, in either ref
-//!   storage ([`Run::head`]): a `HEAD` that names no branch and no commit refuses, and the
-//!   history's later reads must find the commit its snapshot witnessed;
+//!   storage ([`Run::head`], or the status itself, [`Run::told`]): a `HEAD` that names no branch
+//!   and no commit refuses, and the history's later reads must find the commit its snapshot
+//!   witnessed;
 //! - walks the working tree breadth-first, asking Git's `check-ignore` per level, so
 //!   ignored untracked trees are never entered (except below ignore rules that Git would read
 //!   from the index alone), refuses a nested repository wherever Git would look, keeps Git out
 //!   of the submodules' folders ([`tracked`]), and checks folder, rule-file and link witnesses
 //!   around status;
 //! - removes its private folder at the end.
+//!
+//! What Git said of itself and of a configuration, and that an object is a commit, is asked once
+//! and kept with everything that decided it; the write asks for all of it again ([`known`]).
 //!
 //! After a file is saved, a status asks Git about that file alone ([`Request::Paths`],
 //! [`scoped`]) with what the last whole status left in memory ([`base`]); what one file's
@@ -71,9 +78,10 @@ use geppio_core::git::config::{RefStorage, RepositoryConfig};
 use geppio_core::git::format::ObjectFormat;
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
+use geppio_core::git::index_entries;
 use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, OUTPUT,
-    TEXT,
+    STATUS_OUTPUT, TEXT,
 };
 use geppio_core::git::listing::{self, Tracked};
 use geppio_core::git::patch;
@@ -86,7 +94,6 @@ use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
-use crate::git_parse::supported_version;
 use crate::git_process::{self, Bounds, Io};
 use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, plain_path, verbatim};
@@ -95,6 +102,7 @@ use crate::i18n::Msg;
 mod authority;
 mod base;
 mod bounds;
+mod known;
 mod objects;
 mod refs;
 mod scoped;
@@ -103,6 +111,7 @@ mod tracked;
 use authority::Authority;
 use base::{Base, RULES, Seen};
 pub use bounds::{Limits, WRITE_BOUND, write_budget};
+use known::{Known, Program};
 use objects::ObjectFolder;
 use refs::{Head, REFERENCES};
 use tracked::{Taken, key};
@@ -191,11 +200,8 @@ pub struct GitStore {
     base: Option<Base>,
     history: Option<(NodeId, HistoryState)>,
     issued: u64,
-    /// The Git version and the private configuration whose object format and ref storage Git
-    /// last confirmed. Its answer depends on nothing else, so no root change drops it.
-    confirmed: Option<(String, String)>,
-    /// The same for the configuration of a status about some files, which names no `reftable`.
-    confirmed_alone: Option<(String, String)>,
+    /// What Git need not be asked again, whatever the project.
+    known: Known,
     /// What the last operation spent per phase (kept in the test builds only).
     timing: Phases,
 }
@@ -514,14 +520,19 @@ struct Worktree {
 /// that only the index holds may reach it.
 type Place = (String, String, usize, bool);
 
-/// The status command, without the files it may be asked about alone.
-const STATUS: [&str; 5] = [
+/// The status command, without the files it may be asked about alone: its answer starts with
+/// `HEAD`.
+const STATUS: [&str; 6] = [
     "status",
-    "--porcelain=v1",
+    "--porcelain=v2",
+    "--branch",
     "-z",
     "--untracked-files=all",
     "--ignore-submodules=all",
 ];
+
+/// Where Git reads the project's configuration from, in the private folder.
+const SOURCE_CONFIG: &str = "source-config";
 
 struct Run<'a> {
     root: &'a Root,
@@ -684,21 +695,6 @@ impl Run<'_> {
         let shadow = paths::join(&temporary, "repository");
         make_dir(&shadow)?;
         Ok((temporary, shadow))
-    }
-
-    /// Refuses unless the private copy's Git names the object format and the ref storage its
-    /// configuration was given.
-    fn confirm(&self, format: ObjectFormat, storage: RefStorage) -> R<()> {
-        let formats = ["rev-parse", "--show-object-format", "--show-ref-format"];
-        let shown = self.invoke(&formats, 256, Io::default())?;
-        let named = [format.value(), storage.value()];
-        if !git_status::decode(&shown)?.lines().eq(named) {
-            return Err(GitFailure::with(
-                GitError::Unsupported,
-                GitReason::Configuration,
-            ));
-        }
-        Ok(())
     }
 
     fn spend(&mut self) -> R<()> {
@@ -865,6 +861,7 @@ impl Run<'_> {
             if entry.skipped && parts.last() == Some(&".gitignore") {
                 unseen.insert(key(&parts[..parts.len() - 1].join("/")));
             }
+            self.check()?;
             for i in 1..parts.len() {
                 ancestors.insert(key(&parts[..i].join("/")));
             }
@@ -1043,15 +1040,41 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn status(&mut self, store: &mut GitStore, tree: &Worktree) -> R<Vec<GitChange>> {
+    fn status(
+        &mut self,
+        store: &mut GitStore,
+        tree: &Worktree,
+        format: ObjectFormat,
+    ) -> R<git_status::Answer> {
         self.verify(tree)?;
         self.timing.mark(Phase::Verify);
-        let output = self.invoke(&STATUS, OUTPUT, Io::default())?;
+        let output = self.invoke(&STATUS, STATUS_OUTPUT, Io::default())?;
         self.timing.mark(Phase::Status);
-        let changes = git_status::parse(&output, &mut || store.issue())?;
+        let answer = git_status::parse(&output, format, &mut || store.issue())?;
         self.timing.mark(Phase::Parse);
         self.verify(tree)?;
-        Ok(changes)
+        self.timing.mark(Phase::Verify);
+        Ok(answer)
+    }
+
+    /// The changes of the whole project, and the `HEAD` they were compared with.
+    fn whole(
+        &mut self,
+        store: &mut GitStore,
+        tree: &Worktree,
+        format: ObjectFormat,
+    ) -> R<(Head, Vec<GitChange>)> {
+        let answer = match self.status(store, tree, format) {
+            // Git fails where `HEAD` leads to nothing it can compare: its own reading says so.
+            Err(error) if error.kind == GitError::Unavailable => {
+                self.head(&mut store.known, format)?;
+                return Err(error);
+            }
+            other => other?,
+        };
+        let head = self.told(&mut store.known, (answer.oid, answer.branch), format)?;
+        self.timing.mark(Phase::Setup);
+        Ok((head, answer.changes))
     }
 
     /// `objects`: checked `cat-file` batches of at most a page of objects, each hashed with
@@ -1455,11 +1478,13 @@ fn body(
         }
     }
     run.executable = git_process::resolve_executable()?;
-    let program = base::program(&run.executable).ok();
+    // Without it Git's version is asked each time, and no base is left.
+    let program = Program::of(&run.executable).ok();
     let (temporary, shadow) = run.private_folder(&path)?;
     let mut bytes = 0usize;
     let mut references = None;
-    let (mut copied_index, mut copied_packed) = (None, None);
+    // The project's index, with the time the private one gets.
+    let (mut original, mut copied_packed) = (None, None);
     for name in ["HEAD", "index", "packed-refs", "refs", "objects"] {
         let source = paths::join(&git, name);
         let target = paths::join(&shadow, name);
@@ -1491,24 +1516,23 @@ fn body(
             return Err(GitFailure::limit());
         }
         let copied = bounded_read(&source, (meta.size as usize).min(METADATA))?;
-        write_new(&target, &copied)?;
-        run.timing.copied(meta.size);
         if name == "index" {
-            // Git trusts the index time to detect racily clean entries: a newer copy could
-            // hide a same-size edit, so the copy keeps the original time rounded down to the
+            // Git trusts the index time to detect racily clean entries: a newer private index
+            // could hide a same-size edit, so it gets the original time rounded down to the
             // second. The real index is untouched.
-            let original = std::fs::symlink_metadata(host(&source)?)
+            let time = std::fs::symlink_metadata(host(&source)?)
                 .and_then(|m| m.modified())
                 .map_err(|_| GitFailure::new(GitError::Unavailable))?;
-            let seconds = original
+            let seconds = time
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            set_modified(
-                &target,
-                std::time::UNIX_EPOCH + Duration::from_secs(seconds),
-            )?;
-            copied_index = Some(copied);
-        } else if name == "packed-refs" {
+            let time = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+            original = Some((copied, time));
+            continue;
+        }
+        write_new(&target, &copied)?;
+        run.timing.copied(meta.size);
+        if name == "packed-refs" {
             copied_packed = Some(copied);
         }
         run.timing.mark(Phase::Copy);
@@ -1524,11 +1548,7 @@ fn body(
             )?;
         }
     }
-    let source_config = paths::join(&temporary, "source-config");
-    write_new(
-        &source_config,
-        &bounded_read(&paths::join(&git, "config"), 64 * 1024)?,
-    )?;
+    let configured = bounded_read(&paths::join(&git, "config"), 64 * 1024)?;
     let worktree = if history_op {
         let empty = paths::join(&temporary, "empty-worktree");
         make_dir(&empty)?;
@@ -1543,34 +1563,23 @@ fn body(
     let config = paths::join(&shadow, "config");
     write_new(&config, RepositoryConfig::base().render().as_bytes())?;
     run.timing.mark(Phase::Copy);
+    // A write starts from nothing that was kept.
+    if mutation.is_some() {
+        store.known = Known::default();
+    }
     // Even version and configuration parsing are bound to the private metadata, so the
     // temporary folder never discovers another repository above it. Both read only the base
     // configuration and the copied one as data: no object, index or reference.
-    let version = run.invoke(&["--version"], OUTPUT, Io::default())?;
-    let version = git_status::decode(&version)?.to_owned();
-    if !supported_version(&version) {
-        return Err(GitError::Version.into());
-    }
+    let version = run.version(&mut store.known, program.as_ref())?;
     run.phase = GitReason::Configuration;
-    let records = run.invoke(
-        &[
-            "config",
-            "--no-includes",
-            "--null",
-            "--file",
-            &source_config,
-            "--list",
-        ],
-        OUTPUT,
-        Io::default(),
-    )?;
-    let checked = RepositoryConfig::parse(git_status::decode(&records)?)?;
+    let copy = paths::join(&temporary, SOURCE_CONFIG);
+    let checked = run.configuration(&mut store.known, &version, configured, &copy)?;
     let format = checked.format();
-    // Git reads the copied index only with the format's framing and trailer.
-    let special = GitFailure::with(GitError::Unsupported, GitReason::Index);
-    if let Some(copied) = &copied_index {
-        index::framed(copied, format).map_err(|_| special)?;
-    }
+    let entries = original
+        .as_ref()
+        .map(|(bytes, _)| index_entries::entries(bytes, format, run.limit))
+        .transpose()
+        .map_err(|error| error.or_reason(GitReason::Index))?;
     // Git could miss the branch among rows of the other format and take it for unborn.
     if let Some(copied) = &copied_packed {
         listing::packed_refs(copied, format)
@@ -1584,14 +1593,9 @@ fn body(
         .unwrap_or(private);
     overwrite(&config, private.as_bytes())?;
     // The object folder is named only where the private copy's Git names the configured
-    // object format and ref storage. Its answer depends on its version and on the private
-    // configuration alone, so a read asks again only when one of them changed; the write
-    // always asks.
-    let confirmed = Some((version.clone(), private));
-    if mutation.is_some() || store.confirmed != confirmed {
-        run.confirm(format, storage)?;
-        store.confirmed = confirmed;
-    }
+    // object format and ref storage.
+    let given = (version.as_str(), private.as_str());
+    run.formats(&mut store.known, given, (format, storage), false)?;
     run.timing.mark(Phase::Setup);
     run.phase = GitReason::Metadata;
     if let Some((source, target)) = references {
@@ -1608,14 +1612,12 @@ fn body(
     let times = objects::times(&git).unwrap_or_default();
     run.open_objects(&git, format)?;
     run.timing.mark(Phase::Objects);
-    run.phase = GitReason::Index;
-    let tracked = run.tracked(format)?;
     run.phase = GitReason::Metadata;
-    // `HEAD`'s branch and commit, read by Git, before the walk and Git's status run (a
-    // comparison reads `HEAD`'s tree directly).
+    // `HEAD`'s branch and commit, read by Git, before the history and the write run. A status
+    // tells them itself, and a comparison reads `HEAD`'s tree directly.
     let head = match request {
-        Request::Compare(_) => None,
-        _ => Some(run.head(format)?),
+        Request::Compare(_) | Request::Status => None,
+        _ => Some(run.head(&mut store.known, format)?),
     };
     run.timing.mark(Phase::Setup);
     if let (Some(witnessed), Some(head)) = (witnessed, &head) {
@@ -1629,24 +1631,30 @@ fn body(
             format,
         );
     }
-    let branch = head
-        .as_ref()
-        .filter(|_| request == Request::Status)
-        .map(Head::shown);
-    let unborn = head.as_ref().is_some_and(|head| head.oid.is_none());
+    run.phase = GitReason::Index;
+    let expanded;
+    let tracked = match (&entries, &original) {
+        (Some(entries), Some((_, time))) if entries.sparse() => {
+            run.give_index(&shadow, entries.written(), *time)?;
+            expanded = run.tracked(format)?;
+            &expanded
+        }
+        (Some(entries), _) => entries.listed(),
+        (None, _) => &[][..],
+    };
+    run.timing.mark(Phase::Setup);
     run.phase = GitReason::WorktreeSpecial;
-    let tree = run.working_tree(&path, &tracked, checked.folds_case())?;
-    if !matches!(request, Request::Compare(_)) {
-        run.close_submodules(&path, &tracked, format)?;
-    }
+    let tree = run.working_tree(&path, tracked, checked.folds_case())?;
+    // A comparison reads no index.
+    let read = entries.as_ref().zip(original.as_ref());
+    let (index, ordinary) = match request {
+        Request::Compare(_) => (None, Err(GitFailure::unsupported())),
+        _ => run.index(&path, &shadow, read, tracked, mutation.is_some(), format)?,
+    };
     run.timing.mark(Phase::Walk);
-    if let Some((branch, detached)) = branch {
-        let mut changes = run.status(store, &tree)?;
-        let index = base::private_index(&shadow);
-        let ordinary = index.as_ref().is_ok_and(|read| {
-            let bytes = read.as_ref().map(|(bytes, _)| bytes.as_slice());
-            index::ordinary(bytes, format).is_ok()
-        });
+    if request == Request::Status {
+        let (head, mut changes) = run.whole(store, &tree, format)?;
+        let ordinary = ordinary.is_ok();
         let witnesses = run.authorize(&path, ordinary, changes.iter_mut())?;
         if metadata != run.metadata_witness(&git, true)? {
             return Err(GitFailure::stale());
@@ -1654,24 +1662,24 @@ fn body(
         #[cfg(test)]
         edit_objects(&["witnessed"], true);
         // Nothing here refuses the status: without a base, a save asks about everything.
-        let left = match (steering.flatten(), &head, index) {
-            (Some(steering), Some(head), Ok(index)) => run.leave(Seen {
+        let left = steering.flatten().map(|steering| {
+            run.leave(Seen {
                 program,
                 shadow: &shadow,
                 steering,
                 times,
                 version,
                 config: &checked,
-                head,
-                tracked: &tracked,
+                head: &head,
+                tracked,
                 tree: &tree,
                 index,
                 ordinary,
-            }),
-            _ => Err(GitFailure::stale()),
-        };
+            })
+        });
         run.check()?;
         run.timing.mark(Phase::Verify);
+        let (branch, detached) = head.shown();
         let status = GitStatus {
             name: paths::basename(&path).to_owned(),
             branch,
@@ -1683,13 +1691,15 @@ fn body(
             metadata,
             files: witnesses,
         });
-        store.base = left.ok();
+        store.base = left.and_then(Result::ok);
         return Ok(Reply::Status(status));
     }
     if let (Some((_, stage)), Some(change), Some(authority)) = (mutation, selected, authority) {
+        let unborn = head.is_some_and(|head| head.oid.is_none());
         let action = (stage, unborn);
         return mutate(
-            store, run, &path, &git, &shadow, &tree, &change, action, &metadata, &authority, format,
+            store, run, &path, &git, &shadow, &tree, ordinary, &change, action, &metadata,
+            &authority, format,
         );
     }
     // Compare: HEAD → saved disk bytes.
@@ -1741,8 +1751,9 @@ fn body(
 }
 
 /// The index write, in a repository whose object format is `format`, every index read and
-/// every object name of that format; `(stage, unborn)`: Stage or Unstage, and whether Git
-/// read `HEAD` as an unborn branch.
+/// every object name of that format; `entries`: the ordinary index's, which the private folder
+/// holds as it is; `(stage, unborn)`: Stage or Unstage, and whether Git read `HEAD` as an unborn
+/// branch.
 #[allow(clippy::too_many_arguments)]
 fn mutate(
     store: &mut GitStore,
@@ -1751,6 +1762,7 @@ fn mutate(
     git: &str,
     shadow: &str,
     tree: &Worktree,
+    entries: R<Vec<IndexEntry>>,
     change: &GitChange,
     (stage, unborn): (bool, bool),
     metadata: &str,
@@ -1759,7 +1771,7 @@ fn mutate(
 ) -> R<Reply> {
     let working = join(path, &change.name);
     let index_path = paths::join(git, "index");
-    let fresh = run.status(store, tree)?;
+    let fresh = run.status(store, tree, format)?.changes;
     let fresh = fresh.iter().find(|entry| entry.name == change.name);
     let same = fresh.is_some_and(|f| {
         f.index == change.index
@@ -1771,13 +1783,7 @@ fn mutate(
     if !same {
         return Err(GitFailure::stale());
     }
-    let shadow_index = paths::join(shadow, "index");
-    let entries = if exists(&shadow_index)? {
-        index::ordinary(Some(&bounded_read(&shadow_index, METADATA)?), format)
-            .map_err(|e| e.or_reason(GitReason::Index))?
-    } else {
-        Vec::new()
-    };
+    let entries = entries.map_err(|e| e.or_reason(GitReason::Index))?;
     let old = entries.iter().find(|e| e.name == change.name).cloned();
     // From here to the patch, every command that writes works in the private folder alone
     // (`prepare`), which holds the two contents the patch is made of.
@@ -1849,7 +1855,7 @@ fn mutate(
             run.prepare(&args, OUTPUT, Io::default())?;
         }
     }
-    let prospective = run.status(store, tree)?;
+    let prospective = run.status(store, tree, format)?.changes;
     if prospective.iter().any(|e| {
         (e.name == change.name || e.previous.as_deref() == Some(change.name.as_str()))
             && (e.previous.is_some() || e.conflict)
@@ -1900,7 +1906,7 @@ fn mutate(
     for (name, bytes) in LATE_WRITES.with(std::cell::RefCell::take) {
         overwrite(&paths::join(git, name), &bytes)?;
     }
-    let copied = paths::parent(shadow).map(|home| paths::join(home, "source-config"));
+    let copied = paths::parent(shadow).map(|home| paths::join(home, SOURCE_CONFIG));
     let copied = bounded_read(&copied.ok_or(GitError::Invalid)?, 64 * 1024)?;
     if bounded_read(&paths::join(git, "config"), 64 * 1024)? != copied {
         return Err(GitFailure::stale());
@@ -2248,7 +2254,13 @@ fn edit_objects(args: &[&str], checked: bool) {
 }
 
 #[cfg(test)]
+mod tests_answer;
+#[cfg(test)]
 mod tests_in_place;
+#[cfg(test)]
+mod tests_index;
+#[cfg(test)]
+mod tests_known;
 #[cfg(test)]
 mod tests_memory;
 #[cfg(test)]
@@ -2267,42 +2279,7 @@ mod tests {
     const SHA256: ObjectFormat = ObjectFormat::Sha256;
 
     #[test]
-    fn versions_branches_and_patches() {
-        // Git 2.45 or later in 2, any Git 3; Git 4 and later wait for a review.
-        for (text, ok) in [
-            ("git version 2.45.0", true),
-            ("git version 2.45.0.windows.1\n", true),
-            ("git version 2.53.0.windows.2", true),
-            ("git version 2.100.1", true),
-            ("git version 3.0.0", true),
-            ("git version 3.1.0.windows.1", true),
-            ("git version 3.10.2", true),
-            ("git version 3.0.0-rc0", true),
-            ("git version 2.44.0", false),
-            ("git version 2.44.9.windows.1", false),
-            ("git version 2.045.0", false),
-            ("git version 3.0", false),
-            ("git version 2.40.0.windows.1\n", false),
-            ("git version 2.39.5", false),
-            ("git version 2.4.0", false),
-            ("git version 4.0.0", false),
-            ("git version 10.0.0", false),
-            ("git version 3", false),
-            ("git version 3.", false),
-            ("git version 03.0.0", false),
-            ("git version 3.01.0", false),
-            ("git version 2.0100.0", false),
-            ("git version 2.45", false),
-            ("git version 1.45.0", false),
-            ("version 3.0.0", false),
-        ] {
-            assert_eq!(supported_version(text), ok, "{text}");
-        }
-        // The version message names that floor in both languages.
-        for locale in [geppio_i18n::Locale::En, geppio_i18n::Locale::PtBr] {
-            let text = geppio_i18n::text(locale, Msg::GitErrorVersion);
-            assert!(text.contains(" 2.45 ") && !text.contains("2.40"), "{text}");
-        }
+    fn branches_and_patches() {
         // The branch and the detached object Git prints for `HEAD`.
         assert_eq!(
             listing::branch(b"refs/heads/feature/x\n"),
@@ -2380,7 +2357,7 @@ mod tests {
     #[cfg(windows)]
     pub(super) const FIXTURE_BOUNDS: Bounds = Bounds {
         output: OUTPUT,
-        time: Duration::from_secs(30),
+        time: super::bounds::UNHURRIED,
         memory: geppio_core::git::limits::MEMORY,
     };
 
@@ -2560,25 +2537,9 @@ mod tests {
         }
     }
 
-    /// [`run`] with much more time than the application gives: on a loaded machine that limit
-    /// can pass in a test that is not about it.
-    #[cfg(windows)]
-    pub(super) fn run_unhurried(
-        store: &mut GitStore,
-        request: Request,
-        root: &Root,
-        cancel: &AtomicBool,
-    ) -> R<Reply> {
-        let limits = Limits {
-            timeout: Duration::from_secs(180),
-            ..Limits::default()
-        };
-        run_with(store, request, root, cancel, limits)
-    }
-
     #[cfg(windows)]
     pub(super) fn status_of(store: &mut GitStore, root: &Root) -> GitStatus {
-        match run_unhurried(store, Request::Status, root, &AtomicBool::new(false)) {
+        match run(store, Request::Status, root, &AtomicBool::new(false)) {
             Ok(Reply::Status(status)) => status,
             other => panic!("status: {other:?}"),
         }
@@ -2606,10 +2567,10 @@ mod tests {
     }
 
     /// A status records where its time went: the phases that start Git or write files, the Git
-    /// programs it starts (the version, the configuration listing, the formats on the first
-    /// status only, the index listing, the two reads of `HEAD`, one ignore check per level of
-    /// the walk, the status) and the files its private copy took; a folder that is not a
-    /// repository stops before it starts or copies anything.
+    /// programs it starts (the version, the configuration listing, the formats and the two reads
+    /// of `HEAD` on the first status only, one ignore check per level of the walk, the status)
+    /// and the files its private copy took; a folder that is not a repository stops before it
+    /// starts or copies anything.
     #[cfg(windows)]
     #[test]
     fn a_status_records_its_phases_and_the_programs_it_ran() {
@@ -2621,9 +2582,9 @@ mod tests {
         let mut store = GitStore::new();
         status_of(&mut store, &root);
         let spent = store.take_timing();
-        // Four setup runs, the branch and the commit of `HEAD`, an ignore check per level of
-        // the walk (the root's entries, then those of `src` and `docs`), the status.
-        assert_eq!(spent.programs, 4 + 2 + 2 + 1, "{spent:?}");
+        // Three setup runs, an ignore check per level of the walk (the root's entries, then
+        // those of `src` and `docs`), the status, the branch and the commit of `HEAD`.
+        assert_eq!(spent.programs, 3 + 2 + 1 + 2, "{spent:?}");
         // `HEAD`, the index and the branch, and no object.
         assert_eq!((spent.files, spent.bytes > 0), (3, true), "{spent:?}");
         for phase in [
@@ -2637,9 +2598,10 @@ mod tests {
             assert!(spent.of(phase) > 0, "{phase:?} in {spent:?}");
         }
         assert_eq!(store.take_timing(), Phases::default(), "taken once");
-        // Git confirmed the formats once, so the next status does not ask again.
+        // What Git said of itself and of the configuration still stands, and so does that the
+        // status's commit is one: the next status only asks about the files.
         status_of(&mut store, &root);
-        assert_eq!(store.take_timing().programs, 3 + 2 + 2 + 1);
+        assert_eq!(store.take_timing().programs, 2 + 1);
         // A folder that is not a repository stops before any program runs.
         let plain = Root {
             id: NodeId(2),
@@ -2799,7 +2761,7 @@ mod tests {
 
     #[cfg(windows)]
     pub(super) fn history_of(store: &mut GitStore, root: &Root) -> R<Reply> {
-        run_unhurried(store, Request::History, root, &AtomicBool::new(false))
+        run(store, Request::History, root, &AtomicBool::new(false))
     }
 
     /// A SHA-256 repository through the same boundary, with the results of the SHA-1 one:
@@ -3464,17 +3426,18 @@ mod tests {
                     run(&mut store, Request::Status, &root, &cancel).map(|_| ()),
                     Err(special)
                 );
+                // The write asked for the version and the configuration again, and both stand.
                 let spent = store.take_timing();
                 assert_eq!(
                     (spent.of(Phase::Objects), spent.programs),
-                    (0, 2),
+                    (0, 0),
                     "{spent:?}"
                 );
                 assert_eq!(history_of(&mut store, &root).map(|_| ()), Err(special));
                 let spent = store.take_timing();
                 assert_eq!(
                     (spent.of(Phase::Objects), spent.programs),
-                    (0, 2),
+                    (0, 0),
                     "{spent:?}"
                 );
             }
@@ -3493,7 +3456,7 @@ mod tests {
                 LATE_WRITES.with(|c| c.borrow_mut().push(("index", replacement.clone())));
                 let result = run(&mut store, Request::Stage(main.id), &root, &cancel);
                 let reached = LATE_WRITES.with(|c| c.borrow().is_empty());
-                assert!(reached, "the write's last check was reached");
+                assert!(reached, "the write's last check was reached: {result:?}");
                 assert_eq!(result, Err(refusal), "{format:?}");
                 assert_eq!(std::fs::read(&index).unwrap(), replacement);
                 assert!(!exists(&join(&git, "index.lock")).unwrap());
@@ -3593,7 +3556,8 @@ mod tests {
             assert_eq!(store.take_timing().programs, 0, "{name}");
             std::fs::remove_dir(&path).unwrap();
             std::fs::write(&path, bytes).unwrap();
-            assert!(run(&mut store, Request::Status, &root, &cancel).is_ok());
+            let result = run(&mut store, Request::Status, &root, &cancel);
+            assert!(result.is_ok(), "{name}: {result:?}");
         }
     }
 
@@ -3620,7 +3584,8 @@ mod tests {
         let before = std::fs::read(&index).unwrap();
         LATE_WRITES.with(|c| c.borrow_mut().push(("config", changed.clone())));
         let result = run(&mut store, Request::Stage(main.unwrap().id), &root, &cancel);
-        assert!(LATE_WRITES.with(|c| c.borrow().is_empty()), "reached");
+        let reached = LATE_WRITES.with(|c| c.borrow().is_empty());
+        assert!(reached, "{result:?}");
         assert_eq!(result, Err(GitFailure::stale()));
         assert_eq!(std::fs::read(&config).unwrap(), changed);
         assert_eq!(std::fs::read(&index).unwrap(), before);
@@ -3700,10 +3665,8 @@ mod tests {
             Ok(Reply::Mutated)
         );
         status_of(&mut store, &root);
-        assert!(matches!(
-            run(&mut store, Request::History, &root, &cancel),
-            Ok(Reply::Page(_))
-        ));
+        let result = run(&mut store, Request::History, &root, &cancel);
+        assert!(matches!(result, Ok(Reply::Page(_))), "{result:?}");
         assert!(
             std::fs::metadata(&marker).is_err(),
             "no hostile program ran through the isolated boundary"
@@ -3750,11 +3713,12 @@ mod tests {
                 GitReason::Configuration
             ))
         );
-        // The configuration is refused before the object folder is checked.
+        // The configuration is read again, since its bytes are others, and refused before the
+        // object folder is checked.
         let spent = store.take_timing();
         assert_eq!(
             (spent.of(Phase::Objects), spent.programs),
-            (0, 2),
+            (0, 1),
             "{spent:?}"
         );
         std::fs::write(&config, &original).unwrap();
@@ -4010,10 +3974,8 @@ mod tests {
             .find(|c| c.name == "src/main.ts")
             .unwrap()
             .id;
-        assert!(matches!(
-            run(&mut store, Request::Compare(main), &root, &cancel),
-            Ok(Reply::Comparison(_))
-        ));
+        let result = run(&mut store, Request::Compare(main), &root, &cancel);
+        assert!(matches!(result, Ok(Reply::Comparison(_))), "{result:?}");
         assert_eq!(
             run(&mut store, Request::Stage(main), &root, &cancel),
             Ok(Reply::Mutated)
@@ -4044,19 +4006,17 @@ mod tests {
         ) else {
             panic!("commit");
         };
-        assert!(matches!(
-            run(
-                &mut store,
-                Request::HistoryCompare {
-                    snapshot: page.snapshot,
-                    commit,
-                    file: detail.files[0].id
-                },
-                &root,
-                &cancel
-            ),
-            Ok(Reply::Comparison(_))
-        ));
+        let result = run(
+            &mut store,
+            Request::HistoryCompare {
+                snapshot: page.snapshot,
+                commit,
+                file: detail.files[0].id,
+            },
+            &root,
+            &cancel,
+        );
+        assert!(matches!(result, Ok(Reply::Comparison(_))), "{result:?}");
         assert!(
             std::fs::metadata(&marker).is_err(),
             "no include, driver, filter or helper ran through the boundary"
@@ -4111,7 +4071,7 @@ mod tests {
         };
         let cancel = AtomicBool::new(false);
         assert_eq!(
-            run_unhurried(store, request, &root, &cancel),
+            run(store, request, &root, &cancel),
             Ok(Reply::Mutated),
             "{name}"
         );
@@ -4333,7 +4293,12 @@ mod tests {
                     "--porcelain=v1".to_owned(),
                 ];
                 let home = Path::new(&home);
-                let io = Io::default();
+                // The private folder has no index of its own yet.
+                let own = join(&repo, ".git/index");
+                let io = Io {
+                    index: Some(&own),
+                    ..Io::default()
+                };
                 let output =
                     git_process::run(&executable, &args, home, &|| false, FIXTURE_BOUNDS, io);
                 seen.borrow_mut().push(output.unwrap());
@@ -4373,8 +4338,8 @@ mod tests {
         // A branch that exists, in both ref storages: `rev-parse` gives no commit (a read that
         // failed), then `show-ref` finds it missing too; Git's full listing of the references
         // (here from a real table, or `packed-refs` and loose files) still holds it, so both
-        // refuse. With the listing empty as well, Git's status still finds the commit, and the
-        // write refuses on its own an Unstage that would remove the entry.
+        // refuse. With the listing empty as well, the branch reads as unborn: a status, which
+        // still finds the commit, refuses, and so does an Unstage that would remove the entry.
         let Some(files) = Fixture::new("unresolved-files") else {
             return;
         };
@@ -4398,16 +4363,18 @@ mod tests {
                     "{none:?}"
                 );
             }
-            QUERY_NONE.with(|q| *q.borrow_mut() = vec!["rev-parse", "show-ref", "for-each-ref"]);
             let shown = status_of(&mut store, &root);
             let leia = shown.changes.iter().find(|c| c.name == "LEIA-ME.md");
+            QUERY_NONE.with(|q| *q.borrow_mut() = vec!["rev-parse", "show-ref", "for-each-ref"]);
             let removal = run(
                 &mut store,
                 Request::Unstage(leia.unwrap().id),
                 &root,
                 &cancel,
             );
+            let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
             QUERY_NONE.with(|q| q.borrow_mut().clear());
+            assert_eq!(status, Err(refused));
             assert!(
                 rows(&shown).contains(&"M  LEIA-ME.md".to_owned()),
                 "{shown:?}"
@@ -4475,10 +4442,8 @@ mod tests {
                 snapshot: page.snapshot,
                 commit: page.commits[1].id,
             };
-            assert!(matches!(
-                run(&mut store, commit, &root, &cancel),
-                Ok(Reply::Commit(_))
-            ));
+            let result = run(&mut store, commit, &root, &cancel);
+            assert!(matches!(result, Ok(Reply::Commit(_))), "{result:?}");
         }
     }
 
@@ -4518,10 +4483,11 @@ mod tests {
             PRIVATE_CONFIG.with(|c| *c.borrow_mut() = None);
             assert_eq!(result, Err(refused), "{storage:?}");
             assert_eq!(status, Err(refused), "{storage:?}");
-            for spent in [spent, status_spent] {
+            // The write asks for everything again; the status only for the formats.
+            for (spent, programs) in [(spent, 3), (status_spent, 1)] {
                 assert_eq!(
                     (spent.of(Phase::Objects), spent.programs),
-                    (0, 3),
+                    (0, programs),
                     "{spent:?}"
                 );
             }
@@ -4653,10 +4619,8 @@ mod tests {
             );
             assert!(store.history.is_none(), "{storage:?}");
             let commit = detail(&mut store);
-            assert!(matches!(
-                run(&mut store, commit, &root, &cancel),
-                Ok(Reply::Commit(_))
-            ));
+            let result = run(&mut store, commit, &root, &cancel);
+            assert!(matches!(result, Ok(Reply::Commit(_))), "{result:?}");
             fixture.git(&["symbolic-ref", "HEAD", "refs/tags/v1"], b"");
             let status = run(&mut store, Request::Status, &root, &cancel).map(|_| ());
             assert_eq!(status, Err(refused), "{storage:?}");

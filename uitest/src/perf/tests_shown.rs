@@ -23,6 +23,9 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "t-git-save-10000",
             "t-git-save-sha256",
             "t-git-save-deep",
+            "t-git-refresh",
+            "t-git-refresh-10000",
+            "t-git-refresh-deep",
             "t-open-file",
             "t-open-file-1m",
             "t-explorer-create"

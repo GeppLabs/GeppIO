@@ -1,9 +1,8 @@
 //! The index of a repository of either object format, with that format's object names and
-//! checksum. [`framed`] is what every operation checks before Git reads the index (Git does
-//! not check the checksum itself), so an index of the other format refuses instead of being
-//! misread. [`ordinary`] is the documented v2/v3 index the write gate accepts: special flags,
-//! modes and every extension but the data-only `TREE` cache refuse before Git ever sees the
-//! real index.
+//! checksum, as the write gate takes it: [`ordinary`] is the documented v2/v3 index whose special
+//! flags, modes and every extension but the data-only `TREE` cache refuse before Git ever
+//! writes the real one. What Git only reads is told by [`super::index_entries`], a reader of its
+//! own: one that takes more of what Git reads must not let a write take more.
 
 use std::collections::HashSet;
 
@@ -33,92 +32,13 @@ fn fixed(format: ObjectFormat) -> usize {
 
 /// The version (2 to 4) of an index whose signature is `DIRC`, and where its trailer of
 /// `format` starts, if `bytes` holds at least the header and that trailer.
-fn header(bytes: &[u8], format: ObjectFormat) -> Option<(u32, usize)> {
+pub(super) fn header(bytes: &[u8], format: ObjectFormat) -> Option<(u32, usize)> {
     let end = bytes
         .len()
         .checked_sub(format.bytes())
         .filter(|&end| end >= 12)?;
     let version = u32_at(bytes, 4);
     (&bytes[..4] == b"DIRC" && matches!(version, 2..=4)).then_some((version, end))
-}
-
-/// The framing of an index Git is about to read in a repository of `format`: the signature,
-/// a version Git writes (2 to 4), no more entries than its bytes can hold (each takes at
-/// least its fixed part and one byte), and a trailer that is `format`'s digest of the bytes
-/// before it; or, in an index written without its checksum (an all-zero trailer), entries and
-/// extensions that fill it exactly with names of `format`'s length.
-pub fn framed(bytes: &[u8], format: ObjectFormat) -> Result<(), GitFailure> {
-    let (version, end) = header(bytes, format).ok_or_else(GitFailure::unsupported)?;
-    if u32_at(bytes, 8) as usize > (end - 12) / (fixed(format) + 1) {
-        return Err(GitFailure::unsupported());
-    }
-    let trailer = &bytes[end..];
-    let framed = if trailer.iter().all(|&b| b == 0) {
-        fills(bytes, version, end, format)
-    } else {
-        format.digest(&bytes[..end]) == trailer
-    };
-    if framed {
-        Ok(())
-    } else {
-        Err(GitFailure::unsupported())
-    }
-}
-
-/// Whether the entries and extensions of an index of `version` fill `bytes[12..end]` exactly
-/// with names of `format`'s length: each entry its fixed part, its extended flags (v3 and
-/// later), the length of the previous name it drops (v4), its name, NUL and zero padding to
-/// eight bytes (v2 and v3), with its name's length in its flags (v2 and v3); then each
-/// extension a signature, a length and that many bytes.
-fn fills(bytes: &[u8], version: u32, end: usize, format: ObjectFormat) -> bool {
-    let mut offset = 12;
-    for _ in 0..u32_at(bytes, 8) {
-        let mut name = offset + fixed(format);
-        if name > end {
-            return false;
-        }
-        let flags = u16::from_be_bytes([bytes[name - 2], bytes[name - 1]]);
-        if flags & 0x4000 != 0 {
-            if version < 3 {
-                return false;
-            }
-            name += 2;
-        }
-        let first = |from: usize, found: fn(u8) -> bool| {
-            bytes
-                .get(from..end)
-                .and_then(|rest| rest.iter().position(|&b| found(b)))
-        };
-        if version == 4 {
-            match first(name, |b| b & 0x80 == 0) {
-                Some(last) => name += last + 1,
-                None => return false,
-            }
-        }
-        let Some(length) = first(name, |b| b == 0) else {
-            return false;
-        };
-        let next = if version == 4 {
-            name + length + 1
-        } else {
-            offset + (name + length + 1 - offset).div_ceil(8) * 8
-        };
-        if (version < 4 && usize::from(flags & 0xfff) != length.min(0xfff))
-            || next > end
-            || bytes[name + length..next].iter().any(|&b| b != 0)
-        {
-            return false;
-        }
-        offset = next;
-    }
-    while end - offset >= 8 {
-        let length = u32_at(bytes, offset + 4) as usize;
-        if length > end - offset - 8 {
-            return false;
-        }
-        offset += 8 + length;
-    }
-    offset == end
 }
 
 /// The entries of an ordinary index of a repository of `format`, or a refusal; `None` (no
@@ -208,7 +128,13 @@ pub fn ordinary(bytes: Option<&[u8]>, format: ObjectFormat) -> Result<Vec<IndexE
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::git::index_entries::entries;
     use crate::git::sha::sha1;
+
+    /// Whether every read takes the index.
+    fn framed(bytes: &[u8], format: ObjectFormat) -> Result<(), GitFailure> {
+        entries(bytes, format, NODES).map(drop)
+    }
 
     const SHA1: ObjectFormat = ObjectFormat::Sha1;
     const SHA256: ObjectFormat = ObjectFormat::Sha256;
@@ -247,14 +173,14 @@ pub(crate) mod tests {
     }
 
     /// Writes `index`'s checksum again after an edit, so only the edit can refuse it.
-    fn resum(index: &mut [u8], format: ObjectFormat) {
+    pub(crate) fn resum(index: &mut [u8], format: ObjectFormat) {
         let end = index.len() - format.bytes();
         let sum = format.digest(&index[..end]);
         index[end..].copy_from_slice(&sum);
     }
 
     /// [`build_in`] SHA-1.
-    pub(crate) fn build(entries: &[(&str, u32, u8)], extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    fn build(entries: &[(&str, u32, u8)], extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
         build_in(SHA1, entries, extensions)
     }
 
@@ -324,13 +250,13 @@ pub(crate) mod tests {
             resum(&mut named, format);
             assert!(refused(named));
         }
-        // The SHA-1 checksum the builder writes is the one the SHA-1 index always had.
+        // The checksum of a SHA-1 index is the SHA-1 of the bytes before it.
         let index = build(&[("a", 0o100644, 1)], &[]);
         let end = index.len() - 20;
         assert_eq!(sha1(&index[..end])[..], index[end..]);
     }
 
-    fn bytes(hexed: &str) -> Vec<u8> {
+    pub(crate) fn bytes(hexed: &str) -> Vec<u8> {
         (0..hexed.len())
             .step_by(2)
             .map(|at| u8::from_str_radix(&hexed[at..at + 2], 16).unwrap())
@@ -341,7 +267,7 @@ pub(crate) mod tests {
     // (and `b/d.txt` in v4), split into their header, entries, extensions and trailer.
 
     /// Both files committed: v2 with the `TREE` cache and the checksum.
-    const SHA256_V2: &str = concat!(
+    pub(crate) const SHA256_V2: &str = concat!(
         // header
         "444952430000000200000002",
         // a.txt
@@ -358,7 +284,7 @@ pub(crate) mod tests {
     );
 
     /// The same written without its checksum (`index.skipHash`).
-    const SHA256_UNCHECKED: &str = concat!(
+    pub(crate) const SHA256_UNCHECKED: &str = concat!(
         // header
         "444952430000000200000002",
         // a.txt
@@ -375,7 +301,7 @@ pub(crate) mod tests {
     );
 
     /// `a.txt` added and `b/c.txt` intended (extended flags: v3), without the checksum.
-    const SHA256_V3_UNCHECKED: &str = concat!(
+    pub(crate) const SHA256_V3_UNCHECKED: &str = concat!(
         // header
         "444952430000000300000002",
         // a.txt
@@ -390,7 +316,7 @@ pub(crate) mod tests {
 
     /// Three files added to a v4 index (names after the first drop part of the previous
     /// one), without the checksum.
-    const SHA256_V4_UNCHECKED: &str = concat!(
+    pub(crate) const SHA256_V4_UNCHECKED: &str = concat!(
         // header
         "444952430000000400000003",
         // a.txt
@@ -399,7 +325,7 @@ pub(crate) mod tests {
         // b/c.txt
         "6b1c6dfb2c40ed786b1c6dfb2c5046600000000000000000000081a4000000000000000000000005267b1104",
         "61e28ce395ade13a0db37449165a1b993af31540a3429fb260d01ebf000705622f632e74787400",
-        // d.txt (`b/` kept)
+        // b/d.txt (`b/` kept)
         "6b1c6dfb2c5046606b1c6dfb2c5046600000000000000000000081a4000000000000000000000006ba285514",
         "738b1856cca90fb670d31feab81d28fcf1e9677305fa0aed66f399bd000705642e74787400",
         // trailer
@@ -407,7 +333,7 @@ pub(crate) mod tests {
     );
 
     /// [`SHA256_V2`] in a SHA-1 repository.
-    const SHA1_V2: &str = concat!(
+    pub(crate) const SHA1_V2: &str = concat!(
         // header
         "444952430000000200000002",
         // a.txt
@@ -424,7 +350,7 @@ pub(crate) mod tests {
     );
 
     /// [`SHA256_UNCHECKED`] in a SHA-1 repository.
-    const SHA1_UNCHECKED: &str = concat!(
+    pub(crate) const SHA1_UNCHECKED: &str = concat!(
         // header
         "444952430000000200000002",
         // a.txt
@@ -444,7 +370,7 @@ pub(crate) mod tests {
     /// checksum, with the untracked cache of an untracked `solto.txt`); the work tree's path
     /// that the cache records is replaced by as many `x`, and the cache's record of the global
     /// excludes file (its file details and object name) is cleared to zeros.
-    const SHA1_MANY_FILES: &str = concat!(
+    pub(crate) const SHA1_MANY_FILES: &str = concat!(
         // header
         "444952430000000400000002",
         // a.txt

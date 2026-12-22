@@ -1,34 +1,25 @@
 //! The plain rows the host reads besides status and history, every object name of the
-//! repository's format: an `ls-files -t --stage -z` or `ls-tree -z` row, the one name
-//! `write-tree` or `hash-object` prints, the branch and the object Git prints for `HEAD`, the
-//! rows of `packed-refs` and the tables `reftable/tables.list` names.
+//! repository's format: an `ls-files -t --stage -z` row, for the one index that Git has to list
+//! ([`super::index_entries`]), an `ls-tree -z` row, the one name `write-tree` or `hash-object`
+//! prints, the branch and the object Git prints for `HEAD`, the rows of `packed-refs` and the
+//! tables `reftable/tables.list` names.
 
 use super::failure::GitFailure;
 use super::format::ObjectFormat;
-use super::limits::OUTPUT;
 use super::status::{decode, relative_name};
-
-/// The output cap of `ls-files -t --stage -z` in `format`, so the same entries fit in both
-/// formats: [`OUTPUT`] for SHA-1 without the tags, whose shortest row takes 52 bytes (`<mode>
-/// <40 hex> <stage>`, a tab, a one-byte path and NUL), and for the tag and a longer name as
-/// much more as each of the entries that can fit there needs.
-pub fn staged_cap(format: ObjectFormat) -> usize {
-    let sha1 = ObjectFormat::Sha1.hex_len();
-    let shortest = 6 + 1 + sha1 + 1 + 1 + 1 + 1 + 1;
-    OUTPUT + (TAG + format.hex_len() - sha1) * (OUTPUT / shortest)
-}
 
 /// The tag of an `ls-files -t` row and its space.
 const TAG: usize = 2;
 
-/// An entry of the index, as `ls-files -t --stage -z` lists it.
+/// An entry of the index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tracked {
-    pub mode: String,
+    /// As Git prints it.
+    pub mode: &'static str,
     pub name: String,
     pub stage: u8,
-    /// Marked to be skipped (skip-worktree): Git does not look at its place in the working
-    /// tree.
+    /// Marked to be skipped (skip-worktree) and not in conflict: Git does not look at its place
+    /// in the working tree.
     pub skipped: bool,
 }
 
@@ -39,6 +30,26 @@ impl Tracked {
     }
 }
 
+/// Whether `entry` comes after `before` in an index: in the order of their names and stages, no
+/// entry twice, and none in conflict beside the same name out of conflict.
+pub fn follows(before: Option<&Tracked>, entry: &Tracked) -> bool {
+    before.is_none_or(|before| {
+        (&before.name, before.stage) < (&entry.name, entry.stage)
+            && (before.name != entry.name || before.stage > 0)
+    })
+}
+
+/// The bytes that the name of `entry` adds to those of an index that has `before` right before
+/// it: its own, and those of each folder it is in that `before` is not in.
+pub fn weight(before: Option<&Tracked>, entry: &Tracked) -> usize {
+    let (name, before) = (entry.name.as_bytes(), before.map_or("", |b| &b.name));
+    let shared = name.iter().zip(before.as_bytes());
+    let shared = shared.take_while(|(a, b)| a == b).count();
+    let folders = name.iter().enumerate().skip(shared);
+    let folders = folders.filter(|(_, byte)| **byte == b'/');
+    name.len() + folders.map(|(at, _)| at).sum::<usize>()
+}
+
 /// `^[HSM] (100644|100755|120000|160000) <name> [0-3]\t<path>`: one `ls-files -t --stage -z`
 /// row, its path a relative name. Checked on bytes, so every slice falls on an ASCII boundary.
 pub fn staged(row: &str, format: ObjectFormat) -> Option<Tracked> {
@@ -46,8 +57,9 @@ pub fn staged(row: &str, format: ObjectFormat) -> Option<Tracked> {
     let row = row.get(TAG..).filter(|_| row.as_bytes()[1] == b' ')?;
     let hex = format.hex_len();
     let b = row.as_bytes();
+    let known = ["100644", "100755", "120000", "160000"];
+    let mode = known.into_iter().find(|mode| row.starts_with(mode))?;
     let ok = b.len() > hex + 10
-        && matches!(&b[..6], b"100644" | b"100755" | b"120000" | b"160000")
         && b[6] == b' '
         && row
             .get(7..7 + hex)
@@ -59,7 +71,7 @@ pub fn staged(row: &str, format: ObjectFormat) -> Option<Tracked> {
         return None;
     }
     Some(Tracked {
-        mode: row[..6].to_owned(),
+        mode,
         name: row[hex + 10..].to_owned(),
         stage: b[8 + hex] - b'0',
         skipped: *tag == b'S',
@@ -231,8 +243,8 @@ mod tests {
         for (format, other) in [(SHA1, SHA256), (SHA256, SHA1)] {
             let name = "a1".repeat(format.hex_len() / 2);
             let foreign = "a1".repeat(other.hex_len() / 2);
-            let entry = |mode: &str, name: &str, stage, skipped| {
-                let (mode, name) = (mode.to_owned(), name.to_owned());
+            let entry = |mode: &'static str, name: &str, stage, skipped| {
+                let name = name.to_owned();
                 Some(Tracked {
                     mode,
                     name,
@@ -291,23 +303,6 @@ mod tests {
             staged(&format!("100644 é{} 0\tx", "1".repeat(39)), SHA1),
             None
         );
-    }
-
-    /// The same entries fit in `ls-files --stage -z`'s output in both formats: as many more
-    /// bytes as the SHA-1 cap's most entries need for their longer names.
-    #[test]
-    fn the_index_listing_cap_fits_the_same_entries_in_both_formats() {
-        assert_eq!(OUTPUT, 524_288);
-        // 10,082 rows of 52 bytes fit in 512 KiB; the tag adds 2 bytes to each, and SHA-256 24.
-        assert_eq!(staged_cap(SHA1), 524_288 + 10_082 * 2);
-        assert_eq!(staged_cap(SHA256), 524_288 + 10_082 * 26);
-        for path in [1usize, 11, 60, 300] {
-            let row = |format: ObjectFormat| 6 + 1 + format.hex_len() + 1 + 1 + 1 + path + 1;
-            let entries = OUTPUT / row(SHA1);
-            for format in ObjectFormat::ALL {
-                assert!(entries * (2 + row(format)) <= staged_cap(format), "{path}");
-            }
-        }
     }
 
     #[test]

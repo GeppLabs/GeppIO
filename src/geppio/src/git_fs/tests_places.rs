@@ -5,7 +5,7 @@
 
 use super::tests::{Fixture, status_of};
 use super::tests_in_place::{
-    edit_at, edited, entries, junction, metadata, plain_with, redirect, restore,
+    edit_at, edited, entries, junction, metadata, plain, plain_with, redirect, restore,
 };
 use super::tests_scoped::{ask, asked, has, plain_status, programs, said, whole};
 use super::tests_tracked::{beside_unknown, nested};
@@ -241,10 +241,14 @@ fn what_the_last_status_confirmed_is_confirmed_again() {
     status_of(&mut store, &root);
     let file = ["package.json"];
     asked(&mut store, &root, &file);
-    let mut other = store.clone();
-    let program = &mut other.base.as_mut().unwrap().program.1;
-    program.change_time += 1;
-    assert_eq!(told(&mut other, &root, &file), NOT_STARTED);
+    // The launcher, and the program it starts.
+    let programs = store.base.as_ref().unwrap().program.0.len();
+    assert!(programs > 1);
+    for at in 0..programs {
+        let mut other = store.clone();
+        other.base.as_mut().unwrap().program.0[at].1.change_time += 1;
+        assert_eq!(told(&mut other, &root, &file), NOT_STARTED);
+    }
     let mut other = store.clone();
     let config = &mut other.base.as_mut().unwrap().config;
     *config = config.replace("formatversion = 0", "formatversion = 1");
@@ -409,7 +413,8 @@ fn a_change_within_the_index_s_second_shows() {
 }
 
 /// An index too large to keep leaves no base: a save asks about everything. What makes this
-/// one large is an extension that Git passes over, and a trailer of zeros is not checked.
+/// one large are its names, of files marked to be skipped. What GeppIO leaves out of the index it
+/// gives Git does not count.
 #[test]
 fn a_base_keeps_no_index_past_its_limit() {
     let index = |bytes: usize| Some((vec![0; bytes], std::time::UNIX_EPOCH));
@@ -419,18 +424,35 @@ fn a_base_keeps_no_index_past_its_limit() {
     let Some(fixture) = Fixture::new("places-index") else {
         return;
     };
-    fixture.repo_teste();
+    fixture.init(SHA1, RefStorage::Files);
+    fixture.write("a.txt", "um\n");
+    fixture.git(&["add", "--", "a.txt"], b"");
+    let blob = plain(&fixture, &["rev-parse", ":a.txt"]);
+    let folder = vec!["n".repeat(200); 10].join("/");
     let root = fixture.root();
     let at = metadata(&fixture, "index");
-    let own = std::fs::read(&at).unwrap();
-    for (size, kept) in [(4, true), (most, false)] {
-        let mut large = own[..own.len() - 20].to_vec();
-        large.extend(b"ZZZZ");
-        large.extend(u32::try_from(size).unwrap().to_be_bytes());
-        large.resize(large.len() + size + 20, 0);
-        std::fs::write(&at, large).unwrap();
+    for (files, kept) in [(10, true), (most / 2000, false)] {
+        let names: Vec<String> = (0..files).map(|n| format!("{folder}/{n:04}")).collect();
+        let row = |name: &String| format!("100644 {}\t{name}\0", blob.trim());
+        let entries: String = names.iter().map(row).collect();
+        let add = ["update-index", "-z", "--index-info"];
+        fixture.git(&add, entries.as_bytes());
+        let skip = ["update-index", "--skip-worktree", "-z", "--stdin"];
+        fixture.git(&skip, names.join("\0").as_bytes());
+        fixture.git(&["commit", "--quiet", "--message=Nomes"], b"");
+        let own = std::fs::read(&at).unwrap();
+        assert_eq!(own.len() <= most, kept, "the control");
         let mut store = GitStore::new();
         status_of(&mut store, &root);
-        assert_eq!(store.base.is_some(), kept, "{size}");
+        assert_eq!(store.base.is_some(), kept, "{files}");
+        // An extension that Git passes over, and a trailer of zeros, which it does not check.
+        let mut large = own[..own.len() - 20].to_vec();
+        large.extend(b"ZZZZ");
+        large.extend(u32::try_from(most).unwrap().to_be_bytes());
+        large.resize(large.len() + most + 20, 0);
+        std::fs::write(&at, large).unwrap();
+        status_of(&mut store, &root);
+        assert_eq!(store.base.is_some(), kept, "{files}");
+        std::fs::write(&at, own).unwrap();
     }
 }

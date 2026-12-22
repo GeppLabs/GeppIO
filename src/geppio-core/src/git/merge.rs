@@ -70,15 +70,10 @@ mod tests {
     use super::*;
     use crate::git::status;
 
-    /// The rows of a porcelain answer, their tokens from `first` on.
+    /// The rows of an answer in the short form of [`status::tests::answer`], their tokens from
+    /// `first` on.
     fn rows(answer: &str, first: u64) -> Vec<GitChange> {
-        let mut next = first;
-        let answer = answer.replace('|', "\0");
-        let parsed = status::parse(answer.as_bytes(), &mut || {
-            next += 1;
-            next - 1
-        });
-        parsed.expect("a porcelain answer")
+        status::tests::rows(&status::tests::answer(answer), first).expect("an answer")
     }
 
     fn owned(paths: &[&str]) -> Vec<String> {
@@ -143,7 +138,7 @@ mod tests {
                 &["a.txt", "Z.txt"],
                 "D  a.txt| M Z.txt|"
             ),
-            expected(&[(51, " M Z.txt"), (1, "D  a.txt")])
+            expected(&[(50, " M Z.txt"), (1, "D  a.txt")])
         );
     }
 

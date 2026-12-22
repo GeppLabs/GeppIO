@@ -49,14 +49,8 @@ pub const FIXED_ARGS: [&str; 2] = ["--no-optional-locks", "--no-pager"];
 /// may exit with 1 (no match).
 pub const IGNORE_QUERY: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
 
-/// The command that marks entries of the private index to be skipped, their names on its
-/// input. It writes the private index and no object, and reads the repository's to expand a
-/// sparse index.
-pub const MARK: [&str; 4] = ["update-index", "--skip-worktree", "-z", "--stdin"];
-
-/// The commands that may be told where the repository's objects are ([`Io::reads`]), beside
-/// [`MARK`]: each only reads. A command that writes objects would refresh the times of those
-/// it finds there.
+/// The commands that may be told where the repository's objects are ([`Io::reads`]): each only
+/// reads. A command that writes objects would refresh the times of those it finds there.
 pub const READS: [&str; 10] = [
     "cat-file",
     "diff-tree",
@@ -196,7 +190,7 @@ pub fn invocation(
             .iter()
             .take_while(|arg| arg.starts_with("--") && arg.contains('='));
         let command: Vec<&str> = args[options.count()..].iter().map(String::as_str).collect();
-        let reads = command == MARK || only_reads(&command);
+        let reads = only_reads(&command);
         let writes = io.index.is_some() || io.objects.is_some();
         if !reads || writes || io.ignore_query || folder.contains(['"', '\n', '\0']) {
             return Err(GitError::Invalid.into());
@@ -668,9 +662,8 @@ mod tests {
             &["ls-tree", "-z", "HEAD", "--", "--output=a.txt"],
             &["rev-parse", "--verify", "-q", "HEAD^{commit}"],
             &["show-ref", "--exists", "refs/heads/main"],
-            &["status", "--porcelain=v1", "-z"],
+            &["status", "--porcelain=v2", "--branch", "-z"],
             &["symbolic-ref", "-q", "HEAD"],
-            &["update-index", "--skip-worktree", "-z", "--stdin"],
         ] {
             let (_, env) = invocation(&args(command), r"C:\H", &io, lookup).unwrap();
             let named: Vec<&str> = env
@@ -693,17 +686,7 @@ mod tests {
             &["apply", "--cached"],
             &["-C", r"C:\r", "check-ignore", "--no-index", "--stdin", "-z"],
             &["-C", "status", "write-tree"],
-            // The marking of entries is that command alone, not one that ends like it.
-            &[
-                "hash-object",
-                "-w",
-                "update-index",
-                "--skip-worktree",
-                "-z",
-                "--stdin",
-            ],
-            &["-C", "update-index", "--skip-worktree", "-z", "--stdin"],
-            &["update-index", "--skip-worktree", "--stdin"],
+            &["update-index", "--skip-worktree", "-z", "--stdin"],
             // Reading commands that would write a file or a reference.
             &["log", r"--output=C:\x"],
             &["log", r"--output=C:\x", "--", "a.txt"],

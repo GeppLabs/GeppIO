@@ -11,15 +11,16 @@
 pub enum Phase {
     /// The layout checks and the metadata witness, before the copy.
     Witness,
-    /// The private folder and the copy of the small metadata: `HEAD`, the index, the
-    /// references, the rules and the configuration.
+    /// The private folder and the copy of the small metadata: `HEAD`, the references, the rules
+    /// and the configuration; the index is read into memory.
     Copy,
     /// The check of the object folder, whose objects Git reads in place.
     Objects,
-    /// The setup runs: the version, the configuration listing, the formats of the private
-    /// copy, the index listing and the reads of `HEAD`.
+    /// The entries of the index, and the setup runs that what is known does not spare: the
+    /// version, the configuration listing, the formats of the private copy, the reads of
+    /// `HEAD` and the listing of a sparse index.
     Setup,
-    /// The working tree's walk, less its ignore checks.
+    /// The working tree's walk, less its ignore checks, and the index written after it.
     Walk,
     /// The ignore checks, one Git run per level of the walk.
     Ignore,

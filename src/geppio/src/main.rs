@@ -41,7 +41,6 @@ mod explorer_tree;
 mod explorer_view;
 mod floating;
 mod git_fs;
-mod git_parse;
 mod git_process;
 mod git_queue;
 mod git_text;

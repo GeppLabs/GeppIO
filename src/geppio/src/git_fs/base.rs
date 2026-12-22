@@ -12,15 +12,15 @@ use geppio_core::explorer::listing::StatKind;
 use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::config::RepositoryConfig;
 use geppio_core::git::format::ObjectFormat;
-use geppio_core::git::limits::{BASE_INDEX, METADATA, TEXT};
+use geppio_core::git::limits::{BASE_INDEX, TEXT};
 use geppio_core::git::listing::Tracked;
 use geppio_core::git::names::{Names, fold};
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::{GitError, GitFailure};
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
-use geppio_platform::{Stamp, file_stamp};
 
+use super::known::Program;
 use super::objects::ObjectFolder;
 use super::refs::Head;
 use super::{
@@ -74,8 +74,7 @@ pub(super) type Timed = (Vec<u8>, SystemTime);
 #[derive(Clone, Debug)]
 pub(super) struct Base {
     pub(super) root: Root,
-    /// Git's program, and what told it was the same file.
-    pub(super) program: (String, Stamp),
+    pub(super) program: Program,
     pub(super) version: String,
     /// What steers Git ([`Run::steering`]).
     pub(super) steering: String,
@@ -84,10 +83,9 @@ pub(super) struct Base {
     pub(super) config: String,
     /// The private `HEAD` ([`Head::file`]).
     pub(super) head: String,
-    /// The private index as Git's status read it, the submodules it closed marked, with its
-    /// time.
+    /// The private index as Git's status read it ([`super::tracked`]), with its time.
     pub(super) index: Option<Timed>,
-    /// Whether the write accepts that index.
+    /// Whether the write accepts the project's index.
     pub(super) ordinary: bool,
     /// The contents of [`INFO`].
     pub(super) info: [Option<Vec<u8>>; 2],
@@ -100,8 +98,8 @@ pub(super) struct Base {
 
 /// What a whole status found, for the base it leaves.
 pub(super) struct Seen<'a> {
-    /// [`program`] before Git's first run.
-    pub(super) program: Option<(String, Stamp)>,
+    /// [`Program::of`] before Git's first run.
+    pub(super) program: Option<Program>,
     /// The private metadata folder.
     pub(super) shadow: &'a str,
     /// [`Run::steering`] before the first witness.
@@ -121,24 +119,6 @@ pub(super) struct Seen<'a> {
 /// What is at `path`, a link as itself; none where nothing is.
 pub(super) fn kind(path: &str) -> R<Option<StatKind>> {
     Ok(HostFs.lstat_entry(path)?.map(|stat| stat.kind))
-}
-
-/// What tells whether Git's program is still the one that ran.
-pub(super) fn program(executable: &str) -> R<(String, Stamp)> {
-    let stamp = file_stamp(&host(executable)?).ok_or(GitFailure::new(GitError::Unavailable))?;
-    Ok((executable.to_owned(), stamp))
-}
-
-/// The private index of the metadata folder `shadow`, if there is one.
-pub(super) fn private_index(shadow: &str) -> R<Option<Timed>> {
-    let path = paths::join(shadow, "index");
-    if !exists(&path)? {
-        return Ok(None);
-    }
-    let bytes = bounded_read(&path, METADATA)?;
-    let time = std::fs::symlink_metadata(host(&path)?).and_then(|meta| meta.modified());
-    let time = time.map_err(|_| GitFailure::new(GitError::Unavailable))?;
-    Ok(Some((bytes, time)))
 }
 
 /// Whether a base keeps `index` ([`BASE_INDEX`]).

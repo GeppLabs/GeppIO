@@ -1,17 +1,30 @@
-//! What the index says about the working tree ([`super`]): its entries with their marks, and
-//! the cases where Git's status would open a repository nested in a folder that the walk left
-//! out, a submodule's or one that an entry leads to under a name the walk does not match.
+//! What the index says about the working tree ([`super`]): its entries with their marks, the
+//! index the private folder holds, and the cases where Git's status would open a repository
+//! nested in a folder that the walk left out, a submodule's or one that an entry leads to under a
+//! name the walk does not match.
+//!
+//! The entries are read by GeppIO ([`index_entries`]), and the index Git's status reads is
+//! written from them ([`Entries::written`]), so what is checked here is what it acts on. Only
+//! before a write Git reads the project's own bytes. Only a sparse index needs Git to list its
+//! entries: it names whole folders by their trees.
+//!
+//! [`index_entries`]: geppio_core::git::index_entries
 use std::collections::{HashMap, HashSet};
+use std::time::SystemTime;
 
 use geppio_core::explorer::FileId;
 use geppio_core::git::format::ObjectFormat;
-use geppio_core::git::limits::OUTPUT;
+use geppio_core::git::index::{self, IndexEntry};
+use geppio_core::git::index_entries::Entries;
+use geppio_core::git::limits::{LISTING, NAMES};
 use geppio_core::git::listing::{self, Tracked};
 use geppio_core::git::status as git_status;
 use geppio_core::git::{GitError, GitFailure, GitReason};
+use geppio_fs::path::native as paths;
 
-use super::{Kind, Meta, R, Run, exists, join, lstat};
-use crate::git_process::{Io, MARK};
+use super::base::Timed;
+use super::{Kind, Meta, R, Run, exists, join, lstat, overwrite, set_modified};
+use crate::git_process::Io;
 use crate::host_fs::file_id;
 
 /// The form in which the walk compares the index's names with the ones on disk.
@@ -56,26 +69,63 @@ impl Taken {
 const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Index);
 
 impl Run<'_> {
-    /// The entries of the private index, as many as the entry budget at most, in the order Git
-    /// keeps them: it finds one by halving the list, so it would miss one out of order, and
-    /// take a submodule's folder for an ordinary one.
+    /// The index Git reads in `shadow` once the walk of `root` ended, and the entries a write
+    /// finds in the project's, refused where it is not an ordinary one. `read`: the project's,
+    /// none where it has no index. Before a `write` of an ordinary one Git gets the same bytes:
+    /// what the write will have it read, it reads there first.
+    pub(super) fn index(
+        &self,
+        root: &str,
+        shadow: &str,
+        read: Option<(&Entries<'_>, &Timed)>,
+        tracked: &[Tracked],
+        write: bool,
+        format: ObjectFormat,
+    ) -> R<(Option<Timed>, R<Vec<IndexEntry>>)> {
+        let Some((entries, (bytes, time))) = read else {
+            return Ok((None, index::ordinary(None, format)));
+        };
+        let ordinary = index::ordinary(Some(bytes), format);
+        let given = if write && ordinary.is_ok() {
+            bytes.clone()
+        } else {
+            self.closing(root, tracked, entries)?
+        };
+        Ok((Some(self.give_index(shadow, given, *time)?), ordinary))
+    }
+
+    /// Puts `index` in the private metadata folder `shadow` as the one Git reads, with the time
+    /// of the project's.
+    pub(super) fn give_index(&self, shadow: &str, index: Vec<u8>, time: SystemTime) -> R<Timed> {
+        let path = paths::join(shadow, "index");
+        overwrite(&path, &index)?;
+        set_modified(&path, time)?;
+        self.timing.copied(index.len() as u64);
+        Ok((index, time))
+    }
+
+    /// The entries of the private index as Git lists them, for a sparse one: within the bounds
+    /// of the ones GeppIO reads, and in the same order. The trees that say them can be anyone's.
     pub(super) fn tracked(&self, format: ObjectFormat) -> R<Vec<Tracked>> {
         let args = ["ls-files", "-t", "--stage", "-z"];
-        let listed = match self.invoke(&args, listing::staged_cap(format), Io::default()) {
+        let listed = match self.invoke(&args, LISTING, Io::default()) {
             Err(e) if e.kind == GitError::Unavailable => return Err(REFUSED),
             other => other?,
         };
-        let listed = git_status::decode(&listed)?;
-        let rows: Vec<&str> = listed.split('\0').filter(|r| !r.is_empty()).collect();
-        if rows.len() > self.limit {
-            return Err(GitFailure::limit());
-        }
-        let entries: Vec<Tracked> = rows
-            .into_iter()
-            .map(|row| listing::staged(row, format).ok_or_else(GitFailure::unsupported))
-            .collect::<R<_>>()?;
-        if !entries.is_sorted_by(|a, b| (&a.name, a.stage) < (&b.name, b.stage)) {
-            return Err(REFUSED);
+        let mut entries: Vec<Tracked> = Vec::new();
+        let mut names = 0;
+        for row in git_status::decode(&listed)?.split_terminator('\0') {
+            self.check()?;
+            let entry = listing::staged(row, format).ok_or(REFUSED)?;
+            let before = entries.last();
+            if !listing::follows(before, &entry) {
+                return Err(REFUSED);
+            }
+            names += listing::weight(before, &entry);
+            if entries.len() == self.limit || names > NAMES {
+                return Err(GitFailure::limit());
+            }
+            entries.push(entry);
         }
         Ok(entries)
     }
@@ -135,21 +185,19 @@ impl Run<'_> {
         ))
     }
 
-    /// Keeps Git out of the submodules of `tracked`, before the first status: marks each one
-    /// to be skipped in the private index. `--ignore-submodules=all` only hides a submodule's
-    /// row: Git still compares its commit, for which it goes through a link in the folder's
-    /// place and opens whatever the `.git` there names, a network folder included.
+    /// The index of `entries` that Git gets, which keeps it out of the submodules of `tracked`:
+    /// each one is marked to be skipped where a mark is needed. `--ignore-submodules=all` only
+    /// hides a submodule's row: Git still compares its commit, for which it goes through a link
+    /// in the folder's place and opens whatever the `.git` there names, a network folder
+    /// included.
     ///
-    /// An entry whose place holds nothing or a plain file needs no mark: Git finds no folder to
-    /// open. Neither does one in conflict, which Git would refuse to mark: the walk visits its
-    /// folder, where a `.git` refuses, and refuses a link. It runs once the walk confirmed that
-    /// no folder on the way is a link.
-    pub(super) fn close_submodules(
-        &self,
-        root: &str,
-        tracked: &[Tracked],
-        format: ObjectFormat,
-    ) -> R<()> {
+    /// An entry whose place holds nothing or a plain file gets no mark. Git finds no folder to
+    /// open there, and a mark would change what it says: it takes ignore rules from a marked
+    /// entry named `.gitignore` that is not on disk, whatever its mode, and passes over a plain
+    /// file in the place of one only intended. An entry in conflict gets no mark either, as Git
+    /// looks at none there: the walk visits its folder, where a `.git` refuses, and refuses a
+    /// link to a folder. It runs once the walk confirmed that no folder on the way is a link.
+    fn closing(&self, root: &str, tracked: &[Tracked], entries: &Entries<'_>) -> R<Vec<u8>> {
         let mut open = Vec::new();
         for entry in tracked.iter().filter(|e| e.submodule() && !e.skipped) {
             self.check()?;
@@ -158,26 +206,6 @@ impl Run<'_> {
                 open.push(entry.name.as_str());
             }
         }
-        if open.is_empty() {
-            return Ok(());
-        }
-        let input: String = open.iter().map(|name| format!("{name}\0")).collect();
-        let io = Io {
-            input: input.as_bytes(),
-            ..Io::default()
-        };
-        self.invoke(&MARK, OUTPUT, io)?;
-        // Git passes over a name its own rules refuse, and still succeeds.
-        let after = self.tracked(format)?;
-        let closed: HashSet<&str> = after
-            .iter()
-            .filter(|e| e.skipped)
-            .map(|e| e.name.as_str())
-            .collect();
-        if open.iter().all(|name| closed.contains(name)) {
-            Ok(())
-        } else {
-            Err(REFUSED)
-        }
+        entries.written_closing(&open).ok_or(REFUSED)
     }
 }

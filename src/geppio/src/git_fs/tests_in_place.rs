@@ -17,6 +17,14 @@ const SHA256: ObjectFormat = ObjectFormat::Sha256;
 const PAST: Duration = Duration::from_secs(1_700_000_000);
 const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
 
+/// The size of the index that a status of the fixture (SHA-1) gives Git: the entries of its own,
+/// with a cache of trees made of them.
+pub(super) fn given_index(fixture: &Fixture) -> u64 {
+    let bytes = std::fs::read(metadata(fixture, "index")).unwrap();
+    let entries = index_entries::entries(&bytes, SHA1, 100).unwrap();
+    entries.written().len() as u64
+}
+
 /// Every file and folder under `folder`: its size and last write time (a folder's size is 0).
 pub(super) fn entries(folder: &str) -> BTreeMap<String, (u64, SystemTime)> {
     let mut found = BTreeMap::new();
@@ -215,9 +223,9 @@ pub(super) fn edited() -> bool {
     OBJECTS_EDIT.with(|e| e.borrow().is_none())
 }
 
-/// A read copies `HEAD`, the index and the references and no object: the private object
-/// folder is empty when Git starts reading, and the files and bytes copied are those of the
-/// three small files.
+/// A read copies `HEAD` and the references and no object, and only a status writes an index:
+/// the private object folder is empty when Git starts reading, and the files and bytes made
+/// are those small ones.
 #[test]
 fn a_status_copies_no_object() {
     let Some(fixture) = Fixture::new("in-place") else {
@@ -225,7 +233,7 @@ fn a_status_copies_no_object() {
     };
     fixture.repo_teste();
     let root = fixture.root();
-    let small: u64 = ["HEAD", "index", "refs/heads/main"]
+    let small: u64 = ["HEAD", "refs/heads/main"]
         .map(|name| std::fs::metadata(metadata(&fixture, name)).unwrap().len())
         .iter()
         .sum();
@@ -243,7 +251,11 @@ fn a_status_copies_no_object() {
         assert!(result.is_ok(), "{request:?}: {result:?}");
         assert_eq!(*seen.borrow(), Some(BTreeMap::new()), "{request:?}");
         let spent = store.take_timing();
-        assert_eq!((spent.files, spent.bytes), (3, small), "{request:?}");
+        let expected = match request {
+            Request::Status => (3, small + given_index(&fixture)),
+            _ => (2, small),
+        };
+        assert_eq!((spent.files, spent.bytes), expected, "{request:?}");
     }
 }
 
@@ -283,15 +295,15 @@ fn an_alternates_file_is_refused() {
         assert!(!plain_with(&fixture, &read, &[]).status.success());
     }
     status_of(&mut GitStore::new(), &root);
-    // Between two runs: the index listing never starts, after the version and the
-    // configuration (this store's formats are confirmed).
+    // Between two runs: the status never starts, after the two ignore checks (what this store
+    // knows of Git and of the configuration stands).
     let file = metadata(&fixture, "objects/info/alternates");
     let appear = || {
         let (file, elsewhere) = (file.clone(), elsewhere.clone());
         move || std::fs::write(file, elsewhere).unwrap()
     };
     let mut store = held.0.clone();
-    edit_at("ls-files", false, appear());
+    edit_at("status", false, appear());
     let result = run(&mut store, Request::Status, &root, &cancel);
     assert!(edited());
     assert_eq!(result, Err(REFUSED));
@@ -319,7 +331,8 @@ fn an_alternates_file_is_refused() {
     let late = "objects\\info\\alternates";
     LATE_WRITES.with(|w| w.borrow_mut().push((late, elsewhere.clone())));
     let result = run(&mut held.0.clone(), stage.clone(), &root, &cancel);
-    assert!(LATE_WRITES.with(|w| w.borrow().is_empty()));
+    let reached = LATE_WRITES.with(|w| w.borrow().is_empty());
+    assert!(reached, "{result:?}");
     assert_eq!(result, Err(REFUSED));
     std::fs::remove_file(&file).unwrap();
     let after = entries(&metadata(&fixture, "objects"));
@@ -470,7 +483,7 @@ fn a_packed_repository_stages_and_unstages() {
                 &[&changed[..1]]
             };
             // The Git programs of an action on a changed file, the write among them.
-            let mut programs = [21, 22].into_iter();
+            let mut programs = [20, 21].into_iter();
             for step in steps {
                 for (name, stage) in *step {
                     act(&mut store, &fixture, name, *stage, format);
@@ -630,8 +643,8 @@ fn an_object_that_does_not_match_its_name_refuses() {
 
 /// Git confirms the object format and the ref storage before it is told where the objects
 /// are, for reads too: with a private configuration of the other format a status and a
-/// history stop after the version, the configuration and that run. A confirmed pair is asked
-/// about once, and a refused one neither replaces it nor counts as confirmed.
+/// history stop after that run. A confirmed configuration is asked about once, and a refused
+/// one neither replaces it nor counts as confirmed.
 #[test]
 fn a_wrong_private_format_never_names_the_objects() {
     let Some(fixture) = Fixture::new("wrong-format") else {
@@ -644,7 +657,7 @@ fn a_wrong_private_format_never_names_the_objects() {
     let wrong = RepositoryConfig::parse(wrong).unwrap().render();
     let mut store = GitStore::new();
     status_of(&mut store, &root);
-    let first = store.take_timing().programs;
+    assert_eq!(store.take_timing().programs, 8);
     for request in [Request::Status, Request::Status, Request::History] {
         PRIVATE_CONFIG.with(|c| *c.borrow_mut() = Some(wrong.clone()));
         let cancel = AtomicBool::new(false);
@@ -652,11 +665,11 @@ fn a_wrong_private_format_never_names_the_objects() {
         PRIVATE_CONFIG.with(|c| *c.borrow_mut() = None);
         assert_eq!(result, Err(refused), "{request:?}");
         let spent = store.take_timing();
-        assert_eq!((spent.of(Phase::Objects), spent.programs), (0, 3));
+        assert_eq!((spent.of(Phase::Objects), spent.programs), (0, 1));
     }
     store.revoke();
     status_of(&mut store, &root);
-    assert_eq!(store.take_timing().programs, first - 1);
+    assert_eq!(store.take_timing().programs, 3);
 }
 
 /// A project whose path has characters that end or quote an entry of a path list, and one
@@ -793,8 +806,9 @@ fn a_link_in_the_object_folder_is_refused() {
             let mut store = held.0.clone();
             let result = run(&mut store, request.clone(), &root, &cancel);
             assert_eq!(result, Err(REFUSED), "{case}: {request:?}");
-            // The version, the configuration and, for a write, the private copy's format.
-            let programs = 2 + u32::from(request.mutation().is_some());
+            // A write asks for the version, the configuration and the private copy's formats
+            // again; what the store knows of them stands for the others.
+            let programs = if request.mutation().is_some() { 3 } else { 0 };
             assert_eq!(
                 store.take_timing().programs,
                 programs,
@@ -842,8 +856,6 @@ fn a_link_in_the_object_folder_is_refused() {
             assert!(edited());
             let expected = match linked {
                 true => REFUSED,
-                // Git finds none of the objects, and stops before the check after its run.
-                false if folder == &objects => GitError::Unavailable.into(),
                 false => GitFailure::stale(),
             };
             assert_eq!(result, Err(expected), "{folder}, linked: {linked}");

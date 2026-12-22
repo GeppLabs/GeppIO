@@ -39,8 +39,9 @@ impl RefStorage {
 /// place, no commit graph and no multi-pack index, which could describe other objects than
 /// the ones there, and paths past 260 characters.
 const FIXED: &str = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
-/// The files beside a pack that Git makes from it are not read either.
-const PACKS: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n";
+/// The files beside a pack that Git makes from it are not read either; and the index is read by
+/// one thread, from its first entry to its last: several start where a table in it says.
+const PACKS: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n[index]\nthreads = 1\n";
 
 /// A checked repository configuration: its object format, its ref storage and the validated
 /// local `core` values (`filemode`, `ignorecase`, `symlinks`, `autocrlf`, `eol`) in the order
@@ -176,7 +177,8 @@ impl RepositoryConfig {
 
     /// The private configuration: version 0 for SHA-1 with references in files; otherwise
     /// version 1 and `[extensions]` with `objectformat = sha256` and `refstorage = reftable`
-    /// where they apply; the fixed and the validated `core` values; the fixed `pack` values.
+    /// where they apply; the fixed and the validated `core` values; the fixed `pack` and `index`
+    /// values.
     pub fn render(&self) -> String {
         let sha256 = self.format != ObjectFormat::Sha1;
         let reftable = self.storage != RefStorage::Files;
@@ -203,7 +205,8 @@ mod tests {
     use super::*;
 
     const BASE: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
-    const PACK: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n";
+    const PACK: &str =
+        "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n[index]\nthreads = 1\n";
 
     fn format_of(listing: &str) -> Option<ObjectFormat> {
         RepositoryConfig::parse(listing).ok().map(|c| c.format())

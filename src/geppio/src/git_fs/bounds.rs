@@ -17,13 +17,27 @@ pub struct Limits {
 }
 
 impl Default for Limits {
-    /// [`TIMEOUT_MS`], [`NODES`] and [`MEMORY`].
+    /// [`TIMEOUT_MS`], [`NODES`] and [`MEMORY`]; in a test, [`UNHURRIED`] for the time.
     fn default() -> Self {
         Self {
-            timeout: Duration::from_millis(TIMEOUT_MS),
+            timeout: timeout(cfg!(test)),
             nodes: NODES,
             memory: MEMORY,
         }
+    }
+}
+
+/// The time of an operation, and of a fixture's own Git run, in the tests: on a loaded machine
+/// the application's own can pass in a test that is not about it. A test about the deadline
+/// names its own.
+pub const UNHURRIED: Duration = Duration::from_secs(180);
+
+/// The time of an operation, in a test or in the application.
+fn timeout(test: bool) -> Duration {
+    if test {
+        UNHURRIED
+    } else {
+        Duration::from_millis(TIMEOUT_MS)
     }
 }
 
@@ -54,14 +68,15 @@ mod tests {
         );
         assert_eq!(write_budget(Duration::ZERO), Err(GitError::Timeout.into()));
         assert_eq!(write_budget(WRITE_BUDGET), Ok(()));
-        assert!(WRITE_BUDGET < Limits::default().timeout && WRITE_BOUND > WRITE_BUDGET);
+        assert!(WRITE_BUDGET < timeout(false) && WRITE_BOUND > WRITE_BUDGET);
     }
 
-    /// What the application runs with.
+    /// What the application runs with; only the time differs in a test.
     #[test]
     fn the_default_limits_are_the_ones_named() {
         let limits = Limits::default();
-        assert_eq!(limits.timeout, Duration::from_secs(15));
+        assert_eq!(timeout(false), Duration::from_secs(15));
+        assert_eq!(limits.timeout, UNHURRIED);
         assert_eq!(limits.nodes, 20_000);
         assert_eq!(limits.memory, 1024 * 1024 * 1024);
     }

@@ -3,6 +3,8 @@
 //! only the index's own ignore rules show.
 #![cfg(windows)]
 
+use geppio_core::git::limits::NODES;
+
 use super::tests::{Fixture, history_of, real_status, rows, status_of};
 use super::tests_in_place::{
     change, edit_at, edited, junction, metadata, plain, plain_with, sorted, unix,
@@ -18,7 +20,15 @@ const UNKNOWN: &str = "[core]\n\trepositoryformatversion = 99\n";
 /// Whether plain Git, asked to ignore submodules, opens a repository of an unknown version
 /// during a status of the fixture, read with its own index or with the one at `index`.
 fn opens(fixture: &Fixture, index: Option<&str>) -> bool {
-    let args = ["status", "--porcelain=v1", "--ignore-submodules=all"];
+    // Git takes the marks off what is on disk in a sparse checkout, which the private
+    // configuration never says a project is.
+    let args = [
+        "-c",
+        "core.sparseCheckout=false",
+        "status",
+        "--porcelain=v1",
+        "--ignore-submodules=all",
+    ];
     let index = index.map(|index| ("GIT_INDEX_FILE", index));
     let output = plain_with(fixture, &args, index.as_slice());
     assert!(output.status.success(), "{output:?}");
@@ -201,17 +211,127 @@ fn a_sparse_index_is_expanded_in_place() {
     );
     assert!(!exists(&join(&fixture.repo, "src")).unwrap());
     fixture.write("docs/guia.md", "# Guia novo\n");
+    edit_at("ls-files", false, || {});
     let status = status_of(&mut GitStore::new(), &fixture.root());
+    assert!(edited(), "only Git can list what a folder stands for");
     assert_eq!(rows(&status), real_status(&fixture));
+    std::fs::write(metadata(&inner, "config"), UNKNOWN).unwrap();
+    assert!(opens(&fixture, None), "the control");
+    let index = private_index(&fixture);
+    let mut store = GitStore::new();
+    assert_eq!(status_of(&mut store, &fixture.root()), status);
+    assert!(edited());
+    assert!(!opens(&fixture, Some(&index)), "never entered");
+    let private = &store.known.formats[0].as_ref().unwrap().1;
+    assert!(!private.to_lowercase().contains("sparse"), "{private}");
     assert!(rows(&status).contains(&" M docs/guia.md".to_owned()));
     assert!(status.changes.iter().all(|c| !c.stage && !c.unstage));
 }
 
-/// Whatever stands in a submodule's place, Git opens nothing through it: an empty folder and a
-/// junction to a folder whose `.git` file names a repository are marked in the private index,
-/// and only they cost the two runs that mark them; nothing and a plain file need no mark. In
-/// conflict, where Git refuses the mark, an empty folder is shown, and a `.git` file and a
-/// junction refuse before Git's status starts, as does a name whose mark Git passes over.
+/// The files a folder of a sparse index stands for come from a tree of the repository, which
+/// may be made by anyone: more of them than an operation takes, or more of their names, one
+/// whose name this boundary does not take, and names out of the order Git writes them in,
+/// where Git would miss a submodule, refuse before its status starts.
+#[test]
+fn what_a_sparse_index_stands_for_is_checked() {
+    let Some(fixture) = Fixture::new("sparse-trees") else {
+        return;
+    };
+    fixture.init(SHA1, RefStorage::Files);
+    fixture.write("a.txt", "um\n");
+    fixture.write("pasta/b.txt", "um\n");
+    fixture.git(&["add", "--all"], b"");
+    fixture.git(&["commit", "--quiet", "--message=Um"], b"");
+    let sparse = [
+        "core.sparseCheckout",
+        "core.sparseCheckoutCone",
+        "index.sparse",
+    ];
+    for name in sparse {
+        fixture.git(&["config", name, "true"], b"");
+    }
+    std::fs::create_dir_all(metadata(&fixture, "info")).unwrap();
+    std::fs::write(metadata(&fixture, "info/sparse-checkout"), "/*\n!/*/\n").unwrap();
+    plain(&fixture, &["read-tree", "-mu", "HEAD"]);
+    let index = std::fs::read(metadata(&fixture, "index")).unwrap();
+    let bytes = |name: &str| -> Vec<u8> {
+        let pairs = name.as_bytes().chunks(2);
+        let pair = |two: &[u8]| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16).unwrap();
+        pairs.map(pair).collect()
+    };
+    let named = |name: &str| bytes(plain(&fixture, &["rev-parse", name]).trim());
+    let (folder, blob) = (named("HEAD:pasta"), named("HEAD:a.txt"));
+    let at = index.windows(20).position(|name| name == folder);
+    let at = at.expect("the control: a sparse index");
+    let tree = |mode: &str, names: &[&[u8]], object: &[u8]| {
+        let entry = |name: &&[u8]| [mode.as_bytes(), b" ", *name, b"\0", object].concat();
+        let content: Vec<u8> = names.iter().flat_map(entry).collect();
+        let write = ["hash-object", "-t", "tree", "-w", "--stdin", "--literally"];
+        bytes(
+            String::from_utf8(fixture.git(&write, &content))
+                .unwrap()
+                .trim(),
+        )
+    };
+    let ask_within = |nodes: usize, tree: &[u8], files: usize| {
+        let mut forged = index[..index.len() - 20].to_vec();
+        forged[at..at + 20].copy_from_slice(tree);
+        forged.extend(SHA1.digest(&forged));
+        std::fs::write(metadata(&fixture, "index"), forged).unwrap();
+        let listed = plain(&fixture, &["ls-files", "-z"]);
+        let listed = listed.split_terminator('\0').count();
+        assert_eq!(listed, files + 1, "Git lists it");
+        let limits = Limits {
+            nodes,
+            ..Limits::default()
+        };
+        edit_at("status", false, || {});
+        let cancel = AtomicBool::new(false);
+        let result = run_with(
+            &mut GitStore::new(),
+            Request::Status,
+            &fixture.root(),
+            &cancel,
+            limits,
+        );
+        let started = edited();
+        OBJECTS_EDIT.with(|e| *e.borrow_mut() = None);
+        (result.map(|_| ()), started)
+    };
+    let ask = |names: &[&[u8]]| ask_within(30, &tree("100644", names, &blob), names.len());
+    let refused = |error| (Err(error), false);
+    let index_refused = GitFailure::with(GitError::Unsupported, GitReason::Index);
+    assert_eq!(ask(&[b"a.txt", b"b.txt"]), (Ok(()), true), "the control");
+    assert_eq!(ask(&[b"b.txt", b"a.txt"]), refused(index_refused));
+    assert_eq!(ask(&[b"a\x7f.txt"]), refused(index_refused));
+    let many: Vec<String> = (0..30).map(|n| format!("{n:02}.txt")).collect();
+    let many: Vec<&[u8]> = many.iter().map(|name| name.as_bytes()).collect();
+    assert_eq!(ask(&many[..20]), (Ok(()), true), "the control");
+    let (result, started) = ask(&many);
+    assert_eq!(result.map_err(|e| e.kind), Err(GitError::Limit));
+    assert!(!started);
+    // Each file is in 31 folders that hold no other, so a few hundred have too many names.
+    let part = String::from('\u{4e2d}').repeat(63);
+    let part = part.as_bytes();
+    let mut deep = tree("100644", &[part], &blob);
+    for _ in 0..29 {
+        deep = tree("40000", &[part], &deep);
+    }
+    let apart: Vec<String> = (0..220).map(|n| format!("{n:063}")).collect();
+    let apart: Vec<&[u8]> = apart.iter().map(|name| name.as_bytes()).collect();
+    for (files, expected) in [(100, Ok(())), (220, Err(GitError::Limit))] {
+        let folder = tree("40000", &apart[..files], &deep);
+        let (result, started) = ask_within(NODES, &folder, files);
+        assert_eq!(started, expected.is_ok(), "{files}");
+        assert_eq!(result.map_err(|e| e.kind), expected, "{files}");
+    }
+}
+
+/// Whatever stands in a submodule's place, Git opens nothing through it, with no run more:
+/// nothing, a plain file, an empty folder and a junction to a folder whose `.git` file names a
+/// repository. In conflict, where a mark says nothing, an empty folder is shown, and a `.git`
+/// file and a junction refuse before Git's status starts. A name that Git would not mark is
+/// marked too.
 #[test]
 fn whatever_stands_in_a_submodules_place_stays_closed() {
     let Some(fixture) = Fixture::new("submodule-place") else {
@@ -246,7 +366,7 @@ fn whatever_stands_in_a_submodules_place_stays_closed() {
             _ => std::fs::remove_dir(&place).unwrap(),
         }
     }
-    assert_eq!(spent, [8, 8, 10, 10]);
+    assert_eq!(spent, [7; 4]);
     // The same entry in conflict.
     let head = plain(&fixture, &["rev-parse", "HEAD"]);
     let row = |stage: u8| format!("160000 {} {stage}\tmodulo\n", head.trim());
@@ -264,14 +384,22 @@ fn whatever_stands_in_a_submodules_place_stays_closed() {
     junction(&place, &beyond);
     assert_eq!(attempt(&root), refused(GitReason::WorktreeRedirect));
     std::fs::remove_dir(&place).unwrap();
-    // A name Git's rules refuse: it marks nothing and says it succeeded.
+    // A name Git's rules refuse: asked to mark it, Git marks nothing and says it succeeded.
     fixture.git(&["update-index", "--force-remove", "modulo"], b"");
     submodule(&fixture, "con .txt");
     plain(&fixture, &["update-index", "--skip-worktree", "con .txt"]);
     let listed = plain(&fixture, &["ls-files", "-t", "con .txt"]);
     assert_eq!(listed, "H con .txt\n", "the control");
     nested(&join(&fixture.repo, "con .txt"), &far);
-    assert_eq!(attempt(&root), refused(GitReason::Index));
+    let args = ["status", "--porcelain=v1", "--ignore-submodules=all"];
+    let stopped = plain_with(&fixture, &args, &[]);
+    let said = String::from_utf8_lossy(&stopped.stderr);
+    assert!(said.contains("con .txt/.git"), "the control: {said}");
+    let index = private_index(&fixture);
+    let shown = rows(&status_of(&mut GitStore::new(), &root));
+    assert!(edited());
+    assert_eq!(shown, [" M a.txt"]);
+    assert!(!opens(&fixture, Some(&index)), "never followed");
     std::fs::remove_dir_all(host(&join(&fixture.repo, "con .txt")).unwrap()).unwrap();
 }
 
@@ -312,6 +440,64 @@ fn a_folder_is_a_submodules_only_by_its_own_name() {
         std::fs::remove_dir_all(&place).unwrap();
         fixture.git(&["update-index", "--force-remove", entry], b"");
     }
+}
+
+/// An entry that says it is a submodule can have the name and the content of a file of ignore
+/// rules. Marked to be skipped with nothing in its place, Git would take the rules from it: it
+/// would show a folder that the walk left out, and follow its `.git` file, or hide new files.
+#[test]
+fn a_submodule_named_like_a_rule_file_rules_nothing() {
+    let Some(fixture) = Fixture::new("submodule-rules") else {
+        return;
+    };
+    let far = beside_unknown(&fixture);
+    fixture.write("novo.txt", "novo\n");
+    std::fs::create_dir_all(metadata(&fixture, "info")).unwrap();
+    std::fs::write(metadata(&fixture, "info/exclude"), "x/\n").unwrap();
+    nested(&join(&fixture.repo, "x"), &far);
+    for rules in ["!x/\n", "*\n"] {
+        let write = ["hash-object", "-w", "--stdin"];
+        let blob = String::from_utf8(fixture.git(&write, rules.as_bytes())).unwrap();
+        let entry = format!("160000,{},.gitignore", blob.trim());
+        fixture.git(&["update-index", "--add", "--cacheinfo", &entry], b"");
+        let has = |rows: &[String], row: &str| rows.iter().any(|r| r == row);
+        let shown = plain_rows(&fixture);
+        assert_eq!(
+            (has(&shown, "?? x/"), has(&shown, "?? novo.txt")),
+            (false, true)
+        );
+        assert_eq!(attempt(&fixture.root()), (Ok(shown), true), "{rules}");
+        // Marked by another program, the control: Git takes the rules from it.
+        plain(&fixture, &["update-index", "--skip-worktree", ".gitignore"]);
+        let control = plain_rows(&fixture);
+        let expected = (rules == "!x/\n", rules != "*\n");
+        let found = (has(&control, "?? x/"), has(&control, "?? novo.txt"));
+        assert_eq!(found, expected, "the control: {control:?}");
+        fixture.git(&["update-index", "--force-remove", ".gitignore"], b"");
+    }
+}
+
+/// A submodule only intended, a plain file in its place since, is shown as Git shows it.
+#[test]
+fn a_file_in_the_place_of_an_intended_submodule_shows() {
+    let (Some(fixture), Some(mut inner)) = (Fixture::new("intended"), Fixture::new("intended-in"))
+    else {
+        return;
+    };
+    beside_unknown(&fixture);
+    inner.repo = join(&fixture.repo, "modulo");
+    std::fs::create_dir(&inner.repo).unwrap();
+    inner.init(SHA1, RefStorage::Files);
+    inner.git(&["commit", "--quiet", "--allow-empty", "--message=Um"], b"");
+    fixture.git(&["add", "--intent-to-add", "modulo"], b"");
+    std::fs::remove_dir_all(&inner.repo).unwrap();
+    std::fs::write(&inner.repo, "texto\n").unwrap();
+    let shown = plain_rows(&fixture);
+    assert!(
+        shown.iter().any(|row| row.ends_with(" modulo")),
+        "{shown:?}"
+    );
+    assert_eq!(attempt(&fixture.root()), (Ok(shown), true));
 }
 
 /// Ignore rules that only the index holds, marked to be skipped with their file missing, are

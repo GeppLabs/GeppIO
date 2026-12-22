@@ -1,9 +1,9 @@
 //! The scenarios timed from an input to the first frame that shows its result, which the
 //! application times itself (`stats`' `since_input`): a save to the Git result that follows
-//! it, and a file opened from the Explorer to its text. Between the input and that frame
-//! the runner reads only `stats`, which draws nothing, so every frame counted is one the
-//! application drew for the input; how often it reads changes nothing in the number, which
-//! the application's own clock gives.
+//! it, Refresh to the status it brings, and a file opened from the Explorer to its text.
+//! Between the input and that frame the runner reads only `stats`, which draws nothing, so
+//! every frame counted is one the application drew for the input; how often it reads changes
+//! nothing in the number, which the application's own clock gives.
 use std::{
     path::Path,
     thread,
@@ -170,6 +170,21 @@ pub fn git_save_deep(executable: &Path) -> Result<Run, Failure> {
     git_save_in(executable, fixtures::git_deep, fixtures::GIT_DEEP)
 }
 
+/// Refresh to the status of the whole project it brings, in the repository of 1,000 files.
+pub fn git_refresh(executable: &Path) -> Result<Run, Failure> {
+    git_refresh_in(executable, fixtures::git_small, fixtures::GIT_SMALL)
+}
+
+/// The same in the repository of 10,000 files.
+pub fn git_refresh_large(executable: &Path) -> Result<Run, Failure> {
+    git_refresh_in(executable, fixtures::git_large, fixtures::GIT_LARGE)
+}
+
+/// The same in the repository of 900 files in 225 folders.
+pub fn git_refresh_deep(executable: &Path) -> Result<Run, Failure> {
+    git_refresh_in(executable, fixtures::git_deep, fixtures::GIT_DEEP)
+}
+
 /// Refuses the status `last` of a save (`gitRun.last`) unless one Git program answered it,
 /// asked about the saved file alone. An application from before `scope` says neither, and is
 /// timed as it is.
@@ -183,19 +198,14 @@ pub(super) fn about_the_file(last: &Value) -> Result<(), Failure> {
     }
 }
 
-/// `notes.txt` opened, then per sample: a character typed at its start or, in turn, deleted
-/// again, the window at rest, Ctrl+S, and the time from that keystroke to the end of the first
-/// frame painted after the window took the Git result that followed the save. The state's
-/// `gitRun` gives how that status went: its wait, its run per phase, the Git programs it
-/// started, its private copy. A result that is a snapshot must be about the saved file alone,
-/// and show it modified after one save and no more after the next, so each save changes what
-/// is shown; a refusal is noted, and an `unsupported` one fails the run in the SHA-256
-/// repository. The window at rest includes the status of the whole project that may follow.
-fn git_save_in(
+/// The application with its Code experience open, its case's project the generated `repository`
+/// ([`open_repository`] opens it), what that repository holds noted.
+fn repository_in(
     executable: &Path,
     prepare: Prepare,
     repository: fixtures::Repository,
-) -> Result<Run, Failure> {
+    run: &mut Run,
+) -> Result<Session, Failure> {
     if let Some(why) = git_missing() {
         return Err(Failure::new(format!("it needs Git: {why}")));
     }
@@ -203,8 +213,7 @@ fn git_save_in(
         prepare: Some(prepare),
         ..Launch::PLAIN
     };
-    let mut run = Run::default();
-    let mut s = drive::open(executable, launch, &mut run)?;
+    let mut s = drive::open(executable, launch, run)?;
     let (files, bytes) = s.project_folder().map_or((0, 0), objects);
     run.notes.push(format!(
         "{} tracked files of {} bytes of generated text in {} folders; {files} object files \
@@ -223,24 +232,57 @@ fn git_save_in(
         crate::cases::FILES,
     ));
     experience_code(&mut s)?;
+    Ok(s)
+}
+
+/// The numbers of the status `last` (`gitRun.last`), each in its reading.
+fn read_status(run: &mut Run, last: &Value) -> Result<(), Failure> {
+    let number = |value: &Value, key: &str| {
+        value[key].as_u64().ok_or_else(|| {
+            Failure::new(format!(
+                "the state's `gitRun` has no number `{key}`: {last}"
+            ))
+        })
+    };
+    for (key, name) in PHASES {
+        read(run, name, number(&last["phasesUs"], key)?);
+    }
+    for (key, name) in RUN {
+        read(run, name, number(last, key)?);
+    }
+    Ok(())
+}
+
+/// `notes.txt` opened, then per sample: a character typed at its start or, in turn, deleted
+/// again, the window at rest, Ctrl+S, and the time from that keystroke to the end of the first
+/// frame painted after the window took the Git result that followed the save. The state's
+/// `gitRun` gives how that status went: its wait, its run per phase, the Git programs it
+/// started, its private copy. A result that is a snapshot must be about the saved file alone,
+/// and show it modified after one save and no more after the next, so each save changes what
+/// is shown; a refusal as a limit fails the run, and so does an `unsupported` one in the
+/// SHA-256 repository; any other is noted. The window at rest includes the status of the whole
+/// project that may follow.
+fn git_save_in(
+    executable: &Path,
+    prepare: Prepare,
+    repository: fixtures::Repository,
+) -> Result<Run, Failure> {
+    let mut run = Run::default();
+    let mut s = repository_in(executable, prepare, repository, &mut run)?;
     let opened = open_repository(&mut s, repository.entries())?;
     run.notes.push(format!(
         "the first Git check of the project, at its opening: {}",
         opened["gitRun"]["last"]
     ));
-    // The SHA-256 scenario times what reading that format made possible: a refusal of the
-    // format fails it. The state names a failure's kind only, and in this generated
-    // repository `unsupported` comes only from the configuration, the metadata or the index
-    // listing; any other code (a timeout of the slow first check) is noted, as in
-    // `t-git-save`.
+    // None of these repositories passes a limit. The SHA-256 scenario times what reading that
+    // format made possible: a refusal of the format fails it. The state names a failure's kind
+    // only, and in this generated repository `unsupported` comes only from the configuration,
+    // the metadata or the index. Any other code (a timeout of the slow first check) is noted.
     let strict = repository.format == crate::cases::SHA256;
-    let format_refused = |code: &str| strict && code == "unsupported";
-    if let Some(code) = opened["git"]["error"]
-        .as_str()
-        .filter(|c| format_refused(c))
-    {
+    let fails = |code: &str| code == "limit" || (strict && code == "unsupported");
+    if let Some(code) = opened["git"]["error"].as_str().filter(|c| fails(c)) {
         return Err(Failure::new(format!(
-            "Git refused the SHA-256 repository at its opening ({code}): {}",
+            "Git refused the repository at its opening ({code}): {}",
             opened["git"]
         )));
     }
@@ -275,9 +317,9 @@ fn git_save_in(
         }
         let last = &git_run["last"];
         match last["error"].as_str() {
-            Some(code) if format_refused(code) => {
+            Some(code) if fails(code) => {
                 return Err(Failure::new(format!(
-                    "Git refused the SHA-256 repository after a save ({code})"
+                    "Git refused the repository after a save ({code})"
                 )));
             }
             Some(code) => refused.push(code.to_owned()),
@@ -300,19 +342,7 @@ fn git_save_in(
             // A status of the whole project follows this answer: its frame dims the Git panel.
             let followed = state["git"]["busy"] == Value::Bool(true);
             read(&mut run, "followed", followed.into());
-            let number = |value: &Value, key: &str| {
-                value[key].as_u64().ok_or_else(|| {
-                    Failure::new(format!(
-                        "the state's `gitRun` has no number `{key}`: {last}"
-                    ))
-                })
-            };
-            for (key, name) in PHASES {
-                read(&mut run, name, number(&last["phasesUs"], key)?);
-            }
-            for (key, name) in RUN {
-                read(&mut run, name, number(last, key)?);
-            }
+            read_status(&mut run, last)?;
         }
     }
     run.notes.push(if refused.is_empty() {
@@ -326,6 +356,84 @@ fn git_save_in(
         format!(
             "Git refused the status after the saves ({}); samples from Ctrl+S to the end of \
              the first frame painted after the window took the refusal",
+            refused.join(", ")
+        )
+    });
+    s.close()?;
+    Ok(run)
+}
+
+/// The project opened with one file changed on disk, its Git panel shown, then per sample, the
+/// window at rest: Refresh clicked, and the time from that click to the end of the first frame
+/// painted after the window took the status it brought. The status must be about the whole
+/// project and show that file and no other as modified; a refusal as a limit fails, and any
+/// other is noted with its code.
+fn git_refresh_in(
+    executable: &Path,
+    prepare: Prepare,
+    repository: fixtures::Repository,
+) -> Result<Run, Failure> {
+    let mut run = Run::default();
+    let mut s = repository_in(executable, prepare, repository, &mut run)?;
+    let changed = s
+        .project_folder()
+        .map(|folder| folder.join(repository.saved()))
+        .ok_or_else(|| Failure::new("the case has no project folder"))?;
+    std::fs::write(&changed, b"alpha\nbeta\ndelta\n")
+        .map_err(|e| Failure::new(format!("{}: {e}", repository.saved())))?;
+    let opened = open_repository(&mut s, repository.entries())?;
+    run.notes.push(format!(
+        "the first Git check of the project, at its opening: {}",
+        opened["gitRun"]["last"]
+    ));
+    s.click("code-activity-git")?;
+    s.wait_for("the Git panel", |st| st["codeActivity"] == "git")?;
+    let row = format!(" M {}", repository.saved());
+    let mut refused = Vec::new();
+    for index in 0..ASIDE + MEASURED {
+        drive::at_rest(&mut s, &mut run, "before the refresh")?;
+        let applied = s.state()?["gitRun"]["applied"].as_u64().unwrap_or(0);
+        s.click("git-code-refresh")?;
+        let reached = shown(&mut s, "git")?;
+        let state = s.state()?;
+        let git_run = &state["gitRun"];
+        let last = &git_run["last"];
+        // An application from before `scope` says none, and only had this one.
+        let whole = last["scope"].as_str().is_none_or(|scope| scope == "full");
+        if git_run["applied"].as_u64() != Some(applied + 1) || !whole {
+            return Err(Failure::new(format!(
+                "the window did not take the one status Refresh asked for: {git_run}"
+            )));
+        }
+        match last["error"].as_str() {
+            Some("limit") => {
+                return Err(Failure::new("the status was refused as a limit"));
+            }
+            Some(code) => refused.push(code.to_owned()),
+            None if state["git"]["changes"] == serde_json::json!([row]) => {}
+            None => {
+                return Err(Failure::new(format!(
+                    "the status does not show {row:?} alone: {}",
+                    state["git"]
+                )));
+            }
+        }
+        sample(&mut run, index, reached);
+        if index >= ASIDE {
+            read_status(&mut run, last)?;
+        }
+    }
+    run.notes.push(if refused.is_empty() {
+        format!(
+            "each status of the whole project showed {} modified and nothing else; samples \
+             from the click on Refresh to the end of the first frame painted after the window \
+             took it",
+            repository.saved()
+        )
+    } else {
+        format!(
+            "Git refused the status ({}); samples from the click on Refresh to the end of the \
+             first frame painted after the window took the refusal",
             refused.join(", ")
         )
     });

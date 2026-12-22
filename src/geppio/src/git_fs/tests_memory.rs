@@ -11,6 +11,8 @@ use geppio_core::git::limits::MEMORY;
 /// 64 MiB: enough for every run on a small repository (about 10 MiB), too little for the
 /// prepared inputs.
 const SMALL: usize = MEMORY / 16;
+/// 4 MiB: too little for any Git.
+const TINY: usize = MEMORY / 256;
 
 /// The first line Git prints for a command.
 fn printed(fixture: &Fixture, args: &[&str], input: &[u8]) -> String {
@@ -83,7 +85,8 @@ fn read(fixture: &Fixture, args: &[&str], output: usize, memory: usize) -> R<Vec
 
 /// A commit whose tree expands without end: its status and its details stop as a limit, not at
 /// the deadline, and leave no private folder; the same operations work on an ordinary commit
-/// under the same bound, before and after.
+/// under the same bound, before and after. The bound is the operation's own: with too little
+/// for any Git, the ordinary commit stops as a limit too.
 #[test]
 fn a_tree_that_expands_without_end_is_a_limit() {
     let Some(fixture) = Fixture::new("endless-tree") else {
@@ -93,40 +96,44 @@ fn a_tree_that_expands_without_end_is_a_limit() {
     let root = fixture.root();
     let cancel = AtomicBool::new(false);
     let mut store = GitStore::new();
-    // The tree passes the bound in about a second, and would take far more than this time to
-    // pass the application's own.
-    let limits = Limits {
-        timeout: Duration::from_secs(8),
-        memory: SMALL,
-        ..Limits::default()
-    };
     let ordinary = printed(&fixture, &["rev-parse", "HEAD"], b"");
     let expected = rows(&status_of(&mut store, &root));
-    let ask = |store: &mut GitStore, request| {
+    let ask = |store: &mut GitStore, request, memory| {
+        let limits = Limits {
+            memory,
+            ..Limits::default()
+        };
         let result = run_with(store, request, &root, &cancel, limits);
         let last = LAST_TEMPORARY.with(|t| t.borrow().clone()).unwrap();
         assert!(!exists(&last).unwrap(), "private copies are removed");
         result
     };
-    let status = |store: &mut GitStore| {
-        ask(store, Request::Status).map(|reply| match reply {
+    let status_in = |store: &mut GitStore, memory| {
+        ask(store, Request::Status, memory).map(|reply| match reply {
             Reply::Status(status) => rows(&status),
             other => panic!("status: {other:?}"),
         })
     };
-    assert_eq!(status(&mut store).as_ref(), Ok(&expected));
+    let details = |store: &mut GitStore, memory| {
+        let page = match history_of(store, &root) {
+            Ok(Reply::Page(page)) => page,
+            other => panic!("history: {other:?}"),
+        };
+        let commit = Request::HistoryCommit {
+            snapshot: page.snapshot,
+            commit: page.commits[0].id,
+        };
+        ask(store, commit, memory).map(|_| ())
+    };
+    assert_eq!(status_in(&mut store, SMALL).as_ref(), Ok(&expected));
+    assert_eq!(details(&mut store, SMALL), Ok(()));
+    assert_eq!(status_in(&mut store, TINY), Err(GitFailure::limit()));
+    assert_eq!(details(&mut store, TINY), Err(GitFailure::limit()));
     commit(&fixture, &endless_tree(&fixture));
-    assert_eq!(status(&mut store), Err(GitFailure::limit()));
-    let Ok(Reply::Page(page)) = history_of(&mut store, &root) else {
-        panic!("history");
-    };
-    let details = Request::HistoryCommit {
-        snapshot: page.snapshot,
-        commit: page.commits[0].id,
-    };
-    assert_eq!(ask(&mut store, details), Err(GitFailure::limit()));
+    assert_eq!(status_in(&mut store, SMALL), Err(GitFailure::limit()));
+    assert_eq!(details(&mut store, SMALL), Err(GitFailure::limit()));
     fixture.git(&["update-ref", "refs/heads/main", &ordinary], b"");
-    assert_eq!(status(&mut store), Ok(expected));
+    assert_eq!(status_in(&mut store, SMALL), Ok(expected));
 }
 
 /// An index that takes hundreds of times its size once read stops as a limit. The command asks

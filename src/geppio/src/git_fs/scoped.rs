@@ -23,13 +23,14 @@ use std::collections::btree_map::Entry;
 use geppio_core::explorer::listing::StatKind;
 use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::config::RefStorage;
-use geppio_core::git::limits::OUTPUT;
+use geppio_core::git::limits::STATUS_OUTPUT;
 use geppio_core::git::names::{Found, fold};
 use geppio_core::git::{GitFailure, GitStatus, merge, owed, status as git_status};
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
 
-use super::base::{Base, INFO, RULES, Rules, kind, program, rules_at};
+use super::base::{Base, INFO, RULES, Rules, kind, rules_at};
+use super::known::Program;
 use super::{
     GitStore, R, Reply, Run, STATUS, exists, inspect, join, make_dir, objects, set_modified,
     write_new,
@@ -83,7 +84,8 @@ impl Run<'_> {
         }
         let git = paths::join(&root, ".git");
         self.executable = git_process::resolve_executable()?;
-        if program(&self.executable)? != base.program || self.steering(&git)? != base.steering {
+        let program = Program::of(&self.executable)?;
+        if program != base.program || self.steering(&git)? != base.steering {
             return Err(NOT_ALONE);
         }
         let mut names = Vec::new();
@@ -109,11 +111,9 @@ impl Run<'_> {
         self.timing.mark(Phase::Copy);
         // The object folder is named only once Git confirmed the formats of a configuration
         // like this one, as in a whole status.
-        let formats = Some((base.version.clone(), base.config.clone()));
-        if store.confirmed != formats && store.confirmed_alone != formats {
-            self.confirm(base.format, RefStorage::Files)?;
-            store.confirmed_alone = formats;
-        }
+        let private = (base.version.as_str(), base.config.as_str());
+        let formats = (base.format, RefStorage::Files);
+        self.formats(&mut store.known, private, formats, true)?;
         self.timing.mark(Phase::Setup);
         let times = objects::times(&git)?;
         if base.objects.1 != times {
@@ -126,10 +126,12 @@ impl Run<'_> {
         let mut args = STATUS.to_vec();
         args.push("--");
         args.extend(names.iter().map(String::as_str));
-        let output = self.invoke(&args, OUTPUT, Io::default())?;
+        let output = self.invoke(&args, STATUS_OUTPUT, Io::default())?;
         self.timing.mark(Phase::Status);
-        let fresh = git_status::parse(&output, &mut || store.issue())?;
-        let mut changes = merge::merge(&snapshot.changes, &names, fresh).ok_or(NOT_ALONE)?;
+        // Its `HEAD` is the one of the private folder.
+        let fresh = git_status::parse(&output, base.format, &mut || store.issue())?;
+        let merged = merge::merge(&snapshot.changes, &names, fresh.changes);
+        let mut changes = merged.ok_or(NOT_ALONE)?;
         self.timing.mark(Phase::Parse);
         // Before the files are read: a folder of the way can be a link by now.
         if self.way(&root, &names, base)? != way {

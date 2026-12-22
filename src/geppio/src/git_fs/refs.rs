@@ -11,6 +11,7 @@ use geppio_core::host::Expect;
 use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 
+use super::known::Known;
 use super::{R, Run, exists, inspect, list, lstat, make_dir};
 use crate::git_process::Io;
 
@@ -56,8 +57,9 @@ impl Run<'_> {
     /// a commit is unborn only when `show-ref --exists` finds its reference missing (exit code
     /// 2) and Git's full listing of the references does not hold it either ([`Run::listed`]).
     /// Anything else refuses as metadata. `packed-refs` is checked by its layout beforehand
-    /// ([`listing::packed_refs`]).
-    pub(super) fn head(&self, format: ObjectFormat) -> R<Head> {
+    /// ([`listing::packed_refs`]). That the object is a commit is kept with the object folder it
+    /// was read from.
+    pub(super) fn head(&self, known: &mut Known, format: ObjectFormat) -> R<Head> {
         let refused = || GitFailure::with(GitError::Unsupported, GitReason::Metadata);
         let read = |args: &[&str], none: i32| match self.query(args, none) {
             Err(e) if e.kind == GitError::Unavailable => Err(refused()),
@@ -81,7 +83,38 @@ impl Run<'_> {
             }
             _ => {}
         }
+        known.commit = self.objects.clone().zip(oid.clone());
         Ok(Head { reference, oid })
+    }
+
+    /// The `HEAD` that a status compared the project with, as it told it: the commit `oid` and
+    /// the branch, each `None` where it told none or not for certain
+    /// ([`git_status::Answer`]). It stands as told where it names a branch and an object that
+    /// [`Run::head`] found to be a commit before, in the same object folder: a status does not
+    /// say what its object is, and takes the branch of an unreadable reference for one without a
+    /// commit. Anything else is read again as `head` does, and refuses unless both have a commit
+    /// or none, and no two branches are named.
+    pub(super) fn told(
+        &self,
+        known: &mut Known,
+        (oid, branch): (Option<String>, Option<String>),
+        format: ObjectFormat,
+    ) -> R<Head> {
+        let commit = known.commit.as_ref();
+        let read = commit.is_some_and(|(folder, commit)| {
+            Some(folder) == self.objects.as_ref() && Some(commit) == oid.as_ref()
+        });
+        if branch.is_some() && read {
+            return Ok(Head {
+                reference: branch,
+                oid,
+            });
+        }
+        let head = self.head(known, format)?;
+        if head.oid.is_some() != oid.is_some() || (branch.is_some() && branch != head.reference) {
+            return Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
+        }
+        Ok(head)
     }
 
     /// Whether Git's full listing of the private copy's references (`for-each-ref`, which

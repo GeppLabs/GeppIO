@@ -155,9 +155,9 @@ fn prefixes(name: &str) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
 
-    fn entry(mode: &str, name: &str, stage: u8) -> Tracked {
+    fn entry(mode: &'static str, name: &str, stage: u8) -> Tracked {
         Tracked {
-            mode: mode.to_owned(),
+            mode,
             name: name.to_owned(),
             stage,
             skipped: false,
