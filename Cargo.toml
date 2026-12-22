@@ -18,7 +18,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.67"
+version = "0.2.0-beta.68"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -58,7 +58,7 @@ alacritty_terminal = { version = "=0.26.0", default-features = false }
 # support line 48, runtime only. No compiler (the module is precompiled at build time, in
 # src/geppio-plugin-engine/module), no system interface, no component model, no threads, no
 # garbage-collected proposals, no cache, profiling or debugger support.
-wasmtime = { version = "=48.0.11", default-features = false, features = ["runtime", "std"] }
+wasmtime = { version = "=48.0.12", default-features = false, features = ["runtime", "std"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

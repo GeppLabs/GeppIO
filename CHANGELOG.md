@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.68
+
+- Nothing changes in what you see. The library that will run plugins moves to its security patch release 48.0.12, which fixes three vulnerabilities published on 2026-12-17. The plugin engine's module, built again with it, is byte for byte the same. The application does not contain that library yet, so it was not exposed.
+
 ## 0.2.0-beta.67
 
 - Nothing changes in what you see. The checks of the plugin engine's module on GitHub now check GeppUI out beside GeppIO at the recorded commit, as the other checks do: its tool builds against the whole workspace, which takes the libraries from GeppUI. The checks of 0.2.0-beta.66 failed there for that reason, so 0.2.0-beta.66 has no pre-release; this version carries its changes.
