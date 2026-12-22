@@ -2,9 +2,11 @@
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
 //! no I/O or clock, a plugin host that reads no clock and reaches the file system only through
 //! its grants file, record types that hold no value type of the JSON library, libraries that
-//! name no product, and the absence of cargo configuration directories. The libraries' files
-//! are GeppUI's, beside the repository ([`crate::sibling`]).
+//! name no product and hold all their code in their own folders, Rust files that these checks
+//! read as the compiler does, and the absence of cargo configuration directories. The
+//! libraries' files are GeppUI's, beside the repository ([`crate::sibling`]).
 
+mod containment;
 mod directions;
 mod engine;
 mod host;
@@ -12,11 +14,14 @@ mod libraries;
 mod lockfiles;
 mod manifests;
 mod purity;
+mod readable;
 mod records;
 mod sources;
 
 pub use engine::{ENGINE_MODULE_MANIFEST, ENGINE_MODULE_MEMBERS};
-pub use manifests::{UI_FRAMEWORK_CRATES, UI_FRAMEWORK_REPOSITORY, check_workspace_features};
+pub use manifests::{
+    UI_FRAMEWORK_CRATES, UI_FRAMEWORK_REPOSITORY, check_lines, check_workspace_features,
+};
 pub use sources::SOURCE_FOLDERS;
 
 use crate::metadata::Metadata;
@@ -40,6 +45,8 @@ pub struct Inputs<'a> {
     /// `(path, text)` of each file in [`LOCKFILES`].
     pub lockfiles: &'a [(String, Option<String>)],
     pub entries: &'a [Entry],
+    /// The entries under [`crate::sibling::SOURCES`], the ones the walk skips included.
+    pub library_entries: &'a [Entry],
     /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDERS`] and of the libraries'
     /// (under [`crate::sibling::SOURCES`]).
     pub rust_sources: &'a [(String, String)],
@@ -52,6 +59,9 @@ pub fn framework_pin(root_manifest: &str) -> Option<String> {
 
 pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     let mut violations = check_locations(inputs.metadata);
+    violations.extend(containment::check_targets(inputs.metadata));
+    violations.extend(containment::check_tree(inputs.library_entries));
+    violations.extend(readable::check_editions(inputs.metadata));
     violations.extend(directions::check_declared(inputs.metadata));
     violations.extend(directions::check_reachability(inputs.metadata));
     violations.extend(directions::check_no_compiler(inputs.metadata));
@@ -81,6 +91,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
             violations.push(missing(path));
             continue;
         };
+        violations.extend(readable::check_manifest_edition(path, text));
         if path == ENGINE_MODULE_MANIFEST {
             violations.extend(engine::check_root(text));
         } else {
@@ -114,9 +125,11 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     }
     violations.extend(sources::check_cargo_configuration(inputs.entries));
     for (path, text) in inputs.rust_sources {
+        violations.extend(readable::check_readable(path, text));
         violations.extend(sources::check_unsafe(path, text));
         violations.extend(sources::check_terminal_modules(path, text));
         violations.extend(sources::check_model_disk(path, text));
+        violations.extend(containment::check_source(path, text));
         violations.extend(purity::check_pure(path, text));
         violations.extend(host::check_host(path, text));
         violations.extend(records::check_records(path, text));
@@ -155,7 +168,7 @@ fn check_locations(metadata: &Metadata) -> Vec<Violation> {
         .path_packages()
         .into_iter()
         .filter(|package| {
-            !manifests::inside_repository("", &package.manifest)
+            !manifests::stays_inside("", &package.manifest)
                 && !library(&package.name, &package.manifest)
         })
         .map(|package| {

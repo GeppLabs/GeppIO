@@ -14,6 +14,7 @@ The libraries live in `GeppLabs/GeppUI`, checked out beside this folder as `../G
 - Element ids derive from the id the caller passes, so two instances in one window never collide. Focus handles come from the window's registry (`focus::Registry`), which forgets what is no longer drawn.
 - Test hooks (the frozen clock, probes) compile only with the `test-support` or `automation` feature.
 - No `unsafe`, no FFI.
+- All of a library's code lies in its own folder: no build script, `links`, macro crate or program, no `path` attribute and no `include!`; `include_str!` and `include_bytes!` take one literal path inside the folder. `xtask check policy` refuses the rest (`docs/architecture/crates.md`).
 - Public items are documented. Ids and themes are supplied by the consumer.
 - A change to the public API must still build GeppUI's `examples/geppui-consumer` (GeppUI's checks build it).
 - See the `structuring-crates` and `building-ui` skills and `docs/architecture/crates.md`.

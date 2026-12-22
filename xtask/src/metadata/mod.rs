@@ -1,6 +1,7 @@
 //! The parts of `cargo metadata --format-version 1` the policy checks read: the workspace
 //! members, the packages built from a path (the members and the component libraries beside
-//! the repository), every package's declared dependencies and the resolved dependency graph.
+//! the repository), every package's targets and declared dependencies and the resolved
+//! dependency graph.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +22,24 @@ pub struct Package {
     pub dependencies: Vec<String>,
     /// The normal ones among them: what the package links at run time.
     pub runtime: Vec<String>,
+    /// Everything cargo can build of the package, its build script included.
+    pub targets: Vec<Target>,
+    /// The native library its manifest says it links (`links`).
+    pub links: Option<String>,
+}
+
+/// One thing cargo can build of a package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub name: String,
+    /// What it is, in cargo's words (`bin`, `test`, `custom-build`, ...); a library has its
+    /// crate types here, `lib` when its manifest names none.
+    pub kind: Vec<String>,
+    /// The path of its root source file, relative as [`Package::manifest`] is. A `..` the
+    /// manifest wrote stays in it.
+    pub src_path: String,
+    /// The edition of Rust it is compiled as.
+    pub edition: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -62,22 +81,8 @@ impl Metadata {
         let mut features = BTreeMap::new();
         for node in nodes {
             let id = field_str(node, "id")?.to_owned();
-            let dependencies = node
-                .get("dependencies")
-                .and_then(Value::as_array)
-                .ok_or(Error::Metadata("resolve.nodes.dependencies"))?
-                .iter()
-                .map(|id| id.as_str().map(str::to_owned))
-                .collect::<Option<Vec<_>>>()
-                .ok_or(Error::Metadata("resolve.nodes.dependencies"))?;
-            let turned_on = node
-                .get("features")
-                .and_then(Value::as_array)
-                .ok_or(Error::Metadata("resolve.nodes.features"))?
-                .iter()
-                .map(|feature| feature.as_str().map(str::to_owned))
-                .collect::<Option<Vec<_>>>()
-                .ok_or(Error::Metadata("resolve.nodes.features"))?;
+            let dependencies = strings(node.get("dependencies"), "resolve.nodes.dependencies")?;
+            let turned_on = strings(node.get("features"), "resolve.nodes.features")?;
             features.insert(id.clone(), turned_on);
             graph.insert(id, dependencies);
         }
@@ -143,6 +148,17 @@ fn field_str<'a>(value: &'a Value, field: &'static str) -> Result<&'a str, Error
         .ok_or(Error::Metadata(field))
 }
 
+/// The texts of the array `value`, named `field` in the error when it is anything else.
+fn strings(value: Option<&Value>, field: &'static str) -> Result<Vec<String>, Error> {
+    value
+        .and_then(Value::as_array)
+        .ok_or(Error::Metadata(field))?
+        .iter()
+        .map(|text| text.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Error::Metadata(field))
+}
+
 fn parse_package(package: &Value, workspace_root: &str) -> Result<Package, Error> {
     let declared = package
         .get("dependencies")
@@ -161,6 +177,19 @@ fn parse_package(package: &Value, workspace_root: &str) -> Result<Package, Error
     // `source` is null for a package built from a path.
     let local = package.get("source").is_none_or(Value::is_null);
     let manifest_path = field_str(package, "manifest_path")?;
+    let targets = package
+        .get("targets")
+        .and_then(Value::as_array)
+        .ok_or(Error::Metadata("packages.targets"))?
+        .iter()
+        .map(|target| parse_target(target, workspace_root, local))
+        .collect::<Result<Vec<_>, _>>()?;
+    // Always there, null for a package that links none.
+    let links = match package.get("links") {
+        Some(Value::Null) => None,
+        Some(Value::String(library)) => Some(library.clone()),
+        _ => return Err(Error::Metadata("packages.links")),
+    };
     Ok(Package {
         id: field_str(package, "id")?.to_owned(),
         name: field_str(package, "name")?.to_owned(),
@@ -168,6 +197,18 @@ fn parse_package(package: &Value, workspace_root: &str) -> Result<Package, Error
         local,
         dependencies,
         runtime,
+        targets,
+        links,
+    })
+}
+
+fn parse_target(target: &Value, workspace_root: &str, local: bool) -> Result<Target, Error> {
+    let src_path = field_str(target, "src_path")?;
+    Ok(Target {
+        name: field_str(target, "name")?.to_owned(),
+        kind: strings(target.get("kind"), "packages.targets.kind")?,
+        src_path: relative(src_path, workspace_root, local),
+        edition: field_str(target, "edition")?.to_owned(),
     })
 }
 

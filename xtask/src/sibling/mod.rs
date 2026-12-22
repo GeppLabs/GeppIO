@@ -10,9 +10,9 @@
 //! its `src/`, nor a library's folder, nor anything under them is a symbolic link.
 //!
 //! The libraries' own rules run on GeppUI's files in the other checks: the crate directions,
-//! the manifests, `unsafe` and the product's names in `check policy`, the pt-BR catalog texts
-//! in `check i18n`, the size limit and its allowances in `check size`. Their paths start with
-//! [`SOURCES`].
+//! the manifests, `unsafe`, the product's names and no code from outside a library's folder in
+//! `check policy`, the pt-BR catalog texts in `check i18n`, the size limit and its allowances
+//! in `check size`. Their paths start with [`SOURCES`].
 
 use std::collections::BTreeSet;
 
@@ -293,7 +293,11 @@ fn check_root_libraries(root_manifest: &str) -> Vec<Violation> {
 /// would take into this workspace's shipped build.
 fn check_geppui_manifest(text: &str, pin: Option<&str>) -> Vec<Violation> {
     let manifest = Manifest::parse(text);
-    let mut violations = crate::policy::check_workspace_features(ROOT_MANIFEST, &manifest);
+    let mut violations = crate::policy::check_lines(ROOT_MANIFEST, &manifest);
+    violations.extend(crate::policy::check_workspace_features(
+        ROOT_MANIFEST,
+        &manifest,
+    ));
     let repository = manifest
         .table("workspace.package")
         .and_then(|table| table.get("repository"))

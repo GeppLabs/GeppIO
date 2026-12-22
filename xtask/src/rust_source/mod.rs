@@ -5,41 +5,15 @@
 //! raw `r#"..."#`, with or without a `b` or `c` prefix) becomes `""` and every character
 //! literal becomes `''`. The newlines a comment or literal spans are kept, so line numbers
 //! stay true. Lifetimes and labels (`'a`) are kept as they are. [`literals_at`] gives the
-//! values of the string literals instead.
+//! values of the string literals instead, and [`scan`] both, each literal with its place in
+//! the code.
 
 mod literals;
 
-pub use literals::literals_at;
+pub use literals::{Literal, literals_at, scan};
 
 pub fn strip(source: &str) -> String {
-    let characters: Vec<char> = source.chars().collect();
-    let mut out = String::with_capacity(source.len());
-    let mut index = 0;
-    while index < characters.len() {
-        let character = characters[index];
-        let next = characters.get(index + 1).copied();
-        index = match (character, next) {
-            ('/', Some('/')) => line_comment(&characters, index, &mut out),
-            ('/', Some('*')) => block_comment(&characters, index, &mut out),
-            ('"', _) => string(&characters, index + 1, &mut out),
-            ('\'', _) => quote(&characters, index, &mut out),
-            ('r', _) if starts_identifier(&characters, index) => {
-                match raw_string(&characters, index + 1, &mut out) {
-                    Some(end) => end,
-                    None => push(&mut out, character, index),
-                }
-            }
-            ('b' | 'c', Some('r')) if starts_identifier(&characters, index) => {
-                out.push(character);
-                match raw_string(&characters, index + 2, &mut out) {
-                    Some(end) => end,
-                    None => index + 1,
-                }
-            }
-            _ => push(&mut out, character, index),
-        };
-    }
-    out
+    scan(source).0
 }
 
 fn push(out: &mut String, character: char, index: usize) -> usize {
@@ -54,6 +28,30 @@ pub fn is_identifier_char(character: char) -> bool {
 /// Whether the character at `index` begins an identifier-like token.
 fn starts_identifier(characters: &[char], index: usize) -> bool {
     index == 0 || !is_identifier_char(characters[index - 1])
+}
+
+/// Copies the identifier characters from `index` on: a lifetime's name, a raw identifier's or a
+/// literal's suffix, whose last letter is no prefix of a string that follows. Returns the index
+/// after them.
+fn name(characters: &[char], index: usize, out: &mut String) -> usize {
+    let length = characters[index.min(characters.len())..]
+        .iter()
+        .take_while(|character| is_identifier_char(**character))
+        .count();
+    out.extend(&characters[index.min(characters.len())..][..length]);
+    index + length
+}
+
+/// Copies the `#name` of a raw identifier (`r#name`) or lifetime (`'r#name`), whose `r` ends
+/// before `index`; returns `index` when there is none.
+fn raw_name(characters: &[char], index: usize, out: &mut String) -> usize {
+    match (characters.get(index), characters.get(index + 1)) {
+        (Some('#'), Some(first)) if is_identifier_char(*first) => {
+            out.push('#');
+            name(characters, index + 1, out)
+        }
+        _ => index,
+    }
 }
 
 /// Newlines inside `characters[from..to]`, written to `out`.

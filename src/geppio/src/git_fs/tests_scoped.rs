@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use super::tests::{Fixture, rows, status_of};
+use super::tests::{Fixture, rows, run_unhurried, status_of};
 use super::tests_in_place::{
     change, edit_at, edited, entries, junction, metadata, plain_with, redirect, restore, sorted,
 };
@@ -19,7 +19,7 @@ const NO_RULE: &str = "# nada\n";
 /// The answer about `files` alone, from what the last whole status left in `store`.
 pub(super) fn ask(store: &mut GitStore, root: &Root, files: &[&str]) -> Reply {
     let request = Request::Paths(files.iter().map(|f| (*f).to_owned()).collect());
-    run(store, request, root, &AtomicBool::new(false))
+    run_unhurried(store, request, root, &AtomicBool::new(false))
         .unwrap_or_else(|e| panic!("{files:?}: {e:?}"))
 }
 
@@ -378,7 +378,7 @@ fn siblings_and_submodules_stay_closed() {
             shown.contains(&format!("?? {folder}/")),
             "the control: {shown:?}"
         );
-        let refused = run(
+        let refused = run_unhurried(
             &mut GitStore::new(),
             Request::Status,
             &root,
@@ -676,7 +676,7 @@ fn stage_after_a_scoped_status_still_checks_the_content_witness() {
     let stage = |store: &GitStore, status: &GitStatus| {
         let row = change(status, "src/main.ts");
         assert!(row.stage && !row.unstage, "{row:?}");
-        run(&mut store.clone(), Request::Stage(row.id), &root, &cancel)
+        run_unhurried(&mut store.clone(), Request::Stage(row.id), &root, &cancel)
     };
     let shown = asked(&mut store, &root, &["src/main.ts"]);
     let time = std::fs::metadata(&branch).unwrap().modified().unwrap();
@@ -730,7 +730,7 @@ fn a_changed_object_folder_is_checked_again() {
     let inside = paths::join(&fan_out, &"0".repeat(38));
     junction(&inside, &elsewhere);
     asked(&mut store, &root, &["package.json"]);
-    let refused = run(
+    let refused = run_unhurried(
         &mut store.clone(),
         Request::Status,
         &root,
@@ -761,7 +761,7 @@ fn a_write_beside_the_path_does_not_disturb_it() {
     assert!(edited());
     assert!(has(&shown, " M package.json") && !has(&shown, "?? outro.txt"));
     edit_at("status", true, beside("mais.txt"));
-    let whole = run(
+    let whole = run_unhurried(
         &mut GitStore::new(),
         Request::Status,
         &root,
@@ -791,19 +791,19 @@ fn an_interrupted_status_keeps_the_last_snapshot() {
             "stopped" => stop.store(true, Ordering::SeqCst),
             _ => std::fs::write(path, "outro\n").unwrap(),
         });
-        let ended = run(&mut store, Request::Status, &root, &cancel);
+        let ended = run_unhurried(&mut store, Request::Status, &root, &cancel);
         assert!(edited());
         assert_eq!(ended, Err(GitFailure::stale()), "{case}");
         fixture.write("src/main.ts", case);
         let row = Request::Stage(change(&shown, "src/main.ts").id);
-        let staged = run(&mut store.clone(), row, &root, &AtomicBool::new(false));
+        let staged = run_unhurried(&mut store.clone(), row, &root, &AtomicBool::new(false));
         assert_eq!(staged, Err(GitFailure::stale()), "{case}");
         let kept = asked(&mut store, &root, &["src/main.ts"]);
         assert_eq!((&kept, programs(&mut store)), (&shown, 1), "{case}");
     }
     let shallow = metadata(&fixture, "shallow");
     std::fs::write(&shallow, "").unwrap();
-    let failed = run(&mut store, Request::Status, &root, &AtomicBool::new(false));
+    let failed = run_unhurried(&mut store, Request::Status, &root, &AtomicBool::new(false));
     assert_eq!(failed.map_err(|e| e.kind), Err(GitError::Unsupported));
     std::fs::remove_file(&shallow).unwrap();
     assert_eq!(ask(&mut store, &root, &["src/main.ts"]), Reply::Everything);
@@ -835,7 +835,7 @@ fn the_private_folder_goes_after_a_scoped_status() {
             }
         });
         let request = Request::Paths(vec!["src/main.ts".to_owned()]);
-        let ended = run(&mut store, request, &root, &cancel);
+        let ended = run_unhurried(&mut store, request, &root, &cancel);
         assert!(edited(), "{case}");
         match case {
             "answered" => assert!(matches!(ended, Ok(Reply::Status(_))), "{ended:?}"),

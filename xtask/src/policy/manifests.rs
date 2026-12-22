@@ -54,6 +54,22 @@ const MEMBER_DEPENDENCY_TABLES: &[&str] =
 pub const UI_FRAMEWORK_REPOSITORY: &str = "https://github.com/zed-industries/zed";
 pub const UI_FRAMEWORK_CRATES: [&str; 2] = ["gpui", "gpui_platform"];
 
+/// The lines of a manifest these checks cannot read.
+pub fn check_lines(path: &str, manifest: &Manifest) -> Vec<Violation> {
+    manifest
+        .unreadable
+        .iter()
+        .map(|line| {
+            Violation::at(
+                path,
+                *line,
+                "not a table header or a `key = value` line with plain keys and no string over \
+                 several lines or with an escape other than `\\\"` and `\\\\`",
+            )
+        })
+        .collect()
+}
+
 /// Tables outside the allowed set, entries outside any table and unreadable lines.
 pub(super) fn check_shape(
     path: &str,
@@ -69,13 +85,7 @@ pub(super) fn check_shape(
             format!("`{}` is outside any table", entry.key),
         ));
     }
-    for line in &manifest.unreadable {
-        violations.push(Violation::at(
-            path,
-            *line,
-            "not a table header or a `key = value` line",
-        ));
-    }
+    violations.extend(check_lines(path, manifest));
     for table in &manifest.tables {
         let allowed = if table.array { arrays } else { tables };
         if !allowed.contains(&table.name.as_str()) {
@@ -256,7 +266,7 @@ pub(super) fn check_table_dependency(
         let allowed = outside
             .iter()
             .any(|(library, folder)| *library == name && *folder == target);
-        if !allowed && !inside_repository(base, &target) {
+        if !allowed && !stays_inside(base, &target) {
             let only = if outside.is_empty() {
                 String::new()
             } else {
@@ -322,8 +332,10 @@ pub fn is_full_commit(rev: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// Whether `target`, relative to the folder `base`, stays inside the repository.
-pub fn inside_repository(base: &str, target: &str) -> bool {
+/// Whether `target`, a path from the folder `base`, never climbs above the folder `base` itself
+/// is named from: the repository's root for a manifest, the library's folder for a file a
+/// library includes. An absolute path does.
+pub fn stays_inside(base: &str, target: &str) -> bool {
     if target.starts_with(['/', '\\']) || target.contains(':') {
         return false;
     }

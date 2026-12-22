@@ -1,7 +1,9 @@
 //! A line-oriented reader for the manifests this repository writes: table headers and
 //! `key = value` lines, where a value continues over the following lines while a bracket or
 //! brace is open. It reads what the policy checks need and is not a general TOML parser;
-//! anything it cannot read is reported, never guessed.
+//! anything it cannot read is reported, never guessed: a string over several lines, whose
+//! lines would pass for entries, and a quoted key or a string with an escape [`string`] does
+//! not decode, which would not pass for the key or the text it is.
 
 /// One `key = value` line. `value` is the raw text after `=`, comments removed and
 /// continuation lines joined with a space.
@@ -27,7 +29,8 @@ pub struct Manifest {
     /// Entries written before the first table header.
     pub top: Vec<Entry>,
     pub tables: Vec<Table>,
-    /// Lines that are neither blank, a header nor an entry.
+    /// Lines that are neither blank, a header nor an entry, that open a string over several
+    /// lines, or that hold a quoted key, in an inline table too, or an undecoded escape.
     pub unreadable: Vec<usize>,
 }
 
@@ -38,6 +41,10 @@ impl Manifest {
         for (index, raw) in text.lines().enumerate() {
             let number = index + 1;
             let line = strip_comment(raw).trim();
+            let over_lines = line.contains("\"\"\"") || line.contains("'''");
+            if over_lines || has_quoted_key(line) || has_undecoded_escape(line) {
+                manifest.unreadable.push(number);
+            }
             if let Some((mut entry, depth)) = open.take() {
                 entry.value.push(' ');
                 entry.value.push_str(line);
@@ -122,6 +129,41 @@ pub fn strip_comment(line: &str) -> &str {
         }
     }
     line
+}
+
+/// Whether a key of `line`, its own or one of an inline table, is quoted.
+fn has_quoted_key(line: &str) -> bool {
+    let mut start = 0;
+    let mut quoted = false;
+    scan_outside_strings(line, |index, character| match character {
+        '[' | '{' | ',' => start = index + 1,
+        '=' => {
+            quoted |= line[start..index].contains(['"', '\'']);
+            start = index + 1;
+        }
+        _ => {}
+    });
+    quoted
+}
+
+/// Whether a basic string of `line` holds an escape other than the two [`string`] decodes.
+fn has_undecoded_escape(line: &str) -> bool {
+    let mut quote: Option<char> = None;
+    let mut characters = line.chars();
+    while let Some(character) = characters.next() {
+        match quote {
+            Some('"') if character == '\\' => {
+                if !matches!(characters.next(), Some('"' | '\\')) {
+                    return true;
+                }
+            }
+            Some(open) if character == open => quote = None,
+            Some(_) => {}
+            None if character == '"' || character == '\'' => quote = Some(character),
+            None => {}
+        }
+    }
+    false
 }
 
 /// Opened minus closed brackets and braces outside strings.

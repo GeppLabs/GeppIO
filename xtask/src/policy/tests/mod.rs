@@ -1,3 +1,4 @@
+mod containment;
 mod directions;
 mod engine;
 mod host;
@@ -5,6 +6,7 @@ mod libraries;
 mod lockfiles;
 mod manifests;
 mod purity;
+mod readable;
 mod records;
 mod sources;
 
@@ -26,6 +28,8 @@ fn metadata(packages: &[(&str, &[&str])], members: &[&str], edges: &[(&str, &[&s
                 local: members.contains(name),
                 dependencies: dependencies.iter().map(|d| (*d).to_owned()).collect(),
                 runtime: dependencies.iter().map(|d| (*d).to_owned()).collect(),
+                targets: Vec::new(),
+                links: None,
             })
             .collect(),
         members: members.iter().map(|name| id(name)).collect(),
@@ -66,6 +70,7 @@ fn missing_files_are_violations() {
         engine_manifests: &engine,
         lockfiles: &lockfiles,
         entries: &[],
+        library_entries: &[],
         rust_sources: &[],
     };
     assert_eq!(

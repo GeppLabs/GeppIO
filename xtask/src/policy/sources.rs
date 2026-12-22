@@ -27,8 +27,9 @@ pub const ENGINE_MODULE_GUARD: [&str; 2] = [
 /// Folders whose `.rs` files the source rules read.
 pub const SOURCE_FOLDERS: [&str; 4] = ["src/", "xtask/", "examples/", "uitest/"];
 
-/// Identifiers that mark `unsafe` code or FFI.
-const MARKER_WORDS: [&str; 3] = ["unsafe", "no_mangle", "export_name"];
+/// Identifiers that mark `unsafe` code or FFI. `global_asm` is machine code that needs no
+/// `unsafe` word, and its directives can read a file from anywhere.
+const MARKER_WORDS: [&str; 4] = ["unsafe", "no_mangle", "export_name", "global_asm"];
 /// Lint levels that would let `unsafe` code compile where the workspace denies it.
 const LOWERING_LEVELS: [&str; 3] = ["allow", "warn", "expect"];
 
@@ -59,9 +60,9 @@ const MODEL_MAY_NAME: [&str; 10] = [
 /// The modules of the path authority the model may reach only in part ([`MODEL_MAY_NAME`]).
 const PARTLY_NAMED: [&str; 1] = ["path"];
 
-/// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name` and a lint attribute
-/// that allows, warns or expects `unsafe_code`, outside the platform crate (and the engine
-/// module, [`ENGINE_MODULE_SOURCES`]).
+/// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name`, `global_asm` and a lint
+/// attribute that allows, warns or expects `unsafe_code`, outside the platform crate (and the
+/// engine module, [`ENGINE_MODULE_SOURCES`]).
 pub fn check_unsafe(path: &str, source: &str) -> Vec<Violation> {
     if path.starts_with(PLATFORM_SOURCES) || path.starts_with(ENGINE_MODULE_SOURCES) {
         return Vec::new();

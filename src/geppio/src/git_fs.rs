@@ -2560,9 +2560,25 @@ mod tests {
         }
     }
 
+    /// [`run`] with much more time than the application gives: on a loaded machine that limit
+    /// can pass in a test that is not about it.
+    #[cfg(windows)]
+    pub(super) fn run_unhurried(
+        store: &mut GitStore,
+        request: Request,
+        root: &Root,
+        cancel: &AtomicBool,
+    ) -> R<Reply> {
+        let limits = Limits {
+            timeout: Duration::from_secs(180),
+            ..Limits::default()
+        };
+        run_with(store, request, root, cancel, limits)
+    }
+
     #[cfg(windows)]
     pub(super) fn status_of(store: &mut GitStore, root: &Root) -> GitStatus {
-        match run(store, Request::Status, root, &AtomicBool::new(false)) {
+        match run_unhurried(store, Request::Status, root, &AtomicBool::new(false)) {
             Ok(Reply::Status(status)) => status,
             other => panic!("status: {other:?}"),
         }
@@ -2783,7 +2799,7 @@ mod tests {
 
     #[cfg(windows)]
     pub(super) fn history_of(store: &mut GitStore, root: &Root) -> R<Reply> {
-        run(store, Request::History, root, &AtomicBool::new(false))
+        run_unhurried(store, Request::History, root, &AtomicBool::new(false))
     }
 
     /// A SHA-256 repository through the same boundary, with the results of the SHA-1 one:
@@ -4095,7 +4111,7 @@ mod tests {
         };
         let cancel = AtomicBool::new(false);
         assert_eq!(
-            run(store, request, &root, &cancel),
+            run_unhurried(store, request, &root, &cancel),
             Ok(Reply::Mutated),
             "{name}"
         );

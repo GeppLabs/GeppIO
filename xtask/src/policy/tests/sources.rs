@@ -91,7 +91,8 @@ fn lowering_the_unsafe_lint_outside_the_platform_crate_fails() {
 fn ffi_markers_outside_the_platform_module_fail() {
     let source = "extern \"C\" fn a() {}\nextern\n  \"system\" { fn b(); }\n\
                   #[link(name = \"user32\")]\n# [ link_name = \"c\" ]\n#![link_args]\n\
-                  #[no_mangle]\n#[unsafe(export_name = \"d\")]\n";
+                  #[no_mangle]\n#[unsafe(export_name = \"d\")]\n\
+                  core::arch::global_asm!(\".include \\\"e.s\\\"\");\n";
     let found = messages(&check_unsafe("xtask/src/a.rs", source));
     let tokens: Vec<&str> = found
         .iter()
@@ -107,11 +108,13 @@ fn ffi_markers_outside_the_platform_module_fail() {
             "#[link",
             "no_mangle",
             "unsafe",
-            "export_name"
+            "export_name",
+            "global_asm"
         ]
     );
     assert!(found[1].contains("line 2:"));
     assert!(found[7].contains("line 8:"));
+    assert!(found[8].contains("line 9:"));
 }
 
 #[test]

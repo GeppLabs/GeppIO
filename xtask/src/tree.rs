@@ -1,6 +1,7 @@
 //! The repository's files as the checks see them: everything under the root except entries
 //! named `.git`, `.local` or `target`, at any depth. Symbolic links are listed, never
-//! followed.
+//! followed. Under GeppUI's libraries the skipped entries are listed too
+//! ([`walk_with_skipped`]), so that a check can refuse them.
 
 use std::path::Path;
 
@@ -41,8 +42,23 @@ impl Entry {
     }
 }
 
-/// Every entry under `root`, sorted by path.
+/// Whether the walk skips the entry at `path`, by its name.
+pub fn is_skipped(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|name| SKIPPED.contains(&name))
+}
+
+/// Every entry under `root` but the skipped ones, sorted by path.
 pub fn walk(root: &Path) -> Result<Vec<Entry>, Error> {
+    let mut entries = walk_with_skipped(root)?;
+    entries.retain(|entry| !is_skipped(&entry.path));
+    Ok(entries)
+}
+
+/// Every entry under `root`, sorted by path. A skipped one ([`is_skipped`]) is listed and
+/// never entered: nothing below it is read.
+pub fn walk_with_skipped(root: &Path) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
     let mut pending = vec![String::new()];
     while let Some(relative) = pending.pop() {
@@ -52,9 +68,6 @@ pub fn walk(root: &Path) -> Result<Vec<Entry>, Error> {
         for item in listing {
             let item = item.map_err(|error| Error::io(display(&relative), error))?;
             let name = item.file_name().to_string_lossy().into_owned();
-            if SKIPPED.contains(&name.as_str()) {
-                continue;
-            }
             let path = if relative.is_empty() {
                 name.clone()
             } else {
@@ -70,7 +83,7 @@ pub fn walk(root: &Path) -> Result<Vec<Entry>, Error> {
             } else {
                 Kind::File
             };
-            if kind == Kind::Directory {
+            if kind == Kind::Directory && !is_skipped(&path) {
                 pending.push(path.clone());
             }
             entries.push(Entry::new(path, kind));
@@ -87,3 +100,6 @@ fn display(relative: &str) -> String {
         relative.to_owned()
     }
 }
+
+#[cfg(test)]
+mod tests;

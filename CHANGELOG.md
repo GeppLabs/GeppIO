@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.74
+
+- Nothing changes in what you see. GeppIO now uses GeppUI 0.1.1, whose components look and behave the same.
+- The repository checks now refuse code of GeppUI's libraries that lies outside each library's own folder, where the libraries' rules would not read it: a build script, a macro crate, a program or a library built from another file; a `path` attribute, an `include!` or a file included from elsewhere; a folder the checks skip (`target`, `.local` or `.git`) and a Rust file whose extension is not written `.rs`.
+- The checks also refuse assembly code (`global_asm!`), which needs no `unsafe` word and can read a file from anywhere, outside the two places that may hold `unsafe` code: the platform crate and the plugin engine's module.
+- In every Rust file, the checks refuse what the compiler would read in another way than they do: a first line that is not Rust, a character outside ASCII in the code and a crate of another edition of Rust than 2024. They also read correctly a string right after a name that ends in `r`, and an escape with `_` among its digits. In a `Cargo.toml` they refuse what they do not read: a quoted key, in an inline table too, a string over several lines and one with an escape other than `\"` and `\\`.
+
 ## 0.2.0-beta.73
 
 - After Ctrl+S, the letter beside the saved file in the Explorer and its line in the Git panel are up to date in about 0.1 s in a repository of 1,000 files; before, it took about 0.6 s. In a repository of 900 files in 225 nested folders it also takes about 0.1 s; before, about 2.3 s. GeppIO now asks Git about the saved file alone and starts one Git program for it, instead of 8 in the first repository and 12 in the second (with `reftable` references, the first save after the project opens starts one more). The same goes for a file written by "Save as" or by replacing in the project, and for one created or renamed in the Explorer.

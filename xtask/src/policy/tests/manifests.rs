@@ -80,8 +80,8 @@ fn path_dependencies_stay_inside_the_repository() {
             .iter()
             .all(|message| message.contains("leaves the repository"))
     );
-    assert!(inside_repository("examples/consumer", "../../src/geppui"));
-    assert!(!inside_repository("examples/consumer", "../../../outside"));
+    assert!(stays_inside("examples/consumer", "../../src/geppui"));
+    assert!(!stays_inside("examples/consumer", "../../../outside"));
 }
 
 /// The root manifest may take the three libraries from GeppUI beside the repository, each by
@@ -272,6 +272,29 @@ fn the_workspace_turns_on_no_test_only_feature() {
         found[0].contains("`gpui` turns on `test-support`"),
         "{found:#?}"
     );
+}
+
+/// cargo reads each of these as a path outside the repository or a test-only feature.
+#[test]
+fn an_inline_table_hides_no_path_and_no_feature() {
+    for fields in [
+        "\"path\" = \"../outside\"",
+        "'path' = \"../outside\"",
+        "path = \"..\\u002Foutside\"",
+        "\"features\" = [\"test-support\"]",
+        "features = [\"test\\u002Dsupport\"]",
+    ] {
+        let text = root(
+            &format!("tool = {{ version = \"=1.0.0\", {fields} }}\n"),
+            "",
+        );
+        let found = messages(&check_root("Cargo.toml", &text).0);
+        assert_eq!(found.len(), 1, "{fields}: {found:#?}");
+        assert!(
+            found[0].starts_with("Cargo.toml: line 13: not a table header"),
+            "{fields}: {found:#?}"
+        );
+    }
 }
 
 #[test]

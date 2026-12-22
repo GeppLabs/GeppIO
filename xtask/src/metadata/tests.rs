@@ -10,26 +10,41 @@ fn sample() -> String {
             {
                 "id": "path+file:///repo/a#0.1.0",
                 "name": "a",
-                "manifest_path": "C:\\repo\\src\\a\\Cargo.toml",
-                "dependencies": [{ "name": "b", "kind": null }, { "name": "x", "kind": "dev" }]
+                "manifest_path": "C:\\repo\\src\\a\\Cargo.toml", "links": null,
+                "dependencies": [{ "name": "b", "kind": null }, { "name": "x", "kind": "dev" }],
+                "targets": [{
+                    "name": "build-script-build", "kind": ["custom-build"],
+                    "src_path": "C:\\repo\\src\\a\\build.rs", "edition": "2024"
+                }]
             },
             {
                 "id": "path+file:///repo/b#0.1.0",
                 "name": "b",
-                "manifest_path": "C:\\repo\\src\\b\\Cargo.toml",
-                "dependencies": [{ "name": "y", "kind": "build" }]
+                "manifest_path": "C:\\repo\\src\\b\\Cargo.toml", "links": null,
+                "dependencies": [{ "name": "y", "kind": "build" }], "targets": []
             },
             {
                 "id": "x 1", "name": "x", "source": "registry+https://example.org/index",
-                "manifest_path": "C:\\cache\\x\\Cargo.toml", "dependencies": []
+                "manifest_path": "C:\\cache\\x\\Cargo.toml", "links": null,
+                "dependencies": [], "targets": []
             },
             {
                 "id": "y 1", "name": "y", "source": "registry+https://example.org/index",
-                "manifest_path": "C:\\cache\\y\\Cargo.toml", "dependencies": []
+                "manifest_path": "C:\\cache\\y\\Cargo.toml", "links": "native-y",
+                "dependencies": [], "targets": []
             },
             {
                 "id": "path+file:///ui/src/c#1.0.0", "name": "c", "source": null,
-                "manifest_path": "C:\\ui\\src\\c\\Cargo.toml", "dependencies": []
+                "manifest_path": "C:\\ui\\src\\c\\Cargo.toml", "links": null,
+                "dependencies": [],
+                "targets": [
+                    {
+                        "name": "c", "kind": ["lib", "cdylib"], "src_path": "C:\\ui\\src\\c\\src/lib.rs", "edition": "2024"
+                    },
+                    {
+                        "name": "shared", "kind": ["test"], "src_path": "C:\\ui\\src\\c\\../shared/t.rs", "edition": "2018"
+                    }
+                ]
             }
         ],
         "resolve": { "nodes": [
@@ -96,6 +111,65 @@ fn resolved_features_are_read() {
     let metadata = Metadata::parse(&sample()).unwrap();
     assert_eq!(metadata.features["x 1"], vec!["default", "std"]);
     assert!(metadata.features["y 1"].is_empty());
+}
+
+/// Each target's root is named as the manifest is, from the repository's root, with the `..`
+/// the manifest wrote.
+#[test]
+fn targets_and_links_are_read() {
+    let metadata = Metadata::parse(&sample()).unwrap();
+    let package = |name: &str| metadata.packages.iter().find(|p| p.name == name).unwrap();
+    let targets = |name: &str| -> Vec<(String, String)> {
+        package(name)
+            .targets
+            .iter()
+            .map(|t| (t.kind.join(" "), t.src_path.clone()))
+            .collect()
+    };
+    let target = |kind: &str, src_path: &str| (kind.to_owned(), src_path.to_owned());
+    assert_eq!(targets("a"), vec![target("custom-build", "src/a/build.rs")]);
+    assert_eq!(
+        targets("c"),
+        vec![
+            target("lib cdylib", "../ui/src/c/src/lib.rs"),
+            target("test", "../ui/src/c/../shared/t.rs"),
+        ]
+    );
+    assert_eq!(package("a").targets[0].name, "build-script-build");
+    assert_eq!(package("a").targets[0].edition, "2024");
+    assert_eq!(package("c").targets[1].edition, "2018");
+    assert_eq!(package("c").links, None);
+    assert_eq!(package("y").links.as_deref(), Some("native-y"));
+}
+
+/// A package without its targets or its `links` is an error, never a package that has none.
+#[test]
+fn a_package_without_its_targets_or_links_is_an_error() {
+    let parsed = |replaced: &str, by: &str| Metadata::parse(&sample().replace(replaced, by));
+    assert!(matches!(
+        parsed("\"targets\":", "\"other\":"),
+        Err(Error::Metadata("packages.targets"))
+    ));
+    assert!(matches!(
+        parsed("\"links\":", "\"other\":"),
+        Err(Error::Metadata("packages.links"))
+    ));
+    assert!(matches!(
+        parsed("\"links\":null", "\"links\":1"),
+        Err(Error::Metadata("packages.links"))
+    ));
+    assert!(matches!(
+        parsed("\"edition\":", "\"other\":"),
+        Err(Error::Metadata("edition"))
+    ));
+    assert!(matches!(
+        parsed("\"kind\":[", "\"other\":["),
+        Err(Error::Metadata("packages.targets.kind"))
+    ));
+    assert!(matches!(
+        parsed("\"src_path\":", "\"other\":"),
+        Err(Error::Metadata("src_path"))
+    ));
 }
 
 #[test]

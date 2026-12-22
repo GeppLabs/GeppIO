@@ -53,6 +53,37 @@ fn entries_before_any_table_and_unreadable_lines_are_kept_apart() {
     assert_eq!(manifest.unreadable, vec![3, 4, 5]);
 }
 
+/// The lines inside such a string would pass for tables and entries, and a rule that looks for
+/// a key would pass over the quoted one, in an inline table too.
+#[test]
+fn a_string_over_several_lines_and_a_quoted_key_are_unreadable() {
+    for quotes in ["\"\"\"", "'''"] {
+        let text = format!(
+            "[package]\ndescription = {quotes}\n[lints]\nworkspace = true\n{quotes}\n\
+             keywords = [\n  {quotes}a{quotes},\n]\n"
+        );
+        assert_eq!(Manifest::parse(&text).unreadable, vec![2, 5, 5, 7]);
+    }
+    let quoted = "[lib]\n\"edition\" = \"2018\"\n'path' = \"a.rs\"\na.\"b\" = 1\n";
+    assert_eq!(Manifest::parse(quoted).unreadable, vec![2, 3, 4]);
+    let inline = "[dependencies]\na = { version = \"=1\", \"path\" = \"b\" }\nb = { 'path' = \"b\" }\n\
+                  c = { d.\"e\" = 1 }\nf = [\n  { \"g\" = 1 },\n]\n";
+    assert_eq!(Manifest::parse(inline).unreadable, vec![2, 3, 4, 6]);
+    let plain = "[package]\nname = \"\" # \"\"\"\na = { version = \"=1\", features = [\"b=c\", 'd=e'] }\n\
+                 [target.'cfg(a = \"b\")'.dependencies]\n";
+    assert!(Manifest::parse(plain).unreadable.is_empty());
+}
+
+/// [`string`] does not decode such an escape, and a rule that looks for a value would pass
+/// over it.
+#[test]
+fn a_string_with_another_escape_is_unreadable() {
+    let escaped = "[a]\nb = \"\\u002E\"\nc = { path = \"..\\u002Fd\" }\ne = [\n  \"\\x41\",\n]\n";
+    assert_eq!(Manifest::parse(escaped).unreadable, vec![2, 3, 5]);
+    let plain = "[a]\nb = \"\\\"c\\\\\"\nd = 'e\\u002E'\n";
+    assert!(Manifest::parse(plain).unreadable.is_empty());
+}
+
 #[test]
 fn a_hash_inside_a_string_is_not_a_comment() {
     assert_eq!(strip_comment("a = \"x#y\" # z"), "a = \"x#y\" ");

@@ -229,6 +229,7 @@ fn policy_violations(
         engine_manifests: &engine_manifests,
         lockfiles: &lockfiles,
         entries,
+        library_entries: libraries,
         rust_sources: &rust_sources,
     }))
 }

@@ -465,6 +465,22 @@ fn geppui_turns_on_no_test_only_feature_for_its_libraries() {
     );
 }
 
+/// A key this reader passes over could turn on what the rules above look for.
+#[test]
+fn a_manifest_of_geppui_these_checks_cannot_read_fails() {
+    let case = Case {
+        geppui: Some(format!("{}\n\"quoted\" = 1\n", clean_geppui())),
+        ..Case::clean()
+    };
+    let found = case.run();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("../GeppUI/Cargo.toml: line "),
+        "{found:?}"
+    );
+    assert!(found[0].contains("with plain keys"), "{found:?}");
+}
+
 #[test]
 fn only_geppui_sources_are_the_libraries() {
     assert!(is_library("../GeppUI/src/geppui/src/lib.rs"));

@@ -77,14 +77,15 @@ pub fn cargo_metadata(root: &Path) -> Result<String, Error> {
     String::from_utf8(output.stdout).map_err(|_| Error::Metadata("UTF-8 output"))
 }
 
-/// The entries under GeppUI's libraries ([`sibling::SOURCES`]), with their paths from `root`;
-/// none when that folder does not exist.
+/// The entries under GeppUI's libraries ([`sibling::SOURCES`]), with their paths from `root`,
+/// the ones the walk skips included (`check policy` refuses them); none when that folder does
+/// not exist.
 pub fn library_entries(root: &Path) -> Result<Vec<Entry>, Error> {
     let folder = root.join(sibling::SOURCES);
     if !folder.is_dir() {
         return Ok(Vec::new());
     }
-    let mut entries = tree::walk(&folder)?;
+    let mut entries = tree::walk_with_skipped(&folder)?;
     for entry in &mut entries {
         entry.path = format!("{}{}", sibling::SOURCES, entry.path);
     }
