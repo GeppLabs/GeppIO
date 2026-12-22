@@ -1,17 +1,28 @@
 //! A write through the grant: its target, resolved from held nodes ([`MutationTarget`]), the
-//! checks around the write, and a created file joining the grant.
+//! checks around the write, and what a confirmed one made or renamed taking its place in the
+//! grant.
 //!
 //! The target keeps its own copies of the paths and the chains it was resolved with, and each
 //! step compares them, and the kinds its operation asks for, with what the grant then holds: a
 //! grant that changed meanwhile refuses, and never redirects a write in progress.
+//!
+//! The folder's change time grants nothing: every path is inspected and every identity compared
+//! as without it, and the write itself never replaces anything. The time only decides whether the
+//! folder must be listed: before the write ([`DirectoryStore::current`]), and after it, when the
+//! listing with the new row is not proven ([`Registered::proven`]). A time that is unknown, or
+//! that a write did not move, always means that it must. The time a write leaves is kept although
+//! it is recent: that is the limit accepted in `docs/architecture/security.md`.
+
+use std::sync::Arc;
 
 use geppio_fs::name as names;
 use geppio_fs::path::{MAX_UNITS as PATH, native as paths};
 
 use super::held::Holds;
-use super::{DirectoryStore, Evidence, ExplorerFs};
+use super::{DirectoryStore, Evidence, ExplorerFs, changed};
 use crate::explorer::identity::{self, FileId};
 use crate::explorer::limits::{DEPTH, ExplorerError};
+use crate::explorer::listed::Listed;
 use crate::explorer::write::Mutation;
 use crate::explorer::{ExplorerNode, NodeId, NodeKind};
 
@@ -31,9 +42,9 @@ impl From<ExplorerError> for WriteRefusal {
 
 /// One bounded write intent resolved from held nodes: the folder that
 /// receives the new name, the destination path and, for a rename, the file's evidence. The
-/// host calls [`DirectoryStore::authorize`] before and right before the write and
-/// [`DirectoryStore::verify_parent`] after it; the identities recorded here are compared
-/// each time.
+/// host calls [`DirectoryStore::authorize`] before and right before the write,
+/// [`Authorized::written`] right after it, then [`DirectoryStore::verify_parent`] and
+/// [`DirectoryStore::register`]; the identities recorded here are compared each time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MutationTarget {
     pub operation: Mutation,
@@ -62,6 +73,56 @@ impl MutationTarget {
         own.zip(found)
             .is_some_and(|(own, found)| found.renamed_from(own))
     }
+
+    /// The receiving folder's change time now; nothing when another folder is there.
+    fn changed(&self, fs: &mut impl ExplorerFs) -> Option<u64> {
+        changed(&self.parent, &self.parent_chain, fs).map(|now| now.at)
+    }
+}
+
+/// The receiving folder as the last check before a write found it: its change time, when the
+/// listing held for it is then known to be what it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Authorized {
+    as_of: Option<u64>,
+}
+
+impl Authorized {
+    /// The receiving folder as the write left it, read before anything else is done. Its time
+    /// must have moved: one that a write does not move tells nothing.
+    pub fn written(self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> Written {
+        let before = self.as_of;
+        Written {
+            as_of: before.and_then(|before| target.changed(fs).filter(|now| *now != before)),
+        }
+    }
+}
+
+/// The receiving folder right after a write ([`Authorized::written`]): the change time the write
+/// left, when the folder was then known to hold what was listed and what the write made.
+/// Nothing is known by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    as_of: Option<u64>,
+}
+
+impl Written {
+    /// The time the write left, while it is still the folder's.
+    fn still(self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> Option<u64> {
+        self.as_of.filter(|at| target.changed(fs) == Some(*at))
+    }
+}
+
+/// What a confirmed write is in the grant ([`DirectoryStore::register`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Registered {
+    /// The node: a new one, or the renamed file's own.
+    pub id: NodeId,
+    /// The folder's listing with it, as the grant now holds it.
+    pub listing: Arc<Listed>,
+    /// Whether that listing is known to be all that the folder holds. Otherwise the folder is to
+    /// be listed again, where the node keeps its id.
+    pub proven: bool,
 }
 
 impl DirectoryStore {
@@ -144,18 +205,35 @@ impl DirectoryStore {
         }
     }
 
-    /// `authorize`: the folder is verified and listed again; no listed entry may already
+    /// Whether the listing held for the receiving folder is still what the folder holds: the
+    /// folder's change time is the one the listing is known as of. Otherwise, a folder never
+    /// listed and a file system without such times included, the host lists the folder before
+    /// [`Self::authorize`], so that the write is checked against what is there now.
+    pub fn current(&self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> bool {
+        self.known(target, fs).is_some()
+    }
+
+    /// The receiving folder's change time now, when the listing held for it is known as of that
+    /// very time.
+    fn known(&self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> Option<u64> {
+        let as_of = self.held.as_of(target.parent_id)?;
+        target.changed(fs).filter(|now| *now == as_of)
+    }
+
+    /// `authorize`: the folder is verified; it must be listed ([`ExplorerError::Stale`]
+    /// otherwise: this lists nothing, see [`Self::current`]); no listed entry may already
     /// have the name in any case; a creation must leave room for one more node of that name
     /// under the ceiling ([`ExplorerError::Limit`]) and the byte budget
     /// ([`ExplorerError::Size`]), before anything is written; a renamed file must
-    /// still be the held one; then the folder is verified again.
+    /// still be the held one; then the folder is verified again and its change time read.
     pub fn authorize(
-        &mut self,
+        &self,
         target: &MutationTarget,
         fs: &mut impl ExplorerFs,
-    ) -> Result<(), WriteRefusal> {
+    ) -> Result<Authorized, WriteRefusal> {
         self.verify_parent(target, fs)?;
-        let children = self.list(target.root, target.parent_id, fs)?;
+        let children = self.held.listing(target.parent_id);
+        let children = children.ok_or(ExplorerError::Stale)?;
         let folded = target.name.to_lowercase();
         if children
             .iter()
@@ -175,26 +253,53 @@ impl DirectoryStore {
             }
         }
         self.verify_parent(target, fs)?;
-        Ok(())
+        Ok(Authorized {
+            as_of: self.known(target, fs),
+        })
     }
 
-    /// After a confirmed creation, the new file joins the grant, at its place in the folder's
-    /// listing, with the identity witnessed at creation, unless the folder changed, `chain`
-    /// is not one identity followed by the folder's chain, or the grant would pass its ceiling
+    /// After a confirmed write, what it made joins the grant at its place in the folder's
+    /// listing, under a new id, and a file it renamed moves to its new place there under its
+    /// own id: each with the identity witnessed at the destination (`chain`). Only the folder's
+    /// own children are looked at.
+    ///
+    /// Nothing changes when the grant no longer holds the folder as the target recorded it, or
+    /// never listed it; when `chain` is not one
+    /// identity followed by the folder's chain; when the grant would pass its ceiling
     /// ([`TOTAL`](crate::explorer::limits::TOTAL)) or its byte budget
-    /// ([`HELD_BYTES`](crate::explorer::limits::HELD_BYTES)). A node already held under that
-    /// name is reused only when it is that same file. Only the folder's own children are looked
-    /// at.
-    pub fn register_file(&mut self, target: &MutationTarget, chain: &str) -> Option<NodeId> {
+    /// ([`HELD_BYTES`](crate::explorer::limits::HELD_BYTES)); when the renamed file is not held
+    /// any more as the target recorded it, or `chain` is another file's
+    /// ([`MutationTarget::renamed_to`]); or when a node is held under the new name, unless it is
+    /// the very thing a creation made, which is then the answer.
+    ///
+    /// The folder's new listing is proven ([`Registered::proven`]) when the time the write left
+    /// (`written`) is known and is still the folder's.
+    pub fn register(
+        &mut self,
+        target: &MutationTarget,
+        chain: &str,
+        written: Written,
+        fs: &mut impl ExplorerFs,
+    ) -> Option<Registered> {
         let folder = target.parent_id;
-        if target.operation != Mutation::CreateFile
-            || !self.held.node(folder).is_some_and(|held| {
-                held.is(&target.parent, &target.parent_chain, NodeKind::Directory)
-            })
-        {
+        let parent = self.held.node(folder)?;
+        if !parent.is(&target.parent, &target.parent_chain, NodeKind::Directory) {
             return None;
         }
         let identity = identity::below(chain, &target.parent_chain)?;
+        let kind = target.operation.made_kind();
+        // A rename: the name the file leaves, once the grant holds the very file.
+        let left = if target.operation.renames() {
+            let source = target.source.as_ref()?;
+            let held = self.held.node(target.node)?;
+            let same = held.is(&source.path, &source.chain, NodeKind::File);
+            if !same || held.parent() != Some(folder) || !target.renamed_to(chain) {
+                return None;
+            }
+            Holds::one(paths::basename(&source.path))
+        } else {
+            Holds::default()
+        };
         let mut visited = 0;
         let known = self
             .held
@@ -203,25 +308,38 @@ impl DirectoryStore {
                 visited += 1;
                 node.name == target.name
             })
-            .map(|(node, frozen)| (frozen == identity && node.kind == NodeKind::File, node.id));
+            .map(|(node, frozen)| (frozen == identity && node.kind == kind, node.id));
         self.visit(visited);
-        if let Some((same, known)) = known {
-            return same.then_some(known);
+        if let Some((same, id)) = known {
+            let made = same && !target.operation.renames();
+            let listing = self.held.listing(folder)?.clone();
+            return made.then_some(Registered {
+                id,
+                listing,
+                proven: false,
+            });
         }
-        if self
-            .past(self.held.total().and(Holds::one(&target.name)))
-            .is_some()
-        {
+        let holds = self.held.total().without(left);
+        if self.past(holds.and(Holds::one(&target.name))).is_some() {
             return None;
         }
-        let node = ExplorerNode {
-            id: self.issue(),
-            name: target.name.as_str().into(),
-            kind: NodeKind::File,
+        let id = if target.operation.renames() {
+            target.node
+        } else {
+            self.issue()
         };
-        let id = node.id;
-        self.held.insert(folder, node, identity);
-        Some(id)
+        let node = ExplorerNode {
+            id,
+            name: target.name.as_str().into(),
+            kind,
+        };
+        let as_of = written.still(target, fs);
+        let listing = self.held.place(folder, node, identity, as_of)?;
+        Some(Registered {
+            id,
+            listing,
+            proven: as_of.is_some(),
+        })
     }
 }
 

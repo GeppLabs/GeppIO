@@ -1,7 +1,8 @@
 //! The Explorer and the open documents after the application's own writes. A save, or a
 //! replacement in the project, puts a new file in the place of a listed one: its row opens it,
-//! shows its tab and renames it, and no folder is listed for it. A renamed file is followed by
-//! its document. A file that another program replaced stays refused until a refresh.
+//! shows its tab and renames it, and no folder is listed for it. A renamed file keeps its row
+//! and is followed by its document. A file that another program replaced stays refused until a
+//! refresh, and one that has the name a write asks for shows without it.
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -12,7 +13,7 @@ use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::Profile;
-use super::tests_explorer::{focus_tree, id_of, open_project, row_of};
+use super::tests_explorer::{agree, focus_tree, id_of, open_project, row_of};
 use super::tests_explorer_listing::{pause, resume};
 use super::tests_git::{Script, alone, refresh};
 use crate::document_text::test_dialogs;
@@ -176,6 +177,46 @@ fn a_saved_file_is_renamed_from_the_tree(cx: &mut TestAppContext) {
     rename_to(app, "zz.txt");
     assert_eq!(shown(app), opened_as("zz.txt"));
     assert!(project.join("zz.txt").exists() && !project.join("notes.txt").exists());
+}
+
+/// The open file, renamed from the tree: the same row under its new name, still the one marked
+/// as open.
+#[gpui::test]
+fn the_row_of_a_renamed_open_file_is_the_same_and_stays_marked(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    let (file, row) = (id_of(app, "notes.txt"), row_of(app, "notes.txt"));
+    app.click(&row);
+    let started = operations(app);
+    rename_to(app, "zz.txt");
+    assert_eq!(operations(app), started + 1, "the rename, and no refresh");
+    assert_eq!(row_of(app, "zz.txt"), row);
+    let marked = app.read(|wb, _| wb.explorer.session().active());
+    assert_eq!(marked, Some(file));
+    app.click(&row);
+    assert_eq!(shown(app), opened_as("zz.txt"));
+}
+
+/// Another program took the name of the new file a moment ago: nothing is written, and its file
+/// shows without a refresh.
+#[gpui::test]
+fn a_refused_name_shows_the_file_that_has_it(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    // Twice: the root, folded and unfolded again, has the cursor.
+    app.click(&row_of(app, "<root>"));
+    app.click(&row_of(app, "<root>"));
+    let taken = project.join("NEW.txt");
+    std::fs::write(&taken, "outside\n").expect("another program's file");
+    app.click("explorer-new-file");
+    app.type_text("new.txt");
+    app.click("explorer-name-submit");
+    let notice = app.read(|wb, _| wb.explorer.session().mutation_notice().map(Text::msg));
+    assert_eq!(notice, Some(Msg::ExplorerNameExists));
+    assert!(app.exists(&row_of(app, "NEW.txt")));
+    let text = std::fs::read_to_string(&taken).expect("the other program's file");
+    assert_eq!(text, "outside\n");
+    agree(app);
 }
 
 #[gpui::test]

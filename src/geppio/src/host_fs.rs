@@ -13,10 +13,11 @@
 //! enumerates one entry at a time and decodes each name through the path authority
 //! ([`geppio_fs::ListedName::from_os`]); the model stops at its own limit.
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
-use geppio_core::explorer::{ExplorerError, FileId};
+use geppio_core::explorer::{Changed, ExplorerError, FileId};
 use geppio_fs::ListedName;
 
 #[cfg(test)]
@@ -92,6 +93,13 @@ impl ExplorerFs for HostFs {
                 .map_err(|_| ExplorerError::Unavailable),
         )
     }
+
+    /// When the folder at `folder` last changed, from one open of the folder as itself, as
+    /// [`Self::lstat`]'s.
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        let status = geppio_platform::file_status(&verbatim(folder).ok()?);
+        changed_of(status.ok().flatten()?, clock())
+    }
 }
 
 /// The object at `path` as `lstat` reports it, from one open of the object as itself
@@ -128,6 +136,40 @@ fn stat_of(status: geppio_platform::Status) -> Stat {
         links: u64::from(identity.links),
         identity: file_id(identity),
     }
+}
+
+/// The units of a change time in a second: it counts 100 ns.
+const SECOND: u64 = 10_000_000;
+
+/// The seconds from 1601, where change times start, to 1970.
+const TO_1970: u64 = 11_644_473_600;
+
+/// How old a change time must be, at the least, for a change that comes after it to have
+/// another one: several steps of the system's clock, the longest of which take some 16 ms.
+const SETTLED: u64 = SECOND / 10;
+
+/// The system's clock as a change time.
+fn clock() -> Option<u64> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    let now = u64::try_from(now.as_nanos() / 100).ok()?;
+    now.checked_add(TO_1970 * SECOND)
+}
+
+/// When the folder that one open described last changed, `now` being the clock: nothing for a
+/// link or a file, and nothing where the file system keeps no such time, which is 0. A time
+/// ahead of the clock, which another machine may give, is never settled.
+fn changed_of(status: geppio_platform::Status, now: Option<u64>) -> Option<Changed> {
+    let at = status.stamp.change_time;
+    let stat = stat_of(status);
+    if stat.kind != StatKind::Directory || at == 0 {
+        return None;
+    }
+    let age = now.and_then(|now| now.checked_sub(at));
+    Some(Changed {
+        identity: stat.identity,
+        at,
+        settled: age.is_some_and(|age| age >= SETTLED),
+    })
 }
 
 /// A canonical path as the drive spelling the Explorer compares: `\\?\C:\x` → `C:\x`.
@@ -280,6 +322,56 @@ mod tests {
         assert_eq!(classify(shared.kind, shared.links), NodeKind::Blocked);
         let identity = stat_of(status(0, 0, 1)).identity;
         assert_eq!(identity.to_string(), "7:42:1000");
+    }
+
+    /// A folder's change time is known by the folder itself: not through a link, not for a
+    /// file, and not on a file system that keeps none. It is settled a tenth of a second later
+    /// by the clock, and never while it is ahead of it or the clock is unknown.
+    #[test]
+    fn a_folder_s_change_time_is_settled_a_moment_later() {
+        const DIRECTORY: u32 = geppio_platform::DIRECTORY;
+        const REPARSE: u32 = geppio_platform::REPARSE_POINT;
+        const MOUNT_POINT: u32 = 0xA000_0003;
+        const AT: u64 = 1_000 * SECOND;
+        let at = |attributes, tag, change_time, now| {
+            let mut status = status(attributes, tag, 1);
+            status.stamp.change_time = change_time;
+            changed_of(status, now)
+        };
+        for (now, settled) in [
+            (Some(AT + SECOND / 10), true),
+            (Some(AT + SECOND / 10 - 1), false),
+            (Some(AT), false),
+            (Some(AT - SECOND), false),
+            (None, false),
+        ] {
+            let found = at(DIRECTORY, 0, AT, now).expect("a folder's time");
+            assert_eq!((found.at, found.settled), (AT, settled), "{now:?}");
+            assert_eq!(found.identity.to_string(), "7:42:1000");
+        }
+        let later = Some(AT + SECOND);
+        assert_eq!(at(0, 0, AT, later), None, "a file");
+        assert_eq!(
+            at(DIRECTORY | REPARSE, MOUNT_POINT, AT, later),
+            None,
+            "a link"
+        );
+        assert_eq!(at(DIRECTORY, 0, 0, later), None, "no time is kept");
+    }
+
+    /// The clock is the system's, in the unit of its change times: the time of a folder just
+    /// made is the clock's, give or take a minute.
+    #[cfg(windows)]
+    #[test]
+    fn a_new_folder_s_change_time_is_the_clock_s() {
+        let started = clock().expect("the clock");
+        let name = format!("geppio-test-changed-{}-{started}", std::process::id());
+        let folder = crate::testkit::temp_folder().join(name);
+        std::fs::create_dir(&folder).expect("a test folder");
+        let found = HostFs.changed(folder.to_str().expect("a Unicode path"));
+        std::fs::remove_dir(&folder).expect("removed");
+        let at = found.expect("a folder's time").at;
+        assert!(at.abs_diff(started) < 60 * SECOND, "{at} at {started}");
     }
 
     /// The identity a chain recorded is the one the system gave, at the extremes too; a chain

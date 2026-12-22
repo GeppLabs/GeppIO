@@ -1,15 +1,16 @@
 //! The Explorer's counted work: what a wheel step asks and builds in a tree of 100,000 rows
 //! (twenty large folders, or two thousand small ones) as in one of 1,000; what folding and
-//! unfolding a folder asks; an operation that changes many folders at once; a tree at rest.
+//! unfolding a folder asks; what one row more, or one renamed, asks, and where the view stays;
+//! an operation that changes many folders at once; a tree at rest.
 use std::collections::HashMap;
 
-use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerNode, ExplorerSession, NodeId, NodeKind};
 use geppui::list::OVERSCAN;
 use geppui::testing::ViewTest;
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
 use super::tests_explorer::{
-    Memory, agree, focus_tree, id_of, node, open_project_with, row_of, showing,
+    Memory, agree, cursor, focus_tree, id_of, node, open_project_with, row_of, showing,
 };
 use super::tests_rest::{MEMORY_TICK, assert_at_rest};
 use crate::explorer_rows::ROW;
@@ -185,6 +186,199 @@ fn folding_and_unfolding_a_folder_asks_about_its_rows_alone(cx: &mut TestAppCont
         fold_and_unfold(cx, 20, 50),
         "the same at 1,032 rows as at 100,032"
     );
+}
+
+/// The first folder of [`large`], whose files the tests below change.
+const FOLDER: NodeId = NodeId(2);
+
+/// The id of a file made in the tests below, which no session of [`large`] has.
+const MADE: NodeId = NodeId(3_000_000);
+
+/// [`MADE`], called `name`.
+fn made(name: &str) -> ExplorerNode {
+    node(MADE.0, name.into(), NodeKind::File)
+}
+
+/// [`FOLDER`] is listed again after `change`, and the focus goes to `focus`, if any: what that
+/// asked of the Explorer.
+fn relist(
+    app: &mut ViewTest<Workbench>,
+    memory: &mut Memory,
+    focus: Option<NodeId>,
+    change: impl FnOnce(&mut Vec<ExplorerNode>),
+) -> Work {
+    change(memory.listings.get_mut(&FOLDER).expect("its files"));
+    work(app);
+    app.update(|wb, _, cx| {
+        wb.explorer.update(None, |s| {
+            s.load(FOLDER, memory);
+            s.set_focus(focus);
+        });
+        cx.notify();
+    });
+    let asked = work(app);
+    agree(app);
+    asked
+}
+
+/// A file made in the middle of a folder, renamed to its end, then gone, as a write's listing
+/// or a refresh brings them: each asks about the row that came, if one did, and about no other,
+/// in a folder of 20,000 files as in one of 50.
+#[gpui::test]
+fn one_row_made_or_renamed_asks_about_itself_alone(cx: &mut TestAppContext) {
+    for files in [50, 20_000] {
+        let (session, mut memory) = large(2, files);
+        let mut app = showing(cx, session);
+        let middle = files as usize / 2;
+        let came = relist(&mut app, &mut memory, Some(MADE), |nodes| {
+            nodes.insert(middle, made(&format!("file-{:05}b.txt", middle - 1)));
+        });
+        assert_eq!(cursor(&app), Some(MADE));
+        // The row, and whether it has children.
+        assert_eq!((came.asked, came.syncs), (2, 1), "{files}: {came:?}");
+        let moved = relist(&mut app, &mut memory, Some(MADE), |nodes| {
+            nodes.remove(middle);
+            nodes.push(made("zz.txt"));
+        });
+        assert_eq!(cursor(&app), Some(MADE), "the cursor goes with it");
+        assert_eq!((moved.asked, moved.syncs), (2, 1), "{files}: {moved:?}");
+        let gone = relist(&mut app, &mut memory, None, |nodes| {
+            nodes.pop();
+        });
+        assert_eq!((gone.asked, gone.syncs), (0, 1), "{files}: {gone:?}");
+    }
+}
+
+/// A file made and one renamed with the name form, in a project on the disk: the window takes each
+/// write's result by asking about its row alone.
+#[gpui::test]
+fn a_write_from_the_name_form_asks_about_its_row_alone(cx: &mut TestAppContext) {
+    let mut opened = open_project_with(cx, true, 6);
+    let (app, project) = opened.parts();
+    // Twice: the root, folded and unfolded again, has the cursor.
+    app.click(&row_of(app, "<root>"));
+    app.click(&row_of(app, "<root>"));
+    app.click("explorer-new-file");
+    app.type_text("f02b.txt");
+    work(app);
+    app.click("explorer-name-submit");
+    let made = work(app);
+    assert_eq!(made.asked, 2, "{made:?}");
+    assert!(project.join("f02b.txt").exists());
+    let file = id_of(app, "f02b.txt");
+    focus_tree(app);
+    app.press("f2");
+    app.update(|wb, _, cx| {
+        let field = &wb.explorer.form_field;
+        field.update(cx, |field, cx| field.set_text("zz.txt", cx));
+    });
+    work(app);
+    app.click("explorer-name-submit");
+    let renamed = work(app);
+    assert_eq!(renamed.asked, 2, "{renamed:?}");
+    assert_eq!(id_of(app, "zz.txt"), file);
+    agree(app);
+}
+
+/// The only file of a folder, renamed: the folder is without rows for a moment, so it is asked
+/// about them (whether it has any, their number, the file and whether it has children), and it
+/// stays unfolded.
+#[gpui::test]
+fn the_only_file_of_a_folder_renamed_shows_under_its_new_name(cx: &mut TestAppContext) {
+    let (session, mut memory) = large(1, 1);
+    let mut app = showing(cx, session);
+    let file = NodeId(1000);
+    let asked = relist(&mut app, &mut memory, Some(file), |nodes| {
+        nodes[0] = node(file.0, "zz.txt".into(), NodeKind::File);
+    });
+    assert_eq!((asked.asked, asked.syncs), (4, 1), "{asked:?}");
+    assert_eq!(cursor(&app), Some(file));
+    assert_eq!(id_of(&app, "zz.txt"), file);
+}
+
+/// A folder where one row came while its progress row shows: the progress row has the first place
+/// among the folder's, so they are read again, and all of them stay when it goes.
+#[gpui::test]
+fn one_row_made_while_the_progress_row_shows_takes_its_own_place(cx: &mut TestAppContext) {
+    let (session, mut memory) = large(1, 50);
+    let mut app = showing(cx, session);
+    let listing = crate::explorer_tree::Shown {
+        ticket: 1,
+        folder: FOLDER,
+        count: 4096,
+    };
+    app.update(|wb, _, cx| {
+        assert!(wb.explorer.tree.show_listing(listing));
+        cx.notify();
+    });
+    let nodes = memory.listings.get_mut(&FOLDER).expect("its files");
+    nodes.insert(25, made("file-00024b.txt"));
+    app.update(|wb, _, cx| {
+        wb.explorer.update(None, |s| {
+            s.load(FOLDER, &mut memory);
+        });
+        assert!(wb.explorer.tree.end_listing());
+        cx.notify();
+    });
+    agree(&app);
+}
+
+/// The rows the last frame showed: the first one, and whether [`MADE`] is among them.
+fn in_view(app: &ViewTest<Workbench>) -> (Option<NodeId>, bool) {
+    app.read(|wb, _| {
+        let state = wb.explorer.tree.state();
+        let shown = state.list().visible_range();
+        let mut rows = shown.filter_map(|row| state.row(row).map(|(key, _)| NodeId(key)));
+        let first = rows.next();
+        (first, first == Some(MADE) || rows.any(|id| id == MADE))
+    })
+}
+
+/// A row that comes above the view leaves the rows on screen where they are; one that takes
+/// the focus, as a file just made does, scrolls into view.
+#[gpui::test]
+fn a_row_added_above_the_view_moves_the_view_only_to_show_itself(cx: &mut TestAppContext) {
+    for focus in [None, Some(MADE)] {
+        let (session, mut memory) = large(1, 5000);
+        let mut app = showing(cx, session);
+        wheel(&mut app, -30_000.0);
+        let (first, _) = in_view(&app);
+        assert_ne!(first, Some(NodeId(1)), "scrolled away from the top");
+        relist(&mut app, &mut memory, focus, |nodes| {
+            nodes.insert(0, made("a.txt"));
+        });
+        let (now, shown) = in_view(&app);
+        assert_eq!(shown, focus.is_some());
+        assert_eq!(now == first, focus.is_none(), "{now:?}");
+    }
+}
+
+/// The first file on screen, renamed to the end of a long folder, is still on screen, with the
+/// focus.
+#[gpui::test]
+fn the_first_file_on_screen_stays_in_view_when_it_is_renamed(cx: &mut TestAppContext) {
+    let (session, mut memory) = large(1, 5000);
+    let mut app = showing(cx, session);
+    // The file that the test follows, among the others.
+    relist(&mut app, &mut memory, Some(MADE), |nodes| {
+        nodes.insert(2_000, made("file-01999b.txt"));
+    });
+    let row =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.tree.state().index_of(MADE.0));
+    let at = row(&app).expect("a row");
+    app.update(|wb, _, cx| {
+        let list = wb.explorer.tree.state().list();
+        list.scroll_to(at, geppui::ScrollTo::Top);
+        cx.notify();
+    });
+    assert_eq!(in_view(&app), (Some(MADE), true), "the first on screen");
+    relist(&mut app, &mut memory, Some(MADE), |nodes| {
+        nodes.remove(2_000);
+        nodes.push(made("zz.txt"));
+    });
+    assert!(row(&app).is_some_and(|now| now > at + 2_000), "far away");
+    assert!(in_view(&app).1, "and on screen");
+    assert_eq!(cursor(&app), Some(MADE));
 }
 
 #[gpui::test]

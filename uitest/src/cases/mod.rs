@@ -11,7 +11,7 @@ mod search_replace;
 mod tools;
 mod workbench;
 
-pub(crate) use code::{element_named, experience_code};
+pub(crate) use code::{element_named, experience_code, write_name};
 pub(crate) use fixtures::{FILES, SHA1, SHA256, git, git_missing, init};
 
 use std::time::Instant;

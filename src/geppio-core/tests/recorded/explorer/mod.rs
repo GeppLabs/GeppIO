@@ -1,6 +1,7 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
-//! child lookup, folder listings, the grant's store, what it holds ([`held`]) and
-//! what a write adds to it ([`writes`]), the tree session and listings in pages ([`paging`]),
+//! child lookup, folder listings, the grant's store, what it holds ([`held`]), what a write adds
+//! to it ([`writes`]) and when it lists nothing for one ([`in_place`]), the tree session and
+//! listings in pages ([`paging`]),
 //! run against the in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the
 //! n-th id).
 
@@ -8,6 +9,7 @@ mod by_index;
 mod fake;
 mod grant_copy;
 mod held;
+mod in_place;
 mod paging;
 mod writes;
 
@@ -27,7 +29,7 @@ use geppio_fs::path::native as paths;
 use crate::common::{
     Case, Cases, EXACT, array, count, fnv1a, get, object, pt_arg, pt_text, text, with_some,
 };
-use fake::{Bridge, FakeFs, FakeKind, OpenFs, apply, open_file, spelled, units};
+use fake::{Bridge, FakeFs, FakeKind, OpenFs, apply, authorize, open_file, spelled, units};
 
 /// A listing of more children than this is recorded by its count, first three, last and
 /// digest instead of every child.
@@ -403,7 +405,7 @@ fn store_step(fs: &mut FakeFs, store: &mut DirectoryStore, step: &Json) -> Json 
                     text(step, "name"),
                 )
                 .map_err(WriteRefusal::Explorer)
-                .and_then(|target| store.authorize(&target, fs).map(|()| target));
+                .and_then(|target| Ok((authorize(store, fs, &target)?, target)));
             match resolved {
                 Err(refusal) => {
                     let code = match refusal {
@@ -412,7 +414,7 @@ fn store_step(fs: &mut FakeFs, store: &mut DirectoryStore, step: &Json) -> Json 
                     };
                     object([("ok", false.into()), ("code", code.into())])
                 }
-                Ok(target) if op == "target" => object([
+                Ok((_, target)) if op == "target" => object([
                     ("ok", true.into()),
                     ("parent", target.parent.as_str().into()),
                     ("parentChain", target.parent_chain.as_str().into()),
@@ -432,8 +434,8 @@ fn store_step(fs: &mut FakeFs, store: &mut DirectoryStore, step: &Json) -> Json 
                             .map_or(Json::Null, |s| s.chain.as_str().into()),
                     ),
                 ]),
-                Ok(target) => {
-                    // The created file appears between authorize and registerFile.
+                Ok((authorized, target)) => {
+                    // The created file appears between authorize and register.
                     let created = object([
                         ("op", "file".into()),
                         ("path", target.destination.as_str().into()),
@@ -441,7 +443,9 @@ fn store_step(fs: &mut FakeFs, store: &mut DirectoryStore, step: &Json) -> Json 
                     fs.apply(&created);
                     let stat = fs.lstat(&target.destination).expect("created file");
                     let chain = format!("{}/{}", stat.identity, target.parent_chain);
-                    let created = store.register_file(&target, &chain);
+                    let written = authorized.written(&target, fs);
+                    let made = store.register(&target, &chain, written, fs);
+                    let created = made.map(|made| made.id);
                     object([("ok", true.into()), ("created", optional_id_json(created))])
                 }
             }

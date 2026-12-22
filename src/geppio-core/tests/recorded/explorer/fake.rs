@@ -12,7 +12,10 @@ use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::tree::KeyEffect;
-use geppio_core::explorer::{ExplorerNode, FileId, Listed, NodeId, NodeKind};
+use geppio_core::explorer::{
+    Authorized, Changed, ExplorerNode, FileId, Listed, MutationTarget, NodeId, NodeKind,
+    WriteRefusal,
+};
 use geppio_fs::name::ListedName;
 
 use crate::common::{get, num, text};
@@ -46,14 +49,47 @@ pub struct FakeEntry {
     pub kind: FakeKind,
     pub links: u64,
     pub ino: u64,
+    /// The creation time of its identity: `ino * 1000` unless a test gives it another.
+    pub created: u64,
     pub children: Vec<Vec<u16>>,
+}
+impl FakeEntry {
+    fn new(kind: FakeKind, links: u64, ino: u64) -> Self {
+        Self {
+            kind,
+            links,
+            ino,
+            created: ino * 1000,
+            children: Vec::new(),
+        }
+    }
+    pub fn identity(&self) -> FileId {
+        FileId {
+            volume: 7,
+            index: self.ino,
+            created: self.created,
+        }
+    }
+    /// It becomes the object with inode `ino`.
+    pub fn renumber(&mut self, ino: u64) {
+        (self.ino, self.created) = (ino, ino * 1000);
+    }
+}
+/// When the folders of a volume last changed, by their inode; 0 for one that never did.
+#[derive(Default)]
+pub struct Times {
+    now: u64,
+    moved: HashMap<u64, u64>,
+    /// The file system does not move them.
+    pub frozen: bool,
 }
 /// The generator's `FakeFs`: one volume `C:\` (ino 1); each created entry takes the next
 /// ino; a folder enumerates in creation order; a link may hold children (a junction's
 /// target) but is never enumerated. Identities are `7:{ino}:{ino * 1000}`. It records what
 /// each call of the page hook was told (`pages`) and stops the listing at the call
 /// `stop_at` (counted from 1 over `pages`); at the call `replace_at` names, the object at its
-/// path becomes another one.
+/// path becomes another one. It counts the folders opened to be listed (`opened`), and keeps
+/// no change times until a test asks for them ([`FakeFs::keep_times`]).
 pub struct FakeFs {
     pub entries: HashMap<Vec<u16>, FakeEntry>,
     pub canonical: HashMap<String, String>,
@@ -62,14 +98,8 @@ pub struct FakeFs {
     pub pages: Vec<usize>,
     pub stop_at: Option<usize>,
     pub replace_at: Option<(usize, &'static str)>,
-}
-/// The identity of the object with inode `ino`.
-fn identity(ino: u64) -> FileId {
-    FileId {
-        volume: 7,
-        index: ino,
-        created: ino * 1000,
-    }
+    pub opened: usize,
+    pub times: Option<Times>,
 }
 fn split(path: &[u16]) -> (Vec<u16>, Vec<u16>) {
     let at = path
@@ -90,12 +120,7 @@ fn fake_kind(name: &str) -> FakeKind {
 }
 impl FakeFs {
     pub fn new() -> Self {
-        let root = FakeEntry {
-            kind: FakeKind::Directory,
-            links: 1,
-            ino: 1,
-            children: Vec::new(),
-        };
+        let root = FakeEntry::new(FakeKind::Directory, 1, 1);
         Self {
             entries: HashMap::from([(units("C:\\"), root)]),
             canonical: HashMap::new(),
@@ -104,6 +129,26 @@ impl FakeFs {
             pages: Vec::new(),
             stop_at: None,
             replace_at: None,
+            opened: 0,
+            times: None,
+        }
+    }
+    /// From now on each folder has the time of the last change of its entries: one made,
+    /// removed, renamed or replaced.
+    pub fn keep_times(&mut self) {
+        self.times = Some(Times::default());
+        self.rest();
+    }
+    /// Time passes: what changed until now is no longer recent.
+    pub fn rest(&mut self) {
+        self.times.as_mut().expect("the volume keeps times").now += 1;
+    }
+    /// An entry of the folder at `folder` changed.
+    fn touch(&mut self, folder: &[u16]) {
+        let ino = self.entries.get(folder).expect("the entry's folder").ino;
+        if let Some(times) = self.times.as_mut().filter(|times| !times.frozen) {
+            times.now += 1;
+            times.moved.insert(ino, times.now);
         }
     }
     pub fn create(&mut self, path: Vec<u16>, kind: FakeKind, links: u64) {
@@ -116,19 +161,16 @@ impl FakeFs {
         assert!(!self.entries.contains_key(&path), "a new entry");
         self.entries.get_mut(&parent).unwrap().children.push(name);
         self.ino += 1;
-        let entry = FakeEntry {
-            kind,
-            links,
-            ino: self.ino,
-            children: Vec::new(),
-        };
+        let entry = FakeEntry::new(kind, links, self.ino);
         self.entries.insert(path, entry);
+        self.touch(&parent);
     }
     /// The object at `path` becomes another one, with the next ino, and keeps what it holds.
     pub fn renumber(&mut self, path: &str) {
         self.ino += 1;
         let entry = self.entries.get_mut(&units(path)).expect("an entry");
-        entry.ino = self.ino;
+        entry.renumber(self.ino);
+        self.touch(&split(&units(path)).0);
     }
     /// The entry at `path` takes the name `name` in its folder, with everything below it.
     pub fn rename(&mut self, path: &str, name: &str) {
@@ -136,6 +178,7 @@ impl FakeFs {
         let holder = self.entries.get_mut(&parent).expect("the entry's folder");
         let at = holder.children.iter().position(|child| *child == old);
         holder.children[at.expect("listed")] = units(name);
+        self.touch(&parent);
         let mut to = parent;
         to.push(SEPARATOR);
         to.extend(units(name));
@@ -177,6 +220,7 @@ impl FakeFs {
                 let (parent, name) = split(&path);
                 let holder = self.entries.get_mut(&parent).expect("the entry's folder");
                 holder.children.retain(|child| *child != name);
+                self.touch(&parent);
                 self.drop_tree(&path, true);
             }
             "replace" => {
@@ -184,8 +228,9 @@ impl FakeFs {
                 self.drop_tree(&path, false);
                 self.ino += 1;
                 let entry = self.entries.get_mut(&path).expect("the replaced entry");
-                entry.ino = self.ino;
+                entry.renumber(self.ino);
                 entry.children.clear();
+                self.touch(&split(&path).0);
             }
             "unreadable" => {
                 self.unreadable.insert(units(text(op, "path")));
@@ -217,7 +262,7 @@ impl ExplorerFs for FakeFs {
         Ok(Stat {
             kind,
             links: entry.links,
-            identity: identity(entry.ino),
+            identity: entry.identity(),
         })
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
@@ -231,6 +276,7 @@ impl ExplorerFs for FakeFs {
             .unwrap_or_else(|| path.to_owned()))
     }
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+        self.opened += 1;
         let key = units(path);
         match self.entries.get(&key) {
             Some(entry) if entry.kind == FakeKind::Directory && !self.unreadable.contains(&key) => {
@@ -248,12 +294,26 @@ impl ExplorerFs for FakeFs {
             && call == self.pages.len()
         {
             self.renumber(path);
+            // Long before the listing ends: only a time read before its first entry tells.
+            if self.times.is_some() {
+                self.rest();
+            }
         }
         if self.stop_at == Some(self.pages.len()) {
             Flow::Stop
         } else {
             Flow::Continue
         }
+    }
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        let entry = self.entries.get(&units(folder))?;
+        let times = self.times.as_ref()?;
+        let at = times.moved.get(&entry.ino).copied().unwrap_or(0);
+        (entry.kind == FakeKind::Directory).then(|| Changed {
+            identity: entry.identity(),
+            at,
+            settled: at < times.now,
+        })
     }
 }
 
@@ -269,7 +329,7 @@ impl ExplorerFs for OpenFs {
         Ok(Stat {
             kind: StatKind::Directory,
             links: 1,
-            identity: identity(1),
+            identity: FakeEntry::new(FakeKind::Directory, 1, 1).identity(),
         })
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
@@ -282,6 +342,19 @@ impl ExplorerFs for OpenFs {
     fn next_entry(&mut self, _: &mut ()) -> Option<Result<ListedName, ExplorerError>> {
         None
     }
+}
+
+/// The checks before a write as a host makes them: its folder is listed, unless the listing held
+/// is known to be what the folder holds, then the write is authorized.
+pub fn authorize(
+    store: &mut DirectoryStore,
+    fs: &mut FakeFs,
+    target: &MutationTarget,
+) -> Result<Authorized, WriteRefusal> {
+    if !store.current(target, fs) {
+        store.list(target.root, target.parent_id, fs)?;
+    }
+    store.authorize(target, fs)
 }
 
 /// The case's host: the grant over the fake volume, the folder picker answering `pick`.

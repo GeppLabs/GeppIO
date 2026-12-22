@@ -1,44 +1,38 @@
 //! The Explorer's operating-system side: the [`ExplorerBridge`] that serves an
-//! [`ExplorerSession`] from the [`DirectoryStore`] grant, the three writes ([`write`]), the
+//! [`ExplorerSession`] from the [`DirectoryStore`] grant, with the three writes ([`writes`]), the
 //! remembered-project flows (open, close, configure, forget, restore and the window close)
 //! and the one operation the host runs off the UI thread at a time ([`run`]).
 //!
 //! Reading: `lstat` is one open of the object as itself with no access right, whose kind,
 //! links and identity come from that handle (`crate::host_fs`), `realpath` is `canonicalize`,
 //! and listing is `read_dir`.
-//! Writing: an empty file by exclusive creation
-//! (`create_new`), a folder by non-recursive `create_dir`, and a file rename by
-//! [`geppio_platform::rename_no_replace`]; each one inside the selected folder, after the
-//! grant revalidated the folder's (and the renamed file's) identity chain, and verified
-//! afterwards. Nothing is deleted, and an unverified outcome is reported, never rolled back.
 //! Paths stay in the store; the session and the UI only see names and ids.
 //!
 //! Every host call receives the verbatim spelling of the drive path the core validated
 //! ([`crate::host_fs`]).
+#[cfg(all(test, windows))]
+mod tests_in_place;
+mod writes;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::groups::TabArrangement;
 use geppio_core::explorer::store;
-use geppio_core::explorer::write;
 use geppio_core::explorer::{
     DirectoryStore, ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, Mutation,
-    NodeId, NodeKind, Receipt, WriteRefusal,
+    NodeId, NodeKind, Receipt,
 };
 use geppio_core::host::Expect;
 use geppio_core::workspace::{
     self, Missing, OpenTabs, Project, WorkspaceRecord, WorkspaceStatus, restored_layout,
 };
-use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
-use geppio_platform::RenameOutcome;
 
 use crate::document_fs::Opened;
 use crate::explorer_listing::Listing;
-use crate::host_fs::{
-    HostFs, frozen_identity, identity_text, overlaps_protected, protected_spellings, verbatim,
-};
+use crate::host_fs::{HostFs, overlaps_protected, protected_spellings, verbatim};
 use crate::i18n::Msg;
 use crate::workspace_fs::Memory;
 
@@ -92,7 +86,7 @@ impl ExplorerBridge for HostBridge<'_> {
         self.store.release(root)
     }
     fn mutate(&mut self, operation: Mutation, root: NodeId, node: NodeId, name: &str) -> Receipt {
-        write(
+        writes::write(
             self.store,
             operation,
             root,
@@ -752,255 +746,13 @@ fn open_file(session: &ExplorerSession, store: &DirectoryStore, node: NodeId) ->
     Ok((opened, names))
 }
 
-/// Why a write attempt stopped.
-enum Fail {
-    Explorer(ExplorerError),
-    Exists,
-    Io(std::io::Error),
-}
-
-impl From<ExplorerError> for Fail {
-    fn from(error: ExplorerError) -> Self {
-        Fail::Explorer(error)
-    }
-}
-
-impl From<WriteRefusal> for Fail {
-    fn from(refusal: WriteRefusal) -> Self {
-        match refusal {
-            WriteRefusal::Explorer(error) => Fail::Explorer(error),
-            WriteRefusal::Exists => Fail::Exists,
-        }
-    }
-}
-
-/// The operating-system refusals that prove nothing was written (`knownRefusal`).
-fn known_refusal(error: &std::io::Error) -> bool {
-    use std::io::ErrorKind::*;
-    matches!(
-        error.kind(),
-        AlreadyExists
-            | PermissionDenied
-            | NotFound
-            | NotADirectory
-            | IsADirectory
-            | ReadOnlyFilesystem
-            | InvalidFilename
-            | InvalidInput
-    )
-}
-
-/// One create-file,
-/// create-directory or rename-file through the grant, with its checks and
-/// receipts. A destination or parent that an open document is bound to (`bound`, lowercased
-/// paths) refuses with the `unavailable()` message. A bound rename source is allowed:
-/// the rename goes ahead and `moved` receives the old and new
-/// paths once it is confirmed, so the document follows. The rename is the platform's
-/// non-replacing handle rename. The checks list the receiving folder through the operation's
-/// `listing`, so Stop and the window's close end them, before anything is written.
-pub fn write(
-    store: &mut DirectoryStore,
-    operation: Mutation,
-    root: NodeId,
-    node: NodeId,
-    name: &str,
-    (bound, remembered, listing): (&[String], &[String], &Listing),
-    moved: &mut Option<(String, String)>,
-) -> Receipt {
-    if names::created(name).is_err() {
-        return Receipt::refused(write::INVALID);
-    }
-    // Set once a write may have happened: every later failure is unconfirmed, never
-    // rolled back.
-    let mut possible = false;
-    match attempt(
-        store,
-        operation,
-        root,
-        node,
-        name,
-        (bound, remembered, moved, listing),
-        &mut possible,
-    ) {
-        Ok(receipt) => receipt,
-        Err(_) if possible => Receipt::unconfirmed(),
-        Err(Fail::Exists) => Receipt::collision(),
-        Err(Fail::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => Receipt::collision(),
-        Err(Fail::Explorer(error)) => Receipt::refused(error.text()),
-        Err(Fail::Io(_)) => Receipt::refused(write::REFUSED),
-    }
-}
-
-/// A write's context: the bound and the remembered paths, where a confirmed rename of a bound
-/// file goes, and the operation's listings.
-type Context<'a> = (
-    &'a [String],
-    &'a [String],
-    &'a mut Option<(String, String)>,
-    &'a Listing,
-);
-
-fn attempt(
-    store: &mut DirectoryStore,
-    operation: Mutation,
-    root: NodeId,
-    node: NodeId,
-    name: &str,
-    (bound, remembered, moved, listing): Context<'_>,
-    possible: &mut bool,
-) -> Result<Receipt, Fail> {
-    let fs = &mut HostFs;
-    // The checks list the receiving folder: in the operation's pages, which a stop ends.
-    let paged = || listing.fs(None);
-    let target = store.mutation_target(root, node, operation, name)?;
-    let is_bound = |path: &str| {
-        let path = path.to_lowercase();
-        bound.contains(&path)
-    };
-    let is_remembered = |path: &str| remembered.contains(&path.to_lowercase());
-    let binding = target.source.as_ref().is_some_and(|s| is_bound(&s.path));
-    if is_bound(&target.parent)
-        || is_bound(&target.destination)
-        || is_remembered(&target.parent)
-        || is_remembered(&target.destination)
-        || target
-            .source
-            .as_ref()
-            .is_some_and(|s| is_remembered(&s.path))
-        || (binding && operation != Mutation::RenameFile)
-    {
-        return Ok(Receipt::refused(write::BOUND));
-    }
-    store.authorize(&target, &mut paged())?;
-    let destination = verbatim(&target.destination)?;
-    // The receiving folder is held open, as the identity the grant froze for it, through
-    // the write: it cannot be renamed, moved or replaced meanwhile. Creation still names
-    // the destination by path (Win32 has no handle-relative create without the native API).
-    let parent_identity =
-        frozen_identity(&target.parent_chain).ok_or(Fail::Explorer(ExplorerError::Stale))?;
-    let pin = geppio_platform::pin_folder(&verbatim(&target.parent)?, parent_identity);
-    if pin.is_none() && operation != Mutation::RenameFile {
-        return Err(Fail::Explorer(ExplorerError::Stale));
-    }
-    let chain = match operation {
-        Mutation::RenameFile => {
-            let source = target
-                .source
-                .clone()
-                .ok_or(Fail::Explorer(ExplorerError::Invalid))?;
-            let expected =
-                frozen_identity(&source.chain).ok_or(Fail::Explorer(ExplorerError::Stale))?;
-            let from = verbatim(&source.path)?;
-            // Authorize once more right before the rename is submitted.
-            match store.authorize(&target, &mut paged()) {
-                Ok(()) => {}
-                Err(WriteRefusal::Exists) => return Ok(Receipt::collision()),
-                Err(WriteRefusal::Explorer(ExplorerError::Canceled)) => {
-                    return Ok(Receipt::refused(ExplorerError::Canceled.text()));
-                }
-                Err(WriteRefusal::Explorer(_)) => {
-                    return Ok(Receipt::refused(write::RENAME_DENIED));
-                }
-            }
-            // The folder the grant authorized, held as itself; the new name resolves
-            // against it.
-            let Some(pin) = pin else {
-                return Ok(Receipt::refused(write::RENAME_DENIED));
-            };
-            *possible = true;
-            match geppio_platform::rename_no_replace(&pin, &from, &target.name, expected) {
-                RenameOutcome::Moved => crate::document_fs::after_rename(&target.destination),
-                RenameOutcome::Exists => return Ok(Receipt::collision()),
-                RenameOutcome::Denied => return Ok(Receipt::refused(write::RENAME_DENIED)),
-                RenameOutcome::Unknown => return Ok(Receipt::unconfirmed()),
-            }
-            source.chain
-        }
-        Mutation::CreateFile => {
-            // Exclusive creation is the collision guarantee.
-            let file = match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&destination)
-            {
-                Ok(file) => file,
-                Err(e) if known_refusal(&e) => return Err(Fail::Io(e)),
-                Err(_) => return Ok(Receipt::unconfirmed()),
-            };
-            *possible = true;
-            let id = geppio_platform::handle_identity(&file);
-            let meta = file.metadata().ok();
-            drop(file);
-            match (id, meta) {
-                (Some(id), Some(meta)) if meta.is_file() && id.links == 1 && meta.len() == 0 => {
-                    format!("{}/{}", identity_text(id), target.parent_chain)
-                }
-                _ => return Ok(Receipt::unconfirmed()),
-            }
-        }
-        Mutation::CreateDirectory => {
-            // Non-recursive: a missing parent is a refusal, never created.
-            match std::fs::create_dir(&destination) {
-                Ok(()) => {}
-                Err(e) if known_refusal(&e) => return Err(Fail::Io(e)),
-                Err(_) => return Ok(Receipt::unconfirmed()),
-            }
-            *possible = true;
-            store::inspect(&target.destination, Expect::Directory, fs)?.chain
-        }
-    };
-    store.verify_parent(&target, fs)?;
-    let expect = if operation == Mutation::CreateDirectory {
-        Expect::Directory
-    } else {
-        Expect::File
-    };
-    let last = store::inspect(&target.destination, expect, fs)?;
-    let confirmed = match operation {
-        // The new name may give the file another creation time: `chain` is what it was before.
-        Mutation::RenameFile => target.renamed_to(&last.chain),
-        _ => chain == last.chain && chain.ends_with(&format!("/{}", target.parent_chain)),
-    };
-    if !confirmed {
-        return Ok(Receipt::unconfirmed());
-    }
-    if let Some(source) = &target.source {
-        match std::fs::symlink_metadata(verbatim(&source.path)?) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            _ => return Ok(Receipt::unconfirmed()),
-        }
-    }
-    if operation == Mutation::CreateFile {
-        let meta = std::fs::symlink_metadata(&destination).ok();
-        let id = geppio_platform::file_identity(&destination);
-        let same = match (meta, id) {
-            (Some(meta), Some(id)) => {
-                meta.is_file()
-                    && !meta.file_type().is_symlink()
-                    && id.links == 1
-                    && meta.len() == 0
-                    && last.chain == format!("{}/{}", identity_text(id), target.parent_chain)
-            }
-            _ => false,
-        };
-        if !same {
-            return Ok(Receipt::unconfirmed());
-        }
-        let created = store.register_file(&target, &last.chain);
-        return Ok(Receipt::confirmed(operation, created));
-    }
-    if binding && let Some(source) = &target.source {
-        *moved = Some((source.path.clone(), target.destination.clone()));
-    }
-    Ok(Receipt::confirmed(operation, None))
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use geppio_core::explorer::ExplorerFs;
     use geppio_core::explorer::listing::{Stat, StatKind};
+    use geppio_core::explorer::write;
 
     use super::*;
 
@@ -1042,7 +794,7 @@ mod tests {
     }
 
     /// The listings of an operation `ticket`, reporting to a slot of their own.
-    fn listing(ticket: u64) -> Listing {
+    pub(super) fn listing(ticket: u64) -> Listing {
         Listing::new(ticket, std::sync::Arc::default())
     }
 
@@ -1127,14 +879,14 @@ mod tests {
     /// made inside is unlinked with `rmdir` (never a recursive delete through it) before the
     /// folder itself is removed.
     #[cfg(windows)]
-    struct Scratch {
-        root: PathBuf,
+    pub(super) struct Scratch {
+        pub(super) root: PathBuf,
         junctions: Vec<PathBuf>,
     }
 
     #[cfg(windows)]
     impl Scratch {
-        fn new(tag: &str) -> Option<Self> {
+        pub(super) fn new(tag: &str) -> Option<Self> {
             let temp = std::fs::canonicalize(std::env::temp_dir()).ok()?;
             let unique = format!(
                 "geppio-test-explorer-{tag}-{}-{}",
@@ -1151,7 +903,7 @@ mod tests {
                 junctions: Vec::new(),
             })
         }
-        fn text(&self, relative: &str) -> String {
+        pub(super) fn text(&self, relative: &str) -> String {
             let path = if relative.is_empty() {
                 self.root.clone()
             } else {
@@ -1159,10 +911,10 @@ mod tests {
             };
             path.to_str().expect("unicode temp path").to_owned()
         }
-        fn dir(&self, relative: &str) {
+        pub(super) fn dir(&self, relative: &str) {
             std::fs::create_dir_all(self.root.join(relative)).expect("scratch folder");
         }
-        fn file(&self, relative: &str) {
+        pub(super) fn file(&self, relative: &str) {
             std::fs::write(self.root.join(relative), b"x").expect("scratch file");
         }
         /// `mklink /J link target`, both relative to the scratch folder.
@@ -1202,7 +954,7 @@ mod tests {
 
     /// Selects `path` with nothing protected but a sibling of the scratch folder.
     #[cfg(windows)]
-    fn select(scratch: &Scratch, path: String) -> Outcome {
+    pub(super) fn select(scratch: &Scratch, path: String) -> Outcome {
         run(
             Op::Select(Ok(path)),
             ExplorerSession::new(),
@@ -1214,7 +966,7 @@ mod tests {
 
     /// The visible children of the root as `(name, kind)`.
     #[cfg(windows)]
-    fn children(outcome: &Outcome) -> Vec<(String, NodeKind)> {
+    pub(super) fn children(outcome: &Outcome) -> Vec<(String, NodeKind)> {
         let root = outcome.session.root().expect("root").id;
         outcome
             .session
@@ -1426,7 +1178,7 @@ mod tests {
     }
     /// The id of the root's child `name`.
     #[cfg(windows)]
-    fn child(outcome: &Outcome, name: &str) -> NodeId {
+    pub(super) fn child(outcome: &Outcome, name: &str) -> NodeId {
         let root = outcome.session.root().expect("root").id;
         outcome
             .session
@@ -2165,7 +1917,12 @@ mod tests {
 
     /// `op` on the outcome `from`, with the operation's listings `listing`.
     #[cfg(windows)]
-    fn listed_by(scratch: &Scratch, from: Outcome, op: Op, listing: &Listing) -> Outcome {
+    pub(super) fn listed_by(
+        scratch: &Scratch,
+        from: Outcome,
+        op: Op,
+        listing: &Listing,
+    ) -> Outcome {
         agreeing(super::run(
             op,
             from.session,
@@ -2178,7 +1935,7 @@ mod tests {
 
     /// The names of folder `id`'s cached listing, with their ids.
     #[cfg(windows)]
-    fn listing_of(outcome: &Outcome, id: NodeId) -> Option<Vec<(String, NodeId)>> {
+    pub(super) fn listing_of(outcome: &Outcome, id: NodeId) -> Option<Vec<(String, NodeId)>> {
         let nodes = outcome.session.children(id)?;
         Some(nodes.iter().map(|n| (n.name.to_string(), n.id)).collect())
     }
@@ -2655,8 +2412,8 @@ mod tests {
         assert_eq!((index.indexed, index.copies), (3 * 4, 1));
     }
 
-    /// A write's checks list its folder in the operation's pages: a stopped operation (the
-    /// window's close) writes nothing, and its notice says that the listing stopped.
+    /// A stopped operation (the window's close) neither lists the folder for a write nor writes
+    /// anything, and its notice says that the listing stopped.
     #[cfg(windows)]
     #[test]
     fn a_stopped_operation_lists_no_folder_for_a_write_and_writes_nothing() {

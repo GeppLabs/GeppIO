@@ -6,9 +6,11 @@
 //! the session's half of the flow in [`ExplorerSession::mutate`](super::ExplorerSession::mutate),
 //! and the operating-system calls in the host.
 
+use std::sync::Arc;
+
 use geppio_i18n::{Msg, Text};
 
-use super::{NodeId, NodeKind};
+use super::{Listed, NodeId, NodeKind, Registered};
 use geppio_fs::name as names;
 
 /// One write intent (`ExplorerMutation`).
@@ -51,6 +53,14 @@ impl Mutation {
             NodeKind::File
         } else {
             NodeKind::Directory
+        }
+    }
+    /// The kind of node the operation leaves in the folder: the folder it created, else a file.
+    pub fn made_kind(self) -> NodeKind {
+        if self == Mutation::CreateDirectory {
+            NodeKind::Directory
+        } else {
+            NodeKind::File
         }
     }
     /// The name form's title.
@@ -99,11 +109,18 @@ pub enum Outcome {
     Refused,
 }
 
-/// A write's receipt: its outcome and the message the Explorer shows.
+/// A write's receipt: its outcome, the message the Explorer shows and the folder's listing that
+/// goes with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub outcome: Outcome,
     pub message: Text,
+    /// The receiving folder's listing, as the grant holds it: with what a confirmed write made
+    /// or renamed, or with what already has the refused name.
+    pub listing: Option<Arc<Listed>>,
+    /// Whether that listing is known to be all that the folder holds. Otherwise the folder is
+    /// listed again after a write that was not refused.
+    pub proven: bool,
 }
 
 impl Receipt {
@@ -113,6 +130,8 @@ impl Receipt {
         Self {
             outcome: Outcome::Refused,
             message: message.into(),
+            listing: None,
+            proven: false,
         }
     }
     /// The unconfirmed outcome ([`UNCONFIRMED`]).
@@ -120,11 +139,16 @@ impl Receipt {
         Self {
             outcome: Outcome::Unconfirmed,
             message: UNCONFIRMED.into(),
+            listing: None,
+            proven: false,
         }
     }
-    /// The collision refusal ([`COLLISION`]).
-    pub fn collision() -> Self {
-        Self::refused(COLLISION)
+    /// The collision refusal ([`COLLISION`]), with the listing that shows what has the name.
+    pub fn collision(listing: Option<Arc<Listed>>) -> Self {
+        Self {
+            listing,
+            ..Self::refused(COLLISION)
+        }
     }
     /// A confirmed write of `operation`, with the file it created.
     pub fn confirmed(operation: Mutation, created: Option<NodeId>) -> Self {
@@ -136,6 +160,26 @@ impl Receipt {
                 Mutation::RenameFile => Msg::ExplorerFileRenamed,
             }
             .into(),
+            listing: None,
+            proven: false,
+        }
+    }
+    /// A confirmed write of `operation`, which the grant holds as `made`: with the file it
+    /// created and the folder's listing. Nothing of it is known when the grant could not take it.
+    pub fn registered(operation: Mutation, made: Option<Registered>) -> Self {
+        let Some(Registered {
+            id,
+            listing,
+            proven,
+        }) = made
+        else {
+            return Self::confirmed(operation, None);
+        };
+        let created = (operation == Mutation::CreateFile).then_some(id);
+        Self {
+            listing: Some(listing),
+            proven,
+            ..Self::confirmed(operation, created)
         }
     }
 }
@@ -149,7 +193,7 @@ pub const UNCONFIRMED: Msg = Msg::ExplorerWriteUnconfirmed;
 /// `unconfirmed()` with a rename binding: the open document's new file could not be
 /// confirmed as the same file.
 pub const RENAME_UNCONFIRMED: Msg = Msg::ExplorerRenameUnconfirmed;
-/// The rename helper reported a refusal (`denied`).
+/// The rename was refused, by the last check before it or by the system.
 pub const RENAME_DENIED: Msg = Msg::ExplorerRenameDenied;
 /// An operating-system refusal before any write.
 pub const REFUSED: Msg = Msg::ExplorerWriteRefused;

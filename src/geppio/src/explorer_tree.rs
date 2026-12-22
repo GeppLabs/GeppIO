@@ -548,7 +548,8 @@ impl ExplorerTree {
     /// Follows `session` after it changed. A new root starts a new tree, at the top;
     /// otherwise, unless nothing a tree shows changed, the folders the session folded or
     /// unfolded and those whose rows below them changed are read again, one by one or, past
-    /// [`BULK`], all at once. `touched`, which the tree just folded or unfolded, shows what
+    /// [`BULK`], all at once; a folder where one row alone came, went or moved is asked about
+    /// that row ([`Self::relist`]). `touched`, which the tree just folded or unfolded, shows what
     /// the session holds. `focus`, a focus the change set, takes the cursor. The work is per
     /// listed folder, plus what the tree does for the rows that change.
     pub(crate) fn sync(
@@ -582,8 +583,8 @@ impl ExplorerTree {
                 for (id, open) in changes.folds {
                     self.state.set_expanded(key(id), open, nodes);
                 }
-                for id in changes.relisted {
-                    self.state.replace_children(Some(key(id)), nodes);
+                for (id, rows) in changes.relisted {
+                    self.relist(id, rows, nodes);
                 }
             }
         }
@@ -607,6 +608,26 @@ impl ExplorerTree {
         // The copy the tree read until now holds the last references to what the change
         // replaced (a listing read again, the index): they are freed off this thread.
         self.drop_later(old);
+    }
+
+    /// Shows folder `id`'s rows as the session now lists them: one row that came, went or moved
+    /// changes alone. Any other change has the folder's rows read again, and so does any change
+    /// while the folder's progress row shows, since its rows are then not the listing's alone.
+    fn relist(&self, id: NodeId, rows: shown::Rows, nodes: &dyn TreeHierarchy) {
+        let folder = Some(key(id));
+        match rows {
+            shown::Rows::One { gone, come } if self.source.listed(id).is_none() => {
+                if let Some(gone) = gone {
+                    self.state.remove_child(folder, key(gone), nodes);
+                }
+                if let Some(come) = come {
+                    self.state.insert_child(folder, come, nodes);
+                }
+            }
+            _ => {
+                self.state.replace_children(folder, nodes);
+            }
+        }
     }
 
     /// Shows `listing`'s progress as its folder's line, first under the folder. A new count

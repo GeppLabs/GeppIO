@@ -32,6 +32,7 @@ fn invalid_specs_are_refused_before_any_call() {
 #[cfg(windows)]
 mod windows {
     use std::io::{Read as _, Write as _};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use super::super::*;
@@ -57,20 +58,49 @@ mod windows {
         .expect("spawn")
     }
 
+    /// How long a text may take to show, on a loaded machine too.
+    const SHOWS_WITHIN: Duration = Duration::from_secs(60);
+
+    /// What a thread read of the output, which it reads to its end.
+    struct Output {
+        bytes: Arc<Mutex<Vec<u8>>>,
+        reader: std::thread::JoinHandle<()>,
+    }
+
+    impl Output {
+        fn so_far(&self) -> String {
+            String::from_utf8_lossy(&self.bytes.lock().unwrap()).into_owned()
+        }
+
+        /// Waits until `shows` holds of what was read.
+        fn wait_until(&self, shows: impl Fn(&str) -> bool) {
+            let shown = eventually(SHOWS_WITHIN, || shows(&self.so_far()));
+            assert!(shown, "{:?}", self.so_far());
+        }
+
+        /// All of it, once it ended.
+        fn join(self) -> std::thread::Result<String> {
+            let Self { bytes, reader } = self;
+            reader.join()?;
+            Ok(String::from_utf8_lossy(&bytes.lock().unwrap()).into_owned())
+        }
+    }
+
     /// A thread reading the output to its end.
-    fn drain(pty: &Pty) -> std::thread::JoinHandle<String> {
+    fn drain(pty: &Pty) -> Output {
         let mut reader = pty.reader().expect("reader");
-        std::thread::spawn(move || {
-            let mut out = Vec::new();
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let read = bytes.clone();
+        let reader = std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                out.extend_from_slice(&buf[..n]);
+                read.lock().unwrap().extend_from_slice(&buf[..n]);
             }
-            String::from_utf8_lossy(&out).into_owned()
-        })
+        });
+        Output { bytes, reader }
     }
 
     /// `cmd.exe /c echo geppio` through the pseudoconsole: the output carries "geppio" and the
@@ -98,7 +128,7 @@ mod windows {
         writer.write_all(b"echo typed\r").unwrap();
         assert!(pty.resize(60, 10));
         assert!(!pty.resize(0, 10));
-        std::thread::sleep(Duration::from_millis(300));
+        read.wait_until(|out| out.contains("typed"));
         assert_eq!(pty.exit_code(), None, "still running");
         let code = pty.close(Duration::from_secs(3));
         assert!(code.is_some(), "the shell ended");
@@ -114,18 +144,23 @@ mod windows {
         let pty = cmd(&["/d", "/k"], &temp_folder(), 80, 25);
         let read = drain(&pty);
         let mut writer = pty.writer().unwrap();
-        writer.write_all(b"ping -n 30 127.0.0.1\r").unwrap();
-        std::thread::sleep(Duration::from_millis(1500));
+        // The address is in what ping prints, not in the command line. It would run for longer
+        // than any wait here.
+        writer.write_all(b"ping -4 -n 300 localhost\r").unwrap();
+        read.wait_until(|out| out.contains("127.0.0.1"));
         writer.write_all(b"\x03").unwrap();
-        std::thread::sleep(Duration::from_millis(1000));
+        // The next prompt.
+        read.wait_until(|out| {
+            let after = out.split_once("^C").map(|(_, after)| after);
+            after.is_some_and(|after| after.contains('>'))
+        });
         writer.write_all(b"echo after-interrupt\r").unwrap();
-        std::thread::sleep(Duration::from_millis(800));
+        // The command line and its output: the shell read input again.
+        read.wait_until(|out| out.matches("after-interrupt").count() >= 2);
         pty.close(Duration::from_secs(2));
         drop(writer);
         let out = read.join().unwrap();
         assert!(out.contains("^C"), "{out:?}");
-        // The command line and its output: the shell read input again.
-        assert!(out.matches("after-interrupt").count() >= 2, "{out:?}");
     }
 
     /// Whether `path` can be opened while nobody else has it open.

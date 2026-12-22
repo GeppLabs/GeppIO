@@ -108,7 +108,7 @@ fn open_repository(s: &mut Session, entries: usize) -> Result<Value, Failure> {
 }
 
 /// Adds `value` to the reading `name` of `run`.
-fn read(run: &mut Run, name: &'static str, value: u64) {
+pub(super) fn read(run: &mut Run, name: &'static str, value: u64) {
     match run.readings.iter_mut().find(|(key, _)| *key == name) {
         Some((_, values)) => values.push(value),
         None => run.readings.push((name, vec![value])),
@@ -117,7 +117,7 @@ fn read(run: &mut Run, name: &'static str, value: u64) {
 
 /// The sample of one input: set aside for the first [`ASIDE`] of them, then measured, with
 /// the frames to it and the longest of them.
-fn sample(run: &mut Run, index: usize, reached: Reached) {
+pub(super) fn sample(run: &mut Run, index: usize, reached: Reached) {
     if index < ASIDE {
         run.warmup_us.push(reached.us);
         return;

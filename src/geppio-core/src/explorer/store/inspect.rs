@@ -4,7 +4,7 @@
 use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::native as paths;
 
-use crate::explorer::identity;
+use crate::explorer::identity::{self, FileId};
 use crate::explorer::limits::ExplorerError;
 use crate::explorer::listing::{Stat, StatKind};
 use crate::host::Expect;
@@ -41,6 +41,35 @@ pub trait ExplorerFs {
         let _ = listed;
         Flow::Continue
     }
+    /// When the folder at `folder` last changed, read from the folder itself, never through a
+    /// link. `None` when it is not a folder or when the file system keeps no such time, which is
+    /// the answer by default: the grant then lists the folder again rather than trust what it
+    /// holds.
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        let _ = folder;
+        None
+    }
+}
+
+/// The change time of a folder ([`ExplorerFs::changed`]). The file system moves it when an entry
+/// of the folder is made, removed, renamed or replaced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Changed {
+    /// The folder that was read.
+    pub identity: FileId,
+    /// The time, in the file system's own unit: compared for equality alone.
+    pub at: u64,
+    /// Whether it was already old when it was read. Two changes within one step of the file
+    /// system's clock leave the same time, so a time read just after a change does not tell
+    /// that nothing changes after it.
+    pub settled: bool,
+}
+
+/// When the folder at `path`, whose identity chain is `chain`, last changed: nothing when
+/// another object is there.
+pub(super) fn changed(path: &str, chain: &str, fs: &mut impl ExplorerFs) -> Option<Changed> {
+    let own = FileId::first_of(chain)?;
+    fs.changed(path).filter(|now| now.identity == own)
 }
 
 /// What a listing does after a page of entries ([`ExplorerFs::page`]).

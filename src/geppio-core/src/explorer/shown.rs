@@ -31,15 +31,29 @@ pub fn below(s: &ExplorerSession, id: NodeId) -> (Option<Inline>, &[ExplorerNode
     (inline, listed.unwrap_or_default())
 }
 
+/// How a folder's rows below it changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rows {
+    /// One row, the others being the same in the same order: the row `gone` went, then one
+    /// came at `come`, its index in the new listing; at least one of the two. Both for a row
+    /// that moved or that changed where it is, as a renamed file's does.
+    One {
+        gone: Option<NodeId>,
+        come: Option<usize>,
+    },
+    /// Anything else: the folder's rows are to be read again.
+    Many,
+}
+
 /// What changed between two sessions of one root, folder by folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
     /// The folders folded (`false`) or unfolded (`true`), ascending.
     pub folds: Vec<(NodeId, bool)>,
-    /// The folders whose rows below them differ, ascending: another listing (its copy and
-    /// its entries), or a refusal that came or went. A folder just unfolded is not among
+    /// The folders whose rows below them differ, ascending, and how: another listing (its copy
+    /// and its entries), or a refusal that came or went. A folder just unfolded is not among
     /// them: unfolding it reads its rows.
-    pub relisted: Vec<NodeId>,
+    pub relisted: Vec<(NodeId, Rows)>,
 }
 
 impl Changes {
@@ -84,18 +98,57 @@ pub fn changes(old: &ExplorerSession, new: &ExplorerSession) -> Changes {
     .map(|(id, _, _)| id);
     let relisted = union(listed, refused)
         .map(|(id, _, _)| id)
-        .filter(|id| relisted(old, new, *id) && !folds.contains(&(*id, true)))
+        .filter(|id| !folds.contains(&(*id, true)))
+        .filter_map(|id| Some((id, relisted(old, new, id)?)))
         .collect();
     Changes { folds, relisted }
 }
 
-/// Whether folder `id`'s rows below it differ between two sessions.
-fn relisted(old: &ExplorerSession, new: &ExplorerSession, id: NodeId) -> bool {
+/// How folder `id`'s rows below it differ between two sessions; nothing when they do not.
+fn relisted(old: &ExplorerSession, new: &ExplorerSession, id: NodeId) -> Option<Rows> {
     let same = match (old.children(id), new.children(id)) {
         (Some(a), Some(b)) => std::ptr::eq(a, b) || a == b,
         (a, b) => a.is_none() && b.is_none(),
     };
-    !same || old.error_of(id).is_some() != new.error_of(id).is_some()
+    if same && old.error_of(id).is_some() == new.error_of(id).is_some() {
+        return None;
+    }
+    // A line of its own before the listing comes, goes or moves the rows' places.
+    let ((None, before), (None, after)) = (below(old, id), below(new, id)) else {
+        return Some(Rows::Many);
+    };
+    Some(rows(before, after))
+}
+
+/// How the rows of the listing `before` became those of `after`, which differs.
+fn rows(before: &[ExplorerNode], after: &[ExplorerNode]) -> Rows {
+    let head = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let (gone, come) = (&before[head..], &after[head..]);
+    let tail = gone.iter().rev().zip(come.iter().rev());
+    let tail = tail.take_while(|(a, b)| a == b).count();
+    let (gone, come) = (&gone[..gone.len() - tail], &come[..come.len() - tail]);
+    let last = head + come.len().saturating_sub(1);
+    match (gone, come) {
+        ([], [_]) => Rows::One {
+            gone: None,
+            come: Some(head),
+        },
+        ([row], []) => Rows::One {
+            gone: Some(row.id),
+            come: None,
+        },
+        // The first of the rows that differ went to the end of them, or changed.
+        ([row, rest @ ..], [others @ .., _]) if rest == others => Rows::One {
+            gone: Some(row.id),
+            come: Some(last),
+        },
+        // Or the last of them went to their start.
+        ([rest @ .., row], [_, others @ ..]) if rest == others => Rows::One {
+            gone: Some(row.id),
+            come: Some(head),
+        },
+        _ => Rows::Many,
+    }
 }
 
 /// The ids of two ascending sequences, each once and ascending, with whether the first and

@@ -667,9 +667,10 @@ pub fn reload(original: &Evidence) -> Result<(Evidence, Decoded), DocumentError>
     Ok((verified, decoded))
 }
 
-/// What a test runs after a rename, with the path of the file there ([`after_rename`]).
+/// What a test runs during a write in the place of another program, with the path the write is
+/// about to make or made ([`after_rename`]).
 #[cfg(test)]
-type AfterRename = Box<dyn FnOnce(&str)>;
+pub(crate) type Meanwhile = Box<dyn FnOnce(&str)>;
 
 #[cfg(test)]
 thread_local! {
@@ -677,8 +678,15 @@ thread_local! {
     /// as if the result could not be confirmed.
     pub(crate) static FAIL_AFTER_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test-only: what [`after_rename`] runs, once, after the next rename on this thread.
-    static AFTER_RENAME: std::cell::RefCell<Option<AfterRename>> =
+    static AFTER_RENAME: std::cell::RefCell<Option<Meanwhile>> =
         const { std::cell::RefCell::new(None) };
+}
+
+/// After the next rename on this thread, `run` does what another program may, with the path of
+/// the file there.
+#[cfg(all(test, windows))]
+pub(crate) fn run_after_rename(run: impl FnOnce(&str) + 'static) {
+    AFTER_RENAME.set(Some(Box::new(run)));
 }
 
 /// After the next rename on this thread another program deletes the file at the new name and
@@ -686,7 +694,7 @@ thread_local! {
 /// the index tells the two apart.
 #[cfg(all(test, windows))]
 pub(crate) fn swap_after_rename() {
-    AFTER_RENAME.set(Some(Box::new(|path| {
+    run_after_rename(|path| {
         let created = || std::fs::metadata(path).and_then(|file| file.created());
         let (bytes, time) = (std::fs::read(path), created());
         std::fs::remove_file(path).expect("the name is free");
@@ -696,7 +704,7 @@ pub(crate) fn swap_after_rename() {
             time.ok(),
             "this volume gives no freed name's creation time, so nothing is proven"
         );
-    })));
+    });
 }
 
 #[cfg(test)]

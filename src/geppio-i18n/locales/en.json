@@ -559,7 +559,7 @@
  "explorer.refresh_tree": "Refresh tree",
  "explorer.rename": "Rename",
  "explorer.rename_busy": "Wait for the current operation or finish editing the layout.",
- "explorer.rename_denied": "The rename was refused. Check the link, the permissions and whether PowerShell is available.",
+ "explorer.rename_denied": "The rename was refused. Check the link and the permissions.",
  "explorer.rename_file": "Rename file",
  "explorer.rename_file_shortcut": "Rename file (F2)",
  "explorer.rename_named": "Rename {0}",

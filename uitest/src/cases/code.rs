@@ -17,9 +17,9 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "code-explorer-files",
-        description: "a file created, renamed and found by a refresh takes its place in the tree",
+        description: "a file or folder created, renamed or found on disk takes its place in the tree",
         launches: &[PROJECT_LAUNCH],
-        snapshots: &["created", "renamed", "refreshed"],
+        snapshots: &["created", "renamed", "found", "refreshed"],
         skip: None,
         run: explorer_files,
     },
@@ -162,8 +162,8 @@ fn main_row_among(s: &mut Session, names: &[&str]) -> Result<String, Failure> {
         .ok_or_else(|| Failure::new("the Explorer shows no main.txt"))
 }
 
-/// Opens the name form with the button `action`, writes `name` in it and submits it.
-fn submit_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure> {
+/// Opens the name form with the button `action` and writes `name` in it.
+pub(crate) fn write_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure> {
     s.click(action)?;
     s.wait_for("the name form", |st| !st["explorerForm"].is_null())?;
     s.press("ctrl-a")?;
@@ -171,13 +171,20 @@ fn submit_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure>
     s.wait_for("the name in the form", |st| {
         st["explorerForm"]["name"] == name
     })?;
+    Ok(())
+}
+
+/// Opens the name form with the button `action`, writes `name` in it and submits it.
+fn submit_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure> {
+    write_name(s, action, name)?;
     s.click("explorer-name-submit")?;
     s.wait_for("the name form gone", |st| st["explorerForm"].is_null())?;
     Ok(())
 }
 
-/// A file created in a folder, then renamed, then one that another program writes there:
-/// each takes its sorted place, the created file's tab follows its new name, and the row of
+/// A file created in a folder, then renamed; then two that another program writes there, the
+/// first shown by the next folder created there, with no refresh, the second by a refresh.
+/// Each takes its sorted place, the created file's tab follows its new name, and the row of
 /// the file that did not change stays the same one.
 pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["experience", "project", "explorer", "documents"]);
@@ -213,21 +220,41 @@ pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
     })?;
     s.snapshot("renamed")?;
 
-    let between = on_disk(s, "src/between.txt")?;
     if old.exists() || !new.is_file() {
         return Err(Failure::new("alpha.txt is not zeta.txt on disk"));
     }
-    std::fs::write(&between, "").map_err(|e| Failure::new(format!("between.txt: {e}")))?;
-    s.click("explorer-refresh")?;
-    let refreshed = [
+    // The cursor is on the renamed file: folding and unfolding `src` brings it back there.
+    s.click(&folder)?;
+    s.wait_for("src folded", |st| {
+        row_names(st) == ["src", "notes.txt", "README.md"]
+    })?;
+    s.click(&folder)?;
+    rows.push(main_row_among(s, &renamed)?);
+    let outside = |s: &Session, name: &str| {
+        let path = on_disk(s, &format!("src/{name}"))?;
+        std::fs::write(path, "").map_err(|e| Failure::new(format!("{name}: {e}")))
+    };
+    outside(s, "between.txt")?;
+    submit_name(s, "explorer-new-folder", "inner")?;
+    let mut found = vec![
         "src",
+        "inner",
         "between.txt",
         "main.txt",
         "zeta.txt",
         "notes.txt",
         "README.md",
     ];
-    rows.push(main_row_among(s, &refreshed)?);
+    rows.push(main_row_among(s, &found)?);
+    if !on_disk(s, "src/inner")?.is_dir() {
+        return Err(Failure::new("inner is not a folder on disk"));
+    }
+    s.snapshot("found")?;
+
+    outside(s, "later.txt")?;
+    s.click("explorer-refresh")?;
+    found.insert(3, "later.txt");
+    rows.push(main_row_among(s, &found)?);
     s.snapshot("refreshed")?;
     if rows.iter().any(|row| *row != main) {
         return Err(Failure::new(format!(

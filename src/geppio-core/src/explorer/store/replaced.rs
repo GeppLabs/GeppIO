@@ -1,11 +1,12 @@
 //! A file the application itself replaced on disk (a save, a replacement in the project): the
 //! grant holds the new one in the place of the old, under the same id.
 //!
-//! It is the one change of a held identity. It asks nothing of the disk and accepts nothing
-//! for its path alone: the caller tells what a write of the application's own confirmed, the
-//! chain of the file it replaced and the chain of the file it left there, and the grant must
-//! hold exactly the first. A file that anything else put at the path is unknown here and stays
-//! refused until its folder is listed again.
+//! A held identity changes here and for a file the application renamed (`super::mutation`), and
+//! nowhere else. This change asks nothing of the disk and accepts nothing for its path alone:
+//! the caller tells what a write of the application's own confirmed, the chain of the file it
+//! replaced and the chain of the file it left there, and the grant must hold exactly the first.
+//! A file that anything else put at the path is unknown here and stays refused until its folder
+//! is listed again.
 
 use geppio_fs::path::native as paths;
 
@@ -20,7 +21,8 @@ impl DirectoryStore {
     ///
     /// Nothing changes when no file is held as `before` was (a folder or a blocked entry
     /// included), or when `after` is not one identity in the same folder. It looks at every
-    /// held node once, in memory.
+    /// held node once, in memory. What is known of the folder's change time stays too: the write
+    /// moved the time on the disk, so the grant lists the folder before it writes there next.
     pub fn file_replaced(&mut self, path: &str, before: &str, after: &str) -> bool {
         let Some((old, new)) = in_one_folder(before, after) else {
             return false;

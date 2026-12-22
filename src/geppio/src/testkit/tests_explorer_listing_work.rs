@@ -273,20 +273,28 @@ fn the_end_of_a_refresh_reads_a_changed_folder_once(cx: &mut TestAppContext) {
     // A listing equal to the one shown: the row goes, nothing is asked.
     let equal = refresh_end(app, big, false);
     assert_eq!((equal.asked, equal.syncs), (0, 1), "{equal:?}");
-    // One file more: one read of `big` (whether it has children, their number, each child
-    // and whether it has children).
-    std::fs::write(project.join("big").join("new0.txt"), "").expect("a file more");
+    let add = |name: &str| {
+        std::fs::write(project.join("big").join(name), "").expect("a file more");
+    };
+    // One file more: its row alone (the row, and whether it has children).
+    add("new0.txt");
+    let one = refresh_end(app, big, false);
+    assert_eq!((one.asked, one.syncs), (2, 1), "{one:?}");
+    // Two more: one read of `big` (whether it has children, their number, each child and
+    // whether it has children).
+    add("new1.txt");
+    add("new2.txt");
     let changed = refresh_end(app, big, false);
     assert_eq!(
         (changed.asked, changed.syncs),
-        (2 + 2 * 21, 1),
+        (2 + 2 * 23, 1),
         "{changed:?}"
     );
     // One more, with `big` folded by the tree meanwhile: the finishing sync unfolds it with
     // its new rows, one read for both.
-    std::fs::write(project.join("big").join("new1.txt"), "").expect("a file more");
+    add("new3.txt");
     let folded = refresh_end(app, big, true);
-    assert_eq!((folded.asked, folded.syncs), (2 + 2 * 22, 1), "{folded:?}");
+    assert_eq!((folded.asked, folded.syncs), (2 + 2 * 24, 1), "{folded:?}");
     assert_eq!(expanded(app, big), (true, true));
     assert!(!app.exists(&line(big)));
     resume(app);

@@ -194,14 +194,14 @@
       "id": "explorer-new-file",
       "name": "Novo arquivo",
       "role": "button",
-      "states": ["disabled"]
+      "states": []
     },
     {
       "bounds": [227.0, 116.0, 24.0, 24.0],
       "id": "explorer-new-folder",
       "name": "Nova pasta",
       "role": "button",
-      "states": ["disabled"]
+      "states": []
     },
     {
       "bounds": [227.0, 86.0, 26.0, 26.0],
@@ -229,40 +229,47 @@
       "id": "explorer-rename",
       "name": "Renomear arquivo",
       "role": "button",
-      "states": []
+      "states": ["disabled"]
     },
     {
       "bounds": [294.0, 305.0, 0.0, 16.0],
-      "id": "explorer-rename-15",
-      "name": "Renomear zeta.txt",
+      "id": "explorer-rename-16",
+      "name": "Renomear later.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 257.0, 0.0, 16.0],
-      "id": "explorer-rename-19",
-      "name": "Renomear between.txt",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [294.0, 329.0, 0.0, 16.0],
+      "bounds": [294.0, 377.0, 0.0, 16.0],
       "id": "explorer-rename-2",
       "name": "Renomear notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 353.0, 0.0, 16.0],
+      "bounds": [294.0, 401.0, 0.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Renomear README.md",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 281.0, 0.0, 16.0],
+      "bounds": [294.0, 329.0, 0.0, 16.0],
       "id": "explorer-rename-5",
       "name": "Renomear main.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [294.0, 353.0, 0.0, 16.0],
+      "id": "explorer-rename-6",
+      "name": "Renomear zeta.txt",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [294.0, 281.0, 0.0, 16.0],
+      "id": "explorer-rename-7",
+      "name": "Renomear between.txt",
       "role": "button",
       "states": []
     },
@@ -281,28 +288,28 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [64.0, 301.0, 236.0, 24.0],
-      "id": "explorer-tree-row-15",
-      "name": "zeta.txt",
+      "bounds": [64.0, 253.0, 236.0, 24.0],
+      "id": "explorer-tree-row-10",
+      "name": "inner",
       "role": "tree-item",
-      "states": ["selected"]
+      "states": ["selected", "collapsed"]
     },
     {
-      "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-19",
-      "name": "between.txt",
+      "bounds": [64.0, 301.0, 236.0, 24.0],
+      "id": "explorer-tree-row-16",
+      "name": "later.txt",
       "role": "tree-item",
       "states": []
     },
     {
-      "bounds": [64.0, 325.0, 236.0, 24.0],
+      "bounds": [64.0, 373.0, 236.0, 24.0],
       "id": "explorer-tree-row-2",
       "name": "notes.txt",
       "role": "tree-item",
       "states": []
     },
     {
-      "bounds": [64.0, 349.0, 236.0, 24.0],
+      "bounds": [64.0, 397.0, 236.0, 24.0],
       "id": "explorer-tree-row-3",
       "name": "README.md",
       "role": "tree-item",
@@ -316,9 +323,23 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [64.0, 277.0, 236.0, 24.0],
+      "bounds": [64.0, 325.0, 236.0, 24.0],
       "id": "explorer-tree-row-5",
       "name": "main.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 349.0, 236.0, 24.0],
+      "id": "explorer-tree-row-6",
+      "name": "zeta.txt",
+      "role": "tree-item",
+      "states": []
+    },
+    {
+      "bounds": [64.0, 277.0, 236.0, 24.0],
+      "id": "explorer-tree-row-7",
+      "name": "between.txt",
       "role": "tree-item",
       "states": []
     },
@@ -495,13 +516,15 @@
     "explorer": {
       "busy": false,
       "error": null,
-      "focus": "zeta.txt",
+      "focus": "inner",
       "git": false,
       "notice": null,
       "rows": [
         ["<project>", 1, "directory", true],
         ["src", 2, "directory", true],
+        ["inner", 3, "directory", false],
         ["between.txt", 3, "file", false],
+        ["later.txt", 3, "file", false],
         ["main.txt", 3, "file", false],
         ["zeta.txt", 3, "file", false],
         ["notes.txt", 2, "file", false],

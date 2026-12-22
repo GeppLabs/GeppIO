@@ -330,34 +330,37 @@ impl ExplorerSession {
                 self.errors.insert(id, error);
                 self.disk_version += 1;
             }
-            Ok(children) => {
-                self.errors.remove(&id);
-                // A listing that ends takes the place of the message of one that stopped.
-                let stopped = ExplorerError::Canceled.message();
-                if self
-                    .error
-                    .as_ref()
-                    .is_some_and(|error| error.msg() == stopped)
-                {
-                    self.error = None;
-                }
-                // The rows change when the folder shows its children and they differ; an
-                // equal listing (the grant answers the one it held when nothing changed)
-                // keeps the one held, so its copies stay shared.
-                let cached = self.children.get(&id);
-                let same =
-                    cached.is_some_and(|held| Arc::ptr_eq(held, &children) || *held == children);
-                let differs = !same && (cached.is_some() || !children.is_empty());
-                if differs && self.shows_children_of(id) {
-                    self.revision += 1;
-                }
-                if !same {
-                    self.relist(id, children);
-                }
-                self.forget_unreachable();
-            }
+            Ok(children) => self.take(id, children),
         }
         true
+    }
+
+    /// Applies folder `id`'s listing, which the grant holds: one just made ([`Self::load`]) or
+    /// the one a write's receipt carries ([`Self::mutate`]).
+    fn take(&mut self, id: NodeId, children: Arc<Listed>) {
+        self.errors.remove(&id);
+        // A listing that ends takes the place of the message of one that stopped.
+        let stopped = ExplorerError::Canceled.message();
+        if self
+            .error
+            .as_ref()
+            .is_some_and(|error| error.msg() == stopped)
+        {
+            self.error = None;
+        }
+        // The rows change when the folder shows its children and they differ; an equal listing
+        // (the grant answers the one it held when nothing changed) keeps the one held, so its
+        // copies stay shared.
+        let cached = self.children.get(&id);
+        let same = cached.is_some_and(|held| Arc::ptr_eq(held, &children) || *held == children);
+        let differs = !same && (cached.is_some() || !children.is_empty());
+        if differs && self.shows_children_of(id) {
+            self.revision += 1;
+        }
+        if !same {
+            self.relist(id, children);
+        }
+        self.forget_unreachable();
     }
 
     /// Puts `listing` in the place of folder `id`'s cached one and updates the index for
@@ -561,13 +564,18 @@ impl ExplorerSession {
     /// The node must still be listed where the form found it (the root, or a child of
     /// `parent`) with the operation's kind, the name must be allowed and a rename needs its
     /// parent and a name that differs in more than case; otherwise only the notice
-    /// [`write::CHECK_NAME`] is set. The receipt's message becomes the notice. Unless it was
-    /// refused, the receiving folder is listed again and expanded (its refusal or a stopped
-    /// listing appends [`write::TREE_NOT_UPDATED`]). A confirmed folder or rename moves the
-    /// focus to the new name (or the folder). A confirmed file takes the focus when the new
-    /// listing shows the very node the write registered, else [`write::NOT_OPENED`] is
-    /// appended. That file is returned: the host opens it in the editor next
-    /// ([`Self::open_failed`] when it cannot).
+    /// [`write::CHECK_NAME`] is set. The receipt's message becomes the notice, and a listing it
+    /// carries becomes the receiving folder's, a refusal's included (it shows what already has
+    /// the name). Unless the write was refused, the folder is expanded, and listed again when
+    /// the listing carried is not proven or there is none (its refusal or a stopped listing
+    /// appends [`write::TREE_NOT_UPDATED`]; what the write made or renamed shows all the same,
+    /// since the grant holds it so). A confirmed folder or rename moves the focus to the new
+    /// name (or the folder). A confirmed file takes the focus when the new listing shows the
+    /// very node the write registered, else [`write::NOT_OPENED`] is appended. That file is
+    /// returned: the host opens it in the editor next ([`Self::open_failed`] when it cannot).
+    ///
+    /// A refused write leaves [`Self::disk_version`] as it is, whatever listing it brings: it
+    /// changed nothing on the disk. Any other write advances it.
     pub fn mutate(
         &mut self,
         operation: Mutation,
@@ -607,11 +615,16 @@ impl ExplorerSession {
         self.mutation_notice = None;
         let receipt = bridge.mutate(operation, root.id, node, name);
         self.mutation_notice = Some(receipt.message);
+        if let Some(listing) = receipt.listing {
+            self.take(directory, listing);
+        }
         if receipt.outcome == Outcome::Refused {
             return None;
         }
         self.disk_version += 1;
-        if !self.load(directory, bridge) || self.errors.contains_key(&directory) {
+        if !receipt.proven
+            && (!self.load(directory, bridge) || self.errors.contains_key(&directory))
+        {
             self.notice_append(write::TREE_NOT_UPDATED, None);
             return None;
         }

@@ -18,8 +18,9 @@
 //!   receipts ([`write`]).
 //!
 //! No filesystem access happens here. [`store::ExplorerFs`] is the seam where the host
-//! supplies `lstat`, `realpath` and directory enumeration, and hears a listing's pages (it
-//! may stop one); [`session::ExplorerBridge`] sits between the session and the grant. The
+//! supplies `lstat`, `realpath`, directory enumeration and when a folder last changed, and
+//! hears a listing's pages (it may stop one); [`session::ExplorerBridge`] sits between the
+//! session and the grant. The
 //! recorded-result tests (`tests/recorded/explorer/`) replay `tests/cases/explorer.json`
 //! against `tests/golden/explorer.json`.
 
@@ -45,7 +46,10 @@ pub use limits::ExplorerError;
 pub use listed::Listed;
 pub use name::EntryName;
 pub use session::{ExplorerBridge, ExplorerSession};
-pub use store::{DirectoryStore, ExplorerFs, Flow, MutationTarget, WriteRefusal};
+pub use store::{
+    Authorized, Changed, DirectoryStore, ExplorerFs, Flow, MutationTarget, Registered,
+    WriteRefusal, Written,
+};
 pub use write::{Mutation, Outcome, Receipt};
 
 /// An opaque node identity, valid only inside the [`DirectoryStore`] that issued it.

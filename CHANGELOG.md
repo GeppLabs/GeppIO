@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.75
+
+- Creating a file or a folder, or renaming a file, no longer reads the whole folder again before and after, when nothing else changed the folder since the Explorer listed it. This matters in folders of thousands of files, where a creation waited for two listings and a rename for three. A file you save in the folder counts as a change: the next creation or rename there reads the folder again first.
+- When you ask for a name that a file made by another program already has, GeppIO refuses it as before and now also shows that file in the tree. Before, the message came, but the tree did not show the file.
+- An open file that you rename in the Explorer stays marked in the tree as the open file. Before, the mark went away with the rename.
+- When a rename is refused, the message now asks you to check only the link and the permissions. Before, it also named a program that GeppIO does not use to rename files.
+- When an open folder cannot be read again after a creation or a rename, the tree now shows the new or renamed item all the same, with the message that the tree could not be refreshed.
+- Known limits: what another program changes in the folder at the very moment GeppIO creates or renames something there may show only after a refresh. On a drive that does not keep the time of a folder's last change, the folder is still read before and after.
+- The rest is test tooling: a new timed scenario creates and renames files in a folder of 20,000, and two terminal tests wait for the shell's text instead of a fixed time.
+
 ## 0.2.0-beta.74
 
 - Nothing changes in what you see. GeppIO now uses GeppUI 0.1.1, whose components look and behave the same.

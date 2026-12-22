@@ -254,7 +254,7 @@
     },
     {
       "bounds": [294.0, 257.0, 0.0, 16.0],
-      "id": "explorer-rename-7",
+      "id": "explorer-rename-6",
       "name": "Renomear alpha.txt",
       "role": "button",
       "states": []
@@ -303,7 +303,7 @@
     },
     {
       "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-7",
+      "id": "explorer-tree-row-6",
       "name": "alpha.txt",
       "role": "tree-item",
       "states": ["selected"]

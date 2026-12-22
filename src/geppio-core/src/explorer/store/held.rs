@@ -7,13 +7,24 @@
 //!
 //! 1. An id is issued once, in increasing order, and never used again; a revocation releases
 //!    everything held ([`HeldNodes::release`]).
-//! 2. While a node is held, its identity, its kind and the folder that lists it never change,
-//!    and no folder's name does (only files are renamed, and a renamed one is another node).
-//!    So the chain built now is the chain that was frozen when the node was listed, and a path
-//!    always names the same way down. This stands in for storing the chain with the node.
-//!    One identity may change: a file's, when a confirmed write of the application's own
-//!    replaced exactly the file held ([`HeldNodes::identify`], called by `super::replaced`
-//!    alone). A file holds nothing below it, so no other node's chain changes with it.
+//! 2. While a node is held, its kind and the folder that lists it never change, and neither do a
+//!    folder's name and identity. Only a file's entry changes, in two ways, each after a write
+//!    of the application's own was confirmed:
+//!    - its identity, when the write replaced exactly the file held ([`HeldNodes::identify`],
+//!      called by `super::replaced` alone);
+//!    - its name, when the write renamed it, with the identity found at the new name
+//!      ([`HeldNodes::place`], called by `super::mutation` alone): the same volume and index,
+//!      and the creation time, which the new name may have changed.
+//!
+//!    This stands in for storing a path and a chain with each node; those built now are the
+//!    right ones because:
+//!    - a chain holds identities and no names. The ones above a node are its folders', which
+//!      never change, so that part is the chain frozen when the node was listed;
+//!    - a node's own identity is the last one witnessed for it, by the listing of its folder or
+//!      by the confirmed write;
+//!    - a file holds nothing below it, so no other node's path or chain changes with its entry;
+//!    - a write that kept a path and a chain from before such a change compares both, whole,
+//!      with those built now ([`HeldNode::is`]), and is refused as stale.
 //! 3. A listing keeps an id only for the same name, identity and kind in the same folder. An
 //!    id that is not kept goes with everything held below it.
 //! 4. A path and a chain are built only through folders held here, from the node up to the
@@ -75,6 +86,14 @@ impl Holds {
         }
     }
 
+    /// These without `less`, which they count.
+    pub(super) fn without(self, less: Holds) -> Holds {
+        Holds {
+            nodes: self.nodes.saturating_sub(less.nodes),
+            bytes: self.bytes.saturating_sub(less.bytes),
+        }
+    }
+
     /// One node named `name`.
     pub(super) fn one(name: &str) -> Holds {
         Holds {
@@ -84,8 +103,8 @@ impl Holds {
     }
 }
 
-/// A listed folder. It never changes, but for the count of what is below it: a folder listed
-/// again with a difference is another one.
+/// A listed folder. Its listing never changes: a folder listed again with a difference is
+/// another one.
 #[derive(Clone, Debug)]
 pub(super) struct Folder {
     listing: Arc<Listed>,
@@ -93,17 +112,22 @@ pub(super) struct Folder {
     identities: Box<[FileId]>,
     /// What it holds below it, at every depth.
     under: Holds,
+    /// The folder's change time when the listing was taken as all that the folder held. While the
+    /// folder still has it, the listing is used as it is, within the limits accepted in
+    /// `docs/architecture/security.md` (File system). Nothing when that is not known.
+    as_of: Option<u64>,
 }
 
 impl Folder {
-    /// The folder that lists `children`, in display order, each with its identity, and holds
-    /// `under` below it.
-    fn of(children: Vec<(ExplorerNode, FileId)>, under: Holds) -> Self {
+    /// The folder that lists `children`, in display order, each with its identity, holds
+    /// `under` below it, and is known to list all that the folder held at `as_of`.
+    fn of(children: Vec<(ExplorerNode, FileId)>, under: Holds, as_of: Option<u64>) -> Self {
         let (nodes, identities): (Vec<ExplorerNode>, Vec<FileId>) = children.into_iter().unzip();
         Self {
             listing: Listed::shared(nodes),
             identities: identities.into_boxed_slice(),
             under,
+            as_of,
         }
     }
 
@@ -247,6 +271,20 @@ impl HeldNodes {
         self.folders.get(&id).map(|folder| &folder.listing)
     }
 
+    /// The change time folder `id` had when the listing held for it was taken as all that it
+    /// held.
+    pub(super) fn as_of(&self, id: NodeId) -> Option<u64> {
+        self.folders.get(&id)?.as_of
+    }
+
+    /// Folder `id` was listed again and holds what the listing held for it says: that listing,
+    /// which stays, now known as of `as_of`.
+    pub(super) fn unchanged(&mut self, id: NodeId, as_of: Option<u64>) -> Option<Arc<Listed>> {
+        let folder = self.folders.get_mut(&id)?;
+        folder.as_of = as_of;
+        Some(folder.listing.clone())
+    }
+
     /// The children held for folder `id`, each with its identity, in display order.
     pub(super) fn children(&self, id: NodeId) -> impl Iterator<Item = (&ExplorerNode, FileId)> {
         self.folders
@@ -349,14 +387,18 @@ impl HeldNodes {
         })
     }
 
-    /// The folder that lists `children`, each with its identity, in any order: sorted, and
-    /// counting below it what each child that is held already holds.
-    pub(super) fn folder(&self, mut children: Vec<(ExplorerNode, FileId)>) -> Folder {
+    /// The folder that lists `children`, each with its identity, in any order: sorted, counting
+    /// below it what each child that is held already holds, and known as of `as_of`.
+    pub(super) fn folder(
+        &self,
+        mut children: Vec<(ExplorerNode, FileId)>,
+        as_of: Option<u64>,
+    ) -> Folder {
         sort::sort_by_name(&mut children, |(node, _)| (node.name.as_str(), node.kind));
         let under = children.iter().fold(Holds::default(), |under, (node, _)| {
             under.and(Holds::one(&node.name)).and(self.under(node.id))
         });
-        Folder::of(children, under)
+        Folder::of(children, under, as_of)
     }
 
     /// Puts `folder` in the place of what is held for folder `id`. The children it had and
@@ -390,21 +432,36 @@ impl HeldNodes {
         released
     }
 
-    /// Adds `node`, with its `identity`, at its place in folder `id`'s listing.
-    pub(super) fn insert(&mut self, id: NodeId, node: ExplorerNode, identity: FileId) {
-        let under = self.under(id).and(Holds::one(&node.name));
-        let held = self.listing(id).map_or(0, |listing| listing.len());
-        let mut children = Vec::with_capacity(held + 1);
-        children.extend(
-            self.children(id)
-                .map(|(node, frozen)| (node.clone(), frozen)),
-        );
+    /// Puts `node`, with its `identity`, at its place in folder `id`'s listing: a new entry, or
+    /// one the folder lists already (its id), which leaves its old place. What is held below it
+    /// stays. The folder's new listing, known as of `as_of`; nothing when the folder was never
+    /// listed, since one entry is not what it holds.
+    pub(super) fn place(
+        &mut self,
+        id: NodeId,
+        node: ExplorerNode,
+        identity: FileId,
+        as_of: Option<u64>,
+    ) -> Option<Arc<Listed>> {
+        let listed = self.listing(id)?.len();
+        let mut under = self.under(id).and(Holds::one(&node.name));
+        let mut children = Vec::with_capacity(listed + 1);
+        for (child, frozen) in self.children(id) {
+            if child.id == node.id {
+                under = under.without(Holds::one(&child.name));
+            } else {
+                children.push((child.clone(), frozen));
+            }
+        }
         let place = (node.name.as_str(), node.kind);
         let at = children.partition_point(|(child, _): &(ExplorerNode, FileId)| {
             sort::compare((&child.name, child.kind), place).is_lt()
         });
         children.insert(at, (node, identity));
-        self.replace(id, Folder::of(children, under));
+        let folder = Folder::of(children, under, as_of);
+        let listing = folder.listing.clone();
+        self.replace(id, folder);
+        Some(listing)
     }
 
     /// The counts of the folders above `id`, which held `before` below it and now holds `now`:
@@ -416,11 +473,7 @@ impl HeldNodes {
                 return;
             };
             if let Some(held) = self.folders.get_mut(&folder) {
-                let under = held.under.and(now);
-                held.under = Holds {
-                    nodes: under.nodes.saturating_sub(before.nodes),
-                    bytes: under.bytes.saturating_sub(before.bytes),
-                };
+                held.under = held.under.and(now).without(before);
             }
             at = folder;
         }

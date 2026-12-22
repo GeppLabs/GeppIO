@@ -226,6 +226,14 @@ pub const SCENARIOS: &[Scenario] = &[
         samples: SHOWN,
         drive: Drive::Run(shown::open_file_large),
     },
+    Scenario {
+        name: "t-explorer-create",
+        budget_id: UNBUDGETED,
+        covers: "a file created in a folder of 20,000 files to the frame that shows it",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(explorer::create),
+    },
 ];
 
 /// Whether scenario `s` is named by `name` (lowercase): its name, or its budget.

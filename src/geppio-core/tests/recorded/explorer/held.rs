@@ -90,8 +90,7 @@ impl Watched {
 
     /// The identity of the object at `path` now, as a chain records it.
     pub fn identity(&self, path: &str) -> String {
-        let ino = self.fs.entries[&units(path)].ino;
-        format!("7:{ino}:{}", ino * 1000)
+        self.fs.entries[&units(path)].identity().to_string()
     }
 
     pub fn change(&mut self, op: &str, path: &str) {
@@ -522,7 +521,7 @@ fn a_file_held_in_two_folders_changes_only_where_it_was_replaced() {
     watched.change("remove", from);
     watched.change("file", to);
     let moved = watched.fs.entries.get_mut(&units(to));
-    moved.expect("the moved file").ino = ino;
+    moved.expect("the moved file").renumber(ino);
     watched.list(r"C:\p\b");
     let folder = watched.table[&watched.id(r"C:\p\b")].chain.clone();
     let id = watched.id(to);
@@ -638,7 +637,7 @@ fn a_folder_replaced_while_it_lists_is_stale_and_changes_nothing() {
         // The folder that was held is back, without the new file: its listing is the one held.
         watched.change("remove", r"C:\p\a\zz.txt");
         let entry = watched.fs.entries.get_mut(&units(folder));
-        entry.expect("the folder").ino = own;
+        entry.expect("the folder").renumber(own);
         assert!(Arc::ptr_eq(&held, &watched.list(folder)));
     }
 }

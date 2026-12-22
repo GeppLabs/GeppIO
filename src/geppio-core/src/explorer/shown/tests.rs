@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::{Changes, Inline, below, changes, same_view};
+use super::{Changes, Inline, Rows, below, changes, rows, same_view};
 use crate::explorer::{
     ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind,
 };
@@ -115,15 +115,100 @@ fn changes_name_the_folders_folded_and_listed_again() {
     new.load(NodeId(2), &mut disk);
     let found = changes(&old, &new);
     assert_eq!(found.folds, vec![(NodeId(3), true)]);
-    assert_eq!(found.relisted, vec![NodeId(2)]);
+    let third = Rows::One {
+        gone: None,
+        come: Some(2),
+    };
+    assert_eq!(found.relisted, vec![(NodeId(2), third)]);
     let old = new.clone();
     new.toggle(NodeId(2), NodeKind::Directory, &mut disk);
     assert_eq!(changes(&old, &new).folds, vec![(NodeId(2), false)]);
-    // A refusal that goes is a change of its folder.
+    // A refusal that goes is a change of its folder: its line goes with it.
     let old = new.clone();
     disk.0.insert(3, Ok(vec![file(9, "nine")]));
     new.load(NodeId(3), &mut disk);
-    assert_eq!(changes(&old, &new).relisted, vec![NodeId(3)]);
+    assert_eq!(changes(&old, &new).relisted, vec![(NodeId(3), Rows::Many)]);
+    // So is the first file of a folder that said it was empty.
+    new.toggle(NodeId(4), NodeKind::Directory, &mut disk);
+    let old = new.clone();
+    disk.0.insert(4, Ok(vec![file(10, "ten")]));
+    new.load(NodeId(4), &mut disk);
+    assert_eq!(changes(&old, &new).relisted, vec![(NodeId(4), Rows::Many)]);
+}
+
+/// `before` with the row `gone` out and then the row `after` has at `come` put there; nothing
+/// when one of them cannot be done.
+fn applied(
+    before: &[ExplorerNode],
+    after: &[ExplorerNode],
+    (gone, come): (Option<NodeId>, Option<usize>),
+) -> Option<Vec<ExplorerNode>> {
+    let mut rows = before.to_vec();
+    if let Some(gone) = gone {
+        rows.remove(rows.iter().position(|node| node.id == gone)?);
+    }
+    if let Some(come) = come {
+        if come > rows.len() {
+            return None;
+        }
+        rows.insert(come, after[come].clone());
+    }
+    Some(rows)
+}
+
+/// Every pair of listings of up to four entries, one of which may have either of two names: the
+/// answer is one row exactly when one row taken out, put in or both makes the second listing of
+/// the first, and then it does.
+#[test]
+fn one_row_in_out_or_moved_is_told_from_any_other_change() {
+    let nodes = [
+        file(10, "a"),
+        file(10, "renamed"),
+        file(11, "b"),
+        file(12, "c"),
+        file(13, "d"),
+    ];
+    let mut listings: Vec<Vec<ExplorerNode>> = vec![Vec::new()];
+    let mut grown = 0;
+    while grown < listings.len() {
+        let listing = listings[grown].clone();
+        for node in &nodes {
+            if listing.iter().all(|held| held.id != node.id) {
+                let mut longer = listing.clone();
+                longer.push(node.clone());
+                listings.push(longer);
+            }
+        }
+        grown += 1;
+    }
+    assert_eq!(listings.len(), 114);
+    let mut found = [0; 2];
+    for before in &listings {
+        for after in listings.iter().filter(|after| *after != before) {
+            let out = before.iter().map(|node| Some(node.id)).chain([None]);
+            let one = out
+                .flat_map(|gone| {
+                    (0..after.len())
+                        .map(Some)
+                        .chain([None])
+                        .map(move |c| (gone, c))
+                })
+                .any(|one| applied(before, after, one).as_ref() == Some(after));
+            match rows(before, after) {
+                Rows::One { gone, come } => {
+                    assert!(gone.is_some() || come.is_some());
+                    let made = applied(before, after, (gone, come));
+                    assert_eq!(made.as_ref(), Some(after), "{before:?}");
+                    found[0] += 1;
+                }
+                Rows::Many => {
+                    assert!(!one, "{before:?} to {after:?} is one row");
+                    found[1] += 1;
+                }
+            }
+        }
+    }
+    assert!(found[0] > 0 && found[1] > 0);
 }
 
 #[test]

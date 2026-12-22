@@ -2,16 +2,20 @@
 //!
 //! Native paths and identity chains stay here; callers only see [`ExplorerNode`] metadata.
 //! Every operating-system call goes through [`ExplorerFs`] in a fixed order, so the
-//! host implements four calls and nothing else; two more have defaults:
-//! [`ExplorerFs::lstat_entry`] tells a listed entry that is gone from one that fails, and
+//! host implements four calls and nothing else; three more have defaults:
+//! [`ExplorerFs::lstat_entry`] tells a listed entry that is gone from one that fails,
 //! [`ExplorerFs::page`] hears a listing's progress after each page of entries and may stop
-//! it. Each operation runs to
+//! it, and [`ExplorerFs::changed`] tells when a folder last changed. Each operation runs to
 //! completion with exclusive access (`&mut self`), so the current-grant and same-object
 //! guards across asynchronous waits always hold here; the identity-chain comparisons remain.
 //!
 //! Held nodes are kept by the folder that listed them, so a listing, a write's checks and
-//! a created file's registration touch their folder and what they replace, never every held
-//! node.
+//! the registration of what a write made touch their folder and what they replace, never every
+//! held node.
+//!
+//! A listing is kept with the change time its folder had before the first entry was read, when
+//! that time was already settled. Before a write, the folder is listed again unless it still has
+//! that time ([`DirectoryStore::current`]).
 //!
 //! Parts: the host's calls and the inspection of a path (`inspect`), what the grant holds and
 //! the paths and chains built from it (`held`), the writes (`mutation`), and a file the
@@ -38,9 +42,10 @@ use super::{ExplorerNode, NodeId, NodeKind};
 use crate::host::Expect;
 
 use held::{HeldNode, HeldNodes, Holds};
+use inspect::changed;
 
-pub use inspect::{Evidence, ExplorerFs, Flow, inspect};
-pub use mutation::{MutationTarget, WriteRefusal};
+pub use inspect::{Changed, Evidence, ExplorerFs, Flow, inspect};
+pub use mutation::{Authorized, MutationTarget, Registered, WriteRefusal, Written};
 
 /// An entry admitted while its folder lists. Nothing of it joins the grant before the listing
 /// is committed, so a stopped or refused one leaves nothing behind.
@@ -260,6 +265,9 @@ impl DirectoryStore {
     /// committed whole and sorted at its end; a refused or stopped listing changes no held
     /// node or id (the counter of ids still advances for the entries it inspected). The answer
     /// is the grant's own listing, shared; when nothing changed, it is the one held before.
+    /// The folder's change time is read before the first entry and kept with the listing when it
+    /// was already settled ([`Changed::settled`]): while the folder still has that time, nothing
+    /// changed there since, a change made while it listed included.
     pub fn list(
         &mut self,
         root: NodeId,
@@ -286,7 +294,7 @@ impl DirectoryStore {
         if parent.depth() >= DEPTH {
             return Err(ExplorerError::Depth);
         }
-        let path = parent.into_evidence().path;
+        let Evidence { path, chain } = parent.into_evidence();
         // The listing replaces the folder's subtree: what is held outside it stays, and each
         // admitted entry is one more node; the commit adds what stays below the children it
         // keeps.
@@ -296,6 +304,8 @@ impl DirectoryStore {
         let mut candidates: Vec<Candidate> = Vec::new();
         let mut child = paths::descendant_prefix(&path);
         let base = child.len();
+        let settled = changed(&path, &chain, fs).filter(|now| now.settled);
+        let as_of = settled.map(|now| now.at);
         let mut dir = fs.open_dir(&path)?;
         while let Some(entry) = fs.next_entry(&mut dir) {
             let raw = entry?;
@@ -324,7 +334,14 @@ impl DirectoryStore {
         }
         drop(dir);
         self.target(root, id, fs)?;
-        self.commit(id, first, candidates)
+        self.commit(id, first, candidates, as_of)
+    }
+
+    /// The listing held for a folder of the current root, as everybody shares it: what its last
+    /// listing found, with what the application's own writes made since. Nothing is read.
+    pub fn listing(&self, root: NodeId, id: NodeId) -> Option<Arc<Listed>> {
+        self.held.root_named(root)?;
+        self.held.listing(id).cloned()
     }
 
     /// What the grant holds outside folder `id`'s subtree, the folder itself included.
@@ -341,14 +358,16 @@ impl DirectoryStore {
     /// Commits a finished listing of folder `id`: each candidate keeps the id of the child
     /// held with its name, identity and kind (the folder's own chain, just checked again, is
     /// the same for all of them), or takes its fresh id (`first + n + 1`); the other
-    /// children are dropped with everything held below them. Refused, changing nothing, when
-    /// it names an entry twice or the grant would then pass the ceiling or the byte budget:
-    /// everything that can refuse comes before the first change.
+    /// children are dropped with everything held below them. The listing is known as of
+    /// `as_of`. Refused, changing nothing, when it names an entry twice or the grant would then
+    /// pass the ceiling or the byte budget: everything that can refuse comes before the first
+    /// change.
     fn commit(
         &mut self,
         id: NodeId,
         first: u64,
         candidates: Vec<Candidate>,
+        as_of: Option<u64>,
     ) -> Result<Arc<Listed>, ExplorerError> {
         // A folder names each entry once; a file system that names one twice (a share, a file
         // system of another program) is not trusted with the folder.
@@ -392,12 +411,12 @@ impl DirectoryStore {
         // everybody shares.
         if kept == before
             && kept == listed.len()
-            && let Some(held) = self.held.listing(id).cloned()
+            && let Some(held) = self.held.unchanged(id, as_of)
         {
             return Ok(held);
         }
         // The children it keeps bring what is held below them.
-        let folder = self.held.folder(listed);
+        let folder = self.held.folder(listed, as_of);
         if let Some(refusal) = self.past(self.outside(id)?.and(folder.under())) {
             return Err(refusal);
         }

@@ -2,7 +2,9 @@ use geppio_fs::name::ListedName;
 
 use super::*;
 use crate::explorer::listing::Stat;
-use crate::explorer::{DirectoryStore, ExplorerError, ExplorerFs, Mutation, WriteRefusal};
+use crate::explorer::{
+    Changed, DirectoryStore, ExplorerError, ExplorerFs, Mutation, WriteRefusal, Written,
+};
 
 const ROOT: NodeId = NodeId(1);
 
@@ -38,7 +40,7 @@ fn list(held: &mut HeldNodes, id: u64, nodes: Vec<ExplorerNode>) {
         let identity = identity(node.id.0);
         (node, identity)
     };
-    let folder = held.folder(nodes.into_iter().map(with_identity).collect());
+    let folder = held.folder(nodes.into_iter().map(with_identity).collect(), None);
     held.replace(NodeId(id), folder);
 }
 
@@ -67,6 +69,9 @@ impl ExplorerFs for Untouched {
     fn next_entry(&mut self, (): &mut ()) -> Option<Result<ListedName, ExplorerError>> {
         panic!("a folder is enumerated")
     }
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        panic!("{folder} is asked for its change time")
+    }
 }
 
 /// The fixed part the byte budget counts for each node is what the structures take: its entry
@@ -81,12 +86,61 @@ fn a_node_s_fixed_cost_is_the_one_the_guard_counts() {
         listing,
         identities,
         under,
+        // One for the folder, however many nodes it lists.
+        as_of: _,
     } = &held.folders[&ROOT];
     let shared_names = 10 * 2 * size_of::<usize>();
     let fixed = listing.fixed_bytes() + size_of_val(&**identities) + shared_names;
     assert_eq!(fixed, 10 * NODE_BYTES);
     assert_eq!((under.nodes, under.bytes), (10, 10 * node_bytes("main.rs")));
     assert_eq!(node_bytes("main.rs"), 7 + NODE_BYTES);
+}
+
+/// A node is placed in the listing its folder has: a new one where a listing would put it, one
+/// already there under its new name and with what is held below it. The other nodes, the folders
+/// above and their counts follow; a folder never listed gets no listing of one row.
+#[test]
+fn a_node_is_placed_only_in_a_listing_its_folder_has() {
+    let mut held = rooted();
+    let file = |id: u64, name: &str| node(id, name, NodeKind::File);
+    assert_eq!(held.place(ROOT, file(9, "x"), identity(9), Some(5)), None);
+    assert!(held.listing(ROOT).is_none(), "one row is not a listing");
+
+    let folders = vec![node(2, "a", NodeKind::Directory), file(3, "m.txt")];
+    list(&mut held, 1, folders);
+    list(&mut held, 2, vec![file(4, "b.txt"), file(5, "y.txt")]);
+    let names = |listing: Option<Arc<Listed>>| -> Vec<String> {
+        let listing = listing.expect("a listed folder");
+        listing.iter().map(|node| node.name.to_string()).collect()
+    };
+    let counted = |names: &[&str]| {
+        let ones = names.iter().map(|name| Holds::one(name));
+        ones.fold(Holds::default(), Holds::and)
+    };
+    let new = held.place(NodeId(2), file(6, "n.txt"), identity(6), Some(7));
+    assert_eq!(names(new), ["b.txt", "n.txt", "y.txt"]);
+    assert_eq!(held.as_of(NodeId(2)), Some(7));
+    let below = ["b.txt", "n.txt", "y.txt", "a", "m.txt"];
+    assert_eq!(held.under(NodeId(2)), counted(&below[..3]));
+    assert_eq!(held.under(ROOT), counted(&below));
+    // Renamed past the others, with another creation time.
+    let mut moved = identity(4);
+    moved.created = 1;
+    let renamed = held.place(NodeId(2), file(4, "zz.txt"), moved, None);
+    assert_eq!(names(renamed), ["n.txt", "y.txt", "zz.txt"]);
+    assert_eq!(held.as_of(NodeId(2)), None);
+    let found = held.node(NodeId(4)).expect("still held");
+    assert_eq!(found.path, r"C:\p\a\zz.txt");
+    assert_eq!(found.chain, "7:4:1/7:2:2000/7:1:1000/7:0:0");
+    let below = ["n.txt", "y.txt", "zz.txt", "a", "m.txt"];
+    assert_eq!(held.under(ROOT), counted(&below));
+    // A folder keeps what is held below it.
+    let named = held.place(ROOT, node(2, "qq", NodeKind::Directory), identity(2), None);
+    assert_eq!(names(named), ["qq", "m.txt"]);
+    let deep = held.node(NodeId(6)).expect("still held below it");
+    assert_eq!((deep.path.as_ref(), deep.depth), (r"C:\p\qq\n.txt", 2));
+    let below = ["n.txt", "y.txt", "zz.txt", "qq", "m.txt"];
+    assert_eq!(held.under(ROOT), counted(&below));
 }
 
 /// A rename needs the file listed by a folder the grant holds: a place that names a folder
@@ -186,7 +240,11 @@ fn an_operation_whose_way_up_is_broken_is_stale_and_touches_no_disk() {
     let create = resolve(&whole, folder, Mutation::CreateFile).expect("a target");
     let rename = resolve(&whole, file, Mutation::RenameFile).expect("a target");
     let chain = format!("7:9:9000/{}", create.parent_chain);
-    assert!(whole.clone().register_file(&create, &chain).is_some());
+    let joined = |store: &mut DirectoryStore| {
+        let made = store.register(&create, &chain, Written::default(), &mut Untouched);
+        made.map(|made| made.id)
+    };
+    assert!(joined(&mut whole.clone()).is_some());
 
     held.folders.remove(&NodeId(2));
     let mut broken = grant(&held);
@@ -206,7 +264,7 @@ fn an_operation_whose_way_up_is_broken_is_stale_and_touches_no_disk() {
         let refused = broken.authorize(target, disk);
         assert_eq!(refused, Err(WriteRefusal::Explorer(STALE)));
     }
-    assert_eq!(broken.register_file(&create, &chain), None);
+    assert_eq!(joined(&mut broken), None);
 }
 
 /// The deepest listed node is held, at [`DEPTH`] below the root; one step more is not.

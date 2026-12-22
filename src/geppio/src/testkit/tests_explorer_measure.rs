@@ -23,6 +23,9 @@
 //!   session kept the old one.
 //! - `measure_a_listing_s_end_on_the_interface_thread`: the time the window takes a listing
 //!   of 20,000 files (the session and the tree's sync), then draws it.
+//! - `measure_a_write_in_a_large_folder`: files created and renamed in a folder of 20,000
+//!   files, then of 99,000, unchanged and changed by another program just before: the
+//!   operation, the window taking its result, and the frame.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -523,6 +526,104 @@ fn measure_a_huge_listing() {
         mb(after),
         mb(after.saturating_sub(before)),
     );
+}
+
+/// Files made and renamed from the Explorer in a large folder, their rows the first of the folder
+/// and then the last, with the folder unchanged since its last listing and after another program
+/// added a file: how long the operation runs in the background, how many times it lists the folder,
+/// how long the interface's thread takes its result (the session and the tree), and how long the
+/// window needs until it is at rest again, the frame included.
+#[gpui::test]
+#[ignore = "a measurement: writes 119,000 files and prints numbers"]
+fn measure_a_write_in_a_large_folder(cx: &mut gpui::TestAppContext) {
+    use std::sync::Mutex;
+
+    use geppio_core::explorer::Mutation::{CreateFile, RenameFile};
+    use geppio_core::workspace::OpenTabs;
+
+    use super::tests_explorer::showing;
+    use crate::explorer_fs::{Held, Op, Outcome, run};
+    use crate::explorer_listing::Listing;
+    use crate::workspace_fs::Memory;
+
+    let profile = Profile::create();
+    let protected = [profile.0.with_extension("profile")];
+    let ms = |started: Instant| started.elapsed().as_secs_f64() * 1e3;
+    for count in [20_000, 99_000] {
+        let folder = files(&profile, &format!("of-{count}"), count);
+        let step = |op: Op, session: ExplorerSession, held: Held| -> (Outcome, usize) {
+            let listing = Listing::new(1, Arc::default());
+            let open = OpenTabs::default();
+            let outcome = run(op, session, held, &protected, &open, &listing);
+            (outcome, listing.opened())
+        };
+        let held = Held {
+            store: DirectoryStore::new(),
+            memory: Arc::new(Mutex::new(Memory::new(None, None))),
+        };
+        let pick = Op::Select(Ok(folder.clone()));
+        let (mut o, _) = step(pick, ExplorerSession::new(), held);
+        let root = o.session.root().expect("the folder").id;
+        let mut app = showing(cx, o.session.clone());
+        for (outside, n) in [(false, 0), (false, 1), (false, 2), (true, 3), (true, 4)] {
+            // The file made is renamed: from the first place to the last, then to the first.
+            for (operation, name) in [
+                (CreateFile, format!("a{n}.txt")),
+                (RenameFile, format!("z{n}.txt")),
+                (RenameFile, format!("b{n}.txt")),
+            ] {
+                if outside {
+                    let path = std::path::Path::new(&folder).join(format!("{name}-other"));
+                    std::fs::File::create(path).expect("another program's file");
+                } else {
+                    // The folder rests, and is listed so.
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    (o, _) = step(Op::Refresh, o.session, o.held);
+                }
+                let made = o.session.focus().filter(|_| operation == RenameFile);
+                let op = Op::Mutate {
+                    operation,
+                    node: made.unwrap_or(root),
+                    parent: made.map(|_| root),
+                    name: name.clone(),
+                    bound: Vec::new(),
+                };
+                let before = o.session.clone();
+                app.update(|wb, _, _| wb.explorer.update(None, |s| s.replace_with(before)));
+                let started = Instant::now();
+                let (after, listed) = step(op, o.session, o.held);
+                let wrote = ms(started);
+                assert!(after.written.is_some(), "{name}: written");
+                let times = if outside { 1..=2 } else { 0..=0 };
+                assert!(times.contains(&listed), "{name}: {listed} listings");
+                let next = after.session.clone();
+                let started = Instant::now();
+                let taken = app.update(|wb, _, cx| {
+                    let started = Instant::now();
+                    wb.explorer.update(None, |s| s.replace_with(next));
+                    cx.notify();
+                    ms(started)
+                });
+                println!(
+                    "{count} files, {}, {name} {}: the operation {wrote:.2} ms ({listed} \
+                     listings), the interface's thread takes it in {taken:.2} ms, at rest again \
+                     after {:.2} ms",
+                    if outside {
+                        "changed just before"
+                    } else {
+                        "unchanged"
+                    },
+                    if operation == RenameFile {
+                        "renamed"
+                    } else {
+                        "made"
+                    },
+                    ms(started)
+                );
+                o = after;
+            }
+        }
+    }
 }
 
 /// The interface thread's part of a listing's end: the session taking a folder of 20,000

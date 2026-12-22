@@ -559,7 +559,7 @@
  "explorer.refresh_tree": "Atualizar árvore",
  "explorer.rename": "Renomear",
  "explorer.rename_busy": "Aguarde a operação em andamento ou conclua a edição do layout.",
- "explorer.rename_denied": "A renomeação foi recusada. Confira o vínculo, as permissões e a disponibilidade do PowerShell.",
+ "explorer.rename_denied": "A renomeação foi recusada. Confira o vínculo e as permissões.",
  "explorer.rename_file": "Renomear arquivo",
  "explorer.rename_file_shortcut": "Renomear arquivo (F2)",
  "explorer.rename_named": "Renomear {0}",

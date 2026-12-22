@@ -614,7 +614,7 @@ fn the_focus_stays_with_its_node_through_a_refresh_and_a_rename(cx: &mut TestApp
     app.click("explorer-refresh");
     assert!(app.exists(&row_of(app, "a.txt")));
     assert_eq!(cursor(app), Some(notes));
-    // Renamed, it keeps the cursor under its new name.
+    // Renamed, it is the same node, with the cursor, under its new name.
     focus_tree(app);
     app.press("f2");
     app.update(|wb, _, cx| {
@@ -623,7 +623,8 @@ fn the_focus_stays_with_its_node_through_a_refresh_and_a_rename(cx: &mut TestApp
             .update(cx, |field, cx| field.set_text("zz.txt", cx));
     });
     app.click("explorer-name-submit");
-    assert_eq!(cursor(app), Some(id_of(app, "zz.txt")));
+    assert_eq!(cursor(app), Some(notes));
+    assert_eq!(id_of(app, "zz.txt"), notes);
     agree(app);
 }
 

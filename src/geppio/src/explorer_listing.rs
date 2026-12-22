@@ -14,7 +14,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use geppio_core::explorer::limits::PAGE;
 use geppio_core::explorer::listing::Stat;
-use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerFs, Flow, Listed, NodeId};
+use geppio_core::explorer::{
+    Changed, DirectoryStore, ExplorerError, ExplorerFs, Flow, Listed, NodeId,
+};
 use geppio_fs::ListedName;
 
 use crate::host_fs::HostFs;
@@ -76,6 +78,9 @@ pub struct Listing {
     /// Stop came between two pages.
     #[cfg(test)]
     stop_at: Option<(NodeId, usize)>,
+    /// Tests: how many folders the operation opened to list them.
+    #[cfg(test)]
+    opened: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Listing {
@@ -91,6 +96,8 @@ impl Listing {
             every: PROGRESS,
             #[cfg(test)]
             stop_at: None,
+            #[cfg(test)]
+            opened: Arc::default(),
         }
     }
 
@@ -204,10 +211,15 @@ impl ExplorerFs for PagedFs<'_> {
         HostFs.realpath(path)
     }
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+        #[cfg(test)]
+        self.listing.opened.fetch_add(1, Ordering::SeqCst);
         HostFs.open_dir(path)
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
         HostFs.next_entry(dir)
+    }
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        HostFs.changed(folder)
     }
 
     /// Stops once the operation was stopped; otherwise reports when the entries admitted
@@ -246,6 +258,11 @@ impl Listing {
     pub fn stopping_at(mut self, folder: NodeId, count: usize) -> Self {
         self.stop_at = Some((folder, count));
         self
+    }
+
+    /// How many folders the operation opened to list them.
+    pub fn opened(&self) -> usize {
+        self.opened.load(Ordering::SeqCst)
     }
 
     /// The listing of `folder` ended, as that listing reports it.
