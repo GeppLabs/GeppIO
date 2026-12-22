@@ -14,9 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use geppio_core::explorer::limits::PAGE;
 use geppio_core::explorer::listing::Stat;
-use geppio_core::explorer::{
-    DirectoryStore, ExplorerError, ExplorerFs, ExplorerNode, Flow, NodeId,
-};
+use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerFs, Flow, Listed, NodeId};
 use geppio_fs::ListedName;
 
 use crate::host_fs::HostFs;
@@ -145,7 +143,7 @@ impl Listing {
         store: &mut DirectoryStore,
         root: NodeId,
         folder: NodeId,
-    ) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    ) -> Result<Arc<Listed>, ExplorerError> {
         let (listed, reported) = if self.is_stopping() {
             (Err(ExplorerError::Canceled), 0)
         } else {
@@ -157,7 +155,7 @@ impl Listing {
             self.stopped.store(true, Ordering::SeqCst);
         }
         if reported > 0 {
-            let count = listed.as_ref().map_or(reported, Vec::len);
+            let count = listed.as_ref().map_or(reported, |nodes| nodes.len());
             self.send(folder, count, true);
         }
         listed
@@ -204,9 +202,6 @@ impl ExplorerFs for PagedFs<'_> {
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         HostFs.realpath(path)
-    }
-    fn identity_bytes(&self) -> usize {
-        HostFs.identity_bytes()
     }
     fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
         HostFs.open_dir(path)

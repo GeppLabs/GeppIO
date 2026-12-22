@@ -373,9 +373,9 @@
       },
       "t5-explorer": {
         "taken": {
-          "date": "2026-12-10",
-          "version": "0.2.0-beta.61",
-          "commit": "7bb3e02e20b8a16087acec4f802bf8324c0b4b9f3f7a3ebcb7907090b46c4743 with the change of 0.2.0-beta.61 in the worktree",
+          "date": "2026-12-22",
+          "version": "0.2.0-beta.71",
+          "commit": "ff34487f65b5c2917d52033fda19c8ca8881198ea621f0cb995e7fd15eed2492 with the change of 0.2.0-beta.71 in the worktree",
           "build": "perf",
           "value": "the median of 3 runs of scripts/uitest.sh perf t5-memory-explorer, one launch with the empty project and one with the memory project in each"
         },
@@ -387,17 +387,17 @@
           "language": "pt-BR",
           "theme": "light",
           "windows_build": "10.0.26200",
-          "load_percent": "7 to 15 at the start and end of the runs",
-          "note": "Private bytes at rest in GeppIO Code. A file of the project sits eight levels below the volume root here (the project is a folder of the system's temp folder); its identity chain, and so its bytes, grow with that depth."
+          "load_percent": "6 to 19 at the start and end of the runs",
+          "note": "Private bytes at rest in GeppIO Code. The project is a folder of the system's temp folder; a node's bytes do not depend on how deep it is."
         },
         "t5-memory-explorer": {
-          "private_bytes_empty": [93327360, 93908992, 91910144],
-          "private_bytes_one": [118595584, 119111680, 118853632],
-          "private_bytes_all": [199032832, 199389184, 198955008],
+          "private_bytes_empty": [92643328, 92950528, 92205056],
+          "private_bytes_one": [97693696, 97972224, 97476608],
+          "private_bytes_all": [103731200, 105549824, 108707840],
           "nodes_one": 25003,
           "nodes_all": 99997,
-          "median_private_bytes": {"empty": 93327360, "one": 118853632, "all": 199032832},
-          "bytes_per_node": {"one": 1021, "all": 1057},
+          "median_private_bytes": {"empty": 92643328, "one": 97693696, "all": 105549824},
+          "bytes_per_node": {"one": 202, "all": 129},
           "fixture": "an empty project; four folders of 24,998 empty files, one open, then all four"
         }
       }

@@ -12,11 +12,16 @@ pub const DEPTH: usize = 32;
 /// ceiling. A listing that would pass it is refused at the page where it would, and a creation
 /// that would pass it is refused before anything is written.
 pub const TOTAL: usize = 100_000;
-/// Bytes of paths, names and identity chains held by one grant: a node's bytes grow with its
-/// depth below the volume and the length of its names, which the count of nodes does not
-/// bound. A listing or a creation that would pass it is refused like one that would pass
-/// [`TOTAL`], with [`ExplorerError::Size`].
+/// Bytes one grant holds: each node's name and its fixed part ([`NODE_BYTES`]), and the root's
+/// path and identity chain, which are kept once. A listing or a creation that would pass it is
+/// refused like one that would pass [`TOTAL`], with [`ExplorerError::Size`]. [`TOTAL`] nodes of
+/// the longest names hold less, so the ceiling is met first.
 pub const HELD_BYTES: usize = 256 * 1024 * 1024;
+/// The bytes a held node takes besides its name's: its entry in the shared listing (32), its
+/// position there by id (4), its identity (24) and the two counts beside its shared name (16).
+/// A folder's own bookkeeping, the runs of its children's ids (24 bytes each, one for most
+/// folders) and the allocator's rounding are not counted.
+pub const NODE_BYTES: usize = 76;
 /// Admitted entries between two calls of the host's page hook while a folder lists
 /// ([`super::store::ExplorerFs::page`]): a stop is heard, and the ceiling checked, within one
 /// page.

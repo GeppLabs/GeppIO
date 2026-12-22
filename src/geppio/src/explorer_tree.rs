@@ -34,7 +34,7 @@ use std::sync::Arc;
 
 use geppio_core::explorer::shown::{self, Inline};
 use geppio_core::explorer::write::Mutation;
-use geppio_core::explorer::{ExplorerNode, ExplorerSession, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind};
 use geppio_core::git::GitStatus;
 use geppio_core::git::labels::{Decorations, decorations};
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
@@ -117,14 +117,14 @@ pub(crate) struct Shown {
 /// that depth (the folder of the rows one level deeper).
 #[derive(Default)]
 struct Level {
-    listing: Option<Arc<[ExplorerNode]>>,
+    listing: Option<Arc<Listed>>,
     next: usize,
     current: Option<NodeId>,
 }
 
 /// A folder whose rows the tree asks about: whether a line of its own comes first, and its
 /// listing.
-type Below = (NodeId, bool, Option<Arc<[ExplorerNode]>>);
+type Below = (NodeId, bool, Option<Arc<Listed>>);
 
 /// The session as the tree reads it: a copy taken at the last sync (the listings are shared
 /// with the session, so it costs per listed folder), and what the frames prepare from it.
@@ -228,11 +228,19 @@ impl Source {
             .filter(|map| !map.is_empty())
             .and_then(|map| map.get(&s.path(id)?))
             .map(|d| (SharedString::from(d.badge.clone()), tr.text(&d.description)));
+        // The row takes the listing's own text; only a volume's root, which has no name, is
+        // shown by its label.
+        let name = SharedString::from(node.name.shared());
+        let label = if name.is_empty() {
+            tr.arg(&node.label())
+        } else {
+            name.clone()
+        };
         Prepared::Node {
             id,
             kind: node.kind,
-            name: node.name.clone(),
-            label: tr.arg(&node.label()),
+            name,
+            label,
             badge,
         }
     }
@@ -280,9 +288,7 @@ impl Source {
         }
         let node = s.node(id)?;
         let listing = s.parent(id).and_then(|folder| s.listing(folder));
-        let place = listing
-            .as_deref()
-            .and_then(|nodes| nodes.iter().position(|n| n.id == id));
+        let place = listing.as_deref().and_then(|nodes| nodes.position(id));
         levels.truncate(depth);
         levels.resize_with(depth, Level::default);
         levels.push(Level {
@@ -802,7 +808,9 @@ impl Source {
             });
         }
         match last.as_ref() {
-            Some((_, line, listed)) => f(*line, listed.as_deref().unwrap_or_default()),
+            Some((_, line, listed)) => {
+                f(*line, listed.as_ref().map_or(&[][..], |nodes| &nodes[..]))
+            }
             None => f(false, &[]),
         }
     }

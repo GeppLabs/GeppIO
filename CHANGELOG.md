@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.71
+
+- The Explorer takes much less memory. With 100,000 items open, the timed test build of the application uses about 106 MB; before, it used about 198 MB. What an item takes no longer grows with the depth of its folder.
+- A folder of very long names, or in a project very deep below its drive, opens in the Explorer whenever its items fit in the limit of 100,000; before, one that took too much memory showed "This folder is too large for the Explorer. Open a smaller folder."
+- The rest is test tooling: a new application case creates, renames and refreshes files in the Explorer.
+
 ## 0.2.0-beta.70
 
 - Opening a project whose repository was prepared to stand for billions of files, or saving a file in it, no longer takes the computer's memory: each Git command GeppIO runs may reserve at most 1 GiB, and past it the check stops with the Git limit message. Before, Git could take gigabytes until the check was stopped, after up to 15 seconds.

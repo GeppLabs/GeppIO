@@ -2050,7 +2050,7 @@
     {
       "name": "a_listing_past_the_byte_budget_is_refused",
       "page": 100,
-      "bytes": 54857,
+      "bytes": 79789,
       "steps": [
         {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
         {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\a"}},
@@ -2066,7 +2066,13 @@
         {"op": "fs", "change": {"op": "dir", "path": "C:\\p\\c"}},
         {
           "op": "fs",
-          "change": {"op": "many", "dir": "C:\\p\\c", "prefix": "f", "count": 1500, "kind": "file"}
+          "change": {
+            "op": "many",
+            "dir": "C:\\p\\c",
+            "prefix": "long-name-",
+            "count": 1500,
+            "kind": "file"
+          }
         },
         {"op": "select", "path": "C:\\p"},
         {"op": "list", "name": ""},

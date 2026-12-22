@@ -3,11 +3,12 @@
 //! screen, rows built late, the focus kept by key, the indentation and its limit, Edit and
 //! the static copy under the floating Sidebar. The counted work is in `tests_explorer_work`.
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 
 use geppio_core::explorer::write::Mutation;
 use geppio_core::explorer::{
-    ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, NodeId, NodeKind,
+    ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind,
 };
 use geppio_core::git::{GitChange, GitStatus};
 use geppui::RowKey;
@@ -34,10 +35,11 @@ impl ExplorerBridge for Memory {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         Ok(Some(self.root.clone()))
     }
-    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         self.listings
             .get(&id)
             .cloned()
+            .map(Listed::shared)
             .ok_or(ExplorerError::Unavailable)
     }
     fn release(&mut self, _: NodeId) -> Result<(), ExplorerError> {
@@ -48,7 +50,7 @@ impl ExplorerBridge for Memory {
 pub(super) fn node(id: u64, name: String, kind: NodeKind) -> ExplorerNode {
     ExplorerNode {
         id: NodeId(id),
-        name,
+        name: name.into(),
         kind,
     }
 }
@@ -357,6 +359,62 @@ fn the_explorer_keys_walk_fold_and_open(cx: &mut TestAppContext) {
 
 fn shown_rows(app: &ViewTest<Workbench>) -> usize {
     app.read(|wb, _| wb.explorer.tree.state().shown())
+}
+
+/// A volume's root has no name of its own: its row reads the generic one. The other rows show
+/// the text the listing holds, not a copy of it.
+#[gpui::test]
+fn a_volume_s_root_shows_its_label_and_the_others_their_own_name(cx: &mut TestAppContext) {
+    let long = "a-name-longer-than-any-text-kept-in-place-of-a-reference.txt";
+    let mut memory = Memory {
+        root: node(1, String::new(), NodeKind::Directory),
+        listings: HashMap::from([(NodeId(1), vec![node(2, long.into(), NodeKind::File)])]),
+    };
+    let mut session = ExplorerSession::new();
+    session.select(&mut memory);
+    let mut app = showing(cx, session);
+    let mut name_of = |id: u64| element(&mut app, &format!("{ID}-row-{id}")).name;
+    assert_eq!(name_of(1), Some(TR.t(Msg::ExplorerVolumeRoot)));
+    assert_eq!(name_of(2), Some(long.into()));
+    app.read(|wb, _| {
+        let node = wb.explorer.session().node(NodeId(2)).expect("the file");
+        let shown = gpui::SharedString::from(node.name.shared());
+        assert!(std::ptr::eq(shown.as_str(), node.name.as_str()));
+    });
+}
+
+/// What a change replaces is freed off the interface's thread: the folder's old listing is
+/// still held when the window has taken the new one, by the value handed to the background
+/// alone, and goes with it.
+#[gpui::test]
+fn a_replaced_listing_is_freed_in_the_background(cx: &mut TestAppContext) {
+    let files = |count: u64| {
+        let file = |i: u64| node(10 + i, format!("f{i:02}.txt"), NodeKind::File);
+        (0..count).map(file).collect::<Vec<_>>()
+    };
+    let mut memory = Memory {
+        root: node(1, "project".into(), NodeKind::Directory),
+        listings: HashMap::from([(NodeId(1), files(5))]),
+    };
+    let mut session = ExplorerSession::new();
+    session.select(&mut memory);
+    let mut app = showing(cx, session);
+    let old = app.update(|wb, _, _| {
+        let old = wb.explorer.session().listing(NodeId(1));
+        let old = Arc::downgrade(&old.expect("listed"));
+        let mut next = wb.explorer.session().clone();
+        memory.listings.insert(NodeId(1), files(6));
+        next.refresh(&mut memory);
+        // The session's, the tree's copy's and that of the folder the tree asked about last.
+        assert_eq!(old.strong_count(), 3);
+        wb.explorer.update(None, |s| s.replace_with(next));
+        let shown = wb.explorer.session().children(NodeId(1)).map(<[_]>::len);
+        assert_eq!(shown, Some(6));
+        assert_eq!(old.strong_count(), 1, "on its way to the background");
+        old
+    });
+    app.update(|_, window, _| window.refresh());
+    assert_eq!(old.strong_count(), 0, "freed there");
 }
 
 #[gpui::test]

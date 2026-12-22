@@ -5,8 +5,10 @@
 //! - limits and node shape ([`limits`]); the names and paths it accepts are the path
 //!   authority's rules (`geppio_fs::name`, `geppio_fs::path::native`).
 //! - the per-window navigation grant `DirectoryStore`, its path inspection, listing and
-//!   ordering ([`sort`], [`listing`], [`store`]), and the root-only copy of it that host-side
-//!   owners take ([`grant`]).
+//!   ordering ([`sort`], [`listing`], [`store`]), the native identities it compares
+//!   ([`FileId`]), and the root-only copy of it that host-side owners take ([`grant`]).
+//! - a folder's listing and its names, which the grant and the session share ([`Listed`],
+//!   [`EntryName`]), and which folder lists a node (`places`).
 //! - the shared navigation state `ExplorerSession` ([`session`]), with its tree read by index,
 //!   and what a tree drawn from it shows under a folder and what changed between two of its
 //!   sessions ([`shown`]).
@@ -22,8 +24,12 @@
 //! against `tests/golden/explorer.json`.
 
 pub mod grant;
+mod identity;
 pub mod limits;
+mod listed;
 pub mod listing;
+mod name;
+mod places;
 pub mod session;
 pub mod shown;
 pub mod sort;
@@ -34,7 +40,10 @@ pub mod write;
 use geppio_i18n::{Msg, TextArg};
 
 pub use grant::RootGrant;
+pub use identity::FileId;
 pub use limits::ExplorerError;
+pub use listed::Listed;
+pub use name::EntryName;
 pub use session::{ExplorerBridge, ExplorerSession};
 pub use store::{DirectoryStore, ExplorerFs, Flow, MutationTarget, WriteRefusal};
 pub use write::{Mutation, Outcome, Receipt};
@@ -80,7 +89,7 @@ impl NodeKind {
 pub struct ExplorerNode {
     pub id: NodeId,
     /// The entry's name; empty only for the root of a volume, which has none.
-    pub name: String,
+    pub name: EntryName,
     pub kind: NodeKind,
 }
 
@@ -106,7 +115,7 @@ mod tests {
     fn a_volume_root_shows_a_folder_name() {
         let node = |name: &str| ExplorerNode {
             id: NodeId(1),
-            name: name.to_owned(),
+            name: name.into(),
             kind: NodeKind::Directory,
         };
         assert_eq!(node("").label().render(Locale::PtBr), "Pasta");

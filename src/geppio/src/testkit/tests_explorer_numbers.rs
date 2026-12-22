@@ -4,10 +4,11 @@
 //! scrolls with the tree's work counted, the same as at 1,000 apart from the questions about
 //! the folder's own rows.
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use geppio_core::explorer::limits::{DEPTH, TOTAL};
 use geppio_core::explorer::{ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession};
-use geppio_core::explorer::{NodeId, NodeKind};
+use geppio_core::explorer::{Listed, NodeId, NodeKind};
 use geppui::testing::ViewTest;
 use gpui::{Role, SharedString, TestAppContext};
 
@@ -34,7 +35,7 @@ impl ExplorerBridge for Refusing {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         self.memory.select()
     }
-    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         match self.refused.get(&id) {
             Some(error) => Err(*error),
             None => self.memory.list(root, id),

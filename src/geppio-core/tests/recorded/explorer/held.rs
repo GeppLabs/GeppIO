@@ -1,0 +1,546 @@
+//! What the grant holds: paths and identity chains built when an operation asks, which are
+//! the ones that were frozen when each node was listed; ids that answer only while their
+//! folder lists the same object; one listing for the grant and the session. [`Watched`] keeps
+//! its own table of what the grant should hold, from the volume alone.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use geppio_core::explorer::limits::NODE_BYTES;
+use geppio_core::explorer::session::ExplorerSession;
+use geppio_core::explorer::store::DirectoryStore;
+use geppio_core::explorer::{ExplorerError, Listed, Mutation, NodeId, NodeKind};
+
+use super::fake::{Bridge, FakeFs, FakeKind, units};
+use crate::common::object;
+
+/// What the test froze of a node when it was listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frozen {
+    pub name: String,
+    pub path: String,
+    pub chain: String,
+    pub kind: NodeKind,
+    pub parent: Option<NodeId>,
+}
+
+/// A grant over a volume, with the test's own table of what it should hold.
+pub struct Watched {
+    pub fs: FakeFs,
+    pub store: DirectoryStore,
+    pub root: NodeId,
+    pub table: BTreeMap<NodeId, Frozen>,
+}
+
+/// A small project, `C:\p`, for the tests that need some nodes at some depths.
+pub const PROJECT: [(&str, FakeKind); 8] = [
+    (r"C:\p", FakeKind::Directory),
+    (r"C:\p\a", FakeKind::Directory),
+    (r"C:\p\a\inner", FakeKind::Directory),
+    (r"C:\p\a\inner\deep.txt", FakeKind::File),
+    (r"C:\p\a\one.txt", FakeKind::File),
+    (r"C:\p\b", FakeKind::Directory),
+    (r"C:\p\b\two.txt", FakeKind::File),
+    (r"C:\p\c.txt", FakeKind::File),
+];
+
+/// The path of the entry `name` of the folder at `folder`.
+fn inside(folder: &str, name: &str) -> String {
+    format!("{}\\{name}", folder.trim_end_matches('\\'))
+}
+
+impl Watched {
+    /// The volume's `entries` with `C:\p`, the first of them, selected and nothing listed.
+    pub fn new(entries: &[(&str, FakeKind)]) -> Self {
+        Self::rooted(r"C:\p", "p", entries)
+    }
+
+    /// The volume's `entries` with the folder at `path`, whose own name is `name`, selected and
+    /// nothing listed.
+    pub fn rooted(path: &str, name: &str, entries: &[(&str, FakeKind)]) -> Self {
+        let mut fs = FakeFs::new();
+        for (path, kind) in entries {
+            fs.create(units(path), *kind, 1);
+        }
+        let mut store = DirectoryStore::new();
+        let root = store.select(path, &mut fs).expect("the root").id;
+        let mut watched = Self {
+            fs,
+            store,
+            root,
+            table: BTreeMap::new(),
+        };
+        let volume = watched.identity(r"C:\");
+        let chain = if path == r"C:\" {
+            volume
+        } else {
+            format!("{}/{volume}", watched.identity(path))
+        };
+        let frozen = Frozen {
+            name: name.to_owned(),
+            path: path.to_owned(),
+            chain,
+            kind: NodeKind::Directory,
+            parent: None,
+        };
+        watched.table.insert(root, frozen);
+        watched.check();
+        watched
+    }
+
+    /// The identity of the object at `path` now, as a chain records it.
+    pub fn identity(&self, path: &str) -> String {
+        let ino = self.fs.entries[&units(path)].ino;
+        format!("7:{ino}:{}", ino * 1000)
+    }
+
+    pub fn change(&mut self, op: &str, path: &str) {
+        let change = object([("op", op.into()), ("path", path.into())]);
+        self.fs.apply(&change);
+    }
+
+    /// The held node whose path was frozen as `path`.
+    pub fn id(&self, path: &str) -> NodeId {
+        let found = self.table.iter().find(|(_, node)| node.path == path);
+        *found.expect("a held path").0
+    }
+
+    /// The entries of the folder at `path`, node `folder`, as they are on the volume now.
+    fn on_disk(&self, folder: NodeId, path: &str) -> BTreeMap<String, Frozen> {
+        let above = &self.table[&folder].chain;
+        let entry = |name: &Vec<u16>| {
+            let name = String::from_utf16(name).expect("a name");
+            let path = inside(path, &name);
+            let entry = &self.fs.entries[&units(&path)];
+            let kind = match entry.kind {
+                FakeKind::Directory => NodeKind::Directory,
+                FakeKind::File if entry.links == 1 => NodeKind::File,
+                _ => NodeKind::Blocked,
+            };
+            let frozen = Frozen {
+                name: name.clone(),
+                chain: format!("{}/{above}", self.identity(&path)),
+                path,
+                kind,
+                parent: Some(folder),
+            };
+            (name, frozen)
+        };
+        let names = &self.fs.entries[&units(path)].children;
+        names.iter().map(entry).collect()
+    }
+
+    /// Lists the folder at `path`. The answer is what the volume holds there; a node keeps its
+    /// id exactly when it is the same object under the same name, and the others go from the
+    /// table with everything below them. Then every id is asked for.
+    pub fn list(&mut self, path: &str) -> Arc<Listed> {
+        let folder = self.id(path);
+        let listed = self
+            .store
+            .list(self.root, folder, &mut self.fs)
+            .expect("a listing");
+        let on_disk = self.on_disk(folder, path);
+        assert_eq!(listed.len(), on_disk.len(), "{path}");
+        for (id, held) in self.table.iter().filter(|(_, n)| n.parent == Some(folder)) {
+            let same = on_disk.get(&held.name) == Some(held);
+            assert_eq!(listed.position(*id).is_some(), same, "{held:?}");
+        }
+        self.table
+            .retain(|id, node| node.parent != Some(folder) || listed.position(*id).is_some());
+        loop {
+            let held: Vec<NodeId> = self.table.keys().copied().collect();
+            let stays = |node: &Frozen| node.parent.is_none_or(|parent| held.contains(&parent));
+            self.table.retain(|_, node| stays(node));
+            if self.table.len() == held.len() {
+                break;
+            }
+        }
+        for node in listed.iter() {
+            let frozen = &on_disk[node.name.as_str()];
+            assert_eq!(node.kind, frozen.kind, "{frozen:?}");
+            self.table.insert(node.id, frozen.clone());
+        }
+        self.check();
+        listed
+    }
+
+    /// Every id up to past the last one issued answers what the table froze, or nothing when
+    /// the table does not hold it; the grant's own counts agree, and its bytes are the root's
+    /// path and chain and each node's name and fixed part, at any depth.
+    pub fn check(&self) {
+        assert_eq!(self.store.counts_agree(), Ok(()));
+        assert_eq!(self.store.retained(), self.table.len());
+        let root = &self.table[&self.root];
+        let names = self.table.values().map(|node| node.name.len() + NODE_BYTES);
+        let bytes = root.path.len() + root.chain.len() + names.sum::<usize>();
+        assert_eq!(self.store.held_bytes(), bytes);
+        let last = self.table.keys().next_back().expect("the root").0;
+        for id in (0..=last + 3).map(NodeId) {
+            assert_eq!(self.answer(id).as_ref(), self.table.get(&id), "{id:?}");
+        }
+    }
+
+    /// What the grant answers of `id` through the targets it resolves: a folder's own path
+    /// and chain, or a file's with those of its folder, which the table must hold. Of a
+    /// blocked node it answers no path: only that it is held.
+    pub fn answer(&self, id: NodeId) -> Option<Frozen> {
+        let target = |operation| {
+            self.store
+                .mutation_target(self.root, id, operation, "another-name.txt")
+        };
+        let table = self.table.get(&id);
+        match (target(Mutation::CreateFile), target(Mutation::RenameFile)) {
+            (Ok(folder), Err(ExplorerError::Unsupported)) => Some(Frozen {
+                name: table.map(|node| node.name.clone()).unwrap_or_default(),
+                path: folder.parent,
+                chain: folder.parent_chain,
+                kind: NodeKind::Directory,
+                parent: table.and_then(|node| node.parent),
+            }),
+            (Err(ExplorerError::Unsupported), Ok(file)) => {
+                let folder = &self.table[&file.parent_id];
+                assert_eq!(file.parent, folder.path);
+                assert_eq!(file.parent_chain, folder.chain);
+                let source = file.source.expect("the file's evidence");
+                Some(Frozen {
+                    name: table.map(|node| node.name.clone()).unwrap_or_default(),
+                    path: source.path,
+                    chain: source.chain,
+                    kind: NodeKind::File,
+                    parent: Some(file.parent_id),
+                })
+            }
+            (Err(ExplorerError::Unsupported), Err(ExplorerError::Unsupported)) => {
+                assert_eq!(table.map(|node| node.kind), Some(NodeKind::Blocked));
+                table.cloned()
+            }
+            (create, rename) => {
+                assert_eq!(create.map(|_| ()), Err(ExplorerError::Stale), "{id:?}");
+                assert_eq!(rename.map(|_| ()), Err(ExplorerError::Stale), "{id:?}");
+                None
+            }
+        }
+    }
+
+    /// The path the grant opens for `path`'s node, or its refusal.
+    pub fn file(&mut self, path: &str) -> Result<String, ExplorerError> {
+        let id = self.id(path);
+        self.store.file(self.root, id, &mut self.fs)
+    }
+}
+
+/// A folder that goes on, one that does not and a file at each of twelve levels: every path
+/// and chain built is the one frozen when the node was listed. What then changes on disk
+/// changes none of them, and only refuses.
+#[test]
+fn a_node_s_path_and_chain_are_built_as_they_were_frozen() {
+    // A name with a letter outside ASCII, whose length differs in each encoding.
+    let level_name = |level: usize| format!("caf\u{e9} {level}");
+    let mut watched = Watched::new(&PROJECT[..1]);
+    let mut folder = r"C:\p".to_owned();
+    for level in 0..12 {
+        for (name, kind) in [
+            (level_name(level), FakeKind::Directory),
+            (format!("side-{level}"), FakeKind::Directory),
+            (format!("f{level}.txt"), FakeKind::File),
+        ] {
+            watched.fs.create(units(&inside(&folder, &name)), kind, 1);
+        }
+        watched.list(&folder);
+        folder = inside(&folder, &level_name(level));
+    }
+    assert_eq!(watched.table.len(), 1 + 12 * 3);
+    let deepest = watched.id(&folder);
+    assert_eq!(watched.table[&deepest].path, folder);
+    assert_eq!(watched.table[&deepest].chain.split('/').count(), 1 + 1 + 12);
+
+    // A folder halfway is another one on disk, and an entry is gone; nothing is listed again.
+    let first = inside(r"C:\p", &level_name(0));
+    let second = inside(&first, &level_name(1));
+    let (high, low) = (inside(&first, "f1.txt"), inside(&second, "f2.txt"));
+    assert_eq!(watched.file(&high).as_ref(), Ok(&high));
+    assert_eq!(watched.file(&low).as_ref(), Ok(&low));
+    watched.fs.renumber(&second);
+    watched.change("remove", r"C:\p\f0.txt");
+    watched.check();
+    assert_eq!(watched.file(&high).as_ref(), Ok(&high));
+    assert_eq!(watched.file(&low), Err(ExplorerError::Stale));
+    assert_eq!(
+        watched.file(r"C:\p\f0.txt"),
+        Err(ExplorerError::Unavailable)
+    );
+}
+
+/// A volume's root already ends with the separator: what it holds has one, not two.
+#[test]
+fn a_node_below_a_volume_s_root_has_its_path() {
+    let entries = [
+        (r"C:\d", FakeKind::Directory),
+        (r"C:\d\y.txt", FakeKind::File),
+        (r"C:\x.txt", FakeKind::File),
+    ];
+    let mut watched = Watched::rooted(r"C:\", "", &entries);
+    watched.list(r"C:\");
+    watched.list(r"C:\d");
+    for path in [r"C:\x.txt", r"C:\d\y.txt"] {
+        assert_eq!(watched.file(path).as_deref(), Ok(path));
+    }
+    let target = watched
+        .store
+        .mutation_target(watched.root, watched.root, Mutation::CreateFile, "new.txt")
+        .expect("a target");
+    assert_eq!(target.destination, r"C:\new.txt");
+}
+
+/// A folder of the same names costs the same bytes at any depth, so a budget that one takes
+/// whole the other takes too; a byte less refuses both.
+#[test]
+fn a_node_s_bytes_do_not_grow_with_its_depth() {
+    let levels: Vec<String> = (0..10).map(|n| format!("a-long-folder-name-{n}")).collect();
+    let bytes_at = |depth: usize, room: Option<usize>| {
+        let mut watched = Watched::new(&PROJECT[..1]);
+        let mut folder = r"C:\p".to_owned();
+        for name in &levels[..depth] {
+            let below = inside(&folder, name);
+            watched.fs.create(units(&below), FakeKind::Directory, 1);
+            watched.list(&folder);
+            folder = below;
+        }
+        for n in 0..50 {
+            let path = units(&inside(&folder, &format!("f{n:02}.txt")));
+            watched.fs.create(path, FakeKind::File, 1);
+        }
+        let before = watched.store.held_bytes();
+        if let Some(room) = room {
+            watched.store = watched.store.with_byte_budget(before + room);
+        }
+        let id = watched.id(&folder);
+        let listed = watched.store.list(watched.root, id, &mut watched.fs);
+        listed.map(|_| watched.store.held_bytes() - before)
+    };
+    let shallow = bytes_at(0, None).expect("listed");
+    assert_eq!(shallow, 50 * ("f00.txt".len() + NODE_BYTES));
+    for depth in [0, 10] {
+        assert_eq!(bytes_at(depth, Some(shallow)), Ok(shallow));
+        let refused = bytes_at(depth, Some(shallow - 1));
+        assert_eq!(refused, Err(ExplorerError::Size));
+    }
+}
+
+/// Folders listed in turn, whose ids alternate, that lose entries from the middle, the end and
+/// the start of what they listed first: each id answers while the folder that got it lists it,
+/// and never again after, whatever the neighbouring ids belong to.
+#[test]
+fn an_id_is_answered_only_while_its_folder_lists_it() {
+    let mut watched = Watched::new(&PROJECT);
+    let create = |watched: &mut Watched, folder: &str, name: &str| {
+        let path = units(&format!(r"C:\p\{folder}\{name}"));
+        watched.fs.create(path, FakeKind::File, 1);
+    };
+    for folder in ["a", "b"] {
+        for n in 0..5 {
+            create(&mut watched, folder, &format!("m{n}.txt"));
+        }
+    }
+    for path in [r"C:\p", r"C:\p\a", r"C:\p\b", r"C:\p\a\inner"] {
+        watched.list(path);
+    }
+    for round in 0..4 {
+        for folder in ["a", "b"] {
+            create(&mut watched, folder, &format!("new-{round}.txt"));
+            watched.list(&format!(r"C:\p\{folder}"));
+        }
+    }
+    // `m0` to `m4` took consecutive ids: a middle one goes, then the ends. Others take their
+    // names, and their neighbours keep their ids (`Watched::list`).
+    for name in ["m2.txt", "m4.txt", "m0.txt", "new-1.txt", "new-3.txt"] {
+        for folder in [r"C:\p\a", r"C:\p\b"] {
+            let path = inside(folder, name);
+            let id = watched.id(&path);
+            watched.change("remove", &path);
+            watched.list(folder);
+            watched.change("file", &path);
+            watched.list(folder);
+            assert_ne!(watched.id(&path), id, "another file, another id");
+        }
+    }
+    // A revocation ends every id; a new selection reuses none.
+    let last = watched.table.keys().next_back().copied();
+    let root = watched
+        .store
+        .select(r"C:\p", &mut watched.fs)
+        .expect("the root");
+    assert!(Some(root.id) > last);
+    for &id in watched.table.keys() {
+        let old = watched.store.file(root.id, id, &mut watched.fs);
+        assert_eq!(old, Err(ExplorerError::Stale));
+    }
+}
+
+/// A folder replaced on disk is another node: the old one goes, with its listing, the ones
+/// below it and all their ids.
+#[test]
+fn a_replaced_folder_takes_its_subtree_and_its_ids_with_it() {
+    let mut watched = Watched::new(&PROJECT);
+    for path in [r"C:\p", r"C:\p\a", r"C:\p\a\inner", r"C:\p\b"] {
+        watched.list(path);
+    }
+    let below = [
+        r"C:\p\a",
+        r"C:\p\a\one.txt",
+        r"C:\p\a\inner",
+        r"C:\p\a\inner\deep.txt",
+    ]
+    .map(|path| watched.id(path));
+    let beside = [r"C:\p\b", r"C:\p\b\two.txt", r"C:\p\c.txt"].map(|path| watched.id(path));
+    assert_eq!(watched.store.retained(), 8);
+    watched.change("replace", r"C:\p\a");
+    watched.list(r"C:\p");
+    assert_eq!(watched.store.retained(), 5, "p, a, b, two.txt, c.txt");
+    assert!(below.iter().all(|id| watched.answer(*id).is_none()));
+    assert!(beside.iter().all(|id| watched.answer(*id).is_some()));
+    assert!(!below.contains(&watched.id(r"C:\p\a")));
+}
+
+/// A folder that another program renamed is another node, though the object is the same: a path
+/// is built from the names held, so nothing may stay below the old name. Two folders that
+/// exchange their names are two other nodes, and until they are listed again a file held in one
+/// is never the other's file of that name.
+#[test]
+fn a_folder_renamed_on_disk_is_another_node_and_takes_its_subtree() {
+    let mut watched = Watched::new(&PROJECT);
+    for folder in ["a", "b"] {
+        let path = units(&format!(r"C:\p\{folder}\same.txt"));
+        watched.fs.create(path, FakeKind::File, 1);
+    }
+    for path in [r"C:\p", r"C:\p\a", r"C:\p\a\inner", r"C:\p\b"] {
+        watched.list(path);
+    }
+    assert_eq!(watched.store.retained(), 10);
+    watched.fs.rename(r"C:\p\a", "between");
+    watched.fs.rename(r"C:\p\b", "a");
+    watched.fs.rename(r"C:\p\between", "b");
+    for folder in ["a", "b"] {
+        let path = format!(r"C:\p\{folder}\same.txt");
+        assert_eq!(watched.file(&path), Err(ExplorerError::Stale), "{path}");
+    }
+    let one = watched.file(r"C:\p\a\one.txt");
+    assert_eq!(one, Err(ExplorerError::Unavailable));
+    let old = [r"C:\p\a", r"C:\p\b", r"C:\p\a\inner\deep.txt"].map(|path| watched.id(path));
+    watched.list(r"C:\p");
+    assert_eq!(watched.store.retained(), 4, "p, a, b, c.txt");
+    assert!(old.iter().all(|id| watched.answer(*id).is_none()));
+    watched.list(r"C:\p\b");
+    let one = r"C:\p\b\one.txt";
+    assert_eq!(watched.file(one).as_deref(), Ok(one));
+}
+
+/// A file that gains a second name on disk is the same object but may not be opened any more:
+/// it is another, blocked node, and another one again when it loses it.
+#[test]
+fn an_entry_whose_kind_changes_is_another_node() {
+    let mut watched = Watched::new(&PROJECT);
+    let path = r"C:\p\c.txt";
+    watched.list(r"C:\p");
+    let mut ids = vec![watched.id(path)];
+    for (links, kind) in [(2, NodeKind::Blocked), (1, NodeKind::File)] {
+        let entry = watched.fs.entries.get_mut(&units(path)).expect("the file");
+        entry.links = links;
+        watched.list(r"C:\p");
+        let id = watched.id(path);
+        assert_eq!(watched.table[&id].kind, kind);
+        assert!(!ids.contains(&id), "{ids:?}");
+        ids.push(id);
+    }
+}
+
+/// A folder that becomes another one while it is listed, partway or at the end, is stale: what
+/// was read of it joins nothing, and everything held stays as it was.
+#[test]
+fn a_folder_replaced_while_it_lists_is_stale_and_changes_nothing() {
+    let folder = r"C:\p\a";
+    for call in [1, 3] {
+        let mut watched = Watched::new(&PROJECT);
+        for path in [r"C:\p", folder, r"C:\p\a\inner"] {
+            watched.list(path);
+        }
+        let held = watched.list(folder);
+        watched
+            .fs
+            .create(units(r"C:\p\a\zz.txt"), FakeKind::File, 1);
+        watched.fs.pages.clear();
+        watched.fs.replace_at = Some((call, folder));
+        let (id, own) = (watched.id(folder), watched.fs.entries[&units(folder)].ino);
+        let listed = watched
+            .store
+            .list_in_pages(watched.root, id, 1, &mut watched.fs);
+        assert_eq!(listed, Err(ExplorerError::Stale));
+        assert_eq!(watched.fs.pages, [1, 2, 3], "it was read to its end");
+        watched.check();
+        // The folder that was held is back, without the new file: its listing is the one held.
+        watched.change("remove", r"C:\p\a\zz.txt");
+        let entry = watched.fs.entries.get_mut(&units(folder));
+        entry.expect("the folder").ino = own;
+        assert!(Arc::ptr_eq(&held, &watched.list(folder)));
+    }
+}
+
+/// A folder listed again with a difference elsewhere keeps its unchanged children's ids and
+/// everything held below them, though its listing is another one.
+#[test]
+fn a_kept_child_keeps_its_id_and_what_is_held_below_it() {
+    let mut watched = Watched::new(&PROJECT);
+    let first = watched.list(r"C:\p");
+    watched.list(r"C:\p\a");
+    let inner = watched.list(r"C:\p\a\inner");
+    let before = watched.table.clone();
+    watched.change("file", r"C:\p\aa.txt");
+    watched.change("remove", r"C:\p\c.txt");
+    let second = watched.list(r"C:\p");
+    assert!(!Arc::ptr_eq(&first, &second));
+    let gone: Vec<&str> = before
+        .iter()
+        .filter(|(id, _)| !watched.table.contains_key(*id))
+        .map(|(_, node)| node.path.as_str())
+        .collect();
+    assert_eq!(gone, [r"C:\p\c.txt"]);
+    assert!(Arc::ptr_eq(&inner, &watched.list(r"C:\p\a\inner")));
+}
+
+/// The session shows the very listing the grant holds, after a first listing, an unchanged
+/// refresh, which keeps it, and a changed one.
+#[test]
+fn the_grant_and_the_session_share_one_listing() {
+    let mut fs = FakeFs::new();
+    for (path, kind) in PROJECT {
+        fs.create(units(path), kind, 1);
+    }
+    let mut bridge = Bridge {
+        store: DirectoryStore::new(),
+        fs,
+        pick: Some(r"C:\p".to_owned()),
+    };
+    let mut session = ExplorerSession::new();
+    session.select(&mut bridge);
+    let root = session.root().expect("the root").id;
+    let a = session.children(root).expect("listed")[0].id;
+    session.toggle(a, NodeKind::Directory, &mut bridge);
+    let shared = |session: &ExplorerSession, bridge: &mut Bridge| {
+        [root, a].map(|folder| {
+            let shown = session.listing(folder).expect("listed");
+            let held = bridge.store.list(root, folder, &mut bridge.fs);
+            assert!(Arc::ptr_eq(&shown, &held.expect("listed")), "{folder:?}");
+            shown
+        })
+    };
+    let first = shared(&session, &mut bridge);
+    session.refresh(&mut bridge);
+    let second = shared(&session, &mut bridge);
+    assert!(Arc::ptr_eq(&first[0], &second[0]) && Arc::ptr_eq(&first[1], &second[1]));
+    bridge
+        .fs
+        .create(units(r"C:\p\a\three.txt"), FakeKind::File, 1);
+    session.refresh(&mut bridge);
+    let third = shared(&session, &mut bridge);
+    assert!(Arc::ptr_eq(&first[0], &third[0]) && !Arc::ptr_eq(&first[1], &third[1]));
+}

@@ -5,21 +5,30 @@ use std::collections::BTreeMap;
 use geppio_fs::name::ListedName;
 
 use super::*;
-use crate::explorer::NodeKind;
 use crate::explorer::listing::{Stat, StatKind};
+use crate::explorer::{FileId, NodeKind};
 
 /// An in-memory volume `C:\`: each path's kind, its identity (fixed at creation) and, for a
 /// folder, its names in creation order.
-struct Volume(BTreeMap<String, (StatKind, String, Vec<String>)>);
+struct Volume(BTreeMap<String, (StatKind, FileId, Vec<String>)>);
+
+/// The identity of the `count`-th entry made.
+fn identity(count: u64) -> FileId {
+    FileId {
+        volume: 7,
+        index: count,
+        created: 1000 * count,
+    }
+}
 
 impl Volume {
     fn with(entries: &[(&str, StatKind)]) -> Self {
         let mut volume = BTreeMap::new();
         volume.insert(
             r"C:\".to_owned(),
-            (StatKind::Directory, "7:0".to_owned(), Vec::new()),
+            (StatKind::Directory, identity(0), Vec::new()),
         );
-        for (count, (path, kind)) in entries.iter().enumerate() {
+        for (count, (path, kind)) in (1..).zip(entries) {
             let (parent, name) = path.rsplit_once('\\').expect("a path below the volume");
             let parent = if parent.len() == 2 {
                 format!(r"{parent}\")
@@ -28,8 +37,7 @@ impl Volume {
             };
             let (_, _, names) = volume.get_mut(&parent).expect("the entry's folder");
             names.push(name.to_owned());
-            let identity = format!("7:{}", count + 1);
-            volume.insert((*path).to_owned(), (*kind, identity, Vec::new()));
+            volume.insert((*path).to_owned(), (*kind, identity(count), Vec::new()));
         }
         Self(volume)
     }
@@ -42,7 +50,7 @@ impl ExplorerFs for Volume {
         Ok(Stat {
             kind: *kind,
             links: 1,
-            identity: identity.clone(),
+            identity: *identity,
         })
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {

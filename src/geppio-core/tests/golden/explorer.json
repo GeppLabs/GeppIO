@@ -677,7 +677,7 @@
         null,
         null,
         null,
-        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "heldBytes": 22, "nodes": 1},
+        {"expected": {"ok": true, "root": [1, "p", "directory"]}, "heldBytes": 98, "nodes": 1},
         {
           "calls": [3],
           "expected": {
@@ -685,13 +685,13 @@
             "children": [[2, "a", "directory"], [3, "b", "directory"], [4, "c", "directory"]],
             "ok": true
           },
-          "heldBytes": 131,
+          "heldBytes": 329,
           "nodes": 4
         },
         {
           "calls": [100, 200, 300, 400, 500, 600, 700, 800],
           "expected": {"code": "size", "ok": false},
-          "heldBytes": 131,
+          "heldBytes": 329,
           "nodes": 4
         },
         {
@@ -704,7 +704,7 @@
             "last": [1004, "f99", "file"],
             "ok": true
           },
-          "heldBytes": 32107,
+          "heldBytes": 48219,
           "nodes": 604
         },
         {
@@ -717,14 +717,14 @@
             "last": [1604, "f99", "file"],
             "ok": true
           },
-          "heldBytes": 54857,
+          "heldBytes": 79789,
           "nodes": 1000
         },
         null,
         {
           "calls": [100, 200, 300],
           "expected": {"code": "size", "ok": false},
-          "heldBytes": 54857,
+          "heldBytes": 79789,
           "nodes": 1000
         },
         null,
@@ -739,7 +739,7 @@
             "last": [1004, "f99", "file"],
             "ok": true
           },
-          "heldBytes": 54765,
+          "heldBytes": 79633,
           "nodes": 998
         },
         {
@@ -752,11 +752,11 @@
             "last": [3292, "one-more", "file"],
             "ok": true
           },
-          "heldBytes": 54833,
+          "heldBytes": 79717,
           "nodes": 999
         },
         null,
-        {"calls": [4], "expected": {"code": "size", "ok": false}, "heldBytes": 54833, "nodes": 999},
+        {"calls": [4], "expected": {"code": "size", "ok": false}, "heldBytes": 79717, "nodes": 999},
         null,
         {
           "calls": [4],
@@ -770,7 +770,7 @@
             ],
             "ok": true
           },
-          "heldBytes": 23006,
+          "heldBytes": 32066,
           "nodes": 402
         }
       ]

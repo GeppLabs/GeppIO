@@ -7,6 +7,7 @@
 //! should call [`admit`] before each `lstat`. [`accept`] applies the same rules to an
 //! already enumerated and classified directory.
 
+use super::identity::FileId;
 use super::limits::ExplorerError;
 use super::{NodeKind, sort};
 use geppio_fs::name::{self as names, ListedName};
@@ -23,14 +24,14 @@ pub enum StatKind {
     Other,
 }
 
-/// One `lstat` result. `identity` is the host's stable native identity of the object (for
-/// example device, inode and birth time); it must change when a path is replaced.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One `lstat` result. `identity` is the host's stable native identity of the object; it must
+/// change when a path is replaced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stat {
     pub kind: StatKind,
     /// Hard link count (`nlink`): a file with more than one is blocked.
     pub links: u64,
-    pub identity: String,
+    pub identity: FileId,
 }
 
 /// How a listing shows an `lstat` result: a directory, a file with exactly one link, or a

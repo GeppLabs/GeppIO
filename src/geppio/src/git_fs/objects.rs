@@ -60,7 +60,7 @@ fn held(path: &str) -> R<String> {
             if stat.kind != StatKind::Directory {
                 return Err(REFUSED);
             }
-            held.push_str(&stat.identity);
+            held.push_str(&stat.identity.to_string());
         }
     }
     for name in ["alternates", "http-alternates"] {

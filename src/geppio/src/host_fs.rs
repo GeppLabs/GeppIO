@@ -2,8 +2,9 @@
 //! receives ([`verbatim`]), the Explorer's `lstat` (one open of the object as itself,
 //! [`geppio_platform::file_status`]), `realpath` and listing over the standard library
 //! ([`HostFs`]), the canonical spellings the
-//! protected-folder checks compare ([`overlaps_protected`], [`inside_protected`]) and the text
-//! form of an identity in a chain ([`frozen_identity`], [`identity_text`]).
+//! protected-folder checks compare ([`overlaps_protected`], [`inside_protected`]) and an
+//! object's identity as the Explorer's model holds it ([`file_id`]) and as a chain records it
+//! ([`frozen_identity`], [`identity_text`]).
 //!
 //! Every host call receives the same verbatim spelling (the verbatim prefix plus the drive path
 //! the core validated), so the standard library and the identity query always name the same
@@ -13,9 +14,9 @@
 //! ([`geppio_fs::ListedName::from_os`]); the model stops at its own limit.
 use std::path::{Path, PathBuf};
 
-use geppio_core::explorer::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
+use geppio_core::explorer::{ExplorerError, FileId};
 use geppio_fs::ListedName;
 
 /// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
@@ -44,11 +45,6 @@ impl ExplorerFs for HostFs {
     /// `lstat` of a listed entry: `Ok(None)` when nothing is at its path any more.
     fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
         status(path)
-    }
-
-    /// The longest identity text this host writes ([`IDENTITY_TEXT_BYTES`]).
-    fn identity_bytes(&self) -> usize {
-        IDENTITY_TEXT_BYTES
     }
 
     /// `realpath`: the canonical spelling without the verbatim `\\?\` prefix; a canonical
@@ -108,7 +104,7 @@ fn stat_of(status: geppio_platform::Status) -> Stat {
     Stat {
         kind,
         links: u64::from(identity.links),
-        identity: identity_text(identity),
+        identity: file_id(identity),
     }
 }
 
@@ -185,30 +181,29 @@ pub fn protected_spellings(protected: &[PathBuf]) -> Vec<String> {
     out
 }
 
-/// The identity a frozen chain recorded for its first object (`volume:index:creation`).
-pub fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
-    let mut parts = chain.split('/').next()?.split(':');
-    let identity = geppio_platform::Identity {
-        volume_serial: parts.next()?.parse().ok()?,
-        file_index: parts.next()?.parse().ok()?,
-        creation_time: parts.next()?.parse().ok()?,
-        links: 1,
-    };
-    parts.next().is_none().then_some(identity)
+/// An object's identity as the Explorer's model holds it.
+pub fn file_id(id: geppio_platform::Identity) -> FileId {
+    FileId {
+        volume: u64::from(id.volume_serial),
+        index: id.file_index,
+        created: id.creation_time,
+    }
 }
 
-/// The longest text of an identity ([`identity_text`]): a 32-bit volume serial (10 decimal
-/// digits at most), a 64-bit file index and a 64-bit creation time (20 each), and the two
-/// colons between them. A creation counts the identity it has not witnessed yet at this
-/// length against the Explorer's byte budget, so it is never refused once written.
-pub const IDENTITY_TEXT_BYTES: usize = 10 + 1 + 20 + 1 + 20;
+/// The identity a frozen chain recorded for its first object (`volume:index:creation`).
+pub fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
+    let id = FileId::first_of(chain)?;
+    Some(geppio_platform::Identity {
+        volume_serial: u32::try_from(id.volume).ok()?,
+        file_index: id.index,
+        creation_time: id.created,
+        links: 1,
+    })
+}
 
 /// The text form of an identity in a chain.
 pub fn identity_text(id: geppio_platform::Identity) -> String {
-    format!(
-        "{}:{}:{}",
-        id.volume_serial, id.file_index, id.creation_time
-    )
+    file_id(id).to_string()
 }
 
 #[cfg(test)]
@@ -261,20 +256,26 @@ mod tests {
         let shared = stat_of(status(0, 0, 2));
         assert_eq!(shared.links, 2);
         assert_eq!(classify(shared.kind, shared.links), NodeKind::Blocked);
-        assert_eq!(stat_of(status(0, 0, 1)).identity, "7:42:1000");
+        let identity = stat_of(status(0, 0, 1)).identity;
+        assert_eq!(identity.to_string(), "7:42:1000");
     }
 
-    /// The longest identity text is what a creation counts for the identity it has not
-    /// witnessed yet: no identity is longer.
+    /// The identity a chain recorded is the one the system gave, at the extremes too; a chain
+    /// that starts with none, or with a volume no system gives, has no identity to compare.
     #[test]
-    fn no_identity_text_is_longer_than_its_bound() {
-        let longest = Identity {
-            volume_serial: u32::MAX,
-            file_index: u64::MAX,
-            creation_time: u64::MAX,
-            links: 1,
-        };
-        assert_eq!(identity_text(longest).len(), IDENTITY_TEXT_BYTES);
-        assert_eq!(HostFs.identity_bytes(), IDENTITY_TEXT_BYTES);
+    fn a_chain_gives_back_the_identity_it_recorded() {
+        for (volume_serial, number) in [(0, 0), (7, 42), (u32::MAX, u64::MAX)] {
+            let identity = Identity {
+                volume_serial,
+                file_index: number,
+                creation_time: number,
+                links: 1,
+            };
+            let chain = format!("{}/7:2:2000/7:1:1000", identity_text(identity));
+            assert_eq!(frozen_identity(&chain), Some(identity), "{chain}");
+        }
+        for chain in ["", "7:42", "x/7:1:1000", "4294967296:42:1000/7:1:1000"] {
+            assert_eq!(frozen_identity(chain), None, "{chain:?}");
+        }
     }
 }

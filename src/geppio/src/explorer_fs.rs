@@ -16,14 +16,15 @@
 //! Every host call receives the verbatim spelling of the drive path the core validated
 //! ([`crate::host_fs`]).
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::groups::TabArrangement;
 use geppio_core::explorer::store;
 use geppio_core::explorer::write;
 use geppio_core::explorer::{
-    DirectoryStore, ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Mutation, NodeId,
-    NodeKind, Receipt, WriteRefusal,
+    DirectoryStore, ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, Mutation,
+    NodeId, NodeKind, Receipt, WriteRefusal,
 };
 use geppio_core::host::Expect;
 use geppio_core::workspace::{
@@ -84,7 +85,7 @@ impl ExplorerBridge for HostBridge<'_> {
         }
         self.store.select(&path, &mut self.fs).map(Some)
     }
-    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         self.listing.list(self.store, root, id)
     }
     fn release(&mut self, root: NodeId) -> Result<(), ExplorerError> {
@@ -112,7 +113,7 @@ impl ExplorerBridge for MemoryBridge<'_> {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         Ok(None)
     }
-    fn list(&mut self, _: NodeId, _: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, _: NodeId, _: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         Err(ExplorerError::Busy)
     }
     fn release(&mut self, root: NodeId) -> Result<(), ExplorerError> {
@@ -1208,7 +1209,7 @@ mod tests {
             .children(root)
             .unwrap_or_default()
             .iter()
-            .map(|node| (node.name.clone(), node.kind))
+            .map(|node| (node.name.to_string(), node.kind))
             .collect()
     }
 
@@ -2059,7 +2060,7 @@ mod tests {
     #[cfg(windows)]
     fn listing_of(outcome: &Outcome, id: NodeId) -> Option<Vec<(String, NodeId)>> {
         let nodes = outcome.session.children(id)?;
-        Some(nodes.iter().map(|n| (n.name.clone(), n.id)).collect())
+        Some(nodes.iter().map(|n| (n.name.to_string(), n.id)).collect())
     }
 
     /// Whether the panel says that a listing stopped.
@@ -2306,7 +2307,7 @@ mod tests {
             let id = geppio_platform::file_identity(&verbatim(&path).unwrap()).unwrap();
             assert_eq!(stat.kind, kind, "{name}");
             assert_eq!(stat.links, 1, "{name}");
-            assert_eq!(stat.identity, identity_text(id), "{name}");
+            assert_eq!(stat.identity, crate::host_fs::file_id(id), "{name}");
         }
         // Nothing at the path: refused for an inspection, gone for a listed entry.
         let missing = scratch.text("missing.txt");
@@ -2460,7 +2461,7 @@ mod tests {
 
     /// The work of a refresh of the root and three open folders, each of which gained a file,
     /// with `held` more files held in a folder listed and then closed (not listed again): what
-    /// the grant looked at, and what the session's index wrote and copied. The refresh's
+    /// the grant looked at, and what the session's index placed and copied. The refresh's
     /// session is a copy of the one shown, as the window hands it over.
     #[cfg(windows)]
     fn refresh_work(held: usize) -> (usize, geppio_core::explorer::session::SessionWork) {
@@ -2520,8 +2521,8 @@ mod tests {
 
     /// A refresh of K open folders costs those folders, whatever the tree holds besides, at 10
     /// held files as at 3,000: the grant looks at the root's children (4 held, 4 listed) and at
-    /// each open folder's (3 held, 4 listed); the session's index writes the three new listings
-    /// (4 entries each) and is copied once for the whole refresh, not once per listing (the
+    /// each open folder's (3 held, 4 listed); the session's index places the three new listings
+    /// (4 nodes each) and is copied once for the whole refresh, not once per listing (the
     /// window's copy shares it until the first change).
     #[cfg(windows)]
     #[test]
@@ -2701,45 +2702,43 @@ mod tests {
         says_size(refused.session.mutation_notice().cloned());
     }
 
-    /// A creation counts the identity it has not witnessed yet at the longest a host writes:
-    /// at a budget that a short identity would fit and the longest would not, it is refused
-    /// before anything is written, rather than written and then left out of the tree.
+    /// A creation counts exactly what the new file will hold: with one byte less it is refused
+    /// before anything is written; with just enough it is written and joins the tree.
     #[cfg(windows)]
     #[test]
-    fn a_creation_counts_its_new_identity_at_the_longest() {
-        use crate::host_fs::IDENTITY_TEXT_BYTES;
-        let scratch = Scratch::new("write-identity").expect("scratch folder");
+    fn a_creation_that_fits_to_the_byte_is_written_and_registered() {
+        use geppio_core::explorer::limits::NODE_BYTES;
+        let scratch = Scratch::new("write-exact").expect("scratch folder");
         scratch.file("a.txt");
         let profile = [scratch.root.with_extension("profile")];
-        let none = OpenTabs::default();
-        let probe = select(&scratch, scratch.text(""));
-        let whole = probe.held.store.held_bytes();
-        let (folder, chain) = probe.held.store.descriptor().expect("a root");
-        let own = chain.split('/').next().map_or(0, str::len);
-        assert!(
-            own < IDENTITY_TEXT_BYTES,
-            "the folder's own identity is shorter"
-        );
-        let (name, destination) = ("c.txt", paths::join(folder, "c.txt"));
-        // One byte short of the longest identity.
-        let room = destination.len() + name.len() + 1 + chain.len() + IDENTITY_TEXT_BYTES - 1;
-        let tight = Held {
-            store: DirectoryStore::new().with_byte_budget(whole + room),
-            ..held()
+        let whole = select(&scratch, scratch.text("")).held.store.held_bytes();
+        let name = "c.txt";
+        let enough = whole + name.len() + NODE_BYTES;
+        let create_with = |budget: usize| {
+            let tight = Held {
+                store: DirectoryStore::new().with_byte_budget(budget),
+                ..held()
+            };
+            let listed = run(
+                Op::Select(Ok(scratch.text(""))),
+                ExplorerSession::new(),
+                tight,
+                &profile,
+                &OpenTabs::default(),
+            );
+            let root = listed.session.root().expect("root").id;
+            assert_eq!(listed.session.children(root).map(<[_]>::len), Some(1));
+            let outcome = mutate(&scratch, listed, Mutation::CreateFile, root, None, name);
+            (outcome, root)
         };
-        let path = Ok(scratch.text(""));
-        let listed = run(
-            Op::Select(path),
-            ExplorerSession::new(),
-            tight,
-            &profile,
-            &none,
-        );
-        let root = listed.session.root().expect("root").id;
-        assert_eq!(listed.session.children(root).map(<[_]>::len), Some(1));
-        let refused = mutate(&scratch, listed, Mutation::CreateFile, root, None, name);
+        let (refused, _) = create_with(enough - 1);
         assert!(!scratch.root.join(name).exists(), "nothing written");
         let notice = refused.session.mutation_notice().map(Text::msg);
         assert_eq!(notice, Some(Msg::ExplorerErrorSize));
+        let (made, root) = create_with(enough);
+        assert!(scratch.root.join(name).is_file());
+        assert_eq!(made.held.store.held_bytes(), enough);
+        assert_eq!(made.session.children(root).map(<[_]>::len), Some(2));
+        assert_eq!(made.held.store.counts_agree(), Ok(()));
     }
 }

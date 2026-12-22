@@ -4,12 +4,13 @@
 //! folders it finished, a new root shows collapsed, a write's folder is not listed again.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use geppio_core::explorer::listing::Stat;
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::write::{self, Receipt};
-use geppio_core::explorer::{ExplorerError, ExplorerNode, Mutation, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerError, ExplorerNode, Listed, Mutation, NodeId, NodeKind};
 use geppio_fs::name::ListedName;
 
 use super::fake::{Bridge, FakeFs, FakeKind, units};
@@ -56,8 +57,8 @@ fn explorer_pages_match_the_recorded_results() {
                         .and_then(Json::as_f64)
                         .map(|n| n as usize);
                     let result = store.list_in_pages(root, folder, page, &mut fs);
-                    for child in result.iter().flatten() {
-                        known.insert(child.name.clone(), child.id);
+                    if let Ok(children) = &result {
+                        known.extend(children.iter().map(|c| (c.name.to_string(), c.id)));
                     }
                     let calls = fs.pages.iter().map(|n| count(*n)).collect();
                     object([
@@ -214,7 +215,7 @@ fn a_refresh_ends_at_its_stopped_listing_and_keeps_what_it_finished() {
     session.refresh(&mut bridge);
     let names = |session: &ExplorerSession, id: NodeId| -> Vec<String> {
         let nodes = session.children(id).unwrap_or_default();
-        nodes.iter().map(|node| node.name.clone()).collect()
+        nodes.iter().map(|node| node.name.to_string()).collect()
     };
     let root = session.root().expect("a root").id;
     assert!(names(&session, root).contains(&"new.txt".to_owned()));
@@ -253,18 +254,19 @@ impl ExplorerBridge for Writes {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         let root = ExplorerNode {
             id: NodeId(1),
-            name: "p".to_owned(),
+            name: "p".into(),
             kind: NodeKind::Directory,
         };
         Ok(Some(root))
     }
-    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         if self.stopped {
             return Err(ExplorerError::Canceled);
         }
         self.listings
             .get(&id)
             .cloned()
+            .map(Listed::shared)
             .ok_or(ExplorerError::Unavailable)
     }
     fn release(&mut self, _: NodeId) -> Result<(), ExplorerError> {
@@ -279,12 +281,12 @@ impl ExplorerBridge for Writes {
 fn a_write_whose_new_listing_is_stopped_says_the_tree_was_not_updated() {
     let folder = ExplorerNode {
         id: NodeId(2),
-        name: "docs".to_owned(),
+        name: "docs".into(),
         kind: NodeKind::Directory,
     };
     let made = ExplorerNode {
         id: NodeId(9),
-        name: "made.txt".to_owned(),
+        name: "made.txt".into(),
         kind: NodeKind::File,
     };
     let mut bridge = Writes {

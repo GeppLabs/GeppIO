@@ -60,7 +60,7 @@ fn append<'a>(
         let path = if level == 1 {
             String::new()
         } else if prefix.is_empty() {
-            node.name.clone()
+            node.name.to_string()
         } else {
             format!("{prefix}/{}", node.name)
         };

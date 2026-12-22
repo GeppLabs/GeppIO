@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::{Changes, Inline, below, changes, same_view};
 use crate::explorer::{
-    ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, NodeId, NodeKind,
+    ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind,
 };
 
 /// A root (1) and the listings of its folders, or their refusals, from memory.
@@ -12,7 +13,7 @@ struct Disk(BTreeMap<u64, Result<Vec<ExplorerNode>, ExplorerError>>);
 fn folder(id: u64, name: &str) -> ExplorerNode {
     ExplorerNode {
         id: NodeId(id),
-        name: name.to_owned(),
+        name: name.into(),
         kind: NodeKind::Directory,
     }
 }
@@ -20,7 +21,7 @@ fn folder(id: u64, name: &str) -> ExplorerNode {
 fn file(id: u64, name: &str) -> ExplorerNode {
     ExplorerNode {
         id: NodeId(id),
-        name: name.to_owned(),
+        name: name.into(),
         kind: NodeKind::File,
     }
 }
@@ -29,8 +30,9 @@ impl ExplorerBridge for Disk {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         Ok(Some(folder(1, "project")))
     }
-    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
-        self.0.get(&id.0).cloned().unwrap_or(Ok(Vec::new()))
+    fn list(&mut self, _: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
+        let listed = self.0.get(&id.0).cloned().unwrap_or(Ok(Vec::new()));
+        listed.map(Listed::shared)
     }
     fn release(&mut self, _: NodeId) -> Result<(), ExplorerError> {
         Ok(())

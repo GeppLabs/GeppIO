@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use super::{ExplorerNode, NodeKind};
+use super::NodeKind;
 use crate::order::{compare_names, name_key};
 
 /// The comparator for two `(name, kind)` pairs.
@@ -20,11 +20,6 @@ pub fn sort_by_name<T>(items: &mut [T], key: impl Fn(&T) -> (&str, NodeKind)) {
         let (name, kind) = key(item);
         (kind != NodeKind::Directory, name_key(name))
     });
-}
-
-/// Sorts display nodes by [`compare`].
-pub fn sort_nodes(nodes: &mut [ExplorerNode]) {
-    sort_by_name(nodes, |node| (node.name.as_str(), node.kind));
 }
 
 #[cfg(test)]

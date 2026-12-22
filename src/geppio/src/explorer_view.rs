@@ -773,7 +773,7 @@ impl Workbench {
             root: root.id,
             node: node.id,
             parent: session.parent(node.id),
-            original: node.name.clone(),
+            original: node.name.to_string(),
             path: match session.path(node.id) {
                 Some(path) if !path.is_empty() => path.into(),
                 _ => root.label(),

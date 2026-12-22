@@ -50,7 +50,7 @@ pub(crate) enum Prepared {
         id: NodeId,
         kind: NodeKind,
         /// The entry's own name (the pencil's label names it).
-        name: String,
+        name: SharedString,
         /// The name the row shows.
         label: SharedString,
         /// The Git badge and its description, in the window's language.

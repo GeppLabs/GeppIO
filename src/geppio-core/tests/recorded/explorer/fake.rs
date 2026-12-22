@@ -4,6 +4,7 @@
 //! folder picker.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::common::json::{Json, JsonExt};
 use geppio_core::explorer::limits::ExplorerError;
@@ -11,7 +12,7 @@ use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::tree::KeyEffect;
-use geppio_core::explorer::{ExplorerNode, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerNode, FileId, Listed, NodeId, NodeKind};
 use geppio_fs::name::ListedName;
 
 use crate::common::{get, num, text};
@@ -51,7 +52,8 @@ pub struct FakeEntry {
 /// ino; a folder enumerates in creation order; a link may hold children (a junction's
 /// target) but is never enumerated. Identities are `7:{ino}:{ino * 1000}`. It records what
 /// each call of the page hook was told (`pages`) and stops the listing at the call
-/// `stop_at` (counted from 1 over `pages`).
+/// `stop_at` (counted from 1 over `pages`); at the call `replace_at` names, the object at its
+/// path becomes another one.
 pub struct FakeFs {
     pub entries: HashMap<Vec<u16>, FakeEntry>,
     pub canonical: HashMap<String, String>,
@@ -59,6 +61,15 @@ pub struct FakeFs {
     pub ino: u64,
     pub pages: Vec<usize>,
     pub stop_at: Option<usize>,
+    pub replace_at: Option<(usize, &'static str)>,
+}
+/// The identity of the object with inode `ino`.
+fn identity(ino: u64) -> FileId {
+    FileId {
+        volume: 7,
+        index: ino,
+        created: ino * 1000,
+    }
 }
 fn split(path: &[u16]) -> (Vec<u16>, Vec<u16>) {
     let at = path
@@ -92,6 +103,7 @@ impl FakeFs {
             ino: 1,
             pages: Vec::new(),
             stop_at: None,
+            replace_at: None,
         }
     }
     pub fn create(&mut self, path: Vec<u16>, kind: FakeKind, links: u64) {
@@ -111,6 +123,31 @@ impl FakeFs {
             children: Vec::new(),
         };
         self.entries.insert(path, entry);
+    }
+    /// The object at `path` becomes another one, with the next ino, and keeps what it holds.
+    pub fn renumber(&mut self, path: &str) {
+        self.ino += 1;
+        let entry = self.entries.get_mut(&units(path)).expect("an entry");
+        entry.ino = self.ino;
+    }
+    /// The entry at `path` takes the name `name` in its folder, with everything below it.
+    pub fn rename(&mut self, path: &str, name: &str) {
+        let (parent, old) = split(&units(path));
+        let holder = self.entries.get_mut(&parent).expect("the entry's folder");
+        let at = holder.children.iter().position(|child| *child == old);
+        holder.children[at.expect("listed")] = units(name);
+        let mut to = parent;
+        to.push(SEPARATOR);
+        to.extend(units(name));
+        let from = units(path);
+        let entries = std::mem::take(&mut self.entries);
+        let moved = |key: Vec<u16>| match key.strip_prefix(&from[..]) {
+            Some(rest) if rest.first().is_none_or(|&unit| unit == SEPARATOR) => {
+                [&to[..], rest].concat()
+            }
+            _ => key,
+        };
+        self.entries = entries.into_iter().map(|(k, e)| (moved(k), e)).collect();
     }
     fn drop_tree(&mut self, path: &[u16], itself: bool) {
         let mut prefix = path.to_vec();
@@ -180,7 +217,7 @@ impl ExplorerFs for FakeFs {
         Ok(Stat {
             kind,
             links: entry.links,
-            identity: format!("7:{}:{}", entry.ino, entry.ino * 1000),
+            identity: identity(entry.ino),
         })
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
@@ -207,6 +244,11 @@ impl ExplorerFs for FakeFs {
     }
     fn page(&mut self, listed: usize) -> Flow {
         self.pages.push(listed);
+        if let Some((call, path)) = self.replace_at
+            && call == self.pages.len()
+        {
+            self.renumber(path);
+        }
         if self.stop_at == Some(self.pages.len()) {
             Flow::Stop
         } else {
@@ -227,7 +269,7 @@ impl ExplorerFs for OpenFs {
         Ok(Stat {
             kind: StatKind::Directory,
             links: 1,
-            identity: "7:1:1000".to_owned(),
+            identity: identity(1),
         })
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
@@ -255,7 +297,7 @@ impl ExplorerBridge for Bridge {
             Some(path) => self.store.select(path, &mut self.fs).map(Some),
         }
     }
-    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         self.store.list(root, id, &mut self.fs)
     }
     fn release(&mut self, root: NodeId) -> Result<(), ExplorerError> {

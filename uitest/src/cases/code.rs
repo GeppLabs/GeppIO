@@ -16,6 +16,14 @@ pub const CASES: &[Case] = &[
         run: explorer,
     },
     Case {
+        name: "code-explorer-files",
+        description: "a file created, renamed and found by a refresh takes its place in the tree",
+        launches: &[PROJECT_LAUNCH],
+        snapshots: &["created", "renamed", "refreshed"],
+        skip: None,
+        run: explorer_files,
+    },
+    Case {
         name: "code-search",
         description: "a project search lists its results and a result opens its file",
         launches: &[PROJECT_LAUNCH],
@@ -117,6 +125,104 @@ pub fn explorer(s: &mut Session) -> Result<(), Failure> {
         return Err(Failure::new(format!(
             "notes.txt on disk is {:?}",
             String::from_utf8_lossy(&bytes)
+        )));
+    }
+    Ok(())
+}
+
+/// The names of the Explorer's rows below the root's, in order.
+fn row_names(state: &Value) -> Vec<&str> {
+    let rows = state["explorer"]["rows"].as_array();
+    rows.into_iter()
+        .flatten()
+        .skip(1)
+        .filter_map(|row| row[0].as_str())
+        .collect()
+}
+
+/// Waits until the rows below the root's are `names` and the Explorer and Git are done; the
+/// id of `main.txt`'s row then.
+fn main_row_among(s: &mut Session, names: &[&str]) -> Result<String, Failure> {
+    s.wait_for(&format!("the rows {}", names.join(", ")), |st| {
+        st["explorer"]["busy"] == false && st["git"]["busy"] == false && row_names(st) == names
+    })?;
+    s.wait_idle()?;
+    let tree = s.tree()?;
+    element_named(&tree, "explorer-tree-row-", "main.txt")
+        .ok_or_else(|| Failure::new("the Explorer shows no main.txt"))
+}
+
+/// Opens the name form with the button `action`, writes `name` in it and submits it.
+fn submit_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure> {
+    s.click(action)?;
+    s.wait_for("the name form", |st| !st["explorerForm"].is_null())?;
+    s.press("ctrl-a")?;
+    s.type_text(name)?;
+    s.wait_for("the name in the form", |st| {
+        st["explorerForm"]["name"] == name
+    })?;
+    s.click("explorer-name-submit")?;
+    s.wait_for("the name form gone", |st| st["explorerForm"].is_null())?;
+    Ok(())
+}
+
+/// A file created in a folder, then renamed, then one that another program writes there:
+/// each takes its sorted place, the created file's tab follows its new name, and the row of
+/// the file that did not change stays the same one.
+pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["experience", "project", "explorer", "documents"]);
+    experience_code(s)?;
+    open_project(s)?;
+    let tree = s.tree()?;
+    let folder = element_named(&tree, "explorer-tree-row-", "src")
+        .ok_or_else(|| Failure::new("the Explorer shows no src"))?;
+    s.click(&folder)?;
+    let main = main_row_among(s, &["src", "main.txt", "notes.txt", "README.md"])?;
+
+    submit_name(s, "explorer-new-file", "alpha.txt")?;
+    let created = ["src", "alpha.txt", "main.txt", "notes.txt", "README.md"];
+    let mut rows = vec![main_row_among(s, &created)?];
+    s.wait_for("alpha.txt in the editor", |st| {
+        st["documents"]["active"] == "alpha.txt"
+    })?;
+    s.snapshot("created")?;
+    let on_disk = |s: &Session, name: &str| {
+        s.project_file(name)
+            .ok_or_else(|| Failure::new("the case has no project"))
+    };
+    let (old, new) = (on_disk(s, "src/alpha.txt")?, on_disk(s, "src/zeta.txt")?);
+    if !old.is_file() {
+        return Err(Failure::new("alpha.txt is not on disk"));
+    }
+
+    submit_name(s, "explorer-rename", "zeta.txt")?;
+    let renamed = ["src", "main.txt", "zeta.txt", "notes.txt", "README.md"];
+    rows.push(main_row_among(s, &renamed)?);
+    s.wait_for("the tab under its new name", |st| {
+        st["documents"]["active"] == "zeta.txt"
+    })?;
+    s.snapshot("renamed")?;
+
+    let between = on_disk(s, "src/between.txt")?;
+    if old.exists() || !new.is_file() {
+        return Err(Failure::new("alpha.txt is not zeta.txt on disk"));
+    }
+    std::fs::write(&between, "").map_err(|e| Failure::new(format!("between.txt: {e}")))?;
+    s.click("explorer-refresh")?;
+    let refreshed = [
+        "src",
+        "between.txt",
+        "main.txt",
+        "zeta.txt",
+        "notes.txt",
+        "README.md",
+    ];
+    rows.push(main_row_among(s, &refreshed)?);
+    s.snapshot("refreshed")?;
+    if rows.iter().any(|row| *row != main) {
+        return Err(Failure::new(format!(
+            "main.txt's row {main} became another: {}",
+            rows.join(", ")
         )));
     }
     Ok(())

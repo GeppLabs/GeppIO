@@ -11,28 +11,30 @@
 //!   commit), with one open per entry, and with two opens per entry (the standard metadata,
 //!   then the identity), for comparison.
 //! - `measure_node_bytes`: the private bytes per held node of the grant and of the session
-//!   (its listing and index), at depths 2, 6 and 12 below the volume root, over an in-memory
-//!   volume; `measure_worst_node_bytes`: the same for names of 255 characters 31 levels
-//!   below the volume root; `measure_held_bytes_at_the_limits`: the bytes per node of names of
-//!   three-byte characters and of a root 4,000 levels deep, and the byte budget refusing a
-//!   larger folder at a page, with the peak while it listed.
+//!   (its index; the listing is the grant's, shared), at depths 2, 6 and 12 below the volume
+//!   root, over an in-memory volume; `measure_worst_node_bytes`: the same for names of 255
+//!   characters 31 levels below the volume root; `measure_held_bytes_at_the_limits`: the
+//!   bytes per node of names of three-byte characters and of a root 4,000 levels deep, and a
+//!   larger folder of each listed whole, with the peak while it listed.
 //! - `measure_a_huge_listing`: the private bytes while a folder of 200,000 files lists, at
 //!   its peak, after a stop and after the ceiling refused it; then for a folder of 99,000
 //!   files listed whole through a session: the peak while it lists, what is held once it
-//!   committed, and after a refresh made the session copy its index beside the window's copy.
+//!   committed, and after a refresh that changed the listing while the window's copy of the
+//!   session kept the old one.
 //! - `measure_a_listing_s_end_on_the_interface_thread`: the time the window takes a listing
 //!   of 20,000 files (the session and the tree's sync), then draws it.
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::{
-    DirectoryStore, ExplorerError, ExplorerFs, ExplorerNode, Flow, NodeId,
+    DirectoryStore, ExplorerError, ExplorerFs, ExplorerNode, FileId, Flow, Listed, NodeId,
 };
 use geppio_fs::ListedName;
 
 use super::Profile;
-use crate::host_fs::{HostFs, identity_text, verbatim};
+use crate::host_fs::{HostFs, file_id, verbatim};
 
 /// The process's private bytes now.
 fn private_bytes() -> u64 {
@@ -67,7 +69,7 @@ fn two_opens(path: &str) -> Result<Option<Stat>, ExplorerError> {
     Ok(Some(Stat {
         kind,
         links: u64::from(id.links),
-        identity: identity_text(id),
+        identity: file_id(id),
     }))
 }
 
@@ -168,12 +170,13 @@ struct Synthetic {
     glyph: char,
 }
 
-/// An identity as long as a real one (`volume:index:creation`).
-fn identity(index: u64) -> String {
-    format!(
-        "2735401234:{}:133456789012345678",
-        1_125_899_906_842_624 + index
-    )
+/// An identity whose text is as long as a real one's.
+fn identity(index: u64) -> FileId {
+    FileId {
+        volume: 2_735_401_234,
+        index: 1_125_899_906_842_624 + index,
+        created: 133_456_789_012_345_678,
+    }
 }
 
 impl ExplorerFs for Synthetic {
@@ -225,7 +228,7 @@ impl<F: ExplorerFs> ExplorerBridge for Over<'_, F> {
     fn select(&mut self) -> Result<Option<ExplorerNode>, ExplorerError> {
         self.store.select(&self.folder, self.fs).map(Some)
     }
-    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Vec<ExplorerNode>, ExplorerError> {
+    fn list(&mut self, root: NodeId, id: NodeId) -> Result<Arc<Listed>, ExplorerError> {
         self.store.list(root, id, self.fs)
     }
     fn release(&mut self, root: NodeId) -> Result<(), ExplorerError> {
@@ -332,8 +335,9 @@ fn measure_worst_node_bytes() {
 
 /// The bytes a node holds at the limits of names and paths: names of 255 characters of three
 /// bytes each 31 levels below the volume root, and a root 4,000 one-letter levels below it.
-/// For each, the private bytes per node of a folder the byte budget admits, then a larger
-/// folder refused by the budget at a page, with the peak while it listed.
+/// For each, the private bytes per node of a folder, then a larger folder, with the peak while
+/// it listed: the root's path and chain are held once, so both fit in the byte budget whatever
+/// the root's depth.
 #[test]
 #[ignore = "a measurement: prints numbers"]
 fn measure_held_bytes_at_the_limits() {
@@ -356,10 +360,10 @@ fn measure_held_bytes_at_the_limits() {
         ),
     ];
     let mut kept = Vec::new();
-    for (what, folder, (admitted, refused), (name, glyph)) in cases {
+    for (what, folder, (small, large), (name, glyph)) in cases {
         let mut fs = Synthetic {
             folder: folder.clone(),
-            entries: admitted,
+            entries: small,
             name,
             glyph,
         };
@@ -371,12 +375,11 @@ fn measure_held_bytes_at_the_limits() {
         let counted = store.held_bytes();
         kept.push(store);
         println!(
-            "{what}: {admitted} nodes, {:.0} private bytes per node, {:.0} counted per node",
-            held as f64 / admitted as f64,
-            counted as f64 / admitted as f64
+            "{what}: {small} nodes, {:.0} private bytes per node, {:.0} counted per node",
+            held as f64 / small as f64,
+            counted as f64 / small as f64
         );
-        // A larger folder: refused by the budget at a page, before its nodes exist.
-        fs.entries = refused;
+        fs.entries = large;
         let mut store = DirectoryStore::new();
         let root = store.select(&folder, &mut fs).expect("the folder").id;
         let before = private_bytes();
@@ -385,13 +388,13 @@ fn measure_held_bytes_at_the_limits() {
             fs: &mut fs,
             peak: &mut peak,
         };
-        let refusal = store.list(root, root, &mut sampled);
-        assert_eq!(refusal.map(|nodes| nodes.len()), Err(ExplorerError::Size));
-        assert_eq!(store.retained(), 1, "nothing held");
+        let listed = store.list(root, root, &mut sampled);
+        assert_eq!(listed.map(|nodes| nodes.len()), Ok(large));
         let mb = |bytes: u64| bytes as f64 / 1_048_576.0;
         println!(
-            "{what}: {refused} entries refused by the budget of {:.0} MiB at a page; peak while \
+            "{what}: {large} nodes held, {:.1} MiB counted of the budget of {:.0}; peak while \
              listing +{:.1} MB, after +{:.1} MB",
+            mb(store.held_bytes() as u64),
             mb(HELD_BYTES as u64),
             mb(peak.saturating_sub(before)),
             mb(private_bytes().saturating_sub(before))
@@ -476,9 +479,9 @@ fn measure_a_huge_listing() {
         );
     }
     // A folder of 99,000 files listed whole, through a session whose copy the window keeps:
-    // the peak while it lists, what is held once the listing committed (the grant's nodes,
-    // the session's listing and index), and once a refresh that changed the listing made the
-    // session copy its index while the window's copy still holds the old one.
+    // the peak while it lists, what is held once the listing committed (the listing both
+    // share and what each keeps beside it), and once a refresh changed the listing while the
+    // window's copy still holds the old one.
     let folder = files(&profile, "whole", 99_000);
     let mb = |bytes: u64| bytes as f64 / 1_048_576.0;
     let before = private_bytes();

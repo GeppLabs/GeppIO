@@ -1,12 +1,17 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
-//! child lookup, folder listings, the grant's store, the tree session and listings in pages
-//! ([`paging`]), run against the
-//! in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the n-th id).
+//! child lookup, folder listings, the grant's store, what it holds ([`held`]) and
+//! what a write adds to it ([`writes`]), the tree session and listings in pages ([`paging`]),
+//! run against the in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the
+//! n-th id).
 
 mod by_index;
 mod fake;
 mod grant_copy;
+mod held;
 mod paging;
+mod writes;
+
+use std::sync::Arc;
 
 use crate::common::json::{self, Json, JsonExt};
 use geppio_core::explorer::limits::{self, ExplorerError};
@@ -14,7 +19,7 @@ use geppio_core::explorer::listing::{self, Stat};
 use geppio_core::explorer::session::{self, ExplorerSession};
 use geppio_core::explorer::store::{self, DirectoryStore, ExplorerFs};
 use geppio_core::explorer::tree::{self, Key, KeyEffect};
-use geppio_core::explorer::{ExplorerNode, Mutation, NodeId, NodeKind, WriteRefusal, sort};
+use geppio_core::explorer::{ExplorerNode, Listed, Mutation, NodeId, NodeKind, WriteRefusal, sort};
 use geppio_core::host::Expect;
 use geppio_fs::name::{self as names, ListedName};
 use geppio_fs::path::native as paths;
@@ -118,7 +123,7 @@ fn with_bytes(case: &Json, store: &DirectoryStore, outcome: Json) -> Json {
     with_some(outcome, "heldBytes", held)
 }
 
-fn listed(result: Result<Vec<ExplorerNode>, ExplorerError>) -> Json {
+fn listed(result: Result<Arc<Listed>, ExplorerError>) -> Json {
     result.map_or_else(refusal_json, |children| listing_json(&children))
 }
 
@@ -310,7 +315,7 @@ fn explorer_find_child_matches_the_recorded_results() {
             .enumerate()
             .map(|(i, name)| ExplorerNode {
                 id: NodeId(i as u64 + 1),
-                name: name.as_str().expect("name").to_owned(),
+                name: name.as_str().expect("name").into(),
                 kind: NodeKind::File,
             })
             .collect();

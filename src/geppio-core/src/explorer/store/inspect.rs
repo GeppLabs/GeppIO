@@ -1,0 +1,99 @@
+//! The operating-system calls the grant makes ([`ExplorerFs`]) and the inspection of a path
+//! ([`inspect`]).
+
+use geppio_fs::name::{self as names, ListedName};
+use geppio_fs::path::native as paths;
+
+use crate::explorer::identity;
+use crate::explorer::limits::ExplorerError;
+use crate::explorer::listing::{Stat, StatKind};
+use crate::host::Expect;
+
+/// The operating-system calls (`lstat` with big integers, `realpath`,
+/// `opendir`). Any failure the host cannot classify is [`ExplorerError::Unavailable`].
+pub trait ExplorerFs {
+    /// An open directory enumeration; dropping it closes the directory.
+    type Dir;
+    /// `lstat`: never follows a link.
+    fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError>;
+    /// `lstat` of an entry its folder's enumeration just named: `Ok(None)` when nothing is at
+    /// the path any more (the entry went between the enumeration and its inspection), which
+    /// the listing skips; any other failure as [`Self::lstat`]'s, a stop
+    /// ([`ExplorerError::Canceled`]) included. By default, [`Self::lstat`]'s answer.
+    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+        self.lstat(path).map(Some)
+    }
+    /// `realpath`: the canonical spelling of an existing path. A canonical path the host
+    /// cannot express as `str` should be refused with [`ExplorerError::Unsupported`].
+    fn realpath(&mut self, path: &str) -> Result<String, ExplorerError>;
+    /// `opendir`.
+    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError>;
+    /// The next enumerated name (without `.` and `..`), `None` at the end.
+    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>>;
+    /// Told during a listing after each page of admitted entries, the last page possibly
+    /// shorter, with the number admitted so far (`listed`), before the folder is checked
+    /// again and before anything is committed: a listing of `n` entries in pages of `p`
+    /// tells it `ceil(n / p)` times (fewer when the ceiling refuses it first).
+    /// [`Flow::Stop`] ends the listing as [`ExplorerError::Canceled`], which changes no held
+    /// node or id (the counter of ids still advances, as when a listing is refused partway).
+    /// By default the listing goes on.
+    fn page(&mut self, listed: usize) -> Flow {
+        let _ = listed;
+        Flow::Continue
+    }
+}
+
+/// What a listing does after a page of entries ([`ExplorerFs::page`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    /// It lists on.
+    Continue,
+    /// It ends as [`ExplorerError::Canceled`] and changes no held node or id.
+    Stop,
+}
+
+/// The evidence of one inspection: the path and its identity chain, the target first and
+/// the volume root last, joined by `/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    pub path: String,
+    pub chain: String,
+}
+
+/// Path inspection: the [`paths::lexical`] rules, then every lexical ancestor up to
+/// the volume root is a [`names::shown`] component and an `lstat`-ed directory that is not a
+/// link (the target being a single-link file for [`Expect::File`]), then the canonical path
+/// may differ only in case.
+pub fn inspect(
+    path: &str,
+    expect: Expect,
+    fs: &mut impl ExplorerFs,
+) -> Result<Evidence, ExplorerError> {
+    if !paths::lexical(path) {
+        return Err(ExplorerError::Unsupported);
+    }
+    let mut chain = Vec::new();
+    for (current, name) in paths::ancestors(path) {
+        if name.is_some_and(|name| names::shown(name).is_err()) {
+            return Err(ExplorerError::Unsupported);
+        }
+        let stat = fs.lstat(current)?;
+        let wrong = if current == path && expect == Expect::File {
+            stat.kind != StatKind::File || stat.links != 1
+        } else {
+            stat.kind != StatKind::Directory
+        };
+        if stat.kind == StatKind::Link || wrong {
+            return Err(ExplorerError::Unsupported);
+        }
+        chain.push(stat.identity);
+    }
+    let canonical = fs.realpath(path)?;
+    if !paths::same_canonical(&canonical, path) {
+        return Err(ExplorerError::Unsupported);
+    }
+    Ok(Evidence {
+        path: path.to_owned(),
+        chain: identity::chain(chain.into_iter(), None),
+    })
+}
