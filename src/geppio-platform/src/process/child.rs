@@ -14,14 +14,21 @@ use super::spawn::{CREATE_NO_WINDOW, Startup, inheritable, pipe, start_suspended
 pub(crate) struct Inner {
     pub(crate) process: OwnedHandle,
     pub(crate) job: Job,
+    /// The bound on the memory the job's members commit together.
+    pub(crate) memory: Option<usize>,
     pub(crate) input: Option<File>,
     pub(crate) output: Option<File>,
     pub(crate) errors: Option<File>,
 }
 
-/// Starts `prepared` in a new job with `limits`, its standard streams piped.
-pub(crate) fn spawn(prepared: Prepared, limits: u32) -> Result<Inner, ProcessError> {
-    let job = Job::new(limits).map_err(ProcessError::Os)?;
+/// Starts `prepared` in a new job with `limits` and the bound on its `memory`, its standard
+/// streams piped.
+pub(crate) fn spawn(
+    prepared: Prepared,
+    limits: u32,
+    memory: Option<usize>,
+) -> Result<Inner, ProcessError> {
+    let job = Job::bounded(limits, memory).map_err(ProcessError::Os)?;
     let (input_read, input_write) = pipe().map_err(ProcessError::Os)?;
     let (output_read, output_write) = pipe().map_err(ProcessError::Os)?;
     let (errors_read, errors_write) = pipe().map_err(ProcessError::Os)?;
@@ -45,6 +52,7 @@ pub(crate) fn spawn(prepared: Prepared, limits: u32) -> Result<Inner, ProcessErr
     Ok(Inner {
         process,
         job,
+        memory,
         input: Some(File::from(input_write)),
         output: Some(File::from(output_read)),
         errors: Some(File::from(errors_read)),

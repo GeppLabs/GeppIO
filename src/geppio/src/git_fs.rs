@@ -4,7 +4,8 @@
 //!
 //! **Boundary.** Every operation:
 //! - revalidates the root's identity chain (the Explorer's grant) before, after every Git
-//!   command and after cleanup, and stops on cancellation or after 15 seconds;
+//!   command and after cleanup, and stops on cancellation or after 15 seconds; no Git run,
+//!   the write included, may commit more than 1 GiB of memory ([`Limits`]);
 //! - accepts only an exact top-level `.git` directory: linked worktrees, shallow clones,
 //!   alternates, grafts, replace refs and every link or special file in the metadata refuse;
 //! - copies only `HEAD`, `index`, `packed-refs`, `refs/`, `reftable/` (its list and the
@@ -67,8 +68,8 @@ use geppio_core::git::format::ObjectFormat;
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::limits::{
-    HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, NODES,
-    OUTPUT, TEXT, TIMEOUT_MS,
+    HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, OUTPUT,
+    TEXT,
 };
 use geppio_core::git::listing::{self, Tracked};
 use geppio_core::git::patch;
@@ -82,15 +83,17 @@ use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_identity, file_stamp, handle_stamp};
 
 use crate::git_parse::supported_version;
-use crate::git_process::{self, Io};
+use crate::git_process::{self, Bounds, Io};
 use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, plain_path, verbatim};
 use crate::i18n::Msg;
 
+mod bounds;
 mod objects;
 mod refs;
 mod tracked;
 
+pub use bounds::{Limits, WRITE_BOUND, write_budget};
 use objects::ObjectFolder;
 use refs::{Head, REFERENCES};
 use tracked::{Taken, key};
@@ -379,6 +382,9 @@ fn make_dir(path: &str) -> R<()> {
     std::fs::create_dir(host(path)?).map_err(|_| GitFailure::new(GitError::Unavailable))
 }
 
+/// How the witness of a missing file starts; a present one starts with a number.
+const MISSING: &str = "missing:";
+
 /// The witness of a file that may be missing (`fileWitness`): a missing file is the chain of
 /// its nearest existing folder; a present one is its identity, times, chain and digest.
 fn file_witness(path: &str) -> R<String> {
@@ -386,7 +392,7 @@ fn file_witness(path: &str) -> R<String> {
         let mut parent = paths::parent(path);
         while let Some(folder) = parent {
             if exists(folder)? {
-                return Ok(format!("missing:{}", inspect(folder, Expect::Directory)?));
+                return Ok(MISSING.to_owned() + &inspect(folder, Expect::Directory)?);
             }
             parent = paths::parent(folder);
         }
@@ -494,6 +500,8 @@ struct Run<'a> {
     nodes: usize,
     /// The combined entry budget (`GIT_LIMITS.nodes`).
     limit: usize,
+    /// The memory each Git run may commit ([`Limits::memory`]).
+    memory: usize,
     timing: Timing,
 }
 
@@ -569,19 +577,21 @@ impl Run<'_> {
             edit_objects(args, true);
         }
         let reads = objects.map(ObjectFolder::path);
-        let remaining = self
-            .deadline
-            .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(1));
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        let bounds = Bounds {
+            output: cap,
+            time: remaining.max(Duration::from_millis(1)),
+            memory: self.memory,
+        };
         self.timing.ran();
         let output = match io {
             Ok(io) => {
                 let io = Io { reads, ..io };
-                git_process::run(executable, &full, home, &cancelled, cap, remaining, io).map(Some)
+                git_process::run(executable, &full, home, &cancelled, bounds, io).map(Some)
             }
-            Err(none) => git_process::query(
-                executable, &full, home, &cancelled, cap, remaining, none, reads,
-            ),
+            Err(none) => {
+                git_process::query(executable, &full, home, &cancelled, bounds, none, reads)
+            }
         }?;
         self.check()?;
         self.folder()?;
@@ -592,10 +602,11 @@ impl Run<'_> {
     }
 
     /// The one index write (`apply --cached` on the real index). It starts only with
-    /// [`WRITE_BUDGET`] of the operation left; once started, neither the operation's
+    /// enough of the operation left ([`write_budget`]); once started, neither the operation's
     /// cancellation nor its deadline stops it (a killed Git could leave `index.lock`
     /// behind): it has its own bound, [`WRITE_BOUND`], and a job the app's closing does not
-    /// end. Its outcome is still checked afterwards.
+    /// end. Its outcome is still checked afterwards. Refused memory, Git ends by itself,
+    /// leaves the index as it was and can still leave `index.lock` behind.
     fn invoke_write(&mut self, args: &[&str], io: Io<'_>) -> R<Vec<u8>> {
         self.check()?;
         write_budget(self.deadline.saturating_duration_since(Instant::now()))?;
@@ -605,19 +616,17 @@ impl Run<'_> {
             .ok_or(GitFailure::new(GitError::Invalid))?;
         let mut full = self.base.clone();
         full.extend(args.iter().map(|a| (*a).to_owned()));
+        let bounds = Bounds {
+            output: OUTPUT,
+            time: WRITE_BOUND,
+            memory: self.memory,
+        };
         self.write_started = true;
         self.timing.ran();
         #[cfg(test)]
         edit_objects(args, true);
-        let output = git_process::run(
-            &self.executable,
-            &full,
-            Path::new(home),
-            &|| false,
-            OUTPUT,
-            WRITE_BOUND,
-            io,
-        )?;
+        let home = Path::new(home);
+        let output = git_process::run(&self.executable, &full, home, &|| false, bounds, io)?;
         self.check()?;
         self.folder()?;
         Ok(output)
@@ -824,17 +833,20 @@ impl Run<'_> {
                     return Err(GitFailure::with(GitError::Limit, GitReason::WorktreeBudget));
                 }
                 witness.folders.push((path.clone(), folder_witness(path)?));
-                // Git's status reads the rules of a skipped entry from the index when the file
-                // is missing, and its ignore query never does: from here down Git may enter a
-                // folder the query calls ignored, so the walk leaves none out.
-                let hidden = *hidden
-                    || (unseen.contains(&key(name)) && !exists(&paths::join(path, ".gitignore"))?);
+                let mut hidden = *hidden;
                 for rule in [".gitignore", ".gitattributes"] {
-                    let rule = paths::join(path, rule);
-                    let value = file_witness(&rule).map_err(|_| {
+                    let file = paths::join(path, rule);
+                    let value = file_witness(&file).map_err(|_| {
                         GitFailure::with(GitError::Unsupported, GitReason::WorktreeRules)
                     })?;
-                    witness.rules.push((rule, value));
+                    // Git's status reads the rules of a skipped entry from the index when the
+                    // file is missing, and its ignore query never does: from here down Git may
+                    // enter a folder the query calls ignored, so the walk leaves none out. The
+                    // witness says whether it is missing, so a change after it is noticed.
+                    hidden |= rule == ".gitignore"
+                        && value.starts_with(MISSING)
+                        && unseen.contains(&key(name));
+                    witness.rules.push((file, value));
                 }
                 for raw in list(path)? {
                     self.check()?;
@@ -1162,37 +1174,6 @@ fn sweep_stale(base: &str, started: std::time::SystemTime, now: std::time::Syste
     removed
 }
 
-/// The operation's budgets: its deadline and the combined entry budget.
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    pub timeout: Duration,
-    pub nodes: usize,
-}
-
-impl Default for Limits {
-    /// `GIT_LIMITS.timeout` and `GIT_LIMITS.nodes`.
-    fn default() -> Self {
-        Self {
-            timeout: Duration::from_millis(TIMEOUT_MS),
-            nodes: NODES,
-        }
-    }
-}
-
-/// The least operation time left for the index write to start: below it the write is
-/// refused as a timeout rather than started and cut short.
-pub const WRITE_BUDGET: Duration = Duration::from_secs(5);
-/// The index write's own bound once started (not the operation's deadline).
-pub const WRITE_BOUND: Duration = Duration::from_secs(30);
-
-/// Whether `remaining` lets the index write start ([`WRITE_BUDGET`]).
-pub fn write_budget(remaining: Duration) -> R<()> {
-    if remaining < WRITE_BUDGET {
-        return Err(GitError::Timeout.into());
-    }
-    Ok(())
-}
-
 /// What runs a status, a comparison or an index action off the UI thread: [`run`], unless a
 /// view test scripts the replies.
 pub type Runner =
@@ -1241,6 +1222,7 @@ pub fn run_with(
         objects: None,
         nodes: 0,
         limit: limits.nodes,
+        memory: limits.memory,
         timing: Timing::start(),
     };
     let mut checked_head = false;
@@ -2254,6 +2236,8 @@ fn edit_objects(args: &[&str], checked: bool) {
 #[cfg(test)]
 mod tests_in_place;
 #[cfg(test)]
+mod tests_memory;
+#[cfg(test)]
 mod tests_tracked;
 
 #[cfg(test)]
@@ -2374,6 +2358,14 @@ mod tests {
         pub(super) executable: String,
     }
 
+    /// What a fixture's own Git runs may use.
+    #[cfg(windows)]
+    pub(super) const FIXTURE_BOUNDS: Bounds = Bounds {
+        output: OUTPUT,
+        time: Duration::from_secs(30),
+        memory: geppio_core::git::limits::MEMORY,
+    };
+
     #[cfg(windows)]
     impl Fixture {
         pub(super) fn new(tag: &str) -> Option<Self> {
@@ -2427,8 +2419,7 @@ mod tests {
                 &full,
                 Path::new(&self.home),
                 &|| false,
-                OUTPUT,
-                Duration::from_secs(30),
+                FIXTURE_BOUNDS,
                 Io {
                     input,
                     ..Io::default()
@@ -2442,15 +2433,12 @@ mod tests {
         pub(super) fn query(&self, args: &[&str], none: i32) -> R<Option<Vec<u8>>> {
             let mut full = vec!["-C".to_owned(), self.repo.clone()];
             full.extend(args.iter().map(|a| (*a).to_owned()));
-            let home = Path::new(&self.home);
-            let limit = Duration::from_secs(30);
             git_process::query(
                 &self.executable,
                 &full,
-                home,
+                Path::new(&self.home),
                 &|| false,
-                OUTPUT,
-                limit,
+                FIXTURE_BOUNDS,
                 none,
                 None,
             )
@@ -3223,10 +3211,11 @@ mod tests {
     /// A run of `root` that runs no Git, for the witnesses a test gives a forged snapshot.
     #[cfg(windows)]
     pub(super) fn probe<'a>(root: &'a Root, cancel: &'a AtomicBool) -> Run<'a> {
+        let limits = Limits::default();
         Run {
             root,
             cancel,
-            deadline: Instant::now() + Duration::from_millis(TIMEOUT_MS),
+            deadline: Instant::now() + limits.timeout,
             temporary: None,
             write_started: false,
             phase: GitReason::Layout,
@@ -3234,7 +3223,8 @@ mod tests {
             base: Vec::new(),
             objects: None,
             nodes: 0,
-            limit: NODES,
+            limit: limits.nodes,
+            memory: limits.memory,
             timing: Timing::start(),
         }
     }
@@ -3848,18 +3838,6 @@ mod tests {
         assert_eq!(status_of(&mut store, &root).changes.len(), 3);
     }
 
-    /// The index write starts only with enough of the operation left.
-    #[test]
-    fn the_write_needs_a_minimum_budget() {
-        assert_eq!(
-            write_budget(Duration::from_millis(4_999)),
-            Err(GitError::Timeout.into())
-        );
-        assert_eq!(write_budget(Duration::ZERO), Err(GitError::Timeout.into()));
-        assert_eq!(write_budget(WRITE_BUDGET), Ok(()));
-        assert!(WRITE_BUDGET < Duration::from_millis(TIMEOUT_MS) && WRITE_BOUND > WRITE_BUDGET);
-    }
-
     /// A folder with more entries than the budget stops the walk at the budget (the
     /// listing is read entry by entry, never in full first).
     #[cfg(windows)]
@@ -4321,16 +4299,9 @@ mod tests {
                     "--porcelain=v1".to_owned(),
                 ];
                 let home = Path::new(&home);
-                let limit = Duration::from_secs(30);
-                let output = git_process::run(
-                    &executable,
-                    &args,
-                    home,
-                    &|| false,
-                    OUTPUT,
-                    limit,
-                    Io::default(),
-                );
+                let io = Io::default();
+                let output =
+                    git_process::run(&executable, &args, home, &|| false, FIXTURE_BOUNDS, io);
                 seen.borrow_mut().push(output.unwrap());
             })
         };

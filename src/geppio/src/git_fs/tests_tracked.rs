@@ -346,6 +346,9 @@ fn rules_only_the_index_holds_open_no_repository() {
         fixture.write(rules, "!x/\n");
         fixture.git(&["add", "--", rules], b"");
         plain(&fixture, &["update-index", "--skip-worktree", rules]);
+        // On disk, marked or not, the rules are the ones Git's ignore query reads too.
+        fixture.write(rules, "# nada\n");
+        assert!(attempt(&root).0.is_ok(), "{rules} on disk, {folder}");
         std::fs::remove_file(join(&fixture.repo, rules)).unwrap();
         let followed = format!("?? {folder}/");
         let control = plain_rows(&fixture);

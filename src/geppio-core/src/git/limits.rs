@@ -12,6 +12,10 @@ pub const METADATA: usize = 64 * 1024 * 1024;
 pub const NODES: usize = 20_000;
 /// The whole operation's deadline in milliseconds.
 pub const TIMEOUT_MS: u64 = 15_000;
+/// Bytes of memory one Git command may commit with the programs it starts. The largest run
+/// measured on a repository within the limits above took 307 MiB; a small prepared one can
+/// make Git ask for gigabytes a second.
+pub const MEMORY: usize = 1024 * 1024 * 1024;
 
 /// Commits per history page.
 pub const HISTORY_PAGE: usize = 50;

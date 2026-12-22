@@ -77,6 +77,11 @@ pub struct ChildSpec<'a> {
     /// must not be cut off by the application closing finishes on its own; the caller ends it
     /// at its own bound with [`Child::terminate`].
     pub ends_with_owner: bool,
+    /// The most memory the whole tree may commit, in bytes (the files its processes map are not
+    /// part of it); `None` sets no bound. A request past it fails in the process that makes it,
+    /// which decides how it ends: [`Child::memory_refused`] tells afterwards. A bound the
+    /// system does not take starts nothing.
+    pub memory: Option<usize>,
 }
 
 /// A console program started with piped standard streams and no window, in a job of its own
@@ -102,7 +107,7 @@ impl Child {
             } else {
                 0
             };
-            child::spawn(prepared, limits).map(|inner| Self { inner })
+            child::spawn(prepared, limits, spec.memory).map(|inner| Self { inner })
         }
         #[cfg(not(windows))]
         {
@@ -171,6 +176,24 @@ impl Child {
                 Ok(None) => Err(ProcessError::Os(0)),
                 Err(code) => Err(ProcessError::Os(code)),
             }
+        }
+        #[cfg(not(windows))]
+        {
+            Err(ProcessError::Unsupported)
+        }
+    }
+
+    /// Whether a process of the tree was refused memory because of [`ChildSpec::memory`],
+    /// whatever its exit code says. Asked once the tree ended, it covers the whole run. A
+    /// refusal for another reason (the system has no memory left) does not count.
+    pub fn memory_refused(&self) -> Result<bool, ProcessError> {
+        #[cfg(windows)]
+        {
+            let Some(bound) = self.inner.memory else {
+                return Ok(false);
+            };
+            let peak = self.inner.job.peak_memory().map_err(ProcessError::Os)?;
+            Ok(peak > bound)
         }
         #[cfg(not(windows))]
         {

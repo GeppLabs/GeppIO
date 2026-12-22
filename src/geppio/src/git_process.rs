@@ -24,6 +24,9 @@
 //!   returned once both pipes closed, within the remaining time. A read's job is killed if
 //!   the app closes; the index write's is not, and the caller gives the write its own bound
 //!   instead of the operation's cancellation and deadline.
+//! - **Memory**: the job also bounds what the whole tree commits ([`Bounds::memory`]). Git
+//!   then ends by itself; a run the bound refused memory is a limit whatever its exit code,
+//!   since the launcher answers 1, Git's "none", when it cannot start the real Git.
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -35,7 +38,7 @@ use geppio_core::git::limits::OUTPUT;
 use geppio_core::git::{GitError, GitFailure};
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
-use geppio_platform::{Child, ChildSpec};
+use geppio_platform::{Child, ChildSpec, ProcessError};
 
 use crate::host_fs::{HostFs, plain_path, verbatim};
 
@@ -131,6 +134,16 @@ pub fn environment(home: &str, lookup: impl Fn(&str) -> Option<String>) -> Vec<(
         }
     }
     env
+}
+
+/// What one invocation may use before it is stopped.
+#[derive(Clone, Copy, Debug)]
+pub struct Bounds {
+    /// Bytes of output, stdout and stderr together.
+    pub output: usize,
+    pub time: Duration,
+    /// Bytes of memory the launcher and what it starts commit together.
+    pub memory: usize,
 }
 
 /// What a command reads and where it may write besides the private metadata: the stdin
@@ -247,12 +260,11 @@ pub fn run(
     args: &[String],
     home: &Path,
     cancelled: &dyn Fn() -> bool,
-    cap: usize,
-    timeout: Duration,
+    bounds: Bounds,
     io: Io<'_>,
 ) -> Result<Vec<u8>, GitFailure> {
     let ignore_query = io.ignore_query;
-    let (status, stdout) = execute(executable, args, home, cancelled, cap, timeout, io)?;
+    let (status, stdout) = execute(executable, args, home, cancelled, bounds, io)?;
     if accepted(status, ignore_query) {
         Ok(stdout)
     } else {
@@ -265,14 +277,12 @@ pub fn run(
 /// with `none` (never 0) and prints nothing on its output (`symbolic-ref -q HEAD` on a
 /// detached `HEAD` and `rev-parse --verify -q HEAD` on an unborn branch exit with 1,
 /// `show-ref --exists` of a missing reference with 2).
-#[allow(clippy::too_many_arguments)]
 pub fn query(
     executable: &str,
     args: &[String],
     home: &Path,
     cancelled: &dyn Fn() -> bool,
-    cap: usize,
-    timeout: Duration,
+    bounds: Bounds,
     none: i32,
     reads: Option<&str>,
 ) -> Result<Option<Vec<u8>>, GitFailure> {
@@ -280,7 +290,7 @@ pub fn query(
         reads,
         ..Io::default()
     };
-    let (status, stdout) = execute(executable, args, home, cancelled, cap, timeout, io)?;
+    let (status, stdout) = execute(executable, args, home, cancelled, bounds, io)?;
     answer(status, stdout, none)
 }
 
@@ -299,10 +309,14 @@ fn execute(
     args: &[String],
     home: &Path,
     cancelled: &dyn Fn() -> bool,
-    cap: usize,
-    timeout: Duration,
+    bounds: Bounds,
     io: Io<'_>,
 ) -> Result<(Option<i32>, Vec<u8>), GitFailure> {
+    let Bounds {
+        output: cap,
+        time: timeout,
+        memory,
+    } = bounds;
     if cancelled() {
         return Err(GitFailure::stale());
     }
@@ -318,6 +332,7 @@ fn execute(
         environment: &env,
         directory: home_text,
         ends_with_owner: !write,
+        memory: Some(memory),
     })
     .map_err(|_| GitFailure::new(GitError::Unavailable))?;
     let total = Arc::new(AtomicUsize::new(0));
@@ -400,6 +415,7 @@ fn execute(
         child.kill();
         return Err(failure.unwrap_or(GitError::Timeout).into());
     }
+    let refused = child.memory_refused();
     // A read's tree ends with its owner: anything of it still running ends now. A write's is
     // left to finish.
     drop(child);
@@ -411,13 +427,27 @@ fn execute(
     if over.load(Ordering::SeqCst) {
         failure.get_or_insert(GitError::Limit);
     }
-    if let Some(kind) = failure {
-        return Err(kind.into());
-    }
     let (Ok(stdout), Ok(_)) = (stdout, stderr) else {
         return Err(GitError::Unavailable.into());
     };
-    Ok((status, stdout))
+    ended(failure, refused, status, stdout)
+}
+
+/// How a run whose pipes closed ended: what stopped it, a limit when it was `refused` memory,
+/// whatever its code, or its code and output. Without an answer on the memory there is none
+/// on the run.
+fn ended(
+    failure: Option<GitError>,
+    refused: Result<bool, ProcessError>,
+    code: Option<i32>,
+    stdout: Vec<u8>,
+) -> Result<(Option<i32>, Vec<u8>), GitFailure> {
+    match (failure, refused) {
+        (Some(kind), _) => Err(kind.into()),
+        (None, Ok(true)) => Err(GitFailure::limit()),
+        (None, Ok(false)) => Ok((code, stdout)),
+        (None, Err(_)) => Err(GitError::Unavailable.into()),
+    }
 }
 
 /// Whether Git's exit code is a result: 0, or 1 (no match) for the `check-ignore` query. A
@@ -485,6 +515,28 @@ mod tests {
             );
             assert_eq!(answer(None, Vec::new(), none), refused);
         }
+    }
+
+    /// The launcher answers 1 when it has no memory to start the real Git, a write can say
+    /// anything after a refusal: the refusal decides, not the code.
+    #[test]
+    fn a_refused_run_is_a_limit_whatever_its_code() {
+        for code in [Some(0), Some(1), Some(2), Some(128), None] {
+            let refused = ended(None, Ok(true), code, Vec::new());
+            assert_eq!(refused, Err(GitFailure::limit()), "{code:?}");
+            let plain = ended(None, Ok(false), code, b"x".to_vec());
+            assert_eq!(plain, Ok((code, b"x".to_vec())));
+            let unknown = ended(None, Err(ProcessError::Os(6)), code, Vec::new());
+            assert_eq!(unknown, Err(GitError::Unavailable.into()), "{code:?}");
+        }
+        // What stopped the run first is what it reports.
+        for refused in [Ok(true), Ok(false), Err(ProcessError::Os(6))] {
+            let stopped = ended(Some(GitError::Stale), refused, Some(0), Vec::new());
+            assert_eq!(stopped, Err(GitFailure::stale()));
+        }
+        // Without the refusal, that 1 is an answer: none.
+        let (code, stdout) = ended(None, Ok(false), Some(1), Vec::new()).unwrap();
+        assert_eq!(answer(code, stdout, 1), Ok(None));
     }
 
     #[test]
@@ -654,6 +706,7 @@ mod tests {
             &["update-index", "--skip-worktree", "--stdin"],
             // Reading commands that would write a file or a reference.
             &["log", r"--output=C:\x"],
+            &["log", r"--output=C:\x", "--", "a.txt"],
             &["diff-tree", "HEAD", "--output", r"C:\x"],
             &["symbolic-ref", "HEAD", "refs/heads/x"],
             &["symbolic-ref", "-q", "HEAD", "refs/heads/x"],

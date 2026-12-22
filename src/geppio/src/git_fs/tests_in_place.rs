@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use super::tests::{Fixture, act, history_of, probe, real_status, rows, status_of};
+use super::tests::{FIXTURE_BOUNDS, Fixture, act, history_of, probe, real_status, rows, status_of};
 use super::*;
 
 const SHA1: ObjectFormat = ObjectFormat::Sha1;
@@ -690,8 +690,17 @@ fn unusual_project_paths_read_in_place() {
     }
 }
 
+/// The file the option of [`a_file_named_like_an_option_is_only_a_file`] names must not be in
+/// the private folder, where Git runs, when the request comes to `command`.
+fn no_stray_file_at(command: &'static str) {
+    edit_at(command, true, || {
+        let private = LAST_TEMPORARY.with(|t| t.borrow().clone()).unwrap();
+        assert!(!exists(&join(&private, "x.txt")).unwrap(), "{private}");
+    });
+}
+
 /// A file at the project's root whose name looks like an option of Git, one that would write a
-/// file included, is compared, staged and unstaged like any other.
+/// file included, is compared, staged and unstaged like any other, new or already committed.
 #[test]
 fn a_file_named_like_an_option_is_only_a_file() {
     let Some(fixture) = Fixture::new("options") else {
@@ -699,25 +708,51 @@ fn a_file_named_like_an_option_is_only_a_file() {
     };
     fixture.repo_teste();
     let names = ["--output=x.txt", "--cached"];
-    for name in names {
-        fixture.write(name, "um\n");
-        fixture.git(&["add", "--", name], b"");
-    }
-    fixture.git(&["commit", "--quiet", "--message=Nomes"], b"");
     let root = fixture.root();
     let cancel = AtomicBool::new(false);
     let mut store = GitStore::new();
-    for name in names {
-        fixture.write(name, "dois\n");
-        let shown = change(&status_of(&mut store, &root), name).id;
-        let compared = run(&mut store, Request::Compare(shown), &root, &cancel);
-        assert!(compared.is_ok(), "{name}: {compared:?}");
+    let mut stage_and_unstage = |name: &str| {
         for stage in [true, false] {
+            no_stray_file_at("apply");
             act(&mut store, &fixture, name, stage, SHA1);
+            assert!(edited(), "{name}: the write ran");
             assert_eq!(rows(&status_of(&mut store, &root)), real_status(&fixture));
         }
+    };
+    for name in names {
+        fixture.write(name, "um\n");
+    }
+    // Unstaging a new file removes its entry instead of taking `HEAD`'s.
+    stage_and_unstage("--cached");
+    for name in names {
+        fixture.git(&["add", "--", name], b"");
+    }
+    fixture.git(&["commit", "--quiet", "--message=Nomes"], b"");
+    for name in names {
+        fixture.write(name, "dois\n");
+        stage_and_unstage(name);
+        let mut store = GitStore::new();
+        let shown = change(&status_of(&mut store, &root), name).id;
+        no_stray_file_at("cat-file");
+        let compared = run(&mut store, Request::Compare(shown), &root, &cancel);
+        assert!(compared.is_ok(), "{name}: {compared:?}");
+        assert!(edited(), "{name}: the old content was read");
     }
     assert!(!exists(&join(&fixture.repo, "x.txt")).unwrap());
+    // The control: as an option, the name writes that file in the folder Git runs in.
+    let git = format!("--git-dir={}", join(&fixture.repo, ".git"));
+    let args = [&git, "log", "-1", "-p", names[0]].map(str::to_owned);
+    let home = Path::new(&fixture.home);
+    let printed = git_process::run(
+        &fixture.executable,
+        &args,
+        home,
+        &|| false,
+        FIXTURE_BOUNDS,
+        Io::default(),
+    );
+    assert_eq!(printed, Ok(Vec::new()));
+    assert!(exists(&join(&fixture.home, "x.txt")).unwrap());
 }
 
 /// A junction in the place of the object folder, of its `pack` or of its `info` refuses every

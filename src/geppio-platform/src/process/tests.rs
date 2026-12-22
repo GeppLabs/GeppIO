@@ -93,6 +93,7 @@ fn invalid_children_are_refused_before_any_call() {
             environment,
             directory,
             ends_with_owner: true,
+            memory: None,
         };
         assert!(matches!(Child::spawn(&spec), Err(ProcessError::Invalid)));
     }
@@ -131,8 +132,104 @@ mod windows {
             environment: &host_environment(),
             directory: &temp_folder(),
             ends_with_owner,
+            memory: None,
         })
         .expect("spawn")
+    }
+
+    const MIB: usize = 1024 * 1024;
+
+    /// The arguments of a PowerShell that asks for `size` bytes at once: it exits with 7 when
+    /// it gets them, with 3 when it does not.
+    fn asking(size: usize) -> [String; 4] {
+        let ask = format!("try {{ $b = [byte[]]::new({size}); exit 7 }} catch {{ exit 3 }}");
+        ["-NoProfile", "-NonInteractive", "-Command", &ask].map(str::to_owned)
+    }
+
+    /// Runs `application` with a bound on its memory to its end: its exit code, and whether it
+    /// was refused memory.
+    fn bounded(
+        application: &str,
+        arguments: &[String],
+        ends_with_owner: bool,
+        memory: Option<usize>,
+    ) -> (i32, bool) {
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let mut child = Child::spawn(&ChildSpec {
+            application,
+            arguments: &arguments,
+            environment: &host_environment(),
+            directory: &temp_folder(),
+            ends_with_owner,
+            memory,
+        })
+        .expect("spawn");
+        drop(child.take_input());
+        let output = read_to_end(child.take_output().expect("output"));
+        let errors = read_to_end(child.take_errors().expect("errors"));
+        for pipe in [output, errors] {
+            if pipe.recv_timeout(Duration::from_secs(60)).is_err() {
+                child.terminate();
+                panic!("{application} still runs after a minute");
+            }
+        }
+        let code = child.wait().expect("exit code");
+        (code, child.memory_refused().expect("peak"))
+    }
+
+    fn powershell() -> String {
+        system32(r"WindowsPowerShell\v1.0\powershell.exe")
+    }
+
+    /// A request past the bound fails in the process that makes it, and the child says so
+    /// afterwards, in the job of a read (which ends with its owner) and in the write's.
+    #[test]
+    fn a_request_over_the_memory_bound_is_refused_and_told() {
+        for ends_with_owner in [true, false] {
+            let ended = bounded(
+                &powershell(),
+                &asking(1024 * MIB),
+                ends_with_owner,
+                Some(512 * MIB),
+            );
+            assert_eq!(ended, (3, true), "{ends_with_owner}");
+        }
+    }
+
+    /// Under its bound, or without one, a process gets what it asks for.
+    #[test]
+    fn a_process_under_its_memory_bound_is_not_touched() {
+        for memory in [Some(512 * MIB), None] {
+            let ended = bounded(&powershell(), &asking(64 * MIB), true, memory);
+            assert_eq!(ended, (7, false), "{memory:?}");
+        }
+    }
+
+    /// What a child's own child asks for counts, and the refusal is told whatever the exit code
+    /// of the child: here 0.
+    #[test]
+    fn a_memory_bound_covers_what_a_child_starts() {
+        let mut arguments = ["/d", "/c"].map(str::to_owned).to_vec();
+        arguments.push(powershell());
+        arguments.extend(asking(1024 * MIB));
+        arguments.extend(["&", "exit", "0"].map(str::to_owned));
+        let ended = bounded(&system32("cmd.exe"), &arguments, true, Some(512 * MIB));
+        assert_eq!(ended, (0, true));
+    }
+
+    /// A bound the system does not take (`ERROR_INVALID_PARAMETER`) is an error, not a child
+    /// without one: the job is made, with its limits, before the process.
+    #[test]
+    fn a_memory_bound_the_system_does_not_take_is_an_error() {
+        let started = Child::spawn(&ChildSpec {
+            application: &system32("cmd.exe"),
+            arguments: &["/d", "/c", "exit 0"],
+            environment: &host_environment(),
+            directory: &temp_folder(),
+            ends_with_owner: true,
+            memory: Some(0),
+        });
+        assert_eq!(started.err(), Some(ProcessError::Os(87)));
     }
 
     /// A pipe whose write end is inheritable: a marker that any child inheriting every

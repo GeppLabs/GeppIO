@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.70
+
+- Opening a project whose repository was prepared to stand for billions of files, or saving a file in it, no longer takes the computer's memory: each Git command GeppIO runs may reserve at most 1 GiB, and past it the check stops with the Git limit message. Before, Git could take gigabytes until the check was stopped, after up to 15 seconds.
+
 ## 0.2.0-beta.69
 
 - After Ctrl+S, the changes of a repository of 1,000 files are up to date in about 0.6 s; before, it took about 3 s. The Git check made when such a project opens takes about 0.7 s; before, about 8.2 s. Git now reads the repository's history where it is, instead of a copy made for each check.
