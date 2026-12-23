@@ -165,7 +165,8 @@ impl Workbench {
             }
             git.root = root;
             // Another project's snapshot never shows.
-            git.status = None;
+            self.explorer.tree.mark(None);
+            self.explorer.tree.drop_later(git.status.take());
             git.comparison = None;
             git.busy = git.running;
             git.error = None;

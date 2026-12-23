@@ -2,7 +2,7 @@
 //! and the two times of the index write, which the operation's deadline does not end.
 use std::time::Duration;
 
-use geppio_core::git::limits::{MEMORY, NODES, TIMEOUT_MS};
+use geppio_core::git::limits::{MEMORY, NODES, STATUS_OUTPUT, TIMEOUT_MS};
 use geppio_core::git::{GitError, GitFailure};
 
 /// The operation's budgets.
@@ -14,15 +14,20 @@ pub struct Limits {
     /// Bytes of memory each Git run may commit, the write's included
     /// ([`crate::git_process::Bounds::memory`]).
     pub memory: usize,
+    /// Bytes of the output of a status. Past them, what is shown of the whole project is what
+    /// came before; a write asks on its own, and is refused when its own answer passes them.
+    pub output: usize,
 }
 
 impl Default for Limits {
-    /// [`TIMEOUT_MS`], [`NODES`] and [`MEMORY`]; in a test, [`UNHURRIED`] for the time.
+    /// [`TIMEOUT_MS`], [`NODES`], [`MEMORY`] and [`STATUS_OUTPUT`]; in a test, [`UNHURRIED`]
+    /// for the time.
     fn default() -> Self {
         Self {
             timeout: timeout(cfg!(test)),
             nodes: NODES,
             memory: MEMORY,
+            output: STATUS_OUTPUT,
         }
     }
 }
@@ -57,7 +62,7 @@ pub fn write_budget(remaining: Duration) -> Result<(), GitFailure> {
 
 #[cfg(test)]
 mod tests {
-    use geppio_core::git::limits::{ENTRIES, METADATA, TEXT};
+    use geppio_core::git::limits::{METADATA, TEXT};
 
     use super::*;
     use crate::i18n::{Locale, TextArg};
@@ -72,11 +77,11 @@ mod tests {
                 .split([' ', ':'])
                 .map(|word| word.trim_end_matches('.'));
             let named = words.filter(|word| word.starts_with(|first: char| first.is_ascii_digit()));
-            let limits = [ENTRIES, TEXT / 1024, METADATA / (1024 * 1024), NODES];
+            let limits = [TEXT / 1024, METADATA / (1024 * 1024), NODES];
             let limits = limits.map(|limit| TextArg::grouped(limit).render(locale));
             assert_eq!(named.collect::<Vec<_>>(), limits, "{message}");
-            assert!(message.contains(&format!("{} KiB", limits[1])));
-            assert!(message.contains(&format!("{} MiB", limits[2])));
+            assert!(message.contains(&format!("{} KiB", limits[0])));
+            assert!(message.contains(&format!("{} MiB", limits[1])));
         }
     }
 
@@ -100,5 +105,6 @@ mod tests {
         assert_eq!(limits.timeout, UNHURRIED);
         assert_eq!(limits.nodes, 200_000);
         assert_eq!(limits.memory, 1024 * 1024 * 1024);
+        assert_eq!(limits.output, 8 * 1024 * 1024);
     }
 }

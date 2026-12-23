@@ -2,8 +2,7 @@
 //! status said of them, and when it cannot be: Git finds a rename, or a file added without its
 //! content, by comparing several files, and an answer about one of them does not see it.
 
-use super::limits::ENTRIES;
-use super::status::GitChange;
+use super::status::{GitChange, fits_a_snapshot};
 
 /// Whether an answer about `paths` alone can take the place of their rows in `held`: none of
 /// them is part of a rename, a copy or a conflict there, and no row at all has a working column
@@ -37,8 +36,8 @@ fn index_column(rows: &[GitChange], path: &str) -> char {
 ///
 /// None where the rows cannot be put together: [`settled`] refuses the held ones, a fresh one
 /// is of another file or compares several, an index column is not the one held (neither the
-/// index nor the commit changed, so nothing explains it), or there would be more than
-/// [`ENTRIES`].
+/// index nor the commit changed, so nothing explains it), or there would be more than a
+/// snapshot holds ([`fits_a_snapshot`]).
 pub fn merge(
     held: &[GitChange],
     paths: &[String],
@@ -62,12 +61,13 @@ pub fn merge(
     let others = held.iter().filter(|change| !asked(change)).cloned();
     let mut merged: Vec<GitChange> = others.chain(fresh).collect();
     merged.sort_by(|a, b| (a.untracked, &a.name).cmp(&(b.untracked, &b.name)));
-    (merged.len() <= ENTRIES).then_some(merged)
+    fits_a_snapshot(&merged).then_some(merged)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::limits::{CHANGES, NAMES};
     use crate::git::status;
 
     /// The rows of an answer in the short form of [`status::tests::answer`], their tokens from
@@ -194,12 +194,20 @@ mod tests {
         }
     }
 
-    /// As many rows as a whole status may have, and no more.
+    /// As many rows as a snapshot holds, and no more.
     #[test]
     fn a_merged_snapshot_has_the_same_limit() {
-        let full: String = (0..ENTRIES).map(|n| format!("?? f{n}|")).collect();
+        let full: String = (0..CHANGES).map(|n| format!("?? f{n}|")).collect();
         assert_eq!(merged(&full, &["new.txt"], "?? new.txt|"), None);
         let kept = merged(&full, &["f0", "new.txt"], "?? new.txt|");
-        assert_eq!(kept.map(|rows| rows.len()), Some(ENTRIES));
+        assert_eq!(kept.map(|rows| rows.len()), Some(CHANGES));
+        // The names of the folders have one too: here each row brings a folder of its own.
+        let row = |n: usize| format!("?? {n:04}/{}f|", format!("{}/", "x".repeat(60)).repeat(30));
+        let folders = (4..=1_834).step_by(61).sum::<usize>();
+        let full: String = (0..NAMES / folders).map(row).collect();
+        let another = &row(9_999)[3..];
+        let another = another.trim_end_matches('|');
+        assert_eq!(merged(&full, &[another], &row(9_999)), None);
+        assert!(merged(&full, &["0000/x"], "?? 0000/x|").is_some());
     }
 }

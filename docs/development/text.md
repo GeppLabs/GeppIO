@@ -41,7 +41,7 @@ Both languages split a count into one form for exactly 1 and another for every o
 
 ## Numbers
 
-`geppio_i18n::number(locale, n)` writes a whole number with its digits in groups of three: `100,000` in English and `100.000` in pt-BR; below 1,000 there is no separator. A message argument written so is a `TextArg::Number` (`TextArg::grouped(n)`), and `Text::count_grouped(n, Msg::…One, Msg::…Other)` is `Text::count` with the count grouped. The Explorer's counts and the numbers its limits name use it; other counts are still plain digits.
+`geppio_i18n::number(locale, n)` writes a whole number with its digits in groups of three: `100,000` in English and `100.000` in pt-BR; below 1,000 there is no separator. A message argument written so is a `TextArg::Number` (`TextArg::grouped(n)`), and `Text::count_grouped(n, Msg::…One, Msg::…Other)` is `Text::count` with the count grouped. The Explorer's counts, the numbers its limits name and the counts of a Git status use it; other counts are still plain digits.
 
 ## Dates and times
 

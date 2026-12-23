@@ -112,7 +112,7 @@ fn a_tree_that_expands_without_end_is_a_limit() {
     };
     let status_in = |store: &mut GitStore, memory| {
         ask(store, Request::Status, memory).map(|reply| match reply {
-            Reply::Status(status) => rows(&status),
+            Reply::Status(status) => rows(status.status()),
             other => panic!("status: {other:?}"),
         })
     };

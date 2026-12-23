@@ -23,12 +23,12 @@ use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::NodeId;
 use geppio_core::git::diff::{self, DiffLine, SideBySide};
 use geppio_core::git::history::{Detail, Page};
-use geppio_core::git::labels::{self, Layer};
+use geppio_core::git::labels;
 use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_FILES, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, TEXT,
 };
 use geppio_core::git::owed::Owed;
-use geppio_core::git::{self, GitComparison, GitError, GitFailure, GitStatus};
+use geppio_core::git::{self, GitComparison, GitError, GitFailure, GitSnapshot, GitStatus};
 use geppui::{
     Accessible, AutomationId, Brightness, Metrics, Theme, button, css_weight, dialog, icon, titled,
 };
@@ -44,6 +44,8 @@ use crate::git_text;
 use crate::git_trace::{Moment, Runs};
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
+
+mod changes;
 
 /// Where a Git panel is shown; each keeps its own list scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,7 +111,9 @@ const DIFF_HSCROLL: f32 = 12.0;
 pub struct GitUi {
     pub(crate) store: Option<GitStore>,
     pub root: Option<NodeId>,
-    pub status: Option<GitStatus>,
+    /// The last status, shared with the store and the Explorer's tree: one address is one
+    /// snapshot, so the views compare no rows.
+    pub status: Option<Arc<GitSnapshot>>,
     pub comparison: Option<Shown>,
     pub busy: bool,
     pub interactive: bool,
@@ -237,11 +241,16 @@ impl GitUi {
         self.cancel.clone()
     }
 
-    /// The status of `root` (a snapshot always belongs to the session's root).
-    pub fn status_of(&self, root: Option<NodeId>) -> Option<&GitStatus> {
+    /// The snapshot of `root` (one always belongs to the session's root).
+    pub fn snapshot_of(&self, root: Option<NodeId>) -> Option<&Arc<GitSnapshot>> {
         self.status
             .as_ref()
             .filter(|_| root.is_some() && self.root == root)
+    }
+
+    /// The status of `root`.
+    pub fn status_of(&self, root: Option<NodeId>) -> Option<&GitStatus> {
+        self.snapshot_of(root).map(|snapshot| snapshot.status())
     }
 
     /// Git runs, and the views show it: rows that wait dim and "Atualizar" is disabled. A
@@ -373,7 +382,7 @@ fn plain_control(
                 gpui::BoxShadow::new(px(0.0), px(0.0), ring).spread_radius(px(2.0)),
             ])
         })
-        .when(disabled, |el| el.opacity(0.5))
+        .when(disabled, |el| el.opacity(0.5).accessible_disabled())
 }
 
 impl Workbench {
@@ -615,6 +624,7 @@ impl Workbench {
         let everything = matches!(result, Ok(Reply::Everything));
         let answered = matches!(result, Ok(Reply::Status(_)));
         let mut unchanged = false;
+        let mut gone = None;
         if current {
             match &result {
                 Err(failure) => {
@@ -627,13 +637,14 @@ impl Workbench {
                     // A failed status clears the snapshot it would have replaced.
                     let stale = matches!(failure.kind, GitError::Stale | GitError::Uncertain);
                     if stale || snapshot {
-                        git.status = None;
+                        gone = git.status.take();
                     }
                 }
                 Ok(reply) if latest => match reply {
                     Reply::Status(status) => {
-                        unchanged = scoped && git.status.as_ref() == Some(status);
-                        git.status = Some(status.clone());
+                        let same = |held: &Arc<GitSnapshot>| Arc::ptr_eq(held, status);
+                        unchanged = scoped && git.status.as_ref().is_some_and(same);
+                        gone = git.status.replace(status.clone());
                     }
                     Reply::Everything => {
                         git.owed.everything();
@@ -647,10 +658,10 @@ impl Workbench {
                 Ok(_) => {}
             }
             if matches!(result, Ok(Reply::Mutated)) {
-                git.status = None;
-                match refreshed {
+                gone = git.status.take();
+                match &refreshed {
                     Some(Ok(Reply::Status(status))) if generation == git.generation => {
-                        git.status = Some(status);
+                        git.status = Some(status.clone());
                     }
                     Some(Err(failure)) => {
                         git.requires_refresh = true;
@@ -666,6 +677,9 @@ impl Workbench {
         if current && snapshot && !everything {
             self.git_status_applied(scoped, &result, ran, entered, phases);
         }
+        // A snapshot nobody else holds by now is freed off the interface's thread.
+        self.explorer.tree.mark(self.git.status.as_ref());
+        self.explorer.tree.drop_later((gone, result, refreshed));
         if self.git.comparison.is_none() {
             self.git.trigger = None;
         } else {
@@ -834,10 +848,7 @@ impl Workbench {
             return false;
         };
         match git.mode {
-            GitMode::Changes => git
-                .status
-                .as_ref()
-                .is_some_and(|s| s.changes.iter().any(|c| c.id == token)),
+            GitMode::Changes => git.status.as_ref().is_some_and(|s| s.lists(token)),
             GitMode::History => git
                 .commit
                 .as_ref()
@@ -887,7 +898,7 @@ impl Workbench {
         let id = |name: &str| SharedString::from(format!("git-{key}-{name}"));
         let name = git.status.as_ref().map_or_else(
             || SharedString::from("Git"),
-            |s| SharedString::from(s.name.clone()),
+            |s| SharedString::from(s.status().name.clone()),
         );
         let refresh_disabled = git.root.is_none() || git.occupied() || locked || !interactive;
         let header = div()
@@ -1017,12 +1028,13 @@ impl Workbench {
             .as_ref()
             .filter(|_| !history || git.requires_refresh)
         {
+            let error = tr.text(error);
             panel = panel.child(
                 div()
-                    .id(id("error"))
-                    .accessible_role(gpui::Role::Alert)
+                    .automation_id(id("error"))
+                    .accessible(gpui::Role::Alert, error.clone())
                     .flex_none()
-                    .child(tr.text(error)),
+                    .child(error),
             );
         }
         let scroll = &git.scrolls[surface.index()];
@@ -1056,7 +1068,8 @@ impl Workbench {
                 }
             }
         }
-        if !history && let Some(status) = &git.status {
+        if !history && let Some(snapshot) = &git.status {
+            let status = snapshot.status();
             git.runs.drew_panel(waiting, true);
             panel = panel
                 .child(
@@ -1067,17 +1080,14 @@ impl Workbench {
                         .text_ellipsis()
                         .child(git_text::status_branch(tr, status)),
                 )
-                .child(note(tr.t(labels::CHANGES_POLICY)));
-            let mut list = div().flex().flex_col();
-            if status.changes.is_empty() {
-                list = list.child(div().child(tr.t(labels::CLEAN)));
-            }
-            for (title, layer, members) in labels::groups(&status.changes) {
-                if members.is_empty() {
-                    continue;
-                }
-                list = list.child(self.git_group(surface, title, layer, &members, live, m, t, cx));
-            }
+                .child(note(tr.t(labels::CHANGES_POLICY)))
+                .children(labels::first_changes(status).map(|text| {
+                    let text = tr.text(&text);
+                    note(text.clone())
+                        .automation_id(id("first-changes"))
+                        .accessible(gpui::Role::Label, text)
+                }));
+            let list = self.git_changes(surface, snapshot, live, (m, t), cx);
             panel = panel.child(
                 div().flex_1().min_h_0().child(
                     geppui::scroll_area(id("scroll"), scroll)
@@ -1088,111 +1098,6 @@ impl Workbench {
             );
         }
         panel.into_any_element()
-    }
-
-    /// One `.git-group`: its heading and rows (name, label, action).
-    #[allow(clippy::too_many_arguments)]
-    fn git_group(
-        &self,
-        surface: Surface,
-        title: Msg,
-        layer: Layer,
-        members: &[&git::GitChange],
-        live: bool,
-        m: Metrics,
-        t: Theme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let git = &self.git;
-        let tr = crate::i18n::tr(cx);
-        let key = surface.key();
-        // The whole project's answer, owed or on its way, will replace these rows. While some
-        // files alone are asked about they keep their look, and a click does nothing.
-        let disabled = git.occupied() || git.owed.owes_everything() || !live;
-        let layer_key = match layer {
-            Layer::Index => "index",
-            Layer::Working => "working",
-        };
-        let mut group = div().flex().flex_col().child(
-            div()
-                .id(SharedString::from(format!(
-                    "git-{key}-group-{layer_key}-{}",
-                    git_text::group_key(title)
-                )))
-                .mt(m.px(10.0))
-                .mb(m.px(4.0))
-                .accessible_role(gpui::Role::Heading)
-                .child(format!("{} ({})", tr.t(title), members.len())),
-        );
-        for change in members {
-            let file_id = SharedString::from(format!("git-{key}-file-{layer_key}-{}", change.id));
-            let action_id =
-                SharedString::from(format!("git-{key}-action-{layer_key}-{}", change.id));
-            let allowed = match layer {
-                Layer::Index => change.unstage,
-                Layer::Working => change.stage,
-            };
-            let label = tr.t(labels::action_label(layer));
-            let tip = tr.t(change.action_reason.unwrap_or(labels::action_title(layer)));
-            let (id, trigger) = (change.id, file_id.clone());
-            let from_window = surface == Surface::Window;
-            let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)
-                .accessible_name(SharedString::from(change.name.clone()))
-                .flex()
-                .flex_1()
-                .min_w_0()
-                .gap(m.px(6.0))
-                .justify_between()
-                .py(m.px(6.0))
-                .px(m.px(2.0))
-                .when(!disabled, |el| {
-                    el.on_click(cx.listener(move |this, _, _, cx| {
-                        this.git_compare(id, trigger.clone(), from_window, cx)
-                    }))
-                })
-                .child(
-                    div()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(SharedString::from(change.name.clone())),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(m.px(10.0))
-                        .line_height(m.px(13.0))
-                        .opacity(0.75)
-                        .child(git_text::status(tr, labels::row_label(change, layer))),
-                );
-            let action_disabled = disabled || !allowed;
-            let stage = layer == Layer::Working;
-            let action = plain_control(action_id.clone(), action_disabled, t, self.controls, cx)
-                .accessible_name(tr.f(labels::action_named(layer), &[&change.name]))
-                .flex_none()
-                .p(m.px(4.0))
-                .text_size(m.px(10.0))
-                .line_height(m.px(13.0))
-                .when(!action_disabled, |el| {
-                    el.on_click(cx.listener(move |this, _, _, cx| this.git_mutate(stage, id, cx)))
-                })
-                .child(label);
-            group = group.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .min_w_0()
-                    .gap(m.px(4.0))
-                    .child(titled(
-                        file,
-                        file_id,
-                        Some(SharedString::from(labels::row_title(change))),
-                    ))
-                    .child(titled(action, action_id, Some(tip))),
-            );
-        }
-        group
     }
 
     /// The history list (`History`): entries, the expanded commit, more and the limit.

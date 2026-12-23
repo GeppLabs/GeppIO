@@ -343,7 +343,7 @@ fn a_change_after_the_walk_starts_no_status() {
     let mut run = probe(&root, &cancel);
     let mut store = GitStore::new();
     let tree = walked(&mut run, &["pasta/um.txt"]).unwrap();
-    let mut status = || run.status(&mut store, &tree, SHA1).err();
+    let mut status = || run.whole(&mut store, &tree, SHA1).err();
     // This run has no private folder to run Git from, and says so as it would start.
     assert_eq!(status(), Some(GitError::Invalid.into()), "the control");
     fixture.write("pasta/.gitattributes", "*.b text\n");

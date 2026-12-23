@@ -103,7 +103,7 @@ fn the_git_line_and_the_rows_keep_their_look_while_one_path_runs(cx: &mut TestAp
     let whole = look(app);
     assert_eq!(whole[0].0, rest[0].0);
     assert!(whole[2].0.top() > rest[2].0.top() && whole[3].0.top() > rest[3].0.top());
-    for control in &whole[..2] {
+    for control in &whole {
         assert_eq!(control.1, ["disabled"]);
     }
     assert_eq!(takes_the_focus(app), [false, false]);
@@ -117,7 +117,9 @@ fn the_git_line_and_the_rows_keep_their_look_while_one_path_runs(cx: &mut TestAp
     app.settle();
     let following = look(app);
     assert_eq!(places(&following), places(&rest));
-    assert_eq!(following[1].1, ["disabled"]);
+    for control in &following[1..] {
+        assert_eq!(control.1, ["disabled"]);
+    }
     assert_eq!(takes_the_focus(app), [false, false]);
     script.status(&[(1, "notes.txt", ' ', 'M')]);
     release(app);
@@ -133,17 +135,17 @@ fn a_save_that_changes_no_row_builds_no_row(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
     let script = with_one_change(app);
-    // The answer has the row that is shown: nothing is drawn. Then it has another: the badges
-    // are made once, in one frame.
-    for (rows, drawn) in [(&[(1, 'M')][..], (0, 0)), (&[(2, 'D')], (1, 1))] {
+    // The answer is the snapshot that is shown: nothing is drawn. Then it is another: its
+    // badges are taken once, in one frame.
+    for (other, drawn) in [(false, (0, 0)), (true, (1, 1))] {
         hold(app);
         save(app);
         work(app);
-        let rows: Vec<_> = rows
-            .iter()
-            .map(|&(id, w)| (id, "notes.txt", ' ', w))
-            .collect();
-        script.status(&rows);
+        if other {
+            script.status(&[(2, "notes.txt", ' ', 'D')]);
+        } else {
+            script.says_the_same();
+        }
         let (applied, _) = git_run(app);
         release(app);
         assert_eq!(git_run(app).0, applied + 1, "the answer was taken");

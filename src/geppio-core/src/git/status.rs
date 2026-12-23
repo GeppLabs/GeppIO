@@ -3,9 +3,9 @@
 
 use geppio_i18n::Msg;
 
-use super::failure::{GitError, GitFailure};
+use super::failure::GitFailure;
 use super::format::ObjectFormat;
-use super::limits::ENTRIES;
+use super::limits::{CHANGES, LISTED, NAMES};
 use super::listing;
 use geppio_fs::name as names;
 
@@ -31,6 +31,14 @@ pub struct GitChange {
     pub action_reason: Option<Msg>,
 }
 
+impl GitChange {
+    /// Whether it was decided which actions may run. It is for the rows the panel lists
+    /// ([`listed`]), which are the ones that show an action.
+    pub fn decided(&self) -> bool {
+        self.stage || self.unstage || self.action_reason.is_some()
+    }
+}
+
 /// A status snapshot of the selected root (`GitStatus`, the root token kept by the caller).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitStatus {
@@ -39,7 +47,40 @@ pub struct GitStatus {
     /// The branch's name, or the detached object's 12 hex digits (`detached`).
     pub branch: String,
     pub detached: bool,
+    /// As [`Answer::changes`].
     pub changes: Vec<GitChange>,
+    /// As [`Answer::more`].
+    pub more: bool,
+}
+
+/// The ones among `changes` that the panel lists, each with its place: the conflicts, then the
+/// first others, up to [`LISTED`] in all, in the order of `changes`.
+pub fn listed(changes: &[GitChange]) -> impl Iterator<Item = (usize, &GitChange)> {
+    let mut fits = fits(changes);
+    let rows = changes.iter().enumerate();
+    rows.filter(move |(_, change)| fits(change))
+}
+
+/// [`listed`], to decide their actions.
+pub fn listed_mut(changes: &mut [GitChange]) -> impl Iterator<Item = &mut GitChange> {
+    let mut fits = fits(changes);
+    changes.iter_mut().filter(move |change| fits(change))
+}
+
+/// Whether the panel lists a change, asked about each of `changes` once and in order.
+fn fits(changes: &[GitChange]) -> impl FnMut(&GitChange) -> bool + use<> {
+    let conflicts = changes.iter().filter(|change| change.conflict).count();
+    let (mut conflicts, mut others) = (LISTED, LISTED.saturating_sub(conflicts));
+    move |change: &GitChange| {
+        let room = if change.conflict {
+            &mut conflicts
+        } else {
+            &mut others
+        };
+        let fits = *room > 0;
+        *room -= usize::from(fits);
+        fits
+    }
 }
 
 /// A comparison for the read-only dialog (`GitComparison`).
@@ -92,6 +133,23 @@ pub struct Answer {
     pub branch: Option<String>,
     /// The changed files, the known ones first, each kind by the bytes of its names.
     pub changes: Vec<GitChange>,
+    /// Whether there are more than `changes` has.
+    pub more: bool,
+}
+
+/// Which rows of a status are kept, and so whether its output may be only the first part of
+/// what Git printed.
+#[derive(Clone, Copy, Debug)]
+pub enum Keep<'a> {
+    /// What is shown: the conflicts, then the first others as Git prints them, up to
+    /// [`CHANGES`] in all. Git prints the conflicts after the other known files, so every row
+    /// is read. `cut`: the output ended at its bound. What it has after its last whole row is
+    /// left out, and conflicts can be in the part that is missing. Without a whole row it says
+    /// nothing, not that there is no change: a limit.
+    First { cut: bool },
+    /// What a write to this file decides from, out of a whole output: each row with its name,
+    /// as the file's or as the original's.
+    Naming(&'a str),
 }
 
 /// The branch of a `# branch.head` line. Git writes `(detached)`, `(unknown)` and other words
@@ -154,17 +212,45 @@ fn row(record: &str, format: ObjectFormat) -> Option<(char, char, &str)> {
     fits.then(|| (column(index), column(working), fields[last]))
 }
 
+/// Whether a snapshot may hold `changes`: no more than [`CHANGES`], in folders whose names,
+/// which the badges have, are within [`NAMES`] together.
+pub(super) fn fits_a_snapshot(changes: &[GitChange]) -> bool {
+    changes.len() <= CHANGES && folder_names(changes) <= NAMES
+}
+
+/// The bytes of the names of the folders `changes` are in, those of a rename's original
+/// included: each folder once where the names are in order.
+fn folder_names(changes: &[GitChange]) -> usize {
+    let mut before = "";
+    let mut names = 0;
+    for change in changes {
+        names += listing::folders(before, &change.name);
+        let original = change.previous.as_deref();
+        names += original.map_or(0, |original| listing::folders(&change.name, original));
+        before = &change.name;
+    }
+    names
+}
+
 /// NUL records of `status --porcelain=v2 --branch -z` in a repository of `format`: `HEAD`
-/// first, then the rows, in the order `--porcelain=v1` gives them (the conflicts among the
-/// other known files). Unsupported names refuse the whole snapshot; more than [`ENTRIES`]
-/// changes is the limit. `issue` hands out the change tokens.
+/// first, then the rows `keep` asks for, in the order `--porcelain=v1` gives them (the
+/// conflicts among the other known files). An unsupported name in any row refuses the whole
+/// snapshot, and folders whose names pass [`NAMES`] are a limit: the badges have each of them.
+/// `issue` hands out the change tokens.
 pub fn parse(
     bytes: &[u8],
     format: ObjectFormat,
+    keep: Keep<'_>,
     issue: &mut impl FnMut() -> u64,
 ) -> Result<Answer, GitFailure> {
     let refuse = GitFailure::unsupported;
-    let text = decode(bytes)?.strip_suffix('\0').ok_or_else(refuse)?;
+    let cut = matches!(keep, Keep::First { cut: true });
+    // A cut output can end inside a character: only its whole records are read.
+    let whole = match bytes.iter().rposition(|byte| *byte == 0) {
+        Some(last) if cut => &bytes[..=last],
+        _ => bytes,
+    };
+    let text = decode(whole)?.strip_suffix('\0').ok_or_else(refuse)?;
     let mut records = text.split('\0').peekable();
     let mut told = |line: &str| records.next().and_then(|record| record.strip_prefix(line));
     let oid = match told("# branch.oid ").ok_or_else(refuse)? {
@@ -175,33 +261,52 @@ pub fn parse(
     let branch = branch(told("# branch.head ").ok_or_else(refuse)?);
     // Git may add lines about the branch, and asks that the ones nobody knows are passed over.
     while records.next_if(|record| record.starts_with("# ")).is_some() {}
-    let mut changes = Vec::new();
+    let (mut changes, mut others) = (Vec::new(), Vec::new());
+    let mut more = cut;
     while let Some(record) = records.next() {
         let (index, working, name) = row(record, format).ok_or_else(refuse)?;
-        let previous = match record.starts_with("2 ") {
-            true => Some(records.next().ok_or_else(refuse)?),
-            false => None,
-        };
+        let renamed = record.starts_with("2 ");
+        let previous = records.next_if(|_| renamed);
+        if renamed && previous.is_none() {
+            if cut {
+                break;
+            }
+            return Err(refuse());
+        }
         if !relative_name(name) || previous.is_some_and(|name| !relative_name(name)) {
             return Err(refuse());
         }
-        changes.push(GitChange {
+        let conflict = record.starts_with("u ");
+        let rows = if conflict { &mut changes } else { &mut others };
+        let kept = match keep {
+            Keep::First { .. } => rows.len() < CHANGES,
+            Keep::Naming(file) => name == file || previous == Some(file),
+        };
+        if !kept {
+            more = true;
+            continue;
+        }
+        rows.push(GitChange {
             id: 0,
             name: name.to_owned(),
             previous: previous.map(str::to_owned),
             index,
             working,
-            conflict: record.starts_with("u "),
+            conflict,
             untracked: index == '?',
             stage: false,
             unstage: false,
             action_reason: None,
         });
-        if changes.len() > ENTRIES {
-            return Err(GitFailure::new(GitError::Limit));
-        }
     }
+    let room = CHANGES.saturating_sub(changes.len());
+    more |= others.len() > room;
+    others.truncate(room);
+    changes.append(&mut others);
     changes.sort_by(|a, b| (a.untracked, &a.name).cmp(&(b.untracked, &b.name)));
+    if (cut && changes.is_empty()) || !fits_a_snapshot(&changes) {
+        return Err(GitFailure::limit());
+    }
     for change in &mut changes {
         change.id = issue();
     }
@@ -209,6 +314,7 @@ pub fn parse(
         oid,
         branch,
         changes,
+        more,
     })
 }
 
@@ -243,14 +349,18 @@ pub(crate) mod tests {
         answer.into_bytes()
     }
 
-    /// The rows of an answer, their tokens from `first` on.
-    pub(crate) fn rows(bytes: &[u8], first: u64) -> Result<Vec<GitChange>, GitFailure> {
+    /// What an answer is read as when `keep` is asked of it, its tokens from `first` on.
+    fn kept(bytes: &[u8], keep: Keep<'_>, first: u64) -> Result<Answer, GitFailure> {
         let mut next = first;
-        let parsed = parse(bytes, ObjectFormat::Sha1, &mut || {
+        parse(bytes, ObjectFormat::Sha1, keep, &mut || {
             next += 1;
             next - 1
-        });
-        parsed.map(|answer| answer.changes)
+        })
+    }
+
+    /// The rows of a whole answer, their tokens from `first` on.
+    pub(crate) fn rows(bytes: &[u8], first: u64) -> Result<Vec<GitChange>, GitFailure> {
+        kept(bytes, Keep::First { cut: false }, first).map(|answer| answer.changes)
     }
 
     fn parsed(short: &str) -> Result<Vec<GitChange>, GitFailure> {
@@ -307,7 +417,8 @@ pub(crate) mod tests {
             let name = "a1".repeat(format.bytes());
             let told = |oid: &str, head: &str, more: &str| {
                 let text = format!("# branch.oid {oid}\0# branch.head {head}\0{more}");
-                let answer = parse(text.as_bytes(), format, &mut || 0);
+                let keep = Keep::First { cut: false };
+                let answer = parse(text.as_bytes(), format, keep, &mut || 0);
                 answer.map(|a| (a.oid, a.branch, a.changes.len()))
             };
             let main = Some("refs/heads/feature/x".to_owned());
@@ -416,10 +527,130 @@ pub(crate) mod tests {
         let deep = ["a"; 33].join("/");
         assert!(!relative_name(&deep));
         assert!(relative_name(&["a"; 32].join("/")));
-        let many: String = (0..513).map(|i| format!("?? f{i}|")).collect();
-        assert_eq!(parsed(&many), Err(GitFailure::new(GitError::Limit)));
-        let enough: String = (0..512).map(|i| format!("?? f{i}|")).collect();
-        assert_eq!(parsed(&enough).unwrap().len(), 512);
+        // Past the rows that are kept, a name still refuses them all.
+        let many: String = (0..CHANGES).map(|i| format!("?? f{i:05}|")).collect();
+        assert_eq!(parsed(&format!("{many}?? z/../b|")), refused);
+    }
+
+    /// Exactly as many changes as a snapshot holds are all of them; one more is not kept, and
+    /// the answer says that there are more.
+    #[test]
+    fn more_than_ten_thousand_changes_say_so() {
+        for columns in ["??", "UU"] {
+            let told = |n: usize| {
+                let rows: String = (0..n).map(|i| format!("{columns} f{i:05}|")).collect();
+                kept(&answer(&rows), Keep::First { cut: false }, 1).unwrap()
+            };
+            for (n, more) in [(1, false), (10_000, false), (10_001, true)] {
+                let told = told(n);
+                let found = (told.changes.len(), told.more);
+                assert_eq!(found, (n.min(10_000), more), "{columns} {n}");
+            }
+            let last = told(10_001).changes.pop().unwrap();
+            assert_eq!(last.name, "f09999", "the first ones stay");
+        }
+    }
+
+    /// Git prints a conflict after every other known file, however many there are: it takes
+    /// the place of the last of them, in the snapshot and in the list.
+    #[test]
+    fn a_late_conflict_is_listed() {
+        let many: String = (0..10_000).map(|i| format!(" M f{i:05}|")).collect();
+        let told = kept(
+            &answer(&format!("{many}UU z.txt|")),
+            Keep::First { cut: false },
+            1,
+        );
+        let told = told.unwrap();
+        assert!(told.more);
+        assert_eq!(told.changes.len(), 10_000);
+        assert_eq!(told.changes[9_998].name, "f09998");
+        assert_eq!(told.changes[9_999].name, "z.txt", "in its place by name");
+        let names = |changes: &[GitChange]| -> Vec<String> {
+            listed(changes).map(|(_, c)| c.name.clone()).collect()
+        };
+        let shown = names(&told.changes);
+        assert_eq!(shown.len(), 512);
+        assert_eq!(shown[510..], ["f00510", "z.txt"]);
+        // More conflicts than the list holds leave no room for another change.
+        let many: String = (0..513).map(|i| format!("UU f{i:03}|")).collect();
+        let mut changes = parsed(&format!("{many} M a.txt|")).unwrap();
+        let shown = names(&changes);
+        assert_eq!(shown.len(), 512);
+        assert_eq!([&*shown[0], &*shown[511]], ["f000", "f511"]);
+        // Their actions are decided for the same ones.
+        let decided = listed_mut(&mut changes).map(|c| c.name.clone());
+        assert_eq!(decided.collect::<Vec<_>>(), shown);
+    }
+
+    /// The badges have each folder of the changes by its whole name, so many long ones are a
+    /// limit, a rename's original's too. A folder of many files is there once.
+    #[test]
+    fn the_names_of_the_folders_of_a_snapshot_have_a_bound() {
+        let deep = format!("{}/", "x".repeat(60)).repeat(30);
+        let name = |n: usize| format!("{n:04}/{deep}f");
+        let bytes = listing::folders("", &name(0));
+        let most = NAMES / bytes;
+        let told = |row: &dyn Fn(usize) -> String, n: usize| {
+            let rows: String = (0..n).map(row).collect();
+            parsed(&rows).map(|changes| changes.len())
+        };
+        let apart = |n: usize| format!(" M {}|", name(n));
+        assert_eq!(told(&apart, most), Ok(most));
+        assert_eq!(told(&apart, most + 1), Err(GitFailure::limit()));
+        let moved = |n: usize| format!("R  f{n:04}|{}|", name(n));
+        assert_eq!(told(&moved, most), Ok(most));
+        assert_eq!(told(&moved, most + 1), Err(GitFailure::limit()));
+        let beside = |n: usize| format!(" M {}{n:04}|", name(0));
+        assert_eq!(told(&beside, 2 * most), Ok(2 * most));
+    }
+
+    /// Wherever the bound falls, the rows that came whole are read and the answer says that
+    /// there are more; a rename whose original did not come is not one of them. Where none
+    /// came whole it is a limit: no change would read as a project without one. The same bytes
+    /// as a whole output are refused.
+    #[test]
+    fn an_answer_cut_at_the_bound_ends_at_a_whole_record() {
+        let bytes = answer(" M caf\u{e9}.txt|R  new.txt|old.txt|?? z.txt|");
+        let ends: Vec<usize> = (0..bytes.len()).filter(|at| bytes[*at] == 0).collect();
+        // The two lines of `HEAD`, the first row, the rename in two and the new file.
+        let [_, head, first, renamed, rename, last] = ends[..] else {
+            panic!("six records: {ends:?}");
+        };
+        for at in 0..=bytes.len() {
+            let expected = match at {
+                _ if at <= head => Err(GitFailure::unsupported()),
+                _ if at <= first => Err(GitFailure::limit()),
+                _ if at <= rename => Ok((1, true)),
+                _ if at <= last => Ok((2, true)),
+                _ => Ok((3, true)),
+            };
+            let told = kept(&bytes[..at], Keep::First { cut: true }, 1);
+            let told = told.map(|told| (told.changes.len(), told.more));
+            assert_eq!(told, expected, "cut at {at}");
+        }
+        let whole = |bytes: &[u8]| kept(bytes, Keep::First { cut: false }, 1);
+        for part in [&bytes[..first], &bytes[..=renamed]] {
+            assert_eq!(whole(part), Err(GitFailure::unsupported()));
+        }
+        assert!(!whole(&bytes).unwrap().more);
+    }
+
+    /// What a write decides from has every row that names its file, however many come before
+    /// it, and no other.
+    #[test]
+    fn a_write_reads_every_row_of_its_file() {
+        let many: String = (0..10_001).map(|i| format!("M  f{i:05}|")).collect();
+        let bytes = answer(&format!("{many}R  new.txt|z.txt|UU conflict.txt|?? z.txt|"));
+        let naming = |file: &str| {
+            let told = kept(&bytes, Keep::Naming(file), 1).unwrap();
+            let row = |c: &GitChange| format!("{}{} {}", c.index, c.working, c.name);
+            told.changes.iter().map(row).collect::<Vec<_>>()
+        };
+        assert_eq!(naming("z.txt"), ["R  new.txt", "?? z.txt"]);
+        assert_eq!(naming("f10000"), ["M  f10000"]);
+        assert_eq!(naming("conflict.txt"), ["UU conflict.txt"]);
+        assert_eq!(naming("other.txt"), Vec::<String>::new());
     }
 
     #[test]

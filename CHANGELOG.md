@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.78
+
+- A project with more than 512 changes now shows its Git state. Before, it showed the message that a Git limit was exceeded, which no longer names 512 changes. The Git panel lists the first 512 changes, conflicts first, and says how many there are; each group's title counts all of its changes. Up to 10,000 changes are counted. Beyond that the panel, the Explorer's Git line and the status bar say "more than 10,000", and the numbers of the groups and folders are those of the counted changes.
+- The Explorer marks every counted change, also the ones that the panel does not list, and large numbers of changes are written with their digits grouped.
+- Stage and Unstage are offered for the listed changes. Where Git's answer for one of them passes 8 MiB (about 50,000 changed files that Git tracks), it is refused with the message that a Git limit was exceeded, which does not name this limit. A project whose folders with changes have more than 32 MiB of names still shows that message instead of its state.
+- With more than 10,000 changes, each save checks the whole project again instead of the saved file alone.
+- Stage and Unstage of a tracked file no longer look for new files in every folder of the project. With the check of the project that follows, each takes about 9.4 s instead of 10.7 s with 100,000 files in 10,000 folders, and about 2.2 s instead of 2.4 s with 10,500 files in 1,500 folders. With few folders the time is the same.
+- The message about the time limit now says that the operation did not fit in its 15 seconds, since Stage and Unstage can be refused earlier.
+- The Git panel's error is announced to assistive technology with its text.
+
 ## 0.2.0-beta.77
 
 - "Refresh Git" is faster, most of all in projects with many folders. In a repository of 1,000 files it takes about 0.12 s instead of 0.37 s; with 10,000 files in 20 folders, about 0.23 s instead of 1.5 s; with 900 files in 225 nested folders, about 0.25 s instead of 2.0 s; and with 10,500 files in 1,500 folders, about 0.5 s instead of 9.4 s. Other checks of the whole project gain about the same. Some ask Git more and gain less: the first one after the project opens, after Stage or Unstage, after a new commit, after a new folder appears and after a change to the ignore rules. So does every check of a repository that is on no branch, has no commit yet, has a sparse index, or holds a link that is not a tracked file. To find what is there, GeppIO now goes through each folder once, on several threads. It asks Git about the new folders it finds together in one question, and does not ask again about a folder while the rules that decide the answer are the same.

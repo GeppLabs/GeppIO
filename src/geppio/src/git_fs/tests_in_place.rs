@@ -727,7 +727,7 @@ fn a_wrong_private_format_never_names_the_objects() {
         let spent = store.take_timing();
         assert_eq!((spent.of(Phase::Objects), spent.programs), (0, 1));
     }
-    store.revoke();
+    drop(store.revoke());
     status_of(&mut store, &root);
     assert_eq!(store.take_timing().programs, 1);
 }

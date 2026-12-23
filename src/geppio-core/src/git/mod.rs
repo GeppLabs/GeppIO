@@ -9,7 +9,8 @@
 //!   configuration rebuilt from it with the object format and the ref storage.
 //! - [`version`]: the versions of Git that may run.
 //! - [`status`]: Git's status with the branch and the commit, relative names, strict text, the
-//!   snapshot model.
+//!   snapshot model and which of its changes are listed.
+//! - [`snapshot`]: a snapshot with what the views show of it, made once and shared.
 //! - [`owed`], [`names`] and [`merge`]: a status asked about some files alone: what is owed
 //!   to Git, whether the index knows a file by the disk's name for it, and the answer put in
 //!   the place of the files' last rows.
@@ -43,10 +44,12 @@ pub mod names;
 pub mod owed;
 pub mod patch;
 pub mod sha;
+pub mod snapshot;
 pub mod status;
 pub mod version;
 
 pub use failure::{GitError, GitFailure, GitReason};
+pub use snapshot::GitSnapshot;
 pub use status::{GitChange, GitComparison, GitStatus};
 
 use geppio_i18n::Msg;

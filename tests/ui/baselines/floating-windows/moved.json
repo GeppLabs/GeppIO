@@ -225,6 +225,13 @@
       "states": []
     },
     {
+      "bounds": [779.0, 183.0, 438.0, 32.0],
+      "id": "git-window-error",
+      "name": "A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "alert",
+      "states": []
+    },
+    {
       "bounds": [769.0, 69.0, 390.0, 35.0],
       "id": "git-window-grip",
       "name": "Alterações Git",

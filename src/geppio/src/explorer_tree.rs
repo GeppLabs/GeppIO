@@ -23,7 +23,8 @@
 //!   alone; when the listing ends the folder shows again as the session holds it
 //!   ([`ExplorerTree::end_listing`]).
 //! - Each frame prepares the rows the tree builds once, in the window's language, and draws
-//!   them ([`crate::explorer_rows`]); the Git badges are made once per Git snapshot.
+//!   them ([`crate::explorer_rows`]); the Git badges come with each Git snapshot, which a
+//!   frame tells from the last one by its address.
 //! - The static copy under the floating Sidebar shares the live tree's rows with a list of
 //!   its own and takes no input ([`geppui::Tree::locked`]); while Edit locks the widget the
 //!   tree takes only the wheel ([`geppui::Tree::inert`]).
@@ -35,8 +36,7 @@ use std::sync::Arc;
 use geppio_core::explorer::shown::{self, Inline};
 use geppio_core::explorer::write::Mutation;
 use geppio_core::explorer::{ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind};
-use geppio_core::git::GitStatus;
-use geppio_core::git::labels::{Decorations, decorations};
+use geppio_core::git::GitSnapshot;
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
 use geppui::{RowKey, ScrollTo, Tree, TreeHierarchy, TreeNodes, TreeRow, TreeState};
 use gpui::{
@@ -130,8 +130,8 @@ type Below = (NodeId, bool, Option<Arc<Listed>>);
 /// with the session, so it costs per listed folder), and what the frames prepare from it.
 struct Source {
     session: RefCell<ExplorerSession>,
-    /// The Git snapshot the badges were made from, and the badges.
-    git: RefCell<(Option<GitStatus>, Rc<Decorations>)>,
+    /// The Git snapshot whose badges the rows show, held here alone in the tree.
+    git: RefCell<Option<Arc<GitSnapshot>>>,
     /// The rows the last frame built, prepared in its window's language.
     frame: RefCell<HashMap<RowKey, Prepared>>,
     /// The last child [`TreeHierarchy::child`] returned, and whether it is a folder.
@@ -174,18 +174,18 @@ impl Source {
         let _ = (what, n);
     }
 
-    /// The Git badges of `status`, made again only when the snapshot changed.
-    fn badges(&self, status: Option<&GitStatus>) -> Rc<Decorations> {
-        let mut git = self.git.borrow_mut();
-        if git.0.as_ref() != status {
-            self.count(What::Decorated, 1);
-            *git = (status.cloned(), Rc::new(decorations(status)));
+    /// The rows show the badges of `snapshot` from now on. Gives back the one it displaces.
+    fn mark(&self, snapshot: Option<&Arc<GitSnapshot>>) -> Option<Arc<GitSnapshot>> {
+        let mut held = self.git.borrow_mut();
+        if held.as_ref().map(Arc::as_ptr) == snapshot.map(Arc::as_ptr) {
+            return None;
         }
-        git.1.clone()
+        self.count(What::Decorated, 1);
+        std::mem::replace(&mut *held, snapshot.cloned())
     }
 
     /// Row `key` prepared for a frame, in the language `tr`.
-    fn prepare(&self, s: &ExplorerSession, key: RowKey, d: &Decorations, tr: Tr) -> Prepared {
+    fn prepare(&self, s: &ExplorerSession, key: RowKey, tr: Tr) -> Prepared {
         let Some(id) = node_of(key) else {
             let folder = owner(key);
             if let Some(Shown { ticket, count, .. }) = self.listed(folder) {
@@ -219,15 +219,17 @@ impl Source {
                 text: SharedString::default(),
             };
         };
-        let map = match node.kind {
-            NodeKind::Directory => Some(&d.folders),
-            NodeKind::File => Some(&d.files),
+        let git = self.git.borrow();
+        let badges = git.as_ref().map(|snapshot| snapshot.badges());
+        let map = badges.and_then(|badges| match node.kind {
+            NodeKind::Directory => Some(&badges.folders),
+            NodeKind::File => Some(&badges.files),
             NodeKind::Blocked => None,
-        };
+        });
         let badge = map
             .filter(|map| !map.is_empty())
             .and_then(|map| map.get(&s.path(id)?))
-            .map(|d| (SharedString::from(d.badge.clone()), tr.text(&d.description)));
+            .map(|d| (tr.arg(&d.badge), tr.text(&d.description)));
         // The row takes the listing's own text; only a volume's root, which has no name, is
         // shown by its label.
         let name = SharedString::from(node.name.shared());
@@ -250,9 +252,7 @@ impl Source {
         if let Some(row) = self.frame.borrow().get(&key) {
             return row.clone();
         }
-        let s = self.session.borrow();
-        let badges = self.git.borrow().1.clone();
-        self.prepare(&s, key, &badges, crate::i18n::current())
+        self.prepare(&self.session.borrow(), key, crate::i18n::current())
     }
 
     /// Node `id`, shown at `depth` in the rows type-ahead walks, given to `f`: from the
@@ -365,7 +365,6 @@ impl TreeHierarchy for Source {
 struct Rows {
     source: Rc<Source>,
     look: Look,
-    badges: Rc<Decorations>,
 }
 
 impl TreeHierarchy for Rows {
@@ -434,7 +433,7 @@ impl TreeNodes for Rows {
         let built = rows
             .iter()
             .map(|row| {
-                let prepared = self.source.prepare(&s, row.node, &self.badges, ink.tr);
+                let prepared = self.source.prepare(&s, row.node, ink.tr);
                 badged += usize::from(matches!(&prepared, Prepared::Node { badge: Some(_), .. }));
                 let current = self.look.intents.is_some() && row.row.cursor && row.row.focused;
                 let content = self.look.content(&prepared, current, ink);
@@ -506,7 +505,7 @@ impl ExplorerTree {
         Self {
             source: Rc::new(Source {
                 session: RefCell::new(ExplorerSession::new()),
-                git: RefCell::new((None, Rc::default())),
+                git: RefCell::default(),
                 frame: RefCell::default(),
                 last: Cell::default(),
                 listing: Cell::default(),
@@ -525,6 +524,14 @@ impl ExplorerTree {
     /// listings and index no one else shares), a revoked grant's nodes.
     pub(crate) fn drop_later<T: Send + 'static>(&self, value: T) {
         self.drops.spawn(async move { drop(value) }).detach();
+    }
+
+    /// The rows show the badges of `snapshot`, the open root's, from their next frame on, and the
+    /// one it displaces is let go now: a tree that is not drawn keeps no old snapshot.
+    pub(crate) fn mark(&self, snapshot: Option<&Arc<GitSnapshot>>) {
+        if let Some(gone) = self.source.mark(snapshot) {
+            self.drop_later(gone);
+        }
     }
 
     /// The node the cursor is on (a folder's line stands for its folder), else the first
@@ -721,14 +728,14 @@ impl ExplorerTree {
     }
 
     /// The tree for one drawn copy: the live one with `host`, else the static copy (which
-    /// takes no input) or, while `inert`, the live one taking only the wheel. `status` is
-    /// the open root's Git snapshot.
+    /// takes no input) or, while `inert`, the live one taking only the wheel. `git` is the
+    /// open root's Git snapshot.
     pub(crate) fn element(
         &self,
         look: Look,
         host: Option<Host>,
         inert: bool,
-        status: Option<&GitStatus>,
+        git: Option<&Arc<GitSnapshot>>,
         name: SharedString,
         color: gpui::Hsla,
     ) -> Tree {
@@ -741,10 +748,10 @@ impl ExplorerTree {
         } else {
             (ID, &self.state)
         };
+        self.mark(git);
         let nodes = Rc::new(Rows {
             source: self.source.clone(),
             look,
-            badges: self.source.badges(status),
         });
         let tree = geppui::tree(id, state, nodes)
             .name(name)
@@ -872,13 +879,13 @@ impl Workbench {
             intents: host.as_ref().map(|host| host.intents.clone()),
             ids: interactive,
         };
-        let status = self.git.status_of(session.root().map(|root| root.id));
+        let git = self.git.snapshot_of(session.root().map(|root| root.id));
         let name = crate::i18n::tr(cx).t(Msg::ExplorerTree);
         let tree = self.explorer.tree.element(
             look,
             host,
             interactive && !live,
-            status,
+            git,
             name,
             geppui::theme(cx).text,
         );
@@ -938,8 +945,8 @@ impl Workbench {
 }
 
 /// The work the tree asked of the Explorer since the last reading: questions about the
-/// hierarchy, render calls, rows built, names and descriptions read, syncs, the Git badges
-/// made from a new snapshot, the rows built with a badge and the renders that built none.
+/// hierarchy, render calls, rows built, names and descriptions read, syncs, the Git snapshots
+/// taken for their badges, the rows built with a badge and the renders that built none.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {

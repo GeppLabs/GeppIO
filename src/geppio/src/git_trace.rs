@@ -1,5 +1,5 @@
 //! Git's part of the application state that the trace and the test channel read
-//! ([`crate::app_state`]): the snapshot's branch, counts and changes (each changed file by
+//! ([`crate::app_state`]): the snapshot's branch, counts and listed changes (each file by
 //! its path relative to the opened project, the only path there), the mode, the comparison
 //! and the history; and, in the test builds, how the last status query went ([`Runs`]): its
 //! wait, its run per phase, the Git programs it started and its delivery to the window, in
@@ -10,11 +10,12 @@ use std::time::Duration;
 use std::time::Instant;
 
 use geppio_core::apps::code::GitMode;
-use geppio_core::git::{self, GitError, GitFailure, diff};
+use geppio_core::git::{GitError, GitFailure, diff};
 
 use crate::git_fs::Reply;
 use crate::git_text;
 use crate::git_timing::Phases;
+use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// A moment the timed runs measure from: the clock read in the test builds, nothing read in
@@ -188,29 +189,38 @@ impl Workbench {
         self.automation.shown(crate::automation::Shown::Git);
         let git = &mut self.git;
         let outcome = match result {
-            Ok(_) => Ok(git.status.as_ref().map_or(0, |s| s.changes.len())),
+            Ok(_) => Ok(git.status.as_ref().map_or(0, |s| s.status().changes.len())),
             Err(failure) => Err(failure.kind),
         };
         git.runs.applied(outcome, scoped, ran, entered, phases);
     }
 
-    /// The trace's view of Git: names and counts, and the changed files by their path
-    /// relative to the opened project (never an absolute path).
+    /// The trace's view of Git: names and counts, and the changed files the panel lists by
+    /// their path relative to the opened project (never an absolute path). The counts are
+    /// of all the changes the snapshot holds.
     pub(crate) fn trace_git(&self) -> serde_json::Value {
         let git = &self.git;
-        let status = git.status.as_ref();
-        let count = |f: &dyn Fn(&git::GitChange) -> bool| {
-            status.map_or(0, |s| s.changes.iter().filter(|c| f(c)).count())
+        let snapshot = git.status.as_ref();
+        let status = snapshot.map(|s| s.status());
+        let count = |title: Msg| {
+            let mut groups = snapshot.into_iter().flat_map(|s| s.groups());
+            let group = groups.find(|(group, _)| group.title == title);
+            group.map_or(0, |(group, _)| group.count)
         };
+        let changes = snapshot.map(|s| {
+            s.listed()
+                .map(|c| format!("{}{} {}", c.index, c.working, c.name))
+                .collect::<Vec<_>>()
+        });
         let window = self.floating.get(crate::floating::Kind::Git);
         let bounds = self.floating_bounds_of(crate::floating::Kind::Git);
         serde_json::json!({
             "repo": status.is_some(),
             "branch": status.map(|s| git_text::status_branch(crate::i18n::current(), s).to_string()),
-            "staged": count(&|c| !c.conflict && !c.untracked && c.index != ' '),
-            "unstaged": count(&|c| !c.conflict && !c.untracked && c.working != ' '),
-            "untracked": count(&|c| c.untracked),
-            "changes": status.map(|s| s.changes.iter().map(|c| format!("{}{} {}", c.index, c.working, c.name)).collect::<Vec<_>>()),
+            "staged": count(Msg::GitGroupStaged),
+            "unstaged": count(Msg::GitGroupUnstaged),
+            "untracked": count(Msg::GitGroupUntracked),
+            "changes": changes,
             "mode": match git.mode { GitMode::Changes => "changes", GitMode::History => "history" },
             "busy": git.busy,
             "error": git.code.map(GitError::code),

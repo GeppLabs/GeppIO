@@ -64,7 +64,7 @@ fn attempt(root: &Root) -> (R<Vec<String>>, bool) {
     let started = edited();
     OBJECTS_EDIT.with(|e| *e.borrow_mut() = None);
     let rows = result.map(|reply| match reply {
-        Reply::Status(status) => rows(&status),
+        Reply::Status(status) => rows(status.status()),
         other => panic!("status: {other:?}"),
     });
     (rows, started)

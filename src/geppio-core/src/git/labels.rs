@@ -1,11 +1,12 @@
 //! The words the Git views show, as messages: change labels and groups, the Explorer badges
 //! and their descriptions, the Explorer's Git line and the context bar chips.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use geppio_i18n::{Msg, Text, TextArg, plural};
 
-use super::status::{GitChange, GitStatus};
+use super::limits::LISTED;
+use super::status::{GitChange, GitStatus, listed};
 
 /// The label of a status column.
 pub fn change_label(column: char) -> Option<Msg> {
@@ -54,31 +55,68 @@ pub fn row_label(change: &GitChange, layer: Layer) -> StatusLabel {
     })
 }
 
-/// The four groups of the changes list, in order: title, layer and members.
-pub fn groups(changes: &[GitChange]) -> Vec<(Msg, Layer, Vec<&GitChange>)> {
-    let pick = |f: &dyn Fn(&GitChange) -> bool| changes.iter().filter(|c| f(c)).collect::<Vec<_>>();
-    vec![
-        (
-            Msg::GitGroupConflicts,
-            Layer::Working,
-            pick(&|c| c.conflict),
-        ),
-        (
-            Msg::GitGroupStaged,
-            Layer::Index,
-            pick(&|c| !c.conflict && !c.untracked && c.index != ' '),
-        ),
-        (
-            Msg::GitGroupUnstaged,
-            Layer::Working,
-            pick(&|c| !c.conflict && !c.untracked && c.working != ' '),
-        ),
-        (
-            Msg::GitGroupUntracked,
-            Layer::Working,
-            pick(&|c| c.untracked),
-        ),
+/// A group of the changes list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub title: Msg,
+    pub layer: Layer,
+    /// The places, among the changes, of those of the group that the panel lists.
+    pub(super) listed: Vec<usize>,
+    /// The changes of the group, listed or not.
+    pub count: usize,
+}
+
+/// The four groups of the changes list, in order.
+pub(super) fn groups(changes: &[GitChange]) -> Vec<Group> {
+    let group = |title, layer| Group {
+        title,
+        layer,
+        listed: Vec::new(),
+        count: 0,
+    };
+    let mut groups = vec![
+        group(Msg::GitGroupConflicts, Layer::Working),
+        group(Msg::GitGroupStaged, Layer::Index),
+        group(Msg::GitGroupUnstaged, Layer::Working),
+        group(Msg::GitGroupUntracked, Layer::Working),
+    ];
+    for change in changes {
+        for (group, member) in groups.iter_mut().zip(membership(change)) {
+            group.count += usize::from(member);
+        }
+    }
+    for (at, change) in listed(changes) {
+        for (group, member) in groups.iter_mut().zip(membership(change)) {
+            if member {
+                group.listed.push(at);
+            }
+        }
+    }
+    groups
+}
+
+/// Whether `change` is in each of the four groups: a file changed in both columns is in two.
+fn membership(change: &GitChange) -> [bool; 4] {
+    let known = !change.conflict && !change.untracked;
+    [
+        change.conflict,
+        known && change.index != ' ',
+        known && change.working != ' ',
+        change.untracked,
     ]
+}
+
+/// The line over the changes where the list is not all of them: how many it has and how many
+/// there are, or the number past which they were not counted.
+pub fn first_changes(status: &GitStatus) -> Option<Text> {
+    let total = status.changes.len();
+    let msg = match status.more {
+        true => Msg::GitFirstChangesMore,
+        false if total > LISTED => Msg::GitFirstChanges,
+        false => return None,
+    };
+    let numbers = [total.min(LISTED), total].map(TextArg::grouped);
+    Some(Text::with(msg, numbers))
 }
 
 /// A row's action: stage from the working layers, unstage from the index.
@@ -132,7 +170,8 @@ pub fn comparison_note(basis: Msg) -> Text {
 /// A badge on an Explorer row and its description (`GitDecoration`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decoration {
-    pub badge: String,
+    /// A file's letters, as written, or a folder's number of changes.
+    pub badge: TextArg,
     pub description: Text,
 }
 
@@ -153,7 +192,7 @@ fn decoration_label(column: &str) -> Option<Msg> {
 pub fn file_decoration(change: &GitChange) -> Decoration {
     if change.conflict {
         return Decoration {
-            badge: "!".to_owned(),
+            badge: "!".into(),
             description: Text::new(Msg::GitDecorationConflict)
                 .arg(change.index)
                 .arg(change.working),
@@ -161,13 +200,13 @@ pub fn file_decoration(change: &GitChange) -> Decoration {
     }
     if change.untracked {
         return Decoration {
-            badge: "U".to_owned(),
+            badge: "U".into(),
             description: Text::new(Msg::GitDecorationUntracked),
         };
     }
     if change.index == '!' && change.working == '!' {
         return Decoration {
-            badge: "I".to_owned(),
+            badge: "I".into(),
             description: Text::new(Msg::GitDecorationIgnored),
         };
     }
@@ -189,7 +228,10 @@ pub fn file_decoration(change: &GitChange) -> Decoration {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("·");
-    Decoration { badge, description }
+    Decoration {
+        badge: badge.into(),
+        description,
+    }
 }
 
 /// The Explorer's badges of one snapshot: files by repository-relative
@@ -201,39 +243,43 @@ pub struct Decorations {
     pub folders: BTreeMap<String, Decoration>,
 }
 
-pub fn decorations(status: Option<&GitStatus>) -> Decorations {
+/// The folders above `name`, from the root down, each by its relative path.
+fn folders(name: &str) -> impl Iterator<Item = &str> {
+    let below = name.match_indices('/').map(|(at, _)| &name[..at]);
+    std::iter::once("").chain(below)
+}
+
+/// Whether `folder` is above `name`.
+fn above(folder: &str, name: &str) -> bool {
+    let below = name.strip_prefix(folder);
+    folder.is_empty() || below.is_some_and(|below| below.starts_with('/'))
+}
+
+pub(super) fn decorations(changes: &[GitChange]) -> Decorations {
     let mut files = BTreeMap::new();
-    let mut descendants: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
-    for change in status.map_or(&[][..], |s| s.changes.as_slice()) {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for change in changes {
         files.insert(change.name.clone(), file_decoration(change));
         if change.index == '!' && change.working == '!' {
             continue;
         }
-        let mut names = vec![change.name.as_str()];
-        if let Some(previous) = &change.previous
-            && (change.index == 'R' || change.working == 'R')
-        {
-            names.push(previous);
-        }
-        for name in names {
-            let parts: Vec<&str> = name.split('/').collect();
-            for depth in 0..parts.len() {
-                descendants
-                    .entry(parts[..depth].join("/"))
-                    .or_default()
-                    .insert(change.id);
-            }
+        let renamed = change.index == 'R' || change.working == 'R';
+        let original = change.previous.as_deref().filter(|_| renamed);
+        // A folder above both names of a rename has one change below it.
+        let left = original.into_iter().flat_map(folders);
+        let left = left.filter(|folder| !above(folder, &change.name));
+        for folder in folders(&change.name).chain(left) {
+            *counts.entry(folder).or_default() += 1;
         }
     }
-    let folders = descendants
+    let folders = counts
         .into_iter()
-        .map(|(name, entries)| {
-            let n = entries.len();
+        .map(|(name, n)| {
             (
-                name,
+                name.to_owned(),
                 Decoration {
-                    badge: n.to_string(),
-                    description: Text::count(
+                    badge: TextArg::grouped(n),
+                    description: Text::count_grouped(
                         n,
                         Msg::GitDecorationFolderOne,
                         Msg::GitDecorationFolderOther,
@@ -286,8 +332,12 @@ pub fn explorer_line(busy: bool, error: Option<&Text>, status: Option<&GitStatus
         }
         Some(status) => {
             let n = status.changes.len();
-            let msg = plural(n, Msg::GitExplorerChangesOne, Msg::GitExplorerChangesOther);
-            Text::new(msg).arg(Branch::of(status).arg()).arg(n)
+            let msg = match status.more {
+                true => Msg::GitExplorerChangesMore,
+                false => plural(n, Msg::GitExplorerChangesOne, Msg::GitExplorerChangesOther),
+            };
+            let branch = Branch::of(status).arg();
+            Text::new(msg).arg(branch).arg(TextArg::grouped(n))
         }
         None => Text::new(Msg::GitExplorerWaiting),
     }
@@ -320,7 +370,10 @@ pub fn context_chips(busy: bool, error: Option<&Text>, status: Option<&GitStatus
         match status {
             None => Text::new(Msg::GitChipWaiting),
             Some(s) if s.changes.is_empty() => Text::new(Msg::GitChipClean),
-            Some(s) => Text::count(
+            Some(s) if s.more => {
+                Text::new(Msg::GitChipChangesMore).arg(TextArg::grouped(s.changes.len()))
+            }
+            Some(s) => Text::count_grouped(
                 s.changes.len(),
                 Msg::GitChipChangesOne,
                 Msg::GitChipChangesOther,
@@ -365,11 +418,28 @@ mod tests {
             branch: "main".into(),
             detached: false,
             changes,
+            more: false,
         }
+    }
+
+    /// `n` new files at the root.
+    fn many(n: u64) -> Vec<GitChange> {
+        (0..n)
+            .map(|id| change(id, &format!("f{id:05}"), "??", None))
+            .collect()
     }
 
     fn pt(text: &Text) -> String {
         text.render(Locale::PtBr)
+    }
+
+    /// `text` in English and in pt-BR.
+    fn both(text: &Text) -> [String; 2] {
+        [Locale::En, Locale::PtBr].map(|locale| text.render(locale))
+    }
+
+    fn badge(decoration: &Decoration) -> String {
+        decoration.badge.render(Locale::PtBr)
     }
 
     fn pt_label(label: StatusLabel) -> String {
@@ -381,18 +451,17 @@ mod tests {
 
     #[test]
     fn s80_badges_and_folder_counts() {
-        let status = snapshot(vec![
+        let d = decorations(&[
             change(1, "LEIA-ME.md", "M ", None),
             change(2, "src/main.ts", " M", None),
             change(3, "docs/notas.txt", "??", None),
         ]);
-        let d = decorations(Some(&status));
-        assert_eq!(d.files["docs/notas.txt"].badge, "U");
+        assert_eq!(badge(&d.files["docs/notas.txt"]), "U");
         assert_eq!(
             pt(&d.files["docs/notas.txt"].description),
             "Não versionado (não rastreado pelo Git)"
         );
-        assert_eq!(d.files["src/main.ts"].badge, "M");
+        assert_eq!(badge(&d.files["src/main.ts"]), "M");
         assert_eq!(
             pt(&d.files["src/main.ts"].description),
             "Índice: sem alteração; árvore de trabalho: Modificado."
@@ -401,7 +470,7 @@ mod tests {
             pt(&d.files["LEIA-ME.md"].description),
             "Índice: Modificado; árvore de trabalho: sem alteração."
         );
-        assert_eq!(d.folders[""].badge, "3");
+        assert_eq!(badge(&d.folders[""]), "3");
         assert_eq!(
             pt(&d.folders["docs"].description),
             "1 arquivo com alterações Git nos descendentes (índice ou disco)."
@@ -410,33 +479,72 @@ mod tests {
             pt(&d.folders[""].description),
             "3 arquivos com alterações Git nos descendentes (índice ou disco)."
         );
-        assert_eq!(d.folders["src"].badge, "1");
+        assert_eq!(badge(&d.folders["src"]), "1");
         assert_eq!(d.folders.len(), 3);
-        assert_eq!(decorations(None), Decorations::default());
+        assert_eq!(decorations(&[]), Decorations::default());
+    }
+
+    /// A folder's number is written as the language writes numbers, in the badge and in its
+    /// description.
+    #[test]
+    fn a_folder_s_thousands_are_grouped() {
+        let folder = &decorations(&many(1_234)).folders[""];
+        let shown = [Locale::En, Locale::PtBr].map(|locale| folder.badge.render(locale));
+        assert_eq!(shown, ["1,234", "1.234"]);
+        assert_eq!(
+            pt(&folder.description),
+            "1.234 arquivos com alterações Git nos descendentes (índice ou disco)."
+        );
     }
 
     #[test]
     fn both_layers_renames_and_conflicts() {
-        let status = snapshot(vec![
+        let d = decorations(&[
             change(1, "a/b.txt", "MM", None),
             change(2, "x/novo.txt", "R ", Some("y/velho.txt")),
             change(3, "c.txt", "UU", None),
         ]);
-        let d = decorations(Some(&status));
-        assert_eq!(d.files["a/b.txt"].badge, "M·M");
+        assert_eq!(badge(&d.files["a/b.txt"]), "M·M");
         assert_eq!(
             pt(&d.files["x/novo.txt"].description),
             "Índice: Renomeado; árvore de trabalho: sem alteração. Renomeado de y/velho.txt."
         );
-        assert_eq!(d.files["c.txt"].badge, "!");
+        assert_eq!(badge(&d.files["c.txt"]), "!");
         assert_eq!(
             pt(&d.files["c.txt"].description),
             "Conflito (índice: U; árvore de trabalho: U)."
         );
         // The rename counts once at the root and once in each folder.
-        assert_eq!(d.folders[""].badge, "3");
-        assert_eq!(d.folders["x"].badge, "1");
-        assert_eq!(d.folders["y"].badge, "1");
+        assert_eq!(badge(&d.folders[""]), "3");
+        assert_eq!(badge(&d.folders["x"]), "1");
+        assert_eq!(badge(&d.folders["y"]), "1");
+    }
+
+    /// Each folder above a rename has it once, those above both of its names too; a copy's
+    /// original did not change.
+    #[test]
+    fn a_rename_counts_once_in_each_folder_above_it() {
+        let counts = |columns: &str, to: &str, from: &str| -> Vec<(String, String)> {
+            let folders = decorations(&[change(1, to, columns, Some(from))]).folders;
+            let count = |(name, d): (String, Decoration)| (name, badge(&d));
+            folders.into_iter().map(count).collect()
+        };
+        let once = |names: &[&str]| -> Vec<(String, String)> {
+            let one = |name: &&str| ((*name).to_owned(), "1".to_owned());
+            names.iter().map(one).collect()
+        };
+        assert_eq!(
+            counts("R ", "a/b/c/new.txt", "a/b/d/old.txt"),
+            once(&["", "a", "a/b", "a/b/c", "a/b/d"])
+        );
+        assert_eq!(counts(" R", "a/new.txt", "a/old.txt"), once(&["", "a"]));
+        assert_eq!(counts("R ", "new.txt", "a/old.txt"), once(&["", "a"]));
+        assert_eq!(counts("C ", "a/new.txt", "b/old.txt"), once(&["", "a"]));
+        // A name that only starts like a folder's is not below it.
+        assert_eq!(
+            counts("R ", "abc/new.txt", "ab/old.txt"),
+            once(&["", "ab", "abc"])
+        );
     }
 
     #[test]
@@ -448,8 +556,11 @@ mod tests {
             change(4, "both.txt", "MD", None),
         ];
         let g = groups(&changes);
-        let names = |i: usize| g[i].2.iter().map(|c| c.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(g[1].0, Msg::GitGroupStaged);
+        let names = |i: usize| -> Vec<&str> {
+            assert_eq!(g[i].listed.len(), g[i].count, "all are listed");
+            g[i].listed.iter().map(|at| &*changes[*at].name).collect()
+        };
+        assert_eq!(g[1].title, Msg::GitGroupStaged);
         assert_eq!(names(0), Vec::<&str>::new());
         assert_eq!(names(1), ["LEIA-ME.md", "both.txt"]);
         assert_eq!(names(2), ["src/main.ts", "both.txt"]);
@@ -510,5 +621,97 @@ mod tests {
         assert_eq!(failed.state_title, error);
         assert_eq!(pt(&context_chips(true, None, None).state), "Consultando…");
         assert_eq!(context_chips(true, None, Some(&status)), chips);
+    }
+
+    /// A group counts all its changes and lists those there is room for: one with none of
+    /// them still says how many it has.
+    #[test]
+    fn a_group_counts_the_changes_it_does_not_list() {
+        let mut changes: Vec<GitChange> = (0..LISTED as u64)
+            .map(|id| change(id, &format!("f{id:03}"), "MM", None))
+            .collect();
+        changes.extend([
+            change(600, "z.txt", "UU", None),
+            change(601, "new.txt", "??", None),
+        ]);
+        let told: Vec<(usize, Option<usize>, usize)> = groups(&changes)
+            .iter()
+            .map(|group| {
+                (
+                    group.listed.len(),
+                    group.listed.last().copied(),
+                    group.count,
+                )
+            })
+            .collect();
+        // The conflict takes the place of the last known file, in both of that one's groups.
+        let known = (LISTED - 1, Some(LISTED - 2), LISTED);
+        assert_eq!(told, [(1, Some(LISTED), 1), known, known, (0, None, 1)]);
+    }
+
+    /// The line is there when the list is not all the changes, and says "more than" where
+    /// they were not all counted.
+    #[test]
+    fn the_first_changes_are_told_with_their_number() {
+        let line = |changes: Vec<GitChange>, more: bool| {
+            let status = GitStatus {
+                more,
+                ..snapshot(changes)
+            };
+            first_changes(&status).map(|text| both(&text))
+        };
+        assert_eq!(line(Vec::new(), false), None);
+        assert_eq!(line(many(LISTED as u64), false), None);
+        assert_eq!(
+            line(many(LISTED as u64 + 1), false).unwrap(),
+            [
+                "Showing the first 512 of 513 changes.",
+                "Exibindo as primeiras 512 de 513 alterações."
+            ]
+        );
+        assert_eq!(
+            line(many(10_000), true).unwrap(),
+            [
+                "Showing the first 512 of more than 10,000 changes.",
+                "Exibindo as primeiras 512 de mais de 10.000 alterações."
+            ]
+        );
+        // An output cut early can leave fewer than the list has room for.
+        assert_eq!(
+            line(many(3), true).unwrap()[0],
+            "Showing the first 3 of more than 3 changes."
+        );
+    }
+
+    /// The Explorer's line and the chip group their number, and say "more than" where the
+    /// changes were not all counted.
+    #[test]
+    fn a_number_that_is_not_exact_is_told_as_such() {
+        let exact = snapshot(many(1_234));
+        let over = GitStatus {
+            more: true,
+            ..exact.clone()
+        };
+        let line = |status: &GitStatus| both(&explorer_line(false, None, Some(status)));
+        let chip = |status: &GitStatus| both(&context_chips(false, None, Some(status)).state);
+        assert_eq!(
+            line(&exact),
+            [
+                "Git · main · 1,234 files with changes",
+                "Git · main · 1.234 arquivos com alterações"
+            ]
+        );
+        assert_eq!(chip(&exact), ["1,234 changes", "1.234 alterações"]);
+        assert_eq!(
+            line(&over),
+            [
+                "Git · main · more than 1,234 files with changes",
+                "Git · main · mais de 1.234 arquivos com alterações"
+            ]
+        );
+        assert_eq!(
+            chip(&over),
+            ["More than 1,234 changes", "Mais de 1.234 alterações"]
+        );
     }
 }

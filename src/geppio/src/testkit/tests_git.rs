@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::history::Page;
-use geppio_core::git::{GitChange, GitError, GitFailure, GitStatus};
+use geppio_core::git::{GitChange, GitError, GitFailure, GitSnapshot, GitStatus};
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
@@ -33,6 +33,8 @@ pub(super) struct Script(Arc<Mutex<Scripted>>);
 #[derive(Default)]
 struct Scripted {
     replies: VecDeque<Result<Reply, GitFailure>>,
+    /// The snapshot of the last scripted status.
+    last: Option<Arc<GitSnapshot>>,
     asked: Vec<Request>,
     /// The time since the script was installed, and what each status of the whole project adds.
     passed: Duration,
@@ -92,7 +94,20 @@ impl Script {
 
     /// The next status: `changes` as (id, name, index column, working column).
     pub(super) fn status(&self, changes: &[(u64, &str, char, char)]) {
-        self.then(Ok(Reply::Status(snapshot(changes))));
+        self.says(snapshot(changes));
+    }
+
+    /// The next status, in a snapshot of its own.
+    pub(super) fn says(&self, status: GitStatus) {
+        let shared = Arc::new(GitSnapshot::new(status));
+        self.0.lock().expect("the script").last = Some(shared.clone());
+        self.then(Ok(Reply::Status(shared)));
+    }
+
+    /// The next status is the snapshot of the last one: Git said the same.
+    pub(super) fn says_the_same(&self) {
+        let last = self.0.lock().expect("the script").last.clone();
+        self.then(Ok(Reply::Status(last.expect("a status before"))));
     }
 
     /// What the window asked so far.
@@ -103,11 +118,12 @@ impl Script {
 
 /// A snapshot of the project on `main` with `changes`, each stageable or unstageable as its
 /// columns say.
-fn snapshot(changes: &[(u64, &str, char, char)]) -> GitStatus {
+pub(super) fn snapshot(changes: &[(u64, &str, char, char)]) -> GitStatus {
     GitStatus {
         name: "project".into(),
         branch: "main".into(),
         detached: false,
+        more: false,
         changes: changes
             .iter()
             .map(|&(id, name, index, working)| GitChange {
@@ -146,7 +162,7 @@ pub(super) fn refresh(app: &mut ViewTest<Workbench>) {
 }
 
 /// The floating Git window, beside the Explorer: its lines are `git-window-file-…`.
-fn open_git_window(app: &mut ViewTest<Workbench>) {
+pub(super) fn open_git_window(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, cx| wb.floating_open(crate::floating::Kind::Git, None, cx));
     app.settle();
 }

@@ -26,7 +26,7 @@ pub enum Phase {
     Ignore,
     /// The status run.
     Status,
-    /// Reading the status run's output.
+    /// Reading the status run's output, and making from it what the views show.
     Parse,
     /// The working tree's witnesses checked around the status, each change's action witness
     /// and the metadata witness once more.

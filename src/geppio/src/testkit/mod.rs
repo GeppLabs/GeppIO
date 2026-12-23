@@ -28,6 +28,8 @@ mod tests_explorer_work;
 #[cfg(test)]
 mod tests_git;
 #[cfg(test)]
+mod tests_git_many;
+#[cfg(test)]
 mod tests_git_running;
 #[cfg(test)]
 mod tests_rest;

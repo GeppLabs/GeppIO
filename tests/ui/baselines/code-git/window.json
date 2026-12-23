@@ -149,7 +149,7 @@
     },
     {
       "bounds": [74.0, 280.0, 231.0, 43.0],
-      "id": "git-code-commit-23",
+      "id": "git-code-commit-15",
       "name": "84b1f71c3f34 Add the fixture files",
       "role": "button",
       "states": ["collapsed"]
@@ -198,7 +198,7 @@
     },
     {
       "bounds": [799.0, 212.0, 438.0, 43.0],
-      "id": "git-window-commit-23",
+      "id": "git-window-commit-15",
       "name": "84b1f71c3f34 Add the fixture files",
       "role": "button",
       "states": ["collapsed"]

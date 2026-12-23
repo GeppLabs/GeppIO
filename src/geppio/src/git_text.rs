@@ -2,10 +2,10 @@
 //! commit's subject and message, and the stable part of a group's automation id.
 
 use geppio_core::git::GitStatus;
-use geppio_core::git::labels::{Branch, StatusLabel};
+use geppio_core::git::labels::{Branch, Group, StatusLabel};
 use gpui::SharedString;
 
-use crate::i18n::{Locale, Msg, Tr};
+use crate::i18n::{Locale, Msg, TextArg, Tr};
 
 /// A status label: its message, or the porcelain column as written.
 pub fn status(tr: Tr, label: StatusLabel) -> SharedString {
@@ -60,6 +60,13 @@ pub fn message(tr: Tr, message: &str) -> SharedString {
     } else {
         message.trim_end_matches('\n').to_owned().into()
     }
+}
+
+/// A group's heading: its title and how many changes it has, the ones that are not listed
+/// among them.
+pub fn group_heading(tr: Tr, group: &Group) -> SharedString {
+    let count = tr.arg(&TextArg::grouped(group.count));
+    format!("{} ({count})", tr.t(group.title)).into()
 }
 
 /// The part of a group's automation id that names it: its pt-BR title in every language,

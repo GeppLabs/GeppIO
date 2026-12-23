@@ -20,55 +20,6 @@ use geppio_core::explorer::store::ExplorerFs;
 use geppio_core::explorer::{Changed, ExplorerError, FileId};
 use geppio_fs::ListedName;
 
-/// The paths asked of the system while a test notes them, by its own thread and by those that
-/// look for it; one that was opened as a folder, or resolved, which follows a link there, a
-/// second time with a `\` at its end.
-#[cfg(test)]
-pub mod asked {
-    use std::cell::RefCell;
-    use std::sync::{Arc, Mutex};
-
-    pub type Record = Arc<Mutex<Vec<String>>>;
-
-    thread_local! {
-        static HERE: RefCell<Option<Record>> = const { RefCell::new(None) };
-    }
-
-    /// Begins to note, in a new record.
-    pub fn note() {
-        HERE.set(Some(Record::default()));
-    }
-
-    /// Ends it: all that was noted.
-    pub fn noted() -> Vec<String> {
-        std::mem::take(&mut *HERE.take().unwrap().lock().unwrap())
-    }
-
-    /// The record of this thread, for one that looks for it.
-    pub fn record() -> Option<Record> {
-        HERE.with_borrow(Clone::clone)
-    }
-
-    /// Notes in the record of another thread.
-    pub fn note_in(record: Option<Record>) {
-        HERE.set(record);
-    }
-
-    pub(super) fn push(path: &str) {
-        HERE.with_borrow(|record| {
-            if let Some(record) = record {
-                record.lock().unwrap().push(path.to_owned());
-            }
-        });
-    }
-}
-
-/// Notes ([`asked`]) that what is at `path` is opened as a folder or resolved.
-#[cfg(test)]
-pub fn followed(path: &str) {
-    let _ = verbatim(&format!(r"{path}\"));
-}
-
 /// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
 /// lexical drive paths; anything else is refused rather than guessed.
 pub fn verbatim(path: &str) -> Result<String, ExplorerError> {
@@ -299,6 +250,55 @@ pub fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
 /// The text form of an identity in a chain.
 pub fn identity_text(id: geppio_platform::Identity) -> String {
     file_id(id).to_string()
+}
+
+/// The paths asked of the system while a test notes them, by its own thread and by those that
+/// look for it; one that was opened as a folder, or resolved, which follows a link there, a
+/// second time with a `\` at its end.
+#[cfg(test)]
+pub mod asked {
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+
+    pub type Record = Arc<Mutex<Vec<String>>>;
+
+    thread_local! {
+        static HERE: RefCell<Option<Record>> = const { RefCell::new(None) };
+    }
+
+    /// Begins to note, in a new record.
+    pub fn note() {
+        HERE.set(Some(Record::default()));
+    }
+
+    /// Ends it: all that was noted.
+    pub fn noted() -> Vec<String> {
+        std::mem::take(&mut *HERE.take().unwrap().lock().unwrap())
+    }
+
+    /// The record of this thread, for one that looks for it.
+    pub fn record() -> Option<Record> {
+        HERE.with_borrow(Clone::clone)
+    }
+
+    /// Notes in the record of another thread.
+    pub fn note_in(record: Option<Record>) {
+        HERE.set(record);
+    }
+
+    pub(super) fn push(path: &str) {
+        HERE.with_borrow(|record| {
+            if let Some(record) = record {
+                record.lock().unwrap().push(path.to_owned());
+            }
+        });
+    }
+}
+
+/// Notes ([`asked`]) that what is at `path` is opened as a folder or resolved.
+#[cfg(test)]
+pub fn followed(path: &str) {
+    let _ = verbatim(&format!(r"{path}\"));
 }
 
 #[cfg(test)]

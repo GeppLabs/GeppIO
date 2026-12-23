@@ -29,7 +29,7 @@ pub(super) fn ask(store: &mut GitStore, root: &Root, files: &[&str]) -> Reply {
 /// [`ask`], where the files' own answer is enough.
 pub(super) fn asked(store: &mut GitStore, root: &Root, files: &[&str]) -> GitStatus {
     match ask(store, root, files) {
-        Reply::Status(status) => status,
+        Reply::Status(status) => status.status().clone(),
         other => panic!("{files:?}: {other:?}"),
     }
 }
@@ -272,7 +272,7 @@ fn without_a_base_the_files_are_not_enough() {
     }
     // The control, and the end of it: a revoked store has nothing left.
     asked(&mut store, &root, &["package.json"]);
-    store.revoke();
+    drop(store.revoke());
     refused(&mut store, &root, &["package.json"]);
 }
 
@@ -317,7 +317,8 @@ fn a_scoped_status_opens_no_nested_repository() {
             let Reply::Status(status) = answer else {
                 panic!("{place}: {answer:?}");
             };
-            assert!(has(&status, &format!("?? {file}")), "{status:?}");
+            let status = status.status();
+            assert!(has(status, &format!("?? {file}")), "{status:?}");
         } else {
             assert_eq!(
                 answer,
@@ -693,7 +694,7 @@ fn names_git_could_read_as_patterns_or_options() {
 /// What a write starts from is the content the last whole status witnessed, whatever a status
 /// about some files said since: a branch put on another commit with its size and time put
 /// back goes unnoticed by those, and Stage refuses. It refuses a file changed after its row
-/// too. Left alone, it stages.
+/// too, also when another file was asked about since. Left alone, it stages.
 #[test]
 fn stage_after_a_scoped_status_still_checks_the_content_witness() {
     let Some(fixture) = Fixture::new("scoped-stage") else {
@@ -728,7 +729,13 @@ fn stage_after_a_scoped_status_still_checks_the_content_witness() {
     fixture.write("src/main.ts", "tres\n");
     assert_eq!(stage(&store, &shown), Err(GitFailure::stale()));
     assert_eq!(std::fs::read(metadata(&fixture, "index")).unwrap(), index);
+    // Another file's row stays with the content it was shown with: only the ones asked about
+    // are read.
+    fixture.write("docs/notas.txt", "outras\n");
     let shown = asked(&mut store, &root, &["src/main.ts"]);
+    let other = Request::Stage(change(&shown, "docs/notas.txt").id);
+    let staged = run(&mut store.clone(), other, &root, &cancel);
+    assert_eq!(staged, Err(GitFailure::stale()));
     assert_eq!(stage(&store, &shown), Ok(Reply::Mutated));
     let staged = git(&fixture, &["show", ":src/main.ts"]);
     assert_eq!(staged, "tres");

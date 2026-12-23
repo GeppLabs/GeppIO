@@ -18,7 +18,9 @@
 //!   inherits. Output is capped (stdout and stderr together), a deadline and a cancellation
 //!   stop it, stderr is discarded unread by any view, and any exit code but 0 (or 1 for the
 //!   one `check-ignore` query, and a [`query`]'s own code without output, which answers none)
-//!   is a refusal.
+//!   is a refusal. So is a pipe that cannot be read to its end. A command that reads may be
+//!   asked for the first part of its output alone ([`first_part`]): past the cap the rest is
+//!   read and dropped, and Git ends by itself.
 //! - **Process tree**: the launcher starts suspended and joins a job before it runs, so a
 //!   stop ends the real Git it starts too; when no job can be made nothing runs. A result is
 //!   returned once both pipes closed, within the remaining time. A read's job is killed if
@@ -27,7 +29,7 @@
 //! - **Memory**: the job also bounds what the whole tree commits ([`Bounds::memory`]). Git
 //!   then ends by itself; a run the bound refused memory is a limit whatever its exit code,
 //!   since the launcher answers 1, Git's "none", when it cannot start the real Git.
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -220,31 +222,35 @@ pub fn invocation(
     Ok((full, env))
 }
 
-/// Reads a pipe to its end, keeping at most `cap` bytes of the combined `total`; past the
-/// cap it stops keeping and raises `over`.
+/// Reads a pipe to its end, keeping what comes before the combined `total` reaches `cap`
+/// bytes; past the cap it raises `over`. A read that fails is not the end: what came before it
+/// could pass for all that Git printed.
 fn drain(
     mut pipe: impl std::io::Read,
     keep: bool,
     total: Arc<AtomicUsize>,
     cap: usize,
     over: Arc<AtomicBool>,
-) -> Vec<u8> {
+) -> io::Result<Vec<u8>> {
     let mut kept = Vec::new();
     let mut buffer = [0u8; 64 * 1024];
     loop {
         match pipe.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
+            Ok(0) => return Ok(kept),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
             Ok(n) => {
-                let size = total.fetch_add(n, Ordering::SeqCst) + n;
-                if size > cap {
+                let before = total.fetch_add(n, Ordering::SeqCst);
+                let room = cap.saturating_sub(before);
+                if n > room {
                     over.store(true, Ordering::SeqCst);
-                } else if keep {
-                    kept.extend_from_slice(&buffer[..n]);
+                }
+                if keep {
+                    kept.extend_from_slice(&buffer[..n.min(room)]);
                 }
             }
         }
     }
-    kept
 }
 
 /// `runGit`: one invocation of the fixed executable (see the module documentation). The
@@ -258,11 +264,33 @@ pub fn run(
     io: Io<'_>,
 ) -> Result<Vec<u8>, GitFailure> {
     let ignore_query = io.ignore_query;
-    let (status, stdout) = execute(executable, args, home, cancelled, bounds, io)?;
+    let (status, stdout, _) = execute(executable, args, home, cancelled, bounds, (io, false))?;
     if accepted(status, ignore_query) {
         Ok(stdout)
     } else {
         Err(GitError::Unavailable.into())
+    }
+}
+
+/// [`run`] for a command that only reads, with no input and the object folder it reads in
+/// (`reads`, as [`Io::reads`]), whose output may pass its bound ([`Bounds::output`]): the
+/// first part of it, and whether that is not all. Git ends by itself either way, and its exit
+/// code still decides.
+pub fn first_part(
+    executable: &str,
+    args: &[String],
+    home: &Path,
+    cancelled: &dyn Fn() -> bool,
+    bounds: Bounds,
+    reads: &str,
+) -> Result<(Vec<u8>, bool), GitFailure> {
+    let io = Io {
+        reads: Some(reads),
+        ..Io::default()
+    };
+    match execute(executable, args, home, cancelled, bounds, (io, true))? {
+        (Some(0), stdout, cut) => Ok((stdout, cut)),
+        _ => Err(GitError::Unavailable.into()),
     }
 }
 
@@ -284,7 +312,7 @@ pub fn query(
         reads,
         ..Io::default()
     };
-    let (status, stdout) = execute(executable, args, home, cancelled, bounds, io)?;
+    let (status, stdout, _) = execute(executable, args, home, cancelled, bounds, (io, false))?;
     answer(status, stdout, none)
 }
 
@@ -297,15 +325,17 @@ fn answer(code: Option<i32>, stdout: Vec<u8>, none: i32) -> Result<Option<Vec<u8
     }
 }
 
-/// One invocation to its end: its exit code and stdout, or the failure that stopped it.
+/// One invocation to its end: its exit code, its stdout and whether that is not all of it, or
+/// the failure that stopped it. An output past its bound is a limit, unless its `first` part
+/// was asked for.
 fn execute(
     executable: &str,
     args: &[String],
     home: &Path,
     cancelled: &dyn Fn() -> bool,
     bounds: Bounds,
-    io: Io<'_>,
-) -> Result<(Option<i32>, Vec<u8>), GitFailure> {
+    (io, first): (Io<'_>, bool),
+) -> Result<(Option<i32>, Vec<u8>, bool), GitFailure> {
     let Bounds {
         output: cap,
         time: timeout,
@@ -347,7 +377,7 @@ fn execute(
                 let _ = sender.send(drain(pipe, keep, total, cap, over));
             });
         } else {
-            let _ = sender.send(Vec::new());
+            let _ = sender.send(Ok(Vec::new()));
         }
         receiver
     };
@@ -365,7 +395,7 @@ fn execute(
     let status = loop {
         let stop = if cancelled() {
             Some(GitError::Stale)
-        } else if over.load(Ordering::SeqCst) {
+        } else if !first && over.load(Ordering::SeqCst) {
             Some(GitError::Limit)
         } else if started.elapsed() > timeout {
             Some(GitError::Timeout)
@@ -404,11 +434,11 @@ fn execute(
     };
     let stdout = out.recv_timeout(bound(started));
     let stderr = err.recv_timeout(bound(started));
-    if stdout.is_err() || stderr.is_err() {
+    let (Ok(stdout), Ok(stderr)) = (stdout, stderr) else {
         child.terminate();
         child.kill();
         return Err(failure.unwrap_or(GitError::Timeout).into());
-    }
+    };
     let refused = child.memory_refused();
     // A read's tree ends with its owner: anything of it still running ends now. A write's is
     // left to finish.
@@ -418,29 +448,28 @@ fn execute(
     {
         let _ = writer.join();
     }
-    if over.load(Ordering::SeqCst) {
+    let over = over.load(Ordering::SeqCst);
+    if over && !first {
         failure.get_or_insert(GitError::Limit);
     }
-    let (Ok(stdout), Ok(_)) = (stdout, stderr) else {
-        return Err(GitError::Unavailable.into());
-    };
-    ended(failure, refused, status, stdout)
+    let read = stderr.and(stdout);
+    ended(failure, refused, status, read).map(|(code, stdout)| (code, stdout, over))
 }
 
 /// How a run whose pipes closed ended: what stopped it, a limit when it was `refused` memory,
-/// whatever its code, or its code and output. Without an answer on the memory there is none
-/// on the run.
+/// whatever its code, or its code and what was `read` of its output. Without an answer on the
+/// memory, or with a pipe that was not read to its end, there is none on the run.
 fn ended(
     failure: Option<GitError>,
     refused: Result<bool, ProcessError>,
     code: Option<i32>,
-    stdout: Vec<u8>,
+    read: io::Result<Vec<u8>>,
 ) -> Result<(Option<i32>, Vec<u8>), GitFailure> {
-    match (failure, refused) {
-        (Some(kind), _) => Err(kind.into()),
-        (None, Ok(true)) => Err(GitFailure::limit()),
-        (None, Ok(false)) => Ok((code, stdout)),
-        (None, Err(_)) => Err(GitError::Unavailable.into()),
+    match (failure, refused, read) {
+        (Some(kind), ..) => Err(kind.into()),
+        (None, Ok(true), _) => Err(GitFailure::limit()),
+        (None, Ok(false), Ok(stdout)) => Ok((code, stdout)),
+        (None, Err(_), _) | (None, _, Err(_)) => Err(GitError::Unavailable.into()),
     }
 }
 
@@ -516,21 +545,86 @@ mod tests {
     #[test]
     fn a_refused_run_is_a_limit_whatever_its_code() {
         for code in [Some(0), Some(1), Some(2), Some(128), None] {
-            let refused = ended(None, Ok(true), code, Vec::new());
+            let refused = ended(None, Ok(true), code, Ok(Vec::new()));
             assert_eq!(refused, Err(GitFailure::limit()), "{code:?}");
-            let plain = ended(None, Ok(false), code, b"x".to_vec());
+            let plain = ended(None, Ok(false), code, Ok(b"x".to_vec()));
             assert_eq!(plain, Ok((code, b"x".to_vec())));
-            let unknown = ended(None, Err(ProcessError::Os(6)), code, Vec::new());
+            let unknown = ended(None, Err(ProcessError::Os(6)), code, Ok(Vec::new()));
             assert_eq!(unknown, Err(GitError::Unavailable.into()), "{code:?}");
+            let unread = ended(None, Ok(false), code, Err(io::ErrorKind::Other.into()));
+            assert_eq!(unread, Err(GitError::Unavailable.into()), "{code:?}");
         }
         // What stopped the run first is what it reports.
         for refused in [Ok(true), Ok(false), Err(ProcessError::Os(6))] {
-            let stopped = ended(Some(GitError::Stale), refused, Some(0), Vec::new());
+            let unread = Err(io::ErrorKind::Other.into());
+            let stopped = ended(Some(GitError::Stale), refused, Some(0), unread);
             assert_eq!(stopped, Err(GitFailure::stale()));
         }
         // Without the refusal, that 1 is an answer: none.
-        let (code, stdout) = ended(None, Ok(false), Some(1), Vec::new()).unwrap();
+        let (code, stdout) = ended(None, Ok(false), Some(1), Ok(Vec::new())).unwrap();
         assert_eq!(answer(code, stdout, 1), Ok(None));
+    }
+
+    /// What is kept ends exactly at the cap, wherever the pipe's pieces end, so the first
+    /// part of the same output is always the same.
+    #[test]
+    fn a_pipe_is_kept_up_to_the_cap() {
+        /// Gives at most seven bytes at a time.
+        struct Slow<'a>(&'a [u8]);
+        impl std::io::Read for Slow<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                let most = buffer.len().min(7);
+                std::io::Read::read(&mut self.0, &mut buffer[..most])
+            }
+        }
+        let bytes: Vec<u8> = (0..100).collect();
+        for (cap, passed) in [
+            (0, true),
+            (50, true),
+            (99, true),
+            (100, false),
+            (101, false),
+        ] {
+            let (total, over) = (Arc::default(), Arc::default());
+            let kept = drain(
+                Slow(&bytes),
+                true,
+                Arc::clone(&total),
+                cap,
+                Arc::clone(&over),
+            );
+            assert_eq!(kept.unwrap(), bytes[..cap.min(100)], "{cap}");
+            assert_eq!(over.load(Ordering::SeqCst), passed, "{cap}");
+            assert_eq!(total.load(Ordering::SeqCst), 100, "read to its end");
+        }
+    }
+
+    /// What came before a read that failed is never taken for the output, not even for its
+    /// first part. A read that was only interrupted goes on.
+    #[test]
+    fn a_pipe_that_fails_is_not_at_its_end() {
+        /// Gives each of these in turn, then the end.
+        struct Told(Vec<Result<&'static [u8], io::ErrorKind>>);
+        impl io::Read for Told {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                if self.0.is_empty() {
+                    return Ok(0);
+                }
+                let bytes = self.0.remove(0)?;
+                buffer[..bytes.len()].copy_from_slice(bytes);
+                Ok(bytes.len())
+            }
+        }
+        let read = |pieces: &[Result<&'static [u8], io::ErrorKind>], cap: usize| {
+            let pipe = Told(pieces.to_vec());
+            drain(pipe, true, Arc::default(), cap, Arc::default()).map_err(|error| error.kind())
+        };
+        let (other, interrupted) = (io::ErrorKind::Other, io::ErrorKind::Interrupted);
+        for cap in [2, 100] {
+            assert_eq!(read(&[Ok(b"one"), Err(other), Ok(b"two")], cap), Err(other));
+        }
+        let whole = read(&[Ok(b"one"), Err(interrupted), Ok(b"two")], 100);
+        assert_eq!(whole, Ok(b"onetwo".to_vec()));
     }
 
     #[test]

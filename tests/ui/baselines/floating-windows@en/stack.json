@@ -225,6 +225,13 @@
       "states": []
     },
     {
+      "bounds": [799.0, 173.0, 438.0, 32.0],
+      "id": "git-window-error",
+      "name": "The selected folder does not contain .git. Select the exact root of the repository; inner folders are not discovered automatically.",
+      "role": "alert",
+      "states": []
+    },
+    {
       "bounds": [789.0, 59.0, 390.0, 35.0],
       "id": "git-window-grip",
       "name": "Git changes",

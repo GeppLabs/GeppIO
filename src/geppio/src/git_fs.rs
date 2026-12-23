@@ -70,6 +70,7 @@
 //! Paths stay here; results carry repository-relative names and fixed messages only.
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -82,14 +83,16 @@ use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::index_entries;
 use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, OUTPUT,
-    STATUS_OUTPUT, TEXT,
+    TEXT,
 };
 use geppio_core::git::listing;
 use geppio_core::git::names::Names;
 use geppio_core::git::patch;
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS};
-use geppio_core::git::{GitChange, GitComparison, GitError, GitFailure, GitReason, GitStatus};
+use geppio_core::git::{
+    GitChange, GitComparison, GitError, GitFailure, GitReason, GitSnapshot, GitStatus,
+};
 use geppio_core::host::Expect;
 use geppio_fs::ListedName;
 use geppio_fs::name as names;
@@ -113,6 +116,7 @@ mod scratch;
 mod several;
 mod tracked;
 mod walk;
+mod whole;
 
 use authority::Authority;
 use base::{Base, Seen};
@@ -123,6 +127,7 @@ use refs::{Head, REFERENCES};
 pub use scratch::note_start;
 use several::Stop;
 use walk::Worktree;
+use whole::OneFile;
 
 type R<T> = Result<T, GitFailure>;
 
@@ -193,7 +198,9 @@ impl Request {
 /// A successful result (`GitResult` with `ok: true`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    Status(GitStatus),
+    /// The snapshot, shared with the store. A question about some files alone that changes no
+    /// row gives back the same one.
+    Status(Arc<GitSnapshot>),
     /// The answer about some files is not enough: a [`Request::Status`] is needed.
     Everything,
     Comparison(GitComparison),
@@ -206,7 +213,7 @@ pub enum Reply {
 /// and the retained history. It travels with the operation that holds it.
 #[derive(Clone, Debug, Default)]
 pub struct GitStore {
-    status: Option<(NodeId, GitStatus)>,
+    status: Option<(NodeId, Arc<GitSnapshot>)>,
     authority: Option<Authority>,
     base: Option<Base>,
     history: Option<(NodeId, HistoryState)>,
@@ -228,17 +235,25 @@ impl GitStore {
     }
 
     /// `revoke`: drops every snapshot (root change, release, a superseded operation). What it
-    /// returns holds the names of the whole index, for the caller to free off its thread.
+    /// returns holds the changes and the names of the whole index, for the caller to free off
+    /// its thread.
+    #[must_use = "freeing it takes a while: not on the interface's thread"]
     pub fn revoke(&mut self) -> impl Send + 'static + use<> {
         self.history = None;
         self.forget()
     }
 
-    /// Drops the status snapshot with all that came with it.
-    fn forget(&mut self) -> Option<Base> {
-        self.status = None;
+    /// Drops the status snapshot with all that came with it; what is large in it is returned.
+    fn forget(&mut self) -> impl Send + 'static + use<> {
         self.authority = None;
-        self.base.take()
+        (self.status.take(), self.base.take())
+    }
+
+    /// Keeps `status` as the snapshot of the root `id`, shared with who asked for it.
+    fn publish(&mut self, id: NodeId, status: GitStatus) -> Arc<GitSnapshot> {
+        let snapshot = Arc::new(GitSnapshot::new(status));
+        self.status = Some((id, snapshot.clone()));
+        snapshot
     }
 
     fn issue(&mut self) -> u64 {
@@ -502,6 +517,8 @@ struct Run<'a> {
     limit: usize,
     /// The memory each Git run may commit ([`Limits::memory`]).
     memory: usize,
+    /// The output of a status ([`Limits::output`]).
+    output: usize,
     timing: Timing,
 }
 
@@ -539,15 +556,31 @@ impl Run<'_> {
     /// once their folder is checked ([`Run::open_objects`]).
     fn invoke(&self, args: &[&str], cap: usize, io: Io<'_>) -> R<Vec<u8>> {
         let objects = self.objects.as_ref().filter(|_| !io.ignore_query);
-        self.call(args, cap, Ok(io), objects)?
-            .ok_or(GitFailure::new(GitError::Unavailable))
+        let reads = objects.map(ObjectFolder::path);
+        self.call(args, cap, objects, |git, args, home, bounds| {
+            let io = Io { reads, ..io };
+            git_process::run(git, args, home, &|| self.cancelled(), bounds, io)
+        })
+    }
+
+    /// The first part of what a reading command prints and whether that is not all of it
+    /// ([`git_process::first_part`]), from the checked object folder: without one, refused.
+    fn first_part(&self, args: &[&str], cap: usize) -> R<(Vec<u8>, bool)> {
+        let objects = self.objects.as_ref();
+        let objects = objects.ok_or(GitFailure::new(GitError::Invalid))?;
+        self.call(args, cap, Some(objects), |git, args, home, bounds| {
+            let reads = objects.path();
+            git_process::first_part(git, args, home, &|| self.cancelled(), bounds, reads)
+        })
     }
 
     /// One Git run that writes in the private copy and is never told where the repository's
     /// objects are: a command that writes objects would refresh the times of those it finds.
     fn prepare(&self, args: &[&str], cap: usize, io: Io<'_>) -> R<Vec<u8>> {
-        self.call(args, cap, Ok(io), None)?
-            .ok_or(GitFailure::new(GitError::Unavailable))
+        self.call(args, cap, None, |git, args, home, bounds| {
+            let io = Io { reads: None, ..io };
+            git_process::run(git, args, home, &|| self.cancelled(), bounds, io)
+        })
     }
 
     /// A read that answers none with the exit code `none` ([`git_process::query`]).
@@ -556,19 +589,27 @@ impl Run<'_> {
         if QUERY_NONE.with(|q| args.first().is_some_and(|a| q.borrow().contains(a))) {
             return Ok(None);
         }
-        self.call(args, 4096, Err(none), self.objects.as_ref())
+        let objects = self.objects.as_ref();
+        let reads = objects.map(ObjectFolder::path);
+        self.call(args, 4096, objects, |git, args, home, bounds| {
+            git_process::query(git, args, home, &|| self.cancelled(), bounds, none, reads)
+        })
     }
 
-    /// One Git run on the private copy: [`git_process::run`] with `Ok(io)`, or a query that
-    /// answers none with the exit code in `Err`. The object folder it is told about, if any,
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    /// One Git run on the private copy: `run`, with the executable, the full arguments, the
+    /// temporary home and the bounds. The object folder it is told about, if any (`objects`),
     /// is the one checked, right before and right after it ([`ObjectFolder::unchanged`]).
-    fn call(
+    fn call<T>(
         &self,
         args: &[&str],
         cap: usize,
-        io: Result<Io<'_>, i32>,
         objects: Option<&ObjectFolder>,
-    ) -> R<Option<Vec<u8>>> {
+        run: impl FnOnce(&str, &[String], &Path, Bounds) -> R<T>,
+    ) -> R<T> {
         self.check()?;
         let home = self
             .temporary
@@ -576,9 +617,6 @@ impl Run<'_> {
             .ok_or(GitFailure::new(GitError::Invalid))?;
         let mut full = self.base.clone();
         full.extend(args.iter().map(|a| (*a).to_owned()));
-        let cancel = self.cancel;
-        let cancelled = || cancel.load(Ordering::SeqCst);
-        let (executable, home) = (&self.executable, Path::new(home));
         if let Some(folder) = objects {
             #[cfg(test)]
             edit_objects(args, false);
@@ -586,7 +624,6 @@ impl Run<'_> {
             #[cfg(test)]
             edit_objects(args, true);
         }
-        let reads = objects.map(ObjectFolder::path);
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         let bounds = Bounds {
             output: cap,
@@ -594,15 +631,7 @@ impl Run<'_> {
             memory: self.memory,
         };
         self.timing.ran();
-        let output = match io {
-            Ok(io) => {
-                let io = Io { reads, ..io };
-                git_process::run(executable, &full, home, &cancelled, bounds, io).map(Some)
-            }
-            Err(none) => {
-                git_process::query(executable, &full, home, &cancelled, bounds, none, reads)
-            }
-        }?;
+        let output = run(&self.executable, &full, Path::new(home), bounds)?;
         self.check()?;
         self.folder()?;
         if let Some(folder) = objects {
@@ -715,43 +744,6 @@ impl Run<'_> {
         })
     }
 
-    fn status(
-        &mut self,
-        store: &mut GitStore,
-        tree: &Worktree,
-        format: ObjectFormat,
-    ) -> R<git_status::Answer> {
-        self.verify(tree)?;
-        self.timing.mark(Phase::Verify);
-        let output = self.invoke(&STATUS, STATUS_OUTPUT, Io::default())?;
-        self.timing.mark(Phase::Status);
-        let answer = git_status::parse(&output, format, &mut || store.issue())?;
-        self.timing.mark(Phase::Parse);
-        self.verify(tree)?;
-        self.timing.mark(Phase::Verify);
-        Ok(answer)
-    }
-
-    /// The changes of the whole project, and the `HEAD` they were compared with.
-    fn whole(
-        &mut self,
-        store: &mut GitStore,
-        tree: &Worktree,
-        format: ObjectFormat,
-    ) -> R<(Head, Vec<GitChange>)> {
-        let answer = match self.status(store, tree, format) {
-            // Git fails where `HEAD` leads to nothing it can compare: its own reading says so.
-            Err(error) if error.kind == GitError::Unavailable => {
-                self.head(&mut store.known, format)?;
-                return Err(error);
-            }
-            other => other?,
-        };
-        let head = self.told(&mut store.known, (answer.oid, answer.branch), format)?;
-        self.timing.mark(Phase::Setup);
-        Ok((head, answer.changes))
-    }
-
     /// `objects`: checked `cat-file` batches of at most a page of objects, each hashed with
     /// the `format`'s digest.
     fn objects(&self, oids: &[String], kind: ObjectKind, format: ObjectFormat) -> R<Vec<Vec<u8>>> {
@@ -841,6 +833,7 @@ pub fn run_with(
         nodes: 0,
         limit: limits.nodes,
         memory: limits.memory,
+        output: limits.output,
         timing: Timing::start(),
     };
     let mut checked_head = false;
@@ -950,7 +943,7 @@ fn body(
             .status
             .as_ref()
             .filter(|(r, _)| *r == run.root.id)
-            .and_then(|(_, status)| status.changes.iter().find(|c| c.id == id).cloned())
+            .and_then(|(_, status)| status.change(id).cloned())
     });
     let authority = store.authority.clone();
     if mutation.is_some() && (selected.is_none() || authority.is_none()) {
@@ -1110,9 +1103,11 @@ fn shown(
     metadata: String,
     mut seen: Seen<'_>,
 ) -> R<Reply> {
-    let (head, mut changes) = run.whole(store, &seen.tree, seen.config.format())?;
+    let (head, mut changes, more) = run.whole(store, &seen.tree, seen.config.format())?;
     store.known.keep(seen.tree.answers(path, run.stop())?);
-    let files = run.authorize(path, Some(&seen.tree), seen.ordinary, changes.iter_mut())?;
+    // An action shows in the list alone, so the files past it are not read.
+    let rows = git_status::listed_mut(&mut changes);
+    let files = run.authorize(path, Some(&seen.tree), seen.ordinary, rows)?;
     if metadata != run.metadata_witness(git, true)? {
         return Err(GitFailure::stale());
     }
@@ -1128,8 +1123,10 @@ fn shown(
         branch,
         detached,
         changes,
+        more,
     };
-    store.status = Some((run.root.id, status.clone()));
+    let status = store.publish(run.root.id, status);
+    run.timing.mark(Phase::Parse);
     store.authority = Some(Authority { metadata, files });
     store.base = left.ok();
     Ok(Reply::Status(status))
@@ -1142,7 +1139,7 @@ fn compare(store: &GitStore, run: &Run<'_>, path: &str, id: u64, format: ObjectF
         .status
         .as_ref()
         .filter(|(r, _)| *r == run.root.id)
-        .and_then(|(_, s)| s.changes.iter().find(|c| c.id == id).cloned())
+        .and_then(|(_, status)| status.change(id).cloned())
         .ok_or_else(GitFailure::stale)?;
     if change.untracked || change.conflict {
         return Err(GitFailure::unsupported());
@@ -1222,7 +1219,11 @@ fn mutate(store: &mut GitStore, run: &mut Run<'_>, write: Write<'_>) -> R<Reply>
     } = write;
     let working = join(path, &change.name);
     let index_path = paths::join(git, "index");
-    let fresh = run.status(store, tree, format)?.changes;
+    let mut file = OneFile {
+        name: &change.name,
+        new: change.untracked,
+    };
+    let fresh = run.rows_of(file, store, tree, format)?;
     let fresh = fresh.iter().find(|entry| entry.name == change.name);
     let same = fresh.is_some_and(|f| {
         f.index == change.index
@@ -1306,7 +1307,10 @@ fn mutate(store: &mut GitStore, run: &mut Run<'_>, write: Write<'_>) -> R<Reply>
             run.prepare(&args, OUTPUT, Io::default())?;
         }
     }
-    let prospective = run.status(store, tree, format)?.changes;
+    // By now the index has the file, or no longer lists it: a rename or a conflict is between
+    // files of the index and of `HEAD`.
+    file.new = false;
+    let prospective = run.rows_of(file, store, tree, format)?;
     if prospective.iter().any(|e| {
         (e.name == change.name || e.previous.as_deref() == Some(change.name.as_str()))
             && (e.previous.is_some() || e.conflict)
@@ -1714,6 +1718,8 @@ mod tests_index;
 #[cfg(test)]
 mod tests_known;
 #[cfg(test)]
+mod tests_many;
+#[cfg(test)]
 mod tests_memory;
 #[cfg(test)]
 mod tests_places;
@@ -1723,6 +1729,8 @@ mod tests_reads;
 mod tests_scoped;
 #[cfg(test)]
 mod tests_tracked;
+#[cfg(test)]
+mod tests_writes;
 
 #[cfg(test)]
 mod tests {
@@ -1995,7 +2003,23 @@ mod tests {
 
     #[cfg(windows)]
     pub(super) fn status_of(store: &mut GitStore, root: &Root) -> GitStatus {
-        match run(store, Request::Status, root, &AtomicBool::new(false)) {
+        snapshot_of(store, root, Limits::default()).status().clone()
+    }
+
+    /// The snapshot of a status with `limits`, as the store shares it.
+    #[cfg(windows)]
+    pub(super) fn snapshot_of(
+        store: &mut GitStore,
+        root: &Root,
+        limits: Limits,
+    ) -> Arc<GitSnapshot> {
+        match run_with(
+            store,
+            Request::Status,
+            root,
+            &AtomicBool::new(false),
+            limits,
+        ) {
             Ok(Reply::Status(status)) => status,
             other => panic!("status: {other:?}"),
         }
@@ -2678,6 +2702,7 @@ mod tests {
             nodes: 0,
             limit: limits.nodes,
             memory: limits.memory,
+            output: limits.output,
             timing: Timing::start(),
         }
     }

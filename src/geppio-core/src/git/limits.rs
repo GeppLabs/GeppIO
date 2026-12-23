@@ -1,21 +1,24 @@
 //! The bounds of a Git operation and of the history.
 
-/// Changed files in one snapshot.
-pub const ENTRIES: usize = 512;
+/// The most changes the panel lists. Where there are more, it says how many.
+pub const LISTED: usize = 512;
+/// Changes one snapshot holds, each counted and with its badge. Past them it only says that
+/// there are more.
+pub const CHANGES: usize = 10_000;
 /// Bytes of one Git command's combined output (stdout and stderr).
 pub const OUTPUT: usize = 512 * 1024;
-/// Bytes of one status's output: as many of its rows as may be shown, each with its modes and
-/// object names, beside the [`OUTPUT`] of their paths.
-pub const STATUS_OUTPUT: usize = OUTPUT + ENTRIES * 256;
+/// Bytes of one status's output: for each of the [`CHANGES`] of a snapshot, some 600 for its
+/// path beside its modes and object names.
+pub const STATUS_OUTPUT: usize = 8 * 1024 * 1024;
 /// Bytes per compared or staged text.
 pub const TEXT: usize = 256 * 1024;
 /// Bytes of the metadata one operation reads: what it copies, and the index.
 pub const METADATA: usize = 64 * 1024 * 1024;
 /// Bytes of the names of an index's entries and of the folders they are in, each folder once:
 /// what an operation keeps of them; and, on their own, of the names of the folders and links it
-/// finds in the working tree. At the most entries of an operation ([`NODES`]) it is 167 bytes
-/// for each, folders included, more than a project's take; a small index can stand for
-/// gigabytes.
+/// finds in the working tree, and of the folders the changes of a snapshot are in. At the most
+/// entries of an operation ([`NODES`]) it is 167 bytes for each, folders included, more than a
+/// project's take; a small index can stand for gigabytes.
 pub const NAMES: usize = 32 * 1024 * 1024;
 /// Bytes of Git's listing of such an index: each row has its mark, its mode, its object's name
 /// and its stage beside the name.

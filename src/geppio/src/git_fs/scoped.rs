@@ -19,12 +19,14 @@
 //! deadline and a private folder that stays behind are failures here.
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::sync::Arc;
 
 use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::config::RefStorage;
-use geppio_core::git::limits::STATUS_OUTPUT;
 use geppio_core::git::names::{Found, fold};
-use geppio_core::git::{GitFailure, GitStatus, merge, owed, status as git_status};
+use geppio_core::git::{
+    GitChange, GitFailure, GitSnapshot, GitStatus, merge, owed, status as git_status,
+};
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
 
@@ -42,6 +44,13 @@ use crate::host_fs::HostFs;
 
 /// The files' answer is not enough on its own ([`Reply::Everything`]).
 const NOT_ALONE: GitFailure = GitFailure::unsupported();
+
+/// Whether a row of another file than `names` is in the list without its actions decided: it
+/// just came into it. Deciding them reads that file, and nobody looked at the way to it.
+fn undecided(changes: &[GitChange], names: &[String]) -> bool {
+    let mut listed = git_status::listed(changes);
+    listed.any(|(_, change)| !change.decided() && !names.contains(&change.name))
+}
 
 /// What stands on the way to the files asked about.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -75,11 +84,18 @@ impl Run<'_> {
     }
 
     /// [`Self::scoped`] on `base`; any refusal means that the files' answer is not enough.
-    fn answer(&mut self, store: &mut GitStore, base: &mut Base, files: &[String]) -> R<GitStatus> {
+    fn answer(
+        &mut self,
+        store: &mut GitStore,
+        base: &mut Base,
+        files: &[String],
+    ) -> R<Arc<GitSnapshot>> {
         let root = self.folder()?;
         let held = store.status.as_ref().filter(|(id, _)| *id == self.root.id);
         let snapshot = held.map(|(_, status)| status.clone()).ok_or(NOT_ALONE)?;
-        if base.root != *self.root || !owed::fits(files.iter()) {
+        let held = snapshot.status();
+        // Of a snapshot that is not all of the changes, nobody knows what it left out.
+        if held.more || base.root != *self.root || !owed::fits(files.iter()) {
             return Err(NOT_ALONE);
         }
         let git = paths::join(&root, ".git");
@@ -88,21 +104,11 @@ impl Run<'_> {
         if program != base.program || self.steering(&git)? != base.steering {
             return Err(NOT_ALONE);
         }
-        let mut names = Vec::new();
-        for file in files {
-            let name = self.spelled(&root, file)?;
-            match base.names.find(&name) {
-                Found::AsNamed => names.push(name),
-                Found::InSubmodule => {}
-                Found::Otherwise => return Err(NOT_ALONE),
-            }
-        }
-        names.sort();
-        names.dedup();
+        let names = self.asked(&root, files, base)?;
         if names.is_empty() {
             return Ok(snapshot);
         }
-        if !merge::settled(&snapshot.changes, &names) {
+        if !merge::settled(&held.changes, &names) {
             return Err(NOT_ALONE);
         }
         let way = self.way(&root, &names, base)?;
@@ -126,18 +132,24 @@ impl Run<'_> {
         let mut args = STATUS.to_vec();
         args.push("--");
         args.extend(names.iter().map(String::as_str));
-        let output = self.invoke(&args, STATUS_OUTPUT, Io::default())?;
+        let output = self.invoke(&args, self.output, Io::default())?;
         self.timing.mark(Phase::Status);
-        // Its `HEAD` is the one of the private folder.
-        let fresh = git_status::parse(&output, base.format, &mut || store.issue())?;
-        let merged = merge::merge(&snapshot.changes, &names, fresh.changes);
+        // Its `HEAD` is the one of the private folder. Its files' rows are few: an output that
+        // passes the bound is refused, never read in part.
+        let keep = git_status::Keep::First { cut: false };
+        let fresh = git_status::parse(&output, base.format, keep, &mut || store.issue())?;
+        let merged = merge::merge(&held.changes, &names, fresh.changes);
         let mut changes = merged.ok_or(NOT_ALONE)?;
+        if undecided(&changes, &names) {
+            return Err(NOT_ALONE);
+        }
         self.timing.mark(Phase::Parse);
         // Before the files are read: a folder of the way can be a link by now.
         if self.way(&root, &names, base)? != way {
             return Err(NOT_ALONE);
         }
-        let rows = changes.iter_mut().filter(|c| names.contains(&c.name));
+        let asked = |change: &GitChange| names.contains(&change.name);
+        let rows = git_status::listed_mut(&mut changes).filter(|change| asked(change));
         let witnesses = self.authorize(&root, None, base.ordinary, rows)?;
         if self.steering(&git)? != base.steering {
             return Err(NOT_ALONE);
@@ -147,16 +159,42 @@ impl Run<'_> {
         // The other rows keep their witnesses, and the metadata's is the whole status's: a
         // write compares both with the disk.
         let authority = store.authority.as_mut().ok_or(NOT_ALONE)?;
-        for row in snapshot.changes.iter().filter(|c| names.contains(&c.name)) {
+        for row in held.changes.iter().filter(|c| asked(c)) {
             authority.files.remove(&row.id);
         }
         authority.files.extend(witnesses);
+        // The same rows are the same snapshot, by its address too: nobody makes anything again
+        // from it.
+        if changes == held.changes {
+            return Ok(snapshot);
+        }
         let status = GitStatus {
+            name: held.name.clone(),
+            branch: held.branch.clone(),
+            detached: held.detached,
             changes,
-            ..snapshot
+            more: false,
         };
-        store.status = Some((self.root.id, status.clone()));
+        let status = store.publish(self.root.id, status);
+        self.timing.mark(Phase::Parse);
         Ok(status)
+    }
+
+    /// The names of `files` as the disk spells them, in order and once each, without those
+    /// inside a submodule, whose changes are not asked for.
+    fn asked(&self, root: &str, files: &[String], base: &Base) -> R<Vec<String>> {
+        let mut names = Vec::new();
+        for file in files {
+            let name = self.spelled(root, file)?;
+            match base.names.find(&name) {
+                Found::AsNamed => names.push(name),
+                Found::InSubmodule => {}
+                Found::Otherwise => return Err(NOT_ALONE),
+            }
+        }
+        names.sort();
+        names.dedup();
+        Ok(names)
     }
 
     /// `name` as the disk spells it. Each folder is looked at before what is below it, so

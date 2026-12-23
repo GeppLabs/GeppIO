@@ -10,7 +10,7 @@ use geppio_core::explorer::write::Mutation;
 use geppio_core::explorer::{
     ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind,
 };
-use geppio_core::git::{GitChange, GitStatus};
+use geppio_core::git::{GitChange, GitSnapshot, GitStatus};
 use geppui::RowKey;
 use geppui::testing::ViewTest;
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
@@ -682,12 +682,14 @@ fn a_created_item_stays_in_view(cx: &mut TestAppContext) {
             wb.git.root = root;
             wb.git.busy = false;
             wb.git.error = None;
-            wb.git.status = Some(GitStatus {
+            let status = GitStatus {
                 name: "project".into(),
                 branch,
                 detached: false,
                 changes: Vec::new(),
-            });
+                more: false,
+            };
+            wb.git.status = Some(Arc::new(GitSnapshot::new(status)));
             cx.notify();
         });
         app.settle();
@@ -752,10 +754,11 @@ fn one_change(app: &mut ViewTest<Workbench>) {
     let root = app.read(|wb, _| wb.explorer.session().root().map(|root| root.id));
     app.update(|wb, _, cx| {
         wb.git.root = root;
-        wb.git.status = Some(GitStatus {
+        let status = GitStatus {
             name: "project".into(),
             branch: "main".into(),
             detached: false,
+            more: false,
             changes: vec![GitChange {
                 id: 1,
                 name: "notes.txt".into(),
@@ -768,7 +771,8 @@ fn one_change(app: &mut ViewTest<Workbench>) {
                 unstage: false,
                 action_reason: None,
             }],
-        });
+        };
+        wb.git.status = Some(Arc::new(GitSnapshot::new(status)));
         cx.notify();
     });
 }
@@ -779,12 +783,10 @@ fn a_row_reads_its_git_change_after_its_name(cx: &mut TestAppContext) {
     let (app, _) = opened.parts();
     one_change(app);
     let notes = id_of(app, "notes.txt");
-    let status = app.read(|wb, _| wb.git.status.clone());
-    let decorations = geppio_core::git::labels::decorations(status.as_ref());
-    let expected = decorations
-        .files
-        .get("notes.txt")
-        .map(|d| TR.text(&d.description));
+    let snapshot = app.read(|wb, _| wb.git.status.clone());
+    let snapshot = snapshot.expect("the snapshot");
+    let decoration = snapshot.badges().files.get("notes.txt");
+    let expected = decoration.map(|d| TR.text(&d.description));
     assert!(expected.is_some());
     let row = row_element(app, "notes.txt");
     assert_eq!(row.description, expected);

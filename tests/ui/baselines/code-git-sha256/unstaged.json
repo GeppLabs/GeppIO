@@ -142,21 +142,21 @@
     },
     {
       "bounds": [242.0, 329.0, 63.0, 21.0],
-      "id": "git-code-action-index-20",
+      "id": "git-code-action-index-12",
       "name": "Despreparar src/main.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [259.0, 387.0, 46.0, 21.0],
-      "id": "git-code-action-working-19",
+      "id": "git-code-action-working-11",
       "name": "Preparar notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [259.0, 445.0, 46.0, 21.0],
-      "id": "git-code-action-working-21",
+      "id": "git-code-action-working-13",
       "name": "Preparar draft.txt",
       "role": "button",
       "states": []
@@ -170,21 +170,21 @@
     },
     {
       "bounds": [74.0, 326.0, 164.0, 28.0],
-      "id": "git-code-file-index-20",
+      "id": "git-code-file-index-12",
       "name": "src/main.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [74.0, 384.0, 181.0, 28.0],
-      "id": "git-code-file-working-19",
+      "id": "git-code-file-working-11",
       "name": "notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [74.0, 442.0, 181.0, 28.0],
-      "id": "git-code-file-working-21",
+      "id": "git-code-file-working-13",
       "name": "draft.txt",
       "role": "button",
       "states": []
