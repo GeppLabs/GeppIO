@@ -669,6 +669,7 @@
  "git.stage_hint": "Stage the file saved on disk; the draft is not saved.",
  "git.stage_named": "Stage {0}",
  "git.stage_not_ordinary": "Renames, conflicts, modes and special indexes do not allow this action.",
+ "git.stage_other_spelling": "This path differs in the index: in uppercase and lowercase letters, or in what is a file and what is a folder.",
  "git.stage_out_of_bounds": "File outside the safe limits for staging (up to 256 KiB, no links).",
  "git.status_added": "Added",
  "git.status_conflict": "Conflict",

@@ -8,10 +8,9 @@
 //!   One runs at a time; a result is applied only while its root and generation are current,
 //!   but for the rows of some files alone, which were right when Git ran: what changed since
 //!   is asked about next.
-//! - [`crate::git_queue`] says when a query runs, and about what. A confirmed index action is
-//!   followed by the whole status at once.
-//! - An index action whose outcome is uncertain holds every automatic query until the next
-//!   explicit refresh.
+//! - [`crate::git_queue`] says when a query runs, and about what, and what each failure holds
+//!   until something can change it: an index action whose outcome is uncertain holds every
+//!   automatic query until the next explicit refresh.
 //! - The floating window keeps its position only while open (it is kept in the
 //!   shell, not in `workbench.json`).
 use std::rc::Rc;
@@ -39,7 +38,7 @@ use gpui::{
 };
 
 use crate::git_fs::{self, GitStore, Reply, Request, Root};
-use crate::git_queue::{Asking, Rest};
+use crate::git_queue::{Asking, Hold, Rest};
 use crate::git_text;
 use crate::git_trace::{Moment, Runs};
 use crate::i18n::{Msg, Text};
@@ -127,7 +126,7 @@ pub struct GitUi {
     /// What Git is still to be asked: the snapshot shown waits for its replacement, and
     /// nothing it authorizes can start.
     pub(crate) owed: Owed,
-    pub(crate) requires_refresh: bool,
+    pub(crate) hold: Hold,
     pub(crate) history_generation: u64,
     pub(crate) pending_history: bool,
     reading_history: bool,
@@ -136,7 +135,7 @@ pub struct GitUi {
     pub(crate) asking: Option<Asking>,
     /// When a status of the whole project may next follow a file's answer.
     pub(crate) rest: Rest,
-    /// The time, for [`Self::rest`].
+    /// The time, for [`Self::rest`] and [`Self::hold`].
     pub(crate) clock: Arc<dyn Fn() -> Instant>,
     /// Staging or unstaging is running (`indexWriting`), and since when.
     writing: bool,
@@ -191,7 +190,7 @@ impl GitUi {
             history_error: None,
             generation: 0,
             owed: Owed::default(),
-            requires_refresh: false,
+            hold: Hold::default(),
             history_generation: 0,
             pending_history: false,
             reading_history: false,
@@ -213,7 +212,8 @@ impl GitUi {
         }
     }
 
-    /// An index action is running: the Explorer and the documents wait (`indexWriting`).
+    /// An index action is running: the Explorer and the documents wait (`indexWriting`). The
+    /// status that follows it holds nothing.
     pub fn index_writing(&self) -> bool {
         self.running && self.writing
     }
@@ -261,12 +261,12 @@ impl GitUi {
 
     /// Whether the panel says that Git runs, in a line above the rows. A status nobody asked
     /// for has none, so the rows stay where they are; one that was asked for keeps it while a
-    /// file's question goes first.
+    /// file's question goes first, and one that an index action owes, from the action on.
     fn announced(&self) -> bool {
         match self.asking {
             Some(Asking::Files) => self.owed.owes_everything(),
             Some(Asking::Following) => false,
-            Some(Asking::Project) | None => self.busy,
+            Some(Asking::Project) | None => self.busy || self.hold.owes(),
         }
     }
 
@@ -459,7 +459,9 @@ impl Workbench {
 
     /// "Preparar" / "Despreparar" (`mutate`).
     fn git_mutate(&mut self, stage: bool, id: u64, cx: &mut Context<Self>) {
-        if self.git.mode == GitMode::Changes && self.git.settled() {
+        // A closing window starts none: its end would be nobody's to see.
+        let shown = self.git.mode == GitMode::Changes && !self.window_closing();
+        if shown && self.git.settled() {
             let request = match stage {
                 true => Request::Stage(id),
                 false => Request::Unstage(id),
@@ -516,7 +518,7 @@ impl Workbench {
 
     /// `query`: the whole status or some files' rows, a comparison or an index action.
     pub(crate) fn git_query(&mut self, request: Request, cx: &mut Context<Self>) {
-        if self.git.running || self.editing() || self.git.requires_refresh {
+        if self.git.running || self.editing() || self.git.hold.holds() {
             return;
         }
         let Some(root) = self.git_root() else {
@@ -535,9 +537,10 @@ impl Workbench {
             _ => None,
         };
         git.writing = matches!(request, Request::Stage(_) | Request::Unstage(_));
-        // An index action ends with a status of the whole project.
-        if request == Request::Status || git.writing {
-            git.rest.began((git.clock)());
+        if request == Request::Status {
+            let now = (git.clock)();
+            git.rest.began(now);
+            git.hold.began(now);
         }
         git.writing_since = git.writing.then(Instant::now);
         git.busy = true;
@@ -570,17 +573,12 @@ impl Workbench {
                 )),
                 _ => None,
             };
-            // A confirmed index action is followed by the fresh status.
-            let refreshed = matches!(result, Ok(Reply::Mutated))
-                .then(|| run(&mut store, Request::Status, &root, &cancel));
-            (store, root, (result, ran), diff, refreshed)
+            (store, root, (result, ran), diff)
         });
         cx.spawn(async move |this, cx| {
-            let (store, root, result, diff, refreshed) = task.await;
+            let (store, root, result, diff) = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.git_query_done(
-                    store, root, request, generation, result, diff, refreshed, cx,
-                )
+                this.git_query_done(store, root, request, generation, result, diff, cx)
             });
         })
         .detach();
@@ -596,7 +594,6 @@ impl Workbench {
         generation: u64,
         (result, ran): (Result<Reply, GitFailure>, Duration),
         diff: Option<SideBySide>,
-        refreshed: Option<Result<Reply, GitFailure>>,
         cx: &mut Context<Self>,
     ) {
         let entered = Moment::now();
@@ -615,36 +612,35 @@ impl Workbench {
         git.interactive = false;
         let mutation = matches!(request, Request::Stage(_) | Request::Unstage(_));
         let scoped = matches!(request, Request::Paths(_));
-        let snapshot = scoped || request == Request::Status;
+        let whole = request == Request::Status;
         let latest = generation == git.generation || scoped;
-        let failure = result.as_ref().err().map(|f| f.kind);
-        let disturbed = git.rest.passes(asking, failure);
-        let current = git.root == Some(root.id) && (latest || mutation) && !disturbed;
+        let mut failure = result.as_ref().err().copied();
+        let mut disturbed = git.rest.passes(asking, failure.map(|f| f.kind));
+        let here = git.root == Some(root.id);
+        // The status that an index action owes, cut short by files that changed: it starts again
+        // below, or the wait for it ends here.
+        let cut = !latest || failure.is_some_and(|f| f.kind.is_passing());
+        let cut = here && whole && cut && git.hold.owes();
+        if cut {
+            disturbed = git.starts_again(!latest);
+            failure = failure.or(Some(GitFailure::stale()));
+        }
+        let current = here && (latest || mutation || cut) && !disturbed;
         // Not an answer yet: the whole status starts below, in this same update.
         let everything = matches!(result, Ok(Reply::Everything));
         let answered = matches!(result, Ok(Reply::Status(_)));
         let mut unchanged = false;
         let mut gone = None;
         if current {
-            match &result {
-                Err(failure) => {
-                    if failure.kind == GitError::Uncertain {
-                        git.requires_refresh = true;
-                        git.owed = Owed::default();
-                    }
-                    git.error = Some(failure.message().into());
-                    git.code = Some(failure.kind);
-                    // A failed status clears the snapshot it would have replaced.
-                    let stale = matches!(failure.kind, GitError::Stale | GitError::Uncertain);
-                    if stale || snapshot {
-                        gone = git.status.take();
-                    }
-                }
-                Ok(reply) if latest => match reply {
+            match (failure, &result) {
+                (Some(failure), _) => gone = git.failed(&request, failure),
+                (None, Ok(Reply::Mutated)) => git.index_written(),
+                (None, Ok(reply)) if latest => match reply {
                     Reply::Status(status) => {
                         let same = |held: &Arc<GitSnapshot>| Arc::ptr_eq(held, status);
                         unchanged = scoped && git.status.as_ref().is_some_and(same);
                         gone = git.status.replace(status.clone());
+                        git.hold.told();
                     }
                     Reply::Everything => {
                         git.owed.everything();
@@ -655,31 +651,15 @@ impl Workbench {
                     }
                     _ => git.comparison = None,
                 },
-                Ok(_) => {}
-            }
-            if matches!(result, Ok(Reply::Mutated)) {
-                gone = git.status.take();
-                match &refreshed {
-                    Some(Ok(Reply::Status(status))) if generation == git.generation => {
-                        git.status = Some(status.clone());
-                    }
-                    Some(Err(failure)) => {
-                        git.requires_refresh = true;
-                        git.owed = Owed::default();
-                        git.code = Some(failure.kind);
-                        git.error =
-                            Some(Text::new(Msg::GitIndexRefreshFailed).arg(failure.message()));
-                    }
-                    _ => {}
-                }
+                _ => {}
             }
         }
-        if current && snapshot && !everything {
-            self.git_status_applied(scoped, &result, ran, entered, phases);
+        if current && (scoped || whole) && !everything {
+            self.git_status_applied(scoped, failure, ran, entered, phases);
         }
         // A snapshot nobody else holds by now is freed off the interface's thread.
         self.explorer.tree.mark(self.git.status.as_ref());
-        self.explorer.tree.drop_later((gone, result, refreshed));
+        self.explorer.tree.drop_later((gone, result));
         if self.git.comparison.is_none() {
             self.git.trigger = None;
         } else {
@@ -1026,7 +1006,7 @@ impl Workbench {
         if let Some(error) = git
             .error
             .as_ref()
-            .filter(|_| !history || git.requires_refresh)
+            .filter(|_| !history || git.hold.in_doubt())
         {
             let error = tr.text(error);
             panel = panel.child(

@@ -142,21 +142,21 @@
     },
     {
       "bounds": [260.0, 329.0, 45.0, 21.0],
-      "id": "git-code-action-index-2",
+      "id": "git-code-action-index-<change-1>",
       "name": "Unstage src/main.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [272.0, 387.0, 33.0, 21.0],
-      "id": "git-code-action-working-1",
+      "id": "git-code-action-working-<change-2>",
       "name": "Stage notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [272.0, 445.0, 33.0, 21.0],
-      "id": "git-code-action-working-3",
+      "id": "git-code-action-working-<change-3>",
       "name": "Stage draft.txt",
       "role": "button",
       "states": []
@@ -170,21 +170,21 @@
     },
     {
       "bounds": [74.0, 326.0, 182.0, 28.0],
-      "id": "git-code-file-index-2",
+      "id": "git-code-file-index-<change-1>",
       "name": "src/main.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [74.0, 384.0, 194.0, 28.0],
-      "id": "git-code-file-working-1",
+      "id": "git-code-file-working-<change-2>",
       "name": "notes.txt",
       "role": "button",
       "states": []
     },
     {
       "bounds": [74.0, 442.0, 194.0, 28.0],
-      "id": "git-code-file-working-3",
+      "id": "git-code-file-working-<change-3>",
       "name": "draft.txt",
       "role": "button",
       "states": []

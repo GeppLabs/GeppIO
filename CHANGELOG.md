@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.79
+
+- After Stage or Unstage, you can type, save, use the Explorer and close the window as soon as GeppIO has written the repository's index. Before, all of that also waited for the check of the project that follows. In a project of 100,000 files, the window is free after about 6.0 s instead of 9.4 s.
+- During that check the rows of the Git panel stay dimmed, since they are from before the action, and the tooltip of Stage and Unstage asks you to wait for Git. A save starts the check again, but not once 30 seconds have passed since it first started: then the panel says that the index was updated and that the new query failed, and waits for "Refresh Git". A check that fails because other programs change files is tried up to three more times.
+- When a project does not fit in the 15 seconds of a Git operation, or in a Git limit, a save no longer checks it again. The message stays until you use "Refresh Git" or "Refresh tree", open the project again, or save, create or rename a `.gitignore` in GeppIO. Each of these checks the project once.
+- A check that GeppIO starts by itself after a save, and that does not end in 15 seconds, no longer removes the rows of the Git panel the first time.
+- A replacement in many files now checks the whole project once, at its end, where a check of the whole project is needed. Before, each replaced file started one.
+- Stage and Unstage are no longer offered for a file when the repository's index has its name, or the name of a folder it is in, in another letter case, or has a file in place of a folder or the reverse. The action's tooltip says why. Before, the action could fail with the message that the outcome was uncertain, or leave names in the index that cannot exist together on the disk, after which GeppIO refused every action in that project.
+- The limit of 32 MiB for the names in a project's Git state now also counts the names of the changed files and a fixed amount for each folder with changes. When the counted changes are in too many folders (about 140,000 with short names, nested ones included, and fewer with longer ones), the project shows the message that a Git limit was exceeded, which does not name this limit.
+- The rest is test tooling: the recorded results of the application cases number the changes, the commits and the files of a commit in the Git panel by the order they are shown in, so they no longer depend on how many times GeppIO asked Git.
+
 ## 0.2.0-beta.78
 
 - A project with more than 512 changes now shows its Git state. Before, it showed the message that a Git limit was exceeded, which no longer names 512 changes. The Git panel lists the first 512 changes, conflicts first, and says how many there are; each group's title counts all of its changes. Up to 10,000 changes are counted. Beyond that the panel, the Explorer's Git line and the status bar say "more than 10,000", and the numbers of the groups and folders are those of the counted changes.

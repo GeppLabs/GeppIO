@@ -12,8 +12,8 @@
 //!   snapshot model and which of its changes are listed.
 //! - [`snapshot`]: a snapshot with what the views show of it, made once and shared.
 //! - [`owed`], [`names`] and [`merge`]: a status asked about some files alone: what is owed
-//!   to Git, whether the index knows a file by the disk's name for it, and the answer put in
-//!   the place of the files' last rows.
+//!   to Git, whether the index knows a file by the disk's name for it, which also decides
+//!   whether an action is offered, and the answer put in the place of the files' last rows.
 //! - [`listing`]: `ls-files --stage` and `ls-tree` rows, the order of an index's entries, a
 //!   printed object name, the branch and the object Git prints for `HEAD`, `packed-refs` rows
 //!   and the tables `reftable/tables.list` names.

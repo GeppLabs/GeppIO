@@ -323,7 +323,7 @@ fn stage_waits_for_the_pending_status(cx: &mut TestAppContext) {
     assert_eq!(lines(app), ["git-window-file-index-3"]);
 }
 
-/// Another project opens, with a `notes.txt` of its own and no grant behind it.
+/// Another project opens, with a `notes.txt` of its own: its first status is the next reply.
 pub(super) fn another_project(app: &mut ViewTest<Workbench>) {
     let root = node(999, "other".into(), NodeKind::Directory);
     let notes = node(1000, "notes.txt".into(), NodeKind::File);
@@ -344,9 +344,10 @@ pub(super) fn another_project(app: &mut ViewTest<Workbench>) {
 fn a_root_change_still_clears_the_badges(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
-    with_one_change(app);
-    // Another project, with a `notes.txt` of its own and no grant behind it: its status
-    // never starts, and the previous project's snapshot never shows for it.
+    let script = with_one_change(app);
+    // Another project, with a `notes.txt` of its own, whose status fails: the previous
+    // project's snapshot never shows for it.
+    script.then(Err(GitFailure::new(GitError::NotRepository)));
     work(app);
     another_project(app);
     assert!(app.exists(&row_of(app, "notes.txt")));
@@ -381,20 +382,21 @@ fn a_failed_status_still_shows_its_message(cx: &mut TestAppContext) {
     assert_eq!(last["error"], "timeout");
     assert!(last["changes"].is_null());
     // The same when Git fails about one file; the next save then asks about everything.
-    for change in [(2, "notes.txt", ' ', 'M'), (3, "notes.txt", ' ', 'M')] {
-        script.status(&[change]);
+    script.status(&[(2, "notes.txt", ' ', 'M')]);
+    refresh(app);
+    for change in [(3, "notes.txt", ' ', 'M'), (4, "notes.txt", ' ', 'M')] {
         script.then(Err(failure));
-        app.update(|wb, _, cx| wb.git_sync(saved("notes.txt"), cx));
-        app.settle();
-        assert!(app.exists(&badge(app, "notes.txt")));
+        script.status(&[change]);
         app.update(|wb, _, cx| wb.git_sync(saved("notes.txt"), cx));
         app.settle();
         assert!(!app.exists(&badge(app, "notes.txt")));
         assert_eq!(app.read(|wb, _| wb.git.code), Some(GitError::Timeout));
+        app.update(|wb, _, cx| wb.git_sync(saved("notes.txt"), cx));
+        app.settle();
+        assert!(app.exists(&badge(app, "notes.txt")));
     }
-    let asked = script.asked();
-    let last = [Request::Status, alone(&["notes.txt"])];
-    assert_eq!(asked[2..], [&last[..], &last].concat());
+    let last = [alone(&["notes.txt"]), Request::Status];
+    assert_eq!(script.asked()[3..], [&last[..], &last].concat());
 }
 
 #[gpui::test]
@@ -649,20 +651,17 @@ fn a_save_during_an_index_action_stops_nothing(cx: &mut TestAppContext) {
     let (app, _) = opened.parts();
     let script = with_one_change(app);
     script.then(Ok(Reply::Mutated));
-    script.status(&[(2, "notes.txt", 'M', ' ')]);
     script.status(&[(3, "notes.txt", 'M', 'M')]);
-    app.update(|wb, _, cx| {
+    let stop = app.update(|wb, _, cx| {
         wb.git_query(Request::Stage(1), cx);
+        let stop = wb.git.stop_flag();
         wb.git_sync(saved("notes.txt"), cx);
+        stop
     });
     app.settle();
-    // The action and its own status ran to their end; what they said is older than the save.
-    let expected = [
-        Request::Status,
-        Request::Stage(1),
-        Request::Status,
-        Request::Status,
-    ];
+    // The action ran to its end, and the status that it owes has the saved file too.
+    assert!(!stop.load(Ordering::SeqCst));
+    let expected = [Request::Status, Request::Stage(1), Request::Status];
     assert_eq!(script.asked(), expected);
     assert_eq!(
         lines(app),

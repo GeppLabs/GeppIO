@@ -5,6 +5,7 @@
 use geppio_core::git::config::RefStorage;
 use geppio_core::git::limits::{METADATA, TEXT};
 
+use super::authority::OUT_OF_BOUNDS;
 use super::private::FOLDERS;
 use super::scratch::scratch_base;
 use super::tests::{Fixture, probe, rows, status_of};

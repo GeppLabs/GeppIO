@@ -102,7 +102,6 @@ use geppio_platform::{Stamp, Status, file_status, handle_status};
 use crate::git_process::{self, Bounds, Io};
 use crate::git_timing::{Phase, Phases, Timing};
 use crate::host_fs::{HostFs, identity_text, plain_path, stat_of, verbatim};
-use crate::i18n::Msg;
 
 mod authority;
 mod base;
@@ -133,10 +132,6 @@ type R<T> = Result<T, GitFailure>;
 
 /// A file's bytes and its last write time.
 type Timed = (Vec<u8>, SystemTime);
-
-/// Why a change cannot be staged or unstaged.
-const OUT_OF_BOUNDS: Msg = Msg::GitStageOutOfBounds;
-const NOT_ORDINARY: Msg = Msg::GitStageNotOrdinary;
 
 /// The selected root an operation works on: its token, path and frozen identity chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -912,10 +907,10 @@ pub fn run_with(
         Err(error) => Err(error),
         Ok(()) => result,
     };
-    // A status that fails leaves nothing of the last one. One that was stopped, or met a file
-    // that changed or went, leaves it, or its own where it was stopped at its end: a file saved
-    // meanwhile is answered from it.
-    if snapshot && ended.as_ref().is_err_and(|e| !e.kind.is_passing()) {
+    // A status that fails leaves nothing of the last one. One that was stopped, ran out of time,
+    // or met a file that changed or went, leaves it, or its own where that was at its end: a file
+    // saved meanwhile is answered from it, and the rows still shown keep what they may do.
+    if snapshot && matches!(&ended, Err(e) if !e.kind.is_passing() && e.kind != GitError::Timeout) {
         store.forget();
     }
     ended
@@ -1107,7 +1102,8 @@ fn shown(
     store.known.keep(seen.tree.answers(path, run.stop())?);
     // An action shows in the list alone, so the files past it are not read.
     let rows = git_status::listed_mut(&mut changes);
-    let files = run.authorize(path, Some(&seen.tree), seen.ordinary, rows)?;
+    let names = seen.ordinary.then_some(&seen.names);
+    let files = run.authorize(path, Some(&seen.tree), names, rows)?;
     if metadata != run.metadata_witness(git, true)? {
         return Err(GitFailure::stale());
     }
@@ -1236,7 +1232,7 @@ fn mutate(store: &mut GitStore, run: &mut Run<'_>, write: Write<'_>) -> R<Reply>
         return Err(GitFailure::stale());
     }
     let entries = entries.map_err(|e| e.or_reason(GitReason::Index))?;
-    let old = entries.iter().find(|e| e.name == change.name).cloned();
+    let old = index::replaced(&entries, &change.name)?;
     // From here to the patch, every command that writes works in the private folder alone
     // (`prepare`), which holds the two contents the patch is made of.
     if let Some(old) = &old {
@@ -2820,7 +2816,7 @@ mod tests {
         assert_eq!(status.changes.len(), before.len());
         for change in &status.changes {
             assert!(!change.stage && !change.unstage, "{change:?}");
-            assert_eq!(change.action_reason, Some(NOT_ORDINARY));
+            assert_eq!(change.action_reason, Some(authority::NOT_ORDINARY));
         }
         assert_eq!(real_status(&fixture), before);
     }

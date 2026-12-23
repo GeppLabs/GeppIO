@@ -1,5 +1,6 @@
 //! When the window asks Git, and about what: the project that opens, "Atualizar", and what the
-//! application changes on the disk. [`crate::git_view`] runs the question and shows its answer.
+//! application changes on the disk; and what a failure says and holds. [`crate::git_view`] runs
+//! the question and shows its answer.
 //!
 //! - One question runs at a time, once the Explorer, the documents and Edit left the disk; a
 //!   history page asked for goes first. There is no watcher, polling or timer: a question
@@ -10,20 +11,33 @@
 //! - A status of the whole project that runs when a file changes is stopped: the change to
 //!   the file's folder makes it fail anyway, and the file's answer comes first. An index
 //!   action, a comparison and a history page are never stopped by it.
+//! - A replacement in many files writes one after the other: a status of the whole project waits
+//!   for its end, instead of starting and stopping at each of them.
+//! - An index action ends as the index is written: the editors, the Explorer, the saves and a
+//!   close go on then. The rows shown are from before it, so a status of the whole project is
+//!   owed: it starts at once, and no action starts from a row until its answer. Files that
+//!   change meanwhile make that status start again, but not without an end ([`Written`]): then
+//!   the window says that the index was written and could not be read again, and waits for
+//!   "Atualizar Git".
+//! - A status of the whole project that did not fit in its time or in a limit would not fit the
+//!   next time either. Its message stays and no status starts ([`Hold`]) until
+//!   something can change that ([`DiskChange::can_fit`]), which starts one.
 //! - What another program changed shows when a status of the whole project follows a file's
 //!   answer by itself. It starts right then or not at all, takes at most about a tenth of the
 //!   time ([`Rest`]), and is stopped when the history is asked for.
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::{ExplorerSession, Mutation, NodeId};
-use geppio_core::git::GitError;
 use geppio_core::git::owed::Owed;
+use geppio_core::git::{GitError, GitFailure, GitSnapshot};
 use gpui::Context;
 
 use crate::document_fs::{self, Evidence};
 use crate::git_fs::Request;
 use crate::git_view::GitUi;
+use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 
 /// What changed on disk through the application.
@@ -49,6 +63,19 @@ impl DiskChange {
             None => refreshed.then_some(Self::Everything),
         }
     }
+
+    /// Whether a project that did not fit may fit after it: somebody asked for all of it again,
+    /// or the application wrote rules of what Git leaves out.
+    fn can_fit(&self) -> bool {
+        let rules = |name: &String| {
+            let file = name.rsplit('/').next().unwrap_or(name);
+            file.eq_ignore_ascii_case(".gitignore")
+        };
+        match self {
+            Self::Paths { names, .. } => names.iter().any(rules),
+            Self::Everything => true,
+        }
+    }
 }
 
 /// The status that runs.
@@ -65,6 +92,90 @@ pub(crate) enum Asking {
 /// How many times its own duration must pass after a status of the whole project before
 /// another may follow a file's answer.
 const REST: u32 = 10;
+
+/// How long the status that an index action owes starts again, from its first start on.
+pub(crate) const AGAIN_FOR: Duration = Duration::from_secs(30);
+
+/// How many times it starts again after a failure of its own: something else changes files.
+pub(crate) const AGAIN: u8 = 3;
+
+/// An index action wrote the index, and no status has answered since.
+///
+/// The status it owes starts again when files change while it runs: for each file that the
+/// application writes within [`AGAIN_FOR`], and [`AGAIN`] times when it fails by itself. So once
+/// it can start, the rows wait at most that long and one more status, whatever is saved, and Git
+/// does not read the project over and over while another program writes in it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Written {
+    since: Option<Instant>,
+    failed: u8,
+}
+
+/// What keeps a status from starting by itself, and what an index action still waits for.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Hold {
+    /// The index may not be what the last status said: nothing is asked until "Atualizar Git".
+    in_doubt: bool,
+    /// The last status of the whole project did not fit in its time or in a limit: nothing is
+    /// asked until something can change that ([`DiskChange::can_fit`]).
+    unfit: bool,
+    written: Option<Written>,
+}
+
+impl Hold {
+    /// Whether no status starts by itself.
+    pub(crate) fn holds(&self) -> bool {
+        self.in_doubt || self.unfit
+    }
+
+    /// Whether it is the index that is in doubt, which the history's panel says too.
+    pub(crate) fn in_doubt(&self) -> bool {
+        self.in_doubt
+    }
+
+    /// Whether a status that an index action owes is still to be answered.
+    pub(crate) fn owes(&self) -> bool {
+        self.written.is_some()
+    }
+
+    /// A status of the whole project starts.
+    pub(crate) fn began(&mut self, now: Instant) {
+        if let Some(written) = self.written.as_mut() {
+            written.since.get_or_insert(now);
+        }
+    }
+
+    /// A status told what the index has.
+    pub(crate) fn told(&mut self) {
+        self.written = None;
+    }
+
+    /// Somebody asked for the whole project: what an index action waits for counts anew.
+    fn anew(&mut self) {
+        self.written = self.written.map(|_| Written::default());
+    }
+
+    /// The status that an index action owes ended without an answer, `stopped` by a file that
+    /// the application wrote or by itself: whether it starts again ([`Written`]).
+    fn starts_again(&mut self, stopped: bool, now: Instant) -> bool {
+        let Some(written) = self.written.as_mut() else {
+            return false;
+        };
+        written.failed += u8::from(!stopped);
+        let since = written.since.unwrap_or(now);
+        written.failed <= AGAIN && now.saturating_duration_since(since) <= AGAIN_FOR
+    }
+
+    /// A question about the `whole` project or another ended with `failure`: whether an index
+    /// action owed it.
+    fn failed(&mut self, whole: bool, failure: GitError) -> bool {
+        let written = whole && self.written.take().is_some();
+        let unfit = matches!(failure, GitError::Timeout | GitError::Limit);
+        self.unfit |= whole && unfit;
+        self.in_doubt |= failure == GitError::Uncertain || (written && !unfit);
+        written
+    }
+}
 
 /// The rest after each status of the whole project, complete or stopped, whoever asked for it.
 #[derive(Debug, Default)]
@@ -90,16 +201,16 @@ impl Rest {
     }
 
     /// Whether the status that ran as `asking` followed by itself and ended with nothing to
-    /// say: files changed meanwhile. What could not be read is worth saying the second time,
-    /// unless a status of the whole project was complete in between.
+    /// say: files changed meanwhile. What could not be read, or not in time, is worth saying the
+    /// second time, unless a status of the whole project was complete in between.
     pub(crate) fn passes(&mut self, asking: Option<Asking>, failure: Option<GitError>) -> bool {
         if !matches!(asking, Some(Asking::Project | Asking::Following)) {
             return false;
         }
-        let unread = failure == Some(GitError::Unavailable);
+        let unread = matches!(failure, Some(GitError::Unavailable | GitError::Timeout));
         let again = unread && self.unread;
         self.unread = unread || (self.unread && failure.is_some());
-        let passing = failure.is_some_and(GitError::is_passing);
+        let passing = unread || failure.is_some_and(GitError::is_passing);
         asking == Some(Asking::Following) && passing && !again
     }
 
@@ -115,6 +226,47 @@ impl GitUi {
         if self.asking == Some(Asking::Following) {
             self.cancel();
         }
+    }
+
+    /// An index action wrote the index: the rows shown are from before it.
+    pub(crate) fn index_written(&mut self) {
+        self.hold.written = Some(Written::default());
+        self.owed.everything();
+        self.runs.asked(true);
+    }
+
+    /// The status that an index action owes ended without an answer, `stopped` by a file that
+    /// the application wrote or by itself: whether it starts again, asked for here.
+    pub(crate) fn starts_again(&mut self, stopped: bool) -> bool {
+        let again = self.hold.starts_again(stopped, (self.clock)());
+        if again {
+            self.owed.everything();
+            self.runs.asked(true);
+        }
+        again
+    }
+
+    /// The question `request` ended with `failure`: what is said of it, and what holds the next
+    /// ones. Gives the snapshot that no longer shows.
+    pub(crate) fn failed(
+        &mut self,
+        request: &Request,
+        failure: GitFailure,
+    ) -> Option<Arc<GitSnapshot>> {
+        let whole = *request == Request::Status;
+        let message = failure.message();
+        self.error = Some(match self.hold.failed(whole, failure.kind) {
+            true => Text::new(Msg::GitIndexRefreshFailed).arg(message),
+            false => message.into(),
+        });
+        self.code = Some(failure.kind);
+        if self.hold.holds() {
+            self.owed = Owed::default();
+        }
+        // A failed status clears the snapshot it would have replaced.
+        let status = whole || matches!(request, Request::Paths(_));
+        let old = matches!(failure.kind, GitError::Stale | GitError::Uncertain);
+        self.status.take_if(|_| status || old)
     }
 }
 
@@ -156,7 +308,7 @@ impl Workbench {
             git.history_generation += 1;
             git.pending_history = false;
             git.clear_history();
-            git.requires_refresh = false;
+            git.hold = Hold::default();
             git.generation += 1;
             git.rest = Rest::default();
             git.owed = Owed::default();
@@ -183,7 +335,11 @@ impl Workbench {
                     git.comparison = None;
                 }
             }
+            // No snapshot is shown then, so what follows is about the whole project.
+            git.hold.unfit &= !change.can_fit();
             match change {
+                // Nothing is asked, so nothing is owed.
+                _ if git.hold.holds() => {}
                 DiskChange::Paths { names, .. } => {
                     for name in &names {
                         git.owed.path(name);
@@ -195,6 +351,7 @@ impl Workbench {
                 }
                 DiskChange::Everything => {
                     git.owed.everything();
+                    git.hold.anew();
                     if git.asking == Some(Asking::Project) {
                         git.cancel();
                     }
@@ -207,7 +364,7 @@ impl Workbench {
                 git.comparison = None;
             }
             git.busy = git.running;
-            if !git.requires_refresh {
+            if !git.hold.holds() {
                 git.error = None;
                 git.code = None;
             }
@@ -247,16 +404,18 @@ impl Workbench {
         git.root.is_some()
             && !git.running
             && git.comparison.is_none()
-            && ((!git.owed.is_nothing() && !git.requires_refresh)
+            && ((!git.owed.is_nothing() && !git.hold.holds())
                 || (git.pending_history && git.mode == GitMode::History))
             && self.git_free()
     }
 
-    /// Nothing else holds the disk: no Explorer or document operation, no Edit.
+    /// Nothing else holds the disk: no Explorer or document operation, no Edit; and the window
+    /// is not closing, which would stop what starts now.
     fn git_free(&self) -> bool {
         !self.explorer.busy
             && !self.documents.busy
             && !self.editing()
+            && !self.window_closing()
             && self.explorer.root_descriptor().is_some()
     }
 
@@ -272,13 +431,15 @@ impl Workbench {
             return;
         }
         let git = &mut self.git;
-        if git.requires_refresh {
+        if git.hold.holds() {
             return;
         }
-        // Some files' rows are put among the others', so there must be some.
-        let shown = git.status.is_some();
+        // Some files' rows are put among the others', so there must be some, of the index as it
+        // is now.
+        let shown = git.status.is_some() && !git.hold.owes();
         let request = match shown.then(|| git.owed.take_paths()).flatten() {
             Some(paths) => Request::Paths(paths),
+            None if self.search.review.applying => return,
             None if git.owed.take_everything() => Request::Status,
             None => return,
         };
@@ -306,7 +467,8 @@ impl Workbench {
             return;
         }
         let git = &mut self.git;
-        git.requires_refresh = false;
+        (git.hold.in_doubt, git.hold.unfit) = (false, false);
+        git.hold.anew();
         git.generation += 1;
         // The whole project's answer has the files owed until now.
         git.owed = Owed::default();

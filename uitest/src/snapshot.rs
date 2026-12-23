@@ -41,6 +41,7 @@ pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
         .iter_mut()
         .chain(std::iter::once(&mut state))
         .for_each(|v| number_uuids(v, &mut seen));
+    number_git(&mut elements);
     elements.sort_by(|a, b| {
         let key = |v: &Value| v["id"].as_str().unwrap_or_default().to_owned();
         key(a)
@@ -112,6 +113,38 @@ fn number_uuids(value: &mut Value, seen: &mut Vec<String>) {
         Value::Array(items) => items.iter_mut().for_each(|v| number_uuids(v, seen)),
         Value::Object(map) => map.values_mut().for_each(|v| number_uuids(v, seen)),
         _ => {}
+    }
+}
+
+/// The Git panel's ids end with the number of a change, of a commit or of a commit's file, which
+/// grows with each answer of Git. Such an id's `<change-n>`, `<commit-n>` or `<file-n>` counts
+/// them in paint order instead, so a recorded result does not depend on how many times Git was
+/// asked before; the rows of one change, and its actions, have the same.
+fn number_git(elements: &mut [Value]) {
+    let mut seen: Vec<(&str, String)> = Vec::new();
+    for element in elements {
+        let Some((start, number)) = element["id"].as_str().and_then(|id| id.rsplit_once('-'))
+        else {
+            continue;
+        };
+        let what = if !start.starts_with("git-") || !number.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        } else if start.ends_with("-commit") {
+            "commit"
+        } else if start.ends_with("-history-file") {
+            "file"
+        } else if start.ends_with("-index") || start.ends_with("-working") {
+            "change"
+        } else {
+            continue;
+        };
+        let one = (what, number.to_owned());
+        if !seen.contains(&one) {
+            seen.push(one.clone());
+        }
+        let same = seen.iter().filter(|(kind, _)| *kind == what);
+        let before = same.take_while(|held| **held != one).count();
+        element["id"] = json!(format!("{start}-<{what}-{}>", before + 1));
     }
 }
 
@@ -382,6 +415,47 @@ mod tests {
             snapshot["state"],
             json!({"activeBar": "bar:<uuid-2>", "tools/reports": ["x"]})
         );
+    }
+
+    #[test]
+    fn git_s_changes_and_commits_are_numbered_in_paint_order() {
+        let element = |id: &str| json!({"id": id, "bounds": [0, 0, 1, 1], "role": null, "name": null, "states": []});
+        let ids = |shown: &[&str]| {
+            let elements: Vec<Value> = shown.iter().map(|id| element(id)).collect();
+            let snapshot = build(&tree(json!(elements)), &json!({}), &[]);
+            let elements = snapshot["elements"].as_array().unwrap().clone();
+            let ids = elements
+                .iter()
+                .map(|e| e["id"].as_str().unwrap().to_owned());
+            ids.collect::<Vec<_>>()
+        };
+        // Painted from the top: a staged change that has a later number, one that is in both
+        // groups, and a commit, whose numbers are of their own.
+        assert_eq!(
+            ids(&[
+                "git-code-file-index-12",
+                "git-code-action-index-12",
+                "git-code-file-index-3",
+                "git-code-file-working-3",
+                "git-code-action-working-3",
+                "git-window-commit-15",
+                "git-window-commit-12",
+                "git-window-history-file-31",
+            ]),
+            [
+                "git-code-action-index-<change-1>",
+                "git-code-action-working-<change-2>",
+                "git-code-file-index-<change-1>",
+                "git-code-file-index-<change-2>",
+                "git-code-file-working-<change-2>",
+                "git-window-commit-<commit-1>",
+                "git-window-commit-<commit-2>",
+                "git-window-history-file-<file-1>",
+            ]
+        );
+        // Any other id keeps its number.
+        let others = ["code-search-result-3", "git-code-panel", "session-index-3"];
+        assert_eq!(ids(&others), others);
     }
 
     #[test]

@@ -12,7 +12,6 @@ use std::time::Instant;
 use geppio_core::apps::code::GitMode;
 use geppio_core::git::{GitError, GitFailure, diff};
 
-use crate::git_fs::Reply;
 use crate::git_text;
 use crate::git_timing::Phases;
 use crate::i18n::Msg;
@@ -175,22 +174,22 @@ impl Runs {
 }
 
 impl Workbench {
-    /// The window took a status query's `result`, about some files alone (`scoped`) or about
-    /// everything, which ran for `ran` off the UI thread and reached the window at `entered`,
+    /// The window took a status query's answer or `failure`, about some files alone (`scoped`)
+    /// or about everything, which ran for `ran` off the UI thread and reached the window at `entered`,
     /// spending `phases`: the next frame shows it, and the timed runs read how it went.
     pub(crate) fn git_status_applied(
         &mut self,
         scoped: bool,
-        result: &Result<Reply, GitFailure>,
+        failure: Option<GitFailure>,
         ran: Duration,
         entered: Moment,
         phases: Phases,
     ) {
         self.automation.shown(crate::automation::Shown::Git);
         let git = &mut self.git;
-        let outcome = match result {
-            Ok(_) => Ok(git.status.as_ref().map_or(0, |s| s.status().changes.len())),
-            Err(failure) => Err(failure.kind),
+        let outcome = match failure {
+            None => Ok(git.status.as_ref().map_or(0, |s| s.status().changes.len())),
+            Some(failure) => Err(failure.kind),
         };
         git.runs.applied(outcome, scoped, ran, entered, phases);
     }

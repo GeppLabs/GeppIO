@@ -669,6 +669,7 @@
  "git.stage_hint": "Preparar o arquivo salvo no disco; não salva o rascunho.",
  "git.stage_named": "Preparar {0}",
  "git.stage_not_ordinary": "Renomes, conflitos, modos e índices especiais não permitem esta ação.",
+ "git.stage_other_spelling": "Este caminho está diferente no índice: nas maiúsculas e minúsculas, ou no que é arquivo e no que é pasta.",
  "git.stage_out_of_bounds": "Arquivo fora dos limites seguros para preparar (até 256 KiB, sem links).",
  "git.status_added": "Adicionado",
  "git.status_conflict": "Conflito",

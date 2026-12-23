@@ -2,12 +2,21 @@
 //! and only while the metadata and that row's file are the ones witnessed for it.
 use std::collections::{BTreeMap, HashMap};
 
+use geppio_core::git::names::{Found, Names};
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::{GitChange, GitError, GitFailure};
 use geppio_fs::path::native as paths;
 
 use super::walk::{Folder, Rule, Worktree, path_of};
-use super::{NOT_ORDINARY, OUT_OF_BOUNDS, R, Run, exists, join, settled};
+use super::{R, Run, exists, join, settled};
+use crate::i18n::Msg;
+
+/// Why a change cannot be staged or unstaged: its file, the index or its kind.
+pub(super) const OUT_OF_BOUNDS: Msg = Msg::GitStageOutOfBounds;
+pub(super) const NOT_ORDINARY: Msg = Msg::GitStageNotOrdinary;
+/// The index has the file, or a folder it is in, under another spelling, or a file in place of a
+/// folder or the reverse ([`Found::Otherwise`]).
+pub(super) const OTHER_SPELLING: Msg = Msg::GitStageOtherSpelling;
 
 /// The metadata witness of the last whole status and each eligible change's file witness, by
 /// the change's token.
@@ -116,29 +125,33 @@ impl Run<'_> {
 
     /// Decides which action each of `changes`, just read, allows in the project at `root`, and
     /// gives the witnesses of those that allow one; `tree`: what this status's walk saw;
-    /// `ordinary`: the index is one the write accepts.
+    /// `index`: the names of the project's index, none where the write does not accept it.
     pub(super) fn authorize<'a>(
         &self,
         root: &str,
         tree: Option<&Worktree>,
-        ordinary: bool,
+        index: Option<&Names>,
         changes: impl Iterator<Item = &'a mut GitChange>,
     ) -> R<HashMap<u64, String>> {
         // By folder, so each one and its way are read once.
         let mut eligible: BTreeMap<String, Vec<&mut GitChange>> = BTreeMap::new();
         for change in changes {
             let columns = [change.index, change.working];
-            let offered = ordinary
-                && !change.conflict
+            let ordinary = !change.conflict
                 && change.previous.is_none()
                 && columns
                     .iter()
                     .all(|c| matches!(c, ' ' | 'M' | 'A' | 'D' | '?'));
-            if offered {
-                let folder = folder_of(&change.name).to_owned();
-                eligible.entry(folder).or_default().push(change);
-            } else {
-                change.action_reason = Some(NOT_ORDINARY);
+            let index = index.filter(|_| ordinary);
+            match index.map(|names| names.find(&change.name)) {
+                Some(Found::AsNamed) => {
+                    let folder = folder_of(&change.name).to_owned();
+                    eligible.entry(folder).or_default().push(change);
+                }
+                Some(Found::Otherwise | Found::InSubmodule) => {
+                    change.action_reason = Some(OTHER_SPELLING);
+                }
+                None => change.action_reason = Some(NOT_ORDINARY),
             }
         }
         let walked: Option<Walked<'_>> = tree.filter(|_| !eligible.is_empty()).map(|tree| {

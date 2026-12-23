@@ -16,10 +16,13 @@ pub const TEXT: usize = 256 * 1024;
 pub const METADATA: usize = 64 * 1024 * 1024;
 /// Bytes of the names of an index's entries and of the folders they are in, each folder once:
 /// what an operation keeps of them; and, on their own, of the names of the folders and links it
-/// finds in the working tree, and of the folders the changes of a snapshot are in. At the most
-/// entries of an operation ([`NODES`]) it is 167 bytes for each, folders included, more than a
-/// project's take; a small index can stand for gigabytes.
+/// finds in the working tree, and of the names of a snapshot's changes with the badges of the
+/// folders they are in. At the most entries of an operation ([`NODES`]) it is 167 bytes for each,
+/// folders included, more than a project's take; a small index can stand for gigabytes.
 pub const NAMES: usize = 32 * 1024 * 1024;
+/// Bytes that the badge of a folder with changes takes beside the folder's name, counted with the
+/// names: its place among the badges, its number and its description.
+pub const BADGE: usize = 200;
 /// Bytes of Git's listing of such an index: each row has its mark, its mode, its object's name
 /// and its stage beside the name.
 pub const LISTING: usize = NAMES + NODES * 128;

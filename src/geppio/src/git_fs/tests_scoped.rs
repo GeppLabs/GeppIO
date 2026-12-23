@@ -812,9 +812,9 @@ fn a_write_beside_the_path_does_not_disturb_it() {
     assert_eq!(whole, Err(GitFailure::stale()), "the control");
 }
 
-/// A whole status stopped halfway, or that finds the project changing, leaves the last one as
-/// it was, so the save that stopped it is answered; Stage from what is left still refuses a
-/// file that changed. One that fails leaves nothing.
+/// A whole status stopped halfway, or that finds the project changing or runs out of time, leaves
+/// the last one as it was, so the save that stopped it is answered; Stage from what is left still
+/// refuses a file that changed, and takes one that did not. One that fails leaves nothing.
 #[test]
 fn an_interrupted_status_keeps_the_last_snapshot() {
     let Some(fixture) = Fixture::new("scoped-kept") else {
@@ -842,10 +842,25 @@ fn an_interrupted_status_keeps_the_last_snapshot() {
         let kept = asked(&mut store, &root, &["src/main.ts"]);
         assert_eq!((&kept, programs(&mut store)), (&shown, 1), "{case}");
     }
+    let (going, none) = (
+        AtomicBool::new(false),
+        Limits {
+            timeout: Duration::ZERO,
+            ..Limits::default()
+        },
+    );
+    let late = run_with(&mut store, Request::Status, &root, &going, none);
+    assert_eq!(late.map_err(|e| e.kind), Err(GitError::Timeout));
+    let kept = asked(&mut store, &root, &["src/main.ts"]);
+    assert_eq!((&kept, programs(&mut store)), (&shown, 1), "late");
+    let row = Request::Stage(change(&shown, "src/main.ts").id);
+    let staged = run(&mut store.clone(), row, &root, &going);
+    assert_eq!(staged, Ok(Reply::Mutated));
     let shallow = metadata(&fixture, "shallow");
     std::fs::write(&shallow, "").unwrap();
     let failed = run(&mut store, Request::Status, &root, &AtomicBool::new(false));
     assert_eq!(failed.map_err(|e| e.kind), Err(GitError::Unsupported));
+    assert!(store.status.is_none() && store.authority.is_none() && store.base.is_none());
     std::fs::remove_file(&shallow).unwrap();
     assert_eq!(ask(&mut store, &root, &["src/main.ts"]), Reply::Everything);
 }

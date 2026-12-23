@@ -51,7 +51,7 @@ impl Text {
     /// [`Self::count`] with the count written in the language's digit grouping
     /// ([`TextArg::Number`]).
     pub fn count_grouped(count: usize, one: Msg, other: Msg) -> Self {
-        Self::new(plural(count, one, other)).arg(TextArg::grouped(count))
+        Self::with(plural(count, one, other), [TextArg::grouped(count)])
     }
 
     /// This text with one more argument, for the next placeholder.

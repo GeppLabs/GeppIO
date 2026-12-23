@@ -135,12 +135,15 @@ pub fn action_named(layer: Layer) -> Msg {
     }
 }
 
-/// The action's tooltip without a refusal reason.
-pub fn action_title(layer: Layer) -> Msg {
-    match layer {
+/// The action's tooltip: why it may not run, for its file's own reason or because the rows wait
+/// for Git (`waits`), else what it does.
+pub fn action_tip(change: &GitChange, layer: Layer, waits: bool) -> Msg {
+    let hint = match layer {
         Layer::Index => Msg::GitUnstageHint,
         Layer::Working => Msg::GitStageHint,
-    }
+    };
+    let wait = waits.then_some(Msg::GitErrorBusy);
+    change.action_reason.or(wait).unwrap_or(hint)
 }
 
 /// A row's tooltip: `previous → name` or the name.
@@ -713,5 +716,18 @@ mod tests {
             chip(&over),
             ["More than 1,234 changes", "Mais de 1.234 alterações"]
         );
+    }
+
+    /// While the rows wait for Git each action says so, unless its file has a reason of its own.
+    #[test]
+    fn an_action_says_why_it_may_not_run() {
+        let mut file = change(1, "a.txt", " M", None);
+        let tips =
+            |file: &GitChange| [false, true].map(|waits| action_tip(file, Layer::Working, waits));
+        assert_eq!(tips(&file), [Msg::GitStageHint, Msg::GitErrorBusy]);
+        let unstage = action_tip(&file, Layer::Index, false);
+        assert_eq!(unstage, Msg::GitUnstageHint);
+        file.action_reason = Some(Msg::GitStageNotOrdinary);
+        assert_eq!(tips(&file), [Msg::GitStageNotOrdinary; 2]);
     }
 }

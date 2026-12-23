@@ -34,16 +34,17 @@ impl Workbench {
         // The whole project's answer, owed or on its way, will replace these rows. While some
         // files alone are asked about they keep their look, and a click does nothing.
         let git = &self.git;
-        let disabled = git.occupied() || git.owed.owes_everything() || !live;
+        let waits = git.occupied() || git.owed.owes_everything();
+        let disabled = waits || !live;
         let mut list = div().flex().flex_col();
         if snapshot.status().changes.is_empty() {
             list = list.child(div().child(crate::i18n::tr(cx).t(labels::CLEAN)));
         }
         for (group, rows) in snapshot.groups() {
             let mut shown = Self::git_heading(surface, group, look.0, cx);
+            let place = (surface, group.layer);
             for change in rows {
-                shown =
-                    shown.child(self.git_row((surface, group.layer), change, disabled, look, cx));
+                shown = shown.child(self.git_row(place, change, (disabled, waits), look, cx));
             }
             list = list.child(shown);
         }
@@ -68,12 +69,13 @@ impl Workbench {
         )
     }
 
-    /// The row of `change` in a group of `layer`: its name, its label and its action.
+    /// The row of `change` in a group of `layer`: its name, its label and its action, whose
+    /// tooltip says so while it `waits` for Git.
     fn git_row(
         &self,
         (surface, layer): (Surface, Layer),
         change: &GitChange,
-        disabled: bool,
+        (disabled, waits): (bool, bool),
         (m, t): (Metrics, Theme),
         cx: &mut Context<Self>,
     ) -> Div {
@@ -86,7 +88,7 @@ impl Workbench {
             Layer::Working => change.stage,
         };
         let label = tr.t(labels::action_label(layer));
-        let tip = tr.t(change.action_reason.unwrap_or(labels::action_title(layer)));
+        let tip = tr.t(labels::action_tip(change, layer, waits));
         let (id, trigger) = (change.id, file_id.clone());
         let from_window = surface == Surface::Window;
         let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)

@@ -18,35 +18,35 @@ use crate::git_queue::{Asking, DiskChange};
 use crate::workbench::Workbench;
 
 /// The file `notes.txt` was saved: the window does what it does then, up to its rest.
-fn save(app: &mut ViewTest<Workbench>) {
+pub(super) fn save(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, cx| wb.git_sync(saved("notes.txt"), cx));
     app.settle();
 }
 
 /// Holds each query of Git back as it starts.
-fn hold(app: &mut ViewTest<Workbench>) {
+pub(super) fn hold(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, _| wb.git.runs.gate = Some(Arc::default()));
     app.settle();
 }
 
 /// Lets the query held back run, and the next ones at once.
-fn release(app: &mut ViewTest<Workbench>) {
+pub(super) fn release(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, _| wb.git.runs.gate.take().expect("a gate").notify());
     app.settle();
 }
 
 /// Lets the query held back run, and holds the next one back.
-fn step(app: &mut ViewTest<Workbench>) {
+pub(super) fn step(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, _| wb.git.runs.gate.as_ref().expect("a gate").notify());
     app.settle();
 }
 
 /// The line of `notes.txt` in the floating Git window, and its action.
-const ROW: [&str; 2] = ["git-window-file-working-1", "git-window-action-working-1"];
+pub(super) const ROW: [&str; 2] = ["git-window-file-working-1", "git-window-action-working-1"];
 
 /// Where the controls around Git's texts are, and the states each one has: another Git line
 /// in the Explorer moves the control after it, and a line above the rows moves them.
-fn look(app: &mut ViewTest<Workbench>) -> Vec<(Bounds<Pixels>, Vec<&'static str>)> {
+pub(super) fn look(app: &mut ViewTest<Workbench>) -> Vec<(Bounds<Pixels>, Vec<&'static str>)> {
     ["explorer-git-refresh", "git-window-refresh", ROW[0], ROW[1]]
         .map(|id| (app.bounds(id), element(app, id).states))
         .to_vec()
@@ -126,7 +126,7 @@ fn the_git_line_and_the_rows_keep_their_look_while_one_path_runs(cx: &mut TestAp
     assert_eq!(look(app), rest);
 }
 
-fn places(look: &[(Bounds<Pixels>, Vec<&'static str>)]) -> Vec<Bounds<Pixels>> {
+pub(super) fn places(look: &[(Bounds<Pixels>, Vec<&'static str>)]) -> Vec<Bounds<Pixels>> {
     look.iter().map(|l| l.0).collect()
 }
 
@@ -259,12 +259,15 @@ fn files_that_change_during_the_status_that_follows_change_nothing_shown(cx: &mu
     assert_eq!(app.read(|wb, _| wb.git.code), None);
     // What still cannot be read the next time shows, files that change in between or not; after
     // a complete status it is new again.
-    let unread = Some(GitError::Unavailable);
+    let (unread, late) = (Some(GitError::Unavailable), Some(GitError::Timeout));
     for (failure, shown) in [
         (GitError::Stale, None),
         (GitError::Unavailable, unread),
         (GitError::Unavailable, None),
         (GitError::Unavailable, unread),
+        // The same for one that did not end in time, as when the machine is busy.
+        (GitError::Timeout, None),
+        (GitError::Timeout, late),
     ] {
         script.pass(WHOLE * 10 + INSTANT);
         script.status(&[(1, "notes.txt", ' ', 'M')]);
@@ -279,9 +282,9 @@ fn files_that_change_during_the_status_that_follows_change_nothing_shown(cx: &mu
     // Any other failure shows at once, and so does a passing one when the user asked.
     script.pass(WHOLE * 10 + INSTANT);
     script.status(&[(1, "notes.txt", ' ', 'M')]);
-    script.then(Err(GitFailure::new(GitError::Timeout)));
+    script.then(Err(GitFailure::new(GitError::Limit)));
     save(app);
-    assert_eq!(app.read(|wb, _| wb.git.code), Some(GitError::Timeout));
+    assert_eq!(app.read(|wb, _| wb.git.code), Some(GitError::Limit));
     assert!(lines(app).is_empty());
     script.status(&[(1, "notes.txt", ' ', 'M')]);
     refresh(app);

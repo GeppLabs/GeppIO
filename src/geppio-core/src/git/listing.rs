@@ -42,16 +42,17 @@ pub fn follows(before: Option<&Tracked>, entry: &Tracked) -> bool {
 /// The bytes that the name of `entry` adds to those of an index that has `before` right before
 /// it: its own, and those of each folder it is in that `before` is not in.
 pub fn weight(before: Option<&Tracked>, entry: &Tracked) -> usize {
-    entry.name.len() + folders(before.map_or("", |b| &b.name), &entry.name)
+    let folders = folders(before.map_or("", |b| &b.name), &entry.name);
+    entry.name.len() + folders.map(str::len).sum::<usize>()
 }
 
-/// The bytes of the names of the folders that `name` is in and `before` is not.
-pub fn folders(before: &str, name: &str) -> usize {
+/// The folders that `name` is in and `before` is not, each by its whole name.
+pub(super) fn folders<'a>(before: &str, name: &'a str) -> impl Iterator<Item = &'a str> {
     let shared = name.bytes().zip(before.bytes());
     let shared = shared.take_while(|(a, b)| a == b).count();
-    let folders = name.bytes().enumerate().skip(shared);
-    let folders = folders.filter(|(_, byte)| *byte == b'/');
-    folders.map(|(at, _)| at).sum()
+    let ends = name.bytes().enumerate().skip(shared);
+    let ends = ends.filter(|(_, byte)| *byte == b'/');
+    ends.map(|(at, _)| &name[..at])
 }
 
 /// `^[HSM] (100644|100755|120000|160000) <name> [0-3]\t<path>`: one `ls-files -t --stage -z`

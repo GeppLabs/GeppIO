@@ -69,6 +69,7 @@ mod tests {
     use super::*;
     use crate::git::limits::{CHANGES, NAMES};
     use crate::git::status;
+    use crate::git::status::tests::alone;
 
     /// The rows of an answer in the short form of [`status::tests::answer`], their tokens from
     /// `first` on.
@@ -201,13 +202,35 @@ mod tests {
         assert_eq!(merged(&full, &["new.txt"], "?? new.txt|"), None);
         let kept = merged(&full, &["f0", "new.txt"], "?? new.txt|");
         assert_eq!(kept.map(|rows| rows.len()), Some(CHANGES));
-        // The names of the folders have one too: here each row brings a folder of its own.
-        let row = |n: usize| format!("?? {n:04}/{}f|", format!("{}/", "x".repeat(60)).repeat(30));
-        let folders = (4..=1_834).step_by(61).sum::<usize>();
-        let full: String = (0..NAMES / folders).map(row).collect();
-        let another = &row(9_999)[3..];
-        let another = another.trim_end_matches('|');
-        assert_eq!(merged(&full, &[another], &row(9_999)), None);
+        // The folders have one too: here each row brings its own.
+        let name = |n: usize| format!("{n:04}/{}f", format!("{}/", "x".repeat(60)).repeat(30));
+        let row = |n: usize| format!("?? {}|", name(n));
+        let full: String = (0..NAMES / alone(&name(0))).map(row).collect();
+        assert_eq!(merged(&full, &[&name(9_999)], &row(9_999)), None);
         assert!(merged(&full, &["0000/x"], "?? 0000/x|").is_some());
+    }
+
+    /// The names of the files have a bound together too: a status of the whole project has it by
+    /// the bytes of its output, and saved files with long names could pass it one by one.
+    #[test]
+    fn the_names_that_saves_bring_have_a_bound() {
+        // Characters of three bytes, as many as a name has at most.
+        let folder = format!("{}/", "\u{4e00}".repeat(60)).repeat(30);
+        let name = |n: usize| format!("{folder}{n:04}");
+        let first = rows(&format!("?? {}|", name(0)), 1).remove(0);
+        let change = |n: usize| GitChange {
+            id: n as u64,
+            name: name(n),
+            ..first.clone()
+        };
+        let folders = alone(&name(0)) - 2 * name(0).len();
+        let most = (NAMES - folders) / (2 * name(0).len());
+        assert!(most < CHANGES, "{most}");
+        let with_another = |held: usize| {
+            let held: Vec<GitChange> = (0..held).map(change).collect();
+            merge(&held, &[name(9_999)], vec![change(9_999)]).map(|rows| rows.len())
+        };
+        assert_eq!(with_another(most - 1), Some(most));
+        assert_eq!(with_another(most), None);
     }
 }

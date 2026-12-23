@@ -38,7 +38,7 @@ Read first: `docs/development/testing.md`, sections "View tests", "Counted work"
 
 ## Baselines
 
-- A semantic baseline changes only with an intended visible change that the owner decided: `bless`, review the diff like code and say why in the Issue.
+- A semantic baseline changes only with an intended visible change that the owner decided, or with how results are recorded: `bless`, review the diff like code and say why in the Issue.
 - `run` twice in a row must pass before a baseline counts.
 - A case declares every snapshot it records; a baseline file no case writes is stale and fails the runner's tests.
 - A case never opens a system dialog (file pickers, message boxes): the channel cannot answer it. Stop at the button that opens one.

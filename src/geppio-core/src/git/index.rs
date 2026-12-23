@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use super::failure::GitFailure;
+use super::failure::{GitError, GitFailure, GitReason};
 use super::format::ObjectFormat;
 use super::limits::NODES;
 use super::sha::hex;
@@ -19,6 +19,10 @@ pub struct IndexEntry {
     pub mode: String,
     pub oid: String,
 }
+
+/// The longest name whose length an entry's flags say: from here on they hold the same number for
+/// every length, so [`ordinary`] refuses it.
+const NAME: usize = 0xfff;
 
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
@@ -84,7 +88,7 @@ pub fn ordinary(bytes: Option<&[u8]>, format: ObjectFormat) -> Result<Vec<IndexE
         let raw = &bytes[offset + fixed..nul];
         let name = std::str::from_utf8(raw).map_err(|_| fail())?;
         // The name's length and its parts (at most 32) are checked before any work per part.
-        if raw.len() != usize::from(flags & 0xfff) || !relative_name(name) {
+        if raw.len() != usize::from(flags) & NAME || !relative_name(name) {
             return Err(fail());
         }
         let key = name.to_lowercase();
@@ -123,6 +127,33 @@ pub fn ordinary(bytes: Option<&[u8]>, format: ObjectFormat) -> Result<Vec<IndexE
         offset += 8 + length;
     }
     Ok(entries)
+}
+
+/// The entry that a write of the file `name` replaces among the `entries` of an ordinary index;
+/// none for a file that it adds. Refused, before anything is written, where [`ordinary`] would
+/// not take the index any more.
+pub fn replaced(entries: &[IndexEntry], name: &str) -> Result<Option<IndexEntry>, GitFailure> {
+    let old = entries.iter().find(|entry| entry.name == name);
+    if old.is_none() && !takes(entries, name) {
+        return Err(GitFailure::with(GitError::Unsupported, GitReason::Index));
+    }
+    Ok(old.cloned())
+}
+
+/// Whether an ordinary index of `entries` is still one with the file `name` added: it has room,
+/// for the entry and for the length of its name, no entry has that name in some letter case, and
+/// neither of the two is a folder of the other.
+fn takes(entries: &[IndexEntry], name: &str) -> bool {
+    let within = |name: &str, folder: &str| {
+        let below = name.strip_prefix(folder);
+        below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+    };
+    let key = name.to_lowercase();
+    let apart = |entry: &IndexEntry| {
+        let held = entry.name.to_lowercase();
+        !within(&held, &key) && !within(&key, &held)
+    };
+    entries.len() < NODES && name.len() <= NAME && entries.iter().all(apart)
 }
 
 #[cfg(test)]
@@ -254,6 +285,67 @@ pub(crate) mod tests {
         let index = build(&[("a", 0o100644, 1)], &[]);
         let end = index.len() - 20;
         assert_eq!(sha1(&index[..end])[..], index[end..]);
+    }
+
+    /// A file may join an index exactly when the two together are an ordinary one: the same
+    /// answer from the entries and from the bytes.
+    #[test]
+    fn a_file_joins_an_index_that_stays_ordinary() {
+        let entry = |name| (name, 0o100644, 1);
+        for (held, name, joins) in [
+            ("b.txt", "a.txt", true),
+            ("b.txt", "B.txt", false),
+            ("\u{e9}.txt", "\u{c9}.txt", false),
+            // A capital sigma at the end of a word is another small letter than elsewhere.
+            ("a\u{3c2}", "a\u{3a3}", false),
+            // One a folder of the other, whatever the letter case; and a name that only starts
+            // like the other.
+            ("a/b.txt", "A", false),
+            ("A", "a/b.txt", false),
+            ("a.txt", "a", true),
+            ("Foo/a.txt", "foo/b.txt", true),
+        ] {
+            // Beside entries of other names, before and after them.
+            let index = |names: &[&'static str]| {
+                let mut entries: Vec<_> = names.iter().map(|name| entry(*name)).collect();
+                entries.sort_unstable();
+                ordinary(Some(&build(&entries, &[])), SHA1)
+            };
+            let with = index(&["!", held, name, "~"]);
+            assert_eq!(with.is_ok(), joins, "{held}, {name}");
+            let entries = index(&["!", held, "~"]).unwrap();
+            assert_eq!(takes(&entries, name), joins, "{held}, {name}");
+            assert_eq!(replaced(&entries, name).is_ok(), joins);
+            let old = replaced(&entries, held).unwrap();
+            assert_eq!(old.map(|entry| entry.name).as_deref(), Some(held));
+        }
+    }
+
+    /// Nor does a file join an index that it would leave with a name too long for its length to
+    /// be written, or with more entries than an operation reads.
+    #[test]
+    fn a_file_joins_an_index_that_has_room() {
+        // Characters of three bytes, so the name is within the length that a path may have.
+        let long = |bytes: usize| {
+            let folders = format!("{}/", "\u{4e00}".repeat(220)).repeat(6);
+            format!("{folders}{}", "f".repeat(bytes - folders.len()))
+        };
+        for (bytes, joins) in [(NAME, true), (NAME + 1, false)] {
+            let name = long(bytes);
+            assert!(relative_name(&name));
+            let index = ordinary(Some(&build(&[(name.as_str(), 0o100644, 1)], &[])), SHA1);
+            assert_eq!(index.is_ok(), joins, "{bytes}");
+            assert_eq!(takes(&[], &name), joins, "{bytes}");
+        }
+        let entry = |n: usize| IndexEntry {
+            name: n.to_string(),
+            mode: "100644".into(),
+            oid: String::new(),
+        };
+        let full: Vec<IndexEntry> = (0..NODES).map(entry).collect();
+        assert!(takes(&full[1..], "0"));
+        assert!(!takes(&full, "new"));
+        assert!(replaced(&full, "0").is_ok(), "a file it has is replaced");
     }
 
     pub(crate) fn bytes(hexed: &str) -> Vec<u8> {

@@ -150,7 +150,8 @@ impl Run<'_> {
         }
         let asked = |change: &GitChange| names.contains(&change.name);
         let rows = git_status::listed_mut(&mut changes).filter(|change| asked(change));
-        let witnesses = self.authorize(&root, None, base.ordinary, rows)?;
+        let index = base.ordinary.then_some(&base.names);
+        let witnesses = self.authorize(&root, None, index, rows)?;
         if self.steering(&git)? != base.steering {
             return Err(NOT_ALONE);
         }

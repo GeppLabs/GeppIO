@@ -1,11 +1,13 @@
 //! Git's status as it prints it for programs, with the branch and the commit it compared, and
 //! the snapshot model.
 
+use std::collections::HashSet;
+
 use geppio_i18n::Msg;
 
 use super::failure::GitFailure;
 use super::format::ObjectFormat;
-use super::limits::{CHANGES, LISTED, NAMES};
+use super::limits::{BADGE, CHANGES, LISTED, NAMES};
 use super::listing;
 use geppio_fs::name as names;
 
@@ -212,30 +214,40 @@ fn row(record: &str, format: ObjectFormat) -> Option<(char, char, &str)> {
     fits.then(|| (column(index), column(working), fields[last]))
 }
 
-/// Whether a snapshot may hold `changes`: no more than [`CHANGES`], in folders whose names,
-/// which the badges have, are within [`NAMES`] together.
+/// Whether a snapshot may hold `changes`: no more than [`CHANGES`], which take no more than
+/// [`NAMES`] together ([`weight`]).
 pub(super) fn fits_a_snapshot(changes: &[GitChange]) -> bool {
-    changes.len() <= CHANGES && folder_names(changes) <= NAMES
+    changes.len() <= CHANGES && weight(changes) <= NAMES
 }
 
-/// The bytes of the names of the folders `changes` are in, those of a rename's original
-/// included: each folder once where the names are in order.
-fn folder_names(changes: &[GitChange]) -> usize {
-    let mut before = "";
-    let mut names = 0;
-    for change in changes {
-        names += listing::folders(before, &change.name);
-        let original = change.previous.as_deref();
-        names += original.map_or(0, |original| listing::folders(&change.name, original));
-        before = &change.name;
+/// The bytes of the names of `changes`, those of the originals included, each twice, for its row
+/// and for its badge, and of the badges of the folders they are in, each folder once; counted no
+/// further than past [`NAMES`].
+fn weight(changes: &[GitChange]) -> usize {
+    let names = changes.iter().map(|change| change.name.as_str());
+    let originals = changes.iter().filter_map(|c| c.previous.as_deref());
+    let mut badges = HashSet::new();
+    let (mut weight, mut before) = (0, "");
+    for name in names.chain(originals) {
+        // Most names come after one of the same folder.
+        for folder in listing::folders(before, name) {
+            if badges.insert(folder) {
+                weight += folder.len() + BADGE;
+            }
+        }
+        weight += 2 * name.len();
+        if weight > NAMES {
+            break;
+        }
+        before = name;
     }
-    names
+    weight
 }
 
 /// NUL records of `status --porcelain=v2 --branch -z` in a repository of `format`: `HEAD`
 /// first, then the rows `keep` asks for, in the order `--porcelain=v1` gives them (the
 /// conflicts among the other known files). An unsupported name in any row refuses the whole
-/// snapshot, and folders whose names pass [`NAMES`] are a limit: the badges have each of them.
+/// snapshot, and changes that take more than a snapshot may ([`fits_a_snapshot`]) are a limit.
 /// `issue` hands out the change tokens.
 pub fn parse(
     bytes: &[u8],
@@ -583,26 +595,56 @@ pub(crate) mod tests {
         assert_eq!(decided.collect::<Vec<_>>(), shown);
     }
 
-    /// The badges have each folder of the changes by its whole name, so many long ones are a
-    /// limit, a rename's original's too. A folder of many files is there once.
+    /// What the change of the file `name` takes in a snapshot, in folders that hold nothing else:
+    /// its name twice and, for each folder, the folder's name and a badge.
+    pub(crate) fn alone(name: &str) -> usize {
+        let folders = name.match_indices('/').map(|(at, _)| at + BADGE);
+        2 * name.len() + folders.sum::<usize>()
+    }
+
+    /// The badges have each folder of the changes by its whole name, so many are a limit, by
+    /// their names or by their number, those of a rename's original too.
     #[test]
-    fn the_names_of_the_folders_of_a_snapshot_have_a_bound() {
-        let deep = format!("{}/", "x".repeat(60)).repeat(30);
-        let name = |n: usize| format!("{n:04}/{deep}f");
-        let bytes = listing::folders("", &name(0));
-        let most = NAMES / bytes;
+    fn the_folders_of_a_snapshot_have_a_bound() {
         let told = |row: &dyn Fn(usize) -> String, n: usize| {
             let rows: String = (0..n).map(row).collect();
             parsed(&rows).map(|changes| changes.len())
         };
-        let apart = |n: usize| format!(" M {}|", name(n));
-        assert_eq!(told(&apart, most), Ok(most));
-        assert_eq!(told(&apart, most + 1), Err(GitFailure::limit()));
-        let moved = |n: usize| format!("R  f{n:04}|{}|", name(n));
-        assert_eq!(told(&moved, most), Ok(most));
-        assert_eq!(told(&moved, most + 1), Err(GitFailure::limit()));
-        let beside = |n: usize| format!(" M {}{n:04}|", name(0));
-        assert_eq!(told(&beside, 2 * most), Ok(2 * most));
+        let long = format!("{}/", "x".repeat(60)).repeat(30);
+        for folders in [long, "a/".repeat(30)] {
+            let name = |n: usize| format!("{n:04}/{folders}f");
+            let apart = |n: usize| format!(" M {}|", name(n));
+            let most = NAMES / alone(&name(0));
+            assert!(most < CHANGES, "{most}");
+            assert_eq!(told(&apart, most), Ok(most));
+            assert_eq!(told(&apart, most + 1), Err(GitFailure::limit()));
+            let moved = |n: usize| format!("R  f{n:04}|{}|", name(n));
+            let most = NAMES / (alone(&name(0)) + 2 * "f0000".len());
+            assert_eq!(told(&moved, most), Ok(most));
+            assert_eq!(told(&moved, most + 1), Err(GitFailure::limit()));
+        }
+    }
+
+    /// A folder counts once, however many changes are in it and wherever their rows are: the
+    /// known files, the new ones, and the originals of the renames.
+    #[test]
+    fn a_folder_of_many_changes_counts_once() {
+        let deep = format!("{}/", "x".repeat(60)).repeat(30);
+        // A known file and a new one in each of as many folders as the bound takes.
+        let name = |n: usize| format!("{n:04}/{deep}f");
+        let both = |n: usize| format!(" M {0}|?? {0}g|", name(n));
+        let most = NAMES / (alone(&name(0)) + 2 * (name(0).len() + 1));
+        let told = |n: usize| {
+            let rows: String = (0..n).map(both).collect();
+            parsed(&rows).map(|changes| changes.len())
+        };
+        assert_eq!(told(most), Ok(2 * most));
+        assert_eq!(told(most + 1), Err(GitFailure::limit()));
+        // As many files as a snapshot holds, moved with the deep folder they are in.
+        let folder = "pasta/".repeat(20);
+        let moved = |n: usize| format!("R  novo/{folder}f{n:04}|velho/{folder}f{n:04}|");
+        let rows: String = (0..CHANGES).map(moved).collect();
+        assert_eq!(parsed(&rows).map(|changes| changes.len()), Ok(CHANGES));
     }
 
     /// Wherever the bound falls, the rows that came whole are read and the answer says that
