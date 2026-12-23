@@ -6,7 +6,8 @@
 //!
 //! - Every disk operation runs off the UI thread ([`document_fs`]); while one runs, or while
 //!   a native dialog is open, the session is busy: every control is disabled and every
-//!   editor is read-only. One operation at a time.
+//!   editor is read-only. One operation at a time. Looking at the file of an open tab that
+//!   another program may have changed locks nothing ([`crate::document_follow`]).
 //! - Native dialogs are task dialogs on a thread of their own ([`geppio_platform::choose`]),
 //!   with their texts, buttons and default button ([`dialogs`]). The file pickers
 //!   are GPUI's (the system dialogs keep their own titles; only the open button is named).
@@ -113,6 +114,8 @@ pub struct DocumentUi {
     pub organize_anchor: AnchorHandle,
     pub organize_trigger: FocusHandle,
     pub recovery: RecoveryUi,
+    /// The documents follow their files on the disk.
+    pub(crate) follow: crate::document_follow::DocumentFollow,
     /// The recovery control (focus returns to it when its popover closes).
     pub recovery_trigger: FocusHandle,
 }
@@ -143,6 +146,7 @@ impl DocumentUi {
             organize_anchor: AnchorHandle::default(),
             organize_trigger: cx.focus_handle(),
             recovery: RecoveryUi::new(folder.0, folder.1),
+            follow: Default::default(),
             recovery_trigger: cx.focus_handle(),
         }
     }
@@ -208,6 +212,8 @@ struct SaveJob {
     untitled: bool,
     /// The document's last outcome could not be confirmed: saving is refused.
     uncertain: bool,
+    /// The tab says that its file is not on disk any more.
+    missing: bool,
     text: String,
     bytes: Result<Vec<u8>, DocumentError>,
     evidence: Option<Evidence>,
@@ -272,7 +278,7 @@ async fn save_document(
                 SaveEnd::Done
             }
             Err(code) => {
-                let _ = this.update(cx, |this, cx| this.document_failed(id, code, cx));
+                let _ = this.update(cx, |this, cx| this.document_file_failed(id, code, cx));
                 SaveEnd::Failed
             }
         };
@@ -295,6 +301,10 @@ async fn save_document(
         });
         return SaveEnd::Failed;
     }
+    // Save As onto the document's own file: the spelling's case may differ.
+    let over = |own: &&Evidence| own.path.to_lowercase() == path.to_lowercase();
+    let held = job.evidence.as_ref().filter(over);
+    let own = held.is_some();
     let protected = job.protected;
     let checked = path.clone();
     let destination = cx
@@ -304,28 +314,25 @@ async fn save_document(
     let destination: Destination = match destination {
         Ok(destination) => destination,
         Err(code) => {
-            let _ = this.update(cx, |this, cx| this.document_failed(id, code, cx));
+            let _ = this.update(cx, |this, cx| this.document_save_failed(id, own, code, cx));
             return SaveEnd::Failed;
         }
     };
-    // Save As onto the document's own file: the disk must still be what the document read
-    // (a conflict otherwise, a deleted file included), else an
-    // external change is lost. The spelling's case may differ; everything else must match.
-    let own = job
-        .evidence
-        .as_ref()
-        .filter(|own| own.path.to_lowercase() == path.to_lowercase());
+    // Over the own file, the disk must still be what the document read (a conflict otherwise,
+    // a deleted file included unless the tab says already that it is gone), else an external
+    // change is lost.
     let changed = |own: &Evidence| {
-        destination.existing.as_ref().is_none_or(|existing| {
+        let existing = destination.existing.as_ref();
+        existing.map_or(!job.missing, |existing| {
             existing.chain != own.chain
                 || existing.stamp != own.stamp
                 || existing.size != own.size
                 || existing.bytes != own.bytes
         })
     };
-    if own.is_some_and(changed) {
+    if held.is_some_and(changed) {
         let _ = this.update(cx, |this, cx| {
-            this.document_failed(id, DocumentError::Conflict, cx)
+            this.document_file_failed(id, DocumentError::Conflict, cx)
         });
         return SaveEnd::Failed;
     }
@@ -353,7 +360,7 @@ async fn save_document(
             SaveEnd::Done
         }
         Err(code) => {
-            let _ = this.update(cx, |this, cx| this.document_failed(id, code, cx));
+            let _ = this.update(cx, |this, cx| this.document_save_failed(id, own, code, cx));
             SaveEnd::Failed
         }
     }
@@ -917,6 +924,7 @@ impl Workbench {
         if let Some(id) = id {
             self.documents.registry.activate(id);
         }
+        self.disk_turn(id);
         self.documents.current = id;
         self.document_sync_views(cx);
         cx.notify();
@@ -1591,6 +1599,7 @@ impl Workbench {
         Some(SaveJob {
             untitled: document.untitled,
             uncertain: self.documents.registry.may_save(id).is_err(),
+            missing: document.code == Some(DocumentError::Missing),
             text: document.draft.clone(),
             bytes: codec::encode(&document.draft, document.bom),
             evidence: self.documents.evidence.get(&id).cloned(),
@@ -1629,31 +1638,8 @@ impl Workbench {
         self.documents_changed(cx);
     }
 
-    /// A refused or failed operation on `id`: its error, and the notice (named when it is not
-    /// the session's document).
-    fn document_failed(&mut self, id: DocumentId, code: DocumentError, cx: &mut Context<Self>) {
-        let message = code.message();
-        self.documents.registry.set_error(id, code, message);
-        if code == DocumentError::Unconfirmed {
-            self.documents.disk_version += 1;
-        }
-        let label = self
-            .documents
-            .registry
-            .get(id)
-            .map(|d| d.label.clone())
-            .unwrap_or_default();
-        self.documents.notice = Some(if self.documents.current_id() == Some(id) {
-            message.into()
-        } else {
-            registry::named_error(&label, message)
-        });
-        self.documents_changed(cx);
-        cx.notify();
-    }
-
     /// The capture and the drafts a document operation on `ids` resolves.
-    fn document_resolving(&self, ids: &[DocumentId]) -> (Captured, Vec<Draft>) {
+    pub(crate) fn document_resolving(&self, ids: &[DocumentId]) -> (Captured, Vec<Draft>) {
         (
             self.documents.recovery.capture(),
             resolved_drafts(&self.documents.registry, ids),
@@ -1787,7 +1773,7 @@ impl Workbench {
                         this.recovery_retire(vec![id], captured, resolved, cx);
                         this.documents_changed(cx);
                     }
-                    Err(code) => this.document_failed(id, code, cx),
+                    Err(code) => this.document_file_failed(id, code, cx),
                 }
                 this.document_end(cx);
             });
@@ -1795,7 +1781,8 @@ impl Workbench {
         .detach();
     }
 
-    fn document_reloaded(
+    /// A text read from the disk becomes the document's, and the feedback line says so.
+    pub(crate) fn document_reloaded(
         &mut self,
         id: DocumentId,
         evidence: Evidence,
@@ -1806,11 +1793,11 @@ impl Workbench {
         self.documents.notice = Some(registry::RELOADED.into());
     }
 
-    /// A new confirmed disk state replaces document `id`'s draft (a reload, or a replacement
-    /// written over its clean file): a new revision, the evidence, and, when the displayed
-    /// text changes, the model's text with its undo history reset (each view keeps its
-    /// selection and scroll where they still fit).
-    fn document_take_disk(
+    /// A new confirmed disk state replaces document `id`'s draft (a reload, by the person or
+    /// because the file changed, or a replacement written over its clean file): a new revision,
+    /// the evidence, and, when the displayed text changes, the model's text with its undo history
+    /// reset (each view keeps its selection and scroll where they still fit).
+    pub(crate) fn document_take_disk(
         &mut self,
         id: DocumentId,
         evidence: Evidence,

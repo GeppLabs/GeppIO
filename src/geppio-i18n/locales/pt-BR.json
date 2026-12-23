@@ -276,6 +276,7 @@
  "documents.error_conflict": "O arquivo ou seu destino mudou no disco. O rascunho foi mantido. Você pode copiá-lo antes de usar Recarregar do disco.",
  "documents.error_invalid": "Solicitação de documento inválida.",
  "documents.error_limit": "Limite de 8 arquivos abertos ou 8 MiB de conteúdo. Feche uma aba antes de abrir outro arquivo.",
+ "documents.error_missing": "Este arquivo não está mais no disco. O texto continua nesta aba. Use Salvar como para mantê-lo.",
  "documents.error_oversized": "O arquivo excede o limite de 1 MiB.",
  "documents.error_stale": "Autorização expirada. Verifique o arquivo antes de retomar a edição.",
  "documents.error_unavailable": "Arquivo indisponível. O rascunho foi mantido.",

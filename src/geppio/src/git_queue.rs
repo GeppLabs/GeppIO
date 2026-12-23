@@ -3,7 +3,8 @@
 //! the question and shows its answer.
 //!
 //! - One question runs at a time, once the Explorer, the documents and Edit left the disk; a
-//!   history page asked for goes first. There is no watcher, polling or timer: a question
+//!   history page asked for goes first. There is no polling or timer, and what the open
+//!   documents hear of their files ([`crate::document_follow`]) asks nothing: a question
 //!   starts when the last of them ends, or at the next frame.
 //! - A file the application wrote is asked about alone ([`Request::Paths`]) while a snapshot
 //!   is shown, with every other file owed by then ([`Owed`]). Where that is not enough, and

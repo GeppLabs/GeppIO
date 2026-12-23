@@ -25,10 +25,12 @@ pub enum DocumentError {
     Conflict,
     Write,
     Unconfirmed,
+    /// The file of an open document is not on disk any more.
+    Missing,
 }
 
 impl DocumentError {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Invalid,
         Self::Stale,
         Self::Busy,
@@ -39,6 +41,7 @@ impl DocumentError {
         Self::Conflict,
         Self::Write,
         Self::Unconfirmed,
+        Self::Missing,
     ];
 
     /// The stable code (`'invalid'`, `'stale'`, …).
@@ -54,6 +57,7 @@ impl DocumentError {
             Self::Conflict => "conflict",
             Self::Write => "write",
             Self::Unconfirmed => "unconfirmed",
+            Self::Missing => "missing",
         }
     }
 
@@ -74,6 +78,7 @@ impl DocumentError {
             Self::Conflict => Msg::DocumentsErrorConflict,
             Self::Write => Msg::DocumentsErrorWrite,
             Self::Unconfirmed => Msg::DocumentsErrorUnconfirmed,
+            Self::Missing => Msg::DocumentsErrorMissing,
         }
     }
 }

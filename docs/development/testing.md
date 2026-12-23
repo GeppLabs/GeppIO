@@ -101,6 +101,7 @@ Rules:
 - Assert on ids and state, not on positions or text widths: the test text system has fixed glyph metrics, and icons and images are not drawn because the test application takes no asset source.
 - A lookup of a missing id fails with the ids on screen.
 - A test of a change the application saves at once (a region shown or hidden) opens with a disposable profile, `testkit::Profile`, which is removed afterwards. It has no writer: the test platform refuses wake-ups from another thread, so its writes run in place (the profile is made for tests, `geppio_fs::Profile::unbound`); the writer's own behaviour is tested in `geppio-fs` and in `src/geppio/src/layout_store/`.
+- No view test watches the disk either, for the same reason. A test of an open file that another program changes says itself what the watch reports (`Watching::hears`, `src/geppio/src/disk_watch.rs`); the watch is tested there, on real folders.
 
 ## Counted work
 
@@ -313,6 +314,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `presentations-and-pairs` | with the sample widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating (the presentation choices and a docked widget also in English) |
 | `maximize` | a file editor in Main maximized and restored |
 | `code-documents` | two tabs, two editor groups, the tab arrangement menu, a pinned and a moved tab, the find and replace rows, a changed tab (the menu and the find and replace rows also in English) |
+| `code-documents-on-disk` | another program writes an open file: a tab without changes shows the new text, one with a change keeps it and says that the file changed until the file is as before; the file deleted, its tab still there (the conflict and the deleted file also in English) |
 | `code-quick-open` | Quick Open: a query's results, Enter opens one, Escape closes it (the results also in English) |
 | `code-search-replace` | search options and an empty result, a replacement previewed and applied (checked on disk), one interrupted (the preview also in English) |
 | `code-git` | a Git repository: Explorer decorations, the Git activity, a comparison, staging and unstaging, the history, the Git window (the activity also in English) |

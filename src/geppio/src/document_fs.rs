@@ -656,11 +656,16 @@ pub fn create(destination: &Destination, bytes: &[u8]) -> Result<Evidence, Docum
 /// Rereads the file `original` describes (`reload`): its folder chain must be the one the
 /// document was opened in, and two complete reads must agree.
 pub fn reload(original: &Evidence) -> Result<(Evidence, Decoded), DocumentError> {
-    let (candidate, decoded) = read(&original.path)?;
-    if candidate.parent_chain() != original.parent_chain() {
+    reload_at(&original.path, original.parent_chain())
+}
+
+/// [`reload`] of the file at `path`, whose folders have the chain `parents`.
+pub(crate) fn reload_at(path: &str, parents: &str) -> Result<(Evidence, Decoded), DocumentError> {
+    let (candidate, decoded) = read(path)?;
+    if candidate.parent_chain() != parents {
         return Err(DocumentError::Conflict);
     }
-    let (verified, _) = read(&original.path)?;
+    let (verified, _) = read(path)?;
     if verified != candidate {
         return Err(DocumentError::Conflict);
     }
@@ -1002,6 +1007,22 @@ mod tests {
         assert!(renamed_from(&own, &evidence(3, 1000, b"text")));
         assert!(!renamed_from(&own, &evidence(4, 3000, b"text")));
         assert!(!renamed_from(&own, &evidence(3, 3000, b"other")));
+    }
+
+    /// A file that another program puts at the destination once it was checked is never
+    /// replaced: the creation takes only a name that is free.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_appears_after_the_check_is_kept() {
+        let dir = Scratch::new("meanwhile");
+        let protected = vec![std::path::PathBuf::from(r"C:\geppio-protected-none")];
+        let checked = destination(&dir.path("notes.txt"), &protected).expect("destination");
+        assert!(checked.existing.is_none());
+        std::fs::write(dir.path("notes.txt"), b"outside\n").expect("another program's file");
+        let refused = create(&checked, b"mine\n").unwrap_err();
+        assert_eq!(refused, DocumentError::Conflict);
+        let kept = std::fs::read(dir.path("notes.txt")).expect("bytes");
+        assert_eq!(kept, b"outside\n");
     }
 
     #[cfg(windows)]

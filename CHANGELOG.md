@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.82
+
+- An open file follows its file on disk. When another program changes the file and your tab has no unsaved changes, the tab shows the new text by itself, a moment after the other program stops writing. Your selection and your place in the text stay where they still fit. If GeppIO cannot open the new content (it is no longer text, or it passes 1 MiB), the tab keeps its text and says why.
+- When your tab has unsaved changes, it keeps them and says that the file changed on disk. Saving is refused, as before, but now the message shows when it happens, or when you go to that tab, instead of when you save. The message goes away by itself if the file gets its earlier content back, or if it comes to hold exactly the text of your tab. Until then the tab keeps its text even if you undo your changes; "Reload from disk" shows the text of the file.
+- When an open file is deleted, its tab stays with its text and says that the file is no longer on disk. "Save as" can then write it in the same place, which was refused before.
+- A file that another program saved again with the same content no longer makes your save fail, once GeppIO has looked at it, a moment later.
+- A file that is stored online and is not on this computer is not downloaded because of this: its tab stays as it is.
+- When a tab takes a new text by itself, its undo history starts again, folded blocks open and any extra carets go away, as with "Reload from disk". The message "File reloaded from disk" goes away when you switch to another tab.
+- Known limits: while a file is open, the folders that contain the project folder cannot be renamed, nor, for a file outside the project, those that contain the file's own folder. What a program writes to a file that it keeps open, and changes on a drive that does not report them, show when you come back to the window.
+
 ## 0.2.0-beta.81
 
 - Nothing changes in what you see. GeppIO's code can now be told when something changes inside a folder, but no part of the application uses it yet.

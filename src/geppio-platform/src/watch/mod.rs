@@ -21,8 +21,8 @@
 //!
 //! - a folder that is renamed, moved in or moved out is reported alone, and nothing below it is
 //!   named: its change is one of everything below it;
-//! - a file or a folder is reported by the name a program used for it, which can be its short
-//!   name (`LONGNA~1.TXT`).
+//! - a file or a folder can be reported by its short name (`LONGNA~1.TXT`): the system promises
+//!   one of the two names, and not which.
 //!
 //! **A report is a hint, never an authority.** Its path is a name that any program may have
 //! chosen, checked only to be a path below the folder, and it says what was, not what is. Do not

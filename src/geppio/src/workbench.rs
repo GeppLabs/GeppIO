@@ -370,8 +370,8 @@ impl Workbench {
         };
         this.automation.start(&mut this.regions, cx);
         this.automation.watch(cx);
-        let local = this.local_state(cx);
-        this.session.change_local(local);
+        this.record_local(cx);
+        this.documents_follow_start(window, cx);
         // The remembered project's status (never an automatic open).
         this.explorer_load(window, cx);
         // The draft recovery copies of earlier sessions (read off the UI thread).
@@ -1665,9 +1665,9 @@ impl Render for Workbench {
             window.focus(&handle, cx);
         }
         // A Git query waits for the Explorer, the documents and Edit: once they settled,
-        // the deferred one starts.
-        if self.git_wants_drain() {
-            cx.defer_in(window, |this, _, cx| this.git_drain(cx));
+        // the deferred one starts. So does following the files of the documents open by then.
+        if self.git_wants_drain() || self.disk_waits(cx) {
+            cx.defer_in(window, |this, _, cx| this.disk_drain(cx));
         }
         if let Some(save) = self.pending_focus.take() {
             let handle = if save {

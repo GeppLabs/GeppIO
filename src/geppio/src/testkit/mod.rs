@@ -13,6 +13,12 @@
 pub(crate) mod in_place;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, windows))]
+mod tests_document_follow;
+#[cfg(all(test, windows))]
+mod tests_document_follow_orders;
+#[cfg(all(test, windows))]
+mod tests_document_follow_refused;
 #[cfg(test)]
 mod tests_explorer;
 #[cfg(test)]
@@ -141,6 +147,15 @@ pub(crate) fn set_created(path: &std::path::Path) {
     let years_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
     file.and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(years_ago)))
         .expect("a creation time for a file of the test");
+}
+
+/// Runs a command of the system's shell (`mklink`, `attrib`) on `paths` of a test.
+#[cfg(all(test, windows))]
+pub(crate) fn run_command(arguments: &[&str], paths: &[&std::path::Path]) {
+    let mut command = std::process::Command::new("cmd");
+    command.arg("/c").args(arguments).args(paths);
+    let done = command.output().is_ok_and(|done| done.status.success());
+    assert!(done, "{arguments:?} must succeed in the temp folder");
 }
 
 /// The data folder at `path`, an existing `geppio-test-*` folder directly under

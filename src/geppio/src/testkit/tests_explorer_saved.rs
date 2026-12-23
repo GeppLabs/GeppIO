@@ -51,7 +51,7 @@ fn operations(app: &ViewTest<Workbench>) -> u64 {
 }
 
 /// The active document's id.
-fn current(app: &ViewTest<Workbench>) -> u64 {
+pub(super) fn current(app: &ViewTest<Workbench>) -> u64 {
     let id = app.read(|wb, _| wb.documents.current_id());
     id.expect("an open document").0
 }
@@ -67,7 +67,7 @@ fn saved_text(app: &ViewTest<Workbench>) -> Option<String> {
 
 /// Types `x` in the active document and saves it over its file at `path`. The Explorer starts
 /// no operation for it.
-fn change_and_save(app: &mut ViewTest<Workbench>, path: &Path) {
+pub(super) fn change_and_save(app: &mut ViewTest<Workbench>, path: &Path) {
     let on_disk = || std::fs::read_to_string(path).expect("the file on disk");
     let (before, started) = (on_disk(), operations(app));
     app.click(&format!("editor-left-{}", current(app)));
@@ -84,12 +84,12 @@ fn change_and_save(app: &mut ViewTest<Workbench>, path: &Path) {
 }
 
 /// Closes the active document's tab.
-fn close_tab(app: &mut ViewTest<Workbench>) {
+pub(super) fn close_tab(app: &mut ViewTest<Workbench>) {
     app.click(&format!("document-tab-close-{}", current(app)));
 }
 
 /// Renames the tree's current item to `name`.
-fn rename_to(app: &mut ViewTest<Workbench>, name: &str) {
+pub(super) fn rename_to(app: &mut ViewTest<Workbench>, name: &str) {
     focus_tree(app);
     app.press("f2");
     app.update(|wb, _, cx| {
@@ -109,7 +109,7 @@ fn in_project(app: &ViewTest<Workbench>) -> bool {
 }
 
 /// "Save as" to `path`, which the system's dialog answers.
-fn save_as(app: &mut ViewTest<Workbench>, path: &Path) {
+pub(super) fn save_as(app: &mut ViewTest<Workbench>, path: &Path) {
     let path = path.to_owned();
     app.click("code-editor-save-as");
     app.cx().simulate_new_path_selection(|_| Some(path));
@@ -117,7 +117,7 @@ fn save_as(app: &mut ViewTest<Workbench>, path: &Path) {
 }
 
 /// Another program puts a new file with `text` in the place of the one at `path`.
-fn replace_outside(path: &Path, text: &str) {
+pub(super) fn replace_outside(path: &Path, text: &str) {
     let incoming = path.with_extension("incoming");
     std::fs::write(&incoming, text).expect("a file of another program");
     std::fs::rename(&incoming, path).expect("put in the place of the listed one");
@@ -465,7 +465,7 @@ fn with_a_status(app: &mut ViewTest<Workbench>) -> Script {
 }
 
 /// Replaces `from` with `to` in the one place of the project that has it.
-fn replace_in_project(app: &mut ViewTest<Workbench>, from: &str, to: &str) {
+pub(super) fn replace_in_project(app: &mut ViewTest<Workbench>, from: &str, to: &str) {
     search(app, from);
     app.click("code-search-replace");
     app.click("code-search-replacement");

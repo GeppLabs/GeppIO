@@ -276,6 +276,7 @@
  "documents.error_conflict": "The file or its destination changed on disk. The draft was kept. You can copy it before you use Reload from disk.",
  "documents.error_invalid": "Invalid document request.",
  "documents.error_limit": "Limit of 8 open files or 8 MiB of content. Close a tab before you open another file.",
+ "documents.error_missing": "This file is no longer on disk. Its text is still in this tab. Use Save as to keep it.",
  "documents.error_oversized": "The file exceeds the 1 MiB limit.",
  "documents.error_stale": "Authorization expired. Check the file before you resume editing.",
  "documents.error_unavailable": "File unavailable. The draft was kept.",

@@ -16,6 +16,9 @@ type Lie = fn(FileStatInformation) -> FileStatInformation;
 /// The statuses of a folder's entries, by name.
 type Entries = BTreeMap<String, Status>;
 
+/// The reparse tag of a symbolic link.
+const SYMBOLIC_LINK: u32 = 0xA000_000C;
+
 fn identity(path: &str) -> Identity {
     file_identity(path).expect("an object")
 }
@@ -393,6 +396,7 @@ fn what_is_opened_is_the_folder_or_the_right_refusal() {
     file.stamp.attributes &= !DIRECTORY;
     let cloud = with(REPARSE_POINT, CLOUD);
     let junction = with(REPARSE_POINT, JUNCTION);
+    let symbolic = with(REPARSE_POINT, SYMBOLIC_LINK);
     use ListRefusal::{NotAFolder, Replaced, Unsupported};
     for (what, found, expected, answer) in [
         ("the folder", folder, own, None),
@@ -400,6 +404,7 @@ fn what_is_opened_is_the_folder_or_the_right_refusal() {
         ("offline", with(OFFLINE, 0), own, Some(Unsupported)),
         ("a junction in its place", junction, own, Some(NotAFolder)),
         ("another junction", junction, other, Some(NotAFolder)),
+        ("a symbolic link", symbolic, own, Some(NotAFolder)),
         ("a file", file, own, Some(NotAFolder)),
         ("another folder", folder, other, Some(Replaced)),
         ("another cloud folder", cloud, other, Some(Replaced)),
@@ -408,6 +413,23 @@ fn what_is_opened_is_the_folder_or_the_right_refusal() {
     }
     let more_links = Identity { links: 9, ..own };
     assert_eq!(refused(folder, more_links), None, "links are not compared");
+}
+
+/// A real symbolic link is refused like a junction. Making one needs a right this machine may not
+/// give: the test is ignored by default (run it with `--ignored` where the right is given) and
+/// fails if it cannot make the link.
+#[test]
+#[ignore = "creates a symbolic link to a folder: needs the privilege to create symbolic links"]
+fn a_symbolic_link_is_not_listed() {
+    let scratch = Scratch::new("list-symbolic");
+    let (target, link) = (scratch.path("target"), scratch.path("link"));
+    fs::create_dir(&target).unwrap();
+    std::os::windows::fs::symlink_dir(&target, &link).unwrap();
+    let found = file_status(&link).unwrap().expect("the link itself");
+    let listed = list_folder(&link, found.stamp.identity).err();
+    fs::remove_dir(&link).unwrap();
+    assert_eq!(found.reparse_tag, SYMBOLIC_LINK);
+    assert_eq!(listed, Some(ListRefusal::NotAFolder));
 }
 
 /// A file system that does not know the question lists by its path; any other failure is one.

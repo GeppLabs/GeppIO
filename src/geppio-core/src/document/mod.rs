@@ -8,6 +8,7 @@
 //!   and the status bar's EOL label.
 //! - [`edits`]: LF-model edits applied to the exact draft so untouched EOL tokens survive.
 //! - [`draft`]: the editor-to-draft bridge: candidates for edits, undo and redo, and the endings ledger.
+//! - [`follow`]: when an open document looks at its file again, and what it does then.
 //! - [`history`]: the accepted-history budget and its messages.
 //! - [`language`]: language by extension, the status bar's list and the stable ids.
 //! - [`status`]: Ln/Col and the status bar's labels.
@@ -25,6 +26,7 @@ pub mod dialogs;
 pub mod draft;
 pub mod edits;
 pub mod eol;
+pub mod follow;
 pub mod groups;
 pub mod history;
 pub mod language;
