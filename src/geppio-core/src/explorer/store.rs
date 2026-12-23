@@ -249,7 +249,8 @@ impl DirectoryStore {
     /// Lists the immediate children of a held folder (`list`).
     ///
     /// The folder must be inside the root and unchanged, and above [`DEPTH`]
-    /// ([`ExplorerError::Depth`]). Entries are admitted with [`admit`] before their `lstat`,
+    /// ([`ExplorerError::Depth`]); the host is told its identity, and lists no other folder
+    /// that took its path. Entries are admitted with [`admit`] before their `lstat`,
     /// so `.git` is never inspected, the first refused name refuses everything, and
     /// enumeration stops there; an entry gone before its `lstat` is skipped
     /// ([`ExplorerFs::lstat_entry`]). A folder may hold any number of entries. After every
@@ -295,6 +296,8 @@ impl DirectoryStore {
             return Err(ExplorerError::Depth);
         }
         let Evidence { path, chain } = parent.into_evidence();
+        // The identity just checked: the folder opened to list is held to the same one.
+        let expected = FileId::first_of(&chain).ok_or(ExplorerError::Stale)?;
         // The listing replaces the folder's subtree: what is held outside it stays, and each
         // admitted entry is one more node; the commit adds what stays below the children it
         // keeps.
@@ -306,7 +309,7 @@ impl DirectoryStore {
         let base = child.len();
         let settled = changed(&path, &chain, fs).filter(|now| now.settled);
         let as_of = settled.map(|now| now.at);
-        let mut dir = fs.open_dir(&path)?;
+        let mut dir = fs.open_dir(&path, expected)?;
         while let Some(entry) = fs.next_entry(&mut dir) {
             let raw = entry?;
             let Admit::Inspect(name) = admit(&raw)? else {
@@ -315,7 +318,7 @@ impl DirectoryStore {
             child.truncate(base);
             child.push_str(name);
             // An entry gone since its folder named it is skipped; a stop is never swallowed.
-            let Some(stat) = fs.lstat_entry(&child)? else {
+            let Some(stat) = fs.lstat_entry(&mut dir, &child)? else {
                 continue;
             };
             self.issued += 1;

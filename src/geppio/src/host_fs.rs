@@ -1,17 +1,19 @@
 //! The host's read-only file calls the file modules share: the verbatim spelling every call
-//! receives ([`verbatim`]), the Explorer's `lstat` (one open of the object as itself,
-//! [`geppio_platform::file_status`]), `realpath` and listing over the standard library
-//! ([`HostFs`]), the canonical spellings the
-//! protected-folder checks compare ([`overlaps_protected`], [`inside_protected`]) and an
-//! object's identity as the Explorer's model holds it ([`file_id`]) and as a chain records it
-//! ([`frozen_identity`], [`identity_text`]).
+//! receives ([`verbatim`]), what is at a path ([`status`], one open of the object as itself,
+//! [`geppio_platform::file_status`]), the Explorer's `lstat`, `realpath` and listing
+//! ([`HostFs`], [`HostDir`]), the canonical spellings the protected-folder checks compare
+//! ([`overlaps_protected`], [`inside_protected`]) and an object's identity as the Explorer's
+//! model holds it ([`file_id`]) and as a chain records it ([`frozen_identity`],
+//! [`identity_text`]).
 //!
 //! Every host call receives the same verbatim spelling (the verbatim prefix plus the drive path
 //! the core validated), so the standard library and the identity query always name the same
 //! object, and Win32 normalization never rewrites a component: a trailing dot or space stays
 //! part of the name and a name like `COM1 .txt` is never mapped to a DOS device. Listing
-//! enumerates one entry at a time and decodes each name through the path authority
-//! ([`geppio_fs::ListedName::from_os`]); the model stops at its own limit.
+//! goes through the folder's own handle ([`geppio_platform::list_folder`]), or through the
+//! standard library where the system cannot; it enumerates one entry at a time and decodes
+//! each name through the path authority ([`geppio_fs::ListedName`]); the model stops at its
+//! own limit.
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,6 +21,7 @@ use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
 use geppio_core::explorer::{Changed, ExplorerError, FileId};
 use geppio_fs::ListedName;
+use geppio_platform::ListRefusal;
 
 /// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
 /// lexical drive paths; anything else is refused rather than guessed.
@@ -37,17 +40,84 @@ pub fn verbatim(path: &str) -> Result<String, ExplorerError> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostFs;
 
+/// A folder of the host while it lists. Its entries and their statuses are the same either way.
+pub enum HostDir {
+    /// Through the folder's own handle, each entry asked about by its name there.
+    Held(geppio_platform::FolderListing),
+    /// Through the standard library, each entry opened as itself by its path, where the
+    /// folder cannot list through its handle; and the attributes the folder keeps of the entry
+    /// named last.
+    Named(Box<std::fs::ReadDir>, u32),
+}
+
+impl HostDir {
+    /// The folder at `path` through the standard library, which finds it by its path and
+    /// follows a link there. So the path is looked at again once the folder is open: anything
+    /// but the folder `expected` is [`ExplorerError::Stale`] before a name is given. Only
+    /// something that took the path and left it again in between is not noticed.
+    fn named(path: &str, expected: FileId) -> Result<Self, ExplorerError> {
+        let names = std::fs::read_dir(verbatim(path)?).map_err(|_| ExplorerError::Unavailable)?;
+        match status(path)? {
+            Some(now) if now.kind == StatKind::Directory && now.identity == expected => {
+                Ok(Self::Named(Box::new(names), 0))
+            }
+            _ => Err(ExplorerError::Stale),
+        }
+    }
+
+    /// The folder's own copy of the attributes (`FILE_ATTRIBUTE_*`) of the entry named last, with
+    /// no question about the entry. They can be late: they may choose whether and how to look at
+    /// the entry, and prove nothing about it.
+    pub fn listed_attributes(&self) -> u32 {
+        match self {
+            Self::Held(listing) => listing.listed_attributes(),
+            Self::Named(_, attributes) => *attributes,
+        }
+    }
+}
+
+/// The attributes the standard library's listing gives with `entry`; those of a link when it
+/// does not say.
+fn attributes_of(entry: &std::fs::DirEntry) -> u32 {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        let listed = entry.metadata().map(|listed| listed.file_attributes());
+        listed.unwrap_or(geppio_platform::REPARSE_POINT)
+    }
+    #[cfg(not(windows))]
+    {
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => geppio_platform::DIRECTORY,
+            Ok(kind) if kind.is_file() => 0,
+            _ => geppio_platform::REPARSE_POINT,
+        }
+    }
+}
+
 impl ExplorerFs for HostFs {
-    type Dir = std::fs::ReadDir;
+    type Dir = HostDir;
 
     /// `lstat`: never follows a link. Nothing at the path is [`ExplorerError::Unavailable`].
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
         status(path)?.ok_or(ExplorerError::Unavailable)
     }
 
-    /// `lstat` of a listed entry: `Ok(None)` when nothing is at its path any more.
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
-        status(path)
+    /// `lstat` of the entry the folder named last: `Ok(None)` when it is gone. The folder's own
+    /// handle answers for it whatever `path` leads to by now, but for an entry that has to be
+    /// opened, which is found by its path.
+    fn lstat_entry(
+        &mut self,
+        dir: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
+        match dir {
+            HostDir::Held(listing) => listing
+                .status()
+                .map(|status| status.map(stat_of))
+                .map_err(|_| ExplorerError::Unavailable),
+            HostDir::Named(..) => status(path),
+        }
     }
 
     /// `realpath`: the canonical spelling without the verbatim `\\?\` prefix; a canonical
@@ -60,20 +130,36 @@ impl ExplorerFs for HostFs {
         plain_path(&canonical).ok_or(ExplorerError::Unsupported)
     }
 
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
-        let path = verbatim(path)?;
-        std::fs::read_dir(&path).map_err(|_| ExplorerError::Unavailable)
+    /// Another object at the path than `expected`, or the same one made a link in its place, is
+    /// [`ExplorerError::Stale`], before a name is given.
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
+        #[cfg(test)]
+        if ONE_OPEN_EACH.get() {
+            return HostDir::named(path, expected);
+        }
+        let own = native(expected).ok_or(ExplorerError::Stale)?;
+        match geppio_platform::list_folder(&verbatim(path)?, own) {
+            Ok(listing) => Ok(HostDir::Held(listing)),
+            Err(ListRefusal::NotAFolder | ListRefusal::Replaced) => Err(ExplorerError::Stale),
+            Err(ListRefusal::Unsupported) => HostDir::named(path, expected),
+            Err(ListRefusal::Unavailable) => Err(ExplorerError::Unavailable),
+        }
     }
 
     /// The next name as enumerated (UTF-16 on Windows, so an unpaired surrogate is kept as
     /// [`ListedName::Invalid`] and refused by the listing rules).
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
-        let entry = dir.next()?;
-        Some(
-            entry
-                .map(|entry| ListedName::from_os(&entry.file_name()))
-                .map_err(|_| ExplorerError::Unavailable),
-        )
+        let name = match dir {
+            HostDir::Held(listing) => listing.next_name()?.map(ListedName::from_utf16).ok(),
+            HostDir::Named(names, attributes) => {
+                let entry = names.next()?.ok();
+                entry.map(|entry| {
+                    *attributes = attributes_of(&entry);
+                    ListedName::from_os(&entry.file_name())
+                })
+            }
+        };
+        Some(name.ok_or(ExplorerError::Unavailable))
     }
 
     /// When the folder at `folder` last changed, from one open of the folder as itself, as
@@ -95,7 +181,7 @@ impl ExplorerFs for HostFs {
 /// folder when it has the directory attribute, else a file, so another reparse point (a
 /// cloud placeholder, for example) keeps its folder or file kind. The open asks for no access
 /// right, so it reads no content and recalls nothing.
-fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
+pub fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
     let path = verbatim(path)?;
     let status = geppio_platform::file_status(&path).map_err(|_| ExplorerError::Unavailable)?;
     Ok(status.map(stat_of))
@@ -238,7 +324,12 @@ pub fn file_id(id: geppio_platform::Identity) -> FileId {
 
 /// The identity a frozen chain recorded for its first object (`volume:index:creation`).
 pub fn frozen_identity(chain: &str) -> Option<geppio_platform::Identity> {
-    let id = FileId::first_of(chain)?;
+    native(FileId::first_of(chain)?)
+}
+
+/// `id` as the system gives it, with one link; `None` when its volume number does not fit the
+/// system's 32 bits.
+fn native(id: FileId) -> Option<geppio_platform::Identity> {
     Some(geppio_platform::Identity {
         volume_serial: u32::try_from(id.volume).ok()?,
         file_index: id.index,
@@ -300,6 +391,26 @@ pub mod asked {
 pub fn followed(path: &str) {
     let _ = verbatim(&format!(r"{path}\"));
 }
+
+#[cfg(test)]
+thread_local! {
+    /// Whether the folders this thread lists go through the standard library
+    /// ([`one_open_each`]).
+    static ONE_OPEN_EACH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What `run` gives when every folder it lists goes through the standard library, one open per
+/// entry, as where the system cannot list a folder through its handle.
+#[cfg(test)]
+pub fn one_open_each<T>(run: impl FnOnce() -> T) -> T {
+    ONE_OPEN_EACH.set(true);
+    let result = run();
+    ONE_OPEN_EACH.set(false);
+    result
+}
+
+#[cfg(all(test, windows))]
+mod tests_listing;
 
 #[cfg(test)]
 mod tests {

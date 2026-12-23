@@ -9,6 +9,8 @@
 //! in English asks for it in its options. The kit's `read` and `update` reach the
 //! `Workbench` entity. The test application context takes no asset source, so the
 //! application's icons and images are laid out but not drawn.
+#[cfg(windows)]
+pub(crate) mod in_place;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -90,7 +92,7 @@ pub fn open_with(cx: &mut TestAppContext, options: Options) -> ViewTest<Workbenc
 
 /// A disposable profile: an empty `geppio-test-*` folder directly under the system temp
 /// folder, removed with everything in it when dropped.
-pub struct Profile(PathBuf);
+pub struct Profile(pub(crate) PathBuf);
 
 impl Profile {
     pub fn create() -> Self {

@@ -154,14 +154,7 @@ pub fn file_status(path: &str) -> Result<Option<Status>, QueryFailed> {
     let wide = WideString::path(path).ok_or(QueryFailed)?;
     #[cfg(windows)]
     {
-        use std::os::windows::io::AsHandle as _;
-        match windows::open_as_itself(&wide, 0, windows::SHARE_ALL) {
-            Ok(handle) => windows::status(handle.as_handle())
-                .map(Some)
-                .ok_or(QueryFailed),
-            Err(2 | 3) => Ok(None),
-            Err(_) => Err(QueryFailed),
-        }
+        windows::status_at(&wide)
     }
     #[cfg(not(windows))]
     {

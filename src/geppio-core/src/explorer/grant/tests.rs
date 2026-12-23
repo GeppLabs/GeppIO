@@ -59,7 +59,7 @@ impl ExplorerFs for Volume {
             .map(|_| path.to_owned())
             .ok_or(ExplorerError::Unavailable)
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+    fn open_dir(&mut self, path: &str, _: FileId) -> Result<Self::Dir, ExplorerError> {
         match self.0.get(path) {
             Some((StatKind::Directory, _, names)) => Ok(names.clone().into_iter()),
             _ => Err(ExplorerError::Unavailable),

@@ -1,8 +1,9 @@
 //! The Explorer's listing in flight: its progress row under the folder with Stop, Stop and the
 //! window's close ending it with no held node changed, the row going when the folder's listing
 //! ends, reports from an operation that ended or was superseded dropped, the status line under
-//! the tree, and the count said there when a listing that showed progress ends. What a report
-//! costs is counted in `tests_explorer_listing_work`.
+//! the tree, and the count said there when a listing that showed progress ends; and the row
+//! that a quick listing does not show. What a report costs is counted in
+//! `tests_explorer_listing_work`.
 //!
 //! Each operation is held back as it starts ([`ListingUi::pause`]) and gets its reports through
 //! its own listing control, as its listing would send them, so every step is deterministic. A
@@ -11,14 +12,17 @@
 //! entry, and the reports a listing sends are proven on disk in `explorer_fs`.
 //!
 //! [`ListingUi::pause`]: crate::explorer_progress::ListingUi::pause
-use geppio_core::explorer::NodeId;
+use std::time::Duration;
+
+use geppio_core::explorer::limits::PAGE;
+use geppio_core::explorer::{ExplorerFs, Flow, NodeId};
 use geppui::testing::ViewTest;
 use gpui::{Role, SharedString, TestAppContext};
 use serde_json::json;
 
 use super::tests::assert_ids_are_sound;
 use super::tests_explorer::{TR, agree, element, focus_tree, id_of, open_project, refused, row_of};
-use crate::explorer_listing::Listing;
+use crate::explorer_listing::{Listing, PROGRESS};
 use crate::explorer_tree::{ID, INLINE};
 use crate::explorer_view::Closing;
 use crate::i18n::{Msg, Text};
@@ -187,6 +191,52 @@ fn the_stop_button_ends_a_listing_and_the_folder_stays_closed(cx: &mut TestAppCo
     assert_eq!(listed(app, big), Some(20));
     assert_eq!(expanded(app, big), (true, true));
     assert_eq!(status(app), None);
+    agree(app);
+}
+
+/// A listing of thousands of entries shows nothing while it has not run for 200 ms: the status
+/// line says "Loading…", and no count when it ends. One that has run for that long shows its
+/// row at that page, and Stop there ends it at the next one. The clock moves 100 ms each time
+/// a listing reads it.
+#[gpui::test]
+fn only_a_listing_that_takes_a_while_shows_its_progress_row(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    folder_of(&project, "quick", 20);
+    folder_of(&project, "long", 20);
+    app.click("explorer-refresh");
+    let (quick, long) = (id_of(app, "quick"), id_of(app, "long"));
+    let step = Duration::from_millis(100);
+    let loading = Some(Some(TR.t(Msg::ExplorerLoading)));
+    pause(app);
+    app.click(&row_of(app, "quick"));
+    let listing = in_flight(app).stepping(step);
+    assert_eq!(listing.fs(Some(quick)).page(PROGRESS), Flow::Continue);
+    app.settle();
+    assert!(!app.exists(&line(quick)), "100 ms: no row");
+    assert_eq!(status(app), loading);
+    release(app);
+    assert_eq!(listed(app, quick), Some(20));
+    assert_eq!(status(app), None, "no count is said");
+    // The pages of a longer one, taken while its operation is held back.
+    app.click(&row_of(app, "long"));
+    let listing = in_flight(app).stepping(step);
+    let mut fs = listing.fs(Some(long));
+    assert_eq!(fs.page(PROGRESS), Flow::Continue);
+    app.settle();
+    assert!(!app.exists(&line(long)), "100 ms: no row yet");
+    assert_eq!(status(app), loading);
+    assert_eq!(fs.page(PROGRESS + PAGE), Flow::Continue);
+    app.settle();
+    let row = element(app, &line(long));
+    assert_eq!(row.name, Some(listing_text(PROGRESS + PAGE)), "200 ms");
+    app.click(&stop(long));
+    assert_eq!(fs.page(PROGRESS + 2 * PAGE), Flow::Stop);
+    resume(app);
+    assert!(!app.exists(&line(long)));
+    assert_eq!(listed(app, long), None);
+    let stopped = TR.t(Msg::ExplorerListingStopped);
+    assert_eq!(status(app), Some(Some(stopped)));
     agree(app);
 }
 

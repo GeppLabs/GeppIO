@@ -40,11 +40,11 @@ use std::os::windows::io::{AsHandle as _, AsRawHandle as _, BorrowedHandle, Owne
 use super::{ChildError, CreateOutcome, RemoveOutcome, RenameOutcome};
 use crate::identity::windows::{
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SHARE_ALL,
-    create_file, handle_name, open_as_itself, query, status,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    OPEN_EXISTING, SHARE_ALL, create_file, handle_name, open_as_itself, query, same_object, status,
 };
 use crate::identity::{Identity, Status};
-use crate::wide::WideString;
+use crate::wide::{WideString, bare, joined};
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -74,12 +74,9 @@ const GENERIC_WRITE: u32 = 0x4000_0000;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 /// The standard right a rename or a delete needs.
 const DELETE: u32 = 0x0001_0000;
-/// The listing right (`FILE_READ_DATA` on a directory).
-const FILE_LIST_DIRECTORY: u32 = 0x1;
 /// `FILE_INFO_BY_HANDLE_CLASS::FileRenameInfo` and `FileDispositionInfo`.
 const FILE_RENAME_INFO: i32 = 3;
 const FILE_DISPOSITION_INFO: i32 = 4;
-const SEPARATOR: u16 = b'\\' as u16;
 /// `CompareStringOrdinal`'s answer for equal strings (`CSTR_EQUAL`); 0 is a failure.
 const CSTR_EQUAL: i32 = 2;
 
@@ -233,23 +230,6 @@ pub(crate) fn open_read_in(pin: &Folder, name: &[u16]) -> Result<OwnedHandle, Ch
     )
 }
 
-/// Same volume, index and creation time.
-fn same_object(actual: Identity, expected: Identity) -> bool {
-    actual.volume_serial == expected.volume_serial
-        && actual.file_index == expected.file_index
-        && actual.creation_time == expected.creation_time
-}
-
-/// `parent` + `\` + `child` (no doubled separator after a volume root).
-fn joined(parent: &[u16], child: &[u16]) -> Vec<u16> {
-    let mut out = parent.to_vec();
-    if out.last() != Some(&SEPARATOR) {
-        out.push(SEPARATOR);
-    }
-    out.extend_from_slice(child);
-    out
-}
-
 /// Whether two UTF-16 names are the same for the file system: the system's ordinal comparison
 /// ignoring case (`CompareStringOrdinal`, the case mapping names compare by), on the raw units,
 /// so an unpaired surrogate is never merged with another.
@@ -261,17 +241,6 @@ pub(super) fn same_name(a: &[u16], b: &[u16]) -> bool {
     // units, so the call reads no terminator and nothing past them; TRUE ignores case.
     let order = unsafe { CompareStringOrdinal(a.as_ptr(), a_length, b.as_ptr(), b_length, 1) };
     order == CSTR_EQUAL
-}
-
-/// One bare component: not empty, no NUL, separator, `:`, `.` or `..`.
-fn bare(name: &[u16]) -> bool {
-    let dot = u16::from(b'.');
-    !name.is_empty()
-        && !name
-            .iter()
-            .any(|&u| u == 0 || u == SEPARATOR || u == u16::from(b'/') || u == u16::from(b':'))
-        && name != [dot]
-        && name != [dot, dot]
 }
 
 /// Renames the file at `source` (directly inside the held folder) to the bare `name` there,

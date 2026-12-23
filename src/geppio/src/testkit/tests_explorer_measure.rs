@@ -8,8 +8,9 @@
 //!
 //! - `measure_listing_per_entry`: the microseconds per entry of a folder of 20,000 files,
 //!   split into enumeration, inspection and the rest (the folder's two revalidations and the
-//!   commit), with one open per entry, and with two opens per entry (the standard metadata,
-//!   then the identity), for comparison.
+//!   commit): as the application lists it, through the folder's handle; and, for comparison,
+//!   through the standard library with one open per entry (where a folder cannot list by its
+//!   handle) and with two (the standard metadata, then the identity).
 //! - `measure_node_bytes`: the private bytes per held node of the grant and of the session
 //!   (its index; the listing is the grant's, shared), at depths 2, 6 and 12 below the volume
 //!   root, over an in-memory volume; `measure_worst_node_bytes`: the same for names of 255
@@ -37,7 +38,7 @@ use geppio_core::explorer::{
 use geppio_fs::ListedName;
 
 use super::Profile;
-use crate::host_fs::{HostFs, file_id, verbatim};
+use crate::host_fs::{HostFs, file_id, one_open_each, verbatim};
 
 /// The process's private bytes now.
 fn private_bytes() -> u64 {
@@ -76,12 +77,24 @@ fn two_opens(path: &str) -> Result<Option<Stat>, ExplorerError> {
     }))
 }
 
+/// How a measured listing learns what its entries are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Way {
+    /// As the application lists: by their names, through the folder's handle.
+    #[default]
+    ByHandle,
+    /// Through the standard library, with one open per entry.
+    OneOpen,
+    /// The same with two.
+    TwoOpens,
+}
+
 /// The host's calls, timed: enumeration (opening the folder, each name) and inspection (each
-/// entry), with one open per entry or two; every page may stop the listing (`stop_at`) and
+/// entry), in one of the ways to inspect; every page may stop the listing (`stop_at`) and
 /// reads the private bytes (`peak`).
 #[derive(Default)]
 struct Timed {
-    two: bool,
+    way: Way,
     enumeration: Duration,
     inspection: Duration,
     stop_at: Option<usize>,
@@ -93,12 +106,15 @@ impl ExplorerFs for Timed {
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
         HostFs.lstat(path)
     }
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+    fn lstat_entry(
+        &mut self,
+        dir: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
         let started = Instant::now();
-        let stat = if self.two {
-            two_opens(path)
-        } else {
-            HostFs.lstat_entry(path)
+        let stat = match self.way {
+            Way::TwoOpens => two_opens(path),
+            Way::ByHandle | Way::OneOpen => HostFs.lstat_entry(dir, path),
         };
         self.inspection += started.elapsed();
         stat
@@ -106,10 +122,16 @@ impl ExplorerFs for Timed {
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         HostFs.realpath(path)
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
         let started = Instant::now();
-        let dir = HostFs.open_dir(path);
+        let dir = match self.way {
+            Way::ByHandle => HostFs.open_dir(path, expected),
+            Way::OneOpen | Way::TwoOpens => one_open_each(|| HostFs.open_dir(path, expected)),
+        };
         self.enumeration += started.elapsed();
+        // Otherwise the numbers would be of another way than the one they stand for.
+        let held = matches!(dir, Ok(crate::host_fs::HostDir::Held(_)));
+        assert_eq!(held, self.way == Way::ByHandle);
         dir
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
@@ -138,11 +160,11 @@ fn measure_listing_per_entry() {
     let profile = Profile::create();
     let folder = files(&profile, "folder", ENTRIES);
     for run in 0..3 {
-        for two in [true, false] {
+        for way in [Way::TwoOpens, Way::OneOpen, Way::ByHandle] {
             let mut store = DirectoryStore::new();
             let root = store.select(&folder, &mut HostFs).expect("the folder").id;
             let mut fs = Timed {
-                two,
+                way,
                 ..Timed::default()
             };
             let started = Instant::now();
@@ -151,9 +173,8 @@ fn measure_listing_per_entry() {
             assert_eq!(listed.len(), ENTRIES);
             let rest = total - fs.enumeration - fs.inspection;
             println!(
-                "run {run}, {}: {:.2} us per entry: enumeration {:.2}, inspection {:.2}, \
+                "run {run}, {way:?}: {:.2} us per entry: enumeration {:.2}, inspection {:.2}, \
                  revalidation and commit {:.2}",
-                if two { "two opens" } else { "one open" },
                 micros(total, ENTRIES),
                 micros(fs.enumeration, ENTRIES),
                 micros(fs.inspection, ENTRIES),
@@ -192,7 +213,11 @@ impl ExplorerFs for Synthetic {
             identity: identity(index),
         })
     }
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+    fn lstat_entry(
+        &mut self,
+        _: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
         let index = path
             .bytes()
             .fold(0_u64, |h, b| h.wrapping_mul(31) ^ u64::from(b));
@@ -205,7 +230,7 @@ impl ExplorerFs for Synthetic {
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         Ok(path.to_owned())
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+    fn open_dir(&mut self, path: &str, _: FileId) -> Result<Self::Dir, ExplorerError> {
         Ok(if path == self.folder {
             0..self.entries
         } else {
@@ -416,14 +441,18 @@ impl ExplorerFs for Sampled<'_> {
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
         self.fs.lstat(path)
     }
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
-        self.fs.lstat_entry(path)
+    fn lstat_entry(
+        &mut self,
+        dir: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
+        self.fs.lstat_entry(dir, path)
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         self.fs.realpath(path)
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
-        self.fs.open_dir(path)
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
+        self.fs.open_dir(path, expected)
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
         self.fs.next_entry(dir)

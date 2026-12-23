@@ -7,7 +7,6 @@
 //! a listing can tell late that one became a link. It keeps no list and has no limit of its
 //! own; the operation's deadline and cancellation stop it.
 use geppio_core::explorer::listing::StatKind;
-use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::format::{ObjectEntry, ObjectFormat};
 use geppio_core::git::index::IndexEntry;
 use geppio_core::git::limits::{OUTPUT, TEXT};
@@ -20,7 +19,7 @@ use geppio_fs::path::native as paths;
 use super::several::{Stop, each};
 use super::{Kind, R, Run, exists, host, inspect, look, lstat};
 use crate::git_process::Io;
-use crate::host_fs::HostFs;
+use crate::host_fs;
 
 /// The refusal of the object folder.
 const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Metadata);
@@ -58,7 +57,7 @@ fn held(path: &str) -> R<String> {
     let info = paths::join(path, "info");
     for folder in [&info, &paths::join(path, "pack")] {
         held.push('|');
-        if let Some(stat) = HostFs.lstat_entry(folder)? {
+        if let Some(stat) = host_fs::status(folder)? {
             if stat.kind != StatKind::Directory {
                 return Err(REFUSED);
             }

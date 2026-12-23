@@ -1,7 +1,8 @@
-//! The Explorer's listing in flight as the window shows it: while a folder lists, its progress
-//! row under it in the tree ("Listing… N items" with Stop, [`crate::explorer_tree`]); Stop;
-//! and the status lines under the tree, where, when a listing that showed progress ends, its
-//! count is said ("{0} items listed.") in a status a screen reader hears.
+//! The Explorer's listing in flight as the window shows it: once a large folder has been
+//! listing for a moment ([`crate::explorer_listing::SHOWN_AFTER`]), its progress row under it
+//! in the tree ("Listing… N items" with Stop, [`crate::explorer_tree`]); Stop; and the status
+//! lines under the tree, where, when a listing that showed progress ends, its count is said
+//! ("{0} items listed.") in a status a screen reader hears. A quicker listing shows neither.
 //!
 //! Each operation gets its listing control ([`Listing`]): its ticket and stop flag. The
 //! operation's listings write their progress to the window's slot ([`Progress`]); one task of

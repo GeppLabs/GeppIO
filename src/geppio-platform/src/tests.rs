@@ -78,6 +78,70 @@ impl Scratch {
         }
         made
     }
+
+    /// Makes the empty folder `folder` a junction to `target`, both relative to the scratch
+    /// folder, in its place, as another program can: it stays the same object of the volume.
+    /// While the handle that this returns is open, a listing of the folder it is in can still
+    /// call it a folder.
+    pub(crate) fn junction_in_place(
+        &mut self,
+        folder: &str,
+        target: &str,
+    ) -> std::os::windows::io::OwnedHandle {
+        use crate::identity::windows::{SHARE_ALL, open_as_itself};
+        use std::os::windows::io::AsRawHandle as _;
+        const GENERIC_WRITE: u32 = 0x4000_0000;
+        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+        const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
+        let path = crate::wide::WideString::path(&self.path(folder)).expect("a path");
+        let made = open_as_itself(&path, GENERIC_WRITE, SHARE_ALL).expect("the folder");
+        // `REPARSE_DATA_BUFFER`: the tag, the length of what follows its first 8 bytes, where
+        // the target's name starts and its length, the same for a name to show (none), and the
+        // two names, each with its terminator.
+        let name = format!(r"\??\{}", self.plain(target));
+        let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let length = u16::try_from(name.len()).expect("a short path");
+        let mut data = IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes().to_vec();
+        for number in [length + 12, 0, 0, length, length + 2, 0] {
+            data.extend(number.to_le_bytes());
+        }
+        data.extend(name);
+        data.extend([0; 4]);
+        let mut written = 0;
+        // SAFETY: the handle is open for the call, which reads `data`, a live buffer of the size
+        // passed; it has no answer to write but the count, to a live local, and returns when it
+        // is done.
+        let set = unsafe {
+            DeviceIoControl(
+                made.as_raw_handle(),
+                FSCTL_SET_REPARSE_POINT,
+                data.as_ptr().cast(),
+                data.len() as u32,
+                core::ptr::null_mut(),
+                0,
+                &mut written,
+                core::ptr::null_mut(),
+            )
+        };
+        assert_ne!(set, 0, "a junction in the place of {folder}");
+        self.junctions.push(self.root.join(folder));
+        made
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn DeviceIoControl(
+        device: *mut core::ffi::c_void,
+        code: u32,
+        input: *const core::ffi::c_void,
+        input_size: u32,
+        output: *mut core::ffi::c_void,
+        output_size: u32,
+        written: *mut u32,
+        overlapped: *mut core::ffi::c_void,
+    ) -> i32;
 }
 
 #[cfg(windows)]

@@ -6,8 +6,13 @@
 //!   ancestor up to the volume a plain directory, no link or junction, a single-link
 //!   regular file for a file, the canonical spelling equal but for case. The walker compares
 //!   each chain with the one it froze (a child's chain must continue its folder's).
-//! - **Enumerate** reads the directory entries without following them: a symbolic link, a
-//!   junction or any other reparse point is [`EntryKind::Other`] (skipped and counted).
+//! - **Enumerate** lists the very folder that was inspected, as the Explorer does
+//!   ([`HostFs`]): opened as itself and checked on its handle, so another folder at its path,
+//!   or a link in its place, is refused before its first name. No entry is followed or asked
+//!   about, `.git` included: a symbolic link, a junction or any other reparse point is
+//!   [`EntryKind::Other`] (skipped and counted), by what the folder keeps of it, which can be
+//!   late. Such a kind only chooses whether an entry is inspected and as what; the inspection
+//!   decides.
 //! - **Read** (`inspectSearchDocument`): the chain again, the size cap and the scan budget,
 //!   a handle whose stamp equals the path's and whose identity is the one the chain froze,
 //!   a read of exactly the inspected size in 64 KiB steps (each step charged to the scan),
@@ -23,17 +28,16 @@ use std::io::Read as _;
 use geppio_core::digest;
 use geppio_core::document::{DocumentError, codec};
 use geppio_core::explorer::store;
-use geppio_core::explorer::{NodeId, RootGrant};
+use geppio_core::explorer::{ExplorerFs as _, FileId, NodeId, RootGrant};
 use geppio_core::host::Expect;
 use geppio_core::search::inside_git;
 use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
-use geppio_fs::ListedName;
 use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
 use geppio_fs::path::native as paths;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Opened};
-use crate::host_fs::{HostFs, frozen_identity, verbatim};
+use crate::host_fs::{HostDir, HostFs, frozen_identity, verbatim};
 
 /// What a search read froze about a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,34 +60,20 @@ const STEP: usize = 64 * 1024;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostScanFs;
 
-/// The entry's own kind: links, junctions and other reparse points are never a directory
-/// or a file here.
-fn entry_kind(entry: &std::fs::DirEntry) -> EntryKind {
-    let Ok(kind) = entry.file_type() else {
-        return EntryKind::Other;
-    };
-    if kind.is_symlink() {
-        return EntryKind::Other;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        match entry.metadata() {
-            Ok(meta) if meta.file_attributes() & geppio_platform::REPARSE_POINT == 0 => {}
-            _ => return EntryKind::Other,
-        }
-    }
-    if kind.is_dir() {
-        EntryKind::Directory
-    } else if kind.is_file() {
-        EntryKind::File
-    } else {
+/// What an entry looks like in its folder, by the attributes the folder keeps of it: links,
+/// junctions and other reparse points are never a directory or a file here.
+fn listed_kind(attributes: u32) -> EntryKind {
+    if attributes & geppio_platform::REPARSE_POINT != 0 {
         EntryKind::Other
+    } else if attributes & geppio_platform::DIRECTORY != 0 {
+        EntryKind::Directory
+    } else {
+        EntryKind::File
     }
 }
 
 impl ScanFs for HostScanFs {
-    type Dir = std::fs::ReadDir;
+    type Dir = HostDir;
     type Witness = Witness;
 
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt> {
@@ -92,21 +82,15 @@ impl ScanFs for HostScanFs {
             .map_err(|_| Halt::Skip)
     }
 
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, Halt> {
-        let path = verbatim(path).map_err(|_| Halt::Skip)?;
-        std::fs::read_dir(path).map_err(|_| Halt::Skip)
+    fn open_dir(&mut self, path: &str, chain: &str) -> Result<Self::Dir, Halt> {
+        let expected = FileId::first_of(chain).ok_or(Halt::Skip)?;
+        HostFs.open_dir(path, expected).map_err(|_| Halt::Skip)
     }
 
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<Entry, Halt>> {
-        let entry = dir.next()?;
-        Some(
-            entry
-                .map(|entry| Entry {
-                    name: ListedName::from_os(&entry.file_name()),
-                    kind: entry_kind(&entry),
-                })
-                .map_err(|_| Halt::Skip),
-        )
+        let name = HostFs.next_entry(dir)?.map_err(|_| Halt::Skip);
+        let kind = listed_kind(dir.listed_attributes());
+        Some(name.map(|name| Entry { name, kind }))
     }
 
     fn read(
@@ -301,6 +285,9 @@ mod tests {
     use geppio_core::search::{Filters, SEARCH_LIMITS, Status};
     use std::path::PathBuf;
     use std::sync::Arc;
+
+    use crate::host_fs::one_open_each;
+    use crate::testkit::in_place::in_place;
 
     /// Disposable folders under the canonical temp folder; links made inside are unlinked
     /// (never followed) before the folder is removed.
@@ -498,6 +485,118 @@ mod tests {
         // The junction and both links of the hard-linked file are counted.
         assert_eq!(page.skipped, 3);
         assert_eq!(page.status, Status::Partial);
+    }
+
+    /// A folder that another program made a junction in its place, and keeps open: the folder it
+    /// is in goes on calling it a folder. No job goes through it.
+    #[test]
+    fn a_folder_made_a_junction_in_its_place_is_never_searched() {
+        let outside = Scratch::new("in-place-outside");
+        outside.write("segredo.txt", "valor");
+        // One project for each job: once something opened the folder and closed it, the folder it
+        // is in is late no more.
+        for quick in [false, true] {
+            let scratch = Scratch::new(if quick { "in-place-quick" } else { "in-place" });
+            scratch.write("a.txt", "valor");
+            let inside = scratch.path("vazia");
+            std::fs::create_dir(&inside).unwrap();
+            let (store, root) = grant(&scratch);
+            let held = in_place(inside.to_str().unwrap(), &outside.text());
+            let mut listed = std::fs::read_dir(&scratch.root).unwrap();
+            let late = listed.find_map(|entry| entry.ok().filter(|e| e.file_name() == "vazia"));
+            let late = late.unwrap().file_type().unwrap();
+            assert!(late.is_dir(), "the control: the listing is late");
+            let (found, skipped) = if quick {
+                let inventory = Job::quick(1, SEARCH_LIMITS, Box::new(SystemClock::start()));
+                run_inventory(&inventory, &store, root);
+                let page = inventory.quick_page("txt");
+                let files = page.items.iter().map(|(_, file)| file.clone()).collect();
+                (files, page.skipped)
+            } else {
+                let job = search(&store, root, "valor", false);
+                (files(&job), job.batch(0).skipped)
+            };
+            assert_eq!((found, skipped), (vec!["a.txt".to_owned()], 1));
+            let led = std::fs::read_dir(&inside).unwrap().count();
+            assert_eq!(led, 1, "the control: it leads outside");
+            drop(held);
+            std::fs::remove_dir(&inside).unwrap();
+        }
+    }
+
+    /// Whether the folder whose chain is `chain` lists at `path`, through its handle and
+    /// through the standard library.
+    fn lists(path: &str, chain: &str) -> [bool; 2] {
+        let open = || match HostScanFs.open_dir(path, chain) {
+            Ok(_) => true,
+            Err(halt) => {
+                assert_eq!(halt, Halt::Skip);
+                false
+            }
+        };
+        [open(), one_open_each(open)]
+    }
+
+    #[test]
+    fn a_folder_that_is_not_the_one_inspected_is_not_listed() {
+        let scratch = Scratch::new("inspected");
+        let outside = Scratch::new("inspected-outside");
+        outside.write("segredo.txt", "valor");
+        let path = scratch.path("pasta");
+        let text = path.to_str().unwrap();
+        // The same folder, a junction by then.
+        std::fs::create_dir(&path).unwrap();
+        let chain = HostScanFs.inspect(text, Expect::Directory).unwrap();
+        assert_eq!(lists(text, &chain), [true, true], "the control");
+        let held = in_place(text, &outside.text());
+        let led = std::fs::read_dir(&path).unwrap().count();
+        assert_eq!(led, 1, "the control: it leads outside");
+        assert_eq!(lists(text, &chain), [false, false], "a junction");
+        drop(held);
+        std::fs::remove_dir(&path).unwrap();
+        // Another folder at its path.
+        std::fs::create_dir(&path).unwrap();
+        let chain = HostScanFs.inspect(text, Expect::Directory).unwrap();
+        std::fs::rename(&path, scratch.path("movida")).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert_eq!(lists(text, &chain), [false, false], "another folder");
+        assert_eq!(lists(text, ""), [false, false], "no chain");
+    }
+
+    /// The names and the kinds are the ones the folder keeps, the same in both ways, and no entry
+    /// is asked about: the walk has not looked at its name yet.
+    #[test]
+    fn an_entry_s_kind_comes_with_its_name() {
+        let mut scratch = Scratch::new("kinds");
+        scratch.write("a.txt", "valor");
+        scratch.write(".git/HEAD", "ref");
+        scratch.write("src/b.txt", "valor");
+        assert!(scratch.mklink("/H", "duplo.txt", "a.txt"));
+        assert!(scratch.mklink("/J", "node_modules", "src"));
+        let root = scratch.text();
+        let chain = HostScanFs.inspect(&root, Expect::Directory).unwrap();
+        let kinds = || {
+            let mut dir = HostScanFs.open_dir(&root, &chain).unwrap();
+            let mut kinds = Vec::new();
+            while let Some(entry) = HostScanFs.next_entry(&mut dir) {
+                let entry = entry.unwrap();
+                kinds.push((entry.name.as_str().unwrap().to_owned(), entry.kind));
+            }
+            if let HostDir::Held(listing) = &dir {
+                assert_eq!(listing.opened(), 0, "no entry is opened");
+            }
+            (kinds, matches!(dir, HostDir::Held(_)))
+        };
+        let expected = [
+            (".git", EntryKind::Directory),
+            ("a.txt", EntryKind::File),
+            ("duplo.txt", EntryKind::File),
+            ("node_modules", EntryKind::Other),
+            ("src", EntryKind::Directory),
+        ]
+        .map(|(name, kind)| (name.to_owned(), kind));
+        assert_eq!(kinds(), (expected.to_vec(), true));
+        assert_eq!(one_open_each(kinds), (expected.to_vec(), false));
     }
 
     #[test]

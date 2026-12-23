@@ -63,7 +63,7 @@ impl ExplorerFs for Untouched {
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         panic!("{path} is resolved")
     }
-    fn open_dir(&mut self, path: &str) -> Result<(), ExplorerError> {
+    fn open_dir(&mut self, path: &str, _: FileId) -> Result<(), ExplorerError> {
         panic!("{path} is opened")
     }
     fn next_entry(&mut self, (): &mut ()) -> Option<Result<ListedName, ExplorerError>> {

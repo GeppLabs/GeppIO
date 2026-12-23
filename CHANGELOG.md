@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.80
+
+- Large folders open and refresh much faster in the Explorer: reading a folder of 20,000 files takes about 0.13 s; before, it took about 1.2 s. A folder kept by a cloud program, or on a drive that does not support the faster way, can take as long as before.
+- A folder that lists in less than 0.2 s no longer shows "Listing… N items" with Stop, which would only flash, nor the count at the end.
+- When another program replaces a folder, or turns it into a link, at the very moment the Explorer, the project search or Quick Open goes to list it, GeppIO now refuses it at once. Before, it read the names in the other folder first and then discarded them.
+
 ## 0.2.0-beta.79
 
 - After Stage or Unstage, you can type, save, use the Explorer and close the window as soon as GeppIO has written the repository's index. Before, all of that also waited for the check of the project that follows. In a project of 100,000 files, the window is free after about 6.0 s instead of 9.4 s.

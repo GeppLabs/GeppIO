@@ -9,15 +9,15 @@
 //! the folder holds then. A name that is taken is refused with the listing that shows what has
 //! it: the one held, or a new one when only the system found the name taken.
 use geppio_core::explorer::{
-    Authorized, DirectoryStore, ExplorerError, ExplorerFs, Mutation, MutationTarget, NodeId,
-    Receipt, WriteRefusal, store, write,
+    Authorized, DirectoryStore, ExplorerError, Mutation, MutationTarget, NodeId, Receipt,
+    WriteRefusal, store, write,
 };
 use geppio_core::host::Expect;
 use geppio_fs::name as names;
 use geppio_platform::RenameOutcome;
 
 use crate::explorer_listing::Listing;
-use crate::host_fs::{HostFs, frozen_identity, identity_text, verbatim};
+use crate::host_fs::{self, HostFs, frozen_identity, identity_text, verbatim};
 
 /// The operating-system refusals that prove nothing was written.
 fn known_refusal(error: &std::io::Error) -> bool {
@@ -110,10 +110,7 @@ fn check(
         listing.list(store, target.root, target.parent_id)?;
     }
     let checked = store.authorize(target, &mut listing.fs(None));
-    let gone = || {
-        let found = listing.fs(None).lstat_entry(&target.destination);
-        matches!(found, Ok(None))
-    };
+    let gone = || matches!(host_fs::status(&target.destination), Ok(None));
     if current && checked == Err(WriteRefusal::Exists) && gone() {
         listing.list(store, target.root, target.parent_id)?;
         return store.authorize(target, &mut listing.fs(None));

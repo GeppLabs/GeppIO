@@ -10,7 +10,9 @@ use geppio_core::explorer::listing::Stat;
 use geppio_core::explorer::session::{ExplorerBridge, ExplorerSession};
 use geppio_core::explorer::store::{DirectoryStore, ExplorerFs, Flow};
 use geppio_core::explorer::write::{self, Receipt};
-use geppio_core::explorer::{ExplorerError, ExplorerNode, Listed, Mutation, NodeId, NodeKind};
+use geppio_core::explorer::{
+    Changed, ExplorerError, ExplorerNode, FileId, Listed, Mutation, NodeId, NodeKind,
+};
 use geppio_fs::name::ListedName;
 
 use super::fake::{Bridge, FakeFs, FakeKind, units};
@@ -327,7 +329,11 @@ impl ExplorerFs for Vanishing {
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
         self.fs.lstat(path)
     }
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+    fn lstat_entry(
+        &mut self,
+        _: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
         if self.stopped {
             return Err(ExplorerError::Canceled);
         }
@@ -340,8 +346,8 @@ impl ExplorerFs for Vanishing {
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         self.fs.realpath(path)
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
-        self.fs.open_dir(path)
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
+        self.fs.open_dir(path, expected)
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
         self.fs.next_entry(dir)
@@ -381,6 +387,65 @@ fn an_entry_gone_before_its_inspection_is_skipped_and_a_stop_is_not() {
         Err(ExplorerError::Canceled)
     );
     assert_eq!(store.retained(), 3, "a stop changes nothing");
+}
+
+/// The fake volume, where another folder takes the path of a checked folder at the first
+/// question after the check (when the folder last changed), and the right one is back once the
+/// path was opened to list.
+struct Swapped {
+    fs: FakeFs,
+    /// The number of the right one, while another stands there.
+    own: Option<u64>,
+}
+
+impl ExplorerFs for Swapped {
+    type Dir = <FakeFs as ExplorerFs>::Dir;
+    fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
+        self.fs.lstat(path)
+    }
+    fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
+        self.fs.realpath(path)
+    }
+    fn changed(&mut self, folder: &str) -> Option<Changed> {
+        if self.own.is_none() {
+            self.own = Some(self.fs.entries[&units(folder)].ino);
+            self.fs.renumber(folder);
+        }
+        None
+    }
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
+        let opened = self.fs.open_dir(path, expected);
+        let own = self.own.take().expect("another folder stands there");
+        let entry = self.fs.entries.get_mut(&units(path));
+        entry.expect("the folder").renumber(own);
+        opened
+    }
+    fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
+        self.fs.next_entry(dir)
+    }
+}
+
+/// The host is told which folder to list, the root and one below it: the one that was checked,
+/// not what its path leads to by then. So a folder that stands at the path only until it is
+/// opened, which no check of the path before or after can see, is refused, and nothing held
+/// changes.
+#[test]
+fn another_folder_at_the_path_while_it_is_opened_is_refused() {
+    let Bridge { mut fs, .. } = project(2);
+    let mut store = DirectoryStore::new();
+    let root = store.select(r"C:\p", &mut fs).expect("root").id;
+    let listed = store.list(root, root, &mut fs).expect("listed");
+    let a = listed.iter().find(|n| n.name == "a").expect("a").id;
+    let held = store.list(root, a, &mut fs).expect("a listed");
+    let nodes = store.retained();
+    let mut host = Swapped { fs, own: None };
+    for folder in [root, a] {
+        let refused = store.list(root, folder, &mut host);
+        assert_eq!(refused, Err(ExplorerError::Stale));
+        assert_eq!(store.retained(), nodes, "a refusal changes nothing");
+    }
+    let again = store.list(root, a, &mut host.fs).expect("the right folder");
+    assert!(Arc::ptr_eq(&again, &held), "the listing held before");
 }
 
 /// A listing that names an entry twice (a share or a file system of another program can) is

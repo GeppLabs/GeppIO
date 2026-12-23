@@ -2,13 +2,17 @@
 //! only crate with `unsafe` code or FFI (`cargo run --locked -p xtask -- check policy` refuses
 //! both anywhere else). Without its `engine` feature it depends on no other crate: the system
 //! functions it calls are declared by hand, from their documented signatures, in the module
-//! that calls them, and nothing beyond the operating system's own libraries is linked. With
-//! it, it also depends on the WebAssembly runtime (without a compiler), to load the plugin
-//! engine's pinned module.
+//! that calls them, and nothing beyond the operating system's own libraries is linked. One of
+//! those functions is in the native library (`ntdll`): the one that tells by its name what an
+//! entry of an open folder is, without opening it ([`listing`]). With `engine`, the crate also
+//! depends on the WebAssembly runtime (without a compiler), to load the plugin engine's pinned
+//! module.
 //!
 //! - [`identity`]: the identity, stamp and status of a file system object, by path or by open
 //!   file.
 //! - [`files`]: reads opened as the object itself, for a grant-bound read.
+//! - [`listing`]: a folder listed through its own handle, with the status of each entry asked
+//!   by its name there.
 //! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
 //!   creations checked against it.
 //! - [`dialogs`]: modal task dialogs and the window that owns them.
@@ -32,6 +36,8 @@
 //! path or name with an interior NUL is refused before any call); every handle is owned by a
 //! value that closes it exactly once; no public function takes or returns a raw handle. The
 //! modules offer services and report outcomes: what to do with them is the caller's policy.
+//! The entries the system names in a listed folder are read as data, with every length and
+//! distance checked; a name goes back to the system only as one bare component.
 //!
 //! Off Windows each service compiles to a stub that reports it unavailable (`None`, `false`,
 //! a refusal or [`process::ProcessError::Unsupported`]).
@@ -48,6 +54,7 @@ pub mod digest;
 pub mod engine;
 pub mod files;
 pub mod identity;
+pub mod listing;
 pub mod memory;
 pub mod pin;
 pub mod process;
@@ -55,6 +62,8 @@ pub mod pty;
 pub mod random;
 pub mod system;
 
+#[cfg(any(windows, test))]
+mod answer;
 #[cfg(windows)]
 mod os;
 #[cfg(test)]
@@ -67,6 +76,7 @@ pub use identity::{
     DIRECTORY, Identity, NOT_LOCAL, QueryFailed, REPARSE_POINT, Stamp, Status, file_identity,
     file_stamp, file_status, handle_identity, handle_stamp, handle_status, name_surrogate,
 };
+pub use listing::{FolderListing, ListRefusal, list_folder};
 pub use memory::{MemoryError, ProcessMemory, process_memory};
 pub use pin::{
     ChildError, CreateOutcome, FolderPin, PinnedFile, RemoveOutcome, RenameOutcome, create_in,

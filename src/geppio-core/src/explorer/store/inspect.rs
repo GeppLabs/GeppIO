@@ -12,22 +12,32 @@ use crate::host::Expect;
 /// The operating-system calls (`lstat` with big integers, `realpath`,
 /// `opendir`). Any failure the host cannot classify is [`ExplorerError::Unavailable`].
 pub trait ExplorerFs {
-    /// An open directory enumeration; dropping it closes the directory.
+    /// An open directory enumeration, at the entry it named last; dropping it closes the
+    /// directory.
     type Dir;
     /// `lstat`: never follows a link.
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError>;
-    /// `lstat` of an entry its folder's enumeration just named: `Ok(None)` when nothing is at
-    /// the path any more (the entry went between the enumeration and its inspection), which
-    /// the listing skips; any other failure as [`Self::lstat`]'s, a stop
+    /// `lstat` of the entry `dir` named last ([`Self::next_entry`]), whose path is `path`; a
+    /// host that can answers for the entry of the open folder, wherever the path leads by now.
+    /// `Ok(None)` when it is there no more (it went between the enumeration and its
+    /// inspection), which the listing skips; any other failure as [`Self::lstat`]'s, a stop
     /// ([`ExplorerError::Canceled`]) included. By default, [`Self::lstat`]'s answer.
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+    fn lstat_entry(
+        &mut self,
+        dir: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
+        let _ = dir;
         self.lstat(path).map(Some)
     }
     /// `realpath`: the canonical spelling of an existing path. A canonical path the host
     /// cannot express as `str` should be refused with [`ExplorerError::Unsupported`].
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError>;
-    /// `opendir`.
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError>;
+    /// `opendir` of the folder whose identity was just checked as `expected`. A host that can
+    /// tell refuses anything else at the path as [`ExplorerError::Stale`], the same folder made
+    /// a link in its place included; whoever lists checks the folder again afterwards in any
+    /// case.
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError>;
     /// The next enumerated name (without `.` and `..`), `None` at the end.
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>>;
     /// Told during a listing after each page of admitted entries, the last page possibly

@@ -82,5 +82,31 @@ impl WideString {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+const SEPARATOR: u16 = b'\\' as u16;
+
+/// `parent` + `\` + `child` (no doubled separator after a volume root).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn joined(parent: &[u16], child: &[u16]) -> Vec<u16> {
+    let mut out = parent.to_vec();
+    if out.last() != Some(&SEPARATOR) {
+        out.push(SEPARATOR);
+    }
+    out.extend_from_slice(child);
+    out
+}
+
+/// One bare component: not empty, no NUL, separator, `:`, `.` or `..`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn bare(name: &[u16]) -> bool {
+    let dot = u16::from(b'.');
+    !name.is_empty()
+        && !name
+            .iter()
+            .any(|&u| u == 0 || u == SEPARATOR || u == u16::from(b'/') || u == u16::from(b':'))
+        && name != [dot]
+        && name != [dot, dot]
+}
+
 #[cfg(test)]
 mod tests;

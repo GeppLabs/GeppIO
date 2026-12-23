@@ -5,17 +5,20 @@
 //! The model lists a folder in pages ([`PAGE`] entries) and tells the host after each one.
 //! Here the host stops the listing once its operation was stopped (a person's Stop, the
 //! window's close, a superseding operation): at the next entry it inspects, or at the next
-//! page. It reports the entries admitted so far at most every [`PROGRESS`] entries, with the
-//! operation's ticket and the folder, never a path, and once more when a listing that
-//! reported ends. The window applies only the reports of the operation in flight
-//! ([`crate::explorer_progress`]).
+//! page. Once a folder's listing has run for [`SHOWN_AFTER`] and admitted [`PROGRESS`]
+//! entries, it reports how many it has, at that page and then at each further multiple of
+//! [`PROGRESS`], with the operation's ticket and the folder, never a path, and once more when
+//! it ends. A quicker or smaller listing reports nothing. The time is only read when a page
+//! would report, so nothing waits for it. The window applies only the reports of the
+//! operation in flight ([`crate::explorer_progress`]).
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use geppio_core::explorer::limits::PAGE;
 use geppio_core::explorer::listing::Stat;
 use geppio_core::explorer::{
-    Changed, DirectoryStore, ExplorerError, ExplorerFs, Flow, Listed, NodeId,
+    Changed, DirectoryStore, ExplorerError, ExplorerFs, FileId, Flow, Listed, NodeId,
 };
 use geppio_fs::ListedName;
 
@@ -24,6 +27,13 @@ use crate::signal::Signal;
 
 /// Entries listed between two progress reports of one folder's listing.
 pub const PROGRESS: usize = 4096;
+
+/// How long the listing of one folder runs before it reports: the progress of a quicker one
+/// would come and go before it can be read.
+pub const SHOWN_AFTER: Duration = Duration::from_millis(200);
+
+/// What tells an operation's listings the time.
+type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 /// One progress report: the operation's ticket, the folder being listed, the entries
 /// admitted so far, and whether that listing ended (listed, refused or stopped).
@@ -65,13 +75,14 @@ impl Progress {
 }
 
 /// One operation's listings: its ticket, its stop flag, whether one of its listings ended
-/// stopped, where it reports and its sizes. Clones share the flags.
+/// stopped, where it reports, its clock and its sizes. Clones share the flags.
 #[derive(Clone)]
 pub struct Listing {
     ticket: u64,
     stop: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
     progress: Arc<Progress>,
+    clock: Clock,
     page: usize,
     every: usize,
     /// Tests: the listing of this folder is stopped once it admitted this many entries, as if
@@ -92,6 +103,7 @@ impl Listing {
             stop: Arc::default(),
             stopped: Arc::default(),
             progress,
+            clock: Arc::new(Instant::now),
             page: PAGE,
             every: PROGRESS,
             #[cfg(test)]
@@ -138,6 +150,7 @@ impl Listing {
         PagedFs {
             listing: self,
             folder,
+            started: (self.clock)(),
             reported: 0,
         }
     }
@@ -189,6 +202,8 @@ impl Listing {
 pub struct PagedFs<'a> {
     listing: &'a Listing,
     folder: Option<NodeId>,
+    /// When this listing started: each folder of an operation has its own time.
+    started: Instant,
     /// The entries the last report of this listing counted.
     reported: usize,
 }
@@ -203,17 +218,21 @@ impl ExplorerFs for PagedFs<'_> {
     }
     /// Refused as stopped, never as an entry gone, once the operation was stopped: the listing
     /// skips only an entry that is gone, so a stop always ends it.
-    fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
+    fn lstat_entry(
+        &mut self,
+        dir: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
         self.listing.go_on()?;
-        HostFs.lstat_entry(path)
+        HostFs.lstat_entry(dir, path)
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         HostFs.realpath(path)
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
         #[cfg(test)]
         self.listing.opened.fetch_add(1, Ordering::SeqCst);
-        HostFs.open_dir(path)
+        HostFs.open_dir(path, expected)
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
         HostFs.next_entry(dir)
@@ -223,7 +242,8 @@ impl ExplorerFs for PagedFs<'_> {
     }
 
     /// Stops once the operation was stopped; otherwise reports when the entries admitted
-    /// passed another multiple of the report interval.
+    /// passed another multiple of the report interval since the last report and the listing
+    /// has run for [`SHOWN_AFTER`]. A page that comes too early leaves its report to the next.
     fn page(&mut self, listed: usize) -> Flow {
         #[cfg(test)]
         if let (Some((folder, at)), Some(this)) = (self.listing.stop_at, self.folder)
@@ -238,6 +258,7 @@ impl ExplorerFs for PagedFs<'_> {
         let every = self.listing.every;
         if let Some(folder) = self.folder
             && listed / every > self.reported / every
+            && (self.listing.clock)().saturating_duration_since(self.started) >= SHOWN_AFTER
         {
             self.reported = listed;
             self.listing.report(folder, listed);
@@ -251,6 +272,14 @@ impl Listing {
     /// Pages of `page` entries and a report every `every` entries.
     pub fn sized(mut self, page: usize, every: usize) -> Self {
         (self.page, self.every) = (page, every.max(1));
+        self
+    }
+
+    /// A clock that stands still between two readings and is `step` later at each one: a
+    /// listing reads it as it starts and at each page that would report.
+    pub fn stepping(mut self, step: Duration) -> Self {
+        let (start, read) = (Instant::now(), std::sync::atomic::AtomicU32::new(0));
+        self.clock = Arc::new(move || start + step * read.fetch_add(1, Ordering::SeqCst));
         self
     }
 
@@ -281,12 +310,59 @@ mod tests {
         assert_eq!(PROGRESS % PAGE, 0, "a report falls on a page");
         let listing = Listing::new(7, Arc::default());
         assert_eq!((listing.page, listing.every), (PAGE, PROGRESS));
+        assert_eq!(SHOWN_AFTER, Duration::from_millis(200));
+        let before = Instant::now();
+        let told = (listing.clock)();
+        assert!(before <= told && told <= Instant::now(), "the clock runs");
+    }
+
+    /// The counts that `fs` reports as its listing passes `pages`.
+    fn reports(fs: &mut PagedFs<'_>, pages: &[usize]) -> Vec<usize> {
+        let taken = |&page: &usize| {
+            assert_eq!(fs.page(page), Flow::Continue);
+            fs.listing.progress.take().map(|report| report.count)
+        };
+        pages.iter().filter_map(taken).collect()
+    }
+
+    /// A listing reports nothing before it has run for 200 ms, however many entries it has;
+    /// then it reports at its next page, and after that at each further multiple of 4,096.
+    /// Too few entries report at no time. The time counts from the listing's start.
+    #[test]
+    fn a_listing_reports_once_it_has_run_for_a_while() {
+        let timed = |ms| Listing::new(1, Arc::default()).stepping(Duration::from_millis(ms));
+        let folder = Some(NodeId(9));
+        let pages: Vec<usize> = (1..=24).map(|page| page * PAGE).collect();
+        // The clock is read at the start and at each page that would report.
+        let first = |ms| reports(&mut timed(ms).fs(folder), &pages);
+        assert_eq!(first(200), [4096, 8192, 12288], "200 ms at 4,096 entries");
+        assert_eq!(first(199), [4608, 8192, 12288], "199 ms there");
+        assert_eq!(first(50), [5632, 8192, 12288]);
+        assert!(first(11).is_empty(), "187 ms at the last page");
+        assert!(reports(&mut timed(9000).fs(folder), &pages[..7]).is_empty());
+        // What passes before the first page counts: 100 ms, then 100 more to 4,096 entries.
+        let slow = timed(100);
+        let mut fs = slow.fs(folder);
+        (slow.clock)();
+        assert_eq!(reports(&mut fs, &[PROGRESS]), [PROGRESS]);
+    }
+
+    /// Each folder of an operation has its own time: quick listings one after the other report
+    /// nothing, however long the operation takes.
+    #[test]
+    fn quick_listings_of_one_operation_report_nothing() {
+        let refresh = Listing::new(1, Arc::default()).stepping(Duration::from_millis(150));
+        for folder in 1..=5 {
+            let mut fs = refresh.fs(Some(NodeId(folder)));
+            assert!(reports(&mut fs, &[PROGRESS]).is_empty(), "folder {folder}");
+        }
     }
 
     #[test]
     fn a_stopped_operation_inspects_no_entry_and_takes_no_page() {
         let progress = Arc::new(Progress::default());
-        let listing = Listing::new(3, progress.clone());
+        let long = Duration::from_secs(1);
+        let listing = Listing::new(3, progress.clone()).stepping(long);
         let mut fs = listing.fs(Some(NodeId(9)));
         assert_eq!(fs.page(PROGRESS), Flow::Continue);
         let report = Report {
@@ -303,7 +379,7 @@ mod tests {
         assert_eq!(fs.page(2 * PROGRESS), Flow::Stop);
         assert_eq!(progress.take(), None);
         // Without a folder, nothing reports.
-        let quiet = Listing::new(4, progress.clone());
+        let quiet = Listing::new(4, progress.clone()).stepping(long);
         assert_eq!(quiet.fs(None).page(PROGRESS), Flow::Continue);
         assert_eq!(progress.take(), None);
     }

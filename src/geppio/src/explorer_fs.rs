@@ -5,7 +5,7 @@
 //!
 //! Reading: `lstat` is one open of the object as itself with no access right, whose kind,
 //! links and identity come from that handle (`crate::host_fs`), `realpath` is `canonicalize`,
-//! and listing is `read_dir`.
+//! and a folder lists through its own handle, or with one open per entry where it cannot.
 //! Paths stay in the store; the session and the UI only see names and ids.
 //!
 //! Every host call receives the verbatim spelling of the drive path the core validated
@@ -1951,7 +1951,8 @@ mod tests {
     /// only page in the application's sizes, the listing changes no held node or id (the
     /// folder stays collapsed, the grant holds what it held, no refusal shows under it), says
     /// so and reports its end after it reported; listed again, every entry is there, and a
-    /// stopped listing of the open folder keeps its listing and its ids.
+    /// stopped listing of the open folder keeps its listing and its ids. Listed quickly, it
+    /// reports nothing, its end included.
     #[cfg(windows)]
     #[test]
     fn a_listing_stopped_at_a_page_changes_nothing() {
@@ -1976,7 +1977,10 @@ mod tests {
             count,
             ended: true,
         };
-        let paged = || Listing::new(2, progress.clone()).sized(2, 4);
+        // With `long` between two readings of the clock, a listing is long enough to report.
+        let sized = |ticket| Listing::new(ticket, progress.clone()).sized(2, 4);
+        let long = std::time::Duration::from_secs(1);
+        let paged = || sized(2).stepping(long);
         for (stopping, last) in [
             // The third page (six entries), after the report at four.
             (paged().stopping_at(big, 6), Some(ended(4))),
@@ -2002,7 +2006,7 @@ mod tests {
         assert_eq!(listing_of(&after, big), None);
         assert_eq!(progress.take(), None, "nothing was listed");
         // Listed in full: seven entries, a report at four, then its end.
-        let full = Listing::new(3, progress.clone()).sized(2, 4);
+        let full = sized(3).stepping(long);
         let listed = listed_by(&scratch, after, toggle, &full);
         assert!(!full.ended_stopped() && listed.session.is_expanded(big));
         assert_eq!(listed.session.error(), None);
@@ -2016,13 +2020,21 @@ mod tests {
         // Two more files; a refresh stopped in `big` keeps its listing and its ids.
         scratch.file(r"big\g0.txt");
         scratch.file(r"big\g1.txt");
-        let refresh = Listing::new(4, progress.clone())
-            .sized(2, 4)
-            .stopping_at(big, 6);
+        let refresh = sized(4).stepping(long).stopping_at(big, 6);
         let kept = listed_by(&scratch, listed, Op::Refresh, &refresh);
         assert_eq!(listing_of(&kept, big), Some(before));
         assert!(kept.session.is_expanded(big));
         assert!(stopped_message(&kept));
+        let end = Report {
+            ticket: 4,
+            ..ended(4)
+        };
+        assert_eq!(progress.take(), Some(end));
+        // The same nine entries listed quickly: whole, and nothing reported, its end included.
+        let quick = sized(5).stepping(std::time::Duration::from_millis(20));
+        let whole = listed_by(&scratch, kept, Op::Refresh, &quick);
+        assert_eq!(listing_of(&whole, big).map(|nodes| nodes.len()), Some(9));
+        assert_eq!(progress.take(), None);
     }
 
     /// Three open folders and one more file in each: a refresh stopped in the second keeps
@@ -2170,8 +2182,8 @@ mod tests {
     }
 
     /// The host's `lstat` gives a folder's and a file's kind, their single link and the
-    /// identity the identity query gives for the same object; nothing at the path is refused
-    /// for an inspection and gone for a listed entry.
+    /// identity the identity query gives for the same object; where nothing is at the path it
+    /// refuses, and [`crate::host_fs::status`] gives `None`.
     #[cfg(windows)]
     #[test]
     fn the_host_gives_kind_links_and_the_identity_query_s_identity() {
@@ -2186,10 +2198,10 @@ mod tests {
             assert_eq!(stat.links, 1, "{name}");
             assert_eq!(stat.identity, crate::host_fs::file_id(id), "{name}");
         }
-        // Nothing at the path: refused for an inspection, gone for a listed entry.
+        // Nothing at the path: `lstat` refuses, `status` gives `None`.
         let missing = scratch.text("missing.txt");
         assert_eq!(HostFs.lstat(&missing), Err(ExplorerError::Unavailable));
-        assert_eq!(HostFs.lstat_entry(&missing), Ok(None));
+        assert_eq!(crate::host_fs::status(&missing), Ok(None));
     }
 
     /// A junction and a symbolic link answer for themselves, as links that are never
@@ -2275,14 +2287,22 @@ mod tests {
         fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
             HostFs.lstat(path)
         }
-        fn lstat_entry(&mut self, path: &str) -> Result<Option<Stat>, ExplorerError> {
-            HostFs.lstat_entry(path)
+        fn lstat_entry(
+            &mut self,
+            dir: &mut Self::Dir,
+            path: &str,
+        ) -> Result<Option<Stat>, ExplorerError> {
+            HostFs.lstat_entry(dir, path)
         }
         fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
             HostFs.realpath(path)
         }
-        fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
-            HostFs.open_dir(path)
+        fn open_dir(
+            &mut self,
+            path: &str,
+            expected: geppio_core::explorer::FileId,
+        ) -> Result<Self::Dir, ExplorerError> {
+            HostFs.open_dir(path, expected)
         }
         fn next_entry(
             &mut self,
@@ -2324,8 +2344,11 @@ mod tests {
         let stopped = listing(9);
         stopped.stop();
         let mut paged = stopped.fs(Some(root));
+        let folder = scratch.text("");
+        let own = HostFs.lstat(&folder).unwrap().identity;
+        let mut dir = HostFs.open_dir(&folder, own).unwrap();
         assert_eq!(
-            paged.lstat_entry(&scratch.text("b.txt")),
+            paged.lstat_entry(&mut dir, &scratch.text("b.txt")),
             Err(ExplorerError::Canceled)
         );
         assert_eq!(

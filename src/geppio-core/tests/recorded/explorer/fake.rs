@@ -275,10 +275,13 @@ impl ExplorerFs for FakeFs {
             .cloned()
             .unwrap_or_else(|| path.to_owned()))
     }
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, ExplorerError> {
+    /// Another object than the one the grant checked is refused, so every listing of every case
+    /// shows that the host is told the right one.
+    fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
         self.opened += 1;
         let key = units(path);
         match self.entries.get(&key) {
+            Some(entry) if entry.identity() != expected => Err(ExplorerError::Stale),
             Some(entry) if entry.kind == FakeKind::Directory && !self.unreadable.contains(&key) => {
                 Ok(entry.children.clone().into_iter())
             }
@@ -336,7 +339,7 @@ impl ExplorerFs for OpenFs {
         self.calls.push(("realpath", path.to_owned()));
         Ok(self.canonical.clone().unwrap_or_else(|| path.to_owned()))
     }
-    fn open_dir(&mut self, _: &str) -> Result<(), ExplorerError> {
+    fn open_dir(&mut self, _: &str, _: FileId) -> Result<(), ExplorerError> {
         Err(ExplorerError::Unavailable)
     }
     fn next_entry(&mut self, _: &mut ()) -> Option<Result<ListedName, ExplorerError>> {

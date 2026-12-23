@@ -1,5 +1,6 @@
 //! The Windows backend of [`super`]: opening an object as itself and querying an open handle.
-//! The pinned folders ([`crate::pin`]) and the guarded reads ([`crate::files`]) use these too.
+//! The pinned folders ([`crate::pin`]), the listed folders ([`crate::listing`]) and the guarded
+//! reads ([`crate::files`]) use these too.
 //! A status ([`status`]) is read from one handle: its identity, attributes and size, its
 //! change time and, for a reparse point, its tag, so the values describe one object.
 //!
@@ -9,9 +10,11 @@
 //! too. The identity queries ask for no access right and share every right with other
 //! processes. Each handle is owned by an `OwnedHandle` and closed on every path.
 use core::ffi::c_void;
-use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle};
+use std::os::windows::io::{
+    AsHandle as _, AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle,
+};
 
-use super::{Identity, Stamp, Status};
+use super::{Identity, QueryFailed, Stamp, Status};
 use crate::os::last_error;
 use crate::wide::WideString;
 
@@ -76,6 +79,11 @@ struct FileBasicInfo {
     file_attributes: u32,
 }
 
+/// The system's answers when nothing is at a path.
+pub(crate) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
+/// The listing right (`FILE_READ_DATA` on a directory).
+pub(crate) const FILE_LIST_DIRECTORY: u32 = 0x1;
 pub(crate) const FILE_SHARE_READ: u32 = 0x1;
 pub(crate) const FILE_SHARE_WRITE: u32 = 0x2;
 pub(crate) const FILE_SHARE_DELETE: u32 = 0x4;
@@ -164,6 +172,14 @@ fn identity_of(info: &ByHandleFileInformation) -> Identity {
     }
 }
 
+/// Whether two observations are of one object: the same volume, index and creation time. The
+/// number of links may differ.
+pub(crate) fn same_object(actual: Identity, expected: Identity) -> bool {
+    actual.volume_serial == expected.volume_serial
+        && actual.file_index == expected.file_index
+        && actual.creation_time == expected.creation_time
+}
+
 /// The [`Status`] of an open handle: one `BY_HANDLE_FILE_INFORMATION` (identity, attributes,
 /// last write, size), its change time, and its reparse tag when it is a reparse point.
 pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
@@ -184,6 +200,15 @@ pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
         size: (u64::from(info.file_size_high) << 32) | u64::from(info.file_size_low),
         reparse_tag,
     })
+}
+
+/// [`super::file_status`].
+pub(crate) fn status_at(path: &WideString) -> Result<Option<Status>, QueryFailed> {
+    match open_as_itself(path, 0, SHARE_ALL) {
+        Ok(handle) => status(handle.as_handle()).map(Some).ok_or(QueryFailed),
+        Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Ok(None),
+        Err(_) => Err(QueryFailed),
+    }
 }
 
 /// `FILE_BASIC_INFO.ChangeTime` of an open handle.

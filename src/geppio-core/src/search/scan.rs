@@ -10,7 +10,8 @@
 //!
 //! Traversal rules, in order: the depth limit is checked when a folder is
 //! entered; the folder's chain is revalidated before its listing, after it and after its
-//! children; `.git` in any case is never counted, excluded folder names only when the entry
+//! children, and the host is told which folder to list, so that another one at the path then
+//! gives no name; `.git` in any case is never counted, excluded folder names only when the entry
 //! is a directory; at most `children` non-excluded entries are read per folder (one more
 //! counts as skipped and ends the listing), `entries` across the scan (then the scan stops
 //! as partial once the folder is done). Names that are not safe, links, junctions, other
@@ -69,7 +70,13 @@ pub trait ScanFs {
     type Witness;
     /// The identity chain, target first.
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt>;
-    fn open_dir(&mut self, path: &str) -> Result<Self::Dir, Halt>;
+    /// The folder at `path`, whose chain was just inspected as `chain`; anything else that is
+    /// there by then, a link in its place included, is refused before a name is given. The walk
+    /// checks the folder again after its listing in any case.
+    fn open_dir(&mut self, path: &str, chain: &str) -> Result<Self::Dir, Halt>;
+    /// The next entry with what its folder says it is, which can be late: it chooses whether the
+    /// entry is inspected and as what, and the inspection decides. No entry is opened or asked
+    /// about here, since the walk has not looked at its name yet.
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<Entry, Halt>>;
     /// A bounded read of the file whose chain is `chain`, bracketed
     /// by identity checks, decoded as UTF-8 text (the BOM removed).
@@ -351,7 +358,7 @@ fn walk<F: ScanFs, S: Visit<F>>(fs: &mut F, job: &Job<S>, folder: &Folder<'_>) -
     let mut children = Vec::new();
     let mut entry_limit = false;
     {
-        let mut dir = fs.open_dir(folder.path)?;
+        let mut dir = fs.open_dir(folder.path, folder.chain)?;
         job.running()?;
         while let Some(entry) = fs.next_entry(&mut dir) {
             job.running()?;
@@ -826,6 +833,8 @@ mod tests {
         broken: Vec<String>,
         /// A file whose identity changes after it is read (a replacement on disk).
         replaced_after_read: Option<String>,
+        /// A folder that is another one only while it is opened to list.
+        replaced_while_opened: Option<String>,
         reads: Vec<String>,
     }
 
@@ -889,7 +898,19 @@ mod tests {
             }
             Ok(self.chain(path))
         }
-        fn open_dir(&mut self, path: &str) -> Result<Self::Dir, Halt> {
+        /// Another folder than the one inspected is refused, so every walk of every test shows
+        /// that the host is told the right one.
+        fn open_dir(&mut self, path: &str, chain: &str) -> Result<Self::Dir, Halt> {
+            let own = self.nodes[path].1;
+            if self.replaced_while_opened.as_deref() == Some(path) {
+                self.next += 1;
+                self.nodes.get_mut(path).unwrap().1 = self.next;
+            }
+            let same = self.chain(path) == chain;
+            self.nodes.get_mut(path).unwrap().1 = own;
+            if !same {
+                return Err(Halt::Skip);
+            }
             let prefix = format!("{path}\\");
             let entries: Vec<Entry> = self
                 .order
@@ -1336,6 +1357,20 @@ mod tests {
             (page.found, page.skipped, page.status),
             (5, 1, Status::Partial)
         );
+    }
+
+    /// A folder that is another one only while it is opened, which no inspection of the path
+    /// before or after can see: it lists nothing, and only it is skipped.
+    #[test]
+    fn a_folder_replaced_only_while_it_is_opened_is_skipped() {
+        let mut f = project();
+        f.replaced_while_opened = Some(r"C:\p\src\util".into());
+        let job = search(&mut f, "valor", false, SEARCH_LIMITS);
+        let page = job.batch(0);
+        assert_eq!((page.skipped, page.status), (1, Status::Partial));
+        let found = where_(&job);
+        assert!(found.iter().any(|w| w.starts_with("src/main.ts")));
+        assert!(found.iter().all(|w| !w.starts_with("src/util/")));
     }
 
     #[test]
