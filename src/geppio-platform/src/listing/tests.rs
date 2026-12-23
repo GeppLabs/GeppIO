@@ -8,7 +8,7 @@ use std::path::Path;
 use super::windows::{FileStatInformation, first_batch_refused, refused};
 use super::*;
 use crate::identity::{DIRECTORY, REPARSE_POINT, file_identity, file_status, name_surrogate};
-use crate::tests::Scratch;
+use crate::tests::{Scratch, set_offline};
 
 /// What a file system may answer instead of the truth.
 type Lie = fn(FileStatInformation) -> FileStatInformation;
@@ -160,15 +160,6 @@ fn a_link_and_a_junction_answer_for_themselves() {
     if link.is_ok() {
         fs::remove_file(scratch.path("link.txt")).unwrap();
     }
-}
-
-/// Marks what is at `path` as not plainly on the volume, as a program that keeps the content
-/// elsewhere does.
-fn set_offline(path: &str) {
-    let marked = std::process::Command::new(crate::tests::system32("attrib.exe"))
-        .args(["+O", path])
-        .status();
-    assert!(marked.is_ok_and(|status| status.success()), "attrib");
 }
 
 #[test]

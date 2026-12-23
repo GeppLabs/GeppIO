@@ -25,11 +25,11 @@ use std::os::windows::io::{AsHandle as _, AsRawHandle as _, BorrowedHandle, Owne
 use super::{ListRefusal, records};
 use crate::answer::Block;
 use crate::identity::windows::{
-    ERROR_FILE_NOT_FOUND, FILE_LIST_DIRECTORY, SHARE_ALL, open_as_itself, same_object, status,
-    status_at,
+    ERROR_FILE_NOT_FOUND, FILE_LIST_DIRECTORY, NotThatFolder, SHARE_ALL, expect_folder,
+    open_as_itself, status, status_at,
 };
-use crate::identity::{DIRECTORY, Identity, NOT_LOCAL, QueryFailed, Stamp, Status, name_surrogate};
-use crate::os::last_error;
+use crate::identity::{Identity, NOT_LOCAL, QueryFailed, Stamp, Status};
+use crate::os::{last_error, not_known};
 use crate::wide::{WideString, bare, joined};
 
 #[link(name = "kernel32")]
@@ -121,11 +121,7 @@ const OBJ_DONT_REPARSE: u32 = 0x1000;
 const STATUS_SUCCESS: i32 = 0;
 /// The right to wait on an object, which every open by path asks for.
 const SYNCHRONIZE: u32 = 0x0010_0000;
-const ERROR_INVALID_FUNCTION: u32 = 1;
 const ERROR_NO_MORE_FILES: u32 = 18;
-const ERROR_NOT_SUPPORTED: u32 = 50;
-const ERROR_INVALID_PARAMETER: u32 = 87;
-const ERROR_INVALID_LEVEL: u32 = 124;
 /// The bytes of entries asked for at a time: about 500 entries of ordinary names, and more
 /// than one entry with the longest name takes.
 const BATCH: usize = 64 * 1024;
@@ -178,34 +174,23 @@ pub(super) struct Listing {
 /// Why the open object `found` is not listed; `None` when it is the folder `expected`, and
 /// plainly on its volume.
 pub(super) fn refused(found: Status, expected: Identity) -> Option<ListRefusal> {
-    let Stamp {
-        identity,
-        attributes,
-        ..
-    } = found.stamp;
-    if attributes & DIRECTORY == 0 || name_surrogate(found.reparse_tag) {
-        return Some(ListRefusal::NotAFolder);
+    match expect_folder(found, expected) {
+        Err(NotThatFolder::NotAFolder) => Some(ListRefusal::NotAFolder),
+        Err(NotThatFolder::Replaced) => Some(ListRefusal::Replaced),
+        // Another program may have to fill such a folder before it lists, and does not when it
+        // is opened as itself.
+        Ok(()) if found.stamp.attributes & NOT_LOCAL != 0 => Some(ListRefusal::Unsupported),
+        Ok(()) => None,
     }
-    if !same_object(identity, expected) {
-        return Some(ListRefusal::Replaced);
-    }
-    // Another program may have to fill such a folder before it lists, and does not when it is
-    // opened as itself.
-    if attributes & NOT_LOCAL != 0 {
-        return Some(ListRefusal::Unsupported);
-    }
-    None
 }
 
 /// The refusal of a folder whose first batch failed with the system's error `code`:
 /// [`ListRefusal::Unsupported`] where its file system does not know the question.
 pub(super) fn first_batch_refused(code: u32) -> ListRefusal {
-    match code {
-        ERROR_INVALID_FUNCTION
-        | ERROR_NOT_SUPPORTED
-        | ERROR_INVALID_PARAMETER
-        | ERROR_INVALID_LEVEL => ListRefusal::Unsupported,
-        _ => ListRefusal::Unavailable,
+    if not_known(code) {
+        ListRefusal::Unsupported
+    } else {
+        ListRefusal::Unavailable
     }
 }
 

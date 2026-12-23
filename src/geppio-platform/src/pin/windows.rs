@@ -44,7 +44,7 @@ use crate::identity::windows::{
     OPEN_EXISTING, SHARE_ALL, create_file, handle_name, open_as_itself, query, same_object, status,
 };
 use crate::identity::{Identity, Status};
-use crate::wide::{WideString, bare, joined};
+use crate::wide::{WideString, bare, joined, same_name};
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -53,13 +53,6 @@ unsafe extern "system" {
         class: i32,
         info: *const c_void,
         size: u32,
-    ) -> i32;
-    fn CompareStringOrdinal(
-        first: *const u16,
-        first_length: i32,
-        second: *const u16,
-        second_length: i32,
-        ignore_case: i32,
     ) -> i32;
 }
 
@@ -77,8 +70,6 @@ const DELETE: u32 = 0x0001_0000;
 /// `FILE_INFO_BY_HANDLE_CLASS::FileRenameInfo` and `FileDispositionInfo`.
 const FILE_RENAME_INFO: i32 = 3;
 const FILE_DISPOSITION_INFO: i32 = 4;
-/// `CompareStringOrdinal`'s answer for equal strings (`CSTR_EQUAL`); 0 is a failure.
-const CSTR_EQUAL: i32 = 2;
 
 /// A held folder: its handle, the path it was opened with, its volume-relative name read from
 /// the handle, and its volume's serial number.
@@ -228,19 +219,6 @@ pub(crate) fn open_read_in(pin: &Folder, name: &[u16]) -> Result<OwnedHandle, Ch
         GENERIC_READ,
         FILE_FLAG_OPEN_REPARSE_POINT | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
     )
-}
-
-/// Whether two UTF-16 names are the same for the file system: the system's ordinal comparison
-/// ignoring case (`CompareStringOrdinal`, the case mapping names compare by), on the raw units,
-/// so an unpaired surrogate is never merged with another.
-pub(super) fn same_name(a: &[u16], b: &[u16]) -> bool {
-    let (Ok(a_length), Ok(b_length)) = (i32::try_from(a.len()), i32::try_from(b.len())) else {
-        return false;
-    };
-    // SAFETY: both slices are live for the call and each length is its exact number of UTF-16
-    // units, so the call reads no terminator and nothing past them; TRUE ignores case.
-    let order = unsafe { CompareStringOrdinal(a.as_ptr(), a_length, b.as_ptr(), b_length, 1) };
-    order == CSTR_EQUAL
 }
 
 /// Renames the file at `source` (directly inside the held folder) to the bare `name` there,

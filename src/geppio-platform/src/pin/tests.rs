@@ -245,27 +245,6 @@ fn children_are_held_only_inside_the_held_parent() {
     }
 }
 
-/// Names compare as the file system compares them: ignoring case by the system's ordinal
-/// rules, on the raw UTF-16 units.
-#[test]
-fn names_compare_as_the_file_system_does() {
-    use super::windows::same_name;
-    let units = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
-    assert!(same_name(&units("Alvo.TXT"), &units("alvo.txt")));
-    assert!(same_name(
-        &units("Proj/A\u{e7}\u{e3}o"),
-        &units("proj/A\u{c7}\u{c3}O")
-    ));
-    assert!(!same_name(&units("a.txt"), &units("b.txt")));
-    assert!(!same_name(&units("a"), &units("a ")));
-    // Two names that differ only by an unpaired surrogate are different names.
-    assert!(!same_name(&[0x61, 0xD800], &[0x61, 0xD801]));
-    assert!(!same_name(&[0xDC00], &[0xDC01]));
-    assert!(same_name(&[0x61, 0xD800], &[0x41, 0xD800]));
-    // Sharp s and capital sharp s are different names for the file system.
-    assert!(!same_name(&units("\u{df}"), &units("\u{1e9e}")));
-}
-
 /// A removal deletes only the expected single-link regular file directly inside the pinned
 /// folder, through its own handle.
 #[test]

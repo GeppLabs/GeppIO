@@ -1,4 +1,6 @@
 use super::WideString;
+#[cfg(windows)]
+use super::same_name;
 
 fn units(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
@@ -37,4 +39,24 @@ fn wide_paths_end_in_nul_and_refuse_interior_nuls() {
         WideString::path(r"\\?\C:\a").unwrap().into_buffer(),
         "\\\\?\\C:\\a\0".encode_utf16().collect::<Vec<_>>()
     );
+}
+
+/// Names compare as the file system compares them: ignoring case by the system's ordinal
+/// rules, on the raw UTF-16 units.
+#[cfg(windows)]
+#[test]
+fn names_compare_as_the_file_system_does() {
+    assert!(same_name(&units("Alvo.TXT"), &units("alvo.txt")));
+    assert!(same_name(
+        &units("Proj/A\u{e7}\u{e3}o"),
+        &units("proj/A\u{c7}\u{c3}O")
+    ));
+    assert!(!same_name(&units("a.txt"), &units("b.txt")));
+    assert!(!same_name(&units("a"), &units("a ")));
+    // Two names that differ only by an unpaired surrogate are different names.
+    assert!(!same_name(&[0x61, 0xD800], &[0x61, 0xD801]));
+    assert!(!same_name(&[0xDC00], &[0xDC01]));
+    assert!(same_name(&[0x61, 0xD800], &[0x41, 0xD800]));
+    // Sharp s and capital sharp s are different names for the file system.
+    assert!(!same_name(&units("\u{df}"), &units("\u{1e9e}")));
 }

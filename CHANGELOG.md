@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.81
+
+- Nothing changes in what you see. GeppIO's code can now be told when something changes inside a folder, but no part of the application uses it yet.
+
 ## 0.2.0-beta.80
 
 - Large folders open and refresh much faster in the Explorer: reading a folder of 20,000 files takes about 0.13 s; before, it took about 1.2 s. A folder kept by a cloud program, or on a drive that does not support the faster way, can take as long as before.

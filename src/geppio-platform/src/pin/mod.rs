@@ -22,6 +22,8 @@ mod windows;
 
 pub use child::{ChildError, open_read_in, status_in};
 pub use file::{CreateOutcome, PinnedFile, create_in};
+#[cfg(all(test, windows))]
+pub(crate) use windows::dispose;
 
 use crate::identity::Identity;
 use crate::wide::WideString;

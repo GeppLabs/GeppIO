@@ -163,6 +163,16 @@ impl Drop for Scratch {
     }
 }
 
+/// Marks what is at `path` as not plainly on the volume, as a program that keeps the content
+/// elsewhere does.
+#[cfg(windows)]
+pub(crate) fn set_offline(path: &str) {
+    let marked = std::process::Command::new(system32("attrib.exe"))
+        .args(["+O", path])
+        .status();
+    assert!(marked.is_ok_and(|status| status.success()), "attrib");
+}
+
 /// `%SystemRoot%\System32\<name>`.
 #[cfg(windows)]
 pub(crate) fn system32(name: &str) -> String {

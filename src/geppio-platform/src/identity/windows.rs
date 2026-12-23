@@ -1,6 +1,6 @@
 //! The Windows backend of [`super`]: opening an object as itself and querying an open handle.
-//! The pinned folders ([`crate::pin`]), the listed folders ([`crate::listing`]) and the guarded
-//! reads ([`crate::files`]) use these too.
+//! The pinned folders ([`crate::pin`]), the listed and the watched ones ([`crate::listing`],
+//! [`crate::watch`]) and the guarded reads ([`crate::files`]) use these too.
 //! A status ([`status`]) is read from one handle: its identity, attributes and size, its
 //! change time and, for a reparse point, its tag, so the values describe one object.
 //!
@@ -14,7 +14,7 @@ use std::os::windows::io::{
     AsHandle as _, AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle,
 };
 
-use super::{Identity, QueryFailed, Stamp, Status};
+use super::{Identity, QueryFailed, Stamp, Status, name_surrogate};
 use crate::os::last_error;
 use crate::wide::WideString;
 
@@ -178,6 +178,28 @@ pub(crate) fn same_object(actual: Identity, expected: Identity) -> bool {
     actual.volume_serial == expected.volume_serial
         && actual.file_index == expected.file_index
         && actual.creation_time == expected.creation_time
+}
+
+/// Why an open object is not the folder that a caller expects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotThatFolder {
+    /// A file, or a link or junction, which is never followed: also the expected folder, once
+    /// it was made one in its place, which leaves its identity as it was.
+    NotAFolder,
+    /// Another folder.
+    Replaced,
+}
+
+/// Whether the open object with the status `found` is the folder `expected`, and still a
+/// folder.
+pub(crate) fn expect_folder(found: Status, expected: Identity) -> Result<(), NotThatFolder> {
+    if found.stamp.attributes & FILE_ATTRIBUTE_DIRECTORY == 0 || name_surrogate(found.reparse_tag) {
+        return Err(NotThatFolder::NotAFolder);
+    }
+    if !same_object(found.stamp.identity, expected) {
+        return Err(NotThatFolder::Replaced);
+    }
+    Ok(())
 }
 
 /// The [`Status`] of an open handle: one `BY_HANDLE_FILE_INFORMATION` (identity, attributes,

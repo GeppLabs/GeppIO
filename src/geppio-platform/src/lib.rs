@@ -15,6 +15,8 @@
 //!   by its name there.
 //! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
 //!   creations checked against it.
+//! - [`watch`]: a folder watched for changes, whoever makes them, reported as names to look at
+//!   again.
 //! - [`dialogs`]: modal task dialogs and the window that owns them.
 //! - [`system`]: the display language, the reduced-motion setting, local time and the
 //!   current thread's stack limit.
@@ -36,8 +38,9 @@
 //! path or name with an interior NUL is refused before any call); every handle is owned by a
 //! value that closes it exactly once; no public function takes or returns a raw handle. The
 //! modules offer services and report outcomes: what to do with them is the caller's policy.
-//! The entries the system names in a listed folder are read as data, with every length and
-//! distance checked; a name goes back to the system only as one bare component.
+//! The names the system gives, of a listed folder's entries and of a watched folder's changes,
+//! are read as data, with every length and distance checked; a listed one goes back to the
+//! system only as one bare component, and a reported one is only compared, never opened.
 //!
 //! Off Windows each service compiles to a stub that reports it unavailable (`None`, `false`,
 //! a refusal or [`process::ProcessError::Unsupported`]).
@@ -61,8 +64,9 @@ pub mod process;
 pub mod pty;
 pub mod random;
 pub mod system;
+pub mod watch;
 
-#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod answer;
 #[cfg(windows)]
 mod os;
@@ -87,3 +91,4 @@ pub use pty::{Pty, PtySpec};
 pub use system::{
     LocalTime, local_hour_minute, local_time, portuguese_ui, reduced_motion, stack_limit,
 };
+pub use watch::{FolderWatch, WatchRefusal, WatchStop, Watched, watch_folder};

@@ -391,6 +391,8 @@ cargo test --locked -p geppio --bin geppio measure_ -- --ignored --nocapture --t
 
 `src/geppio-platform/src/listing/tests_measure.rs` holds two measurements of listing a folder, below the Explorer, on the optimised build: one compares the ways to list, the other says how a folder lists on a given drive. Both work in the temporary folder; set `TMP` to a folder on another drive to run them there.
 
+`src/geppio-platform/src/watch/tests.rs` holds `measure_a_burst`, which the command below runs too: the requests, wake-ups and processor time of a watch while 10,000 files are written into its folder, once by one writer and once by eight.
+
 ```sh
 cargo test --locked --release -p geppio-platform measure_ -- --ignored --nocapture --test-threads=1
 ```

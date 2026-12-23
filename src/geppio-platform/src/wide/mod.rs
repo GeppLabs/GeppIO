@@ -1,4 +1,4 @@
-//! UTF-16 strings for the wide system functions.
+//! UTF-16 strings for the wide system functions, and the rules of the names in them.
 
 /// A UTF-16 string that ends in exactly one NUL and holds no other: what a wide system
 /// function reads up to its terminator. It is built only through the checks below, so a
@@ -106,6 +106,42 @@ pub(crate) fn bare(name: &[u16]) -> bool {
             .any(|&u| u == 0 || u == SEPARATOR || u == u16::from(b'/') || u == u16::from(b':'))
         && name != [dot]
         && name != [dot, dot]
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn CompareStringOrdinal(
+        first: *const u16,
+        first_length: i32,
+        second: *const u16,
+        second_length: i32,
+        ignore_case: i32,
+    ) -> i32;
+}
+
+/// `CompareStringOrdinal`'s answer for equal strings (`CSTR_EQUAL`); 0 is a failure.
+#[cfg(windows)]
+const CSTR_EQUAL: i32 = 2;
+
+/// Whether two UTF-16 names are the same for the file system: the system's ordinal comparison
+/// ignoring case (`CompareStringOrdinal`, the case mapping names compare by), on the raw units,
+/// so an unpaired surrogate is never merged with another.
+#[cfg(windows)]
+pub(crate) fn same_name(a: &[u16], b: &[u16]) -> bool {
+    let (Ok(a_length), Ok(b_length)) = (i32::try_from(a.len()), i32::try_from(b.len())) else {
+        return false;
+    };
+    // SAFETY: both slices are live for the call and each length is its exact number of UTF-16
+    // units, so the call reads no terminator and nothing past them; TRUE ignores case.
+    let order = unsafe { CompareStringOrdinal(a.as_ptr(), a_length, b.as_ptr(), b_length, 1) };
+    order == CSTR_EQUAL
+}
+
+/// Off Windows no name is compared for a system call: only equal ones are the same.
+#[cfg(not(windows))]
+pub(crate) fn same_name(a: &[u16], b: &[u16]) -> bool {
+    a == b
 }
 
 #[cfg(test)]
