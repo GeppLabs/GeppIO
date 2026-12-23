@@ -8,8 +8,12 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use geppio_core::git::config::{RefStorage, RepositoryConfig};
+
 use super::tests::{FIXTURE_BOUNDS, Fixture, act, history_of, probe, real_status, rows, status_of};
+use super::tests_places::below;
 use super::*;
+use crate::host_fs::asked::{note, noted};
 
 const SHA1: ObjectFormat = ObjectFormat::Sha1;
 const SHA256: ObjectFormat = ObjectFormat::Sha256;
@@ -80,6 +84,62 @@ pub(super) fn junction(link: &str, target: &str) {
         .stderr(std::process::Stdio::null())
         .status();
     assert!(made.is_ok_and(|s| s.success()), "a junction at {link}");
+}
+
+/// Another program that made the empty folder `path` a junction to `target` in its place, where it
+/// stays the same object of the disk, and that keeps it open until this is dropped: meanwhile a
+/// listing of the folder it is in can still call it a folder.
+pub(super) struct InPlace(std::process::Child);
+
+const IN_PLACE: &str = r#"
+$ErrorActionPreference = 'Stop'
+$disk = Add-Type -PassThru -Namespace GeppIO -Name Disk -MemberDefinition '
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name,
+    uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file,
+    uint code, byte[] input, int size, IntPtr output, int room, out int written, IntPtr later);'
+$none = [IntPtr]::Zero
+$file = $disk::CreateFileW($env:JUNCTION, 0x40000000, 7, $none, 3, 0x02200000, $none)
+$name = [Text.Encoding]::Unicode.GetBytes('\??\' + $env:TARGET)
+$data = [BitConverter]::GetBytes(0xA0000003)
+foreach ($n in ($name.Length + 12), 0, 0, $name.Length, ($name.Length + 2), 0) {
+    $data += [BitConverter]::GetBytes([uint16]$n)
+}
+$data += $name + [byte[]](0, 0, 0, 0)
+$written = 0
+'set: ' + $disk::DeviceIoControl($file, 0x900A4, $data, $data.Length, $none, 0, [ref]$written, $none)
+[void][Console]::In.ReadLine()
+$file.Close()
+"#;
+
+pub(super) fn in_place(path: &str, target: &str) -> InPlace {
+    use std::io::BufRead as _;
+    let mut program = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", IN_PLACE])
+        .envs([("JUNCTION", path), ("TARGET", target)])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    let mut answers = std::io::BufReader::new(program.stdout.as_mut().unwrap());
+    answers.read_line(&mut said).unwrap();
+    let held = InPlace(program);
+    assert_eq!(
+        said.trim_end(),
+        "set: True",
+        "a junction in the place of {path}"
+    );
+    held
+}
+
+impl Drop for InPlace {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
 }
 
 /// Moves the folder `path` to `elsewhere` and leaves a junction to it.
@@ -295,8 +355,8 @@ fn an_alternates_file_is_refused() {
         assert!(!plain_with(&fixture, &read, &[]).status.success());
     }
     status_of(&mut GitStore::new(), &root);
-    // Between two runs: the status never starts, after the two ignore checks (what this store
-    // knows of Git and of the configuration stands).
+    // Right before the status, which never starts; nothing else does, as what this store knows
+    // of Git and of the configuration stands.
     let file = metadata(&fixture, "objects/info/alternates");
     let appear = || {
         let (file, elsewhere) = (file.clone(), elsewhere.clone());
@@ -307,7 +367,7 @@ fn an_alternates_file_is_refused() {
     let result = run(&mut store, Request::Status, &root, &cancel);
     assert!(edited());
     assert_eq!(result, Err(REFUSED));
-    assert_eq!(store.take_timing().programs, 2);
+    assert_eq!(store.take_timing().programs, 0);
     std::fs::remove_file(&file).unwrap();
     // During a status's last run, a comparison's read of the object, a history page's first
     // read of objects and a write's first status.
@@ -483,7 +543,7 @@ fn a_packed_repository_stages_and_unstages() {
                 &[&changed[..1]]
             };
             // The Git programs of an action on a changed file, the write among them.
-            let mut programs = [20, 21].into_iter();
+            let mut programs = [18, 19].into_iter();
             for step in steps {
                 for (name, stage) in *step {
                     act(&mut store, &fixture, name, *stage, format);
@@ -657,7 +717,7 @@ fn a_wrong_private_format_never_names_the_objects() {
     let wrong = RepositoryConfig::parse(wrong).unwrap().render();
     let mut store = GitStore::new();
     status_of(&mut store, &root);
-    assert_eq!(store.take_timing().programs, 8);
+    assert_eq!(store.take_timing().programs, 6);
     for request in [Request::Status, Request::Status, Request::History] {
         PRIVATE_CONFIG.with(|c| *c.borrow_mut() = Some(wrong.clone()));
         let cancel = AtomicBool::new(false);
@@ -669,7 +729,7 @@ fn a_wrong_private_format_never_names_the_objects() {
     }
     store.revoke();
     status_of(&mut store, &root);
-    assert_eq!(store.take_timing().programs, 3);
+    assert_eq!(store.take_timing().programs, 1);
 }
 
 /// A project whose path has characters that end or quote an entry of a path list, and one
@@ -909,6 +969,59 @@ fn the_check_has_no_limit_and_stops_on_request() {
         assert!(left.keys().any(|n| n.ends_with(part)), "{part}: {left:?}");
     }
     requests(&root);
+}
+
+/// A folder of the object folder is looked at itself before anything in it, and in the short
+/// check of a save too: made a junction in its place by a program that keeps it open, the listing
+/// still calls it a folder.
+#[test]
+fn a_folder_that_a_listing_tells_late_is_refused() {
+    let Some(fixture) = Fixture::new("in-place-late") else {
+        return;
+    };
+    fixture.repo_teste();
+    let (root, cancel) = (fixture.root(), AtomicBool::new(false));
+    let run = probe(&root, &cancel);
+    let git = join(&fixture.repo, ".git");
+    let folder = metadata(&fixture, "objects");
+    let names = || std::fs::read_dir(&folder).unwrap().map(Result::unwrap);
+    let empty = |n: u8| paths::join(&folder, &format!("{n:02x}"));
+    let empty = (0..=u8::MAX).map(empty).find(|path| !exists(path).unwrap());
+    let empty = empty.unwrap();
+    std::fs::create_dir(&empty).unwrap();
+    note();
+    let objects = run.check_objects(&git, SHA1).unwrap();
+    let whole = noted();
+    note();
+    assert_eq!(run.check_folders(&objects, SHA1), Ok(()));
+    let short = noted();
+    for name in names() {
+        let path = paths::join(&folder, &name.file_name().to_string_lossy());
+        let at = |asked: &[String], path: &str| asked.iter().position(|asked| asked == path);
+        let (itself, listed) = (at(&whole, &path), at(&whole, &format!(r"{path}\")));
+        assert!(itself.is_some() && itself < listed, "{path}: {whole:?}");
+        assert!(at(&short, &path).is_some(), "{path}: {short:?}");
+    }
+    let beyond = paths::join(&fixture.base, "beyond");
+    std::fs::create_dir(&beyond).unwrap();
+    for whole in [true, false] {
+        let held = in_place(&empty, &beyond);
+        let of_empty =
+            |entry: &std::fs::DirEntry| empty.ends_with(&*entry.file_name().to_string_lossy());
+        let kind = names().find(of_empty).unwrap().file_type().unwrap();
+        assert!(kind.is_dir(), "the control: the listing is late");
+        note();
+        let checked = if whole {
+            run.check_objects(&git, SHA1).map(drop)
+        } else {
+            run.check_folders(&objects, SHA1)
+        };
+        assert_eq!(checked, Err(REFUSED), "{whole}");
+        assert_eq!(below(&empty), Vec::<String>::new());
+        drop(held);
+        std::fs::remove_dir(&empty).unwrap();
+        std::fs::create_dir(&empty).unwrap();
+    }
 }
 
 /// The content a Stage stores is the one Git stores: line endings and the encoding of the
@@ -1306,7 +1419,7 @@ fn a_local_clone_reads() {
     let before = contents();
     let shared = entries(&metadata(&fixture, "objects"))
         .keys()
-        .filter(|path| file_identity(path).is_some_and(|i| i.links == 2))
+        .filter(|path| geppio_platform::file_identity(path).is_some_and(|i| i.links == 2))
         .count();
     assert!(shared > 0, "the control");
     fixture.write("LEIA-ME.md", "# Clone\n");

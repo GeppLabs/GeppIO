@@ -227,7 +227,9 @@ fn a_fixture_file_is_never_written_over() {
 
 #[test]
 fn scenarios_are_selected_by_name_or_budget() {
-    assert_eq!(selected(&[]).len(), SCENARIOS.len());
+    let slow = |s: &&Scenario| s.budget_id == super::catalog::BY_NAME;
+    let slow = SCENARIOS.iter().filter(slow).count();
+    assert_eq!(selected(&[]).len(), SCENARIOS.len() - slow);
     assert_eq!(selected(&["t1"]), ["t1-typing", "t1-find", "t1-carets"]);
     assert_eq!(
         selected(&["t2"]),
@@ -263,8 +265,8 @@ fn scenarios_are_selected_by_name_or_budget() {
     // A sampled budget is a sampled scenario, and the reverse, but for the measures without
     // a budget yet, which are sampled.
     for s in SCENARIOS {
-        let sampled =
-            matches!(s.budget, Budget::P95Us(_) | Budget::P50Us(_)) || s.budget_id == "none";
+        let sampled = matches!(s.budget, Budget::P95Us(_) | Budget::P50Us(_))
+            || ["none", super::catalog::BY_NAME].contains(&s.budget_id);
         assert_eq!(sampled, s.samples.is_some(), "{}", s.name);
     }
 }

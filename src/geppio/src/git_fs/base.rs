@@ -5,15 +5,11 @@
 //! It serves only while what steers Git is as that status found it ([`Run::steering`]), told by
 //! identities, sizes and times: enough to decide what is shown. No write starts from it: Stage
 //! and Unstage read and compare everything again ([`super::authority`]).
-use std::collections::HashMap;
-use std::time::SystemTime;
+use std::collections::{HashMap, HashSet};
 
-use geppio_core::explorer::listing::StatKind;
-use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::config::RepositoryConfig;
 use geppio_core::git::format::ObjectFormat;
-use geppio_core::git::limits::{BASE_INDEX, TEXT};
-use geppio_core::git::listing::Tracked;
+use geppio_core::git::limits::BASE_INDEX;
 use geppio_core::git::names::{Names, fold};
 use geppio_core::git::sha::{Sha256, hex};
 use geppio_core::git::{GitError, GitFailure};
@@ -22,28 +18,14 @@ use geppio_fs::path::native as paths;
 
 use super::known::Program;
 use super::objects::ObjectFolder;
+use super::private::{ELSEWHERE, FOLDERS, REPLACES};
 use super::refs::Head;
-use super::{
-    Kind, MISSING, R, Root, Run, Worktree, bounded_read, exists, host, inspect, join, lstat,
-    modified,
-};
-use crate::host_fs::HostFs;
+use super::walk::{Digest, Rules, Worktree};
+use super::{Kind, R, Root, Run, Timed, bounded_read, exists, host, inspect, join, look};
 
-/// The files whose rules Git applies to a folder and all below it, in the order the walk
-/// witnesses them.
-pub(super) const RULES: [&str; 2] = [".gitignore", ".gitattributes"];
 /// The rules of the whole project, in the metadata.
 pub(super) const INFO: [&str; 2] = ["info/exclude", "info/attributes"];
 
-/// The folders of the metadata that something is looked for in, each after the one it is in.
-const FOLDERS: [&str; 6] = [
-    "info",
-    "refs",
-    "reftable",
-    "objects",
-    "objects/info",
-    "objects/pack",
-];
 /// The metadata that steers Git beside the references' folders.
 const STEERING: [&str; 7] = [
     "HEAD",
@@ -54,21 +36,8 @@ const STEERING: [&str; 7] = [
     INFO[0],
     INFO[1],
 ];
-/// What a repository this boundary reads does not have, beside the object folder's
-/// ([`ObjectFolder::unchanged`]).
-const ABSENT: [&str; 5] = [
-    "commondir",
-    "gitdir",
-    "shallow",
-    "info/grafts",
-    "refs/replace",
-];
-
-/// The contents of a folder's [`RULES`]: each file's digest, empty where it is missing.
-pub(super) type Rules = [String; 2];
-
-/// A file's bytes and its last write time.
-pub(super) type Timed = (Vec<u8>, SystemTime);
+/// The digests of a folder's rule files, none where one is missing.
+pub(super) type Digests = [Option<Digest>; 2];
 
 /// See the module documentation.
 #[derive(Clone, Debug)]
@@ -90,35 +59,52 @@ pub(super) struct Base {
     /// The contents of [`INFO`].
     pub(super) info: [Option<Vec<u8>>; 2],
     pub(super) names: Names,
-    /// The rules of each folder the walk visited, by its folded path.
-    pub(super) rules: HashMap<String, Rules>,
+    /// The folders the walk visited, by their folded names from the root, and the rules of
+    /// those that have any.
+    pub(super) visited: HashSet<String>,
+    pub(super) rules: HashMap<String, Digests>,
     /// The object folder checked, and its times before the check ([`super::objects::times`]).
     pub(super) objects: (ObjectFolder, String),
 }
 
-/// What a whole status found, for the base it leaves.
+/// What a whole status read before Git compared anything.
 pub(super) struct Seen<'a> {
     /// [`Program::of`] before Git's first run.
     pub(super) program: Option<Program>,
     /// The private metadata folder.
     pub(super) shadow: &'a str,
-    /// [`Run::steering`] before the first witness.
-    pub(super) steering: String,
+    /// [`Run::steering`] before the first witness, none where it could not be read.
+    pub(super) steering: Option<String>,
     /// [`super::objects::times`] before the object folder's check, empty where they could not be
     /// read.
     pub(super) times: String,
     pub(super) version: String,
     pub(super) config: &'a RepositoryConfig,
-    pub(super) head: &'a Head,
-    pub(super) tracked: &'a [Tracked],
-    pub(super) tree: &'a Worktree,
+    pub(super) names: Names,
+    pub(super) tree: Worktree,
+    /// The index Git compares.
     pub(super) index: Option<Timed>,
+    /// Whether a write takes the project's index.
     pub(super) ordinary: bool,
 }
 
 /// What is at `path`, a link as itself; none where nothing is.
-pub(super) fn kind(path: &str) -> R<Option<StatKind>> {
-    Ok(HostFs.lstat_entry(path)?.map(|stat| stat.kind))
+pub(super) fn kind(path: &str) -> R<Option<Kind>> {
+    Ok(look(path)?.map(|meta| meta.kind))
+}
+
+/// The last write time of a listed file.
+#[cfg(windows)]
+fn modified(meta: &std::fs::Metadata) -> u64 {
+    std::os::windows::fs::MetadataExt::last_write_time(meta)
+}
+
+#[cfg(not(windows))]
+fn modified(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// Whether a base keeps `index` ([`BASE_INDEX`]).
@@ -128,49 +114,26 @@ pub(super) fn fits(index: &Option<Timed>) -> bool {
         .is_none_or(|(bytes, _)| bytes.len() <= BASE_INDEX)
 }
 
-/// The contents of the rule files of `folder`, now.
-pub(super) fn rules_at(folder: &str) -> R<Rules> {
-    let digest = |rule: &str| -> R<String> {
-        let path = paths::join(folder, rule);
-        if !exists(&path)? {
-            return Ok(String::new());
-        }
-        let mut digest = Sha256::new();
-        digest.update(&bounded_read(&path, TEXT)?);
-        Ok(hex(&digest.finish()))
-    };
-    Ok([digest(RULES[0])?, digest(RULES[1])?])
-}
-
-/// The same contents, from the witnesses of the walk: a witness ends with the file's digest
-/// ([`super::file_witness`]).
-fn rules_of(tree: &Worktree) -> HashMap<String, Rules> {
-    let digest = |witness: &str| match witness.rsplit_once(':') {
-        Some((_, digest)) if !witness.starts_with(MISSING) => digest.to_owned(),
-        _ => String::new(),
-    };
-    let (folders, _) = tree.rules.as_chunks::<{ RULES.len() }>();
-    let rules = folders.iter().filter_map(|[ignore, attributes]| {
-        let folder = paths::parent(&ignore.0)?;
-        Some((fold(folder), [digest(&ignore.1), digest(&attributes.1)]))
-    });
-    rules.collect()
+/// The digests of `rules`.
+pub(super) fn digests(rules: &Rules) -> Digests {
+    [&rules[0], &rules[1]].map(|rule| rule.as_ref().map(|rule| rule.digest))
 }
 
 impl Run<'_> {
     /// What steers Git in the repository at `git`: the identity, size and times of
     /// [`STEERING`], and the names, sizes and last writes of the references' files, with none
-    /// of them opened. Something of [`ABSENT`], or a link, refuses; one in the place of
-    /// [`FOLDERS`] before anything is looked for in it, as it can lead to another computer.
+    /// of them opened. Something of [`ELSEWHERE`] or [`REPLACES`], or a link, refuses; one in the
+    /// place of [`FOLDERS`] before anything is looked for in it, as it can lead to another
+    /// computer.
     pub(super) fn steering(&self, git: &str) -> R<String> {
         let mut hash = Sha256::new();
         hash.update(inspect(git, Expect::Directory)?.as_bytes());
         for name in FOLDERS {
-            if kind(&join(git, name))?.is_some_and(|kind| kind != StatKind::Directory) {
+            if kind(&join(git, name))?.is_some_and(|kind| kind != Kind::Directory) {
                 return Err(GitFailure::unsupported());
             }
         }
-        for name in ABSENT {
+        for name in ELSEWHERE.into_iter().chain(REPLACES) {
             if exists(&join(git, name))? {
                 return Err(GitFailure::unsupported());
             }
@@ -178,8 +141,7 @@ impl Run<'_> {
         for name in STEERING {
             let path = join(git, name);
             hash.update(name.as_bytes()).update(b"\0");
-            if exists(&path)? {
-                let meta = lstat(&path)?;
+            if let Some(meta) = look(&path)? {
                 if meta.kind == Kind::Link {
                     return Err(GitFailure::unsupported());
                 }
@@ -198,7 +160,8 @@ impl Run<'_> {
     }
 
     /// The files below `folder` as their folders list them. A folder's own time is left out:
-    /// its parent's listing can show it late, and what is inside is listed anyway.
+    /// its parent's listing can show it late, and what is inside is listed anyway. That listing
+    /// can also tell late that a folder became a link, so each is looked at itself first.
     fn listed_times(
         &self,
         folder: &str,
@@ -207,6 +170,9 @@ impl Run<'_> {
         hash: &mut Sha256,
     ) -> R<()> {
         self.check()?;
+        if kind(folder)?.is_some_and(|kind| kind != Kind::Directory) {
+            return Err(GitFailure::unsupported());
+        }
         let unavailable = |_| GitFailure::new(GitError::Unavailable);
         let mut found = Vec::new();
         #[cfg(test)]
@@ -242,10 +208,12 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The base a whole status leaves. Git's program and what steers it are told as they were
-    /// before that status read them, so a change while it ran is one the next question finds.
-    pub(super) fn leave(&self, seen: Seen<'_>) -> R<Base> {
-        let head = seen.head.file().ok_or_else(GitFailure::unsupported)?;
+    /// The base a whole status leaves, `head` the one it compared with. Git's program and what
+    /// steers it are told as they were before that status read them, so a change while it ran is
+    /// one the next question finds.
+    pub(super) fn leave(&self, seen: Seen<'_>, head: &Head) -> R<Base> {
+        let steering = seen.steering.ok_or_else(GitFailure::stale)?;
+        let head = head.file().ok_or_else(GitFailure::unsupported)?;
         if !fits(&seen.index) {
             return Err(GitFailure::limit());
         }
@@ -256,6 +224,12 @@ impl Run<'_> {
                 .then(|| bounded_read(&path, 64 * 1024))
                 .transpose()
         };
+        let folders = &seen.tree.folders;
+        let ruled = folders.iter().filter_map(|folder| {
+            let digests = digests(&folder.rules);
+            let any = digests.iter().any(Option::is_some);
+            any.then(|| (fold(&folder.name), digests))
+        });
         Ok(Base {
             root: self.root.clone(),
             program: seen.program.ok_or_else(GitFailure::stale)?,
@@ -266,10 +240,11 @@ impl Run<'_> {
             index: seen.index,
             ordinary: seen.ordinary,
             info: [info(INFO[0])?, info(INFO[1])?],
-            names: Names::of(seen.tracked),
-            rules: rules_of(seen.tree),
+            names: seen.names,
+            visited: folders.iter().map(|folder| fold(&folder.name)).collect(),
+            rules: ruled.collect(),
             objects: (objects, seen.times),
-            steering: seen.steering,
+            steering,
         })
     }
 }

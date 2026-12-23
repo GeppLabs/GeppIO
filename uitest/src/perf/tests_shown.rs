@@ -1,8 +1,8 @@
 //! The scenarios timed from an input to the frame that shows its result: their place in the
 //! catalog, and the projects they generate.
 use super::fixtures::{
-    self, DOCUMENT_LIMIT, GIT_DEEP, GIT_LARGE, GIT_SMALL, GIT_SMALL_SHA256, OPEN_SMALL,
-    OPEN_SMALL_LINES, noise,
+    self, DOCUMENT_LIMIT, GIT_DEEP, GIT_FOLDERS, GIT_HUGE, GIT_LARGE, GIT_SMALL, GIT_SMALL_SHA256,
+    OPEN_SMALL, OPEN_SMALL_LINES, noise,
 };
 use super::{Budget, catalog, shown};
 
@@ -26,13 +26,20 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "t-git-refresh",
             "t-git-refresh-10000",
             "t-git-refresh-deep",
+            "t-git-refresh-folders",
             "t-open-file",
             "t-open-file-1m",
             "t-explorer-create"
         ]
     );
     assert_eq!(names(&["t-open-file-1m"]), ["t-open-file-1m"]);
-    for scenario in catalog::SCENARIOS.iter().filter(|s| s.budget_id == "none") {
+    // Those that take minutes run only when they, or their group, are named.
+    let slow = ["t-git-refresh-100000", "t-git-save-100000"];
+    assert_eq!(names(&["by-name"]), slow);
+    assert_eq!(names(&["t-git-save-100000"]), ["t-git-save-100000"]);
+    assert!(!names(&[]).iter().any(|name| slow.contains(name)));
+    let unbudgeted = |s: &&super::Scenario| ["none", catalog::BY_NAME].contains(&s.budget_id);
+    for scenario in catalog::SCENARIOS.iter().filter(unbudgeted) {
         assert!(
             matches!(scenario.budget, Budget::Unset(_)),
             "{}",
@@ -87,6 +94,9 @@ fn the_repositories_are_sized_as_the_scenarios_say() {
     );
     assert_ne!(GIT_SMALL_SHA256.format, GIT_SMALL.format);
     assert_eq!((GIT_DEEP.tracked(), GIT_DEEP.entries()), (901, 3));
+    let sizes = |r: fixtures::Repository| (r.tracked(), r.entries());
+    assert_eq!(sizes(GIT_FOLDERS), (10_501, 5));
+    assert_eq!(sizes(GIT_HUGE), (100_001, 10));
     // About three quarters of the text once compressed: some 10 and 50 MiB of objects.
     let mib = |r: fixtures::Repository| (r.tracked() * r.bytes) as f64 * 0.77 / 1_048_576.0;
     assert!((9.0..11.0).contains(&mib(GIT_SMALL)), "{}", mib(GIT_SMALL));

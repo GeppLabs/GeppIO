@@ -1,12 +1,16 @@
-//! The names the index holds, as the disk compares them: whether Git, asked about one file by
-//! the name the disk gives it, finds what the index says of it.
+//! The names the index holds, as the disk compares them: what the index has under a name the
+//! disk gives, and whether Git, asked about one file by that name, finds what the index says of
+//! it.
 //!
 //! The disk takes two spellings of a letter for one name; Git takes them for two names, or
 //! joins them for ASCII letters only (`core.ignorecase`). Asked about a file by a spelling that
 //! the index does not have, Git answers nothing, or answers about another name.
+//!
+//! An index can hold hundreds of thousands of names, and they stay in memory between two
+//! statuses. So each entry's name is held once, as the index spells it, one after another in one
+//! text; a folder's name is the start of the name of an entry in it.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use std::hash::{BuildHasher as _, RandomState};
 
 use super::listing::Tracked;
 
@@ -14,26 +18,55 @@ use super::listing::Tracked;
 /// whole word in lowercase is not one form: a capital sigma at its end becomes another letter
 /// than elsewhere.)
 pub fn fold(name: &str) -> String {
-    name.chars().flat_map(char::to_lowercase).collect()
+    if name.is_ascii() {
+        return name.to_ascii_lowercase();
+    }
+    folded(name).collect()
 }
 
-/// What stands in the index under a name.
+fn folded(name: &str) -> impl Iterator<Item = char> {
+    name.chars().flat_map(char::to_lowercase)
+}
+
+/// Whether two names are spellings of one.
+fn alike(a: &str, b: &str) -> bool {
+    a == b || folded(a).eq(folded(b))
+}
+
+/// What stands in the index under a name: one of these, or several.
+const FOLDER: u8 = 1;
+/// A file or a link, in conflict or not, or a submodule in conflict.
+const FILE: u8 = 2;
+const SUBMODULE: u8 = 4;
+/// More than one spelling.
+const SPELLINGS: u8 = 8;
+
+/// A name of the index: where its first spelling is in the text, and what stands under it.
+#[derive(Clone, Copy, Debug)]
+struct Spelled {
+    start: usize,
+    end: usize,
+    what: u8,
+}
+
+impl Spelled {
+    /// Whether the index has one thing under the name, in one spelling.
+    fn alone(self) -> bool {
+        self.what.is_power_of_two()
+    }
+}
+
+/// What the index has under a name of the disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    /// A folder on the way to an entry.
-    Folder,
-    /// A file or a link, in conflict or not, or a submodule in conflict.
-    File,
-    Submodule,
-    /// More than one spelling, or a folder and an entry.
-    Several,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Held {
-    /// Its spelling, where it is not the folded one.
-    spelled: Option<Box<str>>,
-    kind: Kind,
+pub struct Held<'a> {
+    /// The number of the name among those of [`Names`], from 0 to [`Names::len`].
+    pub place: usize,
+    /// The first spelling the index has of it.
+    pub name: &'a str,
+    /// Whether it is a folder on the way to an entry, whatever else it is.
+    pub folder: bool,
+    /// Whether it is a submodule that is not in conflict, in one spelling, and nothing else.
+    pub submodule: bool,
 }
 
 /// How Git can be asked about a file that the disk has under a name.
@@ -50,71 +83,155 @@ pub enum Found {
 
 /// The names of the index and of the folders on the way to them.
 #[derive(Clone, Debug, Default)]
-pub struct Names(HashMap<String, Held>);
+pub struct Names {
+    /// The names of the entries.
+    text: String,
+    spelled: Vec<Spelled>,
+    /// The names that are not one file or one submodule, by their place in `spelled`: few
+    /// beside those of the files.
+    folders: Vec<usize>,
+    /// Where each name is in `spelled`, one more than its place, from the hash of its folded
+    /// form on; 0 where none is. Half of it at the least stays empty.
+    table: Vec<usize>,
+    /// Drawn by the standard library for each table, so nobody can prepare names that meet.
+    state: RandomState,
+}
 
 impl Names {
     pub fn of(tracked: &[Tracked]) -> Self {
         let mut names = Self::default();
+        let text = tracked.iter().map(|e| e.name.len()).sum();
+        names.text.reserve_exact(text);
+        names.spelled.reserve(tracked.len());
+        names.table = vec![0; (tracked.len() * 2).next_power_of_two()];
         // Most entries come after one of the same folder.
         let mut last = "";
         for entry in tracked {
+            let start = names.text.len();
+            names.text.push_str(&entry.name);
             let folder = entry.name.rfind('/').map_or("", |at| &entry.name[..at]);
             if folder != last {
                 for name in prefixes(&entry.name) {
-                    names.hold(name, Kind::Folder);
+                    names.hold(start, name, FOLDER);
                 }
                 last = folder;
             }
             let submodule = entry.submodule();
-            names.hold(
-                &entry.name,
-                if submodule {
-                    Kind::Submodule
-                } else {
-                    Kind::File
-                },
-            );
+            names.hold(start, &entry.name, if submodule { SUBMODULE } else { FILE });
         }
+        names.spelled.shrink_to_fit();
+        names.folders.shrink_to_fit();
         names
     }
 
-    fn hold(&mut self, name: &str, kind: Kind) {
-        let folded = fold(name);
-        let spelled = (folded != name).then(|| name.into());
-        let held = Held { spelled, kind };
-        match self.0.entry(folded) {
-            Entry::Vacant(place) => {
-                place.insert(held);
-            }
-            Entry::Occupied(mut place) => {
-                if *place.get() != held {
-                    place.get_mut().kind = Kind::Several;
+    /// Whether each name is one thing in one spelling.
+    pub fn plain(&self) -> bool {
+        let mut folders = self.folders.iter();
+        folders.all(|place| self.spelled[*place].what == FOLDER)
+    }
+
+    /// Adds `name`, whose text is at `start`.
+    fn hold(&mut self, start: usize, name: &str, what: u8) {
+        if self.table.len() < (self.spelled.len() + 1) * 2 {
+            self.grow();
+        }
+        let at = self.slot(name);
+        let place = match self.table[at].checked_sub(1) {
+            Some(place) => place,
+            None => {
+                let end = start + name.len();
+                self.spelled.push(Spelled { start, end, what });
+                self.table[at] = self.spelled.len();
+                if what == FOLDER {
+                    self.folders.push(self.spelled.len() - 1);
                 }
+                return;
             }
+        };
+        let held = self.spelled[place];
+        let other = if self.text(held) == name {
+            0
+        } else {
+            SPELLINGS
+        };
+        let now = held.what | what | other;
+        if held.alone() && held.what != FOLDER && !now.is_power_of_two() {
+            self.folders.push(place);
+        }
+        self.spelled[place].what = now;
+    }
+
+    fn grow(&mut self) {
+        self.table = vec![0; (self.table.len() * 2).max(64)];
+        for place in 0..self.spelled.len() {
+            let at = self.slot(self.text(self.spelled[place]));
+            self.table[at] = place + 1;
         }
     }
 
-    /// What stands under `name`, and whether that is its one spelling.
-    fn at(&self, name: &str) -> Option<(Kind, bool)> {
-        let folded = fold(name);
-        let held = self.0.get(&folded)?;
-        let spelled = held.spelled.as_deref().unwrap_or(&folded);
-        Some((held.kind, spelled == name))
+    /// Where `name` is in the table, or the empty place it would take.
+    fn slot(&self, name: &str) -> usize {
+        // The length of the table is a power of two.
+        let last = self.table.len() - 1;
+        let mut at = self.state.hash_one(fold(name)) as usize & last;
+        while let Some(place) = self.table[at].checked_sub(1) {
+            if alike(self.text(self.spelled[place]), name) {
+                break;
+            }
+            at = (at + 1) & last;
+        }
+        at
+    }
+
+    fn text(&self, held: Spelled) -> &str {
+        &self.text[held.start..held.end]
+    }
+
+    /// How many names there are.
+    pub fn len(&self) -> usize {
+        self.spelled.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.spelled.is_empty()
+    }
+
+    fn at(&self, name: &str) -> Option<usize> {
+        if self.table.is_empty() {
+            return None;
+        }
+        self.table[self.slot(name)].checked_sub(1)
+    }
+
+    /// What the index has under `name`, in any spelling.
+    pub fn held(&self, name: &str) -> Option<Held<'_>> {
+        let place = self.at(name)?;
+        let held = self.spelled[place];
+        Some(Held {
+            place,
+            name: self.text(held),
+            folder: held.what & FOLDER != 0,
+            submodule: held.what == SUBMODULE,
+        })
     }
 
     /// How Git can be asked about the file `name`, spelled as the disk spells it.
     pub fn find(&self, name: &str) -> Found {
+        let standing = |name: &str| {
+            let held = self.spelled[self.at(name)?];
+            Some((held.what, self.text(held) == name))
+        };
         for folder in prefixes(name) {
-            match self.at(folder) {
+            match standing(folder) {
                 // Nor anything below it.
                 None => return Found::AsNamed,
-                Some((Kind::Folder, true)) => {}
-                Some((Kind::Submodule, true)) => return Found::InSubmodule,
+                Some((FOLDER, true)) => {}
+                Some((SUBMODULE, true)) => return Found::InSubmodule,
                 Some(_) => return Found::Otherwise,
             }
         }
-        match self.at(name) {
-            None | Some((Kind::File, true)) => Found::AsNamed,
+        match standing(name) {
+            None | Some((FILE, true)) => Found::AsNamed,
             Some(_) => Found::Otherwise,
         }
     }
@@ -125,20 +242,23 @@ impl Names {
     /// Each comes after the folder it is in. `None`: the index spells one of them in several
     /// ways.
     pub fn beside(&self, name: &str) -> Option<Vec<&str>> {
-        let name = fold(name);
-        let continues = |longer: &str, shorter: &str| longer.starts_with(shorter);
         let mut found = Vec::new();
-        for (folded, held) in &self.0 {
-            let on_the_way = name[..]
-                .strip_prefix(&folded[..])
-                .is_some_and(|rest| rest.starts_with('/'));
-            if on_the_way || !(continues(folded, &name) || continues(&name, folded)) {
-                continue;
-            }
-            match held.kind {
-                Kind::Folder => found.push(held.spelled.as_deref().unwrap_or(folded)),
-                Kind::Several => return None,
-                Kind::File | Kind::Submodule => {}
+        for place in &self.folders {
+            let held = self.spelled[*place];
+            let text = self.text(held);
+            let (mut folder, mut file) = (folded(text), folded(name));
+            // How the two go on after what they share.
+            let after = loop {
+                match (folder.next(), file.next()) {
+                    (Some(a), Some(b)) if a == b => {}
+                    after => break after,
+                }
+            };
+            match after {
+                // On the way, or another name.
+                (None, Some('/')) | (Some(_), Some(_)) => {}
+                _ if held.what == FOLDER => found.push(text),
+                _ => return None,
             }
         }
         found.sort_unstable();
@@ -167,6 +287,20 @@ mod tests {
     fn files(names: &[&str]) -> Vec<Tracked> {
         let files = names.iter().map(|name| entry("100644", name, 0));
         files.collect()
+    }
+
+    /// Half of the table stays empty whatever the number of folders, so that a name that is not
+    /// there ends its search soon, or at all.
+    #[test]
+    fn the_table_of_names_keeps_its_half_empty() {
+        for count in 0..70 {
+            let names: Vec<String> = (0..count).map(|n| format!("a{n}/b/c.txt")).collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let names = Names::of(&files(&names));
+            assert_eq!(names.len(), count * 3);
+            assert!(names.table.len() >= names.len() * 2, "{count}");
+            assert_eq!(names.held("nada"), None);
+        }
     }
 
     /// A name is found under its own spelling, or nowhere; another spelling of the file or of

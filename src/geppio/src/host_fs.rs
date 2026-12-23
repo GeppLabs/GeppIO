@@ -20,15 +20,50 @@ use geppio_core::explorer::store::ExplorerFs;
 use geppio_core::explorer::{Changed, ExplorerError, FileId};
 use geppio_fs::ListedName;
 
+/// The paths asked of the system while a test notes them, by its own thread and by those that
+/// look for it; one that was opened as a folder, or resolved, which follows a link there, a
+/// second time with a `\` at its end.
 #[cfg(test)]
-thread_local! {
-    /// The paths this thread asked the system for, while a test notes them; one that was opened
-    /// as a folder, or resolved, which follows a link there, a second time with a `\` at its
-    /// end.
-    pub static ASKED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+pub mod asked {
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+
+    pub type Record = Arc<Mutex<Vec<String>>>;
+
+    thread_local! {
+        static HERE: RefCell<Option<Record>> = const { RefCell::new(None) };
+    }
+
+    /// Begins to note, in a new record.
+    pub fn note() {
+        HERE.set(Some(Record::default()));
+    }
+
+    /// Ends it: all that was noted.
+    pub fn noted() -> Vec<String> {
+        std::mem::take(&mut *HERE.take().unwrap().lock().unwrap())
+    }
+
+    /// The record of this thread, for one that looks for it.
+    pub fn record() -> Option<Record> {
+        HERE.with_borrow(Clone::clone)
+    }
+
+    /// Notes in the record of another thread.
+    pub fn note_in(record: Option<Record>) {
+        HERE.set(record);
+    }
+
+    pub(super) fn push(path: &str) {
+        HERE.with_borrow(|record| {
+            if let Some(record) = record {
+                record.lock().unwrap().push(path.to_owned());
+            }
+        });
+    }
 }
 
-/// Notes in [`ASKED`] that what is at `path` is opened as a folder or resolved.
+/// Notes ([`asked`]) that what is at `path` is opened as a folder or resolved.
 #[cfg(test)]
 pub fn followed(path: &str) {
     let _ = verbatim(&format!(r"{path}\"));
@@ -38,11 +73,7 @@ pub fn followed(path: &str) {
 /// lexical drive paths; anything else is refused rather than guessed.
 pub fn verbatim(path: &str) -> Result<String, ExplorerError> {
     #[cfg(test)]
-    ASKED.with_borrow_mut(|asked| {
-        if let Some(asked) = asked {
-            asked.push(path.to_owned());
-        }
-    });
+    asked::push(path);
     let bytes = path.as_bytes();
     let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\";
     if !drive || path.contains('\0') {
@@ -120,7 +151,7 @@ fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
 }
 
 /// What one open of an object reported, as `lstat` shows it (see [`status`]).
-fn stat_of(status: geppio_platform::Status) -> Stat {
+pub fn stat_of(status: geppio_platform::Status) -> Stat {
     let (attributes, identity) = (status.stamp.attributes, status.stamp.identity);
     let link = attributes & geppio_platform::REPARSE_POINT != 0
         && geppio_platform::name_surrogate(status.reparse_tag);
@@ -291,6 +322,7 @@ mod tests {
                 attributes,
                 change_time: 0,
             },
+            last_write: 0,
             size: 0,
             reparse_tag,
         }

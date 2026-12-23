@@ -22,7 +22,7 @@ pub enum Phase {
     Setup,
     /// The working tree's walk, less its ignore checks, and the index written after it.
     Walk,
-    /// The ignore checks, one Git run per level of the walk.
+    /// The ignore checks, one Git run for all the new folders found at once.
     Ignore,
     /// The status run.
     Status,

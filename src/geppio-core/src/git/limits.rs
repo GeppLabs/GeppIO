@@ -12,20 +12,24 @@ pub const TEXT: usize = 256 * 1024;
 /// Bytes of the metadata one operation reads: what it copies, and the index.
 pub const METADATA: usize = 64 * 1024 * 1024;
 /// Bytes of the names of an index's entries and of the folders they are in, each folder once:
-/// what an operation keeps of them. At the most entries of an operation ([`NODES`]) it is 800
-/// bytes for each, folders included, several times what a project's take; a small index can
-/// stand for gigabytes.
-pub const NAMES: usize = 16 * 1024 * 1024;
+/// what an operation keeps of them; and, on their own, of the names of the folders and links it
+/// finds in the working tree. At the most entries of an operation ([`NODES`]) it is 167 bytes
+/// for each, folders included, more than a project's take; a small index can stand for
+/// gigabytes.
+pub const NAMES: usize = 32 * 1024 * 1024;
 /// Bytes of Git's listing of such an index: each row has its mark, its mode, its object's name
 /// and its stage beside the name.
 pub const LISTING: usize = NAMES + NODES * 128;
-/// Combined metadata and working-tree entries.
-pub const NODES: usize = 20_000;
+/// Entries of the metadata and of the working tree together; and, on their own, of an index.
+pub const NODES: usize = 200_000;
+/// Bytes of the names Git is asked about at once, whether it ignores them: as many as the walk
+/// of the working tree may find, each with the zero that ends it.
+pub const QUESTION: usize = NAMES + NODES;
 /// The whole operation's deadline in milliseconds.
 pub const TIMEOUT_MS: u64 = 15_000;
-/// Bytes of memory one Git command may commit with the programs it starts. The largest run
-/// measured on a repository within the limits above took 307 MiB; a small prepared one can
-/// make Git ask for gigabytes a second.
+/// Bytes of memory one Git command may commit with the programs it starts. A status that converts
+/// the line ends of a text of 300 MiB takes 307 MiB; a small prepared repository can make Git
+/// ask for gigabytes a second.
 pub const MEMORY: usize = 1024 * 1024 * 1024;
 
 /// Files one status asked about some files alone takes.
@@ -33,9 +37,12 @@ pub const SCOPED_PATHS: usize = 64;
 /// UTF-16 units of their names on its command line; the system takes 32,767 of a whole line.
 pub const SCOPED_UNITS: usize = 24_000;
 /// The largest index kept in memory for those questions, in bytes, and written to the private
-/// folder of each: at the most entries of an operation ([`NODES`]) it holds names of 350 bytes,
-/// several times what a project's have.
-pub const BASE_INDEX: usize = 8 * 1024 * 1024;
+/// folder of each: at the most entries of an operation ([`NODES`]) it holds names of 95 bytes
+/// with SHA-1 objects, and of 83 with SHA-256 ones.
+pub const BASE_INDEX: usize = 32 * 1024 * 1024;
+/// Bytes of the names whose ignore answers are kept from one status for the next: some 10,000
+/// folders that Git does not know, each `node_modules` one of them.
+pub const ANSWERS: usize = 1024 * 1024;
 
 /// Commits per history page.
 pub const HISTORY_PAGE: usize = 50;

@@ -1,10 +1,10 @@
 //! The identity of a file system object ([`Identity`]), its stamp ([`Stamp`]) and its status
-//! ([`Status`]: the stamp, the size and the reparse tag), read by path ([`file_identity`],
-//! [`file_stamp`], [`file_status`]: the object is opened as itself, without any access right,
-//! so a link or junction answers for itself and is never followed) or from a file the caller
-//! already opened ([`handle_identity`], [`handle_stamp`], [`handle_status`]: a path replaced
-//! after the open cannot answer for it). The Explorer's navigation grant, the documents and
-//! the profile files freeze identities and compare them later to detect a swap.
+//! ([`Status`]: the stamp, the last write, the size and the reparse tag), read by path
+//! ([`file_identity`], [`file_stamp`], [`file_status`]: the object is opened as itself, without
+//! any access right, so a link or junction answers for itself and is never followed) or from a
+//! file the caller already opened ([`handle_identity`], [`handle_stamp`], [`handle_status`]: a
+//! path replaced after the open cannot answer for it). The Explorer's navigation grant, the
+//! documents and the profile files freeze identities and compare them later to detect a swap.
 use std::fs::File;
 
 #[cfg(windows)]
@@ -52,12 +52,14 @@ pub struct Stamp {
     pub change_time: u64,
 }
 
-/// What one open of an object reports ([`file_status`], [`handle_status`]): its [`Stamp`],
-/// its size in bytes and, for a reparse point, its reparse tag (0 otherwise). Every value is
-/// read from the same handle, so they describe one object.
+/// What one open of an object reports ([`file_status`], [`handle_status`]): its [`Stamp`], its
+/// last write time, its size in bytes and, for a reparse point, its reparse tag (0 otherwise).
+/// Every value is read from the same handle, so they describe one object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
     pub stamp: Stamp,
+    /// `ftLastWriteTime` in 100 ns intervals since 1601-01-01 UTC.
+    pub last_write: u64,
     /// `nFileSizeHigh:nFileSizeLow`.
     pub size: u64,
     /// `FILE_ATTRIBUTE_TAG_INFO.ReparseTag` of a reparse point; 0 for any other object.

@@ -57,7 +57,28 @@ pub fn write_budget(remaining: Duration) -> Result<(), GitFailure> {
 
 #[cfg(test)]
 mod tests {
+    use geppio_core::git::limits::{ENTRIES, METADATA, TEXT};
+
     use super::*;
+    use crate::i18n::{Locale, TextArg};
+
+    /// What a person reads past a limit names the ones that hold, in each language, and no
+    /// other.
+    #[test]
+    fn the_limit_message_names_the_limits_that_hold() {
+        for locale in [Locale::En, Locale::PtBr] {
+            let message = geppio_i18n::text(locale, GitError::Limit.message());
+            let words = message
+                .split([' ', ':'])
+                .map(|word| word.trim_end_matches('.'));
+            let named = words.filter(|word| word.starts_with(|first: char| first.is_ascii_digit()));
+            let limits = [ENTRIES, TEXT / 1024, METADATA / (1024 * 1024), NODES];
+            let limits = limits.map(|limit| TextArg::grouped(limit).render(locale));
+            assert_eq!(named.collect::<Vec<_>>(), limits, "{message}");
+            assert!(message.contains(&format!("{} KiB", limits[1])));
+            assert!(message.contains(&format!("{} MiB", limits[2])));
+        }
+    }
 
     /// The index write starts only with enough of the operation left.
     #[test]
@@ -77,7 +98,7 @@ mod tests {
         let limits = Limits::default();
         assert_eq!(timeout(false), Duration::from_secs(15));
         assert_eq!(limits.timeout, UNHURRIED);
-        assert_eq!(limits.nodes, 20_000);
+        assert_eq!(limits.nodes, 200_000);
         assert_eq!(limits.memory, 1024 * 1024 * 1024);
     }
 }

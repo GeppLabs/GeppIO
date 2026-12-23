@@ -3,14 +3,16 @@
 //! project, and all that the answer was given from. [`super::tests_scoped`] has the answers.
 #![cfg(windows)]
 
-use super::tests::{Fixture, status_of};
+use geppio_core::git::config::RefStorage;
+
+use super::tests::{Fixture, probe, status_of};
 use super::tests_in_place::{
     edit_at, edited, entries, junction, metadata, plain, plain_with, redirect, restore,
 };
 use super::tests_scoped::{ask, asked, has, plain_status, programs, said, whole};
 use super::tests_tracked::{beside_unknown, nested};
 use super::*;
-use crate::host_fs::ASKED;
+use crate::host_fs::asked::{note, noted};
 
 const SHA1: ObjectFormat = ObjectFormat::Sha1;
 /// The files' answer is not enough: found so before Git started, or once it had ended.
@@ -259,11 +261,11 @@ fn what_the_last_status_confirmed_is_confirmed_again() {
     OBJECTS_EDIT.with(|e| *e.borrow_mut() = None);
 }
 
-/// The paths below `folder` that were asked of the disk since [`ASKED`] began to note them, and
+/// The paths below `folder` that were asked of the disk since [`note`] began, and
 /// its own where it was listed or resolved.
-fn below(folder: &str) -> Vec<String> {
+pub(super) fn below(folder: &str) -> Vec<String> {
     let start = format!("{folder}\\");
-    let asked = ASKED.take().unwrap();
+    let asked = noted();
     asked
         .into_iter()
         .filter(|p| p.starts_with(&start))
@@ -298,7 +300,7 @@ fn nothing_is_looked_for_beyond_a_link() {
     ] {
         let at = join(&fixture.repo, folder);
         status_of(&mut store, &root);
-        ASKED.set(Some(Vec::new()));
+        note();
         asked(&mut store, &root, &[file]);
         // Of the packs' folder only the times are asked.
         let within = !below(&at).is_empty();
@@ -308,7 +310,7 @@ fn nothing_is_looked_for_beyond_a_link() {
             "the control: {folder}"
         );
         redirect(&at, &elsewhere);
-        ASKED.set(Some(Vec::new()));
+        note();
         assert_eq!(told(&mut store, &root, &[file]), NOT_STARTED, "{folder}");
         assert_eq!(below(&at), Vec::<String>::new(), "{folder}, before");
         restore(&at, &elsewhere);
@@ -316,7 +318,7 @@ fn nothing_is_looked_for_beyond_a_link() {
         let (from, to) = (at.clone(), elsewhere.clone());
         edit_at("status", true, move || {
             redirect(&from, &to);
-            ASKED.set(Some(Vec::new()));
+            note();
         });
         assert_eq!(told(&mut store, &root, &[file]), NOT_TAKEN, "{folder}");
         assert!(edited(), "{folder}");
@@ -395,13 +397,19 @@ fn a_change_within_the_index_s_second_shows() {
     let (file, index) = (join(&fixture.repo, "a.txt"), metadata(&fixture, "index"));
     let write = |text: &str| {
         std::fs::write(&file, text).unwrap();
-        set_modified(&file, second).unwrap();
+        set_modified(&file, second + Duration::from_millis(200)).unwrap();
     };
     write("um\n");
     fixture.git(&["add", "--", "a.txt"], b"");
     fixture.git(&["commit", "--quiet", "--message=Um"], b"");
-    set_modified(&index, second).unwrap();
+    set_modified(&index, second + Duration::from_millis(500)).unwrap();
     let root = fixture.root();
+    // A Git that compares parts of a second gets the start of it.
+    let cancel = AtomicBool::new(false);
+    let mut run = probe(&root, &cancel);
+    let copy = run.private_copy(&root.path, &join(&fixture.repo, ".git"), false);
+    std::fs::remove_dir_all(run.temporary.take().unwrap()).unwrap();
+    assert_eq!(copy.unwrap().index.unwrap().1, second);
     let mut store = GitStore::new();
     status_of(&mut store, &root);
     write("ab\n");
@@ -428,11 +436,12 @@ fn a_base_keeps_no_index_past_its_limit() {
     fixture.write("a.txt", "um\n");
     fixture.git(&["add", "--", "a.txt"], b"");
     let blob = plain(&fixture, &["rev-parse", ":a.txt"]);
-    let folder = vec!["n".repeat(200); 10].join("/");
+    let folder = vec!["n".repeat(200); 5].join("/");
     let root = fixture.root();
     let at = metadata(&fixture, "index");
-    for (files, kept) in [(10, true), (most / 2000, false)] {
-        let names: Vec<String> = (0..files).map(|n| format!("{folder}/{n:04}")).collect();
+    // Their names alone are within the bound of all an operation reads.
+    for (files, kept) in [(10, true), (33_000, false)] {
+        let names: Vec<String> = (0..files).map(|n| format!("{folder}/{n:05}")).collect();
         let row = |name: &String| format!("100644 {}\t{name}\0", blob.trim());
         let entries: String = names.iter().map(row).collect();
         let add = ["update-index", "-z", "--index-info"];
@@ -445,6 +454,9 @@ fn a_base_keeps_no_index_past_its_limit() {
         let mut store = GitStore::new();
         status_of(&mut store, &root);
         assert_eq!(store.base.is_some(), kept, "{files}");
+        if !kept {
+            continue;
+        }
         // An extension that Git passes over, and a trailer of zeros, which it does not check.
         let mut large = own[..own.len() - 20].to_vec();
         large.extend(b"ZZZZ");
@@ -452,7 +464,7 @@ fn a_base_keeps_no_index_past_its_limit() {
         large.resize(large.len() + most + 20, 0);
         std::fs::write(&at, large).unwrap();
         status_of(&mut store, &root);
-        assert_eq!(store.base.is_some(), kept, "{files}");
+        assert!(store.base.is_some(), "{files}");
         std::fs::write(&at, own).unwrap();
     }
 }

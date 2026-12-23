@@ -27,6 +27,22 @@ fn a_status_describes_the_object_itself() {
     std::fs::write(&file, b"seis!!").unwrap();
     let changed = file_status(&file).unwrap().unwrap();
     assert_eq!(changed.size, 6);
+    // The last write is the one the system's own listing tells, whatever time it was given.
+    let listed = |path: &str| {
+        std::os::windows::fs::MetadataExt::last_write_time(&std::fs::metadata(path).unwrap())
+    };
+    assert_eq!(changed.last_write, listed(&file));
+    let past = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let writer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+    writer.set_modified(past).unwrap();
+    let given = handle_status(&writer).unwrap();
+    assert_eq!(given.last_write, listed(&file));
+    assert_eq!(
+        given.last_write,
+        (11_644_473_600 + 1_700_000_000) * 10_000_000
+    );
+    assert_ne!(given.stamp.change_time, given.last_write);
+    drop(writer);
     assert_eq!(changed.stamp.identity, status.stamp.identity);
     assert_eq!(file_status(&scratch.path("missing.txt")), Ok(None));
     assert_eq!(file_status(&scratch.path(r"missing\a.txt")), Ok(None));

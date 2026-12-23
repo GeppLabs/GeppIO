@@ -1,23 +1,26 @@
 //! What Git said that need not be asked again ([`super`]): its version, a configuration as it
-//! reads it, the formats it takes a private configuration for, and that an object is a commit.
+//! reads it, the formats it takes a private configuration for, that an object is a commit, and
+//! whether it ignores a folder that the index does not have.
 //!
 //! One rule holds for all of it: an answer is kept only together with everything that decided it,
 //! and stands only while all of that is equal: a program by its files' identities, attributes and
-//! change times, an object folder by its path and identities, anything else by its content. It
-//! never stands for its age or for the project it came from, so no change of project drops it.
-//! Where what decides an answer cannot be told, Git is asked again, and an index write asks for
-//! all of it again.
+//! change times, an object folder by its path and identities, an ignore answer by the rules that
+//! reach the folder, anything else by its content. Its age and the project it came from do not
+//! count. Only the last answers are kept: those of another project take their place. Where what
+//! decides an answer cannot be told, Git is asked again, and an index write asks for all of it
+//! again.
 //!
 //! The branch and the commit that `HEAD` names, and the rows of a status, are never kept here.
 use geppio_core::git::config::{RefStorage, RepositoryConfig};
 use geppio_core::git::format::ObjectFormat;
-use geppio_core::git::limits::OUTPUT;
+use geppio_core::git::limits::{ANSWERS, OUTPUT};
 use geppio_core::git::version::supported_version;
 use geppio_core::git::{GitError, GitFailure, GitReason, status as git_status};
 use geppio_fs::path::native as paths;
 use geppio_platform::{Stamp, file_stamp};
 
 use super::objects::ObjectFolder;
+use super::walk::Answers;
 use super::{R, Run, exists, host, join, list, write_new};
 use crate::git_process::Io;
 
@@ -34,6 +37,27 @@ pub(super) struct Known {
     /// The object Git last read as a commit, and the folder it read it from: its name is its
     /// content's, as long as the folder says the truth.
     pub(super) commit: Option<(ObjectFolder, String)>,
+    /// Whether Git ignores each folder that the last whole status asked about or already knew, by
+    /// what decides it ([`super::walk`]).
+    pub(super) answers: Answers,
+}
+
+impl Known {
+    /// Keeps `answers` in the place of the ones there, up to [`ANSWERS`] bytes of names, the
+    /// shortest first: the others are asked about again.
+    pub(super) fn keep(&mut self, answers: Answers) {
+        let mut answers: Vec<_> = answers.into_iter().collect();
+        answers.sort_unstable_by(|(a, _), (b, _)| (a.len(), a).cmp(&(b.len(), b)));
+        let mut left = ANSWERS;
+        let fits = |(name, _): &(String, _)| match left.checked_sub(name.len()) {
+            Some(less) => {
+                left = less;
+                true
+            }
+            None => false,
+        };
+        self.answers = answers.into_iter().filter(fits).collect();
+    }
 }
 
 /// The files of Git's program, with what tells each from any other: the launcher that is

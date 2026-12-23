@@ -1,5 +1,6 @@
 //! The reader of an index and the index written from it, on indexes Git made and on ones made to
 //! break each rule.
+use super::super::index::ordinary;
 use super::super::index::tests::{
     SHA1_MANY_FILES, SHA1_UNCHECKED, SHA1_V2, SHA256_UNCHECKED, SHA256_V2, SHA256_V3_UNCHECKED,
     SHA256_V4_UNCHECKED, bytes, resum,
@@ -233,17 +234,92 @@ fn ends(index: &[u8], format: ObjectFormat) -> Vec<usize> {
     ends
 }
 
+/// Whether a status offers the write of `index`, read as `entries`: as the write's own gate
+/// answers.
+fn offered(entries: &Entries<'_>, index: &[u8], format: ObjectFormat) -> bool {
+    let offered = entries.ordinary(&Names::of(entries.listed()));
+    assert_eq!(offered, ordinary(Some(index), format).is_ok(), "{index:?}");
+    offered
+}
+
+/// A status offers Stage and Unstage for the indexes that the write takes, and for no other:
+/// not with another version, an entry in conflict or with a mark, one that is no file or has no
+/// object, two names that are one on the disk, a checksum left out, or an extension beside the
+/// cache of trees.
+#[test]
+fn a_status_offers_what_the_write_takes() {
+    let file = 0o100_644;
+    let files = [
+        ("Src/a.rs", 0o100_755, 0, 0),
+        plain("Src/b/c.rs"),
+        plain("a"),
+    ];
+    // 4,095 bytes, the most the flags can give.
+    let most = ["\u{4e00}"; 6].map(|letter| letter.repeat(227)).join("/") + "aaaa";
+    assert_eq!(most.len(), 4_095);
+    let longer = format!("{most}a");
+    let with = |entry: Made<'static>| {
+        let mut entries = files.to_vec();
+        entries.push(entry);
+        entries.sort_by_key(|entry| entry.0);
+        entries
+    };
+    for format in ObjectFormat::ALL {
+        let read = |index: &[u8]| offered(&read_all(index, format).unwrap(), index, format);
+        let of = |entries: &[Made<'_>]| read(&made(format, 2, entries, &[]));
+        assert!(of(&files) && of(&[]) && of(&[plain(&most)]));
+        assert!(read(&made(format, 2, &files, &[(b"TREE", b"x")])));
+        assert!(!of(&[plain(&longer)]));
+        for (case, entry) in [
+            ("in conflict", ("b", file, 2, 0)),
+            ("a link", ("b", 0o120_000, 0, 0)),
+            ("a submodule", ("b", 0o160_000, 0, 0)),
+            ("another spelling", ("A", file, 0, 0)),
+            ("another spelling of a folder", ("src", file, 0, 0)),
+            ("a folder's name", ("Src/b", file, 0, 0)),
+        ] {
+            assert!(!of(&with(entry)), "{case}");
+        }
+        for marks in [SKIP, INTENDED] {
+            let index = made(format, 3, &with(("b", file, 0, marks)), &[]);
+            assert!(!read(&index), "{marks}");
+        }
+        assert!(!read(&made(format, 4, &files, &[])));
+        assert!(!read(&made(format, 2, &files, &[(b"REUC", b"")])));
+        let index = made(format, 2, &files, &[]);
+        let end = index.len() - format.bytes();
+        let changed = |at: std::ops::Range<usize>, byte: u8| {
+            let mut index = index.clone();
+            index[at].fill(byte);
+            resum(&mut index, format);
+            read(&index)
+        };
+        let object = 12 + DETAILS;
+        assert!(changed(object..object + 1, 0), "the control");
+        assert!(!changed(object..object + format.bytes(), 0), "no object");
+        assert!(!changed(
+            object + format.bytes()..object + format.bytes() + 1,
+            0x80
+        ));
+        let mut unchecked = index.clone();
+        unchecked[end..].fill(0);
+        assert!(!read(&unchecked));
+    }
+}
+
 /// An index cut anywhere, with one byte changed anywhere, or with one more, is refused or read,
-/// and one that is read says the same once written. With its own checksum left in, or zeros
-/// that say nothing, the cut ones are never taken for whole.
+/// and one that is read says the same once written, and is offered to the write as the write's
+/// own gate says. With its own checksum left in, or zeros that say nothing, the cut ones are
+/// never taken for whole.
 #[test]
 fn a_cut_or_changed_index_never_panics() {
-    let mut read = 0;
+    let (mut read, mut kinds) = (0, [0, 0]);
     let mut check = |index: &[u8], format| {
         let Ok(entries) = read_all(index, format) else {
             return false;
         };
         read += 1;
+        kinds[usize::from(offered(&entries, index, format))] += 1;
         let written = entries.written();
         assert_eq!(lines(&entries), lines(&read_all(&written, format).unwrap()));
         true
@@ -282,6 +358,7 @@ fn a_cut_or_changed_index_never_panics() {
         read > 1_000,
         "{read}: the file details are free, so most changes there are read"
     );
+    assert!(kinds.iter().all(|&kind| kind > 100), "{kinds:?}");
 }
 
 /// Bytes that a claim of the file would have to be taken for: each is refused at once.
@@ -496,10 +573,10 @@ fn names_past_the_bound_refuse() {
     // A folder of 1,400 bytes for each entry and thirty more below it.
     let shared = ["\u{4e00}"; 6].map(|letter| letter.repeat(78)).join("/");
     let deep = |n: usize| format!("{shared}/{n:05}{}", "/a".repeat(25));
-    let names: Vec<String> = (0..500).map(deep).collect();
+    let names: Vec<String> = (0..1000).map(deep).collect();
     let entries: Vec<Made<'_>> = names.iter().map(|name| plain(name)).collect();
     let index = made(SHA1, 4, &entries, &[]);
-    assert!(index.len() < 80_000, "{}", index.len());
+    assert!(index.len() < 160_000, "{}", index.len());
     assert_eq!(told(&index, SHA1), Err(GitFailure::limit()));
 }
 

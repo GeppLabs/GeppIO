@@ -1,13 +1,13 @@
 //! What a status snapshot authorizes ([`super`]): Stage and Unstage start from one of its rows,
 //! and only while the metadata and that row's file are the ones witnessed for it.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use geppio_core::git::GitChange;
 use geppio_core::git::sha::{Sha256, hex};
+use geppio_core::git::{GitChange, GitError, GitFailure};
 use geppio_fs::path::native as paths;
 
-use super::base::RULES;
-use super::{NOT_ORDINARY, OUT_OF_BOUNDS, R, Run, file_witness, join};
+use super::walk::{Folder, Rule, Worktree, path_of};
+use super::{NOT_ORDINARY, OUT_OF_BOUNDS, R, Run, exists, join, settled};
 
 /// The metadata witness of the last whole status and each eligible change's file witness, by
 /// the change's token.
@@ -17,50 +17,142 @@ pub(super) struct Authority {
     pub(super) files: HashMap<u64, String>,
 }
 
+/// The folders of a walk, by their names from the root.
+type Walked<'a> = HashMap<&'a str, &'a Folder>;
+
+/// The witness of a file that is not there; the one of a file starts with a number.
+const MISSING: &str = "missing";
+
+/// The folder that holds the file `name`, both from the root.
+fn folder_of(name: &str) -> &str {
+    name.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 impl Run<'_> {
-    /// `actionWitness`: the selected file and every `.gitignore`/`.gitattributes` on its way.
-    pub(super) fn action_witness(&self, root: &str, name: &str) -> R<String> {
-        self.check()?;
-        let mut hash = Sha256::new();
-        hash.update(file_witness(&join(root, name))?.as_bytes());
-        let parts: Vec<&str> = name.split('/').collect();
-        let mut directory = root.to_owned();
-        for component in std::iter::once("").chain(parts[..parts.len() - 1].iter().copied()) {
-            self.check()?;
-            if !component.is_empty() {
-                directory = paths::join(&directory, component);
-            }
-            for rule in RULES {
-                self.check()?;
-                hash.update(rule.as_bytes())
-                    .update(b":")
-                    .update(file_witness(&paths::join(&directory, rule))?.as_bytes());
-            }
+    /// Refuses the write of `change`, Stage or Unstage, unless the file and the metadata, whose
+    /// witness is `metadata` by now, are as the status that offered it left them, and no one else
+    /// is writing the index.
+    pub(super) fn permitted(
+        &self,
+        (root, git): (&str, &str),
+        metadata: &str,
+        (change, authority): (&GitChange, &Authority),
+        stage: bool,
+    ) -> R<()> {
+        if metadata != authority.metadata
+            || Some(&self.action_witness(root, &change.name)?) != authority.files.get(&change.id)
+        {
+            return Err(GitFailure::stale());
         }
-        Ok(hex(&hash.finish()))
+        let offered = if stage { change.stage } else { change.unstage };
+        if !offered {
+            return Err(GitFailure::unsupported());
+        }
+        if exists(&paths::join(git, "index.lock"))? {
+            return Err(GitError::Busy.into());
+        }
+        Ok(())
+    }
+
+    /// [`Self::witnesses`] of the file `name` alone, all of it read now.
+    pub(super) fn action_witness(&self, root: &str, name: &str) -> R<String> {
+        let mut witnesses = self.witnesses(root, folder_of(name), &[name], None)?;
+        witnesses.pop().unwrap_or(Err(GitFailure::stale()))
+    }
+
+    /// The witness of each of the files `names` of the folder `folder`, in the project at `root`:
+    /// the file, and for each folder on the way to it which one it is and its rule files.
+    /// `walked`: the folders as the walk of this status saw them; one that is not among them is
+    /// read now. Where a folder is missing, so is the file, and nothing is looked for below.
+    fn witnesses(
+        &self,
+        root: &str,
+        folder: &str,
+        names: &[&str],
+        walked: Option<&Walked<'_>>,
+    ) -> R<Vec<R<String>>> {
+        let mut way = vec![""];
+        if !folder.is_empty() {
+            way.extend(folder.match_indices('/').map(|(at, _)| &folder[..at]));
+            way.push(folder);
+        }
+        let mut hash = Sha256::new();
+        let mut there = true;
+        for name in way {
+            self.check()?;
+            let witness = match walked.and_then(|walked| walked.get(name)) {
+                Some(folder) => folder.witness(),
+                None => match Folder::at(&path_of(root, name), name)? {
+                    Some(folder) => folder.witness(),
+                    None => {
+                        there = false;
+                        break;
+                    }
+                },
+            };
+            hash.update(witness.as_bytes()).update(b"/");
+        }
+        let way = hex(&hash.finish());
+        let witness = |file: String| {
+            let mut hash = Sha256::new();
+            hash.update(way.as_bytes()).update(file.as_bytes());
+            hex(&hash.finish())
+        };
+        if !there {
+            let missing = witness(MISSING.to_owned());
+            return Ok(names.iter().map(|_| Ok(missing.clone())).collect());
+        }
+        settled(&path_of(root, folder), |_| {
+            let file = |name: &&str| {
+                self.check()?;
+                // Read as a file of rules is: plain, with one name and no longer than a text.
+                let file = Rule::at(&join(root, name))?;
+                let missing = || MISSING.to_owned();
+                Ok(witness(file.map_or_else(missing, |file| file.witness())))
+            };
+            Ok(names.iter().map(file).collect())
+        })
     }
 
     /// Decides which action each of `changes`, just read, allows in the project at `root`, and
-    /// gives the witnesses of those that allow one; `ordinary`: the index is one the write
-    /// accepts.
+    /// gives the witnesses of those that allow one; `tree`: what this status's walk saw;
+    /// `ordinary`: the index is one the write accepts.
     pub(super) fn authorize<'a>(
         &self,
         root: &str,
+        tree: Option<&Worktree>,
         ordinary: bool,
         changes: impl Iterator<Item = &'a mut GitChange>,
     ) -> R<HashMap<u64, String>> {
-        let mut witnesses = HashMap::new();
+        // By folder, so each one and its way are read once.
+        let mut eligible: BTreeMap<String, Vec<&mut GitChange>> = BTreeMap::new();
         for change in changes {
-            self.check()?;
             let columns = [change.index, change.working];
-            let eligible = ordinary
+            let offered = ordinary
                 && !change.conflict
                 && change.previous.is_none()
                 && columns
                     .iter()
                     .all(|c| matches!(c, ' ' | 'M' | 'A' | 'D' | '?'));
-            if eligible {
-                match self.action_witness(root, &change.name) {
+            if offered {
+                let folder = folder_of(&change.name).to_owned();
+                eligible.entry(folder).or_default().push(change);
+            } else {
+                change.action_reason = Some(NOT_ORDINARY);
+            }
+        }
+        let walked: Option<Walked<'_>> = tree.filter(|_| !eligible.is_empty()).map(|tree| {
+            let folders = tree.folders.iter();
+            folders.map(|f| (f.name.as_str(), f)).collect()
+        });
+        let mut witnesses = HashMap::new();
+        for (folder, changes) in eligible {
+            self.check()?;
+            let names: Vec<&str> = changes.iter().map(|c| c.name.as_str()).collect();
+            let said = self.witnesses(root, &folder, &names, walked.as_ref());
+            let said = said.unwrap_or_else(|refusal| vec![Err(refusal); names.len()]);
+            for (change, witness) in changes.into_iter().zip(said) {
+                match witness {
                     Ok(witness) => {
                         witnesses.insert(change.id, witness);
                         change.stage = change.untracked || change.working != ' ';
@@ -70,8 +162,6 @@ impl Run<'_> {
                     // or expired operation fails at the checks that follow.
                     Err(_) => change.action_reason = Some(OUT_OF_BOUNDS),
                 }
-            } else {
-                change.action_reason = Some(NOT_ORDINARY);
             }
         }
         Ok(witnesses)

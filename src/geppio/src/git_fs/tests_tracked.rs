@@ -3,13 +3,19 @@
 //! only the index's own ignore rules show.
 #![cfg(windows)]
 
+use geppio_core::git::config::RefStorage;
 use geppio_core::git::limits::NODES;
+use geppio_core::git::listing::Tracked;
 
-use super::tests::{Fixture, history_of, real_status, rows, status_of};
+use super::tests::{Fixture, history_of, probe, real_status, rows, status_of};
 use super::tests_in_place::{
     change, edit_at, edited, junction, metadata, plain, plain_with, sorted, unix,
 };
+use super::tests_places::below;
+use super::tracked::Taken;
+use super::walk::Worktree;
 use super::*;
+use crate::host_fs::asked::{note, noted};
 
 const SHA1: ObjectFormat = ObjectFormat::Sha1;
 
@@ -19,7 +25,7 @@ const UNKNOWN: &str = "[core]\n\trepositoryformatversion = 99\n";
 
 /// Whether plain Git, asked to ignore submodules, opens a repository of an unknown version
 /// during a status of the fixture, read with its own index or with the one at `index`.
-fn opens(fixture: &Fixture, index: Option<&str>) -> bool {
+pub(super) fn opens(fixture: &Fixture, index: Option<&str>) -> bool {
     // Git takes the marks off what is on disk in a sparse checkout, which the private
     // configuration never says a project is.
     let args = [
@@ -36,7 +42,7 @@ fn opens(fixture: &Fixture, index: Option<&str>) -> bool {
 }
 
 /// Where the next status run of this boundary leaves a copy of the private index it reads.
-fn private_index(fixture: &Fixture) -> String {
+pub(super) fn private_index(fixture: &Fixture) -> String {
     let seen = paths::join(&fixture.base, "private-index");
     let copy = seen.clone();
     edit_at("status", true, move || {
@@ -317,9 +323,9 @@ fn what_a_sparse_index_stands_for_is_checked() {
     for _ in 0..29 {
         deep = tree("40000", &[part], &deep);
     }
-    let apart: Vec<String> = (0..220).map(|n| format!("{n:063}")).collect();
+    let apart: Vec<String> = (0..400).map(|n| format!("{n:063}")).collect();
     let apart: Vec<&[u8]> = apart.iter().map(|name| name.as_bytes()).collect();
-    for (files, expected) in [(100, Ok(())), (220, Err(GitError::Limit))] {
+    for (files, expected) in [(100, Ok(())), (400, Err(GitError::Limit))] {
         let folder = tree("40000", &apart[..files], &deep);
         let (result, started) = ask_within(NODES, &folder, files);
         assert_eq!(started, expected.is_ok(), "{files}");
@@ -366,7 +372,7 @@ fn whatever_stands_in_a_submodules_place_stays_closed() {
             _ => std::fs::remove_dir(&place).unwrap(),
         }
     }
-    assert_eq!(spent, [7; 4]);
+    assert_eq!(spent, [6; 4]);
     // The same entry in conflict.
     let head = plain(&fixture, &["rev-parse", "HEAD"]);
     let row = |stage: u8| format!("160000 {} {stage}\tmodulo\n", head.trim());
@@ -623,9 +629,9 @@ fn a_repository_nested_under_an_unmatched_name_is_refused() {
     std::fs::write(metadata(&fixture, "index"), index).unwrap();
     std::fs::remove_dir_all(&place).unwrap();
     fixture.git(&["update-index", "--force-remove", "modulo"], b"");
-    // The disk takes both sigmas for one letter; the lowercase of the capital one, at the end
-    // of a word, is a third. A file whose name has the Kelvin sign for the `K` has the entry's
-    // lowercase, and is another name on disk.
+    // An entry that leads to a folder of another name: the walk compares names as the disk does,
+    // letter by letter, and goes into the folder, whatever the ignore rules say. A file whose
+    // name has the Kelvin sign for the `K` is the entry's to the walk, and another one on disk.
     let folder = format!("ka{}", '\u{3c3}');
     let (entry, decoy) = (
         format!("kA{}", '\u{3a3}'),
@@ -648,11 +654,7 @@ fn a_repository_nested_under_an_unmatched_name_is_refused() {
             if decoyed {
                 fixture.write(&name.replace(&entry, &decoy), "outro\n");
             }
-            assert_eq!(
-                attempt(&root),
-                refused(GitReason::WorktreeRedirect),
-                "{name}"
-            );
+            assert_eq!(attempt(&root), refused(GitReason::Layout), "{name}");
         }
         std::fs::remove_dir_all(&on_disk).unwrap();
         // Nothing there: a deleted file like any other.
@@ -679,6 +681,127 @@ fn a_repository_nested_under_an_unmatched_name_is_refused() {
     assert_eq!(attempt(&root), (Ok(plain_rows(&fixture)), true));
 }
 
+/// A submodule's place that holds no folder is not marked for Git, which would open a repository
+/// that comes there. So the checks look at it again, whatever the times of the folder above say,
+/// and at the folder missing on the way to it; a plain file may come, change and go.
+#[test]
+fn a_submodule_s_empty_place_is_looked_at_again() {
+    let Some(fixture) = Fixture::new("places-vacant") else {
+        return;
+    };
+    let far = beside_unknown(&fixture);
+    fixture.write("pasta/cheia/b.txt", "um\n");
+    for name in ["longe/dentro/um", "longe/dois", "modulo", "pasta/cheia"] {
+        submodule(&fixture, name);
+    }
+    let root = fixture.root();
+    let at = |name: &str| join(&fixture.repo, name);
+    let place = at("modulo");
+    // Right before Git's status starts, so what follows is the check after it.
+    edit_at("status", false, note);
+    let mut store = GitStore::new();
+    status_of(&mut store, &root);
+    let asked = noted();
+    for name in ["longe", "modulo"] {
+        let times = asked.iter().filter(|asked| **asked == at(name)).count();
+        assert_eq!(times, 1, "{name}: {asked:?}");
+    }
+    let cancel = AtomicBool::new(false);
+    let run = probe(&root, &cancel);
+    let bytes = std::fs::read(metadata(&fixture, "index")).unwrap();
+    let entries = index_entries::entries(&bytes, SHA1, 100).unwrap();
+    let shadow = paths::join(&fixture.base, "shadow");
+    std::fs::create_dir(&shadow).unwrap();
+    // What the walk saw but for these places, so nothing else can notice.
+    let closed = || {
+        let mut tree = Worktree::default();
+        let (tracked, time) = (entries.listed(), SystemTime::now());
+        let closed = run.closing(&root.path, &shadow, tracked, &entries, time, &mut tree);
+        closed.map(|_| tree)
+    };
+    let beyond = paths::join(&fixture.base, "beyond");
+    nested(&beyond, &far);
+    let stale = Err(GitFailure::stale());
+    for file in [false, true] {
+        if file {
+            fixture.write("modulo", "um\n");
+        }
+        let tree = closed().unwrap();
+        assert_eq!(tree.vacant, [at("longe"), at("modulo")]);
+        assert_eq!(run.verify(&tree), Ok(()), "the control");
+        fixture.write("modulo", "outro\n");
+        assert_eq!(run.verify(&tree), Ok(()), "a file");
+        std::fs::remove_file(&place).unwrap();
+        assert_eq!(run.verify(&tree), Ok(()), "nothing");
+        nested(&place, &far);
+        assert_eq!(run.verify(&tree), stale, "a repository");
+        std::fs::remove_dir_all(&place).unwrap();
+        junction(&place, &beyond);
+        assert_eq!(run.verify(&tree), stale, "a junction");
+        std::fs::remove_dir(&place).unwrap();
+        nested(&at("longe/dentro/um"), &far);
+        assert_eq!(run.verify(&tree), stale, "on the way");
+        std::fs::remove_dir_all(at("longe")).unwrap();
+        assert_eq!(run.verify(&tree), Ok(()), "the control");
+    }
+    // A link on the way, which the walk would have refused, is not gone through.
+    junction(&at("longe"), &beyond);
+    note();
+    assert_eq!(closed().map(drop), stale);
+    assert_eq!(below(&at("longe")), Vec::<String>::new());
+    std::fs::remove_dir(at("longe")).unwrap();
+}
+
+/// An entry whose name the walk did not meet is looked for on the disk, from the root down, as a
+/// file system may take two names for one that the walk keeps apart: a folder or a link that the
+/// walk did not take refuses, on the way or in the entry's place. One it took under any name, a
+/// plain file, nothing at all and an entry marked to be skipped pass.
+#[test]
+fn a_place_the_walk_did_not_take_is_looked_at() {
+    let Some(fixture) = Fixture::new("places-taken") else {
+        return;
+    };
+    fixture.write("pasta/dentro/um.txt", "um\n");
+    fixture.write("dois.txt", "dois\n");
+    junction(
+        &join(&fixture.repo, "salto"),
+        &join(&fixture.repo, "pasta/dentro"),
+    );
+    let (root, cancel) = (fixture.root(), AtomicBool::new(false));
+    let run = probe(&root, &cancel);
+    let entry = |name: &str, skipped| Tracked {
+        mode: "100644",
+        name: name.to_owned(),
+        stage: 0,
+        skipped,
+    };
+    let names = Names::default();
+    let check = |name: &str, skipped, took: &[&str]| {
+        let mut taken = Taken::of(&names);
+        for place in took {
+            taken.object(&lstat(&join(&fixture.repo, place)).unwrap());
+        }
+        run.check_places(&root.path, &[entry(name, skipped)], &taken)
+    };
+    let refused = Err(GitFailure::with(
+        GitError::Unsupported,
+        GitReason::WorktreeRedirect,
+    ));
+    let file = "pasta/dentro/um.txt";
+    assert_eq!(check(file, false, &[]), refused);
+    assert_eq!(check(file, false, &["pasta"]), refused);
+    assert_eq!(check(file, false, &["pasta/dentro"]), refused);
+    assert_eq!(check(file, false, &["pasta", "pasta/dentro"]), Ok(()));
+    assert_eq!(check(file, true, &[]), Ok(()), "marked to be skipped");
+    assert_eq!(check("pasta/dentro", false, &["pasta"]), refused);
+    assert_eq!(check("salto/um.txt", false, &["pasta/dentro"]), refused);
+    assert_eq!(check("salto", false, &[]), refused);
+    assert_eq!(check("salto", false, &["salto"]), Ok(()));
+    for name in ["dois.txt", "dois.txt/a.txt", "nada", "nada/a.txt"] {
+        assert_eq!(check(name, false, &[]), Ok(()), "{name}");
+    }
+}
+
 /// An object is one the walk took when its whole identity is; on a volume that does not number
 /// its objects (an index of 0, or of all ones) none is.
 #[test]
@@ -698,7 +821,8 @@ fn an_object_without_an_index_is_none_the_walk_took() {
             change_time: 1,
         },
     };
-    let mut taken = Taken::default();
+    let names = Names::default();
+    let mut taken = Taken::of(&names);
     for index in [0, 7, u64::MAX] {
         taken.object(&meta(5, index, 100));
     }

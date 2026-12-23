@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use geppio_core::explorer::store;
-use geppio_core::git::limits::OUTPUT;
+use geppio_core::git::limits::QUESTION;
 use geppio_core::git::{GitError, GitFailure};
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
@@ -179,7 +179,7 @@ pub fn invocation(
     if io.ignore_query {
         let tail = args.len().checked_sub(4).map(|at| &args[at..]);
         let exact = tail.is_some_and(|tail| tail.iter().map(String::as_str).eq(IGNORE_QUERY));
-        if !exact || io.index.is_some() || io.objects.is_some() || io.input.len() > OUTPUT {
+        if !exact || io.index.is_some() || io.objects.is_some() || io.input.len() > QUESTION {
             return Err(GitError::Invalid.into());
         }
     }
@@ -625,7 +625,7 @@ mod tests {
             ..ignore
         };
         assert!(invocation(&query, r"C:\H", &redirected, lookup).is_err());
-        let big = vec![b'a'; OUTPUT + 1];
+        let big = vec![b'a'; QUESTION + 1];
         let oversized = Io {
             input: &big,
             ..ignore

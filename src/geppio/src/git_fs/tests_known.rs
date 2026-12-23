@@ -2,14 +2,16 @@
 //! asked again once it is another one, and nothing else does.
 #![cfg(windows)]
 
+use geppio_core::git::config::{RefStorage, RepositoryConfig};
+
 use super::tests::{Fixture, probe, status_of};
 use super::tests_in_place::{change, metadata, plain};
 use super::tests_scoped::{programs, said, whole};
 use super::*;
 
 const SHA1: ObjectFormat = ObjectFormat::Sha1;
-/// The programs of a status that only asks about the files: two ignore checks and the status.
-const FILES: u32 = 3;
+/// The programs of a status that only asks about the files: Git's status.
+const FILES: u32 = 1;
 
 /// The files of a program, each with what tells it from others.
 type Files = Vec<(String, Stamp)>;
@@ -193,13 +195,12 @@ fn a_branch_without_a_commit_is_asked_each_time() {
     fixture.write("a.txt", "um\n");
     let root = fixture.root();
     let mut store = GitStore::new();
-    // One ignore check, as there are no folders.
-    assert_eq!(spent(&mut store, &root), 3 + 1 + 1 + 4);
-    assert_eq!(spent(&mut store, &root), 1 + 1 + 4);
+    assert_eq!(spent(&mut store, &root), FILES + 3 + 4);
+    assert_eq!(spent(&mut store, &root), FILES + 4);
     fixture.git(&["add", "--all"], b"");
     fixture.git(&["commit", "--quiet", "--message=Um"], b"");
-    assert_eq!(spent(&mut store, &root), 1 + 1 + 2);
-    assert_eq!(spent(&mut store, &root), 1 + 1);
+    assert_eq!(spent(&mut store, &root), FILES + 2);
+    assert_eq!(spent(&mut store, &root), FILES);
 }
 
 /// Another project, with the same configuration or in the other object format, gets its own
@@ -264,9 +265,25 @@ fn a_commit_of_another_object_folder_is_asked_again() {
     }
 }
 
+/// The ignore answers kept have a bound of their own: past it some are left out, to be asked
+/// again. What the last status left takes the place of all before it.
+#[test]
+fn the_answers_kept_have_a_bound() {
+    let most = geppio_core::git::limits::ANSWERS / 1024;
+    let answers = |count: usize| -> walk::Answers {
+        let name = |n: usize| format!("{n:04}{}", "n".repeat(1020));
+        (0..count).map(|n| (name(n), ([0; 32], false))).collect()
+    };
+    let mut known = Known::default();
+    for (given, kept) in [(most + 500, most), (most, most), (3, 3), (0, 0)] {
+        known.keep(answers(given));
+        assert_eq!(known.answers.len(), kept);
+    }
+}
+
 /// An index write starts from nothing that was kept: with a configuration that stands for the
-/// right bytes and says another format, a status refuses the index and Stage does not. All it
-/// asked stands afterwards, the commit too.
+/// right bytes and says another format, a status refuses the index and Stage does not. The
+/// version, the configuration, the formats and the commit it asked stand afterwards.
 #[test]
 fn a_write_asks_for_everything_again() {
     let Some((fixture, root, mut store)) = asked_once("known-write") else {
@@ -287,7 +304,7 @@ fn a_write_asks_for_everything_again() {
     let stage = Request::Stage(change(&status, "src/main.ts").id);
     let staged = run(&mut store, stage, &root, &cancel);
     assert_eq!(staged, Ok(Reply::Mutated));
-    assert_eq!(programs(&mut store), 20);
+    assert_eq!(programs(&mut store), 18);
     assert_eq!(store.known.version, kept.version);
     assert_eq!(store.known.config, kept.config);
     assert_eq!(store.known.formats, kept.formats);

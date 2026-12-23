@@ -3,6 +3,8 @@
 //! something else.
 #![cfg(windows)]
 
+use geppio_core::git::config::RefStorage;
+
 use super::tests::{Fixture, status_of};
 use super::tests_in_place::{edit_at, edited, metadata, plain, plain_with};
 use super::tests_scoped::{programs, said};
@@ -142,7 +144,7 @@ fn a_branch_named_like_no_branch_is_one() {
         for _ in 0..2 {
             let status = status_of(&mut store, &root);
             assert_eq!((status.branch.as_str(), status.detached), (name, false));
-            assert_eq!(programs(&mut store), 5);
+            assert_eq!(programs(&mut store), 3);
         }
     }
 }

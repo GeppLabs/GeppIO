@@ -3,8 +3,9 @@
 //! single objects.
 //!
 //! The check opens no object: names and kinds come from the folders' own listings, so its cost
-//! follows the number of entries and never their size. It keeps no list and has no limit of
-//! its own; the operation's deadline and cancellation stop it.
+//! follows the number of entries and never their size. Each folder is looked at itself too, as
+//! a listing can tell late that one became a link. It keeps no list and has no limit of its
+//! own; the operation's deadline and cancellation stop it.
 use geppio_core::explorer::listing::StatKind;
 use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::format::{ObjectEntry, ObjectFormat};
@@ -16,7 +17,8 @@ use geppio_core::host::Expect;
 use geppio_fs::ListedName;
 use geppio_fs::path::native as paths;
 
-use super::{R, Run, exists, host, inspect, lstat};
+use super::several::{Stop, each};
+use super::{Kind, R, Run, exists, host, inspect, look, lstat};
 use crate::git_process::Io;
 use crate::host_fs::HostFs;
 
@@ -88,6 +90,59 @@ pub(super) fn times(git: &str) -> R<String> {
     Ok(times)
 }
 
+/// The entries of the object folder, or of its folder `inside`, at `path`; returns the names of
+/// the folders to check in turn.
+fn check_entries(
+    stop: Stop<'_>,
+    path: &str,
+    inside: Option<&str>,
+    format: ObjectFormat,
+) -> R<Vec<String>> {
+    let unavailable = |_| GitFailure::new(GitError::Unavailable);
+    #[cfg(test)]
+    crate::host_fs::followed(path);
+    let entries = match std::fs::read_dir(host(path)?) {
+        Ok(entries) => entries,
+        // Gone since it was listed: Git removes a two-digit folder it emptied.
+        Err(e) if inside.is_some() && e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(unavailable(e)),
+    };
+    let mut folders = Vec::new();
+    for entry in entries {
+        stop.check()?;
+        let entry = entry.map_err(unavailable)?;
+        let kind = entry.file_type().map_err(unavailable)?;
+        let listed = ListedName::from_os(&entry.file_name());
+        let name = listed.as_str().ok_or(REFUSED)?;
+        let rule = format.object_entry(inside, name);
+        let fits = match rule {
+            ObjectEntry::Folder => kind.is_dir(),
+            ObjectEntry::Object => kind.is_file(),
+            ObjectEntry::Unread => !kind.is_symlink(),
+            ObjectEntry::Refuse => false,
+        };
+        if !fits {
+            return Err(REFUSED);
+        }
+        if rule == ObjectEntry::Folder {
+            folders.push(name.to_owned());
+        }
+    }
+    Ok(folders)
+}
+
+/// Refuses unless the folder `name` that a listing of the object folder `path` held is a plain
+/// one, by a look at itself: a program that makes it a link in its place and keeps it open hides
+/// that from the listing. One that is gone is one that Git emptied and removed.
+fn check_folder(path: &str, name: &str) -> R<()> {
+    match look(&paths::join(path, name))? {
+        Some(meta) if meta.kind != Kind::Directory => Err(REFUSED),
+        _ => Ok(()),
+    }
+}
+
 impl Run<'_> {
     /// Checks the object folder of the repository at `git` ([`Run::check_objects`]) and names
     /// it to the reading commands from here on ([`Run::invoke`]).
@@ -105,60 +160,21 @@ impl Run<'_> {
             held: held(&path)?,
             path,
         };
-        for name in self.check_entries(&folder.path, None, format)? {
-            let inner = paths::join(&folder.path, &name);
-            self.check_entries(&inner, Some(&name), format)?;
-        }
+        let stop = self.stop();
+        let folders = check_entries(stop, &folder.path, None, format)?;
+        each(&folders, |name| {
+            check_folder(&folder.path, name)?;
+            let inner = paths::join(&folder.path, name);
+            check_entries(stop, &inner, Some(name), format).map(drop)
+        })?;
         Ok(folder)
     }
 
     /// Checks the entries of the object folder itself, not what is in its folders: a folder can
     /// become a junction without a change to the [`times`] of the one it is in.
     pub(super) fn check_folders(&self, objects: &ObjectFolder, format: ObjectFormat) -> R<()> {
-        self.check_entries(&objects.path, None, format).map(drop)
-    }
-
-    /// The entries of the object folder, or of its folder `inside`, at `path`; returns the
-    /// names of the folders to check in turn.
-    fn check_entries(
-        &self,
-        path: &str,
-        inside: Option<&str>,
-        format: ObjectFormat,
-    ) -> R<Vec<String>> {
-        let unavailable = |_| GitFailure::new(GitError::Unavailable);
-        #[cfg(test)]
-        crate::host_fs::followed(path);
-        let entries = match std::fs::read_dir(host(path)?) {
-            Ok(entries) => entries,
-            // Gone since it was listed: Git removes a two-digit folder it emptied.
-            Err(e) if inside.is_some() && e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Vec::new());
-            }
-            Err(e) => return Err(unavailable(e)),
-        };
-        let mut folders = Vec::new();
-        for entry in entries {
-            self.check()?;
-            let entry = entry.map_err(unavailable)?;
-            let kind = entry.file_type().map_err(unavailable)?;
-            let listed = ListedName::from_os(&entry.file_name());
-            let name = listed.as_str().ok_or(REFUSED)?;
-            let rule = format.object_entry(inside, name);
-            let fits = match rule {
-                ObjectEntry::Folder => kind.is_dir(),
-                ObjectEntry::Object => kind.is_file(),
-                ObjectEntry::Unread => !kind.is_symlink(),
-                ObjectEntry::Refuse => false,
-            };
-            if !fits {
-                return Err(REFUSED);
-            }
-            if rule == ObjectEntry::Folder {
-                folders.push(name.to_owned());
-            }
-        }
-        Ok(folders)
+        let folders = check_entries(self.stop(), &objects.path, None, format)?;
+        each(&folders, |name| check_folder(&objects.path, name)).map(drop)
     }
 
     /// The blob `oid`, its content the one its name stands for: Git prints an object's content

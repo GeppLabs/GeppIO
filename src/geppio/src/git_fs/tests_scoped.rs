@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use geppio_core::git::config::RefStorage;
+
 use super::tests::{Fixture, rows, status_of};
 use super::tests_in_place::{
     change, edit_at, edited, entries, given_index, junction, metadata, plain_with, redirect,
@@ -202,7 +204,7 @@ fn a_repository_without_a_commit_answers_one_path() {
     }
 }
 
-/// One program for a save, where a whole status of the same project starts three, and one file
+/// One program for a save, where the first status of the same project starts six, and one file
 /// made in the private folder that takes any time: the index. With the references in
 /// `reftable`, Git confirms once the configuration that names none, and a whole status does not
 /// undo that.
@@ -228,7 +230,14 @@ fn a_scoped_status_starts_one_program() {
             assert_eq!((spent.files, spent.bytes), (1, index), "{storage:?}");
         }
         status_of(&mut store, &root);
-        assert_eq!(programs(&mut store), 3, "the control");
+        assert_eq!(
+            programs(&mut store),
+            1,
+            "nothing but the files is asked again"
+        );
+        let mut other = GitStore::new();
+        status_of(&mut other, &root);
+        assert_eq!(programs(&mut other), 6, "the control");
         asked(&mut store, &root, &["package.json"]);
         assert_eq!(programs(&mut store), 1, "{storage:?}");
     }
@@ -505,6 +514,29 @@ fn a_saved_rule_file_asks_for_everything() {
         std::fs::remove_file(join(&fixture.repo, rules)).unwrap();
         assert_eq!(ask(&mut store, &root, &[file]), Reply::Everything, "gone");
     }
+}
+
+/// A folder made after the last whole status may bring rules of its own: that status shows
+/// none of its files, so its rules can change no row, and Git reads them for the one saved.
+#[test]
+fn a_file_of_a_new_folder_with_rules_is_answered_alone() {
+    let Some(fixture) = Fixture::new("scoped-new-rules") else {
+        return;
+    };
+    fixture.repo_teste();
+    let root = fixture.root();
+    let mut store = GitStore::new();
+    status_of(&mut store, &root);
+    fixture.write("nova/.gitignore", "lixo.txt\n");
+    fixture.write("nova/a.txt", "a\n");
+    fixture.write("nova/lixo.txt", "lixo\n");
+    let files = ["nova/a.txt", "nova/lixo.txt"];
+    let status = asked(&mut store, &root, &files);
+    assert_eq!(programs(&mut store), 1);
+    let (alone, _) = plain_status(&fixture, &files);
+    assert_eq!(alone, ["?? nova/a.txt"], "the control");
+    assert!(has(&status, "?? nova/a.txt"));
+    assert!(!has(&status, "?? nova/lixo.txt"));
 }
 
 /// The file is asked about by the disk's own spelling of it: with the application's, Git

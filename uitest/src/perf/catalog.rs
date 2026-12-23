@@ -12,6 +12,8 @@ const SHOWN: Option<(usize, usize)> = Some((shown::ASIDE, shown::MEASURED));
 /// Their budget: none yet, and the group that names them all.
 const MEASURE: Budget = Budget::Unset("no budget yet: a measure that later work is compared with");
 const UNBUDGETED: &str = "none";
+/// The group of the scenarios that take minutes, run only when they or it are named.
+pub const BY_NAME: &str = "by-name";
 /// The budget of the memory scenarios, not yet compared.
 const BASELINE: Budget = Budget::Unset(
     "relative to the baseline in tests/perf/baselines.json, which the runner does not compare \
@@ -235,6 +237,30 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(shown::git_refresh_deep),
     },
     Scenario {
+        name: "t-git-refresh-folders",
+        budget_id: UNBUDGETED,
+        covers: "the same at 10,500 files in 1,500 folders",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_refresh_folders),
+    },
+    Scenario {
+        name: "t-git-refresh-100000",
+        budget_id: BY_NAME,
+        covers: "the same at 100,000 files in 10,000 folders; it takes minutes, most to make them",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_refresh_huge),
+    },
+    Scenario {
+        name: "t-git-save-100000",
+        budget_id: BY_NAME,
+        covers: "t-git-save in that project",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(shown::git_save_huge),
+    },
+    Scenario {
         name: "t-open-file",
         budget_id: UNBUDGETED,
         covers: "a 64 KiB file opened from the Explorer to its first frame with the text",
@@ -266,7 +292,8 @@ fn names(s: &Scenario, name: &str) -> bool {
 }
 
 /// The scenarios named in `names` (a scenario's name, or a budget such as `t1` for all of
-/// its scenarios, in any case), in run order; every scenario when `names` is empty.
+/// its scenarios, in any case), in run order; when `names` is empty, every scenario but those
+/// of [`BY_NAME`].
 pub fn select(chosen: &[String]) -> Result<Vec<&'static Scenario>, Failure> {
     if let Some(option) = chosen.iter().find(|name| name.starts_with('-')) {
         return Err(Failure::new(format!(
@@ -281,14 +308,17 @@ pub fn select(chosen: &[String]) -> Result<Vec<&'static Scenario>, Failure> {
     {
         let known: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
         return Err(Failure::new(format!(
-            "no scenario `{unknown}`; the scenarios are: {} (or a budget, t1 to t7, or `none` for \
-             those without one)",
+            "no scenario `{unknown}`; the scenarios are: {} (or a budget, t1 to t7, `none` for \
+             those without one, or `{BY_NAME}` for those that take minutes)",
             known.join(", ")
         )));
     }
     Ok(SCENARIOS
         .iter()
-        .filter(|s| chosen.is_empty() || chosen.iter().any(|name| names(s, name)))
+        .filter(|s| match chosen.as_slice() {
+            [] => s.budget_id != BY_NAME,
+            chosen => chosen.iter().any(|name| names(s, name)),
+        })
         .collect())
 }
 

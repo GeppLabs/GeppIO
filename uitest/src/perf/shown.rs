@@ -180,7 +180,22 @@ pub fn git_refresh_large(executable: &Path) -> Result<Run, Failure> {
     git_refresh_in(executable, fixtures::git_large, fixtures::GIT_LARGE)
 }
 
-/// The same in the repository of 900 files in 225 folders.
+/// The same in the repository of 10,500 files in 1,500 folders.
+pub fn git_refresh_folders(executable: &Path) -> Result<Run, Failure> {
+    git_refresh_in(executable, fixtures::git_folders, fixtures::GIT_FOLDERS)
+}
+
+/// The same in the repository of 100,000 files.
+pub fn git_refresh_huge(executable: &Path) -> Result<Run, Failure> {
+    git_refresh_in(executable, fixtures::git_huge, fixtures::GIT_HUGE)
+}
+
+/// A save to the Git result that follows it, in the repository of 100,000 files.
+pub fn git_save_huge(executable: &Path) -> Result<Run, Failure> {
+    git_save_in(executable, fixtures::git_huge, fixtures::GIT_HUGE)
+}
+
+/// The same as [`git_refresh`] in the repository of 900 files in 225 folders.
 pub fn git_refresh_deep(executable: &Path) -> Result<Run, Failure> {
     git_refresh_in(executable, fixtures::git_deep, fixtures::GIT_DEEP)
 }

@@ -165,7 +165,7 @@ fn identity_of(info: &ByHandleFileInformation) -> Identity {
 }
 
 /// The [`Status`] of an open handle: one `BY_HANDLE_FILE_INFORMATION` (identity, attributes,
-/// size), its change time, and its reparse tag when it is a reparse point.
+/// last write, size), its change time, and its reparse tag when it is a reparse point.
 pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
     let info = by_handle(handle)?;
     let change_time = change_time(handle)?;
@@ -180,6 +180,7 @@ pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
             attributes: info.file_attributes,
             change_time,
         },
+        last_write: info.last_write_time.ticks(),
         size: (u64::from(info.file_size_high) << 32) | u64::from(info.file_size_low),
         reparse_tag,
     })

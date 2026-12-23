@@ -35,10 +35,12 @@ impl RefStorage {
 }
 
 /// The `core` values every private configuration fixes after its version: not bare; no
-/// file-system monitor, untracked cache or preloading; and, for the object folder Git reads in
-/// place, no commit graph and no multi-pack index, which could describe other objects than
-/// the ones there, and paths past 260 characters.
-const FIXED: &str = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
+/// file-system monitor or untracked cache; the entries compared with the disk on several
+/// threads, each by a look at the file itself (listings kept in memory follow a link in a
+/// folder's place); and, for the object folder Git reads in place, no commit graph and no
+/// multi-pack index, which could describe other objects than the ones there. Paths may pass
+/// 260 characters.
+const FIXED: &str = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = true\nfscache = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
 /// The files beside a pack that Git makes from it are not read either; and the index is read by
 /// one thread, from its first entry to its last: several start where a table in it says.
 const PACKS: &str = "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n[index]\nthreads = 1\n";
@@ -204,7 +206,7 @@ impl RepositoryConfig {
 mod tests {
     use super::*;
 
-    const BASE: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
+    const BASE: &str = "[core]\nrepositoryformatversion = 0\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = true\nfscache = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
     const PACK: &str =
         "[pack]\nuseBitmaps = false\nreadReverseIndex = false\n[index]\nthreads = 1\n";
 
@@ -336,7 +338,7 @@ mod tests {
         assert_eq!(
             config.render(),
             format!(
-                "[core]\nrepositoryformatversion = 1\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\nfilemode = false\nsymlinks = false\n{PACK}[extensions]\nobjectformat = sha256\n"
+                "[core]\nrepositoryformatversion = 1\nbare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = true\nfscache = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\nfilemode = false\nsymlinks = false\n{PACK}[extensions]\nobjectformat = sha256\n"
             )
         );
         // Nothing else of the extensions: `refstorage = files` is what Git assumes anyway.
@@ -400,7 +402,7 @@ mod tests {
         ] {
             assert_eq!(of(&refused), None, "{refused:?}");
         }
-        let fixed = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
+        let fixed = "bare = false\nfsmonitor = false\nuntrackedCache = false\npreloadindex = true\nfscache = false\ncommitGraph = false\nmultiPackIndex = false\nlongpaths = true\n";
         let render = |listing: &str| RepositoryConfig::parse(listing).unwrap().render();
         assert_eq!(
             render(&format!(

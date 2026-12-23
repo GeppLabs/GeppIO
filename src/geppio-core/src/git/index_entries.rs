@@ -18,6 +18,7 @@ use super::format::ObjectFormat;
 use super::index::header;
 use super::limits::NAMES;
 use super::listing::{Tracked, follows, weight};
+use super::names::Names;
 use super::status::relative_name;
 
 /// An entry's file details before its object name: its times, device, inode, mode, owner and
@@ -50,6 +51,9 @@ pub struct Entries<'a> {
     fixed: Vec<&'a [u8]>,
     marks: Vec<u16>,
     sparse: bool,
+    /// Whether it is of version 2 or 3, has a checksum, and has no extension but the cache of
+    /// trees.
+    plain: bool,
 }
 
 /// What is left to read. Every reading answers `None` where the bytes end first.
@@ -116,7 +120,8 @@ fn read(
     let (body, trailer) = bytes.split_at(end);
     // Git does not check the checksum itself. It writes zeros in its place where it is told to
     // leave it out.
-    if trailer.iter().any(|&b| b != 0) && format.digest(body) != trailer {
+    let summed = trailer.iter().any(|&b| b != 0);
+    if summed && format.digest(body) != trailer {
         return Err(refuse());
     }
     let mut cursor = Cursor(&body[8..]);
@@ -134,6 +139,7 @@ fn read(
         fixed: Vec::new(),
         marks: Vec::new(),
         sparse: false,
+        plain: summed && version < 4,
     };
     let (mut name, mut total) = (Vec::new(), 0);
     for _ in 0..count {
@@ -173,6 +179,22 @@ impl<'a> Entries<'a> {
     /// Whether folders may stand for their files here: only Git can tell those.
     pub fn sparse(&self) -> bool {
         self.sparse
+    }
+
+    /// Whether [`super::index::ordinary`] takes this index, whose [`listed`](Self::listed)
+    /// entries `names` holds. It tells what a status offers; a write reads the index again with
+    /// that function alone.
+    pub fn ordinary(&self, names: &Names) -> bool {
+        self.plain
+            && names.plain()
+            && self.fixed.iter().zip(&self.listed).all(|(fixed, entry)| {
+                let (object, flags) = fixed[DETAILS..].split_at(self.format.bytes());
+                matches!(entry.mode, "100644" | "100755")
+                    && object.iter().any(|&b| b != 0)
+                    // No stage, no mark ([`EXTENDED`]) and not to be taken for unchanged.
+                    && flags[0] & 0xf0 == 0
+                    && entry.name.len() <= LENGTH.into()
+            })
     }
 
     /// Reads one entry and gives its [`weight`]; `name`: the bytes of the last one's name, then
@@ -255,6 +277,7 @@ impl<'a> Entries<'a> {
                 return None;
             }
             seen.push(name);
+            self.plain &= &name == b"TREE";
             match &name {
                 b"sdir" if data.is_empty() => self.sparse = true,
                 _ if name[0].is_ascii_uppercase() => {}

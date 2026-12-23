@@ -308,6 +308,28 @@ pub const GIT_DEEP: Repository = Repository {
     references: 80,
 };
 
+/// About as many files as the large repository's, in the 1,500 folders that a source project of
+/// that size has.
+pub const GIT_FOLDERS: Repository = Repository {
+    folders: 1_500,
+    files: 7,
+    bytes: 1_000,
+    packed: true,
+    format: SHA1,
+    nested: 5,
+    references: 0,
+};
+/// 100,000 files in 10,000 folders. It takes minutes to make.
+pub const GIT_HUGE: Repository = Repository {
+    folders: 10_000,
+    files: 10,
+    bytes: 64,
+    packed: true,
+    format: SHA1,
+    nested: 10,
+    references: 0,
+};
+
 // Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
 // small; the large repository is packed, as Git leaves one of its size.
 const _: () = assert!(GIT_SMALL.files <= 512 && GIT_LARGE.files <= 512);
@@ -422,7 +444,13 @@ fn repository(folder: &Path, repository: Repository) -> Result<(), Failure> {
         }
     }
     init(folder, repository.format, FILES)?;
-    git(folder, &["-c", "gc.auto=0", "add", "--all"])?;
+    // A packed one goes into a pack at once: a file for each object would take minutes more.
+    let threshold = format!(
+        "core.bigFileThreshold={}",
+        if repository.packed { "1" } else { "512m" }
+    );
+    let add = ["-c", "gc.auto=0", "-c", &threshold, "add", "--all"];
+    git(folder, &add)?;
     git(
         folder,
         &[
@@ -464,6 +492,16 @@ pub fn git_large(folder: &Path) -> Result<(), Failure> {
 /// The repository of 900 files in 225 folders inside one another, with 80 tags.
 pub fn git_deep(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_DEEP)
+}
+
+/// The repository of 10,500 files in 1,500 folders inside one another.
+pub fn git_folders(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_FOLDERS)
+}
+
+/// The repository of 100,000 files in 10,000 folders inside one another.
+pub fn git_huge(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_HUGE)
 }
 
 /// The repository of about 1,000 files and 10 MiB of loose objects, in SHA-256.

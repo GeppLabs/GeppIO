@@ -13,7 +13,8 @@ Commands:
                        with tests/ui/baselines
   bless [case...]      run the cases and rewrite their baselines
   list                 the cases, one line each
-  perf [scenario...]   run the timed scenarios (all when none is named; a budget such as t1
+  perf [scenario...]   run the timed scenarios (when none is named, all but those that take
+                       minutes; a budget such as t1, or by-name for those that take minutes,
                        names its scenarios) on the optimised test build, print a table and
                        write .local/perf/<date>-<version>.json; never fails on a budget
   perf-list            the timed scenarios, one line each

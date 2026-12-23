@@ -7,12 +7,11 @@ use geppio_core::git::limits::OUTPUT;
 use geppio_core::git::listing;
 use geppio_core::git::status as git_status;
 use geppio_core::git::{GitError, GitFailure, GitReason};
-use geppio_core::host::Expect;
 use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 
 use super::known::Known;
-use super::{R, Run, exists, inspect, list, lstat, make_dir};
+use super::{R, Run, exists, list, lstat, make_dir, settled};
 use crate::git_process::Io;
 
 /// What Git reads `HEAD` as in the private copy: the branch's reference (`None` when
@@ -148,9 +147,12 @@ impl Run<'_> {
         if !exists(&source)? {
             return Err(GitFailure::unsupported());
         }
-        inspect(&source, Expect::Directory)?;
+        settled(&source, |_| self.tables(&source, &target, bytes))
+    }
+
+    fn tables(&mut self, source: &str, target: &str, bytes: &mut usize) -> R<()> {
         let mut present = HashSet::new();
-        for raw in list(&source)? {
+        for raw in list(source)? {
             self.check()?;
             self.nodes += 1;
             if self.nodes > self.limit {
@@ -168,13 +170,13 @@ impl Run<'_> {
         if !present.contains("tables.list") {
             return Err(GitFailure::unsupported());
         }
-        make_dir(&target)?;
-        let list_path = paths::join(&source, "tables.list");
+        make_dir(target)?;
+        let list_path = paths::join(source, "tables.list");
         let before = lstat(&list_path)?;
         let named = self.copy_file(
             &list_path,
             before,
-            &paths::join(&target, "tables.list"),
+            &paths::join(target, "tables.list"),
             bytes,
         )?;
         // A list naming more tables than the folder holds names one that is gone.
@@ -183,8 +185,8 @@ impl Run<'_> {
         }
         for table in listing::tables(&named)? {
             self.check()?;
-            let path = paths::join(&source, table);
-            let destination = paths::join(&target, table);
+            let path = paths::join(source, table);
+            let destination = paths::join(target, table);
             let copied = if present.contains(table) {
                 lstat(&path).and_then(|meta| self.copy_file(&path, meta, &destination, bytes))
             } else {

@@ -610,7 +610,7 @@
  "git.detached_head": "Detached HEAD · {0}",
  "git.error_busy": "Wait for the Git query in progress.",
  "git.error_invalid": "Invalid Git request.",
- "git.error_limit": "Git limit exceeded: 512 changes, 256 KiB per text, 64 MiB of metadata or 20,000 entries. Choose a smaller repository.",
+ "git.error_limit": "Git limit exceeded: 512 changes, 256 KiB per text, 64 MiB of metadata or 200,000 entries. Choose a smaller repository.",
  "git.error_missing": "Git for Windows was not found in the default installation in Program Files.",
  "git.error_not_repository": "The selected folder does not contain .git. Select the exact root of the repository; inner folders are not discovered automatically.",
  "git.error_stale": "The folder or the Git query changed. Refresh or select the folder again.",

@@ -3,6 +3,8 @@
 //! are small, and the inputs grow slowly, so a run without its bound does not fill the machine.
 #![cfg(windows)]
 
+use geppio_core::git::config::RefStorage;
+
 use super::tests::{FIXTURE_BOUNDS, Fixture, history_of, rows, status_of};
 use super::tests_in_place::{change, edit_at, edited, metadata};
 use super::*;
@@ -187,32 +189,34 @@ fn a_write_refused_memory_leaves_the_index_as_it_was() {
     }
 }
 
-/// Git reads the most entries an operation looks at ([`Limits::nodes`]) in a sixteenth of the
-/// bound: the index, a commit of all of them, and a status in which each is deleted.
+/// Git reads the most entries an operation looks at ([`Limits::nodes`]) in a quarter of the
+/// bound: the index, a commit of all of them, and a status in which each is a change. They are
+/// marked to be skipped, as none is on disk: Git takes half a minute to find that many missing.
 #[test]
-fn the_most_files_of_an_operation_fit_in_a_sixteenth_of_the_bound() {
-    const FILES: usize = 20_000;
+fn the_most_files_of_an_operation_fit_in_a_quarter_of_the_bound() {
+    const FILES: usize = 200_000;
     assert_eq!(Limits::default().nodes, FILES);
     let Some(fixture) = Fixture::new("most-files") else {
         return;
     };
     fixture.init(ObjectFormat::Sha1, RefStorage::Files);
     let blob = printed(&fixture, &["hash-object", "-w", "--stdin"], b"x\n");
-    let entries: String = (0..FILES)
-        .map(|n| {
-            let (folder, file) = (n / 1000, n % 1000);
-            format!("100644 {blob}\tarea{folder:03}/module/source_file_{file:04}.txt\n")
-        })
+    let names: Vec<String> = (0..FILES)
+        .map(|n| format!("area{:03}/module/source_file_{:04}.txt", n / 1000, n % 1000))
         .collect();
+    let row = |name: &String| format!("100644 {blob}\t{name}\n");
+    let entries: String = names.iter().map(row).collect();
     fixture.git(&["update-index", "--index-info"], entries.as_bytes());
+    let skip = ["update-index", "--skip-worktree", "-z", "--stdin"];
+    fixture.git(&skip, names.join("\0").as_bytes());
     let tree = printed(&fixture, &["write-tree"], b"");
-    let made = commit(&fixture, &tree);
     let ends = |args: &[&str]| {
-        let output = read(&fixture, args, 8 * 1024 * 1024, SMALL).unwrap();
+        let output = read(&fixture, args, 64 * 1024 * 1024, MEMORY / 4).unwrap();
         output.iter().filter(|byte| **byte == 0).count()
     };
     assert_eq!(ends(&["ls-files", "-t", "--stage", "-z"]), FILES);
-    assert_eq!(ends(&["status", "--porcelain=v1", "-z"]), FILES);
+    assert_eq!(ends(&["status", "--porcelain=v1", "-z"]), FILES, "added");
+    let made = commit(&fixture, &tree);
     // A commit's row ends its columns and its name.
     let details = ["diff-tree", "-r", "--raw", "-z", "--root", "--no-commit-id"];
     assert_eq!(ends(&[&details[..], &[&made]].concat()), 2 * FILES);

@@ -610,7 +610,7 @@
  "git.detached_head": "HEAD destacado · {0}",
  "git.error_busy": "Aguarde a consulta Git em andamento.",
  "git.error_invalid": "Solicitação Git inválida.",
- "git.error_limit": "Limite Git excedido: 512 alterações, 256 KiB por texto, 64 MiB de metadados ou 20.000 entradas. Escolha um repositório menor.",
+ "git.error_limit": "Limite Git excedido: 512 alterações, 256 KiB por texto, 64 MiB de metadados ou 200.000 entradas. Escolha um repositório menor.",
  "git.error_missing": "Git para Windows não encontrado na instalação padrão em Arquivos de Programas.",
  "git.error_not_repository": "A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
  "git.error_stale": "A pasta ou a consulta Git mudou. Atualize ou selecione a pasta novamente.",

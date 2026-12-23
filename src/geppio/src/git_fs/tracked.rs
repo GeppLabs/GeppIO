@@ -14,23 +14,18 @@ use std::time::SystemTime;
 
 use geppio_core::explorer::FileId;
 use geppio_core::git::format::ObjectFormat;
-use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::index_entries::Entries;
 use geppio_core::git::limits::{LISTING, NAMES};
 use geppio_core::git::listing::{self, Tracked};
+use geppio_core::git::names::Names;
 use geppio_core::git::status as git_status;
 use geppio_core::git::{GitError, GitFailure, GitReason};
 use geppio_fs::path::native as paths;
 
-use super::base::Timed;
-use super::{Kind, Meta, R, Run, exists, join, lstat, overwrite, set_modified};
+use super::walk::Worktree;
+use super::{Kind, Meta, R, Run, Timed, join, look, overwrite, set_modified};
 use crate::git_process::Io;
 use crate::host_fs::file_id;
-
-/// The form in which the walk compares the index's names with the ones on disk.
-pub(super) fn key(name: &str) -> String {
-    name.to_lowercase()
-}
 
 /// What tells one object of the disk from another; `None` on a volume that does not number its
 /// objects, where nothing does.
@@ -38,17 +33,27 @@ fn object(meta: &Meta) -> Option<FileId> {
     Some(file_id(meta.stamp.identity)).filter(|id| id.is_indexed())
 }
 
-/// What the walk took for the index's names: the names on disk, in ASCII lowercase, which the
-/// disk takes for the same name, and every object it accepted that can be told from others.
-#[derive(Default)]
-pub(super) struct Taken {
-    names: HashSet<String>,
+/// What the walk took for the index's names: those of [`Names`] that the disk has too, in the
+/// index's first spelling but for the case of ASCII letters, which the disk takes for the same
+/// name; and every folder and link it accepted that can be told from others.
+pub(super) struct Taken<'a> {
+    names: &'a Names,
+    met: Vec<bool>,
     objects: HashSet<FileId>,
 }
 
-impl Taken {
-    pub(super) fn name(&mut self, name: &str) {
-        self.names.insert(name.to_ascii_lowercase());
+impl<'a> Taken<'a> {
+    pub(super) fn of(names: &'a Names) -> Self {
+        Self {
+            names,
+            met: vec![false; names.len()],
+            objects: HashSet::new(),
+        }
+    }
+
+    /// The disk has the name at `place` ([`Names::held`]).
+    pub(super) fn name(&mut self, place: usize) {
+        self.met[place] = true;
     }
 
     pub(super) fn object(&mut self, meta: &Meta) {
@@ -61,7 +66,8 @@ impl Taken {
     }
 
     fn has(&self, name: &str) -> bool {
-        self.names.contains(&name.to_ascii_lowercase())
+        let held = self.names.held(name);
+        held.is_some_and(|held| self.met[held.place] && held.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -69,31 +75,6 @@ impl Taken {
 const REFUSED: GitFailure = GitFailure::with(GitError::Unsupported, GitReason::Index);
 
 impl Run<'_> {
-    /// The index Git reads in `shadow` once the walk of `root` ended, and the entries a write
-    /// finds in the project's, refused where it is not an ordinary one. `read`: the project's,
-    /// none where it has no index. Before a `write` of an ordinary one Git gets the same bytes:
-    /// what the write will have it read, it reads there first.
-    pub(super) fn index(
-        &self,
-        root: &str,
-        shadow: &str,
-        read: Option<(&Entries<'_>, &Timed)>,
-        tracked: &[Tracked],
-        write: bool,
-        format: ObjectFormat,
-    ) -> R<(Option<Timed>, R<Vec<IndexEntry>>)> {
-        let Some((entries, (bytes, time))) = read else {
-            return Ok((None, index::ordinary(None, format)));
-        };
-        let ordinary = index::ordinary(Some(bytes), format);
-        let given = if write && ordinary.is_ok() {
-            bytes.clone()
-        } else {
-            self.closing(root, tracked, entries)?
-        };
-        Ok((Some(self.give_index(shadow, given, *time)?), ordinary))
-    }
-
     /// Puts `index` in the private metadata folder `shadow` as the one Git reads, with the time
     /// of the project's.
     pub(super) fn give_index(&self, shadow: &str, index: Vec<u8>, time: SystemTime) -> R<Timed> {
@@ -131,11 +112,11 @@ impl Run<'_> {
     }
 
     /// Refuses when an entry of `tracked` leads to a folder or a link that the walk did not
-    /// take: the disk may take two names for one where the walk's comparison does not (a `Σ` at
-    /// the end of a word and a `σ`), or keep apart two that it takes for one, and Git, finding
-    /// a folder in a file's place, opens what its `.git` names. So each entry that no name on
-    /// disk equals, but for the case of ASCII letters, is looked up from the root down. Git
-    /// does not look at an entry marked to be skipped.
+    /// take: the disk may take two names for one where the walk's comparison does not (the two
+    /// small sigmas), or keep apart two that it takes for one (the Kelvin sign and a `k`), and
+    /// Git, finding a folder in a file's place, opens what its `.git` names. So each entry that
+    /// no name on disk equals, but for the case of ASCII letters, is looked up from the root
+    /// down. Git does not look at an entry marked to be skipped.
     pub(super) fn check_places(&self, root: &str, tracked: &[Tracked], taken: &Taken) -> R<()> {
         // Whether to look below each name looked up: a folder the walk took.
         let mut looked: HashMap<&str, bool> = HashMap::new();
@@ -166,13 +147,12 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Whether the walk took what is at `path`; nothing there and a plain file are the end of
-    /// the way, and anything else refuses.
+    /// Whether the walk took the folder or link at `path`; nothing there and a plain file are the
+    /// end of the way, and anything else refuses.
     fn look(&self, path: &str, taken: &Taken) -> R<bool> {
-        if !exists(path)? {
+        let Some(meta) = look(path)? else {
             return Ok(false);
-        }
-        let meta = lstat(path)?;
+        };
         if taken.is_taken(&meta) {
             return Ok(true);
         }
@@ -185,27 +165,50 @@ impl Run<'_> {
         ))
     }
 
-    /// The index of `entries` that Git gets, which keeps it out of the submodules of `tracked`:
-    /// each one is marked to be skipped where a mark is needed. `--ignore-submodules=all` only
-    /// hides a submodule's row: Git still compares its commit, for which it goes through a link
-    /// in the folder's place and opens whatever the `.git` there names, a network folder
-    /// included.
+    /// Gives Git the index of `entries` that keeps it out of the submodules of `tracked`, in the
+    /// private metadata folder `shadow` with the time `time`, and returns it: each one is marked
+    /// to be skipped where a mark is needed. `--ignore-submodules=all` only hides a submodule's
+    /// row: Git still compares its commit, for which it goes through a link in the folder's
+    /// place and opens whatever the `.git` there names, a network folder included.
     ///
     /// An entry whose place holds nothing or a plain file gets no mark. Git finds no folder to
     /// open there, and a mark would change what it says: it takes ignore rules from a marked
     /// entry named `.gitignore` that is not on disk, whatever its mode, and passes over a plain
-    /// file in the place of one only intended. An entry in conflict gets no mark either, as Git
-    /// looks at none there: the walk visits its folder, where a `.git` refuses, and refuses a
-    /// link to a folder. It runs once the walk confirmed that no folder on the way is a link.
-    fn closing(&self, root: &str, tracked: &[Tracked], entries: &Entries<'_>) -> R<Vec<u8>> {
+    /// file in the place of one only intended. Such a place goes to `tree`, whose checks look at
+    /// it again: the first on the way to the entry that holds no folder, as what comes below it
+    /// comes there. An entry in conflict gets no mark either, as Git looks at none there: the
+    /// walk visits its folder, where a `.git` refuses, and refuses a link to a folder.
+    pub(super) fn closing(
+        &self,
+        root: &str,
+        shadow: &str,
+        tracked: &[Tracked],
+        entries: &Entries<'_>,
+        time: SystemTime,
+        tree: &mut Worktree,
+    ) -> R<Timed> {
         let mut open = Vec::new();
         for entry in tracked.iter().filter(|e| e.submodule() && !e.skipped) {
-            self.check()?;
-            let path = join(root, &entry.name);
-            if exists(&path)? && lstat(&path)?.kind != Kind::File {
-                open.push(entry.name.as_str());
+            let ends = entry.name.match_indices('/').map(|(at, _)| at);
+            for end in ends.chain([entry.name.len()]) {
+                self.check()?;
+                let path = join(root, &entry.name[..end]);
+                match look(&path)?.map(|meta| meta.kind) {
+                    None | Some(Kind::File) => {
+                        // Those below one missing folder follow each other.
+                        if tree.vacant.last() != Some(&path) {
+                            tree.vacant.push(path);
+                        }
+                        break;
+                    }
+                    Some(_) if end == entry.name.len() => open.push(entry.name.as_str()),
+                    Some(Kind::Directory) => {}
+                    // The walk refused a link there, so it is new.
+                    Some(_) => return Err(GitFailure::stale()),
+                }
             }
         }
-        entries.written_closing(&open).ok_or(REFUSED)
+        let closed = entries.written_closing(&open).ok_or(REFUSED)?;
+        self.give_index(shadow, closed, time)
     }
 }

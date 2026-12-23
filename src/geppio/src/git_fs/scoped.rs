@@ -20,7 +20,6 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use geppio_core::explorer::listing::StatKind;
 use geppio_core::explorer::store::ExplorerFs as _;
 use geppio_core::git::config::RefStorage;
 use geppio_core::git::limits::STATUS_OUTPUT;
@@ -29,10 +28,11 @@ use geppio_core::git::{GitFailure, GitStatus, merge, owed, status as git_status}
 use geppio_core::host::Expect;
 use geppio_fs::path::native as paths;
 
-use super::base::{Base, INFO, RULES, Rules, kind, rules_at};
+use super::base::{Base, Digests, INFO, digests, kind};
 use super::known::Program;
+use super::walk::{RULES, path_of, rules_at};
 use super::{
-    GitStore, R, Reply, Run, STATUS, exists, inspect, join, make_dir, objects, set_modified,
+    GitStore, Kind, R, Reply, Run, STATUS, exists, inspect, join, make_dir, objects, set_modified,
     write_new,
 };
 use crate::document_fs::names_below;
@@ -46,8 +46,8 @@ const NOT_ALONE: GitFailure = GitFailure::unsupported();
 /// What stands on the way to the files asked about.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Way {
-    /// Each folder, the project's own included, and its rules.
-    folders: BTreeMap<String, Rules>,
+    /// Each folder by its name from the root, the project's own included, and its rules.
+    folders: BTreeMap<String, Digests>,
     /// The identities of each file's folder with every folder above it.
     chains: BTreeMap<String, String>,
     /// Whether each file is there.
@@ -138,7 +138,7 @@ impl Run<'_> {
             return Err(NOT_ALONE);
         }
         let rows = changes.iter_mut().filter(|c| names.contains(&c.name));
-        let witnesses = self.authorize(&root, base.ordinary, rows)?;
+        let witnesses = self.authorize(&root, None, base.ordinary, rows)?;
         if self.steering(&git)? != base.steering {
             return Err(NOT_ALONE);
         }
@@ -167,14 +167,14 @@ impl Run<'_> {
         let (mut folder, mut rest) = (root.to_owned(), name);
         while let Some((part, below)) = rest.split_once('/') {
             folder = paths::join(&folder, part);
-            if kind(&folder)? != Some(StatKind::Directory) {
+            if kind(&folder)? != Some(Kind::Directory) {
                 return Err(NOT_ALONE);
             }
             rest = below;
         }
         let file = paths::join(&folder, rest);
         let (found, gone) = match kind(&file)? {
-            Some(StatKind::File) => (file, None),
+            Some(Kind::File) => (file, None),
             _ => (folder, Some(rest.to_owned())),
         };
         let mut parts = if found == root {
@@ -197,22 +197,21 @@ impl Run<'_> {
     fn way(&self, root: &str, names: &[String], base: &Base) -> R<Way> {
         let mut way = Way::default();
         for name in names {
-            let mut folder = root.to_owned();
-            self.pass(&mut way, root, &folder, base)?;
-            let (folders, file) = name.rsplit_once('/').unwrap_or(("", name));
-            for part in folders.split('/').filter(|part| !part.is_empty()) {
-                folder = paths::join(&folder, part);
-                self.pass(&mut way, root, &folder, base)?;
+            self.pass(&mut way, root, "", base)?;
+            for (end, _) in name.match_indices('/') {
+                self.pass(&mut way, root, &name[..end], base)?;
             }
+            let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
             // A folder that status did not visit has no rules to compare: new ones, saved
             // there, can change other files too.
-            let visited = base.rules.contains_key(&fold(&folder));
+            let visited = base.visited.contains(&fold(folder));
+            let folder = path_of(root, folder);
             if !visited && RULES.contains(&fold(file).as_str()) {
                 return Err(NOT_ALONE);
             }
             way.files.push(match kind(&paths::join(&folder, file))? {
                 None => false,
-                Some(StatKind::File) => true,
+                Some(Kind::File) => true,
                 Some(_) => return Err(NOT_ALONE),
             });
             if let Entry::Vacant(chain) = way.chains.entry(folder) {
@@ -222,8 +221,8 @@ impl Run<'_> {
             for beside in base.names.beside(name).ok_or(NOT_ALONE)? {
                 self.check()?;
                 way.beside.push(match kind(&join(root, beside))? {
-                    None | Some(StatKind::File) => false,
-                    Some(StatKind::Directory) => true,
+                    None | Some(Kind::File) => false,
+                    Some(Kind::Directory) => true,
                     Some(_) => return Err(NOT_ALONE),
                 });
             }
@@ -232,24 +231,26 @@ impl Run<'_> {
     }
 
     /// One folder of the way ([`Self::way`]), looked at once.
-    fn pass(&self, way: &mut Way, root: &str, folder: &str, base: &Base) -> R<()> {
+    fn pass(&self, way: &mut Way, root: &str, name: &str, base: &Base) -> R<()> {
         self.check()?;
-        if way.folders.contains_key(folder) {
+        if way.folders.contains_key(name) {
             return Ok(());
         }
+        let folder = path_of(root, name);
         // The `.git` is asked for by the name Git opens, which the disk finds under any
         // spelling it takes for that one.
-        let plain = kind(folder)? == Some(StatKind::Directory)
-            && (folder == root || !exists(&paths::join(folder, ".git"))?);
+        let plain = kind(&folder)? == Some(Kind::Directory)
+            && (name.is_empty() || !exists(&paths::join(&folder, ".git"))?);
         if !plain {
             return Err(NOT_ALONE);
         }
-        let rules = rules_at(folder)?;
-        let known = base.rules.get(&fold(folder));
-        if known.is_some_and(|known| *known != rules) {
+        let rules = digests(&rules_at(&folder)?);
+        let key = fold(name);
+        let known = base.rules.get(&key).copied().unwrap_or_default();
+        if base.visited.contains(&key) && known != rules {
             return Err(NOT_ALONE);
         }
-        way.folders.insert(folder.to_owned(), rules);
+        way.folders.insert(name.to_owned(), rules);
         Ok(())
     }
 

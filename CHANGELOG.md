@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.77
+
+- "Refresh Git" is faster, most of all in projects with many folders. In a repository of 1,000 files it takes about 0.12 s instead of 0.37 s; with 10,000 files in 20 folders, about 0.23 s instead of 1.5 s; with 900 files in 225 nested folders, about 0.25 s instead of 2.0 s; and with 10,500 files in 1,500 folders, about 0.5 s instead of 9.4 s. Other checks of the whole project gain about the same. Some ask Git more and gain less: the first one after the project opens, after Stage or Unstage, after a new commit, after a new folder appears and after a change to the ignore rules. So does every check of a repository that is on no branch, has no commit yet, has a sparse index, or holds a link that is not a tracked file. To find what is there, GeppIO now goes through each folder once, on several threads. It asks Git about the new folders it finds together in one question, and does not ask again about a folder while the rules that decide the answer are the same.
+- The Git limit of 20,000 files and folders is now 200,000, and the message that a Git limit was exceeded says so. In a project of 100,000 files in 10,000 folders, "Refresh Git" takes about 3.4 s, a saved file about 0.1 s, and Stage or Unstage about 10 s, with the check of the project that follows it. An operation still has 15 seconds, and Stage and Unstage write nothing when fewer than 5 of them are left: at 180,000 files in 18,000 folders, a refresh takes about 6 s, and Stage is refused after about 11 s with the message about the 15 seconds.
+- With hundreds of changed files, a check of the whole project no longer reads the rule files (`.gitignore`, `.gitattributes`) of the folders above them again. In a repository of 511 files, 510 of them new, "Refresh Git" takes about 0.3 s.
+- Right before Stage or Unstage writes, GeppIO now compares the whole content of the repository's index with the one it checked. Before, it compared the files that the index lists.
+- A link that Git ignores must now stay the same during a check, as the other links already had to; otherwise the check stops. A folder that is replaced by a link, or gets a `.git` of its own, while Git reads still stops the check.
+- The limits of 512 changes, 256 KiB per text and 64 MiB of metadata are the same. The file and folder names of an index may now take 32 MiB together, instead of 16.
+- The rest is test tooling: three new timed scenarios, one with 1,500 folders and two with 100,000 files.
+
 ## 0.2.0-beta.76
 
 - "Refresh Git" is faster: in a repository of 1,000 files it takes about 0.37 s instead of 0.6 s, as GeppIO starts 3 Git programs for it instead of 8. In a repository of 900 files in 225 nested folders the gain is small: about 2.0 s instead of 2.2 s. Other checks of the whole project gain the same while Git, the repository's configuration and the current commit are the ones of the last check; the first check of a project, the first after a new commit, and those of a repository that is on no branch gain less. GeppIO now reads the repository's list of tracked files (the index) itself, asks Git for the branch, the commit and the changes at once, and does not ask again what Git already said while nothing that decides the answer changed.

@@ -5,6 +5,8 @@
 
 use std::time::SystemTime;
 
+use geppio_core::git::config::RefStorage;
+
 use super::tests::{Fixture, real_status, rows, status_of};
 use super::tests_in_place::{change, edit_at, edited, metadata, plain, plain_with};
 use super::*;
@@ -166,6 +168,74 @@ fn the_index_entries_equal_git_s_own_listing() {
             check(version, &[b"TREE", b"REUC", b"UNTR", b"IEOT", b"EOIE"]);
         }
     }
+}
+
+/// The write starts from the very bytes the patch was made from: an index that another program
+/// put there meanwhile, after the last witness, stops it, although it has the same entries, and
+/// stays as that program left it. The one the patch was made from passes.
+#[test]
+fn an_index_replaced_right_before_the_write_stops_it() {
+    let Some(fixture) = Fixture::new("index-late") else {
+        return;
+    };
+    fixture.repo_teste();
+    let (root, path) = (fixture.root(), metadata(&fixture, "index"));
+    let (bytes, time) = own(&fixture);
+    let mut touched = bytes.clone();
+    // The change time that the first entry's file had when it was added.
+    touched[12] ^= 1;
+    let end = touched.len() - SHA1.bytes();
+    let sum = SHA1.digest(&touched[..end]);
+    touched[end..].copy_from_slice(&sum);
+    let read = |bytes: &[u8]| index::ordinary(Some(bytes), SHA1).unwrap();
+    assert_eq!(read(&touched), read(&bytes), "the control");
+    let mut store = GitStore::new();
+    let mut stage = |late: &[u8]| {
+        let status = status_of(&mut store, &root);
+        let request = Request::Stage(change(&status, "src/main.ts").id);
+        LATE_WRITES.with(|c| c.borrow_mut().push(("index", late.to_vec())));
+        let result = run(&mut store, request, &root, &AtomicBool::new(false));
+        assert!(LATE_WRITES.with(|c| c.borrow().is_empty()), "{result:?}");
+        result
+    };
+    assert_eq!(stage(&touched), Err(GitFailure::stale()));
+    assert!(std::fs::read(&path).unwrap() == touched);
+    assert!(!exists(&metadata(&fixture, "index.lock")).unwrap());
+    put(&fixture, &bytes, time);
+    assert_eq!(stage(&bytes), Ok(Reply::Mutated));
+}
+
+/// A Stage that comes to its write with less time left than a write may take is refused as
+/// late, and the write does not start: the index stays as it was, with no lock, and the same
+/// change can be tried again.
+#[test]
+fn a_stage_without_the_time_for_its_write_writes_nothing() {
+    let Some(fixture) = Fixture::new("index-time") else {
+        return;
+    };
+    fixture.repo_teste();
+    let (root, path) = (fixture.root(), metadata(&fixture, "index"));
+    let before = own(&fixture);
+    let mut store = GitStore::new();
+    let request = Request::Stage(change(&status_of(&mut store, &root), "src/main.ts").id);
+    let mut stage = |limits: Limits| {
+        let cancel = AtomicBool::new(false);
+        edit_at("apply", true, || {});
+        let result = run_with(&mut store, request.clone(), &root, &cancel, limits);
+        let started = edited();
+        OBJECTS_EDIT.with(|e| *e.borrow_mut() = None);
+        (result.map_err(|failure| failure.kind), started)
+    };
+    // Just under the least time that lets a write start.
+    let late = Limits {
+        timeout: Duration::from_millis(4_990),
+        ..Limits::default()
+    };
+    assert_eq!(stage(late), (Err(GitError::Timeout), false));
+    assert_eq!(own(&fixture), before);
+    assert!(!exists(&metadata(&fixture, "index.lock")).unwrap());
+    assert_eq!(stage(Limits::default()), (Ok(Reply::Mutated), true));
+    assert!(std::fs::read(&path).unwrap() != before.0);
 }
 
 /// The rows plain Git gives with the options of this boundary's status.
@@ -424,7 +494,7 @@ fn a_project_of_ten_thousand_files_gets_a_status() {
     let mut store = GitStore::new();
     let status = status_of(&mut store, &fixture.root());
     assert_eq!(rows(&status), real_status(&fixture));
-    assert_eq!(store.take_timing().programs, 8);
+    assert_eq!(store.take_timing().programs, 6);
     let within = |nodes: usize| {
         let limits = Limits {
             nodes,

@@ -31,9 +31,9 @@
       },
       "git-save": {
         "taken": {
-          "date": "2026-12-22",
-          "version": "0.2.0-beta.76",
-          "commit": "3e47843260c36d775c50e01477f4680c6211a2ba7134b065b6a94a8ddd298a19 with the change of 0.2.0-beta.76 in the worktree",
+          "date": "2026-12-23",
+          "version": "0.2.0-beta.77",
+          "commit": "fbbfae4d5b0b676729fb506b5657887b10d0ce901a0b9f9a7136ab3986828a54 with the change of 0.2.0-beta.77 in the worktree",
           "build": "perf",
           "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured, each run's median, and per Git phase the median of the 15"
         },
@@ -46,39 +46,39 @@
           "theme": "light",
           "windows_build": "10.0.26200",
           "git": "git version 2.56.1.windows.2, as the application locates it",
-          "load_percent": "3 to 37 at the start and end of the runs",
+          "load_percent": "2 to 11 at the start and end of the runs",
           "note": "Measured by the application itself (stats' since_input) from the input to the end of the first frame painted after it showed the result. The fixtures are generated anew for each run; their Git objects are written just before the run."
         },
         "t-git-save": {
           "samples_us": [
             [
-              86278,
-              86541,
-              87030,
-              92747,
-              86175
+              85099,
+              85991,
+              85104,
+              85083,
+              85298
             ],
             [
-              91155,
-              86987,
-              87508,
-              85910,
-              85620
+              93228,
+              86859,
+              87085,
+              87352,
+              85997
             ],
             [
-              85354,
-              92702,
-              85053,
-              92709,
-              93008
+              94385,
+              86574,
+              86825,
+              86110,
+              88107
             ]
           ],
           "run_medians_us": [
-            86541,
-            86987,
-            92702
+            85104,
+            87085,
+            86825
           ],
-          "median_us": 86987,
+          "median_us": 86574,
           "frames_to_shown": [
             [
               5,
@@ -102,24 +102,24 @@
               5
             ]
           ],
-          "longest_frame_median_us": 2950,
+          "longest_frame_median_us": 2903,
           "phases_median_us": {
-            "witness": 3661,
-            "copy": 2664,
-            "objects": 597,
+            "witness": 3342,
+            "copy": 2660,
+            "objects": 490,
             "setup": 0,
             "walk": 0,
             "ignore": 0,
-            "status": 54328,
+            "status": 55330,
             "parse": 2,
-            "verify": 2363,
-            "unfinished": 5,
-            "cleanup": 1994
+            "verify": 2032,
+            "unfinished": 4,
+            "cleanup": 1925
           },
           "query_median_us": {
             "wait": 24,
-            "run": 66236,
-            "deliver": 82,
+            "run": 66240,
+            "deliver": 72,
             "apply": 2
           },
           "programs": 1,
@@ -131,33 +131,33 @@
         "t-git-save-10000": {
           "samples_us": [
             [
-              85343,
-              92111,
-              84615,
-              92778,
-              91974
+              84877,
+              86211,
+              92133,
+              92370,
+              85470
             ],
             [
-              85261,
-              86028,
-              93763,
-              92669,
-              84989
+              85497,
+              92397,
+              86776,
+              88076,
+              88046
             ],
             [
-              87818,
-              93893,
-              87615,
-              94643,
-              87532
+              86521,
+              86732,
+              86745,
+              87218,
+              85551
             ]
           ],
           "run_medians_us": [
-            91974,
-            86028,
-            87818
+            86211,
+            88046,
+            86732
           ],
-          "median_us": 87818,
+          "median_us": 86745,
           "frames_to_shown": [
             [
               5,
@@ -181,24 +181,24 @@
               5
             ]
           ],
-          "longest_frame_median_us": 3411,
+          "longest_frame_median_us": 3432,
           "phases_median_us": {
-            "witness": 3893,
-            "copy": 3562,
-            "objects": 436,
+            "witness": 3373,
+            "copy": 3001,
+            "objects": 319,
             "setup": 0,
             "walk": 0,
             "ignore": 0,
-            "status": 54920,
+            "status": 55120,
             "parse": 2,
-            "verify": 2579,
+            "verify": 2028,
             "unfinished": 4,
-            "cleanup": 1996
+            "cleanup": 2063
           },
           "query_median_us": {
-            "wait": 24,
-            "run": 68073,
-            "deliver": 73,
+            "wait": 25,
+            "run": 66038,
+            "deliver": 72,
             "apply": 2
           },
           "programs": 1,
@@ -210,33 +210,33 @@
         "t-git-save-sha256": {
           "samples_us": [
             [
-              86208,
-              87609,
-              87013,
-              86712,
-              87943
+              87286,
+              79990,
+              85768,
+              80230,
+              87161
             ],
             [
-              85287,
-              86529,
-              84695,
-              92139,
-              85904
+              85964,
+              87415,
+              86236,
+              95390,
+              86535
             ],
             [
-              92375,
-              92346,
-              85082,
-              92054,
-              84487
+              85489,
+              85038,
+              85277,
+              85005,
+              92441
             ]
           ],
           "run_medians_us": [
-            87013,
-            85904,
-            92054
+            85768,
+            86535,
+            85277
           ],
-          "median_us": 86712,
+          "median_us": 85964,
           "frames_to_shown": [
             [
               5,
@@ -260,24 +260,24 @@
               5
             ]
           ],
-          "longest_frame_median_us": 2944,
+          "longest_frame_median_us": 2992,
           "phases_median_us": {
-            "witness": 3747,
-            "copy": 2722,
-            "objects": 591,
+            "witness": 3311,
+            "copy": 2715,
+            "objects": 493,
             "setup": 0,
             "walk": 0,
             "ignore": 0,
-            "status": 54952,
+            "status": 55053,
             "parse": 2,
-            "verify": 2419,
-            "unfinished": 5,
-            "cleanup": 1961
+            "verify": 2058,
+            "unfinished": 4,
+            "cleanup": 1968
           },
           "query_median_us": {
-            "wait": 24,
-            "run": 67085,
-            "deliver": 86,
+            "wait": 25,
+            "run": 65646,
+            "deliver": 75,
             "apply": 2
           },
           "programs": 1,
@@ -289,33 +289,33 @@
         "t-git-save-deep": {
           "samples_us": [
             [
-              94341,
-              99650,
-              99791,
-              105745,
-              93967
+              93049,
+              92392,
+              93296,
+              94146,
+              93411
             ],
             [
-              89630,
-              99832,
-              95998,
-              97949,
-              96964
+              91674,
+              93875,
+              92878,
+              93844,
+              93194
             ],
             [
-              91086,
-              97632,
-              90151,
-              98376,
-              90033
+              92811,
+              93372,
+              93018,
+              93067,
+              91981
             ]
           ],
           "run_medians_us": [
-            99650,
-            96964,
-            91086
+            93296,
+            93194,
+            93018
           ],
-          "median_us": 96964,
+          "median_us": 93067,
           "frames_to_shown": [
             [
               5,
@@ -339,24 +339,24 @@
               5
             ]
           ],
-          "longest_frame_median_us": 3978,
+          "longest_frame_median_us": 3975,
           "phases_median_us": {
-            "witness": 4821,
-            "copy": 4361,
-            "objects": 411,
+            "witness": 4321,
+            "copy": 4295,
+            "objects": 304,
             "setup": 0,
             "walk": 0,
             "ignore": 0,
-            "status": 54511,
+            "status": 54443,
             "parse": 2,
-            "verify": 3174,
+            "verify": 2832,
             "unfinished": 5,
-            "cleanup": 1939
+            "cleanup": 1968
           },
           "query_median_us": {
             "wait": 23,
-            "run": 70004,
-            "deliver": 82,
+            "run": 68701,
+            "deliver": 74,
             "apply": 2
           },
           "programs": 1,
@@ -368,9 +368,9 @@
       },
       "git-refresh": {
         "taken": {
-          "date": "2026-12-22",
-          "version": "0.2.0-beta.76",
-          "commit": "3e47843260c36d775c50e01477f4680c6211a2ba7134b065b6a94a8ddd298a19 with the change of 0.2.0-beta.76 in the worktree",
+          "date": "2026-12-23",
+          "version": "0.2.0-beta.77",
+          "commit": "fbbfae4d5b0b676729fb506b5657887b10d0ce901a0b9f9a7136ab3986828a54 with the change of 0.2.0-beta.77 in the worktree",
           "build": "perf",
           "value": "3 runs of scripts/uitest.sh perf <scenario>, each one input set aside and 5 measured; the median of the 15 measured, each run's median, and per Git phase the median of the 15"
         },
@@ -383,39 +383,39 @@
           "theme": "light",
           "windows_build": "10.0.26200",
           "git": "git version 2.56.1.windows.2, as the application locates it",
-          "load_percent": "3 to 37 at the start and end of the runs",
+          "load_percent": "2 to 11 at the start and end of the runs",
           "note": "Measured by the application itself (stats' since_input) from the input to the end of the first frame painted after it showed the result. The fixtures are generated anew for each run; their Git objects are written just before the run."
         },
         "t-git-refresh": {
           "samples_us": [
             [
-              374467,
-              374642,
-              380849,
-              379926,
-              367602
+              123391,
+              116690,
+              109000,
+              123407,
+              123133
             ],
             [
-              388049,
-              373647,
-              373655,
-              387768,
-              367490
+              117338,
+              123355,
+              123807,
+              117498,
+              117589
             ],
             [
-              368497,
-              369041,
-              375144,
-              374973,
-              374586
+              109067,
+              122493,
+              122552,
+              122834,
+              116324
             ]
           ],
           "run_medians_us": [
-            374642,
-            373655,
-            374586
+            123133,
+            117589,
+            122493
           ],
-          "median_us": 374586,
+          "median_us": 122493,
           "frames_to_shown": [
             [
               2,
@@ -439,27 +439,27 @@
               2
             ]
           ],
-          "longest_frame_median_us": 1802,
+          "longest_frame_median_us": 1734,
           "phases_median_us": {
-            "witness": 13438,
-            "copy": 12030,
-            "objects": 19471,
-            "setup": 1076,
-            "walk": 102844,
-            "ignore": 89252,
-            "status": 87365,
+            "witness": 4934,
+            "copy": 6763,
+            "objects": 6859,
+            "setup": 1099,
+            "walk": 7789,
+            "ignore": 0,
+            "status": 79169,
             "parse": 5,
-            "verify": 38817,
-            "unfinished": 112,
-            "cleanup": 2486
+            "verify": 7162,
+            "unfinished": 8,
+            "cleanup": 2507
           },
           "query_median_us": {
             "wait": 2,
-            "run": 367001,
-            "deliver": 64,
+            "run": 116366,
+            "deliver": 68,
             "apply": 2
           },
-          "programs": 3,
+          "programs": 1,
           "copied_files": 3,
           "copied_bytes": 80493,
           "fixture": "1,001 tracked files (10 folders of 100 files of 13,600 bytes of generated text, and notes.txt), one commit, 1,013 loose object files of 10,437,689 bytes",
@@ -468,33 +468,33 @@
         "t-git-refresh-10000": {
           "samples_us": [
             [
-              1477200,
-              1477353,
-              1469601,
-              1476881,
-              1469438
+              235797,
+              234725,
+              223528,
+              242827,
+              222697
             ],
             [
-              1471518,
-              1471158,
-              1464122,
-              1471427,
-              1456481
+              235282,
+              228759,
+              228059,
+              228155,
+              228605
             ],
             [
-              1498653,
-              1470176,
-              1477313,
-              1484603,
-              1476867
+              234427,
+              236380,
+              235192,
+              229033,
+              237177
             ]
           ],
           "run_medians_us": [
-            1476881,
-            1471158,
-            1477313
+            234725,
+            228605,
+            235192
           ],
-          "median_us": 1471518,
+          "median_us": 234427,
           "frames_to_shown": [
             [
               2,
@@ -518,27 +518,27 @@
               2
             ]
           ],
-          "longest_frame_median_us": 1794,
+          "longest_frame_median_us": 1697,
           "phases_median_us": {
-            "witness": 16228,
-            "copy": 11603,
-            "objects": 1028,
-            "setup": 7115,
-            "walk": 867120,
-            "ignore": 98433,
-            "status": 394166,
+            "witness": 7846,
+            "copy": 6837,
+            "objects": 915,
+            "setup": 7972,
+            "walk": 24170,
+            "ignore": 0,
+            "status": 164400,
             "parse": 5,
-            "verify": 68628,
-            "unfinished": 990,
-            "cleanup": 2725
+            "verify": 12402,
+            "unfinished": 9,
+            "cleanup": 2604
           },
           "query_median_us": {
             "wait": 2,
-            "run": 1469023,
-            "deliver": 68,
+            "run": 227032,
+            "deliver": 63,
             "apply": 2
           },
-          "programs": 3,
+          "programs": 1,
           "copied_files": 3,
           "copied_bytes": 800794,
           "fixture": "10,001 tracked files (20 folders of 500 files of 6,800 bytes of generated text, and notes.txt), one commit, one pack: 4 object files of 52,440,511 bytes",
@@ -547,33 +547,33 @@
         "t-git-refresh-deep": {
           "samples_us": [
             [
-              1977724,
-              1977517,
-              2018995,
-              1998361,
-              1990404
+              269774,
+              262915,
+              241713,
+              256571,
+              256833
             ],
             [
-              1971011,
-              1963534,
-              1996682,
-              1984647,
-              1970445
+              256498,
+              256145,
+              249463,
+              243183,
+              249638
             ],
             [
-              1964841,
-              1985612,
-              2068920,
-              1978681,
-              1993791
+              255314,
+              276262,
+              262571,
+              254915,
+              248243
             ]
           ],
           "run_medians_us": [
-            1990404,
-            1971011,
-            1985612
+            256833,
+            249638,
+            255314
           ],
-          "median_us": 1984647,
+          "median_us": 256145,
           "frames_to_shown": [
             [
               2,
@@ -597,30 +597,109 @@
               2
             ]
           ],
-          "longest_frame_median_us": 1795,
+          "longest_frame_median_us": 1779,
           "phases_median_us": {
-            "witness": 114174,
-            "copy": 140053,
-            "objects": 1029,
-            "setup": 1613,
-            "walk": 481897,
-            "ignore": 286143,
-            "status": 104332,
+            "witness": 14641,
+            "copy": 40240,
+            "objects": 955,
+            "setup": 1809,
+            "walk": 22904,
+            "ignore": 0,
+            "status": 118724,
             "parse": 7,
-            "verify": 835797,
-            "unfinished": 206,
-            "cleanup": 10815
+            "verify": 39979,
+            "unfinished": 14,
+            "cleanup": 10416
           },
           "query_median_us": {
             "wait": 2,
-            "run": 1976224,
-            "deliver": 74,
+            "run": 249367,
+            "deliver": 68,
             "apply": 2
           },
-          "programs": 7,
+          "programs": 1,
           "copied_files": 83,
           "copied_bytes": 92177,
           "fixture": "901 tracked files (225 folders of 4 files of 6,800 bytes of generated text, nested three to a folder, and notes.txt five folders down), one commit, 80 tags, one pack: 4 object files of 4,741,085 bytes",
+          "outcome": "each Refresh was answered by one status of the whole project, which showed the changed file and nothing else"
+        },
+        "t-git-refresh-folders": {
+          "samples_us": [
+            [
+              521175,
+              528052,
+              555702,
+              539784,
+              528004
+            ],
+            [
+              521479,
+              528351,
+              546965,
+              526281,
+              513821
+            ],
+            [
+              526910,
+              519089,
+              518944,
+              539067,
+              532711
+            ]
+          ],
+          "run_medians_us": [
+            528052,
+            526281,
+            526910
+          ],
+          "median_us": 528004,
+          "frames_to_shown": [
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            [
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          ],
+          "longest_frame_median_us": 1782,
+          "phases_median_us": {
+            "witness": 8714,
+            "copy": 6804,
+            "objects": 901,
+            "setup": 14747,
+            "walk": 94000,
+            "ignore": 0,
+            "status": 283951,
+            "parse": 6,
+            "verify": 106570,
+            "unfinished": 45,
+            "cleanup": 2637
+          },
+          "query_median_us": {
+            "wait": 2,
+            "run": 520736,
+            "deliver": 69,
+            "apply": 2
+          },
+          "programs": 1,
+          "copied_files": 3,
+          "copied_bytes": 1007125,
+          "fixture": "10,501 tracked files (1,500 folders of 7 files of 1,000 bytes of generated text, nested five to a folder, and notes.txt five folders down), one commit, one pack: 4 object files of 9,037,789 bytes",
           "outcome": "each Refresh was answered by one status of the whole project, which showed the changed file and nothing else"
         }
       },
