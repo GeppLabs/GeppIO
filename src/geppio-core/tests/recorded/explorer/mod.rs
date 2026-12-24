@@ -1,15 +1,18 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
 //! child lookup, folder listings, the grant's store, what it holds ([`held`]), the entries that
 //! the system gives no access to ([`unavailable`]), what a write adds to it ([`writes`]) and when
-//! it lists nothing for one ([`in_place`]), the files a project remembers ([`remembered`]), the
+//! it lists nothing for one ([`in_place`]), what another program changed ([`looks`]) and the
+//! session that follows it ([`follows`]), the files a project remembers ([`remembered`]), the
 //! tree session with what it has to say ([`news`]) and listings in pages ([`paging`]), run against
 //! the in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the n-th id).
 
 mod by_index;
 mod fake;
+mod follows;
 mod grant_copy;
 mod held;
 mod in_place;
+mod looks;
 mod news;
 mod paging;
 mod remembered;

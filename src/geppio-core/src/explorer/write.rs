@@ -116,7 +116,8 @@ pub struct Receipt {
     pub outcome: Outcome,
     pub message: Text,
     /// The receiving folder's listing, as the grant holds it: with what a confirmed write made
-    /// or renamed, or with what already has the refused name.
+    /// or renamed, with what already has the refused name, or as the checks found it
+    /// ([`Self::after_checks`]).
     pub listing: Option<Arc<Listed>>,
     /// Whether that listing is known to be all that the folder holds. Otherwise the folder is
     /// listed again after a write that was not refused.
@@ -132,6 +133,17 @@ impl Receipt {
             message: message.into(),
             listing: None,
             proven: false,
+        }
+    }
+    /// The receipt of a write whose checks may have listed the receiving folder, which the grant
+    /// held as `before` and holds as `now`: with the new listing, whatever became of the write.
+    /// The Explorer shows what the grant holds, and a look at the folder compares the disk with
+    /// that alone ([`DirectoryStore::look`](super::DirectoryStore::look)).
+    pub fn after_checks(self, before: Option<&Arc<Listed>>, now: Option<Arc<Listed>>) -> Self {
+        let other = now.filter(|now| !before.is_some_and(|before| Arc::ptr_eq(before, now)));
+        Self {
+            listing: self.listing.or(other),
+            ..self
         }
     }
     /// The unconfirmed outcome ([`UNCONFIRMED`]).

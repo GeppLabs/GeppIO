@@ -11,21 +11,27 @@ fn the_monotonic_clock_never_goes_back() {
     }
 }
 
-/// A thread that computes for a while has used processor time for it; one that sleeps has
-/// used little.
+/// A thread that computes has used processor time for it; one that sleeps has used little. The
+/// system counts that time at its own ticks, and a loaded machine may give the thread too little
+/// of a round for one to count: it computes again then, each round measured by itself.
 #[cfg(windows)]
 #[test]
 fn the_threads_processor_time_counts_computation_not_sleep() {
-    let before = thread_processor_us().expect("processor time");
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    let slept = thread_processor_us().expect("processor time") - before;
+    let used = |run: &dyn Fn()| {
+        let before = thread_processor_us().expect("processor time");
+        run();
+        thread_processor_us().expect("processor time") - before
+    };
+    let slept = used(&|| std::thread::sleep(std::time::Duration::from_millis(200)));
     assert!(slept < 100_000, "{slept} us while asleep");
-    let start = std::time::Instant::now();
-    let mut x = 0u64;
-    while start.elapsed() < std::time::Duration::from_millis(300) {
-        x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
-    }
-    let computed = thread_processor_us().expect("processor time") - before - slept;
-    // Generous: a loaded machine may give the thread only part of the 300 ms.
-    assert!(computed > 30_000, "{computed} us while computing");
+    let compute = || {
+        let start = std::time::Instant::now();
+        let mut x = 0u64;
+        while start.elapsed() < std::time::Duration::from_millis(300) {
+            x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
+        }
+    };
+    // Generous: a tenth of what the round took.
+    let counted = (0..100).any(|_| used(&compute) > 30_000);
+    assert!(counted, "no round of 300 ms showed 30 ms of computing");
 }

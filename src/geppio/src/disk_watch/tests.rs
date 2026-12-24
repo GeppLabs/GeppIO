@@ -1,3 +1,5 @@
+use std::pin::Pin;
+use std::task::{Context, Waker};
 use std::time::Instant;
 
 use super::*;
@@ -74,6 +76,167 @@ fn a_short_name_can_be_an_open_file() {
     ] {
         assert_eq!(named(What::Removed, path), documents, "{path}");
     }
+}
+
+const ROOT: NodeId = NodeId(1);
+const SRC: NodeId = NodeId(2);
+const UI: NodeId = NodeId(5);
+
+/// The project's folder, `src` and `src\ui`, whose entries show.
+fn folders() -> HashMap<NodeId, String> {
+    let shown = [(ROOT, ""), (SRC, "src"), (UI, r"src\ui")];
+    shown.map(|(id, path)| (id, path.to_owned())).into()
+}
+
+fn names(said: &[(&str, bool)]) -> Names {
+    let mut names = Names::default();
+    for (name, there) in said {
+        names.hear(name, *there);
+    }
+    names
+}
+
+/// What is heard of the folders that show, from `changes`.
+fn told(changes: &[(What, &str)]) -> HashMap<NodeId, Names> {
+    let watching = unopened(&[]);
+    watching.show(&folders());
+    watching.hears(changes);
+    watching.take_changed()
+}
+
+/// An entry that came or went is told of its own folder, with its name. What happens in a folder
+/// that does not show, in `.git`, or inside a file is told of none.
+#[test]
+fn only_the_entries_of_a_folder_that_shows_matter() {
+    for (path, folder, name) in [
+        ("notes.txt", ROOT, "notes.txt"),
+        ("src", ROOT, "src"),
+        (r"src\ui", SRC, "ui"),
+        (r"src\ui\main.rs", UI, "main.rs"),
+        (r"SRC\UI\Main.RS", UI, "Main.RS"),
+        (r"src\.gitignore", SRC, ".gitignore"),
+    ] {
+        for (what, there) in [
+            (What::Added, true),
+            (What::RenamedTo, true),
+            (What::Removed, false),
+            (What::RenamedFrom, false),
+        ] {
+            let expected = HashMap::from([(folder, names(&[(name, there)]))]);
+            assert_eq!(told(&[(what, path)]), expected, "{what:?} {path}");
+        }
+        assert_eq!(told(&[(What::Modified, path)]), HashMap::new(), "{path}");
+    }
+    for path in [
+        r"target\debug\main.o",
+        r"src\ux\main.rs",
+        r"src\ui\deep\x.rs",
+        ".git",
+        r".git\index.lock",
+        r"src\.GIT",
+        r"src\.git\HEAD",
+    ] {
+        assert_eq!(told(&[(What::Added, path)]), HashMap::new(), "{path}");
+    }
+}
+
+/// The names of one folder are gathered, each with the last thing said of it, until there are too
+/// many.
+#[test]
+fn the_names_of_a_folder_are_gathered() {
+    let heard = told(&[
+        (What::Added, r"src\a.tmp"),
+        (What::RenamedFrom, r"src\a.tmp"),
+        (What::RenamedTo, r"src\a.rs"),
+        (What::Added, r"other\b.rs"),
+        (What::Removed, r"src\c.rs"),
+    ]);
+    let all = names(&[("a.tmp", false), ("a.rs", true), ("c.rs", false)]);
+    assert_eq!(heard, HashMap::from([(SRC, all)]));
+    let burst: Vec<String> = (0..1_000).map(|n| format!(r"src\ui\{n}.o")).collect();
+    let burst: Vec<_> = burst.iter().map(|path| (What::Added, &**path)).collect();
+    let mut many = names(&[]);
+    (0..1_000).for_each(|n| many.hear(&format!("{n}.o"), true));
+    assert_eq!(told(&burst), HashMap::from([(UI, many)]));
+}
+
+/// A folder reported by its short name is told to every one that it can be, without the name of
+/// the entry, which may be another folder's.
+#[test]
+fn a_folder_by_its_short_name_is_told_without_the_entry_s_name() {
+    for (path, folder) in [
+        (r"SRC~1\x.rs", SRC),
+        // A folded folder's own name.
+        (r"gen~1\x.rs", SRC),
+        (r"src\UI~1\x.rs", UI),
+        (r"SRC~1\ui\x.rs", UI),
+    ] {
+        let expected = HashMap::from([(folder, names(&[]))]);
+        assert_eq!(told(&[(What::Added, path)]), expected, "{path}");
+    }
+    let both = [(What::Added, r"src\a.rs"), (What::Added, r"SRC~1\b.rs")];
+    let expected = HashMap::from([(SRC, names(&[("a.rs", true)]))]);
+    assert_eq!(told(&both), expected);
+}
+
+/// The folders are named when the watch opens, when its answer was lost and when it ends, and the
+/// documents with them. A folder shown after it opened is to be looked at by whoever shows it.
+#[test]
+fn every_folder_that_shows_is_named_when_the_names_are_not_known() {
+    let watching = unopened(&files());
+    assert!(!watching.show(&folders()), "it opens");
+    assert_eq!(watching.take_changed(), HashMap::new());
+    let all = || {
+        folders()
+            .into_keys()
+            .map(|id| (id, Names::default()))
+            .collect()
+    };
+    watching.opens();
+    assert_eq!(watching.take_changed(), all());
+    assert_eq!(watching.take_changed(), HashMap::new(), "taken");
+    assert!(watching.show(&folders()));
+    watching.take();
+    watching.loses();
+    assert_eq!(watching.take_changed(), all());
+    assert_eq!(watching.take(), BTreeSet::from([MAIN, NOTES]));
+    assert!(!watching.is_over(), "it goes on");
+    watching.hears(&[(What::Added, r"src\x.rs")]);
+    watching.ends();
+    let mut ended: HashMap<NodeId, Names> = all();
+    ended.insert(SRC, names(&[("x.rs", true)]));
+    assert_eq!(watching.take_changed(), ended);
+}
+
+/// The interface is woken for a folder or a document that does not wait to be taken yet, however
+/// much is heard of the ones that do.
+#[test]
+fn what_waits_to_be_taken_wakes_nobody_again() {
+    let watching = unopened(&files());
+    let woken = || {
+        let mut wait = watching.shared.signal.wait();
+        let asked = &mut Context::from_waker(Waker::noop());
+        Pin::new(&mut wait).poll(asked).is_ready()
+    };
+    watching.show(&folders());
+    assert!(!woken());
+    watching.opens();
+    assert!(woken(), "each is to be looked at");
+    watching.hears(&[(What::Added, r"src\x.rs"), (What::Modified, "notes.txt")]);
+    assert!(!woken(), "they wait already");
+    watching.take();
+    watching.take_changed();
+    for n in 0..3 {
+        watching.hears(&[(What::Added, &format!(r"src\{n}.rs"))]);
+        assert_eq!(woken(), n == 0, "{n}");
+    }
+    watching.hears(&[(What::Added, r"src\ui\x.rs")]);
+    assert!(woken(), "another folder");
+    watching.hears(&[(What::Modified, "notes.txt")]);
+    assert!(woken(), "a document");
+    let all = [("0.rs", true), ("1.rs", true), ("2.rs", true)];
+    let heard = watching.take_changed();
+    assert_eq!(heard[&SRC], names(&all), "nothing of it is lost");
 }
 
 /// A folder that nobody opens, for the rules that need no system.
@@ -155,10 +318,9 @@ fn a_refused_watch_is_over_and_names_nothing() {
 #[cfg(windows)]
 mod real {
     use std::path::Path;
-    use std::pin::Pin;
     use std::sync::Weak;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::task::{Context, Wake, Waker};
+    use std::task::Wake;
     use std::thread::Thread;
 
     use super::*;
@@ -293,6 +455,86 @@ mod real {
         assert_eq!(followed.heard(), BTreeSet::from([MAIN]));
         std::fs::rename(&to, &from).expect("and renamed back");
         assert_eq!(followed.heard(), BTreeSet::from([MAIN]));
+        followed.ends();
+    }
+
+    /// The entries of the folders that show, and no other ones: a build that fills a folded folder
+    /// and commits, and writes inside the files that show, wakes nothing.
+    #[test]
+    fn a_change_in_a_folder_that_does_not_show_wakes_nothing() {
+        let followed = Followed::new();
+        let (out, git) = (
+            followed.folder().join("out"),
+            followed.folder().join(".git"),
+        );
+        std::fs::create_dir(&out).expect("a folder of another program");
+        std::fs::create_dir(&git).expect("another one");
+        followed.watching.show(&folders());
+        // What was made until now is heard, or not, by the time this is.
+        let deep = followed.folder().join("src").join("ui");
+        let fence = |name: &str| {
+            write(&deep.join(name), "");
+            let mut heard = HashMap::new();
+            while !heard.contains_key(&UI) {
+                assert!(followed.heard().is_empty(), "no open file changed");
+                heard.extend(followed.watching.take_changed());
+            }
+            heard
+        };
+        fence("first.txt");
+        let woken = || followed.woken.times.load(Ordering::SeqCst);
+        assert!(followed.is_quiet());
+        let before = woken();
+        for n in 0..1_000 {
+            write(&out.join(format!("{n}.o")), "object");
+            if n % 10 == 0 {
+                write(&git.join(format!("{n}.lock")), "lock");
+                write(&deep.join("first.txt"), &"text ".repeat(n));
+            }
+        }
+        assert!(followed.is_quiet(), "nothing of it matters");
+        let heard = fence("last.txt");
+        assert_eq!(heard, HashMap::from([(UI, names(&[("last.txt", true)]))]));
+        assert_eq!(woken(), before + 1);
+        followed.ends();
+    }
+
+    /// What the system says of an entry that is made, moved to another folder, renamed, replaced and
+    /// removed is told of the folders it was and is in.
+    #[test]
+    fn what_is_done_to_an_entry_is_told_of_its_folders() {
+        let followed = Followed::new();
+        followed.watching.show(&folders());
+        let (root, src) = (followed.folder().to_owned(), followed.folder().join("src"));
+        // Waits until all that was told since the last call is `expected`.
+        let told = |expected: &[(NodeId, &[(&str, bool)])]| {
+            let expected = expected.iter().map(|(folder, said)| (*folder, names(said)));
+            let expected: HashMap<NodeId, Names> = expected.collect();
+            let start = Instant::now();
+            let mut all: HashMap<NodeId, Names> = HashMap::new();
+            // The answers may split what one thing did.
+            while all != expected {
+                assert!(start.elapsed() < BOUND, "{all:?}, not {expected:?}");
+                followed.heard();
+                for (id, names) in followed.watching.take_changed() {
+                    all.entry(id).or_default().extend(names);
+                }
+            }
+        };
+        write(&root.join("a.txt"), "alpha");
+        told(&[(ROOT, &[("a.txt", true)])]);
+        std::fs::rename(root.join("a.txt"), src.join("a.txt")).expect("moved");
+        told(&[(ROOT, &[("a.txt", false)]), (SRC, &[("a.txt", true)])]);
+        std::fs::rename(src.join("a.txt"), src.join("b.txt")).expect("renamed");
+        told(&[(SRC, &[("a.txt", false), ("b.txt", true)])]);
+        write(&src.join("c.txt"), "another");
+        told(&[(SRC, &[("c.txt", true)])]);
+        std::fs::rename(src.join("c.txt"), src.join("b.txt")).expect("moved over it");
+        told(&[(SRC, &[("b.txt", true), ("c.txt", false)])]);
+        std::fs::create_dir(src.join("lib")).expect("a folder");
+        told(&[(SRC, &[("lib", true)])]);
+        std::fs::remove_file(src.join("b.txt")).expect("removed");
+        told(&[(SRC, &[("b.txt", false)])]);
         followed.ends();
     }
 

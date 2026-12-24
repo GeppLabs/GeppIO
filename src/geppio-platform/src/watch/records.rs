@@ -64,6 +64,14 @@ pub struct Change<'a> {
 /// system, which compares names without regard to letter case. A short name is another name of
 /// its file: no comparison of names can tell that.
 pub fn same_path(a: &str, b: &str) -> bool {
+    // Most paths are ASCII, whose letters need no table of the system's: compared in place.
+    if a.is_ascii() && b.is_ascii() {
+        return if cfg!(windows) {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
+        };
+    }
     // Names compare unit by unit, so two of different lengths are never the same.
     if a.encode_utf16().count() != b.encode_utf16().count() {
         return false;

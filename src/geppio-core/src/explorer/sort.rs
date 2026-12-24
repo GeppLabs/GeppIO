@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use super::NodeKind;
+use super::{ExplorerNode, NodeKind};
 use crate::order::{compare_names, folded};
 
 /// The comparator for two `(name, kind)` pairs.
@@ -15,14 +15,32 @@ pub fn compare(a: (&str, NodeKind), b: (&str, NodeKind)) -> Ordering {
         .then_with(|| compare_names(a.0, b.0))
 }
 
+/// What a name is found by in this order: its group, folders first, and its folded text.
+fn place(name: &str, kind: NodeKind) -> (bool, Cow<'_, str>) {
+    (kind != NodeKind::Directory, folded(name))
+}
+
+/// Whether one of `nodes`, which are in this order, has `name`, in any letter case.
+pub(super) fn has(nodes: &[ExplorerNode], name: &str) -> bool {
+    [NodeKind::Directory, NodeKind::File]
+        .into_iter()
+        .any(|kind| {
+            let wanted = place(name, kind);
+            let at = nodes.partition_point(|node| place(&node.name, node.kind) < wanted);
+            nodes
+                .get(at)
+                .is_some_and(|node| place(&node.name, node.kind) == wanted)
+        })
+}
+
 /// Sorts `items` stably by [`compare`] of their `(name, kind)`. Each name is folded once, and
 /// copied only when that changes it: a folder may hold very many.
 pub fn sort_by_name<T>(items: &mut [T], key: impl Fn(&T) -> (&str, NodeKind)) {
-    let keys: Vec<(bool, Cow<'_, str>, &str)> = items
+    let keys: Vec<((bool, Cow<'_, str>), &str)> = items
         .iter()
         .map(|item| {
             let (name, kind) = key(item);
-            (kind != NodeKind::Directory, folded(name), name)
+            (place(name, kind), name)
         })
         .collect();
     let mut order: Vec<usize> = (0..keys.len()).collect();

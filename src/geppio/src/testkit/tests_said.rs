@@ -686,18 +686,20 @@ fn a_message_in_a_row_is_news_once() {
     assert_eq!(heard(&[&fast]), Some(INPUT_TOO_FAST));
 }
 
+/// Why the test channel does not take the window for idle; nothing when it does.
+pub(super) fn busy(app: &mut ViewTest<Workbench>) -> Vec<&'static str> {
+    app.update(|wb, window, cx| {
+        let state = wb.app_state(0.0, window, cx);
+        crate::channel::busy_reasons(false, &state)
+    })
+}
+
 /// The test channel does not take the window for idle while an answer of Quick Open is still to be
 /// said.
 #[gpui::test]
 fn the_window_is_idle_once_quick_open_said_its_answer(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
-    let busy = |app: &mut ViewTest<Workbench>| {
-        app.update(|wb, window, cx| {
-            let state = wb.app_state(0.0, window, cx);
-            crate::channel::busy_reasons(false, &state)
-        })
-    };
     app.click("code-quick-open");
     app.advance(Duration::from_millis(POLL_MS));
     assert_eq!(busy(app), [""; 0]);

@@ -193,8 +193,8 @@ fn errors(state: &Value) -> Option<usize> {
 }
 
 /// Another program writes the open `notes.txt`: a tab without changes takes the text, one with
-/// a change keeps it and says so until the file is as before, and a deleted file keeps its tab.
-/// Nothing in the window is touched for it.
+/// a change keeps it and says so until the file is as before, and a deleted file keeps its tab
+/// while its row leaves the tree. Nothing in the window is touched for it.
 fn on_disk(s: &mut Session) -> Result<(), Failure> {
     const LONGER: &str = "alpha\nbeta\ngamma\ndelta\n";
 

@@ -584,7 +584,7 @@ fn files_are_followed_without_their_project(cx: &mut TestAppContext) {
     follow(app, "notes.txt");
     app.click("explorer-release");
     let own = app.read(|wb, _| {
-        let watches = wb.documents.follow.watches().iter();
+        let watches = wb.disk.watches().iter();
         watches
             .map(|watch| watch.folder().reach == Reach::Folder)
             .collect::<Vec<_>>()
@@ -599,8 +599,8 @@ fn files_are_followed_without_their_project(cx: &mut TestAppContext) {
     close_tab_named(app, "notes.txt");
     let follow = |app: &ViewTest<Workbench>| {
         app.read(|wb, _| {
-            let follow = &wb.documents.follow;
-            (follow.watches().len(), follow.waits().len())
+            let files = wb.documents.follow.waits();
+            (wb.disk.watches().len(), files.len())
         })
     };
     assert_eq!(follow(app), (0, 0));

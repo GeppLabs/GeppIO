@@ -108,14 +108,18 @@ impl Holds {
 #[derive(Clone, Debug)]
 pub(super) struct Folder {
     listing: Arc<Listed>,
-    /// Each child's identity, frozen when it was listed, in the listing's order.
-    identities: Box<[FileId]>,
+    /// Each child's identity, frozen when it was listed, in the listing's order. A look shares
+    /// both ([`super::Look`]), and while it does a change of either gives this folder another
+    /// address for it ([`Folder::is`]).
+    identities: Arc<[FileId]>,
     /// What it holds below it, at every depth.
     under: Holds,
     /// The folder's change time when the listing was taken as all that the folder held. While the
     /// folder still has it, the listing is used as it is, within the limits accepted in
     /// `docs/architecture/security.md` (File system). Nothing when that is not known.
     as_of: Option<u64>,
+    /// How often the folder was listed again and held the same.
+    again: u64,
 }
 
 impl Folder {
@@ -125,10 +129,37 @@ impl Folder {
         let (nodes, identities): (Vec<ExplorerNode>, Vec<FileId>) = children.into_iter().unzip();
         Self {
             listing: Listed::shared(nodes),
-            identities: identities.into_boxed_slice(),
+            identities: identities.into(),
             under,
             as_of,
+            again: 0,
         }
+    }
+
+    /// Whether nothing of the folder itself changed here between the two, and it was not listed
+    /// in between: the very same identities, found the same as often. Another listing comes with
+    /// identities of its own. What the two hold below them may differ.
+    pub(super) fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.identities, &other.identities) && self.again == other.again
+    }
+
+    /// Its children, each with its identity, in display order.
+    pub(super) fn children(&self) -> impl Iterator<Item = (&ExplorerNode, FileId)> {
+        self.listing.iter().zip(self.identities.iter().copied())
+    }
+
+    /// Its children that `other` does not list, each with its identity, by ascending id.
+    pub(super) fn without(&self, other: &Listed) -> impl Iterator<Item = (&ExplorerNode, FileId)> {
+        let gone = self.listing.without(other).into_iter();
+        gone.filter_map(|id| {
+            let at = self.listing.position(id)?;
+            Some((self.listing.get(at)?, *self.identities.get(at)?))
+        })
+    }
+
+    /// The change time it had when its listing was taken as all that it held.
+    pub(super) fn as_of(&self) -> Option<u64> {
+        self.as_of
     }
 
     /// Its children, as everybody shares them.
@@ -271,10 +302,9 @@ impl HeldNodes {
         self.folders.get(&id).map(|folder| &folder.listing)
     }
 
-    /// The change time folder `id` had when the listing held for it was taken as all that it
-    /// held.
-    pub(super) fn as_of(&self, id: NodeId) -> Option<u64> {
-        self.folders.get(&id)?.as_of
+    /// What is held for folder `id`, when it was listed.
+    pub(super) fn listed(&self, id: NodeId) -> Option<&Folder> {
+        self.folders.get(&id)
     }
 
     /// Folder `id` was listed again and holds what the listing held for it says: that listing,
@@ -282,15 +312,13 @@ impl HeldNodes {
     pub(super) fn unchanged(&mut self, id: NodeId, as_of: Option<u64>) -> Option<Arc<Listed>> {
         let folder = self.folders.get_mut(&id)?;
         folder.as_of = as_of;
+        folder.again += 1;
         Some(folder.listing.clone())
     }
 
     /// The children held for folder `id`, each with its identity, in display order.
     pub(super) fn children(&self, id: NodeId) -> impl Iterator<Item = (&ExplorerNode, FileId)> {
-        self.folders
-            .get(&id)
-            .into_iter()
-            .flat_map(|folder| folder.listing.iter().zip(folder.identities.iter().copied()))
+        self.folders.get(&id).into_iter().flat_map(Folder::children)
     }
 
     /// The file held at `path` (in any case) whose whole identity chain is `chain`. It goes down
@@ -330,7 +358,9 @@ impl HeldNodes {
             return false;
         };
         let held = self.folders.get_mut(&folder);
-        let Some(own) = held.and_then(|held| held.identities.get_mut(at)) else {
+        // A look that has them keeps the ones from before.
+        let own = held.and_then(|held| Arc::make_mut(&mut held.identities).get_mut(at));
+        let Some(own) = own else {
             return false;
         };
         *own = identity;
@@ -419,33 +449,58 @@ impl HeldNodes {
         Folder::of(children, under, as_of)
     }
 
+    /// Folder `id` with another `listing`, and the identities in its order, known as of `as_of`.
+    /// The children that went were `went` themselves, and those that came are `came` and hold
+    /// nothing. The others bring what is held below them, so it is told from what the folder held
+    /// already, and only what went is looked at.
+    pub(super) fn relisted(
+        &self,
+        id: NodeId,
+        (listing, identities): (Listed, Arc<[FileId]>),
+        (went, came): (Holds, Holds),
+        as_of: Option<u64>,
+    ) -> Folder {
+        let gone = self.listing(id).map(|old| old.without(&listing));
+        let below = gone.into_iter().flatten().map(|gone| self.under(gone));
+        let left = below.fold(self.under(id).without(went), Holds::without);
+        Folder {
+            listing: Arc::new(listing),
+            identities,
+            under: left.and(came),
+            as_of,
+            again: 0,
+        }
+    }
+
     /// Puts `folder` in the place of what is held for folder `id`. The children it had and
-    /// does not list any more go with everything held below them: how many nodes in all.
+    /// does not list any more go with everything held below them. Returns how many nodes it
+    /// looked at for that.
     pub(super) fn replace(&mut self, id: NodeId, folder: Folder) -> usize {
         let (before, now) = (self.under(id), folder.under);
-        let mut released = 0;
+        let mut visited = 0;
         if let Some(old) = self.folders.remove(&id) {
             self.places.remove(id, &old.listing);
-            released = self.forget(old.listing.without(&folder.listing).collect());
+            visited = self.forget(old.listing.without(&folder.listing));
         }
         self.places.insert(id, &folder.listing);
         self.folders.insert(id, folder);
         self.recount_above(id, before, now);
-        released
+        visited
     }
 
     /// Releases the nodes `gone`, which no folder lists any more, with everything held below
-    /// them: how many nodes in all.
+    /// them. A file goes with its folder's listing, so none below them is looked at. Returns how
+    /// many nodes were.
     fn forget(&mut self, mut gone: Vec<NodeId>) -> usize {
-        let mut released = 0;
+        let mut visited = 0;
         while let Some(node) = gone.pop() {
-            released += 1;
+            visited += 1;
             if let Some(folder) = self.folders.remove(&node) {
                 self.places.remove(node, &folder.listing);
-                gone.extend(folder.listing.iter().map(|child| child.id));
+                gone.extend(folder.listing.folders());
             }
         }
-        released
+        visited
     }
 
     /// Puts `node`, with its `identity`, at its place in folder `id`'s listing: a new entry, or

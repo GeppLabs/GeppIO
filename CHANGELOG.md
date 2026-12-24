@@ -2,6 +2,19 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.91
+
+- The Explorer follows the disk. What another program creates, renames or deletes in a folder that you have unfolded shows there by itself, a moment later. "Refresh tree" is no longer needed for that. A folded folder is looked at when you unfold it: one that you had open before shows for an instant what it had.
+- Nothing opens, unfolds or scrolls away when that happens, and the keyboard stays where it was. The rows in view keep their place as far as the tree can scroll: only the ones below a change in view move. When the selected item goes, the selection takes the item that stands in its place: the same one under its new name, or else the next row, or the one before when none follows.
+- A folder that another program renamed or replaced shows folded, as after a refresh. If the selected item was in it, the selection goes to that folder.
+- A file that another program replaced by a new one of the same name, as many programs do when they save, opens from its row a moment later with no refresh, stays selected and keeps the mark of the open file. Before, its row was refused until a refresh.
+- A name that you are typing stays, whatever changes around it. If another program replaced the file by one of the same name, the file that is there now gets the new name. The name is refused when its file or folder is gone or has another name by then, or when the folder around it was renamed or replaced.
+- When an unfolded folder can no longer be listed, it says why above the rows it had. It lists again by itself when something changes in it and, if GeppIO could not read it, when you come back to the window.
+- When creating or renaming something is refused, the tree also shows what GeppIO found in the folder while it checked. Before, it could go on with older rows.
+- While a program writes many files, the tree changes at most four times a second, and less often in a large folder. While you edit the layout it waits, and shows the changes when you finish.
+- Known limits: the Git mark of a file that another program created comes when GeppIO next checks the whole project: with "Refresh Git" or "Refresh tree", or after a save when the last check is long enough ago. While a project is open, the folders that contain it cannot be renamed; before, that was so only while one of its files was open. On a drive that says it cannot report changes, the Explorer looks when you come back to the window; "Refresh tree" looks at any time.
+- The rest is test tooling: timed runs of a tree that follows the disk, described in the test guide, and four older tests that now try for longer, since a busy computer could make them fail.
+
 ## 0.2.0-beta.90
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.

@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use super::{Changes, Inline, Rows, below, changes, rows, same_view};
+use super::{Changes, Inline, Rows, below, rows, same_view};
 use crate::explorer::{
     ExplorerBridge, ExplorerError, ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind,
 };
@@ -37,6 +37,10 @@ impl ExplorerBridge for Disk {
     fn release(&mut self, _: NodeId) -> Result<(), ExplorerError> {
         Ok(())
     }
+}
+
+fn changes(old: &ExplorerSession, new: &ExplorerSession) -> Changes {
+    super::changes(old, new, &HashMap::new())
 }
 
 /// The root lists `a` (2), `b` (3) and `empty` (4) and a file; `a` lists two files, `b` is

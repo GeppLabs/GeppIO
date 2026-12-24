@@ -4,6 +4,7 @@ use std::{fmt::Write as _, io::Write as _, path::Path};
 
 use crate::Failure;
 use crate::cases::{SHA1, SHA256};
+use crate::launch::Prepare;
 
 /// The document limit of the application: a larger file does not open, and an edit that
 /// would make a draft larger is refused.
@@ -571,6 +572,26 @@ fn followed(folder: &Path, lines: usize, bytes: usize) -> Result<(), Failure> {
     let text = rust_document(lines, bytes)
         .ok_or_else(|| Failure::new(format!("no document of {bytes} bytes")))?;
     write(folder, FOLLOWED, text.as_bytes())
+}
+
+/// The files of the folder `big` of each project of `t-explorer-follow`: a common folder, a very
+/// large one, and one near the Explorer's ceiling, with room under it for the files that the
+/// scenario makes.
+pub const FOLLOWED_FILES: [usize; 3] = [100, 20_000, 297_000];
+/// Those projects.
+pub const FOLLOWED_TREES: [Prepare; 3] = [
+    |folder| followed_tree(folder, FOLLOWED_FILES[0]),
+    |folder| followed_tree(folder, FOLLOWED_FILES[1]),
+    |folder| followed_tree(folder, FOLLOWED_FILES[2]),
+];
+/// The folders of each: `big`; `above`, over it, with [`GOING_FILES`] files; and `aside`, empty.
+pub const FOLLOWED_FOLDERS: usize = 3;
+pub const GOING_FILES: usize = 1_000;
+
+fn followed_tree(folder: &Path, files: usize) -> Result<(), Failure> {
+    empty_files(folder, "above", GOING_FILES)?;
+    empty_files(folder, "aside", 0)?;
+    empty_files(folder, "big", files)
 }
 
 /// The open scenario's documents of 64 KiB.

@@ -30,6 +30,8 @@ pub struct Watched {
     pub store: DirectoryStore,
     pub root: NodeId,
     pub table: BTreeMap<NodeId, Frozen>,
+    /// The last id that a listing gave to something.
+    last: NodeId,
 }
 
 /// A small project, `C:\p`, for the tests that need some nodes at some depths.
@@ -69,6 +71,7 @@ impl Watched {
             store,
             root,
             table: BTreeMap::new(),
+            last: root,
         };
         let volume = watched.identity(r"C:\");
         let chain = if path == r"C:\" {
@@ -93,6 +96,11 @@ impl Watched {
         self.fs.entries[&units(path)].identity().to_string()
     }
 
+    /// Whether something is at `path`.
+    pub fn is_there(&self, path: &str) -> bool {
+        self.fs.entries.contains_key(&units(path))
+    }
+
     pub fn change(&mut self, op: &str, path: &str) {
         let change = object([("op", op.into()), ("path", path.into())]);
         self.fs.apply(&change);
@@ -105,7 +113,7 @@ impl Watched {
     }
 
     /// The entries of the folder at `path`, node `folder`, as they are on the volume now.
-    fn on_disk(&self, folder: NodeId, path: &str) -> BTreeMap<String, Frozen> {
+    pub fn on_disk(&self, folder: NodeId, path: &str) -> BTreeMap<String, Frozen> {
         let above = &self.table[&folder].chain;
         let entry = |name: &Vec<u16>| {
             let name = String::from_utf16(name).expect("a name");
@@ -136,17 +144,24 @@ impl Watched {
         names.iter().map(entry).collect()
     }
 
-    /// Lists the folder at `path`. The answer is what the volume holds there; a node keeps its
-    /// id exactly when it is the same object under the same name, and the others go from the
-    /// table with everything below them. Then every id is asked for.
+    /// Lists the folder at `path` ([`Self::holds`]).
     pub fn list(&mut self, path: &str) -> Arc<Listed> {
+        self.try_list(path).expect("a listing")
+    }
+
+    /// Lists the folder at `path` unless the grant refuses, which changes nothing.
+    pub fn try_list(&mut self, path: &str) -> Result<Arc<Listed>, ExplorerError> {
         let folder = self.id(path);
-        let listed = self
-            .store
-            .list(self.root, folder, &mut self.fs)
-            .expect("a listing");
-        let on_disk = self.on_disk(folder, path);
-        assert_eq!(listed.len(), on_disk.len(), "{path}");
+        let listed = self.store.list(self.root, folder, &mut self.fs)?;
+        self.holds(folder, &listed, &self.on_disk(folder, path));
+        Ok(listed)
+    }
+
+    /// The grant listed folder `folder`, which held `on_disk` when it was read: the answer is
+    /// that, a node keeps its id exactly when it is the same object under the same name, a new one
+    /// has an id that nothing had before, and the table is what the grant holds from now on.
+    pub fn holds(&mut self, folder: NodeId, listed: &Listed, on_disk: &BTreeMap<String, Frozen>) {
+        assert_eq!(listed.len(), on_disk.len(), "{on_disk:?}");
         for (id, held) in self.table.iter().filter(|(_, n)| n.parent == Some(folder)) {
             let same = on_disk.get(&held.name) == Some(held);
             assert_eq!(listed.position(*id).is_some(), same, "{held:?}");
@@ -161,13 +176,19 @@ impl Watched {
                 break;
             }
         }
+        let last = self.last;
         for node in listed.iter() {
             let frozen = &on_disk[node.name.as_str()];
             assert_eq!(node.kind, frozen.kind, "{frozen:?}");
-            self.table.insert(node.id, frozen.clone());
+            let held = self.table.insert(node.id, frozen.clone());
+            assert!(
+                held.is_some() || node.id > last,
+                "{:?} was another's",
+                node.id
+            );
+            self.last = self.last.max(node.id);
         }
         self.check();
-        listed
     }
 
     /// Every id up to past the last one issued answers what the table froze, or nothing when
@@ -220,6 +241,12 @@ impl Watched {
                 let kind = table.map(|node| node.kind);
                 let neither = [NodeKind::Blocked, NodeKind::Unavailable];
                 assert!(kind.is_some_and(|kind| neither.contains(&kind)), "{kind:?}");
+                table.cloned()
+            }
+            // The deepest folder that is held takes nothing.
+            (Err(ExplorerError::Depth), Err(ExplorerError::Unsupported)) => {
+                let kind = table.map(|node| node.kind);
+                assert_eq!(kind, Some(NodeKind::Directory), "{id:?}");
                 table.cloned()
             }
             (create, rename) => {

@@ -29,6 +29,10 @@ mod tests_document_said;
 mod tests_edit_said;
 #[cfg(test)]
 mod tests_explorer;
+#[cfg(all(test, windows))]
+mod tests_explorer_follow;
+#[cfg(all(test, windows))]
+mod tests_explorer_follow_orders;
 #[cfg(test)]
 mod tests_explorer_listing;
 #[cfg(test)]
@@ -161,6 +165,18 @@ pub(crate) fn set_created(path: &std::path::Path) {
     let years_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
     file.and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(years_ago)))
         .expect("a creation time for a file of the test");
+}
+
+/// Runs `round` until the file that took a freed name in it got the creation time of the one that
+/// had it, which `round` says. The system remembers the times of the names freed last, whoever
+/// freed them: on a busy disk it may have forgotten this one, and the round proves nothing.
+#[cfg(all(test, windows))]
+pub(crate) fn until_a_freed_name_gives_its_time(round: impl FnMut() -> bool) {
+    let given = std::iter::repeat_with(round).take(20).any(|given| given);
+    assert!(
+        given,
+        "this volume gives no freed name's creation time, so nothing is proven"
+    );
 }
 
 /// Runs a command of the system's shell (`mklink`, `attrib`) on `paths` of a test.

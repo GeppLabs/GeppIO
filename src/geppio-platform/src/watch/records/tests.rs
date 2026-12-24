@@ -1,4 +1,5 @@
 use super::{Changes, What, same_path};
+use crate::wide::same_name;
 
 /// One record: its action and its name in UTF-16 units.
 type Record = (u32, Vec<u16>);
@@ -97,6 +98,19 @@ fn a_name_is_compared_without_regard_to_letter_case() {
     assert!(!same_path(path, r"Folder\ACO.txt"));
     assert!(!same_path(path, "Folder"));
     assert!(!same_path(path, &format!("{path}\0")));
+}
+
+/// ASCII paths are compared without the system, and as it does: every pair of characters.
+#[test]
+fn ascii_paths_are_compared_as_the_system_does() {
+    let text = |unit: u8| char::from(unit).to_string();
+    for a in 0..128 {
+        for b in 0..128 {
+            let same = same_name(&[a.into()], &[b.into()]);
+            assert_eq!(same_path(&text(a), &text(b)), same, "{a} and {b}");
+        }
+    }
+    assert!(same_path(r"src\ui", r"src\ui") && !same_path(r"src\ui", r"src\u"));
 }
 
 #[test]

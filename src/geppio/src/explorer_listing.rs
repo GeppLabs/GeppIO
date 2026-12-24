@@ -121,6 +121,16 @@ impl Listing {
         }
     }
 
+    /// Listings that no operation asked for: nobody hears how far they are.
+    pub fn quiet() -> Self {
+        Self::new(0, Arc::default())
+    }
+
+    /// The time, by the clock of these listings.
+    pub fn now(&self) -> Instant {
+        (self.clock)()
+    }
+
     /// The operation's ticket.
     pub fn ticket(&self) -> u64 {
         self.ticket

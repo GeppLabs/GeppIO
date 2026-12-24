@@ -9,6 +9,8 @@ const LAUNCHES: Option<(usize, usize)> = Some((1, 10));
 /// The scenarios from an input to the frame that shows its result: one input set aside, five
 /// measured.
 const SHOWN: Option<(usize, usize)> = Some((shown::ASIDE, shown::MEASURED));
+/// The scenarios of a tree that follows the disk, whose worst sample counts: twenty.
+const FOLLOWED: Option<(usize, usize)> = Some((shown::ASIDE, follow::CHANGES));
 /// Their budget: none yet, and the group that names them all.
 const MEASURE: Budget = Budget::Unset("no budget yet: a measure that later work is compared with");
 const UNBUDGETED: &str = "none";
@@ -301,12 +303,36 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(explorer::create),
     },
     Scenario {
+        name: "t-explorer-follow",
+        budget_id: UNBUDGETED,
+        covers: "a file made outside in an unfolded folder of 100 files to the frame that shows it",
+        budget: MEASURE,
+        samples: FOLLOWED,
+        drive: Drive::Run(follow::tree),
+    },
+    Scenario {
+        name: "t-explorer-follow-20000",
+        budget_id: UNBUDGETED,
+        covers: "the same in a folder of 20,000 files",
+        budget: MEASURE,
+        samples: FOLLOWED,
+        drive: Drive::Run(follow::tree_large),
+    },
+    Scenario {
         name: "t-explorer-ceiling",
         budget_id: BY_NAME,
         covers: "the Explorer at its ceiling of 300,000 items: listed, refreshed, scrolled",
         budget: MEASURE,
         samples: SHOWN,
         drive: Drive::Run(explorer::ceiling),
+    },
+    Scenario {
+        name: "t-explorer-follow-297000",
+        budget_id: BY_NAME,
+        covers: "t-explorer-follow in a folder of 297,000 files",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(follow::tree_huge),
     },
 ];
 

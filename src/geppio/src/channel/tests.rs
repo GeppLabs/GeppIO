@@ -805,6 +805,7 @@ fn busy_reasons_name_motion_and_operations_in_flight() {
         "writes": {"busy": true},
         "projectSearch": {"status": "running"},
         "quickOpen": {"settling": true},
+        "explorerTree": {"looks": true},
     });
     assert_eq!(
         super::busy_reasons(true, &busy),
@@ -814,7 +815,8 @@ fn busy_reasons_name_motion_and_operations_in_flight() {
             "git",
             "writes",
             "search",
-            "quick-open"
+            "quick-open",
+            "disk"
         ]
     );
 }

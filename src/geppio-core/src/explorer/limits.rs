@@ -26,7 +26,7 @@ pub const TOTAL: usize = 300_000;
 pub const HELD_BYTES: usize = 96 * 1024 * 1024;
 /// The bytes a held node takes besides its name's: its entry in the shared listing (32), its
 /// position there by id (4), its identity (24) and the two counts beside its shared name (16).
-/// A folder's own bookkeeping, the runs of its children's ids (24 bytes each, one for most
+/// A folder's own bookkeeping, the runs of its children's ids (40 bytes each, one for most
 /// folders) and the allocator's rounding are not counted.
 pub const NODE_BYTES: usize = 76;
 /// Admitted entries between two calls of the host's page hook while a folder lists

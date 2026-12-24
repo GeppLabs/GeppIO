@@ -81,7 +81,11 @@ pub(super) fn shown(s: &mut Session, what: &str) -> Result<Reached, Failure> {
 
 /// Reads the state, which draws nothing, until `until` holds, for at most [`LIMIT`]: what a
 /// wait for idle cannot wait for, a Git check longer than its 10 s.
-fn settled(s: &mut Session, what: &str, until: impl Fn(&Value) -> bool) -> Result<Value, Failure> {
+pub(super) fn settled(
+    s: &mut Session,
+    what: &str,
+    until: impl Fn(&Value) -> bool,
+) -> Result<Value, Failure> {
     let started = Instant::now();
     loop {
         let state = s.state()?;

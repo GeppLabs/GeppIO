@@ -1,6 +1,7 @@
 //! Open documents follow their files: a program that changes a file of an open tab is seen.
 //! The rules, and when a file is looked at, are [`Follow`]'s; [`crate::disk_watch`] says that a
-//! file may have changed; [`disk`] looks at it and reads it. Here an answer meets the window.
+//! file may have changed; [`disk`] looks at it and reads it. Here an answer meets the window. The
+//! watches, the timer and the window's activation are [`crate::disk_follow`]'s.
 //!
 //! - Nothing here locks an editor or starts an operation: the person goes on typing while a
 //!   file is looked at and read.
@@ -10,36 +11,27 @@
 //!   window's close, or text that its input method has not finished.
 //! - **What the person typed is never replaced**: [`Follow::read`] decides, from the draft of
 //!   that same update.
-//! - At rest there is no timer: one runs while a file waits to be looked at ([`Follow::due`]).
 //! - What an answer costs this thread is measured: its application, and the first frame after a
 //!   text was taken, where a long text costs the most. The next text waits by that
 //!   ([`Follow::took`]).
-//! - The window's activation looks at every open file once: it covers what no watch reports
-//!   (a program that keeps the file open, a drive that reports nothing).
 //! - Neither Git nor the Explorer is told: these are not writes of the application.
 //! - When a file and its tab both changed, the person chooses ([`conflict`]).
 //! - What a document says of its file, and when it is said: [`news`].
-//!
-//! What is followed is derived from the documents' evidence in one place
-//! ([`Workbench::disk_follow`]), whatever opened, saved, renamed or closed them.
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
 
 use geppio_core::document::codec::{Decoded, DocumentError};
 use geppio_core::document::follow::{Facts, Follow, Found, Millis, Seen, Step};
 use geppio_core::document::registry::{self, Document, DocumentId};
-use geppio_core::explorer::NodeId;
 use geppio_fs::path::native as paths;
 use geppio_platform::watch::Reach;
 use geppui::Announce;
-use gpui::{Context, Task, Window};
+use gpui::{Context, Task};
 
-use crate::disk_watch::{File, Folder, Watching};
+use crate::disk_follow::disk_now;
+use crate::disk_watch::{File, Folder};
 use crate::document_fs::{self, Evidence};
 use crate::host_fs::frozen_identity;
 use crate::said::Notice;
-use crate::signal::Signal;
 use crate::workbench::Workbench;
 
 mod conflict;
@@ -50,9 +42,6 @@ use conflict::Conflict;
 use disk::{Reading, Version};
 pub(crate) use disk::{gone, save_known};
 use news::Told;
-
-/// The least time between two looks at every open file because the window became active.
-const LOOKED: Millis = 1_000;
 
 /// One document that follows its file.
 #[derive(Default)]
@@ -95,22 +84,9 @@ fn facts_of(document: &Document) -> (u64, Facts) {
 #[derive(Default)]
 pub(crate) struct DocumentFollow {
     files: HashMap<DocumentId, Followed>,
-    watches: Vec<Watching>,
-    /// What the files and the watches above were derived from: the file documents with their
-    /// revisions, and the open project.
-    from: (Vec<(DocumentId, u64)>, Option<NodeId>),
-    /// A watch that ended is to start again.
-    again: bool,
-    /// The watches mark it; `listen` awaits it from the first watch on.
-    signal: Arc<Signal>,
-    listen: Option<Task<()>>,
-    /// When the timer in flight ends.
-    armed: Option<Millis>,
     /// The files that are due while something holds their documents: each is looked at when its
     /// document is free.
     held: Vec<DocumentId>,
-    /// When the window's activation last looked at every file.
-    looked: Option<Millis>,
     /// How many texts the person was asked about: the last one's number ([`Conflict`]).
     asked: u64,
     /// Another tab came on screen, and what it says of its file was not said yet.
@@ -120,6 +96,33 @@ pub(crate) struct DocumentFollow {
 }
 
 impl DocumentFollow {
+    /// Whether no open document has a file.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// The files of `documents` may have changed: each is looked at once it is quiet.
+    pub(crate) fn hear(&mut self, documents: impl IntoIterator<Item = DocumentId>, now: Millis) {
+        for id in documents {
+            if let Some(file) = self.files.get_mut(&id) {
+                file.follow.hint(now);
+            }
+        }
+    }
+
+    /// The window became active: every open file is looked at.
+    pub(crate) fn activated(&mut self, now: Millis) {
+        for file in self.files.values_mut() {
+            file.follow.look(now);
+        }
+    }
+
+    /// When each file that waits is to be looked at. The end of a look asks again.
+    pub(crate) fn due(&self) -> impl Iterator<Item = Millis> {
+        let waiting = self.files.values().filter(|file| !file.looking);
+        waiting.filter_map(|file| file.follow.due())
+    }
+
     /// Runs `f` off the interface's thread.
     fn spawn<R: Send + 'static>(
         &self,
@@ -128,18 +131,11 @@ impl DocumentFollow {
     ) -> Task<R> {
         #[cfg(test)]
         let (gate, late) = (self.tests.gate.clone(), self.tests.late.clone());
-        cx.background_executor().spawn(async move {
-            #[cfg(test)]
-            if let Some(gate) = gate {
-                gate.wait().await;
-            }
-            let answer = f();
-            #[cfg(test)]
-            if let Some(late) = late {
-                late.wait().await;
-            }
-            answer
-        })
+        #[cfg(test)]
+        let f = crate::disk_follow::held_back(gate, late, f);
+        #[cfg(not(test))]
+        let f = async move { f() };
+        cx.background_executor().spawn(f)
     }
 }
 
@@ -170,18 +166,8 @@ fn place_of(evidence: &Evidence, project: Option<&str>) -> Option<(Folder, Strin
 }
 
 impl Workbench {
-    /// Looks at the open files again each time the window becomes active.
-    pub(crate) fn documents_follow_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.disk_look_again(cx);
-            }
-        })
-        .detach();
-    }
-
     /// The documents that have a file, each with the revision of its last confirmed text.
-    fn file_documents(&self) -> impl Iterator<Item = (DocumentId, u64)> {
+    pub(crate) fn file_documents(&self) -> impl Iterator<Item = (DocumentId, u64)> {
         let documents = self.documents.registry.documents().iter();
         let files = documents.filter(|document| !document.untitled);
         files.map(|document| (document.id, document.revision))
@@ -196,39 +182,17 @@ impl Workbench {
             || editor.is_some_and(|editor| editor.read(cx).document().composing())
     }
 
-    /// Whether [`Self::disk_follow`] has something to do. Asked at each frame: it compares a
-    /// few numbers and nothing else.
-    fn disk_waits(&self, cx: &gpui::App) -> bool {
+    /// Whether a document waits for the end of a frame: it took a text that none showed yet, or
+    /// its file is due and nothing holds it any more.
+    pub(crate) fn documents_wait(&self, cx: &gpui::App) -> bool {
         let follow = &self.documents.follow;
-        let project = self.explorer.session().root().map(|root| root.id);
-        follow.again
-            || follow.files.values().any(|file| file.fresh)
+        follow.files.values().any(|file| file.fresh)
             || follow.held.iter().any(|id| !self.disk_holds(*id, cx))
-            || follow.from.1 != project
-            || !follow.from.0.iter().copied().eq(self.file_documents())
-    }
-
-    /// Asked by the frame that is being drawn and `began` at that time of GeppUI's clock: its end
-    /// does what waits for it, if anything does.
-    pub(crate) fn disk_defer(&self, began: f64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.git_wants_drain() || self.disk_waits(cx) {
-            #[cfg(test)]
-            self.disk_draws(cx);
-            cx.defer_in(window, move |this, _, cx| this.disk_drain(began, cx));
-        }
-    }
-
-    /// What waited for the end of the frame that `began` then: how long it took, Git's next
-    /// question, and the files the documents have now.
-    fn disk_drain(&mut self, began: f64, cx: &mut Context<Self>) {
-        self.disk_drawn(began, cx);
-        self.git_drain(cx);
-        self.disk_follow(cx);
     }
 
     /// The frame that `began` then is drawn: its time counts for each text it was the first to
     /// have.
-    fn disk_drawn(&mut self, began: f64, cx: &Context<Self>) {
+    pub(crate) fn documents_drawn(&mut self, began: f64, cx: &Context<Self>) {
         let time = (geppui::now(cx) - began).max(0.0) as Millis;
         for file in self.documents.follow.files.values_mut() {
             if std::mem::take(&mut file.fresh) {
@@ -240,129 +204,34 @@ impl Workbench {
     /// The frame that is being drawn takes as long as the test says, if it is the first one with
     /// a text.
     #[cfg(test)]
-    fn disk_draws(&self, cx: &mut Context<Self>) {
+    pub(crate) fn documents_draw(&self, cx: &mut Context<Self>) {
         let follow = &self.documents.follow;
         if follow.files.values().any(|file| file.fresh) {
-            Tests::lasts(follow.tests.drawing, cx);
+            crate::disk_follow::lasts(follow.tests.drawing, cx);
         }
     }
 
-    /// Follows the files that the open documents have now, and looks at what was held back.
-    fn disk_follow(&mut self, cx: &mut Context<Self>) {
-        let project = self.explorer.session().root().map(|root| root.id);
-        let place = self.explorer.project_place();
-        // The project is known before its folder is: the next frame asks again.
-        if project.is_some() && place.is_none() {
-            return;
-        }
-        let now = disk_now(cx);
-        let from = (self.file_documents().collect::<Vec<_>>(), project);
-        if self.documents.follow.again || self.documents.follow.from != from {
-            let folder = place.as_ref().map(|(_, folder)| folder.as_str());
-            self.disk_derive(&from.0, folder, now, cx);
-            self.documents.follow.from = from;
-            self.documents.follow.again = false;
-        }
-        self.disk_look_due(now, cx);
-    }
-
-    /// The files and the watches of `documents`, with the project's `folder`.
-    fn disk_derive(
+    /// The files of `documents` are followed from now on, and no other: each with the folder to
+    /// watch for it, which is the project's `folder` for a file inside it.
+    pub(crate) fn documents_follow(
         &mut self,
         documents: &[(DocumentId, u64)],
         folder: Option<&str>,
-        now: Millis,
-        cx: &mut Context<Self>,
-    ) {
+    ) -> Vec<(Folder, File)> {
         let evidence = &self.documents.evidence;
-        let follow = &mut self.documents.follow;
-        let known = |id: &DocumentId| documents.iter().any(|(own, _)| own == id);
-        follow.files.retain(|id, _| known(id));
-        let mut wanted: Vec<(Folder, Vec<File>)> = Vec::new();
+        let files = &mut self.documents.follow.files;
+        files.retain(|id, _| documents.iter().any(|(own, _)| own == id));
+        let mut places = Vec::with_capacity(documents.len());
         for &(id, revision) in documents {
-            follow.files.entry(id).or_default().at(revision);
+            files.entry(id).or_default().at(revision);
             let place = evidence.get(&id).and_then(|file| place_of(file, folder));
-            let Some((folder, path)) = place else {
-                continue;
-            };
-            match wanted.iter_mut().find(|(own, _)| *own == folder) {
-                Some((_, files)) => files.push((id, path)),
-                None => wanted.push((folder, vec![(id, path)])),
-            }
+            places.extend(place.map(|(folder, path)| (folder, (id, path))));
         }
-        // A watch that no document needs ends here.
-        let needed = |watch: &Watching| wanted.iter().any(|(folder, _)| folder == watch.folder());
-        follow.watches.retain(needed);
-        for (folder, files) in wanted {
-            let held = follow.watches.iter().find(|own| *own.folder() == folder);
-            let Some(watch) = held else {
-                let watch = Watching::start(folder, files, follow.signal.clone());
-                follow.watches.push(watch);
-                continue;
-            };
-            for id in watch.follow(files) {
-                if let Some(file) = follow.files.get_mut(&id) {
-                    file.follow.hint(now);
-                }
-            }
-        }
-        if follow.listen.is_none() && !follow.watches.is_empty() {
-            let signal = follow.signal.clone();
-            follow.listen = Some(cx.spawn(async move |this, cx| {
-                loop {
-                    signal.wait().await;
-                    if this.update(cx, |this, cx| this.disk_heard(cx)).is_err() {
-                        break;
-                    }
-                }
-            }));
-        }
+        places
     }
 
-    /// A watch named documents: their files are looked at once they are quiet.
-    fn disk_heard(&mut self, cx: &mut Context<Self>) {
-        let now = disk_now(cx);
-        let follow = &mut self.documents.follow;
-        for id in follow.watches.iter().flat_map(Watching::take) {
-            if let Some(file) = follow.files.get_mut(&id) {
-                file.follow.hint(now);
-            }
-        }
-        self.disk_look_due(now, cx);
-    }
-
-    /// The person changed the text of the document `id`: a text that waits for its turn there is
-    /// asked about now.
-    pub(crate) fn disk_typed(&mut self, id: DocumentId, cx: &mut Context<Self>) {
-        let now = disk_now(cx);
-        let file = self.documents.follow.files.get_mut(&id);
-        if file.is_some_and(|file| file.follow.typed(now)) {
-            self.disk_look_due(now, cx);
-        }
-    }
-
-    /// The window became active: every open file is looked at, and a watch that ended starts
-    /// again.
-    fn disk_look_again(&mut self, cx: &mut Context<Self>) {
-        let now = disk_now(cx);
-        let follow = &mut self.documents.follow;
-        if follow.files.is_empty() || follow.looked.is_some_and(|at| now < at + LOOKED) {
-            return;
-        }
-        follow.looked = Some(now);
-        for file in follow.files.values_mut() {
-            file.follow.look(now);
-        }
-        let watches = follow.watches.len();
-        follow.watches.retain(|watch| !watch.is_over());
-        follow.again |= follow.watches.len() < watches;
-        self.disk_follow(cx);
-        self.disk_look_due(now, cx);
-    }
-
-    /// Looks at the files that are due, holds back those whose documents are not free, and sets
-    /// the timer for the next one. It follows every change of what a file waits for.
-    fn disk_look_due(&mut self, now: Millis, cx: &mut Context<Self>) {
+    /// Looks at the files that are due, and holds back those whose documents are not free.
+    pub(crate) fn documents_look_due(&mut self, now: Millis, cx: &mut Context<Self>) {
         let mut due = Vec::new();
         for (id, file) in &self.documents.follow.files {
             let at = file.follow.due().filter(|_| !file.looking);
@@ -376,34 +245,16 @@ impl Workbench {
         for id in free {
             self.disk_look(id, cx);
         }
-        self.disk_arm(now, cx);
     }
 
-    /// One timer, for the first file that is due after `now`. A timer that ends before that
-    /// stays, and sets the next one: hints that keep coming do not set one each.
-    fn disk_arm(&mut self, now: Millis, cx: &mut Context<Self>) {
-        let follow = &mut self.documents.follow;
-        let waiting = follow.files.values().filter(|file| !file.looking);
-        let later = waiting.filter_map(|file| file.follow.due().filter(|at| *at > now));
-        let Some(at) = later.min() else {
-            return;
-        };
-        if follow.armed.is_some_and(|armed| armed <= at) {
-            return;
+    /// The person changed the text of the document `id`: a text that waits for its turn there is
+    /// asked about now.
+    pub(crate) fn disk_typed(&mut self, id: DocumentId, cx: &mut Context<Self>) {
+        let now = disk_now(cx);
+        let file = self.documents.follow.files.get_mut(&id);
+        if file.is_some_and(|file| file.follow.typed(now)) {
+            self.disk_look_due(now, cx);
         }
-        follow.armed = Some(at);
-        cx.spawn(async move |this, cx| {
-            let wait = Duration::from_millis(at - now);
-            cx.background_executor().timer(wait).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.documents.follow.armed == Some(at) {
-                    this.documents.follow.armed = None;
-                    // The two clocks may differ by a little: what the timer was for is due.
-                    this.disk_look_due(disk_now(cx).max(at), cx);
-                }
-            });
-        })
-        .detach();
     }
 
     /// Looks at the file of the document `id`, and reads it when it is another one.
@@ -497,7 +348,7 @@ impl Workbench {
         file.fresh |= matches!(step, Step::Take { .. });
         self.disk_apply((id, before), step, text, cx);
         #[cfg(test)]
-        Tests::lasts(self.documents.follow.tests.applying, cx);
+        crate::disk_follow::lasts(self.documents.follow.tests.applying, cx);
         let after = disk_now(cx);
         if let Some(file) = self.documents.follow.files.get_mut(&id) {
             file.follow.took(after.saturating_sub(now));
@@ -582,11 +433,6 @@ impl Workbench {
     }
 }
 
-/// GeppUI's clock, which the view tests move, in whole milliseconds.
-fn disk_now(cx: &gpui::App) -> Millis {
-    geppui::now(cx).max(0.0) as Millis
-}
-
 #[cfg(test)]
 pub(crate) use news::REST;
 
@@ -595,9 +441,9 @@ pub(crate) use news::REST;
 #[derive(Default)]
 pub(crate) struct Tests {
     /// While it is set, every look and every read waits for it before it starts.
-    pub gate: Option<Arc<Signal>>,
+    pub gate: Option<std::sync::Arc<crate::signal::Signal>>,
     /// While it is set, what a look or a read found waits for it before it is an answer.
-    pub late: Option<Arc<Signal>>,
+    pub late: Option<std::sync::Arc<crate::signal::Signal>>,
     pub looks: usize,
     pub reads: usize,
     /// How long it takes to apply what was read, and to draw the first frame after a text was
@@ -607,21 +453,7 @@ pub(crate) struct Tests {
 }
 
 #[cfg(test)]
-impl Tests {
-    fn lasts(time: Millis, cx: &mut gpui::App) {
-        if time > 0 {
-            let clock = &mut cx.global_mut::<geppui::Appearance>().clock;
-            clock.drive(clock.now() + time as f64);
-        }
-    }
-}
-
-#[cfg(test)]
 impl DocumentFollow {
-    pub(crate) fn watches(&self) -> &[Watching] {
-        &self.watches
-    }
-
     /// The documents that follow their files, for what they wait and whether they are looked
     /// at now.
     pub(crate) fn waits(&self) -> Vec<(DocumentId, Option<Millis>, bool)> {

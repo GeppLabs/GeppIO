@@ -370,6 +370,42 @@ fn a_name_taken_outside_is_refused_and_shown() {
     }
 }
 
+/// A write that is refused once its checks listed the folder, here because another program took
+/// the file away: what they found shows, as the grant holds it, and the file that has the name by
+/// then can be asked for.
+#[test]
+fn a_refused_write_shows_what_its_checks_found() {
+    let (scratch, mut o, root) = project("write-refused", &["m.txt", "n.txt"]);
+    let path = |name: &str| scratch.root.join(name);
+    for (from, to, expected) in [
+        ("n.txt", "m.txt", vec!["m.txt"]),
+        ("m.txt", "x.txt", vec!["x.txt"]),
+    ] {
+        rest(&scratch, "");
+        let (known, _) = counted(&scratch, o, Op::Refresh);
+        let file = child(&known, "m.txt");
+        std::fs::rename(path(from), path(to)).expect("another program's rename");
+        let op = asked(Mutation::RenameFile, (file, Some(root)), "new.txt");
+        let (after, listed) = counted(&scratch, known, op);
+        let stale = ExplorerError::Stale.text().msg();
+        assert_eq!((notice(&after), listed), (Some(stale), 1), "{from}");
+        assert_eq!(names(&after), expected, "{from}");
+        assert_eq!(after.written, None, "{from}");
+        assert!(after.session.node(file).is_none(), "{from}: another file");
+        let held = after.held.store.listing(root, root).expect("held");
+        let shown = after.session.listing(root).expect("shown");
+        assert!(
+            Arc::ptr_eq(&held, &shown),
+            "{from}: one listing for the two"
+        );
+        o = after;
+    }
+    let file = child(&o, "x.txt");
+    let op = asked(Mutation::RenameFile, (file, Some(root)), "m.txt");
+    let (o, _) = counted(&scratch, o, op);
+    assert_eq!(names(&o), ["m.txt"]);
+}
+
 /// A name another program takes between the checks and the write: only the system can tell. Its
 /// refusal is the same collision, and the folder is listed again, once, to show what has the name.
 #[test]
@@ -514,13 +550,7 @@ fn a_stop_before_a_write_that_lists_nothing_writes_nothing() {
 /// row is the file that is there, and it opens: no listing in between.
 #[test]
 fn a_file_renamed_to_a_name_just_freed_keeps_its_id_and_opens() {
-    // The system remembers the times of the names freed last, whoever freed them: on a busy disk
-    // this one may be forgotten before the folder rests.
-    let given = (0..20).any(|_| takes_a_freed_name());
-    assert!(
-        given,
-        "this volume gives no freed name's creation time, so nothing is proven"
-    );
+    crate::testkit::until_a_freed_name_gives_its_time(takes_a_freed_name);
 }
 
 /// The two renames of the test above, in a folder of their own: whether the second new name gave

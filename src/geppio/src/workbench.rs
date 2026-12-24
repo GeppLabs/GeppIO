@@ -70,6 +70,8 @@ pub struct Workbench {
     pub(crate) explorer: crate::explorer_view::ExplorerUi,
     /// The documents shared by GeppIO Code's editor and the file editor widget.
     pub(crate) documents: crate::document_view::DocumentUi,
+    /// What the open documents and the Explorer's tree follow on the disk.
+    pub(crate) disk: crate::disk_follow::DiskFollow,
     /// The terminal shared by GeppIO Code's Bottom card and the terminal widget.
     pub(crate) terminal: Entity<crate::terminal_view::Terminal>,
     /// "Alterações Git": the session shared by the Git activity, the widget and the window.
@@ -287,6 +289,8 @@ impl Workbench {
             }
         })
         .detach();
+        // The folders of the profile, which no feature opens.
+        let private = crate::options::protected_folders(options.profile.as_ref());
         let mut this = Self {
             focus,
             voice: Announcer::new("said"),
@@ -302,16 +306,9 @@ impl Workbench {
             bars: BarsUi::new(cx),
             compositions: crate::compositions_view::CompositionsUi::new(cx),
             apps: crate::app_host::AppHost::new(&chrome, cx),
-            explorer: crate::explorer_view::ExplorerUi::new(
-                crate::options::protected_folders(options.profile.as_ref()),
-                options.folder(),
-                cx,
-            ),
-            documents: crate::document_view::DocumentUi::new(
-                crate::options::protected_folders(options.profile.as_ref()),
-                options.folder(),
-                cx,
-            ),
+            explorer: crate::explorer_view::ExplorerUi::new(private.clone(), options.folder(), cx),
+            documents: crate::document_view::DocumentUi::new(private, options.folder(), cx),
+            disk: Default::default(),
             terminal,
             git: crate::git_view::GitUi::new(),
             search: crate::search_view::SearchUi::new(cx),
@@ -363,7 +360,7 @@ impl Workbench {
         this.automation.start(&mut this.regions, cx);
         this.automation.watch(cx);
         this.record_local(cx);
-        this.documents_follow_start(window, cx);
+        this.disk_follow_start(window, cx);
         // The remembered project's status (never an automatic open).
         this.explorer_load(window, cx);
         // The draft recovery copies of earlier sessions (read off the UI thread).
@@ -1624,6 +1621,7 @@ impl Workbench {
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = self.automation.frame(cx);
+        self.explorer.tree.on_screen.set(false);
         let m = geppui::metrics(window, cx);
         let t = geppui::theme(cx);
         let vp = window.viewport_size();

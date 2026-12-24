@@ -934,30 +934,31 @@ mod tests {
         let dir = Scratch::new("anew");
         for (name, frozen) in [("a.txt", false), ("b.txt", true)] {
             let path = dir.path(name);
-            std::fs::write(&path, b"first\n").expect("seed");
-            crate::testkit::set_created(path.as_ref());
-            std::fs::remove_file(&path).expect("the name is free");
-            std::fs::write(&path, b"second\n").expect("written anew");
-            let (evidence, _) = read(&path).expect("read");
             let write = |over: &Evidence, bytes: &[u8]| {
-                if frozen {
+                let saved = if frozen {
                     save_frozen(over, bytes, &|| true)
                 } else {
                     save(over, bytes)
-                }
+                };
+                saved.unwrap_or_else(|code| panic!("{name}: {code:?}"))
             };
-            let saved =
-                write(&evidence, b"third\n").unwrap_or_else(|code| panic!("{name}: {code:?}"));
-            assert_eq!(std::fs::read(&path).expect("bytes"), b"third\n");
-            let (before, after) = (evidence.stamp.identity, saved.stamp.identity);
-            assert_ne!(before.file_index, after.file_index, "another file");
-            assert_eq!(
-                before.creation_time, after.creation_time,
-                "{name}: this volume gives no freed name's creation time, so nothing is proven"
-            );
-            // The evidence is the file's that is there now: the next save goes ahead.
-            write(&saved, b"fourth\n").unwrap_or_else(|code| panic!("{name}: {code:?}"));
-            assert_eq!(std::fs::read(&path).expect("bytes"), b"fourth\n");
+            crate::testkit::until_a_freed_name_gives_its_time(|| {
+                std::fs::write(&path, b"first\n").expect("seed");
+                crate::testkit::set_created(path.as_ref());
+                let (deleted, _) = read(&path).expect("read");
+                std::fs::remove_file(&path).expect("the name is free");
+                std::fs::write(&path, b"second\n").expect("written anew");
+                let (evidence, _) = read(&path).expect("read");
+                let saved = write(&evidence, b"third\n");
+                assert_eq!(std::fs::read(&path).expect("bytes"), b"third\n");
+                let (before, after) = (evidence.stamp.identity, saved.stamp.identity);
+                assert_ne!(before.file_index, after.file_index, "another file");
+                // The evidence is the file's that is there now: the next save goes ahead.
+                write(&saved, b"fourth\n");
+                assert_eq!(std::fs::read(&path).expect("bytes"), b"fourth\n");
+                let given = deleted.stamp.identity.creation_time;
+                [before.creation_time, after.creation_time] == [given; 2]
+            });
         }
         assert_eq!(dir.names(), ["a.txt", "b.txt"], "no temporary is left");
     }

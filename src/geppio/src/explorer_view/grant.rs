@@ -6,12 +6,17 @@
 //! A write that ends while an operation holds the grant waits here, in order, and the grant
 //! hears of it before its next operation. The operation in flight may have listed the new file
 //! already: the grant then holds no file as the write found it, and nothing changes.
+//!
+//! What another program changed comes here too, between two operations: the grant takes it first
+//! ([`ExplorerUi::adopt`]), then what shows it ([`super::disk`]).
 
-use geppio_core::explorer::{NodeId, RootGrant};
+use geppio_core::explorer::follow::Millis;
+use geppio_core::explorer::{Adopted, Found, NodeId, RootGrant};
 
 use super::ExplorerUi;
 use crate::document_fs::Evidence;
 use crate::explorer_fs::Held;
+use crate::explorer_took::Part;
 use crate::workbench::Workbench;
 
 /// A file the application put in the place of another: its path, and the identity chains of
@@ -34,7 +39,7 @@ impl ExplorerUi {
     pub(super) fn take_held(&mut self) -> Option<Held> {
         self.tell_replaced();
         let held = self.held.take()?;
-        self.away = folder_of(&held);
+        self.away = descriptor_of(&held);
         Some(held)
     }
 
@@ -51,27 +56,44 @@ impl ExplorerUi {
 
     /// The selected root's native folder, while no operation holds the grant.
     pub fn root_folder(&self) -> Option<String> {
-        self.held.as_ref().and_then(folder_of)
+        Some(self.root_descriptor()?.0)
     }
 
     /// The open project's id and folder, also while an operation holds the grant. It only says
     /// whether a file the application wrote is inside the project; it opens nothing.
     pub(crate) fn project_place(&self) -> Option<(NodeId, String)> {
+        let (root, folder, _) = self.project_known()?;
+        Some((root, folder))
+    }
+
+    /// [`Self::project_place`] with the folder's frozen identity chain, which says which folder is
+    /// to be watched.
+    pub(crate) fn project_known(&self) -> Option<(NodeId, String, String)> {
         let root = self.session.root()?.id;
-        let folder = match &self.held {
-            Some(held) => folder_of(held),
+        let place = match &self.held {
+            Some(held) => descriptor_of(held),
             None => self.away.clone(),
         };
-        Some((root, folder?))
+        let (folder, chain) = place?;
+        Some((root, folder, chain))
+    }
+
+    /// The grant takes what looks `found`, with the time each took, and says what came of it
+    /// ([`geppio_core::explorer::DirectoryStore::adopt`]). While an operation holds the grant
+    /// nothing is taken.
+    pub(crate) fn adopt(&mut self, found: &mut Vec<(Found, Millis)>) -> Vec<(Adopted, Millis)> {
+        let Some(held) = self.held.as_mut() else {
+            return Vec::new();
+        };
+        let found = found.drain(..);
+        let adopted = found.map(|(found, took)| (held.store.adopt(found), took));
+        self.tree.took().time(Part::Found, || adopted.collect())
     }
 
     /// The selected root's native folder and frozen identity chain, while no operation
     /// holds the grant (the Git operations revalidate both).
     pub fn root_descriptor(&self) -> Option<(String, String)> {
-        self.held
-            .as_ref()
-            .and_then(|held| held.store.descriptor())
-            .map(|(path, chain)| (path.to_owned(), chain.to_owned()))
+        self.held.as_ref().and_then(descriptor_of)
     }
 
     /// What the terminal's start, search, Quick Open and the reports revalidate
@@ -88,9 +110,10 @@ impl ExplorerUi {
     }
 }
 
-/// The native folder of the root that `held` has, if any.
-fn folder_of(held: &Held) -> Option<String> {
-    held.store.descriptor().map(|(path, _)| path.to_owned())
+/// The native folder and the frozen identity chain of the root that `held` has, if any.
+fn descriptor_of(held: &Held) -> Option<(String, String)> {
+    let (path, chain) = held.store.descriptor()?;
+    Some((path.to_owned(), chain.to_owned()))
 }
 
 impl Workbench {

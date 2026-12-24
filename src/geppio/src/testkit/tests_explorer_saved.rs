@@ -342,6 +342,13 @@ fn an_open_document_renamed_in_the_explorer_stays_in_the_project(cx: &mut TestAp
 #[cfg(windows)]
 #[gpui::test]
 fn an_open_document_follows_such_a_rename(cx: &mut TestAppContext) {
+    super::until_a_freed_name_gives_its_time(|| follows_such_a_rename(cx));
+}
+
+/// The rename of the test above, in a project of its own: whether the new name gave the file the
+/// creation time of the file that had it.
+#[cfg(windows)]
+fn follows_such_a_rename(cx: &mut TestAppContext) -> bool {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     let freed = project.join("README.md");
@@ -355,11 +362,7 @@ fn an_open_document_follows_such_a_rename(cx: &mut TestAppContext) {
     app.type_text("x");
     let started = operations(app);
     rename_to(app, "README.md");
-    assert_eq!(
-        created(&freed),
-        time,
-        "this volume gives no freed name's creation time, so nothing is proven"
-    );
+    let given = created(&freed) == time;
     assert_eq!(operations(app), started + 1, "the rename, and no refresh");
     assert_eq!(shown(app), opened_as("README.md"));
     assert_eq!(saved_text(app), None, "the change is still unsaved");
@@ -368,6 +371,7 @@ fn an_open_document_follows_such_a_rename(cx: &mut TestAppContext) {
     let text = std::fs::read_to_string(&freed).expect("the renamed file");
     assert_eq!(text.len(), "xalpha\n".len(), "saved there: {text:?}");
     assert_eq!(saved_text(app), Some(text));
+    given
 }
 
 /// A rename is not enough for the document to follow: what is in the file must be what the

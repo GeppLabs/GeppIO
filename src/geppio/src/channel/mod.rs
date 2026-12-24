@@ -85,5 +85,9 @@ pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static 
     if state["quickOpen"]["settling"] == serde_json::Value::Bool(true) {
         reasons.push("quick-open");
     }
+    // What the disk holds in a folder that shows is about to be known.
+    if state["explorerTree"]["looks"] == serde_json::Value::Bool(true) {
+        reasons.push("disk");
+    }
     reasons
 }

@@ -16,6 +16,9 @@
 //!   ([`write`]).
 //! - the write target and its revalidation ([`DirectoryStore::mutation_target`]) and the
 //!   receipts ([`write`]).
+//! - the look at a folder that another program may have changed, which needs no grant
+//!   ([`DirectoryStore::look`]), what is heard of such a folder ([`Names`]), and when a folder that
+//!   shows is looked at ([`follow`]).
 //!
 //! No filesystem access happens here. [`store::ExplorerFs`] is the seam where the host
 //! supplies `lstat`, `realpath`, directory enumeration and when a folder last changed, and
@@ -24,12 +27,14 @@
 //! recorded-result tests (`tests/recorded/explorer/`) replay `tests/cases/explorer.json`
 //! against `tests/golden/explorer.json`.
 
+pub mod follow;
 pub mod grant;
 mod identity;
 pub mod limits;
 mod listed;
 pub mod listing;
 mod name;
+pub mod names;
 mod places;
 pub mod session;
 pub mod shown;
@@ -45,10 +50,11 @@ pub use identity::FileId;
 pub use limits::ExplorerError;
 pub use listed::Listed;
 pub use name::EntryName;
+pub use names::Names;
 pub use session::{ExplorerBridge, ExplorerSession, News};
 pub use store::{
-    Authorized, Changed, DirectoryStore, ExplorerFs, Flow, MutationTarget, Registered,
-    WriteRefusal, Written,
+    Adopted, Authorized, Changed, DirectoryStore, ExplorerFs, Flow, Found, Look, MutationTarget,
+    Refusal, Refused, Registered, Relisted, SameAs, WriteRefusal, Written,
 };
 pub use write::{Mutation, Outcome, Receipt};
 

@@ -1395,8 +1395,16 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_rename_to_a_name_just_freed_is_confirmed() {
+        crate::testkit::until_a_freed_name_gives_its_time(renames_to_a_freed_name);
+    }
+
+    /// The two renames of the test above, in a folder of their own: whether the second new name
+    /// gave the file the creation time of the file that had it. `true` where there is nothing to
+    /// write.
+    #[cfg(windows)]
+    fn renames_to_a_freed_name() -> bool {
         let Some(scratch) = Scratch::new("freed") else {
-            return;
+            return true;
         };
         std::fs::write(scratch.root.join("a.txt"), b"a").expect("scratch file");
         std::fs::write(scratch.root.join("b.txt"), b"b").expect("scratch file");
@@ -1410,7 +1418,7 @@ mod tests {
         let o = select(&scratch, scratch.text(""));
         let Some(root) = o.session.root().map(|root| root.id) else {
             // The temp folder sits under a link on this machine: nothing to write.
-            return;
+            return true;
         };
         let b = child(&o, "b.txt");
         let o = mutate(&scratch, o, Mutation::RenameFile, b, Some(root), "c.txt");
@@ -1420,11 +1428,7 @@ mod tests {
             pt(o.session.mutation_notice()).as_deref(),
             Some("Arquivo renomeado.")
         );
-        assert_eq!(
-            created("b.txt"),
-            other,
-            "this volume gives no freed name's creation time, so nothing is proven"
-        );
+        let given = created("b.txt") == other;
         assert_eq!(
             std::fs::read(scratch.root.join("b.txt")).ok(),
             Some(b"a".to_vec())
@@ -1445,6 +1449,7 @@ mod tests {
             &OpenTabs::default(),
         );
         assert!(matches!(o.opened, Some((id, Ok(_))) if id == renamed));
+        given
     }
 
     /// Another file put at the new name before the check is not the one renamed, although it

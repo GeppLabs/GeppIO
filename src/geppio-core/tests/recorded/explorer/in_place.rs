@@ -19,18 +19,18 @@ use super::held::{Frozen, PROJECT, Watched};
 use super::writes::own_chain;
 
 const STALE: ExplorerError = ExplorerError::Stale;
-const FOLDER: &str = r"C:\p\a";
+pub const FOLDER: &str = r"C:\p\a";
 const FILE: &str = r"C:\p\a\one.txt";
 
 /// A write asked of the node at a path, with the new name.
-type Asked<'a> = (Mutation, &'a str, &'a str);
+pub type Asked<'a> = (Mutation, &'a str, &'a str);
 
 /// A creation in [`FOLDER`].
 const CREATION: Asked<'static> = (Mutation::CreateFile, FOLDER, "new.txt");
 
 /// When something else happens during a write.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum During {
+pub enum During {
     /// After the folder was listed, if it was, and before the last checks.
     Checks,
     /// After the folder's time was read right after the write, and before the write is confirmed.
@@ -38,7 +38,7 @@ enum During {
 }
 
 /// The project on a volume that keeps its folders' change times, `C:\p` and [`FOLDER`] listed.
-fn project() -> Watched {
+pub fn project() -> Watched {
     let mut watched = Watched::new(&PROJECT);
     watched.fs.keep_times();
     watched.list(r"C:\p");
@@ -59,15 +59,15 @@ fn current(watched: &mut Watched, path: &str) -> bool {
 }
 
 /// One write as a host makes it, `meanwhile` told of its two moments: what the grant holds for
-/// it, which the test's own table then holds too.
-fn write(
+/// it, which the test's own table then holds too. Refused when its folder cannot be listed.
+pub fn write(
     watched: &mut Watched,
     asked: Asked<'_>,
     mut meanwhile: impl FnMut(&mut FakeFs, During),
 ) -> Result<Option<Registered>, WriteRefusal> {
     let target = target(watched, asked);
     if !watched.store.current(&target, &mut watched.fs) {
-        watched.list(&target.parent);
+        watched.try_list(&target.parent)?;
     }
     let (store, fs) = (&mut watched.store, &mut watched.fs);
     meanwhile(fs, During::Checks);
@@ -102,7 +102,7 @@ fn write(
 }
 
 /// Nothing else happens during the write.
-fn alone(_: &mut FakeFs, _: During) {}
+pub fn alone(_: &mut FakeFs, _: During) {}
 
 fn names(listing: &Listed) -> Vec<&str> {
     listing.iter().map(|node| node.name.as_str()).collect()
@@ -357,7 +357,7 @@ fn names_taken_and_freed_outside_are_seen_before_the_write() {
 }
 
 /// The next number of a fixed sequence, below `below`.
-fn next(seed: &mut u64, below: usize) -> usize {
+pub fn next(seed: &mut u64, below: usize) -> usize {
     *seed = seed
         .wrapping_mul(6_364_136_223_846_793_005)
         .wrapping_add(1_442_695_040_888_963_407);

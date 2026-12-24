@@ -256,13 +256,6 @@
     },
     {
       "bounds": [294.0, 257.0, 0.0, 16.0],
-      "id": "explorer-rename-2",
-      "name": "Rename notes.txt",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [294.0, 281.0, 0.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Rename README.md",
       "role": "button",
@@ -284,17 +277,10 @@
     },
     {
       "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-2",
-      "name": "notes.txt",
-      "role": "tree-item",
-      "states": ["selected"]
-    },
-    {
-      "bounds": [64.0, 277.0, 236.0, 24.0],
       "id": "explorer-tree-row-3",
       "name": "README.md",
       "role": "tree-item",
-      "states": []
+      "states": ["selected"]
     },
     {
       "bounds": [64.0, 229.0, 236.0, 24.0],

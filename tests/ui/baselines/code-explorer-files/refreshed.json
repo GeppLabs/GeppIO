@@ -248,35 +248,28 @@
       "states": ["disabled"]
     },
     {
-      "bounds": [294.0, 305.0, 0.0, 16.0],
-      "id": "explorer-rename-16",
-      "name": "Renomear later.txt",
-      "role": "button",
-      "states": []
-    },
-    {
-      "bounds": [294.0, 377.0, 0.0, 16.0],
+      "bounds": [294.0, 353.0, 0.0, 16.0],
       "id": "explorer-rename-2",
       "name": "Renomear notes.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 401.0, 0.0, 16.0],
+      "bounds": [294.0, 377.0, 0.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Renomear README.md",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 329.0, 0.0, 16.0],
+      "bounds": [294.0, 305.0, 0.0, 16.0],
       "id": "explorer-rename-5",
       "name": "Renomear main.txt",
       "role": "button",
       "states": []
     },
     {
-      "bounds": [294.0, 353.0, 0.0, 16.0],
+      "bounds": [294.0, 329.0, 0.0, 16.0],
       "id": "explorer-rename-6",
       "name": "Renomear zeta.txt",
       "role": "button",
@@ -284,8 +277,8 @@
     },
     {
       "bounds": [294.0, 281.0, 0.0, 16.0],
-      "id": "explorer-rename-7",
-      "name": "Renomear between.txt",
+      "id": "explorer-rename-9",
+      "name": "Renomear later.txt",
       "role": "button",
       "states": []
     },
@@ -304,28 +297,14 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-10",
-      "name": "inner",
-      "role": "tree-item",
-      "states": ["selected", "collapsed"]
-    },
-    {
-      "bounds": [64.0, 301.0, 236.0, 24.0],
-      "id": "explorer-tree-row-16",
-      "name": "later.txt",
-      "role": "tree-item",
-      "states": []
-    },
-    {
-      "bounds": [64.0, 373.0, 236.0, 24.0],
+      "bounds": [64.0, 349.0, 236.0, 24.0],
       "id": "explorer-tree-row-2",
       "name": "notes.txt",
       "role": "tree-item",
       "states": []
     },
     {
-      "bounds": [64.0, 397.0, 236.0, 24.0],
+      "bounds": [64.0, 373.0, 236.0, 24.0],
       "id": "explorer-tree-row-3",
       "name": "README.md",
       "role": "tree-item",
@@ -339,23 +318,30 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [64.0, 325.0, 236.0, 24.0],
+      "bounds": [64.0, 301.0, 236.0, 24.0],
       "id": "explorer-tree-row-5",
       "name": "main.txt",
       "role": "tree-item",
       "states": []
     },
     {
-      "bounds": [64.0, 349.0, 236.0, 24.0],
+      "bounds": [64.0, 325.0, 236.0, 24.0],
       "id": "explorer-tree-row-6",
       "name": "zeta.txt",
       "role": "tree-item",
       "states": []
     },
     {
+      "bounds": [64.0, 253.0, 236.0, 24.0],
+      "id": "explorer-tree-row-8",
+      "name": "inner",
+      "role": "tree-item",
+      "states": ["selected", "collapsed"]
+    },
+    {
       "bounds": [64.0, 277.0, 236.0, 24.0],
-      "id": "explorer-tree-row-7",
-      "name": "between.txt",
+      "id": "explorer-tree-row-9",
+      "name": "later.txt",
       "role": "tree-item",
       "states": []
     },
@@ -563,7 +549,6 @@
         ["<project>", 1, "directory", true],
         ["src", 2, "directory", true],
         ["inner", 3, "directory", false],
-        ["between.txt", 3, "file", false],
         ["later.txt", 3, "file", false],
         ["main.txt", 3, "file", false],
         ["zeta.txt", 3, "file", false],

@@ -34,6 +34,8 @@ use super::write::{self, Mutation, Outcome, Receipt};
 use super::{ExplorerNode, NodeId, NodeKind};
 use geppio_fs::name as names;
 
+mod disk;
+
 /// The navigation calls of the `ExplorerBridge`, normally served by a
 /// [`DirectoryStore`](super::DirectoryStore) and the host's folder picker.
 pub trait ExplorerBridge {
@@ -394,9 +396,9 @@ impl ExplorerSession {
     /// Puts `listing` in the place of folder `id`'s cached one and updates the index for
     /// that folder alone: each node it lists is placed there, and each node it no longer lists
     /// is forgotten with everything listed below it (its listing, and whether it was
-    /// expanded, refused or the active file). The cost is the two listings and what is
-    /// forgotten; the first change after a copy of the session also copies the index once.
-    /// A folder the root does not reach keeps no listing.
+    /// expanded, refused or the active file). The cost is the runs of ids of the two listings
+    /// and what went; the first change after a copy of the session also copies the index
+    /// once. A folder the root does not reach keeps no listing.
     fn relist(&mut self, id: NodeId, listing: Arc<Listed>) {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
@@ -420,23 +422,28 @@ impl ExplorerSession {
             indexed += 1;
             self.expanded.remove(&node);
             self.errors.remove(&node);
-            if self.active == Some(node) {
-                self.active = None;
-            }
+            // A file goes with its folder's listing, so none below is looked at.
             if let Some(below) = self.children.remove(&node) {
                 places.remove(node, &below);
-                gone.extend(below.iter().map(|child| child.id));
+                gone.extend(below.folders());
             }
         }
         places.insert(id, &listing);
+        let is_held = |id: &NodeId| placed(places, &self.children, *id).is_some();
+        self.active = self.active.filter(is_held);
         #[cfg(feature = "test-support")]
         {
             self.work.indexed += indexed;
         }
         #[cfg(not(feature = "test-support"))]
         let _ = indexed;
+        // By the runs, which are what the index holds: the timed builds check this too, and an
+        // answer from the disk is taken between two frames.
         debug_assert!(
-            listing.iter().all(|node| self.parent(node.id) == Some(id)),
+            listing.runs().all(|(first, last)| {
+                let is_there = |node| self.parent(node) == Some(id);
+                is_there(first) && is_there(last)
+            }),
             "the index places every node where its folder lists it"
         );
     }
@@ -734,7 +741,7 @@ pub fn find_child<'a>(
 #[cfg(feature = "test-support")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SessionWork {
-    /// Nodes the index placed or forgot.
+    /// Nodes the index placed, and those looked at because they went.
     pub indexed: usize,
     /// Copies of the whole index, made by the first change after a copy of the session.
     pub copies: usize,

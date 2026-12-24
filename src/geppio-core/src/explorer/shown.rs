@@ -5,9 +5,14 @@
 //! Every read walks the session's sorted maps side by side: its cost is per listed folder,
 //! plus the entries of a listing whose copy differs.
 
+use std::collections::HashMap;
+
 use super::limits::ExplorerError;
+use super::listed::rows;
 use super::session::ExplorerSession;
 use super::{ExplorerNode, NodeId};
+
+pub use super::listed::Rows;
 
 /// A line shown first under an unfolded folder, before its listing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,20 +34,6 @@ pub fn below(s: &ExplorerSession, id: NodeId) -> (Option<Inline>, &[ExplorerNode
         None => None,
     };
     (inline, listed.unwrap_or_default())
-}
-
-/// How a folder's rows below it changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rows {
-    /// One row, the others being the same in the same order: the row `gone` went, then one
-    /// came at `come`, its index in the new listing; at least one of the two. Both for a row
-    /// that moved or that changed where it is, as a renamed file's does.
-    One {
-        gone: Option<NodeId>,
-        come: Option<usize>,
-    },
-    /// Anything else: the folder's rows are to be read again.
-    Many,
 }
 
 /// What changed between two sessions of one root, folder by folder.
@@ -91,8 +82,14 @@ pub fn same_view(old: &ExplorerSession, new: &ExplorerSession) -> bool {
             .eq(new.errors().map(|(id, _)| id))
 }
 
-/// What changed from `old` to `new` (both of one root).
-pub fn changes(old: &ExplorerSession, new: &ExplorerSession) -> Changes {
+/// What changed from `old` to `new` (both of one root). How the rows of some folders changed may
+/// be `known` already, each between the very listings that the two sessions have: those are not
+/// compared again.
+pub fn changes(
+    old: &ExplorerSession,
+    new: &ExplorerSession,
+    known: &HashMap<NodeId, Rows>,
+) -> Changes {
     let folds: Vec<(NodeId, bool)> = union(old.expanded(), new.expanded())
         .filter(|(_, before, after)| before != after)
         .map(|(id, _, after)| (id, after))
@@ -109,15 +106,22 @@ pub fn changes(old: &ExplorerSession, new: &ExplorerSession) -> Changes {
     .map(|(id, _, _)| id);
     let relisted = union(listed, refused)
         .map(|(id, _, _)| id)
-        .filter(|id| !folds.contains(&(*id, true)))
-        .filter_map(|id| Some((id, relisted(old, new, id)?)))
+        .filter(|id| folds.binary_search(&(*id, true)).is_err())
+        .filter_map(|id| Some((id, relisted(old, new, id, known.get(&id).copied())?)))
         .collect();
     Changes { folds, relisted }
 }
 
-/// How folder `id`'s rows below it differ between two sessions; nothing when they do not.
-fn relisted(old: &ExplorerSession, new: &ExplorerSession, id: NodeId) -> Option<Rows> {
+/// How folder `id`'s rows below it differ between two sessions; nothing when they do not. They
+/// do when it is `known` how.
+fn relisted(
+    old: &ExplorerSession,
+    new: &ExplorerSession,
+    id: NodeId,
+    known: Option<Rows>,
+) -> Option<Rows> {
     let same = match (old.children(id), new.children(id)) {
+        _ if known.is_some() => false,
         (Some(a), Some(b)) => std::ptr::eq(a, b) || a == b,
         (a, b) => a.is_none() && b.is_none(),
     };
@@ -128,38 +132,7 @@ fn relisted(old: &ExplorerSession, new: &ExplorerSession, id: NodeId) -> Option<
     let ((None, before), (None, after)) = (below(old, id), below(new, id)) else {
         return Some(Rows::Many);
     };
-    Some(rows(before, after))
-}
-
-/// How the rows of the listing `before` became those of `after`, which differs.
-fn rows(before: &[ExplorerNode], after: &[ExplorerNode]) -> Rows {
-    let head = before.iter().zip(after).take_while(|(a, b)| a == b).count();
-    let (gone, come) = (&before[head..], &after[head..]);
-    let tail = gone.iter().rev().zip(come.iter().rev());
-    let tail = tail.take_while(|(a, b)| a == b).count();
-    let (gone, come) = (&gone[..gone.len() - tail], &come[..come.len() - tail]);
-    let last = head + come.len().saturating_sub(1);
-    match (gone, come) {
-        ([], [_]) => Rows::One {
-            gone: None,
-            come: Some(head),
-        },
-        ([row], []) => Rows::One {
-            gone: Some(row.id),
-            come: None,
-        },
-        // The first of the rows that differ went to the end of them, or changed.
-        ([row, rest @ ..], [others @ .., _]) if rest == others => Rows::One {
-            gone: Some(row.id),
-            come: Some(last),
-        },
-        // Or the last of them went to their start.
-        ([rest @ .., row], [_, others @ ..]) if rest == others => Rows::One {
-            gone: Some(row.id),
-            come: Some(head),
-        },
-        _ => Rows::Many,
-    }
+    Some(known.unwrap_or_else(|| rows(before, after)))
 }
 
 /// The ids of two ascending sequences, each once and ascending, with whether the first and

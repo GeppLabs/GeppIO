@@ -7,7 +7,8 @@
 //! The folder is listed before the write when the listing the grant holds may not be what the
 //! folder holds now ([`check`]), and after it, by the session, when the grant cannot tell what
 //! the folder holds then. A name that is taken is refused with the listing that shows what has
-//! it: the one held, or a new one when only the system found the name taken.
+//! it: the one held, or a new one when only the system found the name taken. Any other refusal
+//! gives the listing its checks made, if they made one ([`Receipt::after_checks`]).
 use geppio_core::explorer::{
     Authorized, DirectoryStore, ExplorerError, Mutation, MutationTarget, NodeId, Receipt,
     WriteRefusal, store, write,
@@ -56,22 +57,22 @@ pub fn write(
     if names::created(name).is_err() {
         return Receipt::refused(write::INVALID);
     }
+    let target = match store.mutation_target(root, node, operation, name) {
+        Ok(target) => target,
+        Err(error) => return Receipt::refused(error.text()),
+    };
+    let held = |store: &DirectoryStore| store.listing(target.root, target.parent_id);
+    let before = held(store);
     // Set once a write may have happened: every later failure is unconfirmed, never
     // rolled back.
     let mut possible = false;
-    match attempt(
-        store,
-        operation,
-        root,
-        node,
-        name,
-        (bound, remembered, moved, listing),
-        &mut possible,
-    ) {
+    let context = (bound, remembered, moved, listing);
+    let receipt = match attempt(store, &target, context, &mut possible) {
         Ok(receipt) => receipt,
         Err(_) if possible => Receipt::unconfirmed(),
         Err(error) => Receipt::refused(error.text()),
-    }
+    };
+    receipt.after_checks(before.as_ref(), held(store))
 }
 
 /// A write's context: the bound and the remembered paths, where a confirmed rename of a bound
@@ -145,15 +146,12 @@ pub(super) fn run_before_write(run: impl FnOnce(&str) + 'static) {
 
 fn attempt(
     store: &mut DirectoryStore,
-    operation: Mutation,
-    root: NodeId,
-    node: NodeId,
-    name: &str,
+    target: &MutationTarget,
     (bound, remembered, moved, listing): Context<'_>,
     possible: &mut bool,
 ) -> Result<Receipt, ExplorerError> {
     let fs = &mut HostFs;
-    let target = store.mutation_target(root, node, operation, name)?;
+    let operation = target.operation;
     let is_bound = |path: &str| {
         let path = path.to_lowercase();
         bound.contains(&path)
@@ -172,9 +170,9 @@ fn attempt(
     {
         return Ok(Receipt::refused(write::BOUND));
     }
-    let authorized = match check(store, &target, listing) {
+    let authorized = match check(store, target, listing) {
         Ok(authorized) => authorized,
-        Err(WriteRefusal::Exists) => return Ok(taken(store, &target)),
+        Err(WriteRefusal::Exists) => return Ok(taken(store, target)),
         Err(WriteRefusal::Explorer(error)) => return Err(error),
     };
     let destination = verbatim(&target.destination)?;
@@ -195,9 +193,9 @@ fn attempt(
             let expected = frozen_identity(&source.chain).ok_or(ExplorerError::Stale)?;
             let from = verbatim(&source.path)?;
             // Authorize once more right before the rename is submitted.
-            let authorized = match store.authorize(&target, &mut listing.fs(None)) {
+            let authorized = match store.authorize(target, &mut listing.fs(None)) {
                 Ok(authorized) => authorized,
-                Err(WriteRefusal::Exists) => return Ok(taken(store, &target)),
+                Err(WriteRefusal::Exists) => return Ok(taken(store, target)),
                 Err(WriteRefusal::Explorer(ExplorerError::Canceled)) => {
                     return Ok(Receipt::refused(ExplorerError::Canceled.text()));
                 }
@@ -213,8 +211,8 @@ fn attempt(
             *possible = true;
             let renamed = geppio_platform::rename_no_replace(&pin, &from, &target.name, expected);
             let written = match renamed {
-                RenameOutcome::Moved => authorized.written(&target, fs),
-                RenameOutcome::Exists => return Ok(found_taken(store, &target, listing)),
+                RenameOutcome::Moved => authorized.written(target, fs),
+                RenameOutcome::Exists => return Ok(found_taken(store, target, listing)),
                 RenameOutcome::Denied => return Ok(Receipt::refused(write::RENAME_DENIED)),
                 RenameOutcome::Unknown => return Ok(Receipt::unconfirmed()),
             };
@@ -230,7 +228,7 @@ fn attempt(
             {
                 Ok(file) => file,
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    return Ok(found_taken(store, &target, listing));
+                    return Ok(found_taken(store, target, listing));
                 }
                 Err(e) if known_refusal(&e) => return Ok(Receipt::refused(write::REFUSED)),
                 Err(_) => return Ok(Receipt::unconfirmed()),
@@ -239,7 +237,7 @@ fn attempt(
             let id = geppio_platform::handle_identity(&file);
             let meta = file.metadata().ok();
             drop(file);
-            let written = authorized.written(&target, fs);
+            let written = authorized.written(target, fs);
             match (id, meta) {
                 (Some(id), Some(meta)) if meta.is_file() && id.links == 1 && meta.len() == 0 => {
                     let chain = format!("{}/{}", identity_text(id), target.parent_chain);
@@ -253,18 +251,18 @@ fn attempt(
             match std::fs::create_dir(&destination) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    return Ok(found_taken(store, &target, listing));
+                    return Ok(found_taken(store, target, listing));
                 }
                 Err(e) if known_refusal(&e) => return Ok(Receipt::refused(write::REFUSED)),
                 Err(_) => return Ok(Receipt::unconfirmed()),
             }
             *possible = true;
-            let written = authorized.written(&target, fs);
+            let written = authorized.written(target, fs);
             let found = store::inspect(&target.destination, Expect::Directory, fs)?;
             (found.chain, written)
         }
     };
-    store.verify_parent(&target, fs)?;
+    store.verify_parent(target, fs)?;
     let expect = if operation == Mutation::CreateDirectory {
         Expect::Directory
     } else {
@@ -307,6 +305,6 @@ fn attempt(
     }
     // Confirmed: what the write made joins the grant, whose listing is proven when nothing else
     // happened in the folder.
-    let made = store.register(&target, &last.chain, written, fs);
+    let made = store.register(target, &last.chain, written, fs);
     Ok(Receipt::registered(operation, made))
 }

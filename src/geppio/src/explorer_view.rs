@@ -37,9 +37,9 @@ use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::explorer_tree::ExplorerTree;
 use crate::git_queue::DiskChange;
 use crate::i18n::Msg;
-pub(crate) use crate::workspace_view::RememberState;
 use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
+pub(crate) mod disk;
 mod grant;
 mod name_form;
 
@@ -90,12 +90,13 @@ enum After {
 /// The Explorer's session state for this window.
 pub struct ExplorerUi {
     /// The shared navigation state (root, listings, expansion, errors); what its rows show
-    /// changes through [`ExplorerUi::update`] alone, so the tree always follows it.
+    /// changes through [`ExplorerUi::update`] and [`ExplorerUi::follow_disk`] alone, so the tree
+    /// always follows it.
     session: ExplorerSession,
     /// The navigation grant and the remembered project; away while an operation holds them.
     held: Option<Held>,
-    /// The selected root's folder as the last operation took the grant with it.
-    away: Option<String>,
+    /// The selected root's folder and its identity chain, as the last operation took the grant.
+    away: Option<(String, String)>,
     /// The files the application replaced while an operation held the grant, in order.
     replaced: Vec<grant::Replaced>,
     /// An operation (or the folder picker, or the restore consent) is running.
@@ -131,7 +132,7 @@ pub struct ExplorerUi {
     /// The window that owns the restoration's dialogs.
     pub(crate) restore_owner: DialogOwner,
     /// The coalesced remember while documents change.
-    pub(crate) remember: RememberState,
+    pub(crate) remember: crate::workspace_view::RememberState,
     /// The window close's retirement of the draft copies could not be confirmed: the
     /// "Sessão local" warning shows before the window goes.
     pub(crate) profile_warning: bool,
@@ -181,7 +182,7 @@ impl ExplorerUi {
             consent_open: false,
             restoring: false,
             restore_owner: None,
-            remember: RememberState::default(),
+            remember: Default::default(),
             profile_warning: false,
             exclude: None,
             epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -194,7 +195,7 @@ impl ExplorerUi {
         &self.session
     }
 
-    /// The one way the session changes: `f` changes it, then the tree follows, showing
+    /// The one way an operation changes the session: `f` does, then the tree follows, showing
     /// `touched` (a folder the tree just folded or unfolded) as the session holds it. A focus
     /// `f` set (a new root, a write) takes the tree's cursor and is spent.
     pub(crate) fn update<R>(

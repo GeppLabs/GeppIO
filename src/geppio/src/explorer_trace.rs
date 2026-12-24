@@ -102,8 +102,10 @@ impl Workbench {
     /// only): the rows it shows (a folder's line counts as one), the CSS pixels it is scrolled
     /// and the most it scrolls, the rows the last frame showed and built (from, to), and how
     /// long it held the interface's thread ([`crate::explorer_took::Times`]), in microseconds:
-    /// for the Explorer's changes and for the listings' progress rows, both since the window
-    /// opened, and the longest stop since the last operation started.
+    /// to ask for looks at the disk and take what they found, for the Explorer's changes and for
+    /// the listings' progress rows, all since the window opened, and the longest stop since the
+    /// last operation started. And whether a folder is due or being looked at, for the test
+    /// channel.
     #[cfg(any(test, feature = "automation"))]
     pub(crate) fn trace_explorer_tree(&self) -> serde_json::Value {
         let state = self.explorer.tree.state();
@@ -117,9 +119,11 @@ impl Workbench {
             "max": list.max_scroll(),
             "shown": [shown.start, shown.end],
             "built": [built.start, built.end],
+            "foundUs": us(took.found),
             "syncUs": us(took.changes),
             "progressUs": us(took.progress),
             "longestStopUs": us(took.longest_stop),
+            "looks": self.tree_looks(),
         })
     }
 }

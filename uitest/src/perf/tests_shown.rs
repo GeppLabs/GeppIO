@@ -11,7 +11,8 @@ use super::fixtures::{
 };
 use super::tests::{context, scenario};
 use super::{
-    Budget, Drive, Outcome, Run, Scenario, Verdict, catalog, explorer, report, run_scenario, shown,
+    Budget, Drive, Outcome, Run, Scenario, Verdict, catalog, explorer, follow, report,
+    run_scenario, shown,
 };
 use crate::{Failure, measuring::Reached};
 
@@ -40,7 +41,9 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "t-open-file-1m",
             "t-follow-file",
             "t-follow-file-1m",
-            "t-explorer-create"
+            "t-explorer-create",
+            "t-explorer-follow",
+            "t-explorer-follow-20000"
         ]
     );
     assert_eq!(names(&["t-open-file-1m"]), ["t-open-file-1m"]);
@@ -49,6 +52,7 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
         "t-git-refresh-100000",
         "t-git-save-100000",
         "t-explorer-ceiling",
+        "t-explorer-follow-297000",
     ];
     assert_eq!(names(&["by-name"]), slow);
     assert_eq!(names(&["t-git-save-100000"]), ["t-git-save-100000"]);
@@ -60,9 +64,15 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "{}",
             scenario.name
         );
+        // The worst counts where the tree follows the disk, but not where each takes half a
+        // minute.
+        let measured = match scenario.name {
+            "t-explorer-follow" | "t-explorer-follow-20000" => follow::CHANGES,
+            _ => shown::MEASURED,
+        };
         assert_eq!(
             scenario.samples,
-            Some((shown::ASIDE, shown::MEASURED)),
+            Some((shown::ASIDE, measured)),
             "{}",
             scenario.name
         );
@@ -79,6 +89,16 @@ fn the_scenario_at_the_ceiling_stays_under_it() {
     // One refresh of the second folder alone and two of both, per round.
     let made = rounds * explorer::CHANGED + 2 * rounds * 2 * explorer::CHANGED;
     assert_eq!(1 + 2 + files + small + made, 299_999);
+}
+
+/// The largest project of a tree that follows the disk stays under the ceiling too, with its
+/// folder of 1,000 files unfolded and every file made on the way.
+#[test]
+fn the_largest_followed_tree_stays_under_the_ceiling() {
+    let [_, _, files] = fixtures::FOLLOWED_FILES;
+    let made = shown::ASIDE + shown::MEASURED;
+    let rows = 1 + fixtures::FOLLOWED_FOLDERS + files + fixtures::GOING_FILES + made;
+    assert!(rows <= 300_000, "{rows}");
 }
 
 /// The files that scenario makes in the middle of a folder come side by side halfway through

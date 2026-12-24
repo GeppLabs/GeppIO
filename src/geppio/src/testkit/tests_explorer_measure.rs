@@ -31,6 +31,9 @@
 //!   bytes, listed and listed again, and refusing a folder by each, over an in-memory volume:
 //!   the time, the peak and what stays; then the time a save waits for it to look for a file it
 //!   does not hold.
+//! - `measure_many_unfolded_folders` (in `following`): a thousand folders unfolded: what telling
+//!   which ones to follow takes, a look at each while nothing changed in them, and comparing the
+//!   changes of a program that writes in all of them.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -45,6 +48,8 @@ use super::Profile;
 use crate::host_fs::{HostFs, file_id, one_open_each, verbatim};
 
 mod ceiling;
+#[cfg(windows)]
+mod following;
 
 /// The process's private bytes now.
 fn private_bytes() -> u64 {

@@ -17,9 +17,9 @@ use crate::{
 };
 
 /// The state's field that says where the Explorer's tree is in its range.
-const EXPLORER_TREE: &str = "explorerTree";
+pub(super) const EXPLORER_TREE: &str = "explorerTree";
 
-fn project(prepare: Prepare) -> Launch {
+pub(super) fn project(prepare: Prepare) -> Launch {
     Launch {
         prepare: Some(prepare),
         ..Launch::PLAIN
@@ -27,7 +27,7 @@ fn project(prepare: Prepare) -> Launch {
 }
 
 /// Clicks the row of folder `name`.
-fn click_row(s: &mut Session, name: &str) -> Result<(), Failure> {
+pub(super) fn click_row(s: &mut Session, name: &str) -> Result<(), Failure> {
     let tree = s.tree()?;
     let row = element_named(&tree, "explorer-tree-row-", name)
         .ok_or_else(|| Failure::new(format!("the Explorer shows no {name}")))?;
@@ -36,7 +36,7 @@ fn click_row(s: &mut Session, name: &str) -> Result<(), Failure> {
 
 /// Waits until the Explorer is at rest with `rows` rows, by the tree's own count (the state
 /// lists the first rows only), and no refusal.
-fn rows(s: &mut Session, what: &str, rows: usize) -> Result<Value, Failure> {
+pub(super) fn rows(s: &mut Session, what: &str, rows: usize) -> Result<Value, Failure> {
     s.wait_for(&format!("{what}: {rows} rows"), |st| {
         st["explorer"]["busy"] == Value::Bool(false)
             && st["explorer"]["error"].is_null()
@@ -86,17 +86,37 @@ pub fn folder(executable: &Path) -> Result<Run, Failure> {
     Ok(run)
 }
 
-/// Writes `name` in the form that the button `action` opens, submits it at rest, and waits
-/// until `total` rows show it: the first frame painted after the write ended.
+/// Does `change`, as another program, right before what is timed. When the tree followed the disk
+/// by itself before that begins, its time would count as that one's: the run fails.
+fn unfollowed(
+    s: &mut Session,
+    change: impl FnOnce(&Session) -> Result<(), Failure>,
+) -> Result<(), Failure> {
+    let before = s.state()?;
+    change(s)?;
+    let after = s.state()?;
+    let found = |state: &Value| state[EXPLORER_TREE]["foundUs"].as_u64();
+    if found(&before).is_none() || found(&before) != found(&after) {
+        return Err(Failure::new("the tree followed the change by itself"));
+    }
+    Ok(())
+}
+
+/// Writes `name` in the form that the button `action` opens, submits it at rest, right after
+/// another program did what `outside` does, and waits until `total` rows show it: the first frame
+/// painted after the write ended.
 fn write_at_rest(
     s: &mut Session,
     run: &mut Run,
-    action: &str,
-    name: &str,
+    (action, name): (&str, &str),
     total: usize,
+    outside: impl FnOnce() -> std::io::Result<()>,
 ) -> Result<Reached, Failure> {
     write_name(s, action, name)?;
     drive::at_rest(s, run, "before the write")?;
+    unfollowed(s, |_| {
+        outside().map_err(|e| Failure::new(format!("before {name}: {e}")))
+    })?;
     s.click("explorer-name-submit")?;
     let reached = shown::shown(s, "explorer")?;
     rows(s, name, total)?;
@@ -111,9 +131,9 @@ fn write_at_rest(
 /// Per sample, a file created in the folder `big` of 20,000 files, at rest: from the click
 /// that submits its name to the end of the first frame painted after the write ended; then
 /// the file renamed, timed the same way (reading `rename_us`). At the end, one file created
-/// after another program wrote in the folder, which is listed again before the write
-/// (reading `create_after_change_us`). The names sort before every other file's, so the
-/// folder's row stays on screen.
+/// right after another program wrote in the folder, which is listed again before the write
+/// (reading `create_after_change_us`): so soon that the tree has not followed the disk by itself.
+/// The names sort before every other file's, so the folder's row stays on screen.
 pub fn create(executable: &Path) -> Result<Run, Failure> {
     let mut run = Run::default();
     let mut s = drive::open(executable, project(fixtures::explorer_folder), &mut run)?;
@@ -125,11 +145,11 @@ pub fn create(executable: &Path) -> Result<Run, Failure> {
     rows(&mut s, "big listed", total)?;
     for index in 0..shown::ASIDE + shown::MEASURED {
         total += 1;
-        let name = format!("a{index}.txt");
-        let reached = write_at_rest(&mut s, &mut run, "explorer-new-file", &name, total)?;
+        let new = ("explorer-new-file", &*format!("a{index}.txt"));
+        let reached = write_at_rest(&mut s, &mut run, new, total, || Ok(()))?;
         shown::sample(&mut run, index, &reached);
-        let name = format!("b{index}.txt");
-        let reached = write_at_rest(&mut s, &mut run, "explorer-rename", &name, total)?;
+        let renamed = ("explorer-rename", &*format!("b{index}.txt"));
+        let reached = write_at_rest(&mut s, &mut run, renamed, total, || Ok(()))?;
         if index >= shown::ASIDE {
             shown::read_reached(&mut run, ["rename_us", "rename_noted_us"], &reached);
         }
@@ -142,9 +162,10 @@ pub fn create(executable: &Path) -> Result<Run, Failure> {
     let outside = s
         .project_file("big/c.txt")
         .ok_or_else(|| Failure::new("the scenario has no project"))?;
-    std::fs::write(outside, "").map_err(|e| Failure::new(format!("c.txt: {e}")))?;
     total += 2;
-    let reached = write_at_rest(&mut s, &mut run, "explorer-new-file", "a.txt", total)?;
+    let new = ("explorer-new-file", "a.txt");
+    let write = || std::fs::write(outside, "");
+    let reached = write_at_rest(&mut s, &mut run, new, total, write)?;
     let names = ["create_after_change_us", "create_after_change_noted_us"];
     shown::read_reached(&mut run, names, &reached);
     run.notes.push(format!(
@@ -319,23 +340,40 @@ fn arrive(
     Ok(arrived)
 }
 
-/// Makes the files of round `round` at `place` ([`made`]) in each of `folders`, as another
-/// program does, and refreshes the Explorer, which then shows `total` rows.
+/// Does what `change` does, as another program, and refreshes the Explorer, which then shows
+/// `total` rows. The refresh comes at once, at rest, so that the tree has not followed the disk
+/// by itself.
+fn refresh_after(
+    s: &mut Session,
+    run: &mut Run,
+    total: usize,
+    change: impl FnOnce(&Session) -> Result<(), Failure>,
+) -> Result<Arrived, Failure> {
+    arrive(s, run, total, |s| {
+        unfollowed(s, change)?;
+        s.click("explorer-refresh")
+    })
+}
+
+/// [`refresh_after`] the files of round `round` were made at `place` ([`made`]) in each of
+/// `folders`.
 fn refresh_changed(
     s: &mut Session,
     run: &mut Run,
     (folders, place, round): (&[usize], Place, usize),
     total: usize,
 ) -> Result<Arrived, Failure> {
-    for folder in folders {
-        for name in &made(*folder, place, round) {
-            let path = s
-                .project_file(&format!("d{folder}/{name}"))
-                .ok_or_else(|| Failure::new("the scenario has no project"))?;
-            std::fs::write(path, "").map_err(|e| Failure::new(format!("{name}: {e}")))?;
+    refresh_after(s, run, total, |s| {
+        for folder in folders {
+            for name in &made(*folder, place, round) {
+                let path = s
+                    .project_file(&format!("d{folder}/{name}"))
+                    .ok_or_else(|| Failure::new("the scenario has no project"))?;
+                std::fs::write(path, "").map_err(|e| Failure::new(format!("{name}: {e}")))?;
+            }
         }
-    }
-    arrive(s, run, total, |s| s.click("explorer-refresh"))
+        Ok(())
+    })
 }
 
 /// The ends of the tree, each the key that goes there.
@@ -474,14 +512,16 @@ fn cursor_lost(s: &mut Session, run: &mut Run, mut total: usize) -> Result<usize
         let last = last.ok_or_else(|| Failure::new("the tree has no cursor"))?;
         // Of the files that [`both_changed`] made in the other folder, one a round.
         let [_, other] = &made(0, Place::Ends, rounds + round);
-        for (folder, name) in [(1, last), (0, other)] {
-            let path = s
-                .project_file(&format!("d{folder}/{name}"))
-                .ok_or_else(|| Failure::new("the scenario has no project"))?;
-            std::fs::remove_file(path).map_err(|e| Failure::new(format!("{name}: {e}")))?;
-            total -= 1;
-        }
-        let arrived = arrive(s, run, total, |s| s.click("explorer-refresh"))?;
+        total -= 2;
+        let arrived = refresh_after(s, run, total, |s| {
+            for (folder, name) in [(1, last), (0, other)] {
+                let path = s
+                    .project_file(&format!("d{folder}/{name}"))
+                    .ok_or_else(|| Failure::new("the scenario has no project"))?;
+                std::fs::remove_file(path).map_err(|e| Failure::new(format!("{name}: {e}")))?;
+            }
+            Ok(())
+        })?;
         let focus = &s.state()?["explorer"]["focus"];
         if focus != "d1" {
             return Err(Failure::new(format!("the cursor went to {focus}")));
@@ -516,15 +556,17 @@ fn small_folders(s: &mut Session, run: &mut Run, mut total: usize) -> Result<usi
     go(s, END)?;
     for round in 0..shown::ASIDE + shown::MEASURED {
         let (from, to) = (renamed(round), renamed(round + 1));
-        for index in 0..folders {
-            let path = |name: &str| {
-                s.project_file(&format!("c{index}/{name}"))
-                    .ok_or_else(|| Failure::new("the scenario has no project"))
-            };
-            std::fs::rename(path(&from)?, path(&to)?)
-                .map_err(|e| Failure::new(format!("c{index}/{to}: {e}")))?;
-        }
-        let arrived = arrive(s, run, total, |s| s.click("explorer-refresh"))?;
+        let arrived = refresh_after(s, run, total, |s| {
+            for index in 0..folders {
+                let path = |name: &str| {
+                    s.project_file(&format!("c{index}/{name}"))
+                        .ok_or_else(|| Failure::new("the scenario has no project"))
+                };
+                std::fs::rename(path(&from)?, path(&to)?)
+                    .map_err(|e| Failure::new(format!("c{index}/{to}: {e}")))?;
+            }
+            Ok(())
+        })?;
         // They are among the first rows, which the state lists.
         let state = s.state()?;
         let shown = state["explorer"]["rows"].as_array().into_iter().flatten();

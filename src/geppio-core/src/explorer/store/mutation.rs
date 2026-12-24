@@ -218,7 +218,7 @@ impl DirectoryStore {
     /// The receiving folder's change time now, when the listing held for it is known as of that
     /// very time.
     fn known(&self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> Option<u64> {
-        let as_of = self.held.as_of(target.parent_id)?;
+        let as_of = self.held.listed(target.parent_id)?.as_of()?;
         target.changed(fs).filter(|now| *now == as_of)
     }
 
@@ -249,7 +249,7 @@ impl DirectoryStore {
                 return Err(ExplorerError::Stale.into());
             }
         }
-        if let Some(refusal) = self.past(self.after(target)) {
+        if let Some(refusal) = self.limits().past(self.after(target)) {
             return Err(refusal.into());
         }
         self.verify_parent(target, fs)?;
@@ -327,7 +327,7 @@ impl DirectoryStore {
                 proven: false,
             });
         }
-        if self.past(self.after(target)).is_some() {
+        if self.limits().past(self.after(target)).is_some() {
             return None;
         }
         let id = if target.operation.renames() {

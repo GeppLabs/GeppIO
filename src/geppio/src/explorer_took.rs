@@ -1,18 +1,21 @@
-//! How long the Explorer's tree holds the interface's thread to follow the Explorer
-//! ([`crate::explorer_tree`]), for the timed runs. It does so between frames, so no frame's
-//! time holds it. Only the test builds read the clock.
+//! How long the Explorer holds the interface's thread to follow its operations and the disk
+//! ([`crate::explorer_tree`], [`crate::explorer_follow`]), for the timed runs. It does so between
+//! frames, so no frame's time holds it. Only the test builds read the clock.
 #[cfg(any(test, feature = "automation"))]
 use std::{
     cell::Cell,
     time::{Duration, Instant},
 };
 
-/// What the tree does.
+/// What the Explorer does.
 #[derive(Clone, Copy)]
 pub(crate) enum Part {
-    /// It follows a change of the Explorer.
+    /// The grant is asked about the folders to look at, and it and the session take what was found
+    /// on the disk.
+    Found,
+    /// The tree follows a change of the Explorer, and the disk is followed where it unfolds.
     Change,
-    /// It shows a listing's progress row, or takes it away.
+    /// The tree shows a listing's progress row, or takes it away.
     Progress,
 }
 
@@ -20,6 +23,8 @@ pub(crate) enum Part {
 #[cfg(any(test, feature = "automation"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Times {
+    /// Asking for looks at the disk and taking what they found, since the window opened.
+    pub found: Duration,
     /// Every change since the window opened.
     pub changes: Duration,
     /// Every progress row shown or taken away since the window opened.
@@ -31,7 +36,7 @@ pub(crate) struct Times {
     stop: Duration,
 }
 
-/// The tree's clock.
+/// How long the Explorer took until now.
 #[derive(Default)]
 pub(crate) struct Took {
     #[cfg(any(test, feature = "automation"))]
@@ -77,6 +82,7 @@ impl Took {
     pub(crate) fn add(&self, part: Part, time: Duration) {
         let mut times = self.times.get();
         match part {
+            Part::Found => times.found += time,
             Part::Change => times.changes += time,
             Part::Progress => times.progress += time,
         }
@@ -120,5 +126,11 @@ mod tests {
         took.started();
         took.add(Part::Change, ms(3));
         assert_eq!(read(), (ms(13), ms(10), ms(4)));
+        // What was found on the disk is part of the stop in which the tree shows it.
+        took.drawn();
+        took.add(Part::Found, ms(6));
+        took.add(Part::Change, ms(1));
+        assert_eq!(read(), (ms(14), ms(10), ms(7)));
+        assert_eq!(took.times().found, ms(6));
     }
 }

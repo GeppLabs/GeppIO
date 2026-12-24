@@ -1,5 +1,6 @@
 use geppio_fs::name::ListedName;
 
+use super::super::reading::Limits;
 use super::*;
 use crate::explorer::listing::Stat;
 use crate::explorer::{
@@ -86,8 +87,9 @@ fn a_node_s_fixed_cost_is_the_one_the_guard_counts() {
         listing,
         identities,
         under,
-        // One for the folder, however many nodes it lists.
+        // One each for the folder, however many nodes it lists.
         as_of: _,
+        again: _,
     } = &held.folders[&ROOT];
     let shared_names = 10 * 2 * size_of::<usize>();
     let fixed = listing.fixed_bytes() + size_of_val(&**identities) + shared_names;
@@ -119,7 +121,8 @@ fn a_node_is_placed_only_in_a_listing_its_folder_has() {
     };
     let new = held.place(NodeId(2), file(6, "n.txt"), identity(6), Some(7));
     assert_eq!(names(new), ["b.txt", "n.txt", "y.txt"]);
-    assert_eq!(held.as_of(NodeId(2)), Some(7));
+    let as_of = |held: &HeldNodes| held.listed(NodeId(2)).and_then(Folder::as_of);
+    assert_eq!(as_of(&held), Some(7));
     let below = ["b.txt", "n.txt", "y.txt", "a", "m.txt"];
     assert_eq!(held.under(NodeId(2)), counted(&below[..3]));
     assert_eq!(held.under(ROOT), counted(&below));
@@ -128,7 +131,7 @@ fn a_node_is_placed_only_in_a_listing_its_folder_has() {
     moved.created = 1;
     let renamed = held.place(NodeId(2), file(4, "zz.txt"), moved, None);
     assert_eq!(names(renamed), ["n.txt", "y.txt", "zz.txt"]);
-    assert_eq!(held.as_of(NodeId(2)), None);
+    assert_eq!(as_of(&held), None);
     let found = held.node(NodeId(4)).expect("still held");
     assert_eq!(found.path, r"C:\p\a\zz.txt");
     assert_eq!(found.chain, "7:4:1/7:2:2000/7:1:1000/7:0:0");
@@ -176,7 +179,7 @@ fn a_rename_whose_folder_is_not_its_held_parent_is_stale() {
     // Its folder lists it without an identity.
     let mut unidentified = held.clone();
     if let Some(folder) = unidentified.folders.get_mut(&ROOT) {
-        folder.identities = Box::default();
+        folder.identities = Arc::default();
     }
     assert_eq!(rename(&unidentified), Err(ExplorerError::Stale));
 
@@ -213,7 +216,7 @@ fn a_broken_way_up_gives_no_path_never_a_shorter_one() {
     round.places.insert(NodeId(3), &listing);
     if let Some(folder) = round.folders.get_mut(&NodeId(3)) {
         folder.listing = listing;
-        folder.identities = Box::new([identity(2)]);
+        folder.identities = Arc::new([identity(2)]);
     }
     assert_eq!(round.node(NodeId(2)), None);
     assert_eq!(round.node(NodeId(3)), None);
@@ -270,8 +273,8 @@ fn an_operation_whose_way_up_is_broken_is_stale_and_touches_no_disk() {
 /// A grant that no test narrowed has the Explorer's own limits.
 #[test]
 fn a_grant_has_the_explorer_s_limits() {
-    let grant = DirectoryStore::new();
-    assert_eq!((grant.ceiling(), grant.budget()), (TOTAL, HELD_BYTES));
+    let Limits { nodes, bytes } = DirectoryStore::new().limits();
+    assert_eq!((nodes, bytes), (TOTAL, HELD_BYTES));
 }
 
 /// The deepest listed node is held, at [`DEPTH`] below the root; one step more is not.

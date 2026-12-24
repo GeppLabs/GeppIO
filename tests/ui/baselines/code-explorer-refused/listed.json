@@ -206,13 +206,6 @@
       "states": ["disabled"]
     },
     {
-      "bounds": [294.0, 257.0, 0.0, 16.0],
-      "id": "explorer-rename-11",
-      "name": "Renomear main.txt",
-      "role": "button",
-      "states": []
-    },
-    {
       "bounds": [294.0, 281.0, 0.0, 16.0],
       "id": "explorer-rename-2",
       "name": "Renomear notes.txt",
@@ -223,6 +216,13 @@
       "bounds": [294.0, 305.0, 0.0, 16.0],
       "id": "explorer-rename-3",
       "name": "Renomear README.md",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [294.0, 257.0, 0.0, 16.0],
+      "id": "explorer-rename-8",
+      "name": "Renomear main.txt",
       "role": "button",
       "states": []
     },
@@ -239,13 +239,6 @@
       "name": "<project>",
       "role": "tree-item",
       "states": ["expanded"]
-    },
-    {
-      "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-11",
-      "name": "main.txt",
-      "role": "tree-item",
-      "states": []
     },
     {
       "bounds": [64.0, 277.0, 236.0, 24.0],
@@ -267,6 +260,13 @@
       "name": "src",
       "role": "tree-item",
       "states": ["selected", "expanded"]
+    },
+    {
+      "bounds": [64.0, 253.0, 236.0, 24.0],
+      "id": "explorer-tree-row-8",
+      "name": "main.txt",
+      "role": "tree-item",
+      "states": []
     },
     {
       "bounds": [291.0, 42.0, 32.0, 32.0],

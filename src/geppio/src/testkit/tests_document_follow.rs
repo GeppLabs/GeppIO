@@ -20,6 +20,7 @@ use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::tests_explorer::{open_project, row_of};
+use super::tests_explorer_follow as tree;
 use super::tests_explorer_saved::{
     change_and_save, close_tab, current, rename_to, replace_in_project, replace_outside, save_as,
 };
@@ -118,8 +119,8 @@ pub(super) fn work(app: &ViewTest<Workbench>) -> (usize, usize) {
 /// Every watch opens, and what its start asks for is over.
 pub(super) fn watched(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, _| {
-        let watches = wb.documents.follow.watches();
-        assert!(!watches.is_empty(), "the open files are followed");
+        let watches = wb.disk.watches();
+        assert!(!watches.is_empty(), "the project or a file is followed");
         watches.iter().for_each(|watch| watch.opens());
     });
     app.advance(QUIET);
@@ -131,9 +132,12 @@ pub(super) fn follow(app: &mut ViewTest<Workbench>, name: &str) {
     watched(app);
 }
 
-/// The project's watch reports `changes`.
+/// The project's watch reports `changes`; with no project open, a file's own folder's does.
 pub(super) fn reports(app: &mut ViewTest<Workbench>, changes: &[(What, &str)]) {
-    app.update(|wb, _, _| wb.documents.follow.watches()[0].hears(changes));
+    app.update(|wb, _, _| {
+        let watch = wb.project_watch().or(wb.disk.watches().first());
+        watch.expect("a folder is followed").hears(changes);
+    });
 }
 
 /// Another program writes `text` in the project's file `name`, in place, and the watch
@@ -509,12 +513,12 @@ fn a_change_is_seen_on_window_activation(cx: &mut TestAppContext) {
     assert_eq!(work(app), (4, 2));
     assert_eq!(tab(app, "notes.txt"), clean("beta\n"));
     // A watch that ends has every file looked at once, and is over until the next activation.
-    app.update(|wb, _, _| wb.documents.follow.watches()[0].ends());
+    app.update(|wb, _, _| wb.project_watch().expect("it is followed").ends());
     app.advance(Duration::from_secs(1));
     assert_eq!(work(app), (6, 2));
     let over = |app: &ViewTest<Workbench>| {
         app.read(|wb, _| {
-            let watches = wb.documents.follow.watches().iter();
+            let watches = wb.disk.watches().iter();
             watches.map(|watch| watch.is_over()).collect::<Vec<_>>()
         })
     };
@@ -566,8 +570,9 @@ fn a_write_that_no_watch_reports_is_found_on_window_activation(cx: &mut TestAppC
     assert_eq!(tab(app, "notes.txt"), clean("by another name\n"));
 }
 
-/// With two open files, and with changes in the project that are not theirs: no frame, no timer
-/// and no look.
+/// With two open files, and with changes in the project that are not theirs, inside files and in
+/// folded folders: no frame, no timer and no look. Beside an open file, an entry that came and went
+/// has its folder looked at, and not the file; the folder holds what it did, so nothing is drawn.
 #[gpui::test]
 fn an_idle_window_with_open_files_asks_for_no_frame(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -582,16 +587,23 @@ fn an_idle_window_with_open_files_asks_for_no_frame(cx: &mut TestAppContext) {
     reports(
         app,
         &[
-            (What::Added, "target"),
             (What::Modified, r"target\debug\main.o"),
             (What::Modified, "src"),
-            (What::Added, r"src\other.rs"),
-            (What::Removed, "README.md"),
+            (What::Modified, r"src\other.rs"),
+            (What::Added, r"docs\other.md"),
+            (What::Removed, r"docs\guide.md"),
         ],
     );
     assert_eq!(app.frames_requested(), frames);
     assert_at_rest(app, &[]);
     assert_eq!(work(app), before);
+    let ((looks, changes), frames) = (tree::work(app), app.frames_requested());
+    let never = r"src\never.rs";
+    reports(app, &[(What::Added, never), (What::Removed, never)]);
+    app.elapse(tree::GATHERED);
+    assert_eq!(tree::work(app), (looks + 1, changes));
+    assert_eq!(work(app), before);
+    assert_eq!(app.frames_requested(), frames);
 }
 
 /// The same bytes under a new time, and another file with the same bytes: nothing shows, no
@@ -880,8 +892,9 @@ fn a_file_that_waits_has_one_timer(cx: &mut TestAppContext) {
     app.assert_quiet_except_timers(&[ms(30), wait, tick]);
 }
 
-/// One watch of the project's folder, whatever is open in it; for a file outside it, one of the
-/// file's own folder; none without files. The names follow a rename.
+/// One watch of the project's folder while it is open, for the Explorer's tree and for whatever
+/// file is open in it; for a file outside it, one of the file's own folder while the file is
+/// open. The names follow a rename.
 #[gpui::test]
 fn what_is_followed_follows_the_documents(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -889,7 +902,7 @@ fn what_is_followed_follows_the_documents(cx: &mut TestAppContext) {
     let folders = |app: &ViewTest<Workbench>| {
         app.read(|wb, _| {
             let mut folders = Vec::new();
-            for watch in wb.documents.follow.watches() {
+            for watch in wb.disk.watches() {
                 let folder = watch.folder();
                 folders.push((folder.path.clone(), folder.reach == Reach::Subtree));
             }
@@ -898,11 +911,11 @@ fn what_is_followed_follows_the_documents(cx: &mut TestAppContext) {
         })
     };
     let at = |path: &Path| path.to_str().expect("a Unicode folder").to_owned();
-    assert!(folders(app).is_empty());
+    let root = (at(&project), true);
+    assert_eq!(folders(app), std::slice::from_ref(&root), "with no file");
     follow(app, "notes.txt");
     app.click(&row_of(app, "src"));
     follow(app, "main.rs");
-    let root = (at(&project), true);
     assert_eq!(folders(app), std::slice::from_ref(&root));
     let (before, _) = work(app);
     rename_to(app, "other.rs");
@@ -921,7 +934,9 @@ fn what_is_followed_follows_the_documents(cx: &mut TestAppContext) {
     both.sort();
     assert_eq!(folders(app), both);
     close_tab(app);
-    assert_eq!(folders(app), [root]);
+    assert_eq!(folders(app), std::slice::from_ref(&root));
     close_tab(app);
-    assert!(folders(app).is_empty());
+    assert_eq!(folders(app), [root], "with no file any more");
+    app.click("explorer-release");
+    assert!(folders(app).is_empty(), "with no project");
 }

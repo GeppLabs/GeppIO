@@ -1,16 +1,18 @@
-//! Hearing that a program may have changed the file of an open document. [`Watching`] follows
-//! one folder ([`geppio_platform::watch`]) on a thread of its own, which sleeps while nothing
-//! changes there.
+//! Hearing that a program may have changed the file of an open document, or what a folder of the
+//! Explorer's tree holds. [`Watching`] follows one folder ([`geppio_platform::watch`]) on a thread
+//! of its own, which sleeps while nothing changes there.
 //!
 //! - The thread filters **before** it wakes the interface: only a change at an open file, or of
-//!   a folder above one, matters ([`concerned`]). A build that writes thousands of files
-//!   elsewhere in the project wakes nothing here.
-//! - A change is a hint and nothing else: it names documents whose files are to be looked at
-//!   ([`crate::document_follow`]), and no name from it is kept, shown or logged.
-//! - When the names are not known (too much at once), the watch ends or it has just started,
-//!   every document of the folder is named: what happened before the watch, or without it, is
-//!   found by looking.
-//! - A watch that ended, or that this drive refused, is not tried again here: the documents are
+//!   a folder above one, matters ([`concerned`]), and an entry that came or went in a folder whose
+//!   entries show ([`folders`]). A build that writes thousands of files elsewhere in the project
+//!   wakes nothing here.
+//! - A change is a hint and nothing else: it says which documents' files and which folders are to
+//!   be looked at ([`crate::document_follow`], [`crate::explorer_follow`]). The few names that go
+//!   with a folder are forgotten once it was looked at; none is shown or logged.
+//! - When the names are not known (too much at once), when the watch ends or has just started,
+//!   every document and every folder is to be looked at: what happened before the watch, or
+//!   without it, is found by looking.
+//! - A watch that ended, or that this drive refused, is not tried again here: what it was for is
 //!   looked at when the window becomes active, and the watch is started again then.
 //! - Nothing waits for the thread's end. A drive that stopped answering would keep whoever
 //!   waits, and the folder is released with the thread.
@@ -18,21 +20,25 @@
 //! While a folder is watched the system refuses to rename the folders above it (not the folder,
 //! nor anything in it). So a file of the project is followed from the project's folder, and only
 //! a file outside it from its own.
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use geppio_core::document::registry::DocumentId;
-use geppio_platform::watch::{Change, Reach, What, same_path};
+use geppio_core::explorer::{Names, NodeId};
+use geppio_platform::watch::{Change, Reach, What};
 use geppio_platform::{Identity, WatchStop, Watched, watch_folder};
 
 use crate::host_fs::verbatim;
 use crate::signal::Signal;
 
+mod folders;
+mod paths;
+use folders::Heard;
+use paths::{Below, Reported};
+
 /// The pause between two answers of a watch: many changes in the folder make few answers.
 const APART: Duration = Duration::from_millis(50);
-/// The longest name the system gives a file besides its own (`EXAMPL~1.TXT`).
-const SHORT_NAME: usize = 12;
 
 /// A folder to follow: where it is, which folder it is, and how deep.
 #[derive(Clone, PartialEq)]
@@ -49,10 +55,7 @@ pub(crate) type File = (DocumentId, String);
 #[derive(Clone, PartialEq)]
 struct Place {
     document: DocumentId,
-    path: String,
-    /// The length of `path` in the system's units: letter case never changes it, so most
-    /// changes are told apart by it alone.
-    units: usize,
+    at: Below,
     above: bool,
 }
 
@@ -67,8 +70,12 @@ enum Turn {
 
 struct State {
     places: Arc<[Place]>,
+    /// The folders of the Explorer's tree whose entries show.
+    shown: Arc<[folders::Shown]>,
     /// The documents whose files may have changed, until the interface takes them.
     heard: BTreeSet<DocumentId>,
+    /// The folders whose entries may have changed, until the interface takes them.
+    changed: HashMap<NodeId, Names>,
     turn: Turn,
     stop: Option<WatchStop>,
 }
@@ -79,7 +86,7 @@ struct Shared {
     signal: Arc<Signal>,
 }
 
-/// A folder followed for some open documents, until it is dropped.
+/// A folder followed for some open documents and for the Explorer's tree, until it is dropped.
 pub(crate) struct Watching {
     folder: Folder,
     shared: Arc<Shared>,
@@ -101,7 +108,9 @@ impl Watching {
     fn new(folder: Folder, files: &[File], signal: Arc<Signal>) -> Self {
         let state = State {
             places: places(files),
+            shown: Arc::default(),
             heard: BTreeSet::new(),
+            changed: HashMap::new(),
             turn: Turn::Opening,
             stop: None,
         };
@@ -134,7 +143,7 @@ impl Watching {
             return Vec::new();
         }
         let named = |file: &File| {
-            let held = |place: &Place| (place.document, &place.path) == (file.0, &file.1);
+            let held = |place: &Place| (place.document, &place.at.path) == (file.0, &file.1);
             state.places.iter().any(held)
         };
         let new = files.iter().filter(|file| !named(file)).map(|file| file.0);
@@ -144,6 +153,23 @@ impl Watching {
         };
         state.places = places;
         new
+    }
+
+    /// The watch follows the entries of `folders` from now on, each by its path below the watched
+    /// one. Returns whether those that are new to it are to be looked at now, since entries may
+    /// have come or gone there before this. While the watch opens they are not: every one is
+    /// named once it is open.
+    pub(crate) fn show(&self, folders: &HashMap<NodeId, String>) -> bool {
+        let shown = folders::shown(folders);
+        let mut state = self.shared.lock();
+        state.shown = shown;
+        state.turn != Turn::Opening
+    }
+
+    /// The folders where entries may have come or gone since the last call, with the names that
+    /// are known.
+    pub(crate) fn take_changed(&self) -> HashMap<NodeId, Names> {
+        std::mem::take(&mut self.shared.lock().changed)
     }
 
     /// The documents whose files may have changed since the last call.
@@ -183,14 +209,18 @@ impl Shared {
         if !self.opened(Some(stop)) {
             return;
         }
-        loop {
-            match watch.wait() {
-                Watched::Changes(changes) => self.hear(changes.iter()),
-                Watched::Lost => self.name_all(self.lock(), Turn::Following),
-                Watched::Ended => return self.name_all(self.lock(), Turn::Over),
-                Watched::Stopped => return,
-            }
+        while self.goes_on(watch.wait()) {}
+    }
+
+    /// Hears what the watch says. `false` at its end.
+    fn goes_on(&self, watched: Watched) -> bool {
+        match watched {
+            Watched::Changes(changes) => self.hear(changes.iter()),
+            Watched::Lost => self.name_all(self.lock(), Turn::Following),
+            Watched::Ended => self.name_all(self.lock(), Turn::Over),
+            Watched::Stopped => return false,
         }
+        self.lock().turn != Turn::Over
     }
 
     /// The watch is open: what changed before that is found by looking. `false` when nobody
@@ -205,30 +235,47 @@ impl Shared {
         true
     }
 
-    /// Names the documents that `changes` concern.
+    /// Names the documents and the folders that `changes` concern.
     fn hear<'a>(&self, changes: impl Iterator<Item = Change<'a>>) {
         // Compared outside the lock: the interface never waits for a long answer.
-        let places = self.lock().places.clone();
-        let mut heard = BTreeSet::new();
+        let (places, shown) = {
+            let state = self.lock();
+            (state.places.clone(), state.shown.clone())
+        };
+        let (mut documents, mut entries) = (BTreeSet::new(), Heard::of(&shown));
         for change in changes {
-            heard.extend(concerned(&change, &places));
+            documents.extend(concerned(&change, &places));
+            entries.hear(&change);
         }
-        self.name(self.lock(), heard);
+        let folders = entries.folders();
+        self.name(self.lock(), documents, folders);
     }
 
-    /// Names every document of the folder; `turn` is where the thread is from now on.
+    /// Names every document and every folder that is followed; `turn` is where the thread is from
+    /// now on.
     fn name_all(&self, mut state: MutexGuard<'_, State>, turn: Turn) {
         state.turn = turn;
-        let all = state.places.iter().map(|place| place.document).collect();
-        self.name(state, all);
+        let documents = state.places.iter().map(|place| place.document).collect();
+        let shown = state.shown.iter();
+        let folders = shown.map(|one| (one.folder, Names::default())).collect();
+        self.name(state, documents, folders);
     }
 
-    /// Adds `documents` to what the interface takes, and wakes it only when one of them does
-    /// not wait there already.
-    fn name(&self, mut state: MutexGuard<'_, State>, documents: BTreeSet<DocumentId>) {
-        let before = state.heard.len();
+    /// Adds `documents` and `folders` to what the interface takes, and wakes it only when one of
+    /// them does not wait there already.
+    fn name(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        documents: BTreeSet<DocumentId>,
+        folders: HashMap<NodeId, Names>,
+    ) {
+        let waiting = |state: &State| state.heard.len() + state.changed.len();
+        let before = waiting(&state);
         state.heard.extend(documents);
-        let more = state.heard.len() > before;
+        for (id, names) in folders {
+            state.changed.entry(id).or_default().extend(names);
+        }
+        let more = waiting(&state) > before;
         drop(state);
         if more {
             self.signal.notify();
@@ -240,8 +287,7 @@ impl Shared {
 fn places(files: &[File]) -> Arc<[Place]> {
     let place = |document, path: &str, above| Place {
         document,
-        path: path.to_owned(),
-        units: path.encode_utf16().count(),
+        at: Below::new(path),
         above,
     };
     let of_file = |(document, path): &File| {
@@ -259,36 +305,10 @@ fn places(files: &[File]) -> Arc<[Place]> {
 /// moved. Something changed inside a folder says nothing of the files below it: they are named
 /// themselves.
 fn concerned<'a>(change: &Change<'_>, places: &'a [Place]) -> impl Iterator<Item = DocumentId> {
-    let units = change.path.encode_utf16().count();
-    let short = change.path.split('\\').any(is_short);
-    let (what, path) = (change.what, change.path);
-    let at = move |place: &&'a Place| {
-        let named = if short {
-            by_short_names(path, &place.path)
-        } else {
-            place.units == units && same_path(path, &place.path)
-        };
-        named && !(place.above && what == What::Modified)
-    };
+    let (what, reported) = (change.what, Reported::new(change.path));
+    let at =
+        move |place: &&'a Place| place.at.is(&reported) && !(place.above && what == What::Modified);
     places.iter().filter(at).map(|place| place.document)
-}
-
-/// Whether `part` can be the short name of another one.
-fn is_short(part: &str) -> bool {
-    let number = |(_, after): (&str, &str)| after.starts_with(|c: char| c.is_ascii_digit());
-    part.chars().count() <= SHORT_NAME && part.rsplit_once('~').is_some_and(number)
-}
-
-/// Whether the reported `path`, which has short names, can be `place`: a program that opens a
-/// file by its short names has them reported. Only the files' own names are known here, so a
-/// short name may be any of them, and a wrong guess costs one look.
-fn by_short_names(path: &str, place: &str) -> bool {
-    let mut parts = place.split('\\');
-    let fits = path.split('\\').all(|path| {
-        let own = parts.next();
-        own.is_some_and(|own| is_short(path) || same_path(path, own))
-    });
-    fits && parts.next().is_none()
 }
 
 #[cfg(test)]
@@ -300,13 +320,17 @@ impl Watching {
 
     /// The watch reports `changes`, as its thread hears them.
     pub(crate) fn hears(&self, changes: &[(What, &str)]) {
-        let changes = changes.iter().map(|&(what, path)| Change { what, path });
-        self.shared.hear(changes);
+        let change = |&(what, path): &(What, _)| Change { what, path };
+        self.shared.hear(changes.iter().map(change));
     }
 
-    /// The watch ended, as its thread says it.
+    /// The watch lost what changed, or ended, as its thread hears it.
+    pub(crate) fn loses(&self) {
+        assert!(self.shared.goes_on(Watched::Lost));
+    }
+
     pub(crate) fn ends(&self) {
-        self.shared.name_all(self.shared.lock(), Turn::Over);
+        assert!(!self.shared.goes_on(Watched::Ended));
     }
 }
 

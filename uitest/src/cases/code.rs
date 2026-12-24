@@ -19,7 +19,7 @@ pub const CASES: &[Case] = &[
         name: "code-explorer-files",
         description: "a file or folder created, renamed or found on disk takes its place in the tree",
         launches: &[PROJECT_LAUNCH],
-        snapshots: &["created", "renamed", "found", "refreshed"],
+        snapshots: &["created", "renamed", "found", "followed", "refreshed"],
         skip: None,
         run: explorer_files,
     },
@@ -170,9 +170,15 @@ fn main_row_among(s: &mut Session, names: &[&str]) -> Result<String, Failure> {
         .ok_or_else(|| Failure::new("the Explorer shows no main.txt"))
 }
 
+/// The id of the button that lists again a folder that cannot be listed.
+fn retry(s: &mut Session) -> Result<String, Failure> {
+    super::first_id(&s.tree()?, "explorer-retry-")
+        .ok_or_else(|| Failure::new("every folder is listed"))
+}
+
 /// A folder where another program made a name that Windows itself does not open: the folder's
 /// line in the tree says that it cannot be listed, and a screen reader is told each time it is
-/// asked for. With that name gone, trying again lists the folder and nothing more is said.
+/// asked for. Once that name is gone the folder lists by itself, and nothing more is said.
 pub fn explorer_refused(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["experience", "project", "explorer"]);
     experience_code(s)?;
@@ -189,14 +195,12 @@ pub fn explorer_refused(s: &mut Session) -> Result<(), Failure> {
     let ended = |st: &Value| st["explorer"]["busy"] == false;
     s.wait_for("the end of the listing", ended)?;
     s.snapshot("refused")?;
-    let retry = |s: &mut Session| {
-        let again = super::first_id(&s.tree()?, "explorer-retry-");
-        s.click(&again.ok_or_else(|| Failure::new("src is not refused"))?)
-    };
-    retry(s)?;
+    let again = retry(s)?;
+    s.click(&again)?;
     s.wait_for("the end of the second listing", ended)?;
-    std::fs::remove_file(&name).map_err(|e| Failure::new(format!("bad.: {e}")))?;
+    s.wait_idle()?;
     retry(s)?;
+    std::fs::remove_file(&name).map_err(|e| Failure::new(format!("bad.: {e}")))?;
     main_row_among(s, &["src", "main.txt", "notes.txt", "README.md"])?;
     s.snapshot("listed")
 }
@@ -221,10 +225,10 @@ fn submit_name(s: &mut Session, action: &str, name: &str) -> Result<(), Failure>
     Ok(())
 }
 
-/// A file created in a folder, then renamed; then two that another program writes there, the
-/// first shown by the next folder created there, with no refresh, the second by a refresh.
-/// Each takes its sorted place, the created file's tab follows its new name, and the row of
-/// the file that did not change stays the same one.
+/// A file created in a folder, then renamed; then two that another program writes there and one
+/// that it removes, which the tree follows by itself: a refresh finds nothing else. Each takes
+/// its sorted place, the created file's tab follows its new name, and the row of the file that
+/// did not change stays the same one.
 pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["experience", "project", "explorer", "documents"]);
     experience_code(s)?;
@@ -274,10 +278,8 @@ pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
         std::fs::write(path, "").map_err(|e| Failure::new(format!("{name}: {e}")))
     };
     outside(s, "between.txt")?;
-    submit_name(s, "explorer-new-folder", "inner")?;
     let mut found = vec![
         "src",
-        "inner",
         "between.txt",
         "main.txt",
         "zeta.txt",
@@ -285,14 +287,24 @@ pub fn explorer_files(s: &mut Session) -> Result<(), Failure> {
         "README.md",
     ];
     rows.push(main_row_among(s, &found)?);
+    submit_name(s, "explorer-new-folder", "inner")?;
+    found.insert(1, "inner");
+    rows.push(main_row_among(s, &found)?);
     if !on_disk(s, "src/inner")?.is_dir() {
         return Err(Failure::new("inner is not a folder on disk"));
     }
     s.snapshot("found")?;
 
     outside(s, "later.txt")?;
-    s.click("explorer-refresh")?;
     found.insert(3, "later.txt");
+    rows.push(main_row_among(s, &found)?);
+    std::fs::remove_file(on_disk(s, "src/between.txt")?)
+        .map_err(|e| Failure::new(format!("between.txt: {e}")))?;
+    found.remove(2);
+    rows.push(main_row_among(s, &found)?);
+    s.snapshot("followed")?;
+
+    s.click("explorer-refresh")?;
     rows.push(main_row_among(s, &found)?);
     s.snapshot("refreshed")?;
     if rows.iter().any(|row| *row != main) {

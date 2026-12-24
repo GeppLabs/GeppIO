@@ -297,13 +297,6 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [64.0, 253.0, 236.0, 24.0],
-      "id": "explorer-tree-row-10",
-      "name": "inner",
-      "role": "tree-item",
-      "states": ["selected", "collapsed"]
-    },
-    {
       "bounds": [64.0, 349.0, 236.0, 24.0],
       "id": "explorer-tree-row-2",
       "name": "notes.txt",
@@ -344,6 +337,13 @@
       "name": "between.txt",
       "role": "tree-item",
       "states": []
+    },
+    {
+      "bounds": [64.0, 253.0, 236.0, 24.0],
+      "id": "explorer-tree-row-8",
+      "name": "inner",
+      "role": "tree-item",
+      "states": ["selected", "collapsed"]
     },
     {
       "bounds": [64.0, 746.0, 251.0, 19.0],
