@@ -9,8 +9,8 @@
 //!   cells measured from the font (a 15px row rounded up to device pixels), the
 //!   palette (16 ANSI colours, 256 and truecolor), bold (bright ANSI colours),
 //!   italic, underline, strikethrough, dim, inverse, the block cursor (outlined while
-//!   unfocused or once the session ended), the selection and the strip left below the
-//!   last row (clipped to the card's rounded corners).
+//!   unfocused or once the session ended) and the selection. Its background fills what the
+//!   rows leave (clipped to the card's rounded corners).
 //!   It fits the emulator (and a running pseudoconsole) to its size, takes the wheel
 //!   (scrollback, or cursor keys on the alternate screen), the pointer selection and the
 //!   text input path (IME included). The overlay scrollbar ([`model::scrollbar`])
@@ -90,8 +90,7 @@ const ANSI: [u32; 16] = [
     0xef2929, 0x8ae234, 0xfce94f, 0x729fcf, 0xad7fa8, 0x34e2e2, 0xeeeeec,
 ];
 
-/// The session's theme, plus the colours of the strip
-/// below the last row (the viewport's black and its scrollbar column).
+/// The session's theme.
 #[derive(Clone, Copy, Debug)]
 struct Palette {
     background: u32,
@@ -101,8 +100,6 @@ struct Palette {
     cursor_accent: u32,
     /// `#709ad866`.
     selection: Hsla,
-    strip: u32,
-    strip_end: u32,
 }
 
 impl Palette {
@@ -114,8 +111,6 @@ impl Palette {
                 cursor: 0xe2e8f0,
                 cursor_accent: 0x000000,
                 selection: rgba(0x709ad8, 0x66 as f32 / 255.0),
-                strip: 0x000000,
-                strip_end: 0x2c2c2c,
             }
         } else {
             Self {
@@ -124,8 +119,6 @@ impl Palette {
                 cursor: 0x202838,
                 cursor_accent: 0x000000,
                 selection: rgba(0x709ad8, 0x66 as f32 / 255.0),
-                strip: 0x000000,
-                strip_end: 0xfcfcfc,
             }
         }
     }
@@ -1198,9 +1191,6 @@ pub struct Painted {
     slider: Option<(Bounds<Pixels>, Hsla)>,
     background: Hsla,
     quads: Vec<(Bounds<Pixels>, Hsla)>,
-    /// The strip below the last row: (rectangle, colour, rounded bottom-left,
-    /// rounded bottom-right).
-    edges: Vec<(Bounds<Pixels>, Hsla, bool, bool)>,
     corner: Pixels,
     lines: Vec<(Point<Pixels>, ShapedLine)>,
     selection: Vec<Bounds<Pixels>>,
@@ -1384,33 +1374,8 @@ impl Element for TerminalGrid {
         let y_of = |row: usize| origin.y + cell_height * row as f32;
 
         let mut quads: Vec<(Bounds<Pixels>, Hsla)> = Vec::new();
-        let mut edges: Vec<(Bounds<Pixels>, Hsla, bool, bool)> = Vec::new();
         let mut selection: Vec<Bounds<Pixels>> = Vec::new();
         let mut lines: Vec<(Point<Pixels>, ShapedLine)> = Vec::new();
-        // The strip below the last row: black under the columns, the scrollbar's colour
-        // beside them.
-        let grid_h = cell_height * rows as f32;
-        let grid_w = cell_width * cols as f32;
-        if grid_h < bounds.size.height {
-            let strip_h = bounds.size.height - grid_h;
-            edges.push((
-                Bounds::new(point(origin.x, origin.y + grid_h), size(grid_w, strip_h)),
-                color(pal.strip, false),
-                true,
-                false,
-            ));
-            if grid_w < bounds.size.width {
-                edges.push((
-                    Bounds::new(
-                        point(origin.x + grid_w, origin.y + grid_h),
-                        size(bounds.size.width - grid_w, strip_h),
-                    ),
-                    color(pal.strip_end, false),
-                    false,
-                    true,
-                ));
-            }
-        }
         let mut current_row = -1i32;
         let mut batch: Option<Cells> = None;
         let mut bg_run: Option<(usize, usize, u32)> = None;
@@ -1684,7 +1649,6 @@ impl Element for TerminalGrid {
             slider,
             background: color(pal.background, false),
             quads,
-            edges,
             corner: m.px(self.corner),
             lines,
             selection,
@@ -1739,9 +1703,6 @@ impl Element for TerminalGrid {
         };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             rounded(window, bounds, p.background, true, true);
-            for (rect, color, l, r) in &p.edges {
-                rounded(window, *rect, *color, *l, *r);
-            }
             for (quad, color) in &p.quads {
                 window.paint_quad(fill(*quad, *color));
             }

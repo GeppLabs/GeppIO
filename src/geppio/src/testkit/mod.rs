@@ -40,6 +40,8 @@ mod tests_explorer_work;
 #[cfg(test)]
 mod tests_git;
 #[cfg(test)]
+mod tests_git_fit;
+#[cfg(test)]
 mod tests_git_held;
 #[cfg(test)]
 mod tests_git_many;

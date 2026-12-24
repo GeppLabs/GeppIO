@@ -255,7 +255,7 @@ impl ExplorerSession {
 
     /// Collapses an expanded folder or expands it (`toggle`), listing it first when
     /// [`needs_listing`](Self::needs_listing). A refused listing still expands, showing
-    /// its error; a stopped one leaves the folder collapsed. Files and blocked entries are
+    /// its error; a stopped one leaves the folder collapsed. Anything but a folder is
     /// ignored.
     pub fn toggle(&mut self, id: NodeId, kind: NodeKind, bridge: &mut impl ExplorerBridge) {
         if kind != NodeKind::Directory {
@@ -385,8 +385,7 @@ impl ExplorerSession {
         let mut gone: Vec<NodeId> = Vec::new();
         if let Some(old) = self.children.insert(id, listing.clone()) {
             places.remove(id, &old);
-            let ids = old.iter().map(|node| node.id);
-            gone.extend(ids.filter(|node| listing.position(*node).is_none()));
+            gone.extend(old.without(&listing));
         }
         let mut indexed = listing.len();
         while let Some(node) = gone.pop() {

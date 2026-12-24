@@ -1,9 +1,9 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
 //! child lookup, folder listings, the grant's store, what it holds ([`held`]), the entries that
 //! the system gives no access to ([`unavailable`]), what a write adds to it ([`writes`]) and when
-//! it lists nothing for one ([`in_place`]), the tree session and listings in pages ([`paging`]),
-//! run against the in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the
-//! n-th id).
+//! it lists nothing for one ([`in_place`]), the files a project remembers ([`remembered`]), the
+//! tree session and listings in pages ([`paging`]), run against the in-memory volume of [`fake`]
+//! with ids issued in order (`NodeId(n)` is the n-th id).
 
 mod by_index;
 mod fake;
@@ -11,6 +11,7 @@ mod grant_copy;
 mod held;
 mod in_place;
 mod paging;
+mod remembered;
 mod unavailable;
 mod writes;
 
@@ -20,7 +21,7 @@ use crate::common::json::{self, Json, JsonExt};
 use geppio_core::explorer::limits::{self, ExplorerError};
 use geppio_core::explorer::listing::{self, Stat};
 use geppio_core::explorer::session::{self, ExplorerSession};
-use geppio_core::explorer::store::{self, DirectoryStore, ExplorerFs};
+use geppio_core::explorer::store::{self, DirectoryStore, ExplorerFs, Lists};
 use geppio_core::explorer::tree::{self, Key, KeyEffect};
 use geppio_core::explorer::{ExplorerNode, Listed, Mutation, NodeId, NodeKind, WriteRefusal, sort};
 use geppio_core::host::Expect;
@@ -153,7 +154,7 @@ fn remembered_files_resolve_through_the_listing() {
     let names = |n: &[&str]| n.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let mut path_of = |n: &[&str]| {
         store
-            .resolve_file(root, &names(n), &mut fs)
+            .resolve_file(root, &names(n), &mut Lists::default(), &mut fs)
             .and_then(|id| store.file(root, id, &mut fs))
     };
     assert_eq!(path_of(&["src", "a.ts"]).as_deref(), Ok(r"C:\p\src\a.ts"));

@@ -17,6 +17,7 @@ use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, Role, TestAppContext, point, px, size};
 
 use super::Profile;
+#[cfg(windows)]
 use super::tests_document_follow::notice;
 use crate::explorer_rows::ROW;
 use crate::explorer_tree::{ID, INLINE};
@@ -90,7 +91,7 @@ pub(super) fn focus_tree(app: &mut ViewTest<Workbench>) {
 pub(super) struct Opened {
     app: ViewTest<Workbench>,
     pub project: Profile,
-    _profile: Profile,
+    pub profile: Profile,
 }
 
 impl Opened {
@@ -142,7 +143,7 @@ pub(super) fn open_project_with(cx: &mut TestAppContext, code: bool, extra: usiz
     Opened {
         app,
         project,
-        _profile: profile,
+        profile,
     }
 }
 

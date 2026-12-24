@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.86
+
+- In the Git panel and in the Git window, a file of the changes or of a commit shows its own name first and then the folder it is in, lighter. Where the row is narrow, the folder gives way first, and only a name that does not fit by itself is cut. Before, the row showed the whole path and cut its end, the file's name.
+- In the terminal, the space that is left below the last row has the terminal's own background. Before, it was a black strip.
+- When a project opens again with its files, GeppIO finds them with one listing of each folder on the way, however many files were open there. Before, it listed those folders again for each file.
+- The window is no longer drawn again when GeppIO writes down which files a project has open and nothing it shows changed.
+- With many items open, listing a folder again, sorting it and saving a file make the Explorer look at and copy less.
+
 ## 0.2.0-beta.85
 
 - When a file changes on disk and its tab has unsaved changes, a bar above the text says so and offers two choices. "Use the disk version" shows the file's text and discards your changes, as its tooltip says; undo does not bring them back. "Keep mine" keeps your text, its undo history and its local copy, and leaves the file as it is: your next save replaces the version the bar told you about. In its first half second the bar takes no click, because the click may have been meant for the text. When the new content cannot be opened, or the file's folder was deleted and created again, no bar comes: the tab only says that the file changed, as before.

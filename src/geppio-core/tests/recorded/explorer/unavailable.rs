@@ -76,6 +76,12 @@ fn nothing_is_done_with_a_refused_entry() {
         let refused = authorize(&mut watched.store, &mut watched.fs, &target);
         assert_eq!(refused.err(), Some(WriteRefusal::Exists), "{operation:?}");
     }
+    let target = watched
+        .store
+        .mutation_target(root, folder, Mutation::CreateFile, "beside.txt")
+        .expect("a target");
+    let beside = authorize(&mut watched.store, &mut watched.fs, &target);
+    assert!(beside.is_ok(), "a new name beside it");
     watched.fs.refused.clear();
     assert_eq!(watched.file(FILE), Err(ExplorerError::Unavailable));
 }

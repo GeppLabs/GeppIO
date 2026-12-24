@@ -8,9 +8,9 @@ use geppio_i18n::{Msg, Text, TextArg};
 
 /// Listing depth: a folder at this depth (the root is 0) is not listed.
 pub const DEPTH: usize = 32;
-/// Held metadata nodes in one grant, root and blocked entries included: the Explorer's
-/// ceiling. A listing that would pass it is refused at the page where it would, and a creation
-/// that would pass it is refused before anything is written.
+/// Held metadata nodes in one grant, the root and the entries that nothing can be done with
+/// included: the Explorer's ceiling. A listing that would pass it is refused at the page where
+/// it would, and a creation that would pass it is refused before anything is written.
 ///
 /// With names of about ten characters a node takes about 120 bytes of the process, its row in
 /// the tree included, and a full grant about 36 MB (`t-explorer-ceiling` in

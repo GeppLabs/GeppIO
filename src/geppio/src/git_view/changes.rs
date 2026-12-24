@@ -9,7 +9,7 @@ use gpui::{
     Styled, div, prelude::FluentBuilder,
 };
 
-use super::{Surface, plain_control};
+use super::{Surface, file_label::file_label, plain_control};
 use crate::git_text;
 use crate::workbench::Workbench;
 
@@ -105,14 +105,7 @@ impl Workbench {
                     this.git_compare(id, trigger.clone(), from_window, cx)
                 }))
             })
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(SharedString::from(change.name.clone())),
-            )
+            .child(file_label(&file_id, &change.name))
             .child(
                 div()
                     .flex_none()

@@ -18,18 +18,18 @@
 //! that time ([`DirectoryStore::current`]).
 //!
 //! Parts: the host's calls and the inspection of a path (`inspect`), what the grant holds and
-//! the paths and chains built from it (`held`), the writes (`mutation`), and a file the
-//! application replaced (`replaced`).
+//! the paths and chains built from it (`held`), the writes (`mutation`), a file the
+//! application replaced (`replaced`) and the files a project remembers (`remembered`).
 
 mod held;
 mod inspect;
 mod mutation;
+mod remembered;
 mod replaced;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 
 use super::grant::RootGrant;
@@ -46,6 +46,7 @@ use inspect::changed;
 
 pub use inspect::{Changed, Evidence, ExplorerFs, Flow, inspect};
 pub use mutation::{Authorized, MutationTarget, Registered, WriteRefusal, Written};
+pub use remembered::Lists;
 
 /// An entry admitted while its folder lists. Nothing of it joins the grant before the listing
 /// is committed, so a stopped or refused one leaves nothing behind.
@@ -65,8 +66,8 @@ pub struct DirectoryStore {
     ceiling: Option<usize>,
     /// The byte budget a test set ([`Self::with_byte_budget`]); [`HELD_BYTES`] otherwise.
     budget: Option<usize>,
-    /// The held nodes the listings' commits and the registrations looked at, for the counted
-    /// tests.
+    /// The held nodes the listings' commits, the registrations and the replaced files looked at,
+    /// for the counted tests.
     #[cfg(feature = "test-support")]
     visited: usize,
 }
@@ -103,7 +104,8 @@ impl DirectoryStore {
         self.generation
     }
 
-    /// Retained metadata nodes, root and blocked entries included (the [`TOTAL`] ceiling).
+    /// Retained metadata nodes (the [`TOTAL`] ceiling), the root and the entries that nothing can
+    /// be done with included.
     pub fn retained(&self) -> usize {
         self.held.total().nodes
     }
@@ -169,7 +171,7 @@ impl DirectoryStore {
         Ok(node)
     }
 
-    /// `target`: a held node of the current root, not blocked, inside the root, whose
+    /// `target`: a held file or folder of the current root, inside the root, whose
     /// native identity chain is unchanged. Its path is inspected whole at each call: nothing
     /// is taken from an earlier one.
     fn target(
@@ -441,8 +443,8 @@ impl DirectoryStore {
         let _ = nodes;
     }
 
-    /// The held nodes the listings' commits and the registrations looked at since the grant
-    /// was made or this was last called (the `test-support` feature).
+    /// The held nodes the listings' commits, the registrations and the replaced files looked at
+    /// since the grant was made or this was last called (the `test-support` feature).
     #[cfg(feature = "test-support")]
     pub fn take_visited(&mut self) -> usize {
         std::mem::take(&mut self.visited)
@@ -501,59 +503,5 @@ fn at_page(
     match fs.page(admitted) {
         Flow::Continue => Ok(()),
         Flow::Stop => Err(ExplorerError::Canceled),
-    }
-}
-
-impl DirectoryStore {
-    /// A remembered file found again under the current root by
-    /// listing each folder through [`Self::list`] (so every listing check applies): 1 to
-    /// [`DEPTH`] safe names, none of them `.git`; at each level the child with the exact
-    /// name, else the only one whose case-folded name matches; every level but the last a
-    /// folder and the last a file. The node's id; anything else is refused (`invalid`,
-    /// `unavailable` for a listing that failed, `stale` for a name that no longer matches).
-    pub fn resolve_file(
-        &mut self,
-        root: NodeId,
-        names: &[String],
-        fs: &mut impl ExplorerFs,
-    ) -> Result<NodeId, ExplorerError> {
-        if names.is_empty()
-            || names.len() > DEPTH
-            || !names
-                .iter()
-                .all(|name| names::shown(name).is_ok() && !names::is_git(name))
-        {
-            return Err(ExplorerError::Invalid);
-        }
-        let mut parent = root;
-        for (level, name) in names.iter().enumerate() {
-            let children = self
-                .list(root, parent, fs)
-                .map_err(|_| ExplorerError::Unavailable)?;
-            let exact = children.iter().find(|node| node.name == *name);
-            let folded: Vec<&ExplorerNode> = children
-                .iter()
-                .filter(|node| node.name.to_lowercase() == name.to_lowercase())
-                .collect();
-            let node = exact.or(if folded.len() == 1 {
-                folded.first().copied()
-            } else {
-                None
-            });
-            let last = level + 1 == names.len();
-            let expected = if last {
-                NodeKind::File
-            } else {
-                NodeKind::Directory
-            };
-            let Some(node) = node.filter(|node| node.kind == expected) else {
-                return Err(ExplorerError::Stale);
-            };
-            if last {
-                return Ok(node.id);
-            }
-            parent = node.id;
-        }
-        Err(ExplorerError::Stale)
     }
 }

@@ -10,6 +10,7 @@
 //! Characters compare by their Unicode code point. No locale's collation is involved: `Z`
 //! sorts before `a` only in step 2, and an accented letter sorts after every unaccented one.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 /// A character's lowercase form when it is one character, else the character itself.
@@ -21,9 +22,15 @@ pub fn fold_char(c: char) -> char {
     }
 }
 
-/// A name with every character folded by [`fold_char`]: the first key of the order.
-pub fn folded(name: &str) -> String {
-    name.chars().map(fold_char).collect()
+/// A name with every character folded by [`fold_char`]: the first key of the order. The name
+/// itself when nothing in it folds, with no copy. `str` compares by UTF-8 bytes, which is code
+/// point order.
+pub fn folded(name: &str) -> Cow<'_, str> {
+    if name.chars().all(|c| fold_char(c) == c) {
+        Cow::Borrowed(name)
+    } else {
+        Cow::Owned(name.chars().map(fold_char).collect())
+    }
 }
 
 /// Compares two names in the order of user-visible lists.
@@ -32,12 +39,6 @@ pub fn compare_names(a: &str, b: &str) -> Ordering {
         .map(fold_char)
         .cmp(b.chars().map(fold_char))
         .then_with(|| a.cmp(b))
-}
-
-/// The sort key of a name for [`compare_names`] (`sort_by_cached_key`): the folded name, then
-/// the name. `String` compares by UTF-8 bytes, which is code point order.
-pub fn name_key(name: &str) -> (String, String) {
-    (folded(name), name.to_owned())
 }
 
 #[cfg(test)]
@@ -74,11 +75,19 @@ mod tests {
                 "\u{1F600}"
             ]
         );
-        // The cached key orders like the comparator.
+        // The folded name, then the name, order like the comparator.
         let mut keyed = names.clone();
         keyed.reverse();
-        keyed.sort_by_cached_key(|name| name_key(name));
+        keyed.sort_by_key(|name| (folded(name), *name));
         assert_eq!(keyed, names);
+    }
+
+    #[test]
+    fn a_name_that_folds_to_itself_is_not_copied() {
+        for name in ["notes.txt", "", "\u{130}", "ação", "1-2_3"] {
+            assert!(matches!(folded(name), Cow::Borrowed(same) if same == name));
+        }
+        assert_eq!(folded("Ação.TXT"), "ação.txt");
     }
 
     #[test]

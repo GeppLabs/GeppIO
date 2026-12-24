@@ -432,7 +432,9 @@ fn only_the_very_file_that_was_replaced_takes_a_new_identity() {
     let same_index = format!("{file}1/{folder}");
     let another = format!("7:98:98000/{folder}");
     let elsewhere = format!("{file}/{other}");
-    let told: [(&str, &str, &str, String); 13] = [
+    let above = folder.split('/').next().expect("the folder's own identity");
+    let old_root = format!("{file}/{above}/7:98:98000/7:1:1000");
+    let told: [(&str, &str, &str, String); 15] = [
         ("another file was replaced", one, &another, after.clone()),
         (
             "only its creation time differs",
@@ -463,6 +465,18 @@ fn only_the_very_file_that_was_replaced_takes_a_new_identity() {
             one,
             &elsewhere,
             format!("{own}/{other}"),
+        ),
+        (
+            "the same file under another root",
+            r"D:\p\a\one.txt",
+            &before,
+            after.clone(),
+        ),
+        (
+            "the project's folder was replaced",
+            one,
+            &old_root,
+            format!("{own}/{above}/7:98:98000/7:1:1000"),
         ),
         ("no folder", one, &before, own.to_owned()),
         (
@@ -541,6 +555,58 @@ fn a_file_held_in_two_folders_changes_only_where_it_was_replaced() {
     watched.table.get_mut(&id).expect("held").chain = after;
     // The node in the first folder is still the file it was, which is not there any more.
     watched.check();
+}
+
+/// A volume that has no numbers for its files may give one identity to several of a folder: the
+/// replaced one is known among them by its name.
+#[test]
+fn a_replaced_file_is_known_by_its_name_where_identities_tie() {
+    let mut watched = Watched::new(&PROJECT);
+    for name in ["first.txt", "second.txt"] {
+        let path = units(&format!(r"C:\p\a\{name}"));
+        watched.fs.create(path.clone(), FakeKind::File, 1);
+        let made = watched.fs.entries.get_mut(&path);
+        made.expect("created").renumber(0);
+    }
+    for path in [r"C:\p", r"C:\p\a"] {
+        watched.list(path);
+    }
+    let path = r"C:\p\a\second.txt";
+    let id = watched.id(path);
+    let before = watched.table[&id].chain.clone();
+    let first = &watched.table[&watched.id(r"C:\p\a\first.txt")];
+    assert_eq!(first.chain, before, "nothing but the name tells them apart");
+    let (_, folder) = before.split_once('/').expect("a chain");
+    let after = format!("7:99:99000/{folder}");
+    assert!(watched.store.file_replaced(path, &before, &after));
+    watched.table.get_mut(&id).expect("held").chain = after;
+    watched.check();
+}
+
+/// The replaced file is looked for in the folders on its way alone, whatever else is held.
+#[test]
+fn a_replaced_file_is_looked_for_on_its_way_alone() {
+    let looked = |others: usize| {
+        let mut watched = Watched::new(&PROJECT);
+        for n in 0..others {
+            let path = units(&format!(r"C:\p\b\f{n}"));
+            watched.fs.create(path, FakeKind::File, 1);
+        }
+        for path in [r"C:\p", r"C:\p\b", r"C:\p\a", r"C:\p\a\inner"] {
+            watched.list(path);
+        }
+        let path = r"C:\p\a\inner\deep.txt";
+        let before = watched.table[&watched.id(path)].chain.clone();
+        let (_, folder) = before.split_once('/').expect("a chain");
+        watched.store.take_visited();
+        let after = format!("7:99:99000/{folder}");
+        assert!(watched.store.file_replaced(path, &before, &after));
+        watched.store.take_visited()
+    };
+    // `a` is the first entry of the root, `inner` the first of `a` and the file the only one of
+    // `inner`: folders come before files, in the order of their names.
+    assert_eq!(looked(0), 1 + 1 + 1);
+    assert_eq!(looked(1_000), looked(0));
 }
 
 /// A folder replaced on disk is another node: the old one goes, with its listing, the ones

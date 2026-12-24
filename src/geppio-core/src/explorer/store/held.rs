@@ -38,7 +38,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use geppio_fs::name::MAX_UNITS;
-use geppio_fs::path::native::SEPARATOR;
+use geppio_fs::path::native::{self as paths, SEPARATOR};
 
 use crate::explorer::identity::{self, FileId};
 use crate::explorer::limits::{DEPTH, HELD_BYTES, NODE_BYTES, TOTAL};
@@ -293,15 +293,33 @@ impl HeldNodes {
             .flat_map(|folder| folder.listing.iter().zip(folder.identities.iter().copied()))
     }
 
-    /// The held files whose own identity is `identity`. A file that moved to another folder is
-    /// held in both until each is listed again, so there may be more than one.
-    pub(super) fn files(&self, identity: FileId) -> impl Iterator<Item = NodeId> {
-        self.folders.values().flat_map(move |folder| {
-            let nodes = folder.listing.iter().zip(folder.identities.iter());
-            nodes
-                .filter(move |(node, own)| **own == identity && node.kind == NodeKind::File)
-                .map(|(node, _)| node.id)
-        })
+    /// The file held at `path` (in any case) whose whole identity chain is `chain`. It goes down
+    /// from the root, each step found in its folder by its identity and its name, so it looks at
+    /// the folders on the way and at no other: `looked` counts the entries it read.
+    pub(super) fn file(&self, path: &str, chain: &str, looked: &mut usize) -> Option<NodeId> {
+        let root = self.root.as_ref()?;
+        let below = chain.strip_suffix(root.at.chain.as_str())?;
+        let own = below.strip_suffix('/')?.split('/').map(FileId::parse);
+        let names = paths::ancestors(path).map(|(_, name)| name);
+        let way: Vec<_> = own.zip(names).collect();
+        let mut at = root.node.id;
+        for (left, step) in way.iter().enumerate().rev() {
+            let (Some(identity), Some(name)) = *step else {
+                return None;
+            };
+            let kind = if left == 0 {
+                NodeKind::File
+            } else {
+                NodeKind::Directory
+            };
+            let mut children = self.children(at).inspect(|_| *looked += 1);
+            let found = children.find(|(node, own)| {
+                *own == identity && node.kind == kind && paths::same_canonical(&node.name, name)
+            });
+            at = found?.0.id;
+        }
+        // The way was found by identities and names: only the root's own path is left to compare.
+        paths::same_canonical(self.node(at)?.path(), path).then_some(at)
     }
 
     /// Puts `identity` in the place of node `id`'s own. Whether it is held (not the root).
@@ -408,9 +426,7 @@ impl HeldNodes {
         let mut released = 0;
         if let Some(old) = self.folders.remove(&id) {
             self.places.remove(id, &old.listing);
-            let ids = old.listing.iter().map(|node| node.id);
-            let gone = ids.filter(|node| folder.listing.position(*node).is_none());
-            released = self.forget(gone.collect());
+            released = self.forget(old.listing.without(&folder.listing).collect());
         }
         self.places.insert(id, &folder.listing);
         self.folders.insert(id, folder);

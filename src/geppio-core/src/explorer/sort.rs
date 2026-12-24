@@ -1,10 +1,11 @@
 //! Node order: folders first, then the names in the order of user-visible lists
-//! ([`crate::order`]). Files and blocked entries share a group.
+//! ([`crate::order`]). Everything but a folder is in one group.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::NodeKind;
-use crate::order::{compare_names, name_key};
+use crate::order::{compare_names, folded};
 
 /// The comparator for two `(name, kind)` pairs.
 pub fn compare(a: (&str, NodeKind), b: (&str, NodeKind)) -> Ordering {
@@ -14,12 +15,31 @@ pub fn compare(a: (&str, NodeKind), b: (&str, NodeKind)) -> Ordering {
         .then_with(|| compare_names(a.0, b.0))
 }
 
-/// Sorts `items` stably by [`compare`] of their `(name, kind)`.
+/// Sorts `items` stably by [`compare`] of their `(name, kind)`. Each name is folded once, and
+/// copied only when that changes it: a folder may hold very many.
 pub fn sort_by_name<T>(items: &mut [T], key: impl Fn(&T) -> (&str, NodeKind)) {
-    items.sort_by_cached_key(|item| {
-        let (name, kind) = key(item);
-        (kind != NodeKind::Directory, name_key(name))
-    });
+    let keys: Vec<(bool, Cow<'_, str>, &str)> = items
+        .iter()
+        .map(|item| {
+            let (name, kind) = key(item);
+            (kind != NodeKind::Directory, folded(name), name)
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..keys.len()).collect();
+    order.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
+    drop(keys);
+    let mut places = vec![0; order.len()];
+    for (place, item) in order.into_iter().enumerate() {
+        places[item] = place;
+    }
+    // Each swap puts one item in its place, where it stays.
+    for at in 0..places.len() {
+        while places[at] != at {
+            let place = places[at];
+            items.swap(at, place);
+            places.swap(at, place);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -50,5 +70,31 @@ mod tests {
             compare(("a", NodeKind::File), ("B", NodeKind::Blocked)),
             Ordering::Less
         );
+    }
+
+    /// Every item goes to its place, whatever the places they had, and items that tie keep the
+    /// order they came in.
+    #[test]
+    fn many_items_sort_like_the_comparator_and_ties_stay_in_order() {
+        const PARTS: [&str; 6] = ["a", "B", "b", "\u{e9}", "Z", "0"];
+        let mut items: Vec<(String, NodeKind, usize)> = (0..600)
+            .map(|n| {
+                // A walk over the pairs of parts that comes back to each of them many times.
+                let (first, second) = (PARTS[n * 7 % 6], PARTS[n / 5 % 6]);
+                let kind = if n % 11 == 0 {
+                    NodeKind::Directory
+                } else {
+                    NodeKind::File
+                };
+                (format!("{first}{second}"), kind, n)
+            })
+            .collect();
+        let mut expected = items.clone();
+        expected.sort_by(|a, b| compare((&a.0, a.1), (&b.0, b.1)));
+        sort_by_name(&mut items, |(name, kind, _)| (name, *kind));
+        assert_eq!(items, expected);
+        sort_by_name(&mut Vec::<(String, NodeKind)>::new(), |(name, kind)| {
+            (name, *kind)
+        });
     }
 }

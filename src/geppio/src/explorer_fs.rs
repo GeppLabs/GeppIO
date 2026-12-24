@@ -325,13 +325,14 @@ fn restore_commit(
     let root = session.root().map(|root| root.id).filter(|_| committed);
     let mut files = Vec::new();
     let mut missing = std::collections::BTreeSet::new();
+    let mut lists = root.map(|root| store.lists(root)).unwrap_or_default();
     for (index, file) in record.files.iter().enumerate() {
         // A stopped operation (the window's close) looks up no more files.
         let Some(root) = root.filter(|_| !listing.is_stopping()) else {
             break;
         };
         let opened = store
-            .resolve_file(root, &file.names, &mut listing.fs(None))
+            .resolve_file(root, &file.names, &mut lists, &mut listing.fs(None))
             .ok()
             .and_then(|node| open_file(session, store, node).ok());
         match opened {
@@ -756,6 +757,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(windows)]
     use crate::host_fs::asked::{note, noted};
     use crate::host_fs::plain_path;
     use crate::i18n::Text;
@@ -2097,10 +2099,10 @@ mod tests {
 
     /// A restoration whose operation was stopped (the window's close) looks up no remembered
     /// file: it is refused, its new grant revoked, and nothing opens; the same restoration
-    /// not stopped finds both files.
+    /// not stopped finds both files, with one listing of each folder on their way.
     #[cfg(windows)]
     #[test]
-    fn a_stopped_restoration_opens_nothing() {
+    fn a_restoration_lists_each_folder_once_and_a_stopped_one_opens_nothing() {
         use geppio_core::workspace::{OpenTab, Selection};
         use std::sync::{Arc, Mutex};
         let (Some(project), Some(profile)) = (
@@ -2176,10 +2178,13 @@ mod tests {
             refused.session.error().map(Text::msg),
             Some(workspace::REFUSED)
         );
-        let reads = commit(&listing(6));
+        let listings = listing(6);
+        let reads = commit(&listings);
         let restoring = reads.restoring.expect("the reads");
         assert_eq!(restoring.files.len(), 2);
         assert!(restoring.missing.is_empty());
+        // The project's folder, by its selection, and `src`: once each.
+        assert_eq!(listings.opened(), 2);
     }
 
     /// The host's `lstat` gives a folder's and a file's kind, their single link and the

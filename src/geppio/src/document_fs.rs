@@ -175,7 +175,9 @@ fn read_bound(
     binding: Binding,
 ) -> Result<(Evidence, Decoded), DocumentError> {
     // A scanned result that is no longer local is refused from its stamp (the object at the
-    // path opened as itself) before the chain's inspection resolves its canonical spelling.
+    // path opened as itself) before the chain's inspection resolves its canonical spelling. Each
+    // caller inspected the whole path a moment before, or holds the file's folder: no folder
+    // above it was a link then.
     if binding == Binding::Local
         && geppio_platform::file_stamp(&plain(path)?)
             .is_some_and(|stamp| stamp.attributes & geppio_platform::NOT_LOCAL != 0)

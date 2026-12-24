@@ -133,7 +133,7 @@ impl Key {
 /// What a key or click asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyEffect {
-    /// Nothing (an edge, a leaf without children, or a blocked entry).
+    /// Nothing (an edge, a leaf without children, or an entry that nothing can be done with).
     None,
     /// Move the roving focus.
     Focus(NodeId),

@@ -45,6 +45,7 @@ use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 
 mod changes;
+mod file_label;
 
 /// Where a Git panel is shown; each keeps its own list scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1190,14 +1191,7 @@ impl Workbench {
                                 this.git_compare(fid, trigger.clone(), from_window, cx)
                             }))
                         })
-                        .child(
-                            div()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(SharedString::from(file.name.clone())),
-                        )
+                        .child(file_label::file_label(&file_id, &file.name))
                         .child(
                             div()
                                 .flex_none()

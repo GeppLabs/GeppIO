@@ -69,8 +69,8 @@ pub struct Status {
 /// Why a status query failed. A missing object is not a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueryFailed {
-    /// The object is there, and the system lets nobody ask about it: its rights do not allow it,
-    /// a program keeps it to itself, or it is damaged.
+    /// The object is there, and the system does not let this process ask about it: its rights do
+    /// not allow it, a program keeps it to itself, or it is damaged.
     Refused,
     /// Any other failure, such as a machine without resources or a device that does not answer:
     /// it says nothing about the object.

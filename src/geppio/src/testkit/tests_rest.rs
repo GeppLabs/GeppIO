@@ -4,10 +4,14 @@
 //! with the focus shows its caret in the active window with motion on, that caret's blink.
 use std::time::Duration;
 
+use geppio_core::workspace::WorkspaceStatus;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::Profile;
+use super::tests_explorer::open_project;
+use super::tests_git::work;
+use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// The one timer the window keeps at rest that is not a caret's blink: the project memory's
@@ -57,6 +61,48 @@ fn the_workbench_at_rest_arms_no_timer(cx: &mut TestAppContext) {
     assert_at_rest(&mut app, &[]);
     app.update_appearance(|appearance| appearance.reduced_motion = true);
     assert_at_rest(&mut app, &[]);
+}
+
+/// How many times the window is drawn when the first look at the open documents writes the
+/// record of a project just opened again as it was. The window shows, instead of what the record
+/// says, what `change` makes of it.
+fn drawn_by_the_first_look(
+    cx: &mut TestAppContext,
+    change: impl FnOnce(&mut WorkspaceStatus),
+) -> usize {
+    let mut opened = open_project(cx);
+    let record = opened.profile.0.join("workspace-session.json");
+    // Each write puts a new file in the place of the old one.
+    let file = || geppio_platform::file_identity(record.to_str().expect("a Unicode path"));
+    let (app, _) = opened.parts();
+    let before = file().expect("the project's record");
+    let mut said = None;
+    app.update(|wb, _, _| {
+        let shown = wb
+            .explorer
+            .workspace
+            .as_mut()
+            .expect("the project's record");
+        said = Some(shown.clone());
+        change(shown);
+    });
+    work(app);
+    app.elapse(MEMORY_TICK[0]);
+    assert_ne!(file(), Some(before), "it was written again");
+    let renders = work(app).renders;
+    assert_eq!(app.read(|wb, _| wb.explorer.workspace.clone()), said);
+    renders
+}
+
+#[gpui::test]
+fn a_project_s_record_written_as_it_was_draws_nothing(cx: &mut TestAppContext) {
+    assert_eq!(drawn_by_the_first_look(cx, |_| {}), 0);
+}
+
+#[gpui::test]
+fn a_project_s_record_that_says_something_new_is_drawn(cx: &mut TestAppContext) {
+    let other = |shown: &mut WorkspaceStatus| shown.notice = Some(Msg::CommonRefresh.into());
+    assert_eq!(drawn_by_the_first_look(cx, other), 1);
 }
 
 /// The automation id of the Explorer's row named `name`.

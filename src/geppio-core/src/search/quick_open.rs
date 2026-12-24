@@ -1,10 +1,12 @@
 //! Quick Open's pure parts: the ranking, the limits and the dialog's texts.
 
+use std::borrow::Cow;
+
 use geppio_i18n::{Msg, Text};
 
 use super::text::Matcher;
 use super::{Status, valid_query};
-use crate::order::name_key;
+use crate::order::folded;
 
 /// `QUICK_OPEN_LIMITS.results`: names per reply.
 pub const RESULTS: usize = 200;
@@ -30,7 +32,7 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
     let Some(matcher) = Matcher::new(query, false) else {
         return (Vec::new(), false);
     };
-    let mut hits: Vec<(u8, (String, String), &T)> = Vec::new();
+    let mut hits: Vec<(u8, Cow<'_, str>, &str, &T)> = Vec::new();
     for item in items {
         let name = file(item);
         let basename = name.rsplit('/').next().unwrap_or(name);
@@ -40,14 +42,14 @@ pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (V
             None if matcher.is_match(name) => 2,
             None => continue,
         };
-        hits.push((rank, name_key(name), item));
+        hits.push((rank, folded(name), name, item));
     }
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    hits.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
     let truncated = hits.len() > RESULTS;
     (
         hits.into_iter()
             .take(RESULTS)
-            .map(|(_, _, item)| item)
+            .map(|(.., item)| item)
             .collect(),
         truncated,
     )

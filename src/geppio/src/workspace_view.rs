@@ -189,13 +189,17 @@ impl Workbench {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.explorer.remember.running = false;
-                if let Some((ok, status)) = result {
-                    this.explorer.workspace = Some(status);
-                    if ok {
-                        this.explorer.remember.signature = Some(signature);
-                    }
+                let Some((ok, status)) = result else {
+                    return;
+                };
+                if ok {
+                    this.explorer.remember.signature = Some(signature);
                 }
-                cx.notify();
+                // A record written as it was says nothing new: nothing is drawn.
+                if this.explorer.workspace.as_ref() != Some(&status) {
+                    this.explorer.workspace = Some(status);
+                    cx.notify();
+                }
             });
         })
         .detach();

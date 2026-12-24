@@ -49,14 +49,24 @@ impl Listed {
         size_of_val(&**nodes) + size_of_val(&**by_id)
     }
 
+    /// The ids it lists, ascending.
+    fn ids(&self) -> impl Iterator<Item = NodeId> {
+        self.by_id.iter().map(|&at| self.nodes[at as usize].id)
+    }
+
+    /// The ids it lists and `other` does not, ascending. Both are read once, side by side.
+    pub(super) fn without(&self, other: &Self) -> impl Iterator<Item = NodeId> {
+        let mut others = other.ids().peekable();
+        self.ids().filter(move |id| {
+            while others.next_if(|next| next < id).is_some() {}
+            others.peek() != Some(id)
+        })
+    }
+
     /// The longest runs of consecutive ids it lists, ascending, each as its first and its last
     /// id. Ids are issued in order, so a folder's first listing is one run.
     pub(super) fn runs(&self) -> impl Iterator<Item = (NodeId, NodeId)> + '_ {
-        let mut ids = self
-            .by_id
-            .iter()
-            .map(|&at| self.nodes[at as usize].id.0)
-            .peekable();
+        let mut ids = self.ids().map(|id| id.0).peekable();
         std::iter::from_fn(move || {
             let first = ids.next()?;
             let mut last = first;
@@ -108,6 +118,19 @@ mod tests {
             assert_eq!(listing.position(NodeId(absent)), None, "{absent}");
         }
         assert_eq!(listed(&[]).position(NodeId(1)), None);
+    }
+
+    #[test]
+    fn what_another_listing_lacks_is_found_whatever_the_display_order() {
+        let without = |ids: &[u64], other: &[u64]| -> Vec<u64> {
+            let (listing, other) = (listed(ids), listed(other));
+            listing.without(&other).map(|id| id.0).collect()
+        };
+        assert_eq!(without(&[9, 3, 12, 5, 4], &[4, 20, 9, 1]), [3, 5, 12]);
+        assert_eq!(without(&[2, 1], &[]), [1, 2]);
+        assert!(without(&[2, 1], &[1, 2, 3]).is_empty());
+        assert!(without(&[5], &[1, 2, 5]).is_empty());
+        assert!(without(&[], &[1]).is_empty());
     }
 
     #[test]
