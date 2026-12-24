@@ -12,7 +12,7 @@
     {"case": "05-version-as-a-string", "result": {"path": "", "problem": "UnsupportedVersion"}},
     {
       "case": "06-api-too-new",
-      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 0}
+      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 1}
     },
     {
       "case": "06-api-too-new-for-a-later-host",
@@ -20,7 +20,7 @@
     },
     {
       "case": "06-api-too-new-before-an-unknown-field",
-      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 0}
+      "result": {"path": "/api", "problem": "ApiTooNew", "required": 4, "supported": 1}
     },
     {"case": "07-api-of-another-major", "result": {"path": "/api", "problem": "UnsupportedVersion"}},
     {"case": "07-api-grammar", "result": {"path": "/api", "problem": "Grammar"}},
@@ -321,6 +321,170 @@
     {
       "case": "30-duplicate-key-in-a-reserved-field",
       "result": {"path": "", "problem": "DuplicateKey"}
+    },
+    {
+      "case": "31-interface-surface-reserved-at-1-0",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "31-interface-widget-reserved-at-1-0",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "31-status-item-reserved-at-1-0",
+      "result": {"path": "/capabilities/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "31-interface-surface-is-implicit",
+      "result": {"path": "/capabilities/0/name", "problem": "Implicit"}
+    },
+    {
+      "case": "31-the-whole-interface-at-1-0",
+      "result": {"path": "/contributes", "problem": "Reserved"}
+    },
+    {"case": "32-contributes-as-a-list", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "32-contributes-null", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "32-texts-null", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "32-unknown-contribution", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "32-unknown-member-of-a-panel", "result": {"path": "", "problem": "Malformed"}},
+    {"case": "32-widget-width-as-a-fraction", "result": {"path": "", "problem": "Malformed"}},
+    {
+      "case": "33-windows-reserved",
+      "result": {"path": "/contributes/windows", "problem": "Reserved"}
+    },
+    {
+      "case": "33-widget-presence-reserved",
+      "result": {"path": "/contributes/widgets/0/presence", "problem": "Reserved"}
+    },
+    {
+      "case": "33-panel-badge-reserved",
+      "result": {"path": "/contributes/panels/0/badge", "problem": "Reserved"}
+    },
+    {
+      "case": "33-status-item-side-reserved",
+      "result": {"path": "/contributes/statusItems/0/side", "problem": "Reserved"}
+    },
+    {
+      "case": "33-reserved-before-the-record",
+      "result": {"path": "/contributes/commands", "problem": "Reserved"}
+    },
+    {
+      "case": "34-contribution-name-with-a-separator",
+      "result": {"path": "/contributes/widgets/0/name", "problem": "Grammar"}
+    },
+    {
+      "case": "34-contribution-name-of-the-host",
+      "result": {"path": "/contributes/widgets/0/name", "problem": "Reserved"}
+    },
+    {
+      "case": "34-one-name-for-two-kinds",
+      "result": {"path": "/contributes/statusItems/0/name", "problem": "Duplicate"}
+    },
+    {
+      "case": "35-category-unknown",
+      "result": {"path": "/contributes/widgets/0/category", "problem": "Unknown"}
+    },
+    {
+      "case": "35-size-0",
+      "result": {"path": "/contributes/widgets/0/sizes/min/width", "problem": "Range"}
+    },
+    {
+      "case": "35-size-past-every-screen",
+      "result": {"path": "/contributes/widgets/0/sizes/default/height", "problem": "Range"}
+    },
+    {
+      "case": "35-first-size-below-the-smallest",
+      "result": {"path": "/contributes/widgets/0/sizes/default/height", "problem": "Range"}
+    },
+    {
+      "case": "35-no-region",
+      "result": {"path": "/contributes/widgets/0/regions", "problem": "Range"}
+    },
+    {
+      "case": "35-region-unknown",
+      "result": {"path": "/contributes/widgets/0/regions/1", "problem": "Unknown"}
+    },
+    {
+      "case": "35-region-twice",
+      "result": {"path": "/contributes/widgets/0/regions/1", "problem": "Duplicate"}
+    },
+    {
+      "case": "35-four-regions",
+      "result": {"max": 3, "path": "/contributes/widgets/0/regions", "problem": "TooMany"}
+    },
+    {
+      "case": "36-place-main-reserved",
+      "result": {"path": "/contributes/panels/0/place", "problem": "Reserved"}
+    },
+    {
+      "case": "36-place-window-reserved",
+      "result": {"path": "/contributes/panels/0/place", "problem": "Reserved"}
+    },
+    {
+      "case": "36-place-unknown",
+      "result": {"path": "/contributes/panels/0/place", "problem": "Unknown"}
+    },
+    {
+      "case": "36-icon-of-a-glyph",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Unknown"}
+    },
+    {
+      "case": "36-icon-reserved",
+      "result": {"path": "/contributes/statusItems/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "36-bind-without-a-field",
+      "result": {"path": "/contributes/statusItems/0/bind", "problem": "Grammar"}
+    },
+    {
+      "case": "36-bind-of-the-host",
+      "result": {"path": "/contributes/statusItems/0/bind", "problem": "Reserved"}
+    },
+    {
+      "case": "36-view-outside-the-folder",
+      "result": {"path": "/contributes/panels/0/view", "problem": "Grammar"}
+    },
+    {
+      "case": "36-view-of-another-kind",
+      "result": {"path": "/contributes/panels/0/view", "problem": "Grammar"}
+    },
+    {
+      "case": "37-widget-without-its-capability",
+      "result": {"path": "/contributes/widgets", "problem": "CapabilityMissing"}
+    },
+    {
+      "case": "37-panel-without-its-capability",
+      "result": {"path": "/contributes/panels", "problem": "CapabilityMissing"}
+    },
+    {
+      "case": "37-status-item-without-its-capability",
+      "result": {"path": "/contributes/statusItems", "problem": "CapabilityMissing"}
+    },
+    {
+      "case": "37-contributions-without-texts",
+      "result": {"path": "/texts", "problem": "TextMissing"}
+    },
+    {
+      "case": "38-title-as-a-text",
+      "result": {"path": "/contributes/panels/0/title", "problem": "Grammar"}
+    },
+    {"case": "38-text-files-the-same", "result": {"path": "/texts/pt-BR", "problem": "Duplicate"}},
+    {
+      "case": "38-text-file-with-a-capital",
+      "result": {"path": "/texts/pt-BR", "problem": "Grammar"}
+    },
+    {"case": "38-texts-in-another-language", "result": {"path": "", "problem": "Malformed"}},
+    {
+      "case": "39-thirty-three-widgets",
+      "result": {"max": 32, "path": "/contributes/widgets", "problem": "TooMany"}
+    },
+    {
+      "case": "39-nine-panels",
+      "result": {"max": 8, "path": "/contributes/panels", "problem": "TooMany"}
+    },
+    {
+      "case": "39-two-status-items",
+      "result": {"max": 1, "path": "/contributes/statusItems", "problem": "TooMany"}
     }
   ],
   "valid": [
@@ -445,6 +609,22 @@
     },
     {
       "case": "byte-order-mark-skipped",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.0",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "under-the-size-limit",
       "result": {
         "activation": "onDemand",
         "api": "1.0",
@@ -816,6 +996,181 @@
         "kind": "geppio-plugin",
         "name": {"en": "Digest"},
         "pluginVersion": "1.0.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-every-contribution",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [
+          {"name": "ui.widget", "purpose": {"en": "Shows a conversation."}},
+          {"name": "ui.panel", "purpose": {"en": "Lists the conversations."}},
+          {"name": "status.item", "purpose": {"en": "Shows what is running."}}
+        ],
+        "consumes": [],
+        "contributes": {
+          "panels": [
+            {
+              "icon": "list",
+              "name": "agents",
+              "place": "activity",
+              "title": "agents.title",
+              "view": "views/agents.json"
+            }
+          ],
+          "statusItems": [
+            {
+              "bind": "status.text",
+              "icon": "bell",
+              "name": "status",
+              "text": "status.idle",
+              "title": "status.title"
+            }
+          ],
+          "widgets": [
+            {
+              "category": "development",
+              "description": "conversation.description",
+              "name": "conversation",
+              "regions": ["main", "sidebar"],
+              "sizes": {
+                "default": {"height": 640, "width": 480},
+                "min": {"height": 240, "width": 320}
+              },
+              "title": "conversation.title",
+              "view": "views/conversation.json"
+            }
+          ]
+        },
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.chat",
+        "kind": "geppio-plugin",
+        "name": {"en": "Chat"},
+        "pluginVersion": "1.0.0",
+        "texts": {"en": "texts/en.json", "pt-BR": "texts/pt-br.json"},
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-only-what-is-required",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [
+          {"name": "ui.widget", "purpose": {"en": "Shows a conversation."}},
+          {"name": "ui.panel", "purpose": {"en": "Lists the conversations."}},
+          {"name": "status.item", "purpose": {"en": "Shows what is running."}}
+        ],
+        "consumes": [],
+        "contributes": {
+          "panels": [
+            {"icon": "list", "name": "agents", "place": "activity", "title": "agents.title"}
+          ],
+          "statusItems": [{"icon": "bell", "name": "status", "title": "status.title"}],
+          "widgets": [
+            {
+              "category": "development",
+              "name": "conversation",
+              "regions": ["main", "sidebar"],
+              "sizes": {
+                "default": {"height": 640, "width": 480},
+                "min": {"height": 240, "width": 320}
+              },
+              "title": "conversation.title"
+            }
+          ]
+        },
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.chat",
+        "kind": "geppio-plugin",
+        "name": {"en": "Chat"},
+        "pluginVersion": "1.0.0",
+        "texts": {"en": "texts/en.json"},
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-level-without-its-fields",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-contributes-empty",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-empty-lists",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-texts-alone",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
+        "texts": {"en": "en.json"},
+        "version": 1
+      }
+    },
+    {
+      "case": "interface-capability-without-a-contribution",
+      "result": {
+        "activation": "onDemand",
+        "api": "1.1",
+        "capabilities": [{"name": "ui.widget", "purpose": {"en": "Shows notes."}}],
+        "consumes": [],
+        "entry": "main.js",
+        "exposes": [],
+        "id": "acme.hello",
+        "kind": "geppio-plugin",
+        "name": {"en": "Hello"},
+        "pluginVersion": "0.1.0",
         "version": 1
       }
     }

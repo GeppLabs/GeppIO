@@ -1,5 +1,6 @@
-//! A plugin's texts: its display texts (its name and its purposes, in the interface languages)
-//! and the free texts it sends the host ([`PluginText`]).
+//! A plugin's texts: its display texts (its name, its purposes and what the host's own
+//! screens show of its contributions, in the interface languages), the texts of its own
+//! areas ([`check_surface`]) and the free texts it sends the host ([`PluginText`]).
 //!
 //! Display texts appear inside screens the host draws (consent, the plugin manager), so they
 //! must not be able to imitate the host's text or layout: one line, no control, separator,
@@ -7,13 +8,16 @@
 //! reorder words, no long stack of combining marks drawn over neighbouring lines, no
 //! quotation mark the host's own templates put around plugin text, no private-use character
 //! the host's icon font could draw as a host glyph, no replacement character; a plugin's
-//! name never names GeppIO.
+//! name, a contribution's title and a status item's text never name GeppIO.
 //!
 //! **Binding display rule for hosts.** Plugin text is always drawn as its own isolated run
 //! with its own direction, clipped to its line, never concatenated into host text beyond the
 //! single-pass placeholder. A purpose is shown only after the host's own sentence, quoted and
-//! attributed to the plugin by name and provenance. Look-alike letters of other scripts are
-//! not refused (that needs tables this crate does not hold); the attribution answers them.
+//! attributed to the plugin by name and provenance. What the host shows of a contribution
+//! ([`Shown`](crate::Shown)) goes with the plugin's name too: beside it in the catalog, before
+//! it in the tooltip and the accessible name of a panel's button and of a status item.
+//! Look-alike letters of other scripts are not refused (that needs tables this crate does not
+//! hold); the attribution answers them.
 
 use alloc::string::String;
 
@@ -192,8 +196,8 @@ pub const COMBINING: &[(u32, u32)] = &[
 /// The most combining marks in a row.
 pub const MAX_MARKS: usize = 3;
 
-/// What a plugin's name may not contain, in any letter case: the names of the host and of its
-/// publisher.
+/// What a plugin's name, a contribution's title and a status item's text may not contain, in
+/// any letter case: the names of the host and of its publisher.
 pub const RESERVED_IN_NAMES: &[&str] = &["geppio", "gepplabs"];
 
 fn within(table: &[(u32, u32)], character: char) -> bool {
@@ -223,23 +227,11 @@ pub fn combining(character: char) -> bool {
 /// ([`TextProblem::Character`]), at most [`MAX_MARKS`] combining marks in a row
 /// ([`TextProblem::Marks`]), no space character at either end ([`TextProblem::Edge`]).
 pub fn check(text: &str, max_units: usize) -> Result<(), TextProblem> {
-    let units = units(text);
-    if units == 0 {
-        return Err(TextProblem::Empty);
-    }
-    if units > max_units {
-        return Err(TextProblem::TooLong);
-    }
+    length(text, max_units)?;
     if text.chars().any(refused) {
         return Err(TextProblem::Character);
     }
-    let mut marks = 0;
-    for character in text.chars() {
-        marks = if combining(character) { marks + 1 } else { 0 };
-        if marks > MAX_MARKS {
-            return Err(TextProblem::Marks);
-        }
-    }
+    marks(text.chars())?;
     let space = |c: char| SPACES.contains(&c);
     if text.starts_with(space) || text.ends_with(space) {
         return Err(TextProblem::Edge);
@@ -247,7 +239,56 @@ pub fn check(text: &str, max_units: usize) -> Result<(), TextProblem> {
     Ok(())
 }
 
-/// Whether a plugin's name contains one of [`RESERVED_IN_NAMES`], ASCII letters in any case.
+/// Checks a text drawn only inside the plugin's own area, in the order of [`check`]. No
+/// quotation of the host is around it and it is laid out in lines of its own, so it may hold
+/// [`QUOTES`], a line feed and spaces at its ends, and the joiners ([`joiner`]) that several
+/// scripts and many emoji need. A text of only spaces, line feeds and joiners is
+/// [`TextProblem::Empty`]: a control labelled with it would have no name. Every other
+/// [`invisible`] character is refused, and so are more than [`MAX_MARKS`] combining marks in a
+/// row, a joiner between two of them not ending the row.
+pub fn check_surface(text: &str, max_units: usize) -> Result<(), TextProblem> {
+    let blank = |c: char| c == '\n' || joiner(c) || SPACES.contains(&c);
+    if text.chars().all(blank) {
+        return Err(TextProblem::Empty);
+    }
+    length(text, max_units)?;
+    if text
+        .chars()
+        .any(|c| c != '\n' && !joiner(c) && invisible(c))
+    {
+        return Err(TextProblem::Character);
+    }
+    marks(text.chars().filter(|c| !joiner(*c)))
+}
+
+/// Whether `character` is the zero width non-joiner, the zero width joiner or a variation
+/// selector: invisible, and part of how some texts are written.
+pub fn joiner(character: char) -> bool {
+    matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}')
+}
+
+/// 1 to `max_units` UTF-16 units.
+fn length(text: &str, max_units: usize) -> Result<(), TextProblem> {
+    match units(text) {
+        0 => Err(TextProblem::Empty),
+        units if units > max_units => Err(TextProblem::TooLong),
+        _ => Ok(()),
+    }
+}
+
+/// At most [`MAX_MARKS`] combining marks in a row.
+fn marks(characters: impl Iterator<Item = char>) -> Result<(), TextProblem> {
+    let mut marks = 0;
+    for character in characters {
+        marks = if combining(character) { marks + 1 } else { 0 };
+        if marks > MAX_MARKS {
+            return Err(TextProblem::Marks);
+        }
+    }
+    Ok(())
+}
+
+/// Whether `text` contains one of [`RESERVED_IN_NAMES`], ASCII letters in any case.
 pub fn reserved_name(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     RESERVED_IN_NAMES.iter().any(|name| lower.contains(name))

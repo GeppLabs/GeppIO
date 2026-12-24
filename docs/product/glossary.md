@@ -29,6 +29,9 @@ One English term in code; one English and one pt-BR term in the interface.
 | Safety copies of unsaved text | `draft_recovery` | Local copies | Cópias locais |
 | Remembered project | `project_memory` | Remember project and saved tabs | Lembrar projeto e abas salvas |
 | Status bar | `status_bar` | Status bar | Barra de status |
+| What opens beside the editor of GeppIO Code, from a button of its activity rail | `panel` | Panel | Painel |
+| What a plugin shows in the status bar | `status_item` | Status bar item | Item da barra de status |
+| The widgets and panels a plugin draws in | `surface` | Own screens | Telas próprias |
 | Title bar | `title_bar` | Title bar | Barra de título |
 | Plugin vocabulary | `plugin`, `capability`, `grant`, `exposure`, `developer_mode`, `advanced_mode` | Plugin · Permission · Shared feature · Developer mode · Advanced mode | Plugin · Permissão · Recurso compartilhado · Modo desenvolvedor · Modo avançado |
 

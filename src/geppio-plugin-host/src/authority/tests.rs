@@ -135,7 +135,12 @@ pub(super) fn allowed(decision: &Decision) -> bool {
 #[test]
 fn built_in_capabilities_need_no_declaration_and_no_grant() {
     let s = Scene::new();
-    for c in [Capability::Storage, Capability::Log, Capability::Timer] {
+    for c in [
+        Capability::Storage,
+        Capability::Log,
+        Capability::Timer,
+        Capability::Surface,
+    ] {
         let decision = s.ask(&capability(c, None), None, &OPEN, t(0));
         let expected = Allowed {
             grant: None,
@@ -371,6 +376,114 @@ fn a_granted_edge_is_allowed_while_both_sides_declare_it() {
 }
 
 #[test]
+fn an_interface_capability_needs_its_declaration_and_a_grant_and_no_advanced_mode() {
+    for (c, name) in [
+        (Capability::Widget, "ui.widget"),
+        (Capability::Panel, "ui.panel"),
+        (Capability::StatusItem, "status.item"),
+    ] {
+        let mut s = Scene::new();
+        let need = capability(c, None);
+        assert_eq!(
+            s.ask(&need, None, &OPEN, t(0)),
+            denied(DenyReason::NotDeclared)
+        );
+        let declared = json!([{"name": name, "purpose": {"en": "Shows notes."}}]);
+        s.reader_manifest = interface(READER, declared);
+        assert_eq!(s.ask(&need, None, &OPEN, t(0)), denied(DenyReason::NoGrant));
+        let ask = Ask::Capability {
+            capability: c,
+            scope: None,
+            lifetime: Lifetime::UntilRevoked,
+        };
+        s.store
+            .give(&s.reader, &s.reader_manifest, ask, t(0))
+            .unwrap();
+        assert!(!s.store.advanced(&s.reader));
+        // A standard grant does not expire while it is not used.
+        for now in [0, ADVANCED_UNUSED + 1, SENSITIVE_UNUSED + 1] {
+            assert!(allowed(&s.ask(&need, None, &OPEN, t(now))), "{name}: {now}");
+        }
+        let policy = Policy::open().denying(c);
+        assert_eq!(
+            s.ask(&need, None, &policy, t(0)),
+            denied(DenyReason::Policy)
+        );
+    }
+}
+
+#[test]
+fn an_interface_grant_that_does_not_count_allows_nothing() {
+    for c in [
+        Capability::Widget,
+        Capability::Panel,
+        Capability::StatusItem,
+    ] {
+        let need = capability(c, None);
+        let declared = |purpose| interface(READER, json!([declaration(c.name(), purpose)]));
+        let granted = |lifetime| {
+            let mut s = Scene::new();
+            s.reader_manifest = declared("Shows notes.");
+            let ask = Ask::Capability {
+                capability: c,
+                scope: None,
+                lifetime,
+            };
+            s.store
+                .give(&s.reader, &s.reader_manifest, ask, t(0))
+                .unwrap();
+            assert!(allowed(&s.ask(&need, None, &OPEN, t(0))), "{c:?}");
+            s
+        };
+        let refused = denied(DenyReason::NoGrant);
+        // A scope is asked for, and the capability has none.
+        let s = granted(Lifetime::UntilRevoked);
+        let scoped = capability(c, Some(64));
+        assert_eq!(s.ask(&scoped, None, &OPEN, t(0)), refused, "{c:?}");
+        // Another installation of the same plugin.
+        let other = installation(READER, 9);
+        let question = Question {
+            caller: &other,
+            ..s.question(&need, None)
+        };
+        let decision = decide(&s.store, &question, &conditions(&OPEN, t(0)));
+        assert_eq!(decision, refused, "{c:?}");
+        // One the person took back.
+        let subject = Subject::Capability(c);
+        let mut s = granted(Lifetime::UntilRevoked);
+        s.store.revoke(&s.reader, &subject, t(1)).unwrap();
+        assert_eq!(s.ask(&need, None, &OPEN, t(1)), refused, "{c:?}");
+        // One for a purpose that changed since: compared by the decision itself, then waiting
+        // until the person confirms the new one.
+        let mut s = granted(Lifetime::UntilRevoked);
+        s.reader_manifest = declared("Shows every note.");
+        assert_eq!(s.ask(&need, None, &OPEN, t(1)), refused, "{c:?}");
+        s.store.reconcile(&s.reader, &s.reader_manifest, t(1));
+        assert_eq!(s.ask(&need, None, &OPEN, t(1)), refused, "{c:?}");
+        s.store
+            .confirm(&s.reader, &s.reader_manifest, &subject, None, t(2))
+            .unwrap();
+        assert!(allowed(&s.ask(&need, None, &OPEN, t(2))), "{c:?}");
+        // One for once, spent.
+        let mut s = granted(Lifetime::Once);
+        let question = Question {
+            caller: &s.reader,
+            manifest: &s.reader_manifest,
+            need: &need,
+            provider: None,
+        };
+        let policy = Policy::open();
+        let open = conditions(&policy, t(0));
+        assert!(authorize(&mut s.store, &question, &open).is_ok(), "{c:?}");
+        assert_eq!(
+            authorize(&mut s.store, &question, &open).map(|_| ()),
+            Err(DenyReason::NoGrant),
+            "{c:?}"
+        );
+    }
+}
+
+#[test]
 fn an_undeclared_edge_is_denied_even_with_a_grant_record() {
     let mut s = Scene::new();
     s.grant_edge(store_get(), Lifetime::UntilRevoked);
@@ -493,7 +606,7 @@ fn workspace_trust_refuses_what_needs_it() {
         assert_eq!(
             trust_need(&need),
             TrustNeed::None,
-            "no capability of API 1.0 needs it"
+            "no capability of API 1.1 needs it"
         );
     }
 }
@@ -516,7 +629,7 @@ impl Lcg {
 }
 
 /// Over generated stores, modes, policies, trust and needs: a narrower policy never allows
-/// what the open one refuses, trust never changes an answer of API 1.0, and nothing is ever
+/// what the open one refuses, trust never changes an answer of API 1.1, and nothing is ever
 /// allowed that the caller's manifest does not declare (a built-in capability aside).
 #[test]
 fn generated_questions_keep_the_intersection() {

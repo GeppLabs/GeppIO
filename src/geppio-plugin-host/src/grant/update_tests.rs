@@ -206,6 +206,59 @@ fn a_changed_purpose_waits_for_the_person_alone() {
 }
 
 #[test]
+fn an_interface_capability_follows_an_update_as_any_other() {
+    let reader = installation(READER, 1);
+    let (budget, panel) = (
+        memory(64, "Keeps a day of samples in memory."),
+        declaration("ui.panel", "Lists notes."),
+    );
+    let old = interface(READER, json!([budget, panel]));
+    // The two grants of the old manifest, updated to `new`: the store, and what ended.
+    let updated = |new: &Manifest| {
+        let mut store = GrantStore::new();
+        store.set_advanced(&reader, true, t(0)).unwrap();
+        for capability in [Capability::BudgetMemory, Capability::Panel] {
+            let ask = Ask::Capability {
+                capability,
+                scope: None,
+                lifetime: Lifetime::UntilRevoked,
+            };
+            store.give(&reader, &old, ask, t(0)).unwrap();
+        }
+        let ended = store.update(&update(&reader, &old, new), t(1)).unwrap();
+        let ended: Vec<(Subject, EndReason)> =
+            ended.into_iter().map(|e| (e.subject, e.why)).collect();
+        (store, ended)
+    };
+    let (memory, panels) = (
+        Subject::Capability(Capability::BudgetMemory),
+        Subject::Capability(Capability::Panel),
+    );
+
+    // One more: the plugin asks for more than the person saw, so the mode goes off with what
+    // needs it. The new one has no grant; the panel's goes on.
+    let item = declaration("status.item", "Counts notes.");
+    let (store, ended) = updated(&interface(READER, json!([budget, panel, item])));
+    assert_eq!(ended, [(memory, EndReason::Update)]);
+    assert!(!store.advanced(&reader));
+    assert!(!store.find(&reader, &panels).unwrap().waiting());
+    assert_eq!(store.grants().count(), 1);
+
+    // One less: its grant ends, the rest goes on.
+    let (store, ended) = updated(&interface(READER, json!([budget])));
+    assert_eq!(ended, [(panels.clone(), EndReason::Update)]);
+    assert!(store.advanced(&reader));
+    assert_eq!(store.grants().count(), 1);
+
+    // Another purpose: it waits for the person.
+    let other = declaration("ui.panel", "Lists notes and their authors.");
+    let (store, ended) = updated(&interface(READER, json!([budget, other])));
+    assert_eq!(ended, [(panels.clone(), EndReason::Waiting)]);
+    assert!(store.advanced(&reader));
+    assert!(store.find(&reader, &panels).unwrap().waiting());
+}
+
+#[test]
 fn a_consumption_whose_purpose_changed_waits() {
     let mut s = scene();
     let consumes = json!([

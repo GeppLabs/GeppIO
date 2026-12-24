@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.87
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.
+- The plugin API is at 1.1. A manifest can now say what its plugin adds to the interface: widgets for the catalog, each with its sizes and the areas it may go in; panels and one status bar item, each with its icon; and the texts of all of them. GeppIO can list them without running any code of the plugin, though the application does not do it yet. They grant nothing by themselves: each kind needs its permission declared.
+- A plugin's texts live in one file per language, English always and Portuguese (Brazil) if the plugin gives it. With both, a text missing in one of them is refused, so no English sentence shows in the middle of a Portuguese screen. Titles and status texts never name GeppIO, and what GeppIO's own screens show of a plugin follows the display rules of its name and purposes.
+- New texts, in English and pt-BR, name the four new permissions and say what each allows. No screen shows them yet.
+- A manifest may have up to 64 KiB, instead of 16. One at 1.0 is otherwise read exactly as before.
+
 ## 0.2.0-beta.86
 
 - In the Git panel and in the Git window, a file of the changes or of a commit shows its own name first and then the folder it is in, lighter. Where the row is narrow, the folder gives way first, and only a name that does not fit by itself is cut. Before, the row showed the whole path and cut its end, the file's name.

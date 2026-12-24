@@ -13,16 +13,17 @@ use crate::error::GrammarProblem;
 use crate::limits;
 
 /// The first segments of plugin ids that no plugin may take: `geppio` (the host's own
-/// endpoints, later) and `gepplabs` (official plugins only, none in API 1.0).
+/// endpoints, later) and `gepplabs` (official plugins only, none yet). The name of a
+/// contribution and the path of a data file do not even start with one.
 pub const RESERVED_ID_PREFIXES: &[&str] = &["geppio", "gepplabs"];
 /// The first segment of endpoint names that no plugin may take: the host's own, later.
 pub const RESERVED_NAME_PREFIX: &str = "geppio";
 /// The publisher value of official plugins, which the host alone establishes (later, from its
-/// own table of pinned plugins); refused in API 1.0.
+/// own table of pinned plugins); refused until then.
 pub const RESERVED_PUBLISHER: &str = "official";
 
 /// `[a-z][a-z0-9-]*`, not ending in `-`, no `--`, 1 to [`limits::SEGMENT_BYTES`] bytes.
-fn segment(text: &str) -> bool {
+pub(crate) fn segment(text: &str) -> bool {
     let bytes = text.as_bytes();
     !bytes.is_empty()
         && bytes.len() <= limits::SEGMENT_BYTES
@@ -38,6 +39,14 @@ fn segment(text: &str) -> bool {
 fn dotted(text: &str, segments: &core::ops::RangeInclusive<usize>) -> bool {
     let count = text.split('.').count();
     segments.contains(&count) && text.split('.').all(segment)
+}
+
+/// Whether `text` starts with one of [`RESERVED_ID_PREFIXES`]. The words themselves would not
+/// be enough: what the host names later may only begin with one.
+fn reserved_start(text: &str) -> bool {
+    RESERVED_ID_PREFIXES
+        .iter()
+        .any(|prefix| text.starts_with(prefix))
 }
 
 /// A plugin's id: 2 to 4 segments joined by `.`, 3 to 64 bytes. Its first segment is not
@@ -224,6 +233,39 @@ impl Serialize for Name {
     }
 }
 
+/// The name a plugin gives one of its widgets, panels or status items: one segment, 1 to 32
+/// bytes, that starts with none of [`RESERVED_ID_PREFIXES`].
+///
+/// It is local to its plugin and names nothing alone: the host is to hold it beside the
+/// plugin's identity and never join the two into one text, so that it cannot be taken for a
+/// surface of the host or of another plugin.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SurfaceName(String);
+
+impl SurfaceName {
+    /// Reads a surface's name.
+    pub fn parse(text: &str) -> Result<SurfaceName, GrammarProblem> {
+        if !segment(text) {
+            return Err(GrammarProblem::Form);
+        }
+        if reserved_start(text) {
+            return Err(GrammarProblem::Reserved);
+        }
+        Ok(SurfaceName(text.to_owned()))
+    }
+
+    /// The name's text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Serialize for SurfaceName {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
 /// A key of a plugin's own data: 1 to 128 bytes of UTF-8, no C0 control, DEL or C1 control,
 /// no `"` and no `\`. Data, never a path.
 ///
@@ -256,31 +298,38 @@ impl StorageKey {
     }
 }
 
-/// The names of devices that no segment of an entry path may have before its first dot.
+/// The names of devices that no segment of a file's path may have before its first dot.
 const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
+
+/// The path of a file of the plugin, relative to its folder: 1 to 4 segments joined by `/`,
+/// each `[a-z0-9][a-z0-9_.-]*` without `..` and not ending in `.`, none named for a device
+/// before its first dot; the last ends in `ending`; at most 128 bytes.
+fn file_path(text: &str, ending: &str) -> Result<String, GrammarProblem> {
+    let count = text.split('/').count();
+    let valid = text.len() <= limits::ENTRY_BYTES
+        && limits::ENTRY_SEGMENTS.contains(&count)
+        && text.split('/').all(path_segment)
+        && text
+            .rsplit('/')
+            .next()
+            .is_some_and(|last| last.ends_with(ending));
+    if !valid {
+        return Err(GrammarProblem::Form);
+    }
+    Ok(text.to_owned())
+}
 
 /// The plugin's entry file, relative to its folder: 1 to 4 segments joined by `/`, each
 /// `[a-z0-9][a-z0-9_.-]*` without `..` and not ending in `.`, none named for a device before
-/// its first dot; the last ends in `.js`; at most 128 bytes. The host still passes each
-/// segment through its file-name rules and reads through the plugin folder it holds.
+/// its first dot; the last ends in `.js`; at most 128 bytes. The host is still to pass each
+/// segment through its file-name rules and read through the plugin folder it holds.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EntryPath(String);
 
 impl EntryPath {
     /// Reads an entry path.
     pub fn parse(text: &str) -> Result<EntryPath, GrammarProblem> {
-        let count = text.split('/').count();
-        let valid = text.len() <= limits::ENTRY_BYTES
-            && limits::ENTRY_SEGMENTS.contains(&count)
-            && text.split('/').all(entry_segment)
-            && text
-                .rsplit('/')
-                .next()
-                .is_some_and(|last| last.ends_with(".js"));
-        if !valid {
-            return Err(GrammarProblem::Form);
-        }
-        Ok(EntryPath(text.to_owned()))
+        file_path(text, ".js").map(EntryPath)
     }
 
     /// The path's text.
@@ -300,7 +349,44 @@ impl Serialize for EntryPath {
     }
 }
 
-fn entry_segment(segment: &str) -> bool {
+/// A data file of the plugin (a text table, a view), relative to its folder: the grammar of
+/// [`EntryPath`], the last segment ending in `.json`. It starts with none of
+/// [`RESERVED_ID_PREFIXES`]: the manifest does, and so may other files the host reads there
+/// later. Every letter is lowercase, so letter case makes no difference between two paths. As
+/// for the entry, the host is still to pass each segment through its file-name rules, read
+/// through the plugin folder it holds, follow no link and stop at the limit of the file's
+/// format.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DataPath(String);
+
+impl DataPath {
+    /// Reads a data file's path.
+    pub fn parse(text: &str) -> Result<DataPath, GrammarProblem> {
+        let path = file_path(text, ".json")?;
+        if reserved_start(&path) {
+            return Err(GrammarProblem::Reserved);
+        }
+        Ok(DataPath(path))
+    }
+
+    /// The path's text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The segments, folders first.
+    pub fn segments(&self) -> impl Iterator<Item = &str> {
+        self.0.split('/')
+    }
+}
+
+impl Serialize for DataPath {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+fn path_segment(segment: &str) -> bool {
     let bytes = segment.as_bytes();
     let stem = segment.split('.').next().unwrap_or_default();
     !bytes.is_empty()

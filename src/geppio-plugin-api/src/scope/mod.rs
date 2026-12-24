@@ -3,7 +3,7 @@
 //! scope); [`Scope::within`] is pure, total and fails closed.
 //!
 //! The grammars of origins, project prefixes and picked access are implemented although their
-//! capabilities are reserved in API 1.0, so the riskiest grammars are reviewed with the
+//! capabilities are still reserved, so the riskiest grammars are reviewed with the
 //! vocabulary; a manifest cannot reach them until a minor implements those capabilities.
 
 mod origin;

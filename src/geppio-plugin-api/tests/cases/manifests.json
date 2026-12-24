@@ -7,7 +7,8 @@
     "provider": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.notes\",\"name\":{\"en\":\"Notes\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[{\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"protected\":true,\"purpose\":{\"en\":\"Finds notes.\"}}],\"consumes\":[]}",
     "consumer": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.digest\",\"name\":{\"en\":\"Digest\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[],\"exposes\":[],\"consumes\":[{\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects notes.\"}}]}",
     "declarer": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"background.persistent\",\"purpose\":{\"en\":\"Counts minutes.\"}}],\"exposes\":[],\"consumes\":[]}",
-    "budget": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"budget.memory\",\"scope\":{\"memoryMiB\":64},\"purpose\":{\"en\":\"Keeps samples.\"}}],\"exposes\":[],\"consumes\":[]}"
+    "budget": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.0\",\"id\":\"acme.ticker\",\"name\":{\"en\":\"Ticker\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"startup\",\"capabilities\":[{\"name\":\"budget.memory\",\"scope\":{\"memoryMiB\":64},\"purpose\":{\"en\":\"Keeps samples.\"}}],\"exposes\":[],\"consumes\":[]}",
+    "interface": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.1\",\"id\":\"acme.chat\",\"name\":{\"en\":\"Chat\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[{\"name\":\"ui.widget\",\"purpose\":{\"en\":\"Shows a conversation.\"}},{\"name\":\"ui.panel\",\"purpose\":{\"en\":\"Lists the conversations.\"}},{\"name\":\"status.item\",\"purpose\":{\"en\":\"Shows what is running.\"}}],\"exposes\":[],\"consumes\":[],\"texts\":{\"en\":\"texts/en.json\",\"pt-BR\":\"texts/pt-br.json\"},\"contributes\":{\"widgets\":[{\"name\":\"conversation\",\"title\":\"conversation.title\",\"description\":\"conversation.description\",\"category\":\"development\",\"sizes\":{\"min\":{\"width\":320,\"height\":240},\"default\":{\"width\":480,\"height\":640}},\"regions\":[\"main\",\"sidebar\"],\"view\":\"views/conversation.json\"}],\"panels\":[{\"name\":\"agents\",\"title\":\"agents.title\",\"icon\":\"list\",\"place\":\"activity\",\"view\":\"views/agents.json\"}],\"statusItems\":[{\"name\":\"status\",\"title\":\"status.title\",\"icon\":\"bell\",\"text\":\"status.idle\",\"bind\":\"status.text\"}]}}"
   },
   "valid": [
     {"name": "minimal", "base": "minimal"},
@@ -15,8 +16,9 @@
     {"name": "consumer-digest", "base": "digest"},
     {"name": "background-ticker", "base": "ticker"},
     {"name": "byte-order-mark-skipped", "base": "minimal", "prefix": "efbbbf"},
-    {"name": "at-the-size-limit", "base": "minimal", "padTo": 16384},
-    {"name": "bom-and-size-limit", "base": "minimal", "prefix": "efbbbf", "padTo": 16384},
+    {"name": "under-the-size-limit", "base": "minimal", "padTo": 65535},
+    {"name": "at-the-size-limit", "base": "minimal", "padTo": 65536},
+    {"name": "bom-and-size-limit", "base": "minimal", "prefix": "efbbbf", "padTo": 65536},
     {
       "name": "members-in-any-order",
       "text": "{\"consumes\":[],\"exposes\":[],\"capabilities\":[],\"activation\":\"onDemand\",\"entry\":\"main.js\",\"pluginVersion\":\"0.1.0\",\"name\":{\"en\":\"Hello\"},\"id\":\"acme.hello\",\"api\":\"1.0\",\"version\":1,\"kind\":\"geppio-plugin\"}"
@@ -125,11 +127,63 @@
           "},{\"provider\":{\"publisher\":\"key:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"id\":\"acme.notes\"},\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"purpose\":{\"en\":\"Collects signed notes.\"}}]}"
         ]
       ]
+    },
+    {"name": "interface-every-contribution", "base": "interface"},
+    {
+      "name": "interface-only-what-is-required",
+      "base": "interface",
+      "replace": [
+        [",\"pt-BR\":\"texts/pt-br.json\"", ""],
+        [",\"description\":\"conversation.description\"", ""],
+        [",\"view\":\"views/conversation.json\"", ""],
+        [",\"view\":\"views/agents.json\"", ""],
+        [",\"text\":\"status.idle\",\"bind\":\"status.text\"", ""]
+      ]
+    },
+    {
+      "name": "interface-level-without-its-fields",
+      "base": "minimal",
+      "replace": [["\"1.0\"", "\"1.1\""]]
+    },
+    {
+      "name": "interface-contributes-empty",
+      "base": "minimal",
+      "replace": [["\"1.0\"", "\"1.1\""], ["\"consumes\":[]", "\"consumes\":[],\"contributes\":{}"]]
+    },
+    {
+      "name": "interface-empty-lists",
+      "base": "minimal",
+      "replace": [
+        ["\"1.0\"", "\"1.1\""],
+        [
+          "\"consumes\":[]",
+          "\"consumes\":[],\"contributes\":{\"widgets\":[],\"panels\":[],\"statusItems\":[]}"
+        ]
+      ]
+    },
+    {
+      "name": "interface-texts-alone",
+      "base": "minimal",
+      "replace": [
+        ["\"1.0\"", "\"1.1\""],
+        ["\"consumes\":[]", "\"consumes\":[],\"texts\":{\"en\":\"en.json\"}"]
+      ]
+    },
+    {
+      "name": "interface-capability-without-a-contribution",
+      "base": "minimal",
+      "replace": [
+        ["\"1.0\"", "\"1.1\""],
+        [
+          "\"capabilities\":[]",
+          "\"capabilities\":[{\"name\":\"ui.widget\",\"purpose\":{\"en\":\"Shows notes.\"}}]"
+        ]
+      ]
     }
   ],
   "invalid": [
-    {"name": "01-too-large", "base": "minimal", "padTo": 16385},
-    {"name": "01-too-large-with-bom", "base": "minimal", "prefix": "efbbbf", "padTo": 16385},
+    {"name": "01-too-large", "base": "minimal", "padTo": 65537},
+    {"name": "01-too-large-with-bom", "base": "minimal", "prefix": "efbbbf", "padTo": 65537},
     {
       "name": "02-id-twice",
       "base": "minimal",
@@ -766,6 +820,266 @@
       "name": "30-duplicate-key-in-a-reserved-field",
       "base": "minimal",
       "replace": [["\"entry\"", "\"contributes\":{\"a\":1,\"a\":2},\"entry\""]]
+    },
+    {
+      "name": "31-interface-surface-reserved-at-1-0",
+      "base": "minimal",
+      "replace": [
+        [
+          "\"capabilities\":[]",
+          "\"capabilities\":[{\"name\":\"ui.surface\",\"purpose\":{\"en\":\"x\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "31-interface-widget-reserved-at-1-0",
+      "base": "minimal",
+      "replace": [
+        [
+          "\"capabilities\":[]",
+          "\"capabilities\":[{\"name\":\"ui.widget\",\"purpose\":{\"en\":\"x\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "31-status-item-reserved-at-1-0",
+      "base": "minimal",
+      "replace": [
+        [
+          "\"capabilities\":[]",
+          "\"capabilities\":[{\"name\":\"status.item\",\"purpose\":{\"en\":\"x\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "31-interface-surface-is-implicit",
+      "base": "minimal",
+      "replace": [
+        ["\"1.0\"", "\"1.1\""],
+        [
+          "\"capabilities\":[]",
+          "\"capabilities\":[{\"name\":\"ui.surface\",\"purpose\":{\"en\":\"x\"}}]"
+        ]
+      ]
+    },
+    {
+      "name": "31-the-whole-interface-at-1-0",
+      "base": "interface",
+      "replace": [["\"1.1\"", "\"1.0\""]]
+    },
+    {
+      "name": "32-contributes-as-a-list",
+      "base": "minimal",
+      "replace": [["\"1.0\"", "\"1.1\""], ["\"consumes\":[]", "\"consumes\":[],\"contributes\":[]"]]
+    },
+    {
+      "name": "32-contributes-null",
+      "base": "minimal",
+      "replace": [
+        ["\"1.0\"", "\"1.1\""],
+        ["\"consumes\":[]", "\"consumes\":[],\"contributes\":null"]
+      ]
+    },
+    {
+      "name": "32-texts-null",
+      "base": "minimal",
+      "replace": [["\"1.0\"", "\"1.1\""], ["\"consumes\":[]", "\"consumes\":[],\"texts\":null"]]
+    },
+    {
+      "name": "32-unknown-contribution",
+      "base": "interface",
+      "replace": [["\"statusItems\"", "\"statusitems\""]]
+    },
+    {
+      "name": "32-unknown-member-of-a-panel",
+      "base": "interface",
+      "replace": [["\"icon\":\"list\"", "\"icon\":\"list\",\"tone\":\"red\""]]
+    },
+    {
+      "name": "32-widget-width-as-a-fraction",
+      "base": "interface",
+      "replace": [["\"width\":320", "\"width\":320.5"]]
+    },
+    {
+      "name": "33-windows-reserved",
+      "base": "interface",
+      "replace": [["\"widgets\":[", "\"windows\":[],\"widgets\":["]]
+    },
+    {
+      "name": "33-widget-presence-reserved",
+      "base": "interface",
+      "replace": [["\"category\"", "\"presence\":\"many\",\"category\""]]
+    },
+    {
+      "name": "33-panel-badge-reserved",
+      "base": "interface",
+      "replace": [["\"icon\":\"list\"", "\"icon\":\"list\",\"badge\":\"status.count\""]]
+    },
+    {
+      "name": "33-status-item-side-reserved",
+      "base": "interface",
+      "replace": [["\"icon\":\"bell\"", "\"icon\":\"bell\",\"side\":\"left\""]]
+    },
+    {
+      "name": "33-reserved-before-the-record",
+      "base": "interface",
+      "replace": [
+        ["\"entry\":\"main.js\"", "\"entry\":7"],
+        ["\"widgets\":[", "\"commands\":[],\"widgets\":["]
+      ]
+    },
+    {
+      "name": "34-contribution-name-with-a-separator",
+      "base": "interface",
+      "replace": [["\"name\":\"conversation\"", "\"name\":\"host:conversation\""]]
+    },
+    {
+      "name": "34-contribution-name-of-the-host",
+      "base": "interface",
+      "replace": [["\"name\":\"conversation\"", "\"name\":\"geppio\""]]
+    },
+    {
+      "name": "34-one-name-for-two-kinds",
+      "base": "interface",
+      "replace": [["\"name\":\"status\"", "\"name\":\"agents\""]]
+    },
+    {
+      "name": "35-category-unknown",
+      "base": "interface",
+      "replace": [["\"development\"", "\"tools\""]]
+    },
+    {"name": "35-size-0", "base": "interface", "replace": [["\"width\":320", "\"width\":0"]]},
+    {
+      "name": "35-size-past-every-screen",
+      "base": "interface",
+      "replace": [["\"height\":640", "\"height\":4294967296"]]
+    },
+    {
+      "name": "35-first-size-below-the-smallest",
+      "base": "interface",
+      "replace": [["\"height\":640", "\"height\":239"]]
+    },
+    {"name": "35-no-region", "base": "interface", "replace": [["[\"main\",\"sidebar\"]", "[]"]]},
+    {
+      "name": "35-region-unknown",
+      "base": "interface",
+      "replace": [["[\"main\",\"sidebar\"]", "[\"main\",\"left\"]"]]
+    },
+    {
+      "name": "35-region-twice",
+      "base": "interface",
+      "replace": [["[\"main\",\"sidebar\"]", "[\"main\",\"main\"]"]]
+    },
+    {
+      "name": "35-four-regions",
+      "base": "interface",
+      "replace": [["[\"main\",\"sidebar\"]", "[\"main\",\"sidebar\",\"bottom\",\"main\"]"]]
+    },
+    {
+      "name": "36-place-main-reserved",
+      "base": "interface",
+      "replace": [["\"activity\"", "\"main\""]]
+    },
+    {
+      "name": "36-place-window-reserved",
+      "base": "interface",
+      "replace": [["\"activity\"", "\"window\""]]
+    },
+    {"name": "36-place-unknown", "base": "interface", "replace": [["\"activity\"", "\"left\""]]},
+    {"name": "36-icon-of-a-glyph", "base": "interface", "replace": [["\"list\"", "\"queue-list\""]]},
+    {"name": "36-icon-reserved", "base": "interface", "replace": [["\"bell\"", "\"chat\""]]},
+    {
+      "name": "36-bind-without-a-field",
+      "base": "interface",
+      "replace": [["\"status.text\"", "\"status\""]]
+    },
+    {
+      "name": "36-bind-of-the-host",
+      "base": "interface",
+      "replace": [["\"status.text\"", "\"geppio.theme.name\""]]
+    },
+    {
+      "name": "36-view-outside-the-folder",
+      "base": "interface",
+      "replace": [["\"views/agents.json\"", "\"../agents.json\""]]
+    },
+    {
+      "name": "36-view-of-another-kind",
+      "base": "interface",
+      "replace": [["\"views/agents.json\"", "\"views/agents.html\""]]
+    },
+    {
+      "name": "37-widget-without-its-capability",
+      "base": "interface",
+      "replace": [["\"ui.widget\"", "\"background.persistent\""]]
+    },
+    {
+      "name": "37-panel-without-its-capability",
+      "base": "interface",
+      "replace": [["\"ui.panel\"", "\"background.persistent\""]]
+    },
+    {
+      "name": "37-status-item-without-its-capability",
+      "base": "interface",
+      "replace": [["\"status.item\"", "\"background.persistent\""]]
+    },
+    {
+      "name": "37-contributions-without-texts",
+      "base": "interface",
+      "replace": [["\"texts\":{\"en\":\"texts/en.json\",\"pt-BR\":\"texts/pt-br.json\"},", ""]]
+    },
+    {
+      "name": "38-title-as-a-text",
+      "base": "interface",
+      "replace": [["\"agents.title\"", "\"Agents\""]]
+    },
+    {
+      "name": "38-text-files-the-same",
+      "base": "interface",
+      "replace": [["\"texts/pt-br.json\"", "\"texts/en.json\""]]
+    },
+    {
+      "name": "38-text-file-with-a-capital",
+      "base": "interface",
+      "replace": [["\"texts/pt-br.json\"", "\"texts/pt-BR.json\""]]
+    },
+    {
+      "name": "38-texts-in-another-language",
+      "base": "interface",
+      "replace": [["\"pt-BR\":\"texts/pt-br.json\"", "\"fr\":\"texts/fr.json\""]]
+    },
+    {
+      "name": "39-thirty-three-widgets",
+      "base": "interface",
+      "replace": [
+        [
+          "{\"name\":\"conversation\",\"title\":\"conversation.title\",\"description\":\"conversation.description\",\"category\":\"development\",\"sizes\":{\"min\":{\"width\":320,\"height\":240},\"default\":{\"width\":480,\"height\":640}},\"regions\":[\"main\",\"sidebar\"],\"view\":\"views/conversation.json\"}",
+          "{\"name\":\"conversation\",\"title\":\"conversation.title\",\"description\":\"conversation.description\",\"category\":\"development\",\"sizes\":{\"min\":{\"width\":320,\"height\":240},\"default\":{\"width\":480,\"height\":640}},\"regions\":[\"main\",\"sidebar\"],\"view\":\"views/conversation.json\"}",
+          33
+        ]
+      ]
+    },
+    {
+      "name": "39-nine-panels",
+      "base": "interface",
+      "replace": [
+        [
+          "{\"name\":\"agents\",\"title\":\"agents.title\",\"icon\":\"list\",\"place\":\"activity\",\"view\":\"views/agents.json\"}",
+          "{\"name\":\"agents\",\"title\":\"agents.title\",\"icon\":\"list\",\"place\":\"activity\",\"view\":\"views/agents.json\"}",
+          9
+        ]
+      ]
+    },
+    {
+      "name": "39-two-status-items",
+      "base": "interface",
+      "replace": [
+        [
+          "{\"name\":\"status\",\"title\":\"status.title\",\"icon\":\"bell\",\"text\":\"status.idle\",\"bind\":\"status.text\"}",
+          "{\"name\":\"status\",\"title\":\"status.title\",\"icon\":\"bell\",\"text\":\"status.idle\",\"bind\":\"status.text\"}",
+          2
+        ]
+      ]
     }
   ]
 }

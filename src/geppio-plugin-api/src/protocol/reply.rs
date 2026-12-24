@@ -72,9 +72,9 @@ pub enum DenyReason {
     NoGrant,
     /// Tier 3 while advanced mode is off.
     Tier,
-    /// Refused by workspace trust (no producer in API 1.0).
+    /// Refused by workspace trust (no capability needs it yet).
     Trust,
-    /// Refused by the hosting app's policy (no producer in API 1.0).
+    /// Refused by the hosting app's policy.
     Policy,
     /// A plugin of the call's chain may not reach a protected endpoint, or a cycle, or the
     /// chain is too long.

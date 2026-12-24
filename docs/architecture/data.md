@@ -14,9 +14,10 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written by nothing yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
-| `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 16 KiB |
+| `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 64 KiB |
+| a text table, named by the plugin's manifest | `geppio-plugin-texts` | 1 | a plugin's folder (exchanged; read by nothing yet) | 64 KiB |
 
-The plugin manifest is the plugin contract's file, documented field by field in [plugin API](plugin-api.md); it adds `api`, the API level, to the envelope.
+The plugin manifest and its text tables are the plugin contract's files, documented field by field in [plugin API](plugin-api.md); the manifest adds `api`, the API level, to the envelope.
 
 ## Common rules
 

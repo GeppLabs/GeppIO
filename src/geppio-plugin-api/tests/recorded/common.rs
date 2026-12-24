@@ -218,31 +218,17 @@ pub fn bytes(case: &Json, shared: impl Fn(&str) -> String) -> Vec<u8> {
 
 /// A refusal of the contract as its recorded result: the problem, its numbers and its path.
 pub fn api_error(error: &geppio_plugin_api::ApiError) -> Json {
-    use geppio_plugin_api::{ApiError, ManifestProblem};
+    use geppio_plugin_api::ApiError;
     let mut object = json::JsonObject::new();
     match error {
-        ApiError::Manifest { path, problem } => {
-            object.insert("problem".into(), problem.name().into());
-            object.insert("path".into(), path.as_str().into());
-            match problem {
-                ManifestProblem::ApiTooNew {
-                    required,
-                    supported,
-                } => {
-                    object.insert("required".into(), (*required).into());
-                    object.insert("supported".into(), (*supported).into());
-                }
-                ManifestProblem::NotInApi { since } => {
-                    object.insert("since".into(), (*since).into());
-                }
-                ManifestProblem::TooMany { max } => {
-                    object.insert("max".into(), (*max as u64).into());
-                }
-                ManifestProblem::Text(text) => {
-                    object.insert("text".into(), text.name().into());
-                }
-                _ => {}
-            }
+        ApiError::Manifest { path, problem } => refusal(&mut object, path, problem),
+        ApiError::Texts {
+            locale,
+            path,
+            problem,
+        } => {
+            object.insert("locale".into(), locale.name().into());
+            refusal(&mut object, path, problem);
         }
         ApiError::Frame(problem) => {
             object.insert("frame".into(), problem.name().into());
@@ -253,4 +239,34 @@ pub fn api_error(error: &geppio_plugin_api::ApiError) -> Json {
         _ => panic!("an error this harness does not know: {error:?}"),
     }
     Json::Object(object)
+}
+
+/// A file's problem, its numbers and its path.
+fn refusal(
+    object: &mut json::JsonObject,
+    path: &geppio_plugin_api::Pointer,
+    problem: &geppio_plugin_api::ManifestProblem,
+) {
+    use geppio_plugin_api::ManifestProblem;
+    object.insert("problem".into(), problem.name().into());
+    object.insert("path".into(), path.as_str().into());
+    match problem {
+        ManifestProblem::ApiTooNew {
+            required,
+            supported,
+        } => {
+            object.insert("required".into(), (*required).into());
+            object.insert("supported".into(), (*supported).into());
+        }
+        ManifestProblem::NotInApi { since } => {
+            object.insert("since".into(), (*since).into());
+        }
+        ManifestProblem::TooMany { max } => {
+            object.insert("max".into(), (*max as u64).into());
+        }
+        ManifestProblem::Text(text) => {
+            object.insert("text".into(), text.name().into());
+        }
+        _ => {}
+    }
 }

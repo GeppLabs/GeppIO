@@ -1,7 +1,7 @@
-//! The capability vocabulary of API 1.0: the capabilities this build implements, the names
-//! reserved for later minors, and the never-list. The vocabulary is closed: a name outside it
-//! is refused, never mapped to a near one, and the interface shows the host's text for a
-//! capability, never the name a manifest wrote.
+//! The capability vocabulary: the capabilities this build implements, each with the minor that
+//! introduced it, the names reserved for later minors, and the never-list. The vocabulary is
+//! closed: a name outside it is refused, never mapped to a near one, and the interface shows
+//! the host's text for a capability, never the name a manifest wrote.
 
 use serde::{Serialize, Serializer};
 
@@ -50,6 +50,16 @@ pub enum Capability {
     BudgetMemory,
     /// `budget.time`: a longer computation per event.
     BudgetTime,
+    /// `ui.surface`: its own content in the widgets and panels it adds. Built in, so it says
+    /// nothing about a grant: each surface also needs the capability of its kind
+    /// ([`crate::contribute`]).
+    Surface,
+    /// `ui.widget`: widgets in the catalog.
+    Widget,
+    /// `ui.panel`: its own panels.
+    Panel,
+    /// `status.item`: an item in the status bar.
+    StatusItem,
 }
 
 impl Capability {
@@ -61,6 +71,10 @@ impl Capability {
         Capability::BackgroundPersistent,
         Capability::BudgetMemory,
         Capability::BudgetTime,
+        Capability::Surface,
+        Capability::Widget,
+        Capability::Panel,
+        Capability::StatusItem,
     ];
 
     /// Its name in a manifest.
@@ -72,13 +86,20 @@ impl Capability {
             Capability::BackgroundPersistent => "background.persistent",
             Capability::BudgetMemory => "budget.memory",
             Capability::BudgetTime => "budget.time",
+            Capability::Surface => "ui.surface",
+            Capability::Widget => "ui.widget",
+            Capability::Panel => "ui.panel",
+            Capability::StatusItem => "status.item",
         }
     }
 
     /// How it is granted.
     pub fn tier(self) -> Tier {
         match self {
-            Capability::Storage | Capability::Log | Capability::Timer => Tier::Builtin,
+            Capability::Storage | Capability::Log | Capability::Timer | Capability::Surface => {
+                Tier::Builtin
+            }
+            Capability::Widget | Capability::Panel | Capability::StatusItem => Tier::Standard,
             Capability::BackgroundPersistent
             | Capability::BudgetMemory
             | Capability::BudgetTime => Tier::Advanced,
@@ -87,7 +108,36 @@ impl Capability {
 
     /// The minor that introduced it.
     pub fn since(self) -> u16 {
-        0
+        match self {
+            Capability::Storage
+            | Capability::Log
+            | Capability::Timer
+            | Capability::BackgroundPersistent
+            | Capability::BudgetMemory
+            | Capability::BudgetTime => 0,
+            Capability::Surface
+            | Capability::Widget
+            | Capability::Panel
+            | Capability::StatusItem => 1,
+        }
+    }
+
+    /// Whether its name was reserved before the minor that introduced it. A manifest of an
+    /// earlier minor that declares it is then refused as reserved, as a host of that minor
+    /// refuses it: such a name gets one answer from every host.
+    pub fn once_reserved(self) -> bool {
+        match self {
+            Capability::Surface
+            | Capability::Widget
+            | Capability::Panel
+            | Capability::StatusItem => true,
+            Capability::Storage
+            | Capability::Log
+            | Capability::Timer
+            | Capability::BackgroundPersistent
+            | Capability::BudgetMemory
+            | Capability::BudgetTime => false,
+        }
     }
 
     /// Whether every plugin holds it without declaring it (tier 0).
@@ -103,7 +153,11 @@ impl Capability {
             Capability::Storage
             | Capability::Log
             | Capability::Timer
-            | Capability::BackgroundPersistent => ScopeKind::None,
+            | Capability::BackgroundPersistent
+            | Capability::Surface
+            | Capability::Widget
+            | Capability::Panel
+            | Capability::StatusItem => ScopeKind::None,
         }
     }
 
@@ -116,6 +170,10 @@ impl Capability {
             Capability::BackgroundPersistent => messages::BACKGROUND,
             Capability::BudgetMemory => messages::MEMORY,
             Capability::BudgetTime => messages::TIME,
+            Capability::Surface => messages::SURFACE,
+            Capability::Widget => messages::WIDGET,
+            Capability::Panel => messages::PANEL,
+            Capability::StatusItem => messages::STATUS_ITEM,
         }
     }
 
@@ -128,6 +186,10 @@ impl Capability {
             Capability::BackgroundPersistent => messages::BACKGROUND_GRANT,
             Capability::BudgetMemory => messages::MEMORY_GRANT,
             Capability::BudgetTime => messages::TIME_GRANT,
+            Capability::Surface => messages::SURFACE_GRANT,
+            Capability::Widget => messages::WIDGET_GRANT,
+            Capability::Panel => messages::PANEL_GRANT,
+            Capability::StatusItem => messages::STATUS_ITEM_GRANT,
         }
     }
 }
@@ -157,14 +219,10 @@ pub const RESERVED: &[&str] = &[
     // Raised budgets and interface contributions.
     "budget.storage",  // (3) more own data, `{"storageMiB": 2..=64}`
     "notifications",   // (1) attributed, one-way notifications
-    "status.item",     // (1) one status-bar item
     "clipboard.write", // (1) write text to the clipboard
     "theme.read",      // (1) read light or dark
-    "ui.surface",      // (0) draw in its own surface
-    "ui.widget",       // (1) contribute a widget
     "ui.command",      // (1) contribute a command, menus and key bindings
     "ui.template",     // (1) contribute a template
-    "ui.panel",        // (1) open its own panel
     "ui.app",          // an App of its own
     // Files, project, network, secrets.
     "files.pick",         // (2) a file or folder the person picks, `{"access": ...}`

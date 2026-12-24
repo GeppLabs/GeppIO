@@ -74,14 +74,58 @@
     },
     {"case": "budget.storage", "result": {"lookup": "reserved"}},
     {"case": "notifications", "result": {"lookup": "reserved"}},
-    {"case": "status.item", "result": {"lookup": "reserved"}},
+    {
+      "case": "status.item",
+      "result": {
+        "display": "plugins.capability_status_item",
+        "grant": "plugins.capability_status_item_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "none",
+        "since": 1,
+        "tier": 1
+      }
+    },
     {"case": "clipboard.write", "result": {"lookup": "reserved"}},
     {"case": "theme.read", "result": {"lookup": "reserved"}},
-    {"case": "ui.surface", "result": {"lookup": "reserved"}},
-    {"case": "ui.widget", "result": {"lookup": "reserved"}},
+    {
+      "case": "ui.surface",
+      "result": {
+        "display": "plugins.capability_surface",
+        "grant": "plugins.capability_surface_grant",
+        "implicit": true,
+        "lookup": "known",
+        "scope": "none",
+        "since": 1,
+        "tier": 0
+      }
+    },
+    {
+      "case": "ui.widget",
+      "result": {
+        "display": "plugins.capability_widget",
+        "grant": "plugins.capability_widget_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "none",
+        "since": 1,
+        "tier": 1
+      }
+    },
     {"case": "ui.command", "result": {"lookup": "reserved"}},
     {"case": "ui.template", "result": {"lookup": "reserved"}},
-    {"case": "ui.panel", "result": {"lookup": "reserved"}},
+    {
+      "case": "ui.panel",
+      "result": {
+        "display": "plugins.capability_panel",
+        "grant": "plugins.capability_panel_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "none",
+        "since": 1,
+        "tier": 1
+      }
+    },
     {"case": "ui.app", "result": {"lookup": "reserved"}},
     {"case": "files.pick", "result": {"lookup": "reserved"}},
     {"case": "project.read", "result": {"lookup": "reserved"}},
@@ -130,6 +174,194 @@
     {"case": "a.b.c.d", "result": {"lookup": "unknown"}},
     {"case": "", "result": {"lookup": "unknown"}}
   ],
+  "contributed": [
+    {"case": "contributes.apps", "result": {"path": "/contributes/apps", "problem": "Reserved"}},
+    {
+      "case": "contributes.commands",
+      "result": {"path": "/contributes/commands", "problem": "Reserved"}
+    },
+    {"case": "contributes.keys", "result": {"path": "/contributes/keys", "problem": "Reserved"}},
+    {"case": "contributes.menus", "result": {"path": "/contributes/menus", "problem": "Reserved"}},
+    {
+      "case": "contributes.notices",
+      "result": {"path": "/contributes/notices", "problem": "Reserved"}
+    },
+    {
+      "case": "contributes.projects",
+      "result": {"path": "/contributes/projects", "problem": "Reserved"}
+    },
+    {
+      "case": "contributes.settings",
+      "result": {"path": "/contributes/settings", "problem": "Reserved"}
+    },
+    {
+      "case": "contributes.viewers",
+      "result": {"path": "/contributes/viewers", "problem": "Reserved"}
+    },
+    {
+      "case": "contributes.windows",
+      "result": {"path": "/contributes/windows", "problem": "Reserved"}
+    },
+    {
+      "case": "widgets.presence",
+      "result": {"path": "/contributes/widgets/0/presence", "problem": "Reserved"}
+    },
+    {
+      "case": "widgets.presents",
+      "result": {"path": "/contributes/widgets/0/presents", "problem": "Reserved"}
+    },
+    {
+      "case": "widgets.project",
+      "result": {"path": "/contributes/widgets/0/project", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.badge",
+      "result": {"path": "/contributes/panels/0/badge", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.project",
+      "result": {"path": "/contributes/panels/0/project", "problem": "Reserved"}
+    },
+    {
+      "case": "statusItems.command",
+      "result": {"path": "/contributes/statusItems/0/command", "problem": "Reserved"}
+    },
+    {
+      "case": "statusItems.priority",
+      "result": {"path": "/contributes/statusItems/0/priority", "problem": "Reserved"}
+    },
+    {
+      "case": "statusItems.side",
+      "result": {"path": "/contributes/statusItems/0/side", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.place.main",
+      "result": {"path": "/contributes/panels/0/place", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.place.window",
+      "result": {"path": "/contributes/panels/0/place", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.attach",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.chat",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.error",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.play",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.send",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.stop",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {
+      "case": "panels.icon.warning",
+      "result": {"path": "/contributes/panels/0/icon", "problem": "Reserved"}
+    },
+    {"case": "panels.icon.add", "result": "read"},
+    {"case": "panels.icon.archive", "result": "read"},
+    {"case": "panels.icon.bell", "result": "read"},
+    {"case": "panels.icon.chart", "result": "read"},
+    {"case": "panels.icon.check", "result": "read"},
+    {"case": "panels.icon.chevron-down", "result": "read"},
+    {"case": "panels.icon.chevron-right", "result": "read"},
+    {"case": "panels.icon.clipboard", "result": "read"},
+    {"case": "panels.icon.close", "result": "read"},
+    {"case": "panels.icon.code", "result": "read"},
+    {"case": "panels.icon.copy", "result": "read"},
+    {"case": "panels.icon.download", "result": "read"},
+    {"case": "panels.icon.edit", "result": "read"},
+    {"case": "panels.icon.file", "result": "read"},
+    {"case": "panels.icon.folder", "result": "read"},
+    {"case": "panels.icon.folder-open", "result": "read"},
+    {"case": "panels.icon.git", "result": "read"},
+    {"case": "panels.icon.grid", "result": "read"},
+    {"case": "panels.icon.info", "result": "read"},
+    {"case": "panels.icon.list", "result": "read"},
+    {"case": "panels.icon.more", "result": "read"},
+    {"case": "panels.icon.move", "result": "read"},
+    {"case": "panels.icon.pin", "result": "read"},
+    {"case": "panels.icon.refresh", "result": "read"},
+    {"case": "panels.icon.search", "result": "read"},
+    {"case": "panels.icon.settings", "result": "read"},
+    {"case": "panels.icon.terminal", "result": "read"},
+    {"case": "widgets.category.indicators", "result": "read"},
+    {"case": "widgets.category.organization", "result": "read"},
+    {"case": "widgets.category.notes", "result": "read"},
+    {"case": "widgets.category.development", "result": "read"},
+    {"case": "widgets.category.files", "result": "read"},
+    {"case": "widgets.category.terminal", "result": "read"},
+    {"case": "widgets.category.plugins", "result": "read"},
+    {"case": "widgets.regions.main", "result": "read"},
+    {"case": "widgets.regions.sidebar", "result": "read"},
+    {"case": "widgets.regions.bottom", "result": "read"},
+    {"case": "panels.place.activity", "result": "read"}
+  ],
+  "declared": [
+    {"case": "storage", "result": {"1.0": "Implicit", "1.1": "Implicit"}},
+    {"case": "log", "result": {"1.0": "Implicit", "1.1": "Implicit"}},
+    {"case": "timer", "result": {"1.0": "Implicit", "1.1": "Implicit"}},
+    {"case": "background.persistent", "result": {"1.0": "read", "1.1": "read"}},
+    {"case": "budget.memory", "result": {"1.0": "read", "1.1": "read"}},
+    {"case": "budget.time", "result": {"1.0": "read", "1.1": "read"}},
+    {"case": "ui.surface", "result": {"1.0": "Reserved", "1.1": "Implicit"}},
+    {"case": "ui.widget", "result": {"1.0": "Reserved", "1.1": "read"}},
+    {"case": "ui.panel", "result": {"1.0": "Reserved", "1.1": "read"}},
+    {"case": "status.item", "result": {"1.0": "Reserved", "1.1": "read"}},
+    {"case": "budget.storage", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "notifications", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "clipboard.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "theme.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "ui.command", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "ui.template", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "ui.app", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "files.pick", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.open", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.list", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "net.fetch", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "net.fetch.unlisted", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "secrets.own", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "folders.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "folders.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "documents.view", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "documents.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "documents.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "git.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "git.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "terminal.session", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "search.project", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "search.replace", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "reports.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "viewer.open", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "clipboard.read", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "process.run", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "shell.run", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "files.raw", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "net.socket", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "native.load", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "input.synthesize", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "ui.overlay", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "plugins.list", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "plugins.data", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "grants.change", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "mode.change", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "profile.read", "result": {"1.0": "Never", "1.1": "Never"}},
+    {"case": "self.update", "result": {"1.0": "Never", "1.1": "Never"}}
+  ],
   "fields": [
     {"case": "kind", "result": {"field": "known", "since": 0}},
     {"case": "version", "result": {"field": "known", "since": 0}},
@@ -142,12 +374,12 @@
     {"case": "capabilities", "result": {"field": "known", "since": 0}},
     {"case": "exposes", "result": {"field": "known", "since": 0}},
     {"case": "consumes", "result": {"field": "known", "since": 0}},
-    {"case": "contributes", "result": {"field": "reserved"}},
+    {"case": "contributes", "result": {"field": "known", "since": 1}},
     {"case": "description", "result": {"field": "reserved"}},
     {"case": "icon", "result": {"field": "reserved"}},
     {"case": "settings", "result": {"field": "reserved"}},
     {"case": "apps", "result": {"field": "reserved"}},
-    {"case": "texts", "result": {"field": "reserved"}},
+    {"case": "texts", "result": {"field": "known", "since": 1}},
     {"case": "internal", "result": {"field": "reserved"}},
     {"case": "level", "result": {"field": "never"}},
     {"case": "essential", "result": {"field": "never"}},

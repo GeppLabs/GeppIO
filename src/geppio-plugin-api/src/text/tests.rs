@@ -196,6 +196,74 @@ fn a_text_does_not_start_or_end_with_a_space() {
 }
 
 #[test]
+fn a_surface_text_refuses_only_what_the_display_rules_call_invisible() {
+    let allowed = |c: char| check_surface(&format!("a{c}b"), 40) == Ok(());
+    for (first, last) in QUOTES.iter().copied() {
+        assert!(allowed(from(first)) && allowed(from(last)), "U+{first:04X}");
+    }
+    for character in ['\n', '\u{200c}', '\u{200d}', '\u{fe00}', '\u{fe0f}'] {
+        assert!(allowed(character), "{character:?}");
+    }
+    // Everything else invisible stays refused, the neighbours of what is allowed included.
+    for (first, last) in INVISIBLE.iter().copied() {
+        for code in [first, last] {
+            if let Some(character) = char::from_u32(code)
+                && !matches!(code, 0xfe00 | 0xfe0f)
+            {
+                assert!(!allowed(character), "U+{code:04X}");
+            }
+        }
+    }
+    for character in ['\t', '\r', '\u{200b}', '\u{200e}', '\u{200f}', '\u{feff}'] {
+        assert!(!allowed(character), "{character:?}");
+    }
+    assert_eq!(check_surface(" a ", 3), Ok(()));
+    assert_eq!(check_surface("", 3), Err(TextProblem::Empty));
+    assert_eq!(check_surface("abcd", 3), Err(TextProblem::TooLong));
+}
+
+#[test]
+fn a_surface_text_with_nothing_visible_is_empty() {
+    for text in [
+        "",
+        " ",
+        "\n",
+        " \n ",
+        "\u{200d}",
+        "\u{fe0f}\u{200c}",
+        "\u{a0}\u{3000}",
+    ] {
+        assert_eq!(check_surface(text, 40), Err(TextProblem::Empty), "{text:?}");
+    }
+    // Every space character, whatever its width; one visible character is enough.
+    for space in SPACES {
+        assert_eq!(
+            check_surface(&format!("{space}{space}"), 40),
+            Err(TextProblem::Empty)
+        );
+        assert_eq!(check_surface(&format!("{space}."), 40), Ok(()));
+    }
+    // A refused character is named as such, not as nothing.
+    assert_eq!(check_surface(" \t ", 40), Err(TextProblem::Character));
+}
+
+#[test]
+fn a_joiner_does_not_end_a_row_of_combining_marks() {
+    let mark = '\u{301}';
+    let row = |between: &str| format!("e{mark}{mark}{between}{mark}{mark}");
+    for between in ["", "\u{200c}", "\u{200d}", "\u{fe0f}", "\u{200d}\u{fe0f}"] {
+        assert_eq!(
+            check_surface(&row(between), 40),
+            Err(TextProblem::Marks),
+            "{between:?}"
+        );
+    }
+    for between in ["e", " ", "\n"] {
+        assert_eq!(check_surface(&row(between), 40), Ok(()), "{between:?}");
+    }
+}
+
+#[test]
 fn a_local_text_names_the_locale_that_breaks_the_rules() {
     let ok = LocalText::new("Notes".into(), Some("Notas".into()), 40).unwrap();
     assert_eq!(ok.get(Locale::PtBr), "Notas");

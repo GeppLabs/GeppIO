@@ -1,4 +1,4 @@
-//! The methods of API 1.0, their params and the authority each needs, and the strict reading
+//! The methods of the API, their params and the authority each needs, and the strict reading
 //! of a request's params (steps 8 to 10 of reading a frame): exactly the method's record, then
 //! each plugin value within its depth, then within its size.
 

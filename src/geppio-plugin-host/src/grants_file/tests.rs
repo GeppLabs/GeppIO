@@ -189,6 +189,8 @@ fn a_grant_names_only_a_capability_a_person_can_grant() {
         "storage",
         "log",
         "timer",
+        "ui.surface",
+        "ui.command",
         "documents.read",
         "terminal.session",
         "net.fetch",
@@ -203,6 +205,52 @@ fn a_grant_names_only_a_capability_a_person_can_grant() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_grant_of_the_interface_is_kept_without_the_advanced_mode() {
+    let names = ["ui.widget", "ui.panel", "status.item"];
+    let kinds = [
+        Capability::Widget,
+        Capability::Panel,
+        Capability::StatusItem,
+    ];
+    let declared: Vec<Value> = names
+        .iter()
+        .map(|name| declaration(name, "Shows notes."))
+        .collect();
+    let (reader, manifest) = (installation(READER, 1), interface(READER, declared.into()));
+    let mut store = GrantStore::new();
+    for capability in kinds {
+        let ask = Ask::Capability {
+            capability,
+            scope: None,
+            lifetime: Lifetime::UntilRevoked,
+        };
+        store
+            .give(&reader, &manifest, ask, Time::from_millis(T0))
+            .unwrap();
+    }
+    let written = encode(&store).unwrap();
+    for name in names {
+        let record = format!(r#""name":"{name}","purpose":{{"en":"Shows notes."}}"#);
+        assert_eq!(written.matches(&record).count(), 1, "{name}");
+    }
+    let read = at_load(written.as_bytes()).unwrap();
+    assert!(!read.advanced(&reader));
+    for capability in kinds {
+        let subject = crate::grant::Subject::Capability(capability);
+        let grant = read.find(&reader, &subject).unwrap();
+        assert!(!grant.waiting(), "{capability:?}");
+    }
+    assert_eq!(encode(&read).unwrap(), written);
+    // None of them has a scope.
+    let mut scoped: Value = serde_json::from_str(&written).unwrap();
+    scoped["capabilities"][0]["scope"] = json!({"memoryMiB": 48});
+    assert_eq!(
+        at_load(scoped.to_string().as_bytes()).map(|_| ()),
+        Err(HostError::Invalid(Invalid::Scope))
+    );
 }
 
 #[test]

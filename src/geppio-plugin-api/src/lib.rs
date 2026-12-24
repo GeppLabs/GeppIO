@@ -1,10 +1,13 @@
 //! The plugin contract: what a plugin declares, what it may ask of the host and how it talks to
-//! it (`docs/architecture/plugin-api.md`). Version 1 of the manifest, API level `1.0`.
+//! it (`docs/architecture/plugin-api.md`). Version 1 of the manifest, API level `1.1`.
 //!
 //! - [`id`], [`level`], [`text`]: identifiers and their grammars, compared byte for byte;
 //!   version numbers and API levels; localized display texts and their rules.
 //! - [`manifest`]: the manifest file, `geppio-plugin.json`, read in a fixed order of checks,
 //!   each refusal a typed problem at a JSON pointer ([`ApiError::Manifest`]).
+//! - [`contribute`]: what a plugin adds to the interface (widgets, panels, a status item), with
+//!   [`table`], its texts in one file per language, [`icon`], the icons it may name, and
+//!   [`bind`], the place of a value it sets.
 //! - [`capability`] and [`scope`]: the closed capability vocabulary (known, reserved and never
 //!   names), tiers, scope grammars and the pure [`Scope::within`].
 //! - [`endpoint`]: what plugins share with one another.
@@ -27,11 +30,15 @@
 
 extern crate alloc;
 
+pub mod bind;
 pub mod budget;
 pub mod capability;
+pub mod contribute;
 pub mod dts;
 pub mod endpoint;
 pub mod error;
+mod file;
+pub mod icon;
 pub mod id;
 pub mod level;
 pub mod limits;
@@ -39,25 +46,32 @@ pub mod manifest;
 pub mod messages;
 pub mod protocol;
 pub mod scope;
+pub mod table;
 pub mod text;
 
 use geppio_format::Format;
 
+pub use bind::{Binding, FieldName};
 pub use budget::{Budget, Budgets};
 pub use capability::{Capability, Lookup, Tier};
+pub use contribute::{Contributions, Shown};
 pub use endpoint::{CallKind, Consumption, EndpointKey, EndpointKind, Exposure};
 pub use error::{ApiError, FrameProblem, GrammarProblem, ManifestProblem, Pointer, TextProblem};
-pub use id::{EntryPath, Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey};
+pub use icon::Icon;
+pub use id::{
+    DataPath, EntryPath, Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName,
+};
 pub use level::{ApiLevel, EndpointVersion, PluginVersion};
 pub use manifest::{Activation, Declaration, Manifest};
 pub use protocol::{Channel, Json, Received, ReplyError, ToGuest, ToHost};
 pub use scope::{Scope, ScopeKind};
+pub use table::{TextFiles, TextKey, Texts};
 pub use text::{LocalText, Locale, PluginText};
 
 /// The API major this build implements: manifests of `version` 1, levels `1.<minor>`.
 pub const API_MAJOR: u16 = 1;
 /// The highest minor of [`API_MAJOR`] this build implements.
-pub const API_MINOR: u16 = 0;
+pub const API_MINOR: u16 = 1;
 /// The frame layout between the host and the prelude it ships (`init.protocol`). Host-internal:
 /// it may change with any build, since both sides ship together.
 pub const PROTOCOL: u64 = 1;
@@ -68,4 +82,10 @@ pub const MANIFEST_FORMAT: Format = Format {
     kind: "geppio-plugin",
     version: 1,
     max_bytes: limits::MANIFEST_BYTES,
+};
+/// A text table's format: `kind`, `version` and size limit. The manifest names the files.
+pub const TEXTS_FORMAT: Format = Format {
+    kind: "geppio-plugin-texts",
+    version: 1,
+    max_bytes: limits::TEXT_TABLE_BYTES,
 };

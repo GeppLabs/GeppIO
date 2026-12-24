@@ -1,4 +1,4 @@
-//! Origins of `net.fetch` (reserved in API 1.0):
+//! Origins of `net.fetch` (still reserved):
 //!
 //! ```text
 //! origin = "https://" host [ ":" port ]

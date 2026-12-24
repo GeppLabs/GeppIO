@@ -16,6 +16,20 @@ fn with(field: &str, value: &str) -> String {
     format!("{text},\"{field}\":{value}}}")
 }
 
+/// `MINIMAL` at 1.1, with a panel, its capability and its texts.
+fn with_a_panel() -> String {
+    MINIMAL
+        .replace("\"1.0\"", "\"1.1\"")
+        .replace(
+            r#""capabilities":[]"#,
+            r#""capabilities":[{"name":"ui.panel","purpose":{"en":"Lists notes."}}]"#,
+        )
+        .replace(
+            r#""consumes":[]"#,
+            r#""consumes":[],"texts":{"en":"texts/en.json"},"contributes":{"panels":[{"name":"notes","title":"notes.title","icon":"list","place":"activity"}]}"#,
+        )
+}
+
 fn problem(text: &str) -> (String, ManifestProblem) {
     match parse(text.as_bytes()) {
         Err(ApiError::Manifest { path, problem }) => (path.as_str().into(), problem),
@@ -74,18 +88,15 @@ fn every_reserved_field_is_refused_at_its_name() {
         }
     }
     assert_eq!(NEVER_FIELDS.len(), 5);
-    for field in [
-        "internal",
-        "texts",
-        "contributes",
-        "description",
-        "icon",
-        "settings",
-        "apps",
-    ] {
+    for field in ["internal", "description", "icon", "settings", "apps"] {
         assert!(RESERVED_FIELDS.contains(&field));
+        // At the newest level too.
+        assert_eq!(
+            problem(&with(field, "{}").replace("\"1.0\"", "\"1.1\"")),
+            (format!("/{field}"), ManifestProblem::Reserved)
+        );
     }
-    assert_eq!(RESERVED_FIELDS.len(), 7);
+    assert_eq!(RESERVED_FIELDS.len(), 5);
     // Several: the first in the bytes' order of their names, whatever their order in the file.
     let two = with("level", "1").replace("\"api\"", "\"contributes\":{},\"api\"");
     assert_eq!(
@@ -103,6 +114,114 @@ fn every_reserved_field_is_refused_at_its_name() {
         problem(&with("Level", "1")),
         (String::new(), ManifestProblem::Malformed)
     );
+}
+
+/// A manifest of 1.0 answers as a host of 1.0 answers it: reserved, not "in a later minor".
+fn is_reserved_at_1_0(field: &str) {
+    for value in ["true", "{}", "\"included\"", "null", "7"] {
+        assert_eq!(
+            problem(&with(field, value)),
+            (format!("/{field}"), ManifestProblem::Reserved),
+            "{value}"
+        );
+    }
+    // The manifest that is valid at 1.1.
+    let whole = with_a_panel().replace("\"1.1\"", "\"1.0\"");
+    assert_eq!(
+        problem(&whole),
+        ("/contributes".into(), ManifestProblem::Reserved)
+    );
+}
+
+#[test]
+fn a_manifest_with_contributes_is_reserved_at_1_0() {
+    is_reserved_at_1_0("contributes");
+}
+
+#[test]
+fn a_manifest_with_texts_is_reserved_at_1_0() {
+    is_reserved_at_1_0("texts");
+}
+
+#[test]
+fn every_field_once_reserved_is_a_field_of_a_later_minor() {
+    for field in ONCE_RESERVED {
+        assert!(!RESERVED_FIELDS.contains(field), "{field}");
+        let since = FIELDS.iter().find(|(name, _)| name == field);
+        assert!(since.is_some_and(|(_, since)| *since > 0), "{field}");
+    }
+}
+
+#[test]
+fn an_interface_capability_is_reserved_at_1_0() {
+    let declaring = |name: &str, level: &str| {
+        let list = format!(r#""capabilities":[{{"name":"{name}","purpose":{{"en":"x"}}}}]"#);
+        MINIMAL
+            .replace(r#""capabilities":[]"#, &list)
+            .replace("\"1.0\"", level)
+    };
+    for name in ["ui.surface", "ui.widget", "ui.panel", "status.item"] {
+        assert_eq!(
+            problem(&declaring(name, "\"1.0\"")),
+            ("/capabilities/0/name".into(), ManifestProblem::Reserved),
+            "{name}"
+        );
+    }
+    // At 1.1 a surface is built in; the others are declared.
+    assert_eq!(
+        problem(&declaring("ui.surface", "\"1.1\"")),
+        ("/capabilities/0/name".into(), ManifestProblem::Implicit)
+    );
+    for name in ["ui.widget", "ui.panel", "status.item"] {
+        assert!(parse(declaring(name, "\"1.1\"").as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn the_canonical_form_reads_back_to_an_equal_manifest() {
+    let all = with_a_panel().replace(
+        r#""place":"activity"}"#,
+        r#""place":"activity","view":"views/notes.json"}"#,
+    );
+    // Neither field, one, both, and everything the panel may have.
+    let texts = with(
+        "texts",
+        r#"{"en":"texts/en.json","pt-BR":"texts/pt-br.json"}"#,
+    )
+    .replace("\"1.0\"", "\"1.1\"");
+    for text in [String::from(MINIMAL), texts, with_a_panel(), all] {
+        let manifest = parse(text.as_bytes()).unwrap();
+        assert_eq!(manifest.canonical_json(), text);
+    }
+    // What is empty is left out.
+    for empty in [
+        r#"{}"#,
+        r#"{"widgets":[]}"#,
+        r#"{"panels":[],"statusItems":[]}"#,
+    ] {
+        let text = with("contributes", empty).replace("\"1.0\"", "\"1.1\"");
+        let manifest = parse(text.as_bytes()).unwrap();
+        let canonical = manifest.canonical_json();
+        assert_eq!(canonical, MINIMAL.replace("\"1.0\"", "\"1.1\""));
+        assert_eq!(parse(canonical.as_bytes()), Ok(manifest));
+    }
+}
+
+#[test]
+fn a_changed_contribution_is_no_item_of_an_update() {
+    let old = parse(with_a_panel().as_bytes()).unwrap();
+    let new = with_a_panel()
+        .replace("\"notes\"", "\"all-notes\"")
+        .replace("texts/en.json", "texts/english.json");
+    let new = parse(new.as_bytes()).unwrap();
+    assert_ne!(old, new);
+    let changes = diff(&old, &new);
+    let panel = Item::Capability(Capability::Panel);
+    assert_eq!(changes.kept, core::slice::from_ref(&panel));
+    assert_eq!((changes.added, changes.removed), (Vec::new(), Vec::new()));
+    // The capability a contribution needs is one.
+    let without = parse(MINIMAL.as_bytes()).unwrap();
+    assert_eq!(diff(&without, &new).added, [panel]);
 }
 
 #[test]
@@ -140,7 +259,7 @@ fn the_level_is_read_before_the_record() {
             "/api".into(),
             ManifestProblem::ApiTooNew {
                 required: 4,
-                supported: 0
+                supported: 1
             }
         )
     );
@@ -151,7 +270,7 @@ fn the_level_is_read_before_the_record() {
             "/api".into(),
             ManifestProblem::ApiTooNew {
                 required: 4,
-                supported: 0
+                supported: 1
             }
         )
     );

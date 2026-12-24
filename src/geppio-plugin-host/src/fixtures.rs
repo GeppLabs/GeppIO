@@ -54,6 +54,33 @@ pub fn activated(
     manifest::parse(text.as_bytes()).unwrap()
 }
 
+/// The manifest of `id` at 1.1 with these capability declarations, sharing nothing.
+pub fn interface(id: &str, capabilities: Value) -> Manifest {
+    sharing_interface(id, capabilities, json!([]), json!([]))
+}
+
+/// The manifest of `id` at 1.1 with these capability declarations, exposures and consumptions.
+pub fn sharing_interface(
+    id: &str,
+    capabilities: Value,
+    exposes: Value,
+    consumes: Value,
+) -> Manifest {
+    let text = json!({
+        "kind": "geppio-plugin", "version": 1, "api": "1.1", "id": id,
+        "name": {"en": "Sample"}, "pluginVersion": "1.0.0", "entry": "main.js",
+        "activation": "onDemand", "capabilities": capabilities, "exposes": exposes,
+        "consumes": consumes,
+    })
+    .to_string();
+    manifest::parse(text.as_bytes()).unwrap()
+}
+
+/// A declaration of a capability without a scope.
+pub fn declaration(name: &str, purpose: &str) -> Value {
+    json!({"name": name, "purpose": {"en": purpose}})
+}
+
 /// A declaration of `budget.memory` up to `mib`.
 pub fn memory(mib: u32, purpose: &str) -> Value {
     json!({"name": "budget.memory", "scope": {"memoryMiB": mib}, "purpose": {"en": purpose}})

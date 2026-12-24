@@ -6,17 +6,22 @@ use alloc::vec::Vec;
 use serde_json::Value;
 
 use super::record::{ConsumptionV1, DeclarationV1, ExposureV1, ManifestV1, TextV1};
-use super::{Activation, Declaration, FIELDS, Manifest, NEVER_FIELDS, RESERVED_FIELDS};
+use super::{
+    Activation, Declaration, FIELDS, Manifest, NEVER_FIELDS, ONCE_RESERVED, RESERVED_FIELDS,
+};
 use crate::capability::{Lookup, lookup};
+use crate::contribute;
 use crate::endpoint::{Consumption, EndpointKey, EndpointKind, Exposure, KindLookup};
 use crate::error::{ApiError, GrammarProblem, ManifestProblem, Pointer};
-use crate::id::{EntryPath, Name, PluginId, PluginRef, Publisher};
+use crate::id::{DataPath, EntryPath, Name, PluginId, PluginRef, Publisher};
 use crate::level::{ApiLevel, EndpointVersion, PluginVersion, available};
 use crate::limits;
 use crate::scope;
+use crate::table::TextFiles;
 use crate::text::{LocalText, reserved_name};
 
-fn at(path: Pointer, problem: ManifestProblem) -> ApiError {
+/// A manifest's `problem` at `path`.
+pub(crate) fn at(path: Pointer, problem: ManifestProblem) -> ApiError {
     ApiError::Manifest { path, problem }
 }
 
@@ -48,12 +53,17 @@ pub(super) fn level(value: &Value, host: ApiLevel) -> Result<ApiLevel, ApiError>
     Ok(level)
 }
 
-/// Step 5: no top-level field a plugin may never write or a later minor will define (the
-/// first of them in the bytes' order of the names), then no field newer than the declared
+/// Step 5: no top-level field a plugin may never write or that is reserved at the declared
+/// minor (the first of them in the bytes' order of the names), then no field newer than that
 /// minor.
 pub(super) fn fields_present(value: &Value, level: ApiLevel) -> Result<(), ApiError> {
     let Some(object) = value.as_object() else {
         return Err(at(root(), ManifestProblem::Malformed));
+    };
+    let in_api = |key: &str| {
+        FIELDS
+            .iter()
+            .any(|(field, since)| *field == key && available(*since, level))
     };
     let mut refused: Vec<(&str, ManifestProblem)> = object
         .keys()
@@ -61,7 +71,9 @@ pub(super) fn fields_present(value: &Value, level: ApiLevel) -> Result<(), ApiEr
         .filter_map(|key| {
             if NEVER_FIELDS.contains(&key) {
                 Some((key, ManifestProblem::Never))
-            } else if RESERVED_FIELDS.contains(&key) {
+            } else if RESERVED_FIELDS.contains(&key)
+                || (ONCE_RESERVED.contains(&key) && !in_api(key))
+            {
                 Some((key, ManifestProblem::Reserved))
             } else {
                 None
@@ -95,12 +107,13 @@ fn name(record: TextV1, path: &Pointer) -> Result<LocalText, ApiError> {
     Ok(name)
 }
 
-fn grammar(path: Pointer) -> impl Fn(GrammarProblem) -> ApiError {
+/// The problem of a value outside its grammar at `path`.
+pub(crate) fn grammar(path: Pointer) -> impl Fn(GrammarProblem) -> ApiError {
     move |problem| at(path.clone(), problem.into())
 }
 
 /// A list's length against its limit.
-fn length<T>(items: &[T], max: usize, path: &Pointer) -> Result<(), ApiError> {
+pub(crate) fn length<T>(items: &[T], max: usize, path: &Pointer) -> Result<(), ApiError> {
     if items.len() > max {
         return Err(at(path.clone(), ManifestProblem::TooMany { max }));
     }
@@ -142,7 +155,12 @@ fn declaration(
     let capability = match lookup(&record.name) {
         Lookup::Known(capability) if !available(capability.since(), level) => {
             let since = capability.since();
-            return Err(at(name_path, ManifestProblem::NotInApi { since }));
+            let problem = if capability.once_reserved() {
+                ManifestProblem::Reserved
+            } else {
+                ManifestProblem::NotInApi { since }
+            };
+            return Err(at(name_path, problem));
         }
         Lookup::Known(capability) if capability.implicit() => {
             return Err(at(name_path, ManifestProblem::Implicit));
@@ -198,6 +216,24 @@ fn consumption(
     })
 }
 
+/// The files of the text tables at `path`, one per language and never one file twice: two
+/// languages in one file would show one of them to the readers of the other.
+fn text_files(record: TextV1, path: &Pointer) -> Result<TextFiles, ApiError> {
+    let en = DataPath::parse(&record.en).map_err(grammar(path.key("en")))?;
+    let Some(pt_br) = record.pt_br else {
+        return Ok(TextFiles { en, pt_br: None });
+    };
+    let path = path.key("pt-BR");
+    let pt_br = DataPath::parse(&pt_br).map_err(grammar(path.clone()))?;
+    if pt_br == en {
+        return Err(at(path, ManifestProblem::Duplicate));
+    }
+    Ok(TextFiles {
+        en,
+        pt_br: Some(pt_br),
+    })
+}
+
 /// Step 7: every field in order, then the checks across items.
 pub(super) fn manifest(record: ManifestV1, level: ApiLevel) -> Result<Manifest, ApiError> {
     let id = PluginId::parse(&record.id).map_err(grammar(root().key("id")))?;
@@ -228,6 +264,15 @@ pub(super) fn manifest(record: ManifestV1, level: ApiLevel) -> Result<Manifest, 
     for (index, item) in record.consumes.into_iter().enumerate() {
         consumptions.push(consumption(item, level, &list.index(index))?);
     }
+    let texts = record
+        .texts
+        .map(|files| text_files(files, &root().key("texts")))
+        .transpose()?;
+    let contributions = record
+        .contributes
+        .map(|record| contribute::contributions(record, level, &root().key("contributes")))
+        .transpose()?
+        .unwrap_or_default();
     let manifest = Manifest {
         level,
         id,
@@ -238,12 +283,15 @@ pub(super) fn manifest(record: ManifestV1, level: ApiLevel) -> Result<Manifest, 
         declarations,
         exposures,
         consumptions,
+        texts,
+        contributions,
     };
     across(&manifest)?;
+    contribute::across(&manifest)?;
     Ok(manifest)
 }
 
-/// The checks across items, each problem at the later item.
+/// The checks across declarations, exposures and consumptions, each problem at the later item.
 fn across(manifest: &Manifest) -> Result<(), ApiError> {
     let list = root().key("capabilities");
     for (index, item) in manifest.declarations.iter().enumerate() {

@@ -10,10 +10,12 @@ use alloc::vec::Vec;
 use geppio_format::Plain;
 use serde::{Deserialize, Serialize};
 
+use crate::contribute::{ContributesV1, Contributions};
 use crate::endpoint::{EndpointKind, Exposure};
 use crate::id::{EntryPath, PluginId, PluginRef};
 use crate::level::{ApiLevel, EndpointVersion, PluginVersion};
 use crate::scope::Scope;
+use crate::table::TextFiles;
 use crate::text::LocalText;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,6 +32,19 @@ pub(crate) struct ManifestV1 {
     pub capabilities: Vec<DeclarationV1>,
     pub exposes: Vec<ExposureV1>,
     pub consumes: Vec<ConsumptionV1>,
+    /// One file per language, in the form of a text per language.
+    #[serde(
+        default,
+        deserialize_with = "geppio_format::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub texts: Option<TextV1>,
+    #[serde(
+        default,
+        deserialize_with = "geppio_format::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub contributes: Option<ContributesV1>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -100,6 +115,10 @@ pub(crate) struct Canonical<'a> {
     pub capabilities: Vec<CanonicalDeclaration<'a>>,
     pub exposes: Vec<CanonicalExposure<'a>>,
     pub consumes: Vec<CanonicalConsumption<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub texts: Option<&'a TextFiles>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contributes: Option<&'a Contributions>,
 }
 
 #[derive(Serialize)]

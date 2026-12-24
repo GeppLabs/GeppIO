@@ -9,7 +9,10 @@
 #![cfg(test)]
 
 use geppio_plugin_api::protocol::{Channel, MethodCall, ReplyError, ToHost};
-use geppio_plugin_api::{ApiError, ApiLevel, FrameProblem, ManifestProblem, Received, manifest};
+use geppio_plugin_api::{
+    ApiError, ApiLevel, FrameProblem, Locale, ManifestProblem, Received, TextProblem, Texts,
+    manifest,
+};
 use serde_json::{Value, json};
 
 const MARKER: &str = "$serde_json::private::RawValue";
@@ -84,6 +87,95 @@ fn the_marker_is_an_unknown_field_in_a_manifest() {
     );
 }
 
+/// A panel of 1.1, with `PANEL` where its members are.
+const CONTRIBUTING: &str = r#"{"kind":"geppio-plugin","version":1,"api":"1.1","id":"acme.hello","name":{"en":"Hello"},"pluginVersion":"0.1.0","entry":"main.js","activation":"onDemand","capabilities":[{"name":"ui.panel","purpose":{"en":"Lists notes."}}],"exposes":[],"consumes":[],"texts":{"en":"texts/en.json"},"contributes":{"panels":[PANEL]}}"#;
+
+const PANEL: &str = r#"{"name":"notes","title":"notes.title","icon":"list","place":"activity"}"#;
+
+#[test]
+fn the_marker_is_an_unknown_field_in_a_contribution() {
+    precondition_the_library_reinterprets_the_marker_in_this_build();
+    let malformed = (String::new(), ManifestProblem::Malformed);
+    let with = |panel: &str| CONTRIBUTING.replace("PANEL", panel);
+    assert!(manifest::parse(with(PANEL).as_bytes()).is_ok());
+    // A whole panel hidden in the marker's string is not read as that panel.
+    let hidden = format!(r#"{{"{MARKER}":{}}}"#, quoted(PANEL));
+    assert_eq!(manifest_problem(&with(&hidden)), malformed);
+    let member = PANEL.replace("\"icon\"", &format!("\"{MARKER}\":\"{{}}\",\"icon\""));
+    assert_eq!(manifest_problem(&with(&member)), malformed);
+    // Nor is a whole `contributes`, nor the files of the texts.
+    let hidden = format!(
+        r#"{{"{MARKER}":{}}}"#,
+        quoted(&format!(r#"{{"panels":[{PANEL}]}}"#))
+    );
+    let contributes = with(PANEL).replace(&format!(r#"{{"panels":[{PANEL}]}}"#), &hidden);
+    assert_eq!(manifest_problem(&contributes), malformed);
+    let hidden = format!(r#"{{"{MARKER}":{}}}"#, quoted(r#"{"en":"texts/en.json"}"#));
+    let texts = with(PANEL).replace(r#"{"en":"texts/en.json"}"#, &hidden);
+    assert_eq!(manifest_problem(&texts), malformed);
+    // A reserved member inside the marker's string is text, not a member.
+    let reserved = format!(r#"{{"{MARKER}":{}}}"#, quoted(r#"{"windows":[]}"#));
+    let contributes = with(PANEL).replace(&format!(r#"{{"panels":[{PANEL}]}}"#), &reserved);
+    assert_eq!(manifest_problem(&contributes), malformed);
+}
+
+/// The pointer and the problem of an English table.
+fn table_problem(text: &str) -> (String, ManifestProblem) {
+    match Texts::parse(text.as_bytes(), None) {
+        Err(ApiError::Texts {
+            locale: Locale::En,
+            path,
+            problem,
+        }) => (path.as_str().into(), problem),
+        other => panic!("expected a problem, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_hostile_text_table_is_refused() {
+    precondition_the_library_reinterprets_the_marker_in_this_build();
+    let table =
+        |texts: &str| format!(r#"{{"kind":"geppio-plugin-texts","version":1,"texts":{texts}}}"#);
+    // The marker is a key like any other, and outside the grammar of one.
+    let hidden = format!(r#"{{"{MARKER}":{}}}"#, quoted(r#"{"a":"One"}"#));
+    assert_eq!(
+        table_problem(&table(&hidden)),
+        ("/texts".into(), ManifestProblem::Grammar)
+    );
+    let text = format!(r#"{{"a":{{"{MARKER}":"x"}}}}"#);
+    assert_eq!(
+        table_problem(&table(&text)),
+        (String::new(), ManifestProblem::Malformed)
+    );
+    // One key spelled twice, once with an escape.
+    let twice = format!(r#"{{"a":"One","{}u0061":"Two"}}"#, '\\');
+    assert_eq!(
+        table_problem(&table(&twice)),
+        (String::new(), ManifestProblem::DuplicateKey)
+    );
+    // A key with a meaning of its own in the plugin's language is outside the grammar.
+    assert_eq!(
+        table_problem(&table(r#"{"__proto__":"One"}"#)),
+        ("/texts".into(), ManifestProblem::Grammar)
+    );
+    // Direction and control characters, raw or escaped.
+    for text in ["\u{202e}enO", "\u{2066}One", "One\u{0}", "One\u{1b}[2J"] {
+        assert_eq!(
+            table_problem(&table(&format!(r#"{{"a":{}}}"#, quoted(text)))),
+            (
+                "/texts/a".into(),
+                ManifestProblem::Text(TextProblem::Character)
+            ),
+            "{text:?}"
+        );
+    }
+    let deep = format!("{}{}", "[".repeat(20_000), "]".repeat(20_000));
+    assert_eq!(
+        table_problem(&table(&deep)),
+        (String::new(), ManifestProblem::TooDeep)
+    );
+}
+
 #[test]
 fn the_marker_is_an_unknown_field_in_a_frame_and_data_in_a_value() {
     precondition_the_library_reinterprets_the_marker_in_this_build();
@@ -125,23 +217,23 @@ fn the_marker_is_an_unknown_field_in_a_frame_and_data_in_a_value() {
 fn nesting_far_past_every_limit_is_refused_before_it_is_descended() {
     // Refused by the strict reader's walk at the first level past the limit, as its own
     // `TooDeep`: no recursion goes deeper, whatever the parser's own limit is.
-    // As deep as a manifest's size allows: 8,000 levels.
+    // As deep as a manifest's size allows: 32,000 levels, or twice as many never closed.
     let deep = |levels: usize| format!("{}{}", "[".repeat(levels), "]".repeat(levels));
-    let in_manifest = MINIMAL.replace("\"exposes\":[]", &format!("\"exposes\":{}", deep(8_000)));
+    let in_manifest = MINIMAL.replace("\"exposes\":[]", &format!("\"exposes\":{}", deep(32_000)));
     assert_eq!(
         manifest_problem(&in_manifest),
         (String::new(), ManifestProblem::TooDeep)
     );
     let unclosed = MINIMAL.replace(
         "\"exposes\":[]",
-        &format!("\"exposes\":{}", "[".repeat(8_000)),
+        &format!("\"exposes\":{}", "[".repeat(64_000)),
     );
     assert_eq!(
         manifest_problem(&unclosed),
         (String::new(), ManifestProblem::TooDeep)
     );
     // Past a manifest's size, refused by its size before a byte is parsed.
-    let larger = MINIMAL.replace("\"exposes\":[]", &format!("\"exposes\":{}", deep(9_000)));
+    let larger = MINIMAL.replace("\"exposes\":[]", &format!("\"exposes\":{}", deep(33_000)));
     assert_eq!(
         manifest_problem(&larger),
         (String::new(), ManifestProblem::TooLarge)

@@ -82,6 +82,10 @@ fn the_tiers_and_scopes_are_the_design_table() {
         ),
         (Capability::BudgetMemory, Tier::Advanced, ScopeKind::Memory),
         (Capability::BudgetTime, Tier::Advanced, ScopeKind::Time),
+        (Capability::Surface, Tier::Builtin, ScopeKind::None),
+        (Capability::Widget, Tier::Standard, ScopeKind::None),
+        (Capability::Panel, Tier::Standard, ScopeKind::None),
+        (Capability::StatusItem, Tier::Standard, ScopeKind::None),
     ];
     assert_eq!(table.len(), Capability::ALL.len());
     for (capability, tier, scope) in table {
@@ -104,6 +108,24 @@ fn the_tiers_and_scopes_are_the_design_table() {
 }
 
 #[test]
+fn the_interface_capabilities_came_with_1_1_and_were_reserved_before() {
+    for (name, capability) in [
+        ("ui.surface", Capability::Surface),
+        ("ui.widget", Capability::Widget),
+        ("ui.panel", Capability::Panel),
+        ("status.item", Capability::StatusItem),
+    ] {
+        assert_eq!(lookup(name), Lookup::Known(capability), "{name}");
+        assert_eq!(capability.since(), 1, "{name}");
+        assert!(capability.once_reserved(), "{name}");
+    }
+    // Those of 1.0 were never reserved; no other is above 1.0.
+    let first = Capability::ALL.iter().filter(|c| c.since() == 0);
+    assert_eq!(first.clone().count(), 6);
+    assert!(first.clone().all(|c| !c.once_reserved()));
+}
+
+#[test]
 fn the_official_engines_are_reserved_by_their_exact_names() {
     for name in [
         "documents.view",
@@ -120,13 +142,9 @@ fn the_official_engines_are_reserved_by_their_exact_names() {
         "search.replace",
         "reports.read",
         "viewer.open",
-        "ui.surface",
-        "ui.panel",
-        "ui.widget",
         "ui.command",
         "ui.template",
         "ui.app",
-        "status.item",
         "notifications",
     ] {
         assert_eq!(lookup(name), Lookup::Reserved, "{name}");

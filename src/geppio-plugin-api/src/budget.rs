@@ -110,7 +110,7 @@ pub const DEFAULTS: Budgets = Budgets {
     call_timeout_ms: *limits::CALL_TIMEOUT_MS.end(),
 };
 
-/// The most a grant can raise each budget to in API 1.0: memory by `budget.memory`, the
+/// The most a grant can raise each budget to: memory by `budget.memory`, the
 /// computation per event by `budget.time`; every other budget is fixed (`budget.storage` is
 /// reserved, the message size is not raisable).
 pub const CAPS: Budgets = Budgets {

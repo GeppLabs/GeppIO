@@ -5,17 +5,22 @@
 //!   when every concrete path or origin `a` reaches, `b` reaches (near names and near origins
 //!   included), never across kinds;
 //! - reading mutations of every valid manifest and frame (bytes flipped, cut, repeated, nested)
-//!   never panics and gives a typed outcome, and what is read round-trips.
+//!   never panics and gives a typed outcome, and what is read round-trips;
+//! - a text made of generated pieces reads in a table, and is shown by the host, exactly when
+//!   an independent model of the two sets of rules says so, and is refused for the reason it
+//!   gives;
+//! - reading mutations of text tables never panics, and an error of theirs names a key only
+//!   within the letters and the length of one.
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use geppio_format::Plain;
 use geppio_plugin_api::protocol::{Channel, ToGuest};
 use geppio_plugin_api::scope::{Scope, ScopeKind};
-use geppio_plugin_api::{ApiLevel, Received, manifest};
+use geppio_plugin_api::{ApiError, ApiLevel, Locale, ManifestProblem, Received, Texts, manifest};
 use serde_json::{Value, json};
 
 /// A seeded linear congruential generator (Knuth's MMIX constants).
@@ -325,10 +330,16 @@ fn near_names_and_origins_are_not_within_one_another() {
     }
 }
 
-const MANIFESTS: [&str; 3] = [
+const MANIFESTS: [&str; 4] = [
     r#"{"kind":"geppio-plugin","version":1,"api":"1.0","id":"acme.hello","name":{"en":"Hello"},"pluginVersion":"0.1.0","entry":"main.js","activation":"onDemand","capabilities":[],"exposes":[],"consumes":[]}"#,
     r#"{"kind":"geppio-plugin","version":1,"api":"1.0","id":"acme.notes","name":{"en":"Notes","pt-BR":"Notas"},"pluginVersion":"1.2.0","entry":"dist/notes.js","activation":"onDemand","capabilities":[],"exposes":[{"kind":"service","name":"notes.search","version":1,"protected":true,"purpose":{"en":"Finds notes."}}],"consumes":[{"provider":{"publisher":"local","id":"acme.tags"},"kind":"event","name":"tags.changed","version":1,"purpose":{"en":"Follows tags."}}]}"#,
     r#"{"kind":"geppio-plugin","version":1,"api":"1.0","id":"acme.ticker","name":{"en":"Ticker"},"pluginVersion":"2.0.0","entry":"ticker.js","activation":"startup","capabilities":[{"name":"background.persistent","purpose":{"en":"Counts."}},{"name":"budget.memory","scope":{"memoryMiB":64},"purpose":{"en":"Keeps."}}],"exposes":[],"consumes":[]}"#,
+    r#"{"kind":"geppio-plugin","version":1,"api":"1.1","id":"acme.chat","name":{"en":"Chat"},"pluginVersion":"1.0.0","entry":"main.js","activation":"onDemand","capabilities":[{"name":"ui.widget","purpose":{"en":"Shows."}},{"name":"ui.panel","purpose":{"en":"Lists."}},{"name":"status.item","purpose":{"en":"Counts."}}],"exposes":[],"consumes":[],"texts":{"en":"texts/en.json","pt-BR":"texts/pt-br.json"},"contributes":{"widgets":[{"name":"chat","title":"chat.title","category":"development","sizes":{"min":{"width":320,"height":240},"default":{"width":480,"height":640}},"regions":["main","sidebar"],"view":"views/chat.json"}],"panels":[{"name":"chats","title":"chats.title","icon":"list","place":"activity"}],"statusItems":[{"name":"status","title":"status.title","icon":"bell","text":"status.idle","bind":"status.text"}]}}"#,
+];
+
+const TABLES: [&str; 2] = [
+    r#"{"kind":"geppio-plugin-texts","version":1,"texts":{"chat.title":"Chat","chats.title":"Chats","status.idle":"Idle","status.title":"Chats that run"}}"#,
+    r#"{"kind":"geppio-plugin-texts","version":1,"texts":{"chat.title":"Conversa","chats.title":"Conversas","status.idle":"Parado","status.title":"Conversas em curso"}}"#,
 ];
 
 const FRAMES: [&str; 8] = [
@@ -388,6 +399,9 @@ fn reading_mutations_never_panics_and_round_trips() {
             if let Ok(read) = read {
                 let again = manifest::parse(read.canonical_json().as_bytes());
                 assert_eq!(again.as_ref(), Ok(&read), "seed {seed}: manifest {index}");
+                let texts = Texts::parse(TABLES[0].as_bytes(), None);
+                let shown = texts.map(|texts| catch_unwind(|| read.shown(&texts)));
+                assert!(shown.is_ok_and(|shown| shown.is_ok()), "seed {seed}: shown");
             }
         }
         for (index, text) in FRAMES.iter().enumerate() {
@@ -418,6 +432,193 @@ fn reading_mutations_never_panics_and_round_trips() {
     }
 }
 
+/// The key an error of a table names, if it names one.
+fn named(error: &ApiError) -> Option<&str> {
+    match error {
+        ApiError::Texts { path, .. } => path.as_str().strip_prefix("/texts/"),
+        other => panic!("an error of a table: {other:?}"),
+    }
+}
+
+#[test]
+fn reading_mutated_tables_never_panics_and_names_only_keys() {
+    let mut outcomes = [0usize; 3];
+    for seed in 0..4_000u64 {
+        let mut rng = Lcg(seed);
+        let [en, pt_br] = TABLES.map(str::as_bytes);
+        let mutated = mutate(&mut rng, if seed % 2 == 0 { en } else { pt_br });
+        let read = if seed % 2 == 0 {
+            catch_unwind(|| Texts::parse(&mutated, Some(pt_br)))
+        } else {
+            catch_unwind(|| Texts::parse(en, Some(&mutated)))
+        };
+        match read.unwrap_or_else(|_| panic!("seed {seed}: a table panicked")) {
+            Ok(_) => outcomes[0] += 1,
+            Err(error) => match named(&error) {
+                Some(key) => {
+                    let letter = |b: u8| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.');
+                    let safe = key.len() <= 64 && key.bytes().all(letter);
+                    assert!(safe, "seed {seed}: {key:?}");
+                    outcomes[1] += 1;
+                }
+                None => outcomes[2] += 1,
+            },
+        }
+    }
+    assert!(outcomes.iter().all(|n| *n > 50), "{outcomes:?}");
+}
+
+/// Pieces of texts that the rules tell apart: plain ones, what only a plugin's own area may
+/// hold, what no text may, the host's name and halves of its names.
+const PIECES: [&str; 14] = [
+    "Chats",
+    "7",
+    "\u{e9}",
+    " ",
+    "\n",
+    "\u{201c}",
+    "\u{200d}",
+    "\u{301}",
+    "\u{301}\u{301}",
+    "\u{202e}",
+    "gepp",
+    "IO",
+    "Labs",
+    "GeppIO",
+];
+
+/// One combining mark more than a text may hold in a row.
+const FOUR_MARKS: &str = "\u{301}\u{301}\u{301}\u{301}";
+
+/// Why the rules of a plugin's own area refuse a text made of [`PIECES`], if they do.
+fn own_area(text: &str) -> Option<&'static str> {
+    if text.chars().all(|c| " \n\u{200d}".contains(c)) {
+        Some("Empty")
+    } else if text.contains('\u{202e}') {
+        Some("Character")
+    } else if text.replace('\u{200d}', "").contains(FOUR_MARKS) {
+        Some("Marks")
+    } else {
+        None
+    }
+}
+
+/// Why those of a line of the host's own screens refuse one its own area may hold.
+fn line(text: &str, units: usize) -> Option<&'static str> {
+    if text.encode_utf16().count() > units {
+        Some("TooLong")
+    } else if text.contains(['\n', '\u{201c}', '\u{200d}']) {
+        Some("Character")
+    } else if text.trim_matches(' ') != text {
+        Some("Edge")
+    } else {
+        None
+    }
+}
+
+/// Why those of a title or a status text do: a line as short as a name, and without the host's
+/// names.
+fn label(text: &str) -> Option<&'static str> {
+    let lower = text.to_lowercase();
+    let names = lower.contains("geppio") || lower.contains("gepplabs");
+    line(text, 40).or(names.then_some("Reserved"))
+}
+
+#[test]
+fn what_the_host_shows_follows_its_rules_over_generated_texts() {
+    let described = r#""title":"chat.title","description":"chat.about""#;
+    let text = MANIFESTS[3].replace(r#""title":"chat.title""#, described);
+    let manifest = manifest::parse(text.as_bytes()).unwrap();
+    let keys = [
+        "chat.title",
+        "chat.about",
+        "chats.title",
+        "status.idle",
+        "status.title",
+    ];
+    let mut outcomes: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for seed in 0..6_000u64 {
+        let mut rng = Lcg(seed);
+        // One generated text among plain ones, in one of the two languages; one in eight is
+        // about as long as its place allows.
+        let key = keys[rng.below(keys.len())];
+        let locale = Locale::ALL[rng.below(2)];
+        let limit = if key == "chat.about" { 120 } else { 40 };
+        let text: String = if rng.below(8) == 0 {
+            "a".repeat(limit - 1 + rng.below(3))
+        } else {
+            (0..1 + rng.below(9))
+                .map(|_| PIECES[rng.below(PIECES.len())])
+                .collect()
+        };
+        let table = |of: Locale| {
+            let text = |k: &str| {
+                if (k, of) == (key, locale) {
+                    &text
+                } else {
+                    "Chats"
+                }
+            };
+            let texts: BTreeMap<&str, &str> = keys.iter().map(|k| (*k, text(k))).collect();
+            json!({ "kind": "geppio-plugin-texts", "version": 1, "texts": texts }).to_string()
+        };
+        // Why an error refuses a text, which is this one.
+        let why = |error: &ApiError| match error {
+            ApiError::Texts {
+                locale: of,
+                path,
+                problem,
+            } => {
+                let at = (*of, path.as_str());
+                let expected = (locale, format!("/texts/{key}"));
+                assert_eq!(at, (expected.0, &*expected.1), "seed {seed}: {text:?}");
+                match problem {
+                    ManifestProblem::Text(problem) => problem.name(),
+                    other => other.name(),
+                }
+            }
+            other => panic!("seed {seed}: {other:?}"),
+        };
+        let (en, pt_br) = (table(Locale::En), table(Locale::PtBr));
+        let read = Texts::parse(en.as_bytes(), Some(pt_br.as_bytes()));
+        let refused = read.as_ref().err().map(why);
+        assert_eq!(refused, own_area(&text), "seed {seed}: {text:?}");
+        let Ok(texts) = read else {
+            let reason = refused.unwrap_or_default();
+            *outcomes.entry(("read", reason)).or_default() += 1;
+            continue;
+        };
+        let expected = match key {
+            "chat.about" => line(&text, limit),
+            _ => label(&text),
+        };
+        let shown = manifest.shown(&texts);
+        let refused = shown.as_ref().err().map(why);
+        assert_eq!(refused, expected, "seed {seed}: {text:?}");
+        if let Ok(shown) = shown {
+            let as_written = shown.values().any(|entry| {
+                let texts = [Some(entry.title()), entry.description(), entry.text()];
+                texts.into_iter().flatten().any(|t| t.get(locale) == text)
+            });
+            assert!(as_written, "seed {seed}: {text:?}");
+        }
+        let reason = refused.unwrap_or("as written");
+        *outcomes.entry(("shown", reason)).or_default() += 1;
+    }
+    let every = [
+        ("read", "Character"),
+        ("read", "Empty"),
+        ("read", "Marks"),
+        ("shown", "Character"),
+        ("shown", "Edge"),
+        ("shown", "Reserved"),
+        ("shown", "TooLong"),
+        ("shown", "as written"),
+    ];
+    assert!(outcomes.keys().eq(&every), "{outcomes:?}");
+    assert!(outcomes.values().all(|n| *n > 60), "{outcomes:?}");
+}
+
 #[test]
 fn reading_arbitrary_bytes_never_panics() {
     for seed in 0..2_000u64 {
@@ -426,6 +627,7 @@ fn reading_arbitrary_bytes_never_panics() {
         let bytes: Vec<u8> = (0..len).map(|_| (rng.next() & 0xff) as u8).collect();
         let outcome = catch_unwind(|| {
             let _ = manifest::parse(&bytes);
+            let _ = Texts::parse(&bytes, Some(&bytes));
             let _ = Channel::new(ApiLevel::CURRENT).receive(&bytes);
             let _ = ToGuest::decode(&bytes);
         });

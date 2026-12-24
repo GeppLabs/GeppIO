@@ -46,7 +46,10 @@ pub struct Diff {
 }
 
 /// The items of `new` against `old`: kept, widened, added and purpose-changed in `new`'s
-/// order, removed in `old`'s. The name and the activation are not items: they grant nothing.
+/// order, removed in `old`'s. The name, the activation, the text files and the contributions
+/// are not items: they grant nothing. A contribution allows nothing beyond the capability of
+/// its kind, whose declaration is compared; a later kind that does more than its capability
+/// says needs a capability of its own or a place here.
 pub fn diff(old: &Manifest, new: &Manifest) -> Diff {
     let mut out = Diff::default();
     for declaration in &new.declarations {

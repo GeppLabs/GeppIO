@@ -1,4 +1,4 @@
-//! Project prefixes of `project.read` and `project.write` (reserved in API 1.0):
+//! Project prefixes of `project.read` and `project.write` (still reserved):
 //!
 //! ```text
 //! prefix = "." / name *( "/" name )   ; "." is the whole project; <= 32 names, <= 1,024 bytes

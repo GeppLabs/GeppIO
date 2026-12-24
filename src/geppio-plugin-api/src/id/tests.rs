@@ -126,6 +126,38 @@ fn a_name_is_one_to_four_segments_and_an_endpoint_name_is_not_the_hosts() {
 }
 
 #[test]
+fn a_surface_name_is_one_segment_and_never_the_hosts() {
+    for valid in ["a", "conversation", "chat-1", "my-geppio", "host"] {
+        assert_eq!(SurfaceName::parse(valid).unwrap().as_str(), valid);
+    }
+    // One segment: no separator of an endpoint, a widget's id or a path fits in it.
+    for refused in [
+        "", "a.b", "host:a", "a/b", "a b", "Chat", "1a", "-a", "a-", "a--b", "a_b",
+    ] {
+        assert_eq!(
+            SurfaceName::parse(refused),
+            Err(GrammarProblem::Form),
+            "{refused:?}"
+        );
+    }
+    for prefix in RESERVED_ID_PREFIXES {
+        for reserved in [
+            (*prefix).into(),
+            format!("{prefix}-code"),
+            format!("{prefix}s"),
+        ] {
+            assert_eq!(
+                SurfaceName::parse(&reserved),
+                Err(GrammarProblem::Reserved),
+                "{reserved}"
+            );
+        }
+    }
+    assert!(SurfaceName::parse(&"a".repeat(32)).is_ok());
+    assert!(SurfaceName::parse(&"a".repeat(33)).is_err());
+}
+
+#[test]
 fn a_storage_key_is_data_without_controls() {
     for valid in [
         "a",
@@ -212,6 +244,62 @@ fn an_entry_path_is_a_plain_relative_script() {
     let entry = EntryPath::parse("a/b.js").unwrap();
     let segments: alloc::vec::Vec<&str> = entry.segments().collect();
     assert_eq!(segments, ["a", "b.js"]);
+}
+
+#[test]
+fn a_data_path_has_the_grammar_of_an_entry_path_and_another_ending() {
+    for valid in [
+        "en.json",
+        "texts/pt-br.json",
+        "a/b/c/d.json",
+        "x.min.json",
+        "texts/geppio.json",
+    ] {
+        assert!(DataPath::parse(valid).is_ok(), "{valid}");
+    }
+    // The manifest, and what the host may read in the plugin's folder later.
+    for reserved in [
+        crate::MANIFEST_FILE,
+        "geppio.json",
+        "geppio/en.json",
+        "gepplabs-signature.json",
+    ] {
+        assert_eq!(
+            DataPath::parse(reserved),
+            Err(GrammarProblem::Reserved),
+            "{reserved}"
+        );
+    }
+    for refused in [
+        "texts/pt-BR.json",
+        "texts/en.JSON",
+        "texts/en.js",
+        "texts/en",
+        "../en.json",
+        "texts/../en.json",
+        "/en.json",
+        "texts//en.json",
+        "a/b/c/d/e.json",
+        "nul.json",
+        "com1/en.json",
+        ".json",
+        "c:en.json",
+        "",
+    ] {
+        assert_eq!(
+            DataPath::parse(refused),
+            Err(GrammarProblem::Form),
+            "{refused:?}"
+        );
+    }
+    // Neither is ever the other.
+    assert!(EntryPath::parse("texts/en.json").is_err());
+    let long = format!("{}.json", "a".repeat(123));
+    assert!(DataPath::parse(&long).is_ok());
+    assert!(DataPath::parse(&format!("a{long}")).is_err());
+    let path = DataPath::parse("a/b.json").unwrap();
+    let segments: alloc::vec::Vec<&str> = path.segments().collect();
+    assert_eq!(segments, ["a", "b.json"]);
 }
 
 #[test]

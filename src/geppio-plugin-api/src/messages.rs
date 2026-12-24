@@ -30,6 +30,22 @@ pub const MEMORY_GRANT: &str = "plugins.capability_memory_grant";
 pub const TIME: &str = "plugins.capability_time";
 /// `budget.time`: what the grant allows (`{1}`: the seconds).
 pub const TIME_GRANT: &str = "plugins.capability_time_grant";
+/// `ui.surface`: its display name.
+pub const SURFACE: &str = "plugins.capability_surface";
+/// `ui.surface`: what the grant allows.
+pub const SURFACE_GRANT: &str = "plugins.capability_surface_grant";
+/// `ui.widget`: its display name.
+pub const WIDGET: &str = "plugins.capability_widget";
+/// `ui.widget`: what the grant allows.
+pub const WIDGET_GRANT: &str = "plugins.capability_widget_grant";
+/// `ui.panel`: its display name.
+pub const PANEL: &str = "plugins.capability_panel";
+/// `ui.panel`: what the grant allows.
+pub const PANEL_GRANT: &str = "plugins.capability_panel_grant";
+/// `status.item`: its display name.
+pub const STATUS_ITEM: &str = "plugins.capability_status_item";
+/// `status.item`: what the grant allows.
+pub const STATUS_ITEM_GRANT: &str = "plugins.capability_status_item_grant";
 /// Consuming another plugin's exposure: its display name.
 pub const SHARED: &str = "plugins.capability_shared";
 /// Consuming another plugin's exposure: what the grant allows (`{1}`: the provider's name),
@@ -59,6 +75,14 @@ pub const ALL: &[&str] = &[
     MEMORY_GRANT,
     TIME,
     TIME_GRANT,
+    SURFACE,
+    SURFACE_GRANT,
+    WIDGET,
+    WIDGET_GRANT,
+    PANEL,
+    PANEL_GRANT,
+    STATUS_ITEM,
+    STATUS_ITEM_GRANT,
     SHARED,
     SHARED_GRANT,
     PROTECTED_NOTICE,

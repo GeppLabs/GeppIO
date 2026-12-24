@@ -1,15 +1,21 @@
 //! The crate's one error, [`ApiError`], its problem enums and [`Pointer`].
 //!
-//! No error holds text from the input: a problem is a fixed name, a pointer names only the
-//! contract's own members and positions, and numbers are the contract's limits. Nothing a
-//! plugin wrote reaches a log or a report through them.
+//! A problem is a fixed name, numbers are the contract's limits, and a pointer names only the
+//! contract's own members, positions, and, in a text table, a key that passed its grammar
+//! ([`TextKey`](crate::table::TextKey): lowercase ASCII letters, digits, `_` and `.`, at most
+//! 64 bytes), so an author learns which text is wrong. That grammar leaves nothing that could
+//! hide, forge a line or inject. No other text a plugin wrote reaches a log or a report
+//! through an error: a key outside the grammar is reported at the table, without being quoted.
 
 use alloc::string::String;
 use core::fmt::{self, Write as _};
 
+use crate::text::Locale;
+
 /// A JSON pointer (RFC 6901) into a document: `""` is the whole document, `/capabilities/0`
 /// the first item of the member `capabilities`. Built only from the contract's own member
-/// names and from positions.
+/// names, from positions and from text keys that passed their grammar
+/// (`/texts/agents.title`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Pointer(String);
 
@@ -77,6 +83,15 @@ pub enum ApiError {
         /// What.
         problem: ManifestProblem,
     },
+    /// A plugin's text table, with the first problem found and where.
+    Texts {
+        /// Whose table.
+        locale: Locale,
+        /// Where, in that table.
+        path: Pointer,
+        /// What.
+        problem: ManifestProblem,
+    },
     /// A frame from a plugin instance that the shipped prelude would never send: the instance
     /// ends and nothing in the frame takes effect.
     Frame(FrameProblem),
@@ -90,6 +105,16 @@ impl fmt::Display for ApiError {
             ApiError::Manifest { path, problem } => {
                 write!(f, "manifest: {} at \"{path}\"", problem.name())
             }
+            ApiError::Texts {
+                locale,
+                path,
+                problem,
+            } => write!(
+                f,
+                "texts {}: {} at \"{path}\"",
+                locale.name(),
+                problem.name()
+            ),
             ApiError::Frame(problem) => write!(f, "frame: {}", problem.name()),
             ApiError::Grammar(problem) => write!(f, "grammar: {}", problem.name()),
         }
@@ -98,17 +123,18 @@ impl fmt::Display for ApiError {
 
 impl core::error::Error for ApiError {}
 
-/// Why a manifest was refused (`docs/architecture/plugin-api.md`, "Manifest").
+/// Why a manifest or a text table was refused (`docs/architecture/plugin-api.md`, "Manifest"
+/// and "Contributions and texts").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ManifestProblem {
-    /// Larger than the manifest's limit.
+    /// Larger than the file's limit.
     TooLarge,
     /// An object repeats a key (after its escapes are decoded).
     DuplicateKey,
     /// Nested deeper than the limit.
     TooDeep,
-    /// `kind` is not `geppio-plugin`.
+    /// `kind` is not the file's: `geppio-plugin`, `geppio-plugin-texts`.
     WrongKind,
     /// A `version`, or the major of `api`, this build does not read.
     UnsupportedVersion,
@@ -127,8 +153,8 @@ pub enum ManifestProblem {
         /// The minor that introduced it.
         since: u16,
     },
-    /// A name, field or value reserved for the host or for a later minor; a plugin's name
-    /// that names the host.
+    /// A name, field or value reserved for the host or for a later minor; a plugin's name, or
+    /// a title or a status text the host shows, that names the host.
     Reserved,
     /// A capability on the never-list, or a field no plugin manifest may ever hold (a
     /// distribution level, which belongs to the assembly).
@@ -158,6 +184,11 @@ pub enum ManifestProblem {
     ScopeNotAllowed,
     /// A plugin consuming one of its own endpoints.
     SelfReference,
+    /// A contribution without the declaration of its capability.
+    CapabilityMissing,
+    /// No text tables for a contribution, a key it names that no table has, or any key one
+    /// language has and the other lacks.
+    TextMissing,
 }
 
 impl ManifestProblem {
@@ -185,6 +216,8 @@ impl ManifestProblem {
             ManifestProblem::ScopeMissing => "ScopeMissing",
             ManifestProblem::ScopeNotAllowed => "ScopeNotAllowed",
             ManifestProblem::SelfReference => "SelfReference",
+            ManifestProblem::CapabilityMissing => "CapabilityMissing",
+            ManifestProblem::TextMissing => "TextMissing",
         }
     }
 }
@@ -204,7 +237,7 @@ impl From<GrammarProblem> for ManifestProblem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TextProblem {
-    /// No text.
+    /// No text, or, in a plugin's own area, nothing visible.
     Empty,
     /// More UTF-16 units than the field allows.
     TooLong,

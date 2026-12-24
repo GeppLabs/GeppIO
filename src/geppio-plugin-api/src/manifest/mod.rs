@@ -10,20 +10,28 @@
 //! 4. `api`: its grammar (`Grammar`), its major equal to `version` (`UnsupportedVersion`), its
 //!    minor at most the host's (`ApiTooNew`), before the record, so an older host always
 //!    reports `ApiTooNew`;
-//! 5. the top-level fields no plugin may write ([`NEVER_FIELDS`], `Never`) or a later minor
-//!    will define ([`RESERVED_FIELDS`], `Reserved`), at the field (the first of them in the
-//!    bytes' order of their names), then a field newer than the declared minor (`NotInApi`);
+//! 5. the top-level fields no plugin may write ([`NEVER_FIELDS`], `Never`) or that are reserved
+//!    at the declared minor ([`RESERVED_FIELDS`], and [`ONCE_RESERVED`] below the minor that
+//!    defined them, `Reserved`), at the field (the first of them in the bytes' order of their
+//!    names), then a field newer than the declared minor (`NotInApi`), then the reserved
+//!    members inside `contributes` ([`crate::contribute`], `Reserved`), each at its place;
 //! 6. the typed record: exactly its fields, each of its type, read back to the same value
 //!    (`Malformed`);
 //! 7. each field in a fixed order (`id`, `name` (its display rules, then no text naming the
 //!    host: `Reserved`), `pluginVersion`, `entry`, `activation`, `capabilities`, `exposes`,
-//!    `consumes`), a list's length before its items; then the
+//!    `consumes`, `texts`, `contributes`), a list's length before its items; then the
 //!    checks across items: one declaration per capability, one exposure per endpoint, one
 //!    kind per exposed name, no consumption of the plugin's own id, one consumption per
-//!    endpoint and one kind per consumed name.
+//!    endpoint and one kind per consumed name; one contribution per name, the capability of
+//!    each kind of contribution declared (`CapabilityMissing`), and texts when there is a
+//!    contribution (`TextMissing`).
 //!
-//! Every field is required (there are no defaults, so a manifest has one spelling), and no
-//! check depends on the order of an object's members.
+//! Every field but `texts` and `contributes` is required. A member that may be missing is
+//! never `null` and has no default: missing means there is none, and the canonical form
+//! leaves out what is missing or empty. No check depends on the order of an object's members.
+//!
+//! The files a manifest names ([`Manifest::files`]) are not read here: [`Texts`] reads the text
+//! tables, and nothing reads the views yet.
 //!
 //! The size and depth limits of steps 1 and 2 belong to the major version, not to a minor:
 //! they are checked before the API level is read, so a later minor cannot raise them; only a
@@ -33,34 +41,34 @@ mod check;
 mod diff;
 mod record;
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+pub(crate) use check::{at, grammar, length};
 pub use diff::{Diff, Item, diff};
 
 use crate::MANIFEST_FORMAT;
 use crate::capability::Capability;
+use crate::contribute::{self, Contributions, Shown};
 use crate::endpoint::{Consumption, EndpointKey, Exposure};
 use crate::error::{ApiError, ManifestProblem, Pointer};
-use crate::id::{EntryPath, PluginId, PluginRef};
+use crate::file;
+use crate::id::{DataPath, EntryPath, PluginId, PluginRef, SurfaceName};
 use crate::level::{ApiLevel, PluginVersion};
-use crate::limits;
 use crate::scope::Scope;
+use crate::table::{TextFiles, Texts};
 use crate::text::LocalText;
 use record::{Canonical, CanonicalConsumption, CanonicalDeclaration, CanonicalExposure};
 
 /// Top-level fields a later minor will define, refused as `Reserved`: a plugin's
-/// contributions, description, icon, settings and apps, its texts (the interface minor), and
-/// the marker of the internal API class.
-pub const RESERVED_FIELDS: &[&str] = &[
-    "apps",
-    "contributes",
-    "description",
-    "icon",
-    "internal",
-    "settings",
-    "texts",
-];
+/// description, icon, settings and apps, and the marker of the internal API class.
+pub const RESERVED_FIELDS: &[&str] = &["apps", "description", "icon", "internal", "settings"];
+
+/// Fields of [`FIELDS`] that were reserved before the minor that defined them. In a manifest
+/// of an earlier minor they are still `Reserved`, as a host of that minor answers; `NotInApi`
+/// is for a field never reserved, which that host does not know.
+pub const ONCE_RESERVED: &[&str] = &["contributes", "texts"];
 
 /// Top-level fields no plugin manifest may ever hold, refused as `Never`: every spelling of a
 /// distribution level, which the assembly decides and a plugin never claims.
@@ -85,6 +93,8 @@ pub const FIELDS: &[(&str, u16)] = &[
     ("capabilities", 0),
     ("exposes", 0),
     ("consumes", 0),
+    ("texts", 1),
+    ("contributes", 1),
 ];
 
 /// When the host creates an instance.
@@ -144,6 +154,8 @@ pub struct Manifest {
     pub(crate) declarations: Vec<Declaration>,
     pub(crate) exposures: Vec<Exposure>,
     pub(crate) consumptions: Vec<Consumption>,
+    pub(crate) texts: Option<TextFiles>,
+    pub(crate) contributions: Contributions,
 }
 
 impl Manifest {
@@ -192,6 +204,41 @@ impl Manifest {
         &self.consumptions
     }
 
+    /// The files of its text tables, if it has any.
+    pub fn texts(&self) -> Option<&TextFiles> {
+        self.texts.as_ref()
+    }
+
+    /// What it adds to the interface.
+    pub fn contributions(&self) -> &Contributions {
+        &self.contributions
+    }
+
+    /// Every data file it names, each once: the text tables, then the views. With the manifest
+    /// and the entry file, these are all the files a plugin's folder is read for.
+    pub fn files(&self) -> Vec<&DataPath> {
+        let tables = self.texts.iter().flat_map(|t| [Some(t.en()), t.pt_br()]);
+        let mut files = Vec::new();
+        for path in tables.flatten().chain(self.contributions.views()) {
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+        files
+    }
+
+    /// The texts of its contributions as the host's own screens show them, by the name of the
+    /// contribution, from `texts`, which must be the tables this manifest names: nothing here
+    /// can tell another plugin's. Checked against the display rules here and nowhere else: a
+    /// title and a status text within [`NAME_UNITS`](crate::limits::NAME_UNITS) that never name
+    /// the host, a description within [`PURPOSE_UNITS`](crate::limits::PURPOSE_UNITS).
+    ///
+    /// Whoever accepts a plugin calls this too: a manifest and tables that each read may still
+    /// break these rules together.
+    pub fn shown(&self, texts: &Texts) -> Result<BTreeMap<SurfaceName, Shown>, ApiError> {
+        contribute::shown(&self.contributions, texts)
+    }
+
     /// The declaration of `capability`, if it declares it.
     pub fn declaration(&self, capability: Capability) -> Option<&Declaration> {
         self.declarations
@@ -212,8 +259,9 @@ impl Manifest {
     }
 
     /// Its canonical text: the fields in the record's order, compact, the texts and scopes as
-    /// checked. Reading it gives an equal manifest. The recorded results and an installation
-    /// record's hash take it.
+    /// checked. Reading it gives an equal manifest. The recorded results take it. It names the
+    /// plugin's files and says nothing of what they hold, so the hash of an installation record
+    /// is to take it with the bytes of the entry file and of every file of [`Manifest::files`].
     pub fn canonical_json(&self) -> String {
         let canonical = Canonical {
             kind: MANIFEST_FORMAT.kind,
@@ -245,6 +293,8 @@ impl Manifest {
                     purpose: &c.purpose,
                 })
                 .collect(),
+            texts: self.texts.as_ref(),
+            contributes: (!self.contributions.is_empty()).then_some(&self.contributions),
         };
         // A manifest holds no number that is not finite, so writing it cannot fail.
         geppio_format::write(&canonical).unwrap_or_default()
@@ -256,34 +306,18 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ApiError> {
     parse_at(bytes, ApiLevel::CURRENT)
 }
 
-fn at_root(problem: ManifestProblem) -> ApiError {
-    ApiError::Manifest {
-        path: Pointer::root(),
-        problem,
-    }
-}
-
 /// Reads a manifest for a host that implements `host` (a level of major 1).
 pub fn parse_at(bytes: &[u8], host: ApiLevel) -> Result<Manifest, ApiError> {
-    if bytes.len() > limits::MANIFEST_BYTES {
-        return Err(at_root(ManifestProblem::TooLarge));
+    let document =
+        file::value(bytes, &MANIFEST_FORMAT).map_err(|problem| at(Pointer::root(), problem))?;
+    let value = document.value();
+    let level = check::level(value, host)?;
+    check::fields_present(value, level)?;
+    if let Some(contributes) = value.get("contributes") {
+        contribute::reserved(contributes)?;
     }
-    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-    let text = core::str::from_utf8(bytes).map_err(|_| at_root(ManifestProblem::Malformed))?;
-    let file = geppio_format::read_value(text, &MANIFEST_FORMAT).map_err(|error| {
-        at_root(match error {
-            geppio_format::FormatError::TooLarge => ManifestProblem::TooLarge,
-            geppio_format::FormatError::DuplicateKey => ManifestProblem::DuplicateKey,
-            geppio_format::FormatError::TooDeep => ManifestProblem::TooDeep,
-            geppio_format::FormatError::WrongKind => ManifestProblem::WrongKind,
-            geppio_format::FormatError::UnsupportedVersion => ManifestProblem::UnsupportedVersion,
-            _ => ManifestProblem::Malformed,
-        })
-    })?;
-    let level = check::level(file.value(), host)?;
-    check::fields_present(file.value(), level)?;
-    let record =
-        geppio_format::read_record(&file).map_err(|_| at_root(ManifestProblem::Malformed))?;
+    let record = geppio_format::read_record(&document)
+        .map_err(|_| at(Pointer::root(), ManifestProblem::Malformed))?;
     check::manifest(record, level)
 }
 

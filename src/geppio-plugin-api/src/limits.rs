@@ -1,14 +1,18 @@
-//! Every numeric limit of the contract: identifiers, the manifest, scopes and frames. A later
-//! minor may raise one, gated by the minor that raises it; none is ever lowered within the
-//! major. A manifest's size and depth, [`MANIFEST_BYTES`] and [`MANIFEST_DEPTH`], are checked
-//! before its level is read, so they belong to the major: no minor changes them.
+//! Every numeric limit of the contract: identifiers, the manifest and what it contributes,
+//! text tables, scopes and frames. A later minor may raise one, gated by the minor that raises
+//! it; none is ever lowered within the major. A manifest's size and depth, [`MANIFEST_BYTES`]
+//! and [`MANIFEST_DEPTH`], are checked before its level is read, so they belong to the major:
+//! no minor changes them.
 
 use core::ops::RangeInclusive;
 
 // ---- Files ----------------------------------------------------------------------------------
 
-/// The largest manifest read, in bytes (a leading byte-order mark included).
-pub const MANIFEST_BYTES: usize = 16_384;
+/// The largest manifest read, in bytes (a leading byte-order mark included). What a plugin adds
+/// to the interface is what makes one grow, and no minor can raise this: every list of 1.1 full,
+/// with each name, path and ASCII text at its longest, takes 51,055 bytes, and later minors add
+/// lists of their own.
+pub const MANIFEST_BYTES: usize = 65_536;
 /// The deepest nesting of a manifest.
 pub const MANIFEST_DEPTH: usize = geppio_format::MAX_DEPTH;
 /// The largest entry file (the plugin's bundle), in bytes.
@@ -42,16 +46,18 @@ pub const LEVEL_COMPONENT_MAX: u16 = 999;
 pub const LEVEL_BYTES: usize = 7;
 /// An endpoint version.
 pub const ENDPOINT_VERSIONS: RangeInclusive<u64> = 1..=255;
-/// An entry path: this many segments.
+/// The path of a plugin's file (its entry, a data file): this many segments.
 pub const ENTRY_SEGMENTS: RangeInclusive<usize> = 1..=4;
-/// An entry path: at most this many bytes.
+/// The path of a plugin's file: at most this many bytes.
 pub const ENTRY_BYTES: usize = 128;
+/// A text key: at most this many bytes.
+pub const TEXT_KEY_BYTES: usize = 64;
 
 // ---- Manifest -------------------------------------------------------------------------------
 
-/// A plugin's name, in UTF-16 units per text.
+/// A plugin's name, a contribution's title or a status item's text, in UTF-16 units per text.
 pub const NAME_UNITS: usize = 40;
-/// A purpose, in UTF-16 units per text.
+/// A purpose or a widget's description, in UTF-16 units per text.
 pub const PURPOSE_UNITS: usize = 120;
 /// Capability declarations in one manifest.
 pub const DECLARATIONS: usize = 32;
@@ -59,6 +65,26 @@ pub const DECLARATIONS: usize = 32;
 pub const EXPOSURES: usize = 32;
 /// Consumptions in one manifest.
 pub const CONSUMPTIONS: usize = 32;
+/// Widgets in one manifest.
+pub const WIDGETS: usize = 32;
+/// Panels in one manifest: each is a button of one rail.
+pub const PANELS: usize = 8;
+/// Status items in one manifest.
+pub const STATUS_ITEMS: usize = 1;
+/// A side of a widget's smallest or first size, in whole logical pixels: at most what the
+/// workbench stores for a placed widget, so a widget the catalog lists can always be saved.
+pub const WIDGET_SIDE: RangeInclusive<u64> = 1..=4_096;
+/// The regions one widget may be placed in.
+pub const REGIONS: RangeInclusive<usize> = 1..=3;
+
+// ---- Text tables ----------------------------------------------------------------------------
+
+/// The largest text table read, in bytes (a leading byte-order mark included).
+pub const TEXT_TABLE_BYTES: usize = 65_536;
+/// Texts in one table.
+pub const TEXT_ENTRIES: usize = 1_024;
+/// A text of a table, in UTF-16 units.
+pub const TEXT_VALUE_UNITS: usize = 2_000;
 
 // ---- Scopes ---------------------------------------------------------------------------------
 

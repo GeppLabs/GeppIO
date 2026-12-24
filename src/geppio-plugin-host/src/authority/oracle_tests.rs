@@ -35,6 +35,14 @@ const ADVANCED: [Capability; 3] = [
     Capability::BackgroundPersistent,
 ];
 
+/// The interface's: declared and granted as those, without the advanced mode, and a grant of
+/// theirs does not end because nobody uses it.
+const STANDARD: [Capability; 3] = [
+    Capability::Widget,
+    Capability::Panel,
+    Capability::StatusItem,
+];
+
 /// The store's endpoints a caller may consume; the last is never consumed.
 fn endpoint(n: usize) -> EndpointKey {
     match n {
@@ -101,8 +109,8 @@ struct Record {
     purpose_same: bool,
     exposure_same: bool,
     approved_protected: bool,
-    /// The granted scope's value, in the capability's own unit; for `background.persistent`,
-    /// a stray memory scope.
+    /// The granted scope's value, in the capability's own unit; for a capability without a
+    /// scope, a stray memory scope.
     scope: Option<u32>,
     lifetime: Lifetime,
 }
@@ -117,7 +125,8 @@ enum Asked {
 #[derive(Clone, Debug)]
 struct Case {
     forged_manifest: bool,
-    declared: [bool; 3],
+    /// Of [`ADVANCED`], then of [`STANDARD`].
+    declared: [bool; 6],
     memory: u32,
     time: u32,
     consumed: [bool; 3],
@@ -187,7 +196,12 @@ fn generate(rng: &mut Lcg) -> Case {
             Asked::Capability(Capability::BudgetTime, _) if rng.below(6) != 0 => {
                 Some(2_001 + u32::try_from(rng.below(8_000)).unwrap())
             }
-            Asked::Capability(Capability::BackgroundPersistent, _) if rng.below(6) == 0 => Some(64),
+            Asked::Capability(c, _)
+                if (c == Capability::BackgroundPersistent || STANDARD.contains(&c))
+                    && rng.below(6) == 0 =>
+            {
+                Some(64)
+            }
             _ => None,
         },
         lifetime: pick(
@@ -197,7 +211,7 @@ fn generate(rng: &mut Lcg) -> Case {
     });
     Case {
         forged_manifest: rng.below(10) == 0,
-        declared: [chance(rng, 3), chance(rng, 3), chance(rng, 3)],
+        declared: std::array::from_fn(|_| chance(rng, 3)),
         memory,
         time,
         consumed: [chance(rng, 3), chance(rng, 3), chance(rng, 3)],
@@ -243,12 +257,12 @@ fn predict(case: &Case) -> Result<Expect, DenyReason> {
             && !(case.without_advanced && c.tier() == geppio_plugin_api::Tier::Advanced)
     };
     let record = case.record.as_ref();
-    let live = |r: &Record| {
-        r.holder == Holder::Caller && !r.waiting && r.age != Age::PastSpan && r.purpose_same
-    };
+    let kept = |r: &Record| r.holder == Holder::Caller && !r.waiting && r.purpose_same;
+    let live = |r: &Record| kept(r) && r.age != Age::PastSpan;
     match case.asked {
         Asked::Capability(c, asked) => {
-            let Some(index) = ADVANCED.iter().position(|a| *a == c) else {
+            let advanced = ADVANCED.contains(&c);
+            let Some(index) = ADVANCED.iter().chain(&STANDARD).position(|a| *a == c) else {
                 // A built-in capability: no grant, no scope.
                 if asked.is_some() {
                     return Err(NoGrant);
@@ -265,10 +279,11 @@ fn predict(case: &Case) -> Result<Expect, DenyReason> {
             if !case.declared[index] {
                 return Err(NotDeclared);
             }
-            if !case.advanced {
+            if advanced && !case.advanced {
                 return Err(Tier);
             }
-            let r = record.filter(|r| live(r)).ok_or(NoGrant)?;
+            let counts = |r: &&Record| if advanced { live(r) } else { kept(r) };
+            let r = record.filter(counts).ok_or(NoGrant)?;
             let effective = match c {
                 Capability::BudgetMemory => Some(r.scope.ok_or(NoGrant)?.min(case.memory)),
                 Capability::BudgetTime => Some(r.scope.ok_or(NoGrant)?.min(case.time)),
@@ -357,6 +372,11 @@ fn caller_manifest(case: &Case, purpose: &str) -> Manifest {
     if case.declared[2] {
         capabilities.push(persistent(purpose));
     }
+    for (n, name) in ["ui.widget", "ui.panel", "status.item"].iter().enumerate() {
+        if case.declared[ADVANCED.len() + n] {
+            capabilities.push(declaration(name, purpose));
+        }
+    }
     let mut exposes = Vec::new();
     if case.exposes_own[0] {
         exposes.push(exposure(
@@ -377,7 +397,7 @@ fn caller_manifest(case: &Case, purpose: &str) -> Manifest {
             consumption(STORE, kind_name(k.kind), k.name.as_str(), 1, purpose)
         })
         .collect();
-    manifest(
+    sharing_interface(
         READER,
         Value::Array(capabilities),
         Value::Array(exposes),
@@ -428,6 +448,10 @@ fn build(case: &Case) -> Built {
             Holder::OtherPlugin => installation(OTHER, 1),
         };
         let (subject, span) = match case.asked {
+            // Past the longest span there is, a standard grant still counts.
+            Asked::Capability(c, _) if STANDARD.contains(&c) => {
+                (Subject::Capability(c), SENSITIVE_UNUSED)
+            }
             Asked::Capability(c, _) => (Subject::Capability(c), ADVANCED_UNUSED),
             Asked::Edge(n) | Asked::Emit(n) => {
                 let provider = if r.provider_current {
@@ -524,6 +548,8 @@ fn observed(decision: Result<&Allowed, DenyReason>) -> Result<Expect, DenyReason
 #[test]
 fn decisions_match_an_independent_oracle_reason_included() {
     let mut allowed = 0;
+    // Of the interface's capabilities, without the advanced mode and with an old grant.
+    let (mut without_mode, mut unused) = (0, 0);
     let mut reasons = BTreeSet::new();
     for seed in 0..4_000u64 {
         let mut rng = Lcg(seed);
@@ -558,7 +584,14 @@ fn decisions_match_an_independent_oracle_reason_included() {
             "seed {seed}: authorize"
         );
         match &expected {
-            Ok(_) => allowed += 1,
+            Ok(_) => {
+                allowed += 1;
+                let standard =
+                    matches!(case.asked, Asked::Capability(c, _) if STANDARD.contains(&c));
+                let old = |r: &Record| r.age == Age::PastSpan;
+                without_mode += usize::from(standard && !case.advanced);
+                unused += usize::from(standard && case.record.as_ref().is_some_and(old));
+            }
             Err(reason) => {
                 reasons.insert(format!("{reason:?}"));
             }
@@ -580,9 +613,13 @@ fn decisions_match_an_independent_oracle_reason_included() {
         allowed > 200,
         "the generator reaches allowed answers: {allowed}"
     );
+    assert!(
+        without_mode > 0 && unused > 0,
+        "and those of the interface: {without_mode}, {unused}"
+    );
     let every: BTreeSet<String> = ["NotDeclared", "Tier", "NoGrant", "Policy"]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-    assert_eq!(reasons, every, "every reason of API 1.0 is reached");
+    assert_eq!(reasons, every, "every reason of API 1.1 is reached");
 }

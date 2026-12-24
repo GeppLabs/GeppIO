@@ -1,0 +1,172 @@
+{
+  "shared": {
+    "en": "{\"kind\":\"geppio-plugin-texts\",\"version\":1,\"texts\":{\"agents.title\":\"Agents\",\"conversation.description\":\"Shows one conversation.\",\"conversation.title\":\"Conversation\",\"status.idle\":\"Idle\",\"status.title\":\"What is running\"}}",
+    "ptBr": "{\"kind\":\"geppio-plugin-texts\",\"version\":1,\"texts\":{\"agents.title\":\"Agentes\",\"conversation.description\":\"Mostra uma conversa.\",\"conversation.title\":\"Conversa\",\"status.idle\":\"Parado\",\"status.title\":\"O que está em execução\"}}",
+    "contributing": "{\"kind\":\"geppio-plugin\",\"version\":1,\"api\":\"1.1\",\"id\":\"acme.chat\",\"name\":{\"en\":\"Chat\"},\"pluginVersion\":\"1.0.0\",\"entry\":\"main.js\",\"activation\":\"onDemand\",\"capabilities\":[{\"name\":\"ui.widget\",\"purpose\":{\"en\":\"Shows a conversation.\"}},{\"name\":\"ui.panel\",\"purpose\":{\"en\":\"Lists the conversations.\"}},{\"name\":\"status.item\",\"purpose\":{\"en\":\"Shows what is running.\"}}],\"exposes\":[],\"consumes\":[],\"texts\":{\"en\":\"texts/en.json\",\"pt-BR\":\"texts/pt-br.json\"},\"contributes\":{\"widgets\":[{\"name\":\"conversation\",\"title\":\"conversation.title\",\"description\":\"conversation.description\",\"category\":\"development\",\"sizes\":{\"min\":{\"width\":320,\"height\":240},\"default\":{\"width\":480,\"height\":640}},\"regions\":[\"main\",\"sidebar\"],\"view\":\"views/conversation.json\"}],\"panels\":[{\"name\":\"agents\",\"title\":\"agents.title\",\"icon\":\"list\",\"place\":\"activity\",\"view\":\"views/agents.json\"}],\"statusItems\":[{\"name\":\"status\",\"title\":\"status.title\",\"icon\":\"bell\",\"text\":\"status.idle\",\"bind\":\"status.text\"}]}}"
+  },
+  "valid": [
+    {"name": "both-languages", "en": {"base": "en"}, "ptBr": {"base": "ptBr"}},
+    {"name": "english-only", "en": {"base": "en"}},
+    {
+      "name": "no-texts-yet",
+      "en": {"text": "{\"kind\":\"geppio-plugin-texts\",\"version\":1,\"texts\":{}}"}
+    },
+    {"name": "at-the-size-limit", "en": {"base": "en", "prefix": "efbbbf", "padTo": 65536}},
+    {
+      "name": "quotation-marks-lines-and-spaces",
+      "en": {
+        "base": "en",
+        "replace": [["\"Idle\"", "\" {U+201C}Idle{U+201D},{U+005C}n{U+00AB}now{U+00BB} \""]]
+      }
+    }
+  ],
+  "invalid": [
+    {"name": "too-large", "en": {"base": "en", "padTo": 65537}},
+    {"name": "not-json", "en": {"text": "texts"}},
+    {"name": "not-utf8", "en": {"base": "en", "prefix": "ff"}},
+    {"name": "a-manifest", "en": {"base": "contributing"}},
+    {
+      "name": "a-later-version",
+      "en": {"base": "en", "replace": [["\"version\":1", "\"version\":2"]]}
+    },
+    {
+      "name": "unknown-member",
+      "en": {"base": "en", "replace": [["\"version\":1", "\"version\":1,\"language\":\"en\""]]}
+    },
+    {
+      "name": "text-as-an-object",
+      "en": {"base": "en", "replace": [["\"Idle\"", "{\"text\":\"Idle\"}"]]}
+    },
+    {"name": "text-null", "en": {"base": "en", "replace": [["\"Idle\"", "null"]]}},
+    {
+      "name": "a-key-twice",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"Idle\",\"status.idle\":\"Busy\""]]}
+    },
+    {
+      "name": "a-key-twice-by-an-escape",
+      "en": {
+        "base": "en",
+        "replace": [["\"Idle\"", "\"Idle\",\"status.{U+005C}u0069dle\":\"Busy\""]]
+      }
+    },
+    {
+      "name": "a-key-outside-its-grammar",
+      "en": {"base": "en", "replace": [["\"status.idle\"", "\"Status idle\""]]}
+    },
+    {
+      "name": "a-key-with-markup",
+      "en": {"base": "en", "replace": [["\"status.idle\"", "\"<b>status</b>\""]]}
+    },
+    {"name": "a-text-empty", "en": {"base": "en", "replace": [["\"Idle\"", "\"\""]]}},
+    {
+      "name": "a-text-with-nothing-visible",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\" {U+005C}n{U+200D}{U+00A0}\""]]}
+    },
+    {
+      "name": "a-text-at-2001-units",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"TEXT\""]], "fill": [["TEXT", "a", 2001]]}
+    },
+    {
+      "name": "a-text-with-a-direction-override",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"{U+202E}eldI\""]]}
+    },
+    {
+      "name": "a-text-with-a-tab",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"a{U+005C}tb\""]]}
+    },
+    {
+      "name": "a-text-with-a-private-use-glyph",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"{U+E000}\""]]}
+    },
+    {
+      "name": "a-text-with-four-combining-marks",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+0301}{U+0301}\""]]}
+    },
+    {
+      "name": "combining-marks-across-a-joiner",
+      "en": {
+        "base": "en",
+        "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+200D}{U+0301}{U+0301}\""]]
+      }
+    },
+    {
+      "name": "the-first-text-by-its-key",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"\""], ["\"Idle\"", "\"\""]]}
+    },
+    {
+      "name": "a-key-missing-in-pt-br",
+      "en": {"base": "en"},
+      "ptBr": {"base": "ptBr", "replace": [["\"status.idle\":\"Parado\",", ""]]}
+    },
+    {
+      "name": "a-key-missing-in-english",
+      "en": {"base": "en", "replace": [["\"status.idle\":\"Idle\",", ""]]},
+      "ptBr": {"base": "ptBr"}
+    },
+    {
+      "name": "one-key-missing-in-each",
+      "en": {"base": "en", "replace": [["\"conversation.title\":\"Conversation\",", ""]]},
+      "ptBr": {"base": "ptBr", "replace": [["\"status.idle\":\"Parado\",", ""]]}
+    },
+    {
+      "name": "english-before-pt-br",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"\""]]},
+      "ptBr": {"base": "ptBr", "replace": [["\"Agentes\"", "\"\""]]}
+    },
+    {"name": "pt-br-of-another-kind", "en": {"base": "en"}, "ptBr": {"base": "contributing"}}
+  ],
+  "shown": [
+    {"name": "both-languages", "en": {"base": "en"}, "ptBr": {"base": "ptBr"}},
+    {"name": "english-only", "en": {"base": "en"}},
+    {
+      "name": "a-title-that-names-the-host",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"GeppIO agents\""]]},
+      "ptBr": {"base": "ptBr"}
+    },
+    {
+      "name": "a-title-that-names-the-host-in-pt-br",
+      "en": {"base": "en"},
+      "ptBr": {"base": "ptBr", "replace": [["\"Agentes\"", "\"Agentes do geppio\""]]}
+    },
+    {
+      "name": "a-description-may-name-the-host",
+      "en": {"base": "en", "replace": [["Shows one conversation.", "Shows it inside GeppIO."]]}
+    },
+    {
+      "name": "a-title-with-quotation-marks",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"{U+201C}Agents{U+201D}\""]]}
+    },
+    {
+      "name": "a-title-with-a-line-feed",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"Agents{U+005C}nGo on\""]]}
+    },
+    {
+      "name": "a-title-with-a-space-at-its-end",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"Agents \""]]}
+    },
+    {
+      "name": "a-title-at-41-units",
+      "en": {"base": "en", "replace": [["\"Agents\"", "\"TEXT\""]], "fill": [["TEXT", "a", 41]]}
+    },
+    {
+      "name": "a-description-at-121-units",
+      "en": {
+        "base": "en",
+        "replace": [["Shows one conversation.", "TEXT"]],
+        "fill": [["TEXT", "a", 121]]
+      }
+    },
+    {
+      "name": "a-status-text-at-41-units",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"TEXT\""]], "fill": [["TEXT", "a", 41]]}
+    },
+    {
+      "name": "a-title-no-table-has",
+      "en": {"base": "en", "replace": [["\"agents.title\":\"Agents\",", ""]]}
+    },
+    {
+      "name": "a-status-text-no-table-has",
+      "en": {"base": "en", "replace": [["\"status.idle\":\"Idle\",", ""]]}
+    }
+  ]
+}

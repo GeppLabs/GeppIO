@@ -1,0 +1,270 @@
+{
+  "invalid": [
+    {"case": "too-large", "result": {"locale": "en", "path": "", "problem": "TooLarge"}},
+    {"case": "not-json", "result": {"locale": "en", "path": "", "problem": "Malformed"}},
+    {"case": "not-utf8", "result": {"locale": "en", "path": "", "problem": "Malformed"}},
+    {"case": "a-manifest", "result": {"locale": "en", "path": "", "problem": "WrongKind"}},
+    {
+      "case": "a-later-version",
+      "result": {"locale": "en", "path": "", "problem": "UnsupportedVersion"}
+    },
+    {"case": "unknown-member", "result": {"locale": "en", "path": "", "problem": "Malformed"}},
+    {"case": "text-as-an-object", "result": {"locale": "en", "path": "", "problem": "Malformed"}},
+    {"case": "text-null", "result": {"locale": "en", "path": "", "problem": "Malformed"}},
+    {"case": "a-key-twice", "result": {"locale": "en", "path": "", "problem": "DuplicateKey"}},
+    {
+      "case": "a-key-twice-by-an-escape",
+      "result": {"locale": "en", "path": "", "problem": "DuplicateKey"}
+    },
+    {
+      "case": "a-key-outside-its-grammar",
+      "result": {"locale": "en", "path": "/texts", "problem": "Grammar"}
+    },
+    {
+      "case": "a-key-with-markup",
+      "result": {"locale": "en", "path": "/texts", "problem": "Grammar"}
+    },
+    {
+      "case": "a-text-empty",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Empty"}
+    },
+    {
+      "case": "a-text-with-nothing-visible",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Empty"}
+    },
+    {
+      "case": "a-text-at-2001-units",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "TooLong"}
+    },
+    {
+      "case": "a-text-with-a-direction-override",
+      "result": {
+        "locale": "en",
+        "path": "/texts/status.idle",
+        "problem": "Text",
+        "text": "Character"
+      }
+    },
+    {
+      "case": "a-text-with-a-tab",
+      "result": {
+        "locale": "en",
+        "path": "/texts/status.idle",
+        "problem": "Text",
+        "text": "Character"
+      }
+    },
+    {
+      "case": "a-text-with-a-private-use-glyph",
+      "result": {
+        "locale": "en",
+        "path": "/texts/status.idle",
+        "problem": "Text",
+        "text": "Character"
+      }
+    },
+    {
+      "case": "a-text-with-four-combining-marks",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Marks"}
+    },
+    {
+      "case": "combining-marks-across-a-joiner",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Marks"}
+    },
+    {
+      "case": "the-first-text-by-its-key",
+      "result": {"locale": "en", "path": "/texts/agents.title", "problem": "Text", "text": "Empty"}
+    },
+    {
+      "case": "a-key-missing-in-pt-br",
+      "result": {"locale": "pt-BR", "path": "/texts/status.idle", "problem": "TextMissing"}
+    },
+    {
+      "case": "a-key-missing-in-english",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "TextMissing"}
+    },
+    {
+      "case": "one-key-missing-in-each",
+      "result": {"locale": "en", "path": "/texts/conversation.title", "problem": "TextMissing"}
+    },
+    {
+      "case": "english-before-pt-br",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Empty"}
+    },
+    {
+      "case": "pt-br-of-another-kind",
+      "result": {"locale": "pt-BR", "path": "", "problem": "WrongKind"}
+    }
+  ],
+  "shown": [
+    {
+      "case": "both-languages",
+      "result": {
+        "agents": {"description": null, "text": null, "title": {"en": "Agents", "pt-BR": "Agentes"}},
+        "conversation": {
+          "description": {"en": "Shows one conversation.", "pt-BR": "Mostra uma conversa."},
+          "text": null,
+          "title": {"en": "Conversation", "pt-BR": "Conversa"}
+        },
+        "status": {
+          "description": null,
+          "text": {"en": "Idle", "pt-BR": "Parado"},
+          "title": {"en": "What is running", "pt-BR": "O que está em execução"}
+        }
+      }
+    },
+    {
+      "case": "english-only",
+      "result": {
+        "agents": {"description": null, "text": null, "title": {"en": "Agents", "pt-BR": null}},
+        "conversation": {
+          "description": {"en": "Shows one conversation.", "pt-BR": null},
+          "text": null,
+          "title": {"en": "Conversation", "pt-BR": null}
+        },
+        "status": {
+          "description": null,
+          "text": {"en": "Idle", "pt-BR": null},
+          "title": {"en": "What is running", "pt-BR": null}
+        }
+      }
+    },
+    {
+      "case": "a-title-that-names-the-host",
+      "result": {"locale": "en", "path": "/texts/agents.title", "problem": "Reserved"}
+    },
+    {
+      "case": "a-title-that-names-the-host-in-pt-br",
+      "result": {"locale": "pt-BR", "path": "/texts/agents.title", "problem": "Reserved"}
+    },
+    {
+      "case": "a-description-may-name-the-host",
+      "result": {
+        "agents": {"description": null, "text": null, "title": {"en": "Agents", "pt-BR": null}},
+        "conversation": {
+          "description": {"en": "Shows it inside GeppIO.", "pt-BR": null},
+          "text": null,
+          "title": {"en": "Conversation", "pt-BR": null}
+        },
+        "status": {
+          "description": null,
+          "text": {"en": "Idle", "pt-BR": null},
+          "title": {"en": "What is running", "pt-BR": null}
+        }
+      }
+    },
+    {
+      "case": "a-title-with-quotation-marks",
+      "result": {
+        "locale": "en",
+        "path": "/texts/agents.title",
+        "problem": "Text",
+        "text": "Character"
+      }
+    },
+    {
+      "case": "a-title-with-a-line-feed",
+      "result": {
+        "locale": "en",
+        "path": "/texts/agents.title",
+        "problem": "Text",
+        "text": "Character"
+      }
+    },
+    {
+      "case": "a-title-with-a-space-at-its-end",
+      "result": {"locale": "en", "path": "/texts/agents.title", "problem": "Text", "text": "Edge"}
+    },
+    {
+      "case": "a-title-at-41-units",
+      "result": {
+        "locale": "en",
+        "path": "/texts/agents.title",
+        "problem": "Text",
+        "text": "TooLong"
+      }
+    },
+    {
+      "case": "a-description-at-121-units",
+      "result": {
+        "locale": "en",
+        "path": "/texts/conversation.description",
+        "problem": "Text",
+        "text": "TooLong"
+      }
+    },
+    {
+      "case": "a-status-text-at-41-units",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "TooLong"}
+    },
+    {
+      "case": "a-title-no-table-has",
+      "result": {"path": "/contributes/panels/0/title", "problem": "TextMissing"}
+    },
+    {
+      "case": "a-status-text-no-table-has",
+      "result": {"path": "/contributes/statusItems/0/text", "problem": "TextMissing"}
+    }
+  ],
+  "valid": [
+    {
+      "case": "both-languages",
+      "result": {
+        "en": {
+          "agents.title": "Agents",
+          "conversation.description": "Shows one conversation.",
+          "conversation.title": "Conversation",
+          "status.idle": "Idle",
+          "status.title": "What is running"
+        },
+        "pt-BR": {
+          "agents.title": "Agentes",
+          "conversation.description": "Mostra uma conversa.",
+          "conversation.title": "Conversa",
+          "status.idle": "Parado",
+          "status.title": "O que está em execução"
+        }
+      }
+    },
+    {
+      "case": "english-only",
+      "result": {
+        "en": {
+          "agents.title": "Agents",
+          "conversation.description": "Shows one conversation.",
+          "conversation.title": "Conversation",
+          "status.idle": "Idle",
+          "status.title": "What is running"
+        },
+        "pt-BR": null
+      }
+    },
+    {"case": "no-texts-yet", "result": {"en": {}, "pt-BR": null}},
+    {
+      "case": "at-the-size-limit",
+      "result": {
+        "en": {
+          "agents.title": "Agents",
+          "conversation.description": "Shows one conversation.",
+          "conversation.title": "Conversation",
+          "status.idle": "Idle",
+          "status.title": "What is running"
+        },
+        "pt-BR": null
+      }
+    },
+    {
+      "case": "quotation-marks-lines-and-spaces",
+      "result": {
+        "en": {
+          "agents.title": "Agents",
+          "conversation.description": "Shows one conversation.",
+          "conversation.title": "Conversation",
+          "status.idle": " “Idle”,\n«now» ",
+          "status.title": "What is running"
+        },
+        "pt-BR": null
+      }
+    }
+  ]
+}

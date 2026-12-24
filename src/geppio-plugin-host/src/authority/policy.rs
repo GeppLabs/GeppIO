@@ -88,9 +88,10 @@ impl Policy {
     }
 }
 
-/// What `need` requires of workspace trust. No capability of API 1.0 reveals the
-/// workspace's content (the project capabilities are reserved), so none needs it yet; each
-/// one is listed, so a new capability does not compile until it says.
+/// What `need` requires of workspace trust. No capability of API 1.1 reveals the
+/// workspace's content (the project capabilities are reserved, and a surface shows only what
+/// its plugin puts in it), so none needs it yet; each one is listed, so a new capability does
+/// not compile until it says.
 pub fn trust_need(need: &Need) -> TrustNeed {
     match need {
         Need::Capability { capability, .. } => match capability {
@@ -99,7 +100,11 @@ pub fn trust_need(need: &Need) -> TrustNeed {
             | Capability::Timer
             | Capability::BackgroundPersistent
             | Capability::BudgetMemory
-            | Capability::BudgetTime => TrustNeed::None,
+            | Capability::BudgetTime
+            | Capability::Surface
+            | Capability::Widget
+            | Capability::Panel
+            | Capability::StatusItem => TrustNeed::None,
         },
         Need::Edge { .. } | Need::Emit { .. } => TrustNeed::None,
     }

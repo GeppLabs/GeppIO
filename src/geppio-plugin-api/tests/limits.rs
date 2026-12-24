@@ -1,8 +1,9 @@
 //! Limits at their value and one past it, where the recorded results do not already hold the
-//! pair: list lengths of a manifest, the nesting of a manifest, a call's shortest timeout, the
-//! largest protocol id; the size of every plugin value as the host encodes it, and what that
-//! bounds: the largest host frames and the answer to `storage.keys`. The bundle's size is the
-//! host's to check when it reads the bundle (`limits::BUNDLE_BYTES`).
+//! pair: list lengths of a manifest, its nesting, a text table's size, texts and longest text,
+//! a call's shortest timeout, the largest protocol id. The size of a manifest with every list
+//! full. The size of every plugin value as the host encodes it, and what that bounds: the
+//! largest host frames and the answer to `storage.keys`. The bundle's size is the host's to
+//! check when it reads the bundle (`limits::BUNDLE_BYTES`).
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
@@ -12,9 +13,10 @@ use geppio_plugin_api::id::{Fingerprint, Name, PluginId, PluginRef, Publisher, S
 use geppio_plugin_api::level::EndpointVersion;
 use geppio_plugin_api::protocol::{Call, CallId, Channel, Event, Json, RequestId, ToGuest};
 use geppio_plugin_api::{
-    ApiError, ApiLevel, Budget, FrameProblem, ManifestProblem, Received, ReplyError, limits,
-    manifest,
+    ApiError, ApiLevel, Budget, FrameProblem, Locale, ManifestProblem, Received, ReplyError,
+    TextKey, TextProblem, Texts, limits, manifest,
 };
+use serde_json::{Value, json};
 
 /// The length of `text`'s value as the host encodes it.
 fn encoded(text: &str) -> usize {
@@ -242,6 +244,134 @@ fn a_manifest_holds_32_exposures_and_32_consumptions() {
     assert_eq!(
         problem(&manifest_with("", &consumptions(33))),
         Some(("/consumes".into(), ManifestProblem::TooMany { max: 32 }))
+    );
+}
+
+/// A manifest of 1.1 with every list full and nothing left out, each name, path, key and ASCII
+/// text at its longest.
+fn fullest() -> Value {
+    let purpose = json!({ "en": "p".repeat(120), "pt-BR": "p".repeat(120) });
+    let name = |i: usize| format!("{}.n{i:030}", "a".repeat(32));
+    let surface = |kind: &str, i: usize| format!("{kind}{i:031}");
+    let file = |letter: &str, ending: &str| letter.repeat(128 - ending.len()) + ending;
+    let key = "k".repeat(64);
+    let side = *limits::WIDGET_SIDE.end();
+    let size = json!({ "width": side, "height": side });
+    let provider = format!("{}.{}", "p".repeat(32), "q".repeat(31));
+    let provider = json!({ "publisher": format!("key:{}", "f".repeat(64)), "id": provider });
+    let bare = |name: &str| json!({ "name": name, "purpose": purpose });
+    json!({
+        "kind": "geppio-plugin", "version": 1, "api": "1.1", "id": name(0),
+        "name": { "en": "n".repeat(40), "pt-BR": "n".repeat(40) },
+        "pluginVersion": "999999999.999999999.999999999",
+        "entry": file("m", ".js"), "activation": "onDemand",
+        "capabilities": [
+            bare("background.persistent"),
+            { "name": "budget.memory", "scope": { "memoryMiB": 128 }, "purpose": purpose },
+            { "name": "budget.time", "scope": { "eventMs": 10_000 }, "purpose": purpose },
+            bare("ui.widget"), bare("ui.panel"), bare("status.item"),
+        ],
+        "exposes": (0..limits::EXPOSURES).map(|i| json!({
+            "kind": "command", "name": name(i), "version": 255, "protected": false,
+            "purpose": purpose,
+        })).collect::<Vec<_>>(),
+        "consumes": (0..limits::CONSUMPTIONS).map(|i| json!({
+            "provider": provider, "kind": "command", "name": name(i), "version": 255,
+            "purpose": purpose,
+        })).collect::<Vec<_>>(),
+        "texts": { "en": file("e", ".json"), "pt-BR": file("p", ".json") },
+        "contributes": {
+            "widgets": (0..limits::WIDGETS).map(|i| json!({
+                "name": surface("w", i), "title": key, "description": key,
+                "category": "organization", "sizes": { "min": size, "default": size },
+                "regions": ["main", "sidebar", "bottom"], "view": file("v", ".json"),
+            })).collect::<Vec<_>>(),
+            "panels": (0..limits::PANELS).map(|i| json!({
+                "name": surface("p", i), "title": key, "icon": "chevron-right",
+                "place": "activity", "view": file("v", ".json"),
+            })).collect::<Vec<_>>(),
+            "statusItems": [{
+                "name": surface("s", 0), "title": key, "icon": "chevron-right", "text": key,
+                "bind": format!("{}.{}", name(0), "f".repeat(32)),
+            }],
+        },
+    })
+}
+
+#[test]
+fn a_manifest_with_every_list_full_fits_its_size() {
+    let text = fullest().to_string();
+    let read = manifest::parse(text.as_bytes()).unwrap();
+    let contributions = read.contributions();
+    assert_eq!(contributions.widgets().len(), limits::WIDGETS);
+    assert_eq!(contributions.panels().len(), limits::PANELS);
+    assert_eq!(contributions.status_items().len(), limits::STATUS_ITEMS);
+    assert_eq!(read.exposures().len(), limits::EXPOSURES);
+    assert_eq!(read.consumptions().len(), limits::CONSUMPTIONS);
+    // The number `limits::MANIFEST_BYTES` gives as its reason.
+    assert_eq!(text.len(), 51_055);
+}
+
+/// A text table of `n` texts, each `text`, its keys as long as a key may be.
+fn table(n: usize, text: &str) -> String {
+    let texts: Vec<String> = (0..n).map(|i| format!(r#""k{i:063}":"{text}""#)).collect();
+    format!(
+        r#"{{"kind":"geppio-plugin-texts","version":1,"texts":{{{}}}}}"#,
+        texts.join(",")
+    )
+}
+
+fn table_problem(text: &str) -> Option<(String, ManifestProblem)> {
+    match Texts::parse(text.as_bytes(), None) {
+        Ok(_) => None,
+        Err(ApiError::Texts { path, problem, .. }) => Some((path.as_str().into(), problem)),
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_text_table_holds_1024_texts_and_65536_bytes() {
+    assert_eq!(limits::TEXT_ENTRIES, 1_024);
+    assert_eq!(limits::TEXT_TABLE_BYTES, 65_536);
+    // Short keys, so the number of texts is what ends it.
+    let short = |n: usize| table(n, "x").replace(&"0".repeat(50), "");
+    let full = short(1_024);
+    assert!(full.len() < limits::TEXT_TABLE_BYTES);
+    assert_eq!(table_problem(&full), None);
+    let max = limits::TEXT_ENTRIES;
+    let too_many = Some(("/texts".into(), ManifestProblem::TooMany { max }));
+    assert_eq!(table_problem(&short(1_025)), too_many);
+    // Their number is the problem before any of them.
+    let wrong = |n: usize| short(n).replacen(r#":{"k"#, r#":{"K"#, 1);
+    let grammar = Some(("/texts".into(), ManifestProblem::Grammar));
+    assert_eq!(table_problem(&wrong(1_024)), grammar);
+    assert_eq!(table_problem(&wrong(1_025)), too_many);
+    // The longest keys, and the file filled to its size with spaces after it.
+    let mut largest = table(800, "0123456789");
+    assert!(largest.len() < limits::TEXT_TABLE_BYTES);
+    largest.push_str(&" ".repeat(limits::TEXT_TABLE_BYTES - largest.len()));
+    assert_eq!(table_problem(&largest), None);
+    largest.push(' ');
+    assert_eq!(
+        table_problem(&largest),
+        Some((String::new(), ManifestProblem::TooLarge))
+    );
+}
+
+#[test]
+fn a_text_of_a_table_holds_2000_units() {
+    let key = TextKey::parse(&format!("k{}", "0".repeat(63))).unwrap();
+    // An astral character is two units and four bytes.
+    let units = |n: usize| "\u{1f600}".repeat(n / 2) + &"a".repeat(n % 2);
+    let longest = table(1, &units(2_000));
+    let texts = Texts::parse(longest.as_bytes(), Some(longest.as_bytes())).unwrap();
+    assert_eq!(texts.get(&key, Locale::PtBr).map(str::len), Some(4_000));
+    assert_eq!(
+        table_problem(&table(1, &units(2_001))),
+        Some((
+            format!("/texts/{}", key.as_str()),
+            ManifestProblem::Text(TextProblem::TooLong)
+        ))
     );
 }
 
