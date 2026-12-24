@@ -57,14 +57,25 @@ pub struct Changes {
 }
 
 impl Changes {
-    /// The folders changed in all.
-    pub fn len(&self) -> usize {
-        self.folds.len() + self.relisted.len()
+    /// How many times the rows below the changed ones move when the folders change one by one:
+    /// twice where one row goes and another comes, and not for the listing of a folder that
+    /// folds, whose rows go with the fold.
+    pub fn moves(&self) -> usize {
+        let folds = |id: NodeId| self.folds.binary_search_by_key(&id, |fold| fold.0).is_ok();
+        let relisted = self.relisted.iter().map(|&(id, rows)| match rows {
+            _ if folds(id) => 0,
+            Rows::One {
+                gone: Some(_),
+                come: Some(_),
+            } => 2,
+            _ => 1,
+        });
+        self.folds.len() + relisted.sum::<usize>()
     }
 
     /// Nothing changed.
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.folds.is_empty() && self.relisted.is_empty()
     }
 }
 

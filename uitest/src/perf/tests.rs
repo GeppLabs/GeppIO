@@ -279,7 +279,7 @@ fn run_with(samples: Vec<u64>) -> Run {
     }
 }
 
-fn scenario(name: &str) -> &'static Scenario {
+pub(super) fn scenario(name: &str) -> &'static Scenario {
     SCENARIOS.iter().find(|s| s.name == name).unwrap()
 }
 
@@ -389,7 +389,7 @@ fn a_result_never_overwrites_another() {
     assert_eq!(first, folder.join("2026-12-10-0.2.0-beta.51.json"));
 }
 
-fn context() -> report::Context {
+pub(super) fn context() -> report::Context {
     report::Context {
         started: SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_268_800),
         took: Duration::from_secs(90),
@@ -481,11 +481,13 @@ fn the_result_holds_the_machine_the_build_and_every_run() {
         keys(&value["scenarios"][0]["runs"][0]),
         [
             "commands",
+            "late_us",
             "launch",
             "notes",
             "ok",
             "over_budget",
             "own_frames_at_least",
+            "pace_us",
             "readings",
             "samples_us",
             "summary",
@@ -509,6 +511,7 @@ fn the_result_holds_the_machine_the_build_and_every_run() {
         keys(&value["method"]),
         [
             "desktop",
+            "late",
             "launch",
             "measured_samples",
             "own_frames",

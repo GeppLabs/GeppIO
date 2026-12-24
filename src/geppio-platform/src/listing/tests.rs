@@ -527,7 +527,11 @@ fn an_answer_that_is_not_an_open_s_is_not_used() {
         assert_eq!(lied_to(&folder, lie, false), (truth.clone(), 9), "{what}");
     }
     // Seen only beside an open: the first entry shows it, and the whole folder goes by opens.
-    let wrong: [(&str, Lie); 4] = [
+    let wrong: [(&str, Lie); 5] = [
+        ("an attribute that nobody knows", |mut found| {
+            found.file_attributes |= 0x4000_0000;
+            found
+        }),
         ("a late creation time", |mut found| {
             found.creation_time -= 1;
             found
@@ -579,6 +583,26 @@ fn an_answer_that_is_not_an_open_s_is_not_used() {
         assert_eq!(told(&mut listing), truth[&name]);
         assert_eq!(listing.opened(), 2, "{none}");
     }
+}
+
+/// The file system's own mark of a folder, which an answer by name may carry and an open's never
+/// does, is no difference between the two, and no status has it.
+#[test]
+fn the_mark_a_volume_keeps_for_itself_is_no_attribute() {
+    let scratch = Scratch::new("list-mark");
+    let folder = scratch.folder();
+    // The first entry, the one that is compared, is an empty folder.
+    fs::create_dir(scratch.path("0folder")).unwrap();
+    files(&folder, 3);
+    fs::create_dir(scratch.path("folder")).unwrap();
+    let marked: Lie = |mut found| {
+        found.file_attributes |= 0x1000_0000;
+        found
+    };
+    let truth = by_opens(&folder);
+    assert_eq!(lied_to(&folder, |found| found, true), (truth.clone(), 1));
+    assert_eq!(lied_to(&folder, marked, true), (truth.clone(), 1));
+    assert_eq!(lied_to(&folder, marked, false), (truth, 1));
 }
 
 /// A program that writes to a file moves its size and its times between the two questions about

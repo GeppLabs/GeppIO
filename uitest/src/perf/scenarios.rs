@@ -144,13 +144,13 @@ fn typing_in(executable: &Path, typing: Typing) -> Result<Run, Failure> {
     Ok(run)
 }
 
-/// T2: the Explorer with every folder of the project open, 4,096 rows with the project's own
-/// (the node budget), scrolled one page per wheel step.
+/// T2: the Explorer with every folder of the project open, 4,096 rows with the project's own,
+/// scrolled one page per wheel step.
 pub fn explorer_scroll(executable: &Path) -> Result<Run, Failure> {
     explorer_scroll_at(
         executable,
         fixtures::EXPLORER_NODES,
-        fixtures::explorer_at_budget,
+        fixtures::explorer_4096,
         drive::Pointer::Centre,
     )
 }
@@ -181,7 +181,7 @@ pub fn explorer_scroll_bar(executable: &Path) -> Result<Run, Failure> {
     explorer_scroll_at(
         executable,
         fixtures::EXPLORER_NODES,
-        fixtures::explorer_at_budget,
+        fixtures::explorer_4096,
         drive::Pointer::ScrollBar,
     )
 }

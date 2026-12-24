@@ -222,10 +222,10 @@ impl DirectoryStore {
 
     /// `authorize`: the folder is verified; it must be listed ([`ExplorerError::Stale`]
     /// otherwise: this lists nothing, see [`Self::current`]); no listed entry may already
-    /// have the name in any case; a creation must leave room for one more node of that name
-    /// under the ceiling ([`ExplorerError::Limit`]) and the byte budget
-    /// ([`ExplorerError::Size`]), before anything is written; a renamed file must
-    /// still be the held one; then the folder is verified again and its change time read.
+    /// have the name in any case; a renamed file must still be the held one; what the write
+    /// makes must fit under the ceiling ([`ExplorerError::Limit`]) and the byte budget
+    /// ([`ExplorerError::Size`]) before anything is written ([`Self::after`]); then the folder
+    /// is verified again and its change time read.
     pub fn authorize(
         &self,
         target: &MutationTarget,
@@ -241,21 +241,30 @@ impl DirectoryStore {
         {
             return Err(WriteRefusal::Exists);
         }
-        if !target.operation.renames()
-            && let Some(refusal) = self.past(self.held.total().and(Holds::one(&target.name)))
-        {
-            return Err(refusal.into());
-        }
         if let Some(source) = &target.source {
             let held = self.target(target.root, target.node, fs)?;
             if !held.is(&source.path, &source.chain, NodeKind::File) {
                 return Err(ExplorerError::Stale.into());
             }
         }
+        if let Some(refusal) = self.past(self.after(target)) {
+            return Err(refusal.into());
+        }
         self.verify_parent(target, fs)?;
         Ok(Authorized {
             as_of: self.known(target, fs),
         })
+    }
+
+    /// What the grant holds once `target` is written: one node more, or, for the held file a
+    /// rename names, its new name in the place of the one it leaves.
+    fn after(&self, target: &MutationTarget) -> Holds {
+        let left = match &target.source {
+            Some(source) => Holds::one(paths::basename(&source.path)),
+            None => Holds::default(),
+        };
+        let total = self.held.total().without(left);
+        total.and(Holds::one(&target.name))
     }
 
     /// After a confirmed write, what it made joins the grant at its place in the folder's
@@ -288,18 +297,15 @@ impl DirectoryStore {
         }
         let identity = identity::below(chain, &target.parent_chain)?;
         let kind = target.operation.made_kind();
-        // A rename: the name the file leaves, once the grant holds the very file.
-        let left = if target.operation.renames() {
+        // A rename: the grant must hold the very file.
+        if target.operation.renames() {
             let source = target.source.as_ref()?;
             let held = self.held.node(target.node)?;
             let same = held.is(&source.path, &source.chain, NodeKind::File);
             if !same || held.parent() != Some(folder) || !target.renamed_to(chain) {
                 return None;
             }
-            Holds::one(paths::basename(&source.path))
-        } else {
-            Holds::default()
-        };
+        }
         let mut visited = 0;
         let known = self
             .held
@@ -319,8 +325,7 @@ impl DirectoryStore {
                 proven: false,
             });
         }
-        let holds = self.held.total().without(left);
-        if self.past(holds.and(Holds::one(&target.name))).is_some() {
+        if self.past(self.after(target)).is_some() {
             return None;
         }
         let id = if target.operation.renames() {

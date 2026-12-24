@@ -344,11 +344,18 @@ impl Session {
     }
 
     fn idle(&mut self) -> Result<(), Failure> {
-        self.request(
+        self.idle_frames().map(drop)
+    }
+
+    /// Waits until nothing moves and nothing is pending; returns the frames it waited for.
+    pub(crate) fn idle_frames(&mut self) -> Result<u64, Failure> {
+        let reply = self.request(
             json!({"cmd": "wait_idle", "timeout_ms": 10_000}),
             Duration::from_secs(10),
-        )
-        .map(drop)
+        )?;
+        reply["frames"]
+            .as_u64()
+            .ok_or_else(|| Failure::new(format!("the reply has no frames: {reply}")))
     }
 
     /// Waits until `until` holds for the application state, re-reading it after each idle

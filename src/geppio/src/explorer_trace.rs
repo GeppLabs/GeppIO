@@ -100,18 +100,26 @@ impl Workbench {
 
     /// Where the Explorer's live tree is in its range, for the timed runs (the test builds
     /// only): the rows it shows (a folder's line counts as one), the CSS pixels it is scrolled
-    /// and the most it scrolls, and the rows the last frame showed and built (from, to).
+    /// and the most it scrolls, the rows the last frame showed and built (from, to), and how
+    /// long it held the interface's thread ([`crate::explorer_took::Times`]), in microseconds:
+    /// for the Explorer's changes and for the listings' progress rows, both since the window
+    /// opened, and the longest stop since the last operation started.
     #[cfg(any(test, feature = "automation"))]
     pub(crate) fn trace_explorer_tree(&self) -> serde_json::Value {
         let state = self.explorer.tree.state();
         let list = state.list();
         let (shown, built) = (list.visible_range(), list.rendered_range());
+        let took = self.explorer.tree.took().times();
+        let us = |time: std::time::Duration| u64::try_from(time.as_micros()).unwrap_or(u64::MAX);
         serde_json::json!({
             "rows": state.shown(),
             "top": list.scroll_top(),
             "max": list.max_scroll(),
             "shown": [shown.start, shown.end],
             "built": [built.start, built.end],
+            "syncUs": us(took.changes),
+            "progressUs": us(took.progress),
+            "longestStopUs": us(took.longest_stop),
         })
     }
 }

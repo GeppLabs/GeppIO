@@ -280,7 +280,8 @@ pub(super) fn stats(window: WindowHandle<Workbench>, cx: &mut AsyncApp) -> Resul
 }
 
 /// The frames since the last input as `stats` reports them: how many, the longest, and per
-/// thing the application showed since (`text`, `git`), the first frame painted after it.
+/// thing the application showed since (`text`, `git`, `explorer`), when it was noted and the
+/// first frame painted after that.
 fn since_input(since: &SinceInput) -> Value {
     let shown: serde_json::Map<String, Value> = since
         .shown
@@ -288,6 +289,7 @@ fn since_input(since: &SinceInput) -> Value {
         .map(|(what, reached)| {
             let value = json!({
                 "us": reached.us,
+                "noted_us": reached.noted_us,
                 "frames": reached.frames,
                 "longest_frame_us": reached.longest_us,
             });

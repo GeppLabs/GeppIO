@@ -383,6 +383,40 @@ fn a_volume_s_root_shows_its_label_and_the_others_their_own_name(cx: &mut TestAp
     });
 }
 
+/// An entry that the Explorer does not open, such as a link, is no folder: its row neither folds
+/// nor unfolds.
+#[gpui::test]
+fn an_entry_that_does_not_open_neither_folds_nor_unfolds(cx: &mut TestAppContext) {
+    let listed = vec![
+        node(2, "docs".into(), NodeKind::Directory),
+        node(3, "link".into(), NodeKind::Blocked),
+        node(4, "notes.txt".into(), NodeKind::File),
+    ];
+    let mut memory = Memory {
+        root: node(1, "project".into(), NodeKind::Directory),
+        listings: HashMap::from([(NodeId(1), listed)]),
+    };
+    let mut session = ExplorerSession::new();
+    session.select(&mut memory);
+    let mut app = showing(cx, session);
+    let folds = |app: &mut ViewTest<Workbench>, name: &str| {
+        let states = row_element(app, name).states;
+        states.contains(&"collapsed") || states.contains(&"expanded")
+    };
+    let listed = ["docs", "link", "notes.txt"].map(|name| folds(&mut app, name));
+    assert_eq!(listed, [true, false, false]);
+    // One that comes alone, which the tree asks about by itself.
+    let nodes = memory.listings.get_mut(&NodeId(1)).expect("the root's");
+    nodes.push(node(5, "zz-link".into(), NodeKind::Blocked));
+    app.update(|wb, _, cx| {
+        wb.explorer.update(None, |s| {
+            s.load(NodeId(1), &mut memory);
+        });
+        cx.notify();
+    });
+    assert!(!folds(&mut app, "zz-link"));
+}
+
 /// What a change replaces is freed off the interface's thread: the folder's old listing is
 /// still held when the window has taken the new one, by the value handed to the background
 /// alone, and goes with it.

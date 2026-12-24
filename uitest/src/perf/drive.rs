@@ -98,10 +98,10 @@ pub fn quiet(s: &mut Session) -> Result<(Stats, Duration, bool), Failure> {
     }
 }
 
-/// Waits for idle and for rest ([`quiet`]) and returns that reading, noting in `run` when
-/// the frames did not stop.
+/// Waits for idle and for rest ([`quiet`]) and returns that reading, noting in `run` how far
+/// apart the frames came meanwhile and when they did not stop.
 pub fn at_rest(s: &mut Session, run: &mut Run, what: &str) -> Result<Stats, Failure> {
-    s.wait_idle()?;
+    run.pace_us = s.frame_pace()?;
     let (stats, waited, still) = quiet(s)?;
     if !still {
         run.notes.push(format!(

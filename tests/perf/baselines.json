@@ -838,11 +838,11 @@
       },
       "explorer-folder": {
         "taken": {
-          "date": "2026-12-10",
-          "version": "0.2.0-beta.61",
-          "commit": "7bb3e02e20b8a16087acec4f802bf8324c0b4b9f3f7a3ebcb7907090b46c4743 with the change of 0.2.0-beta.61 in the worktree",
+          "date": "2026-12-24",
+          "version": "0.2.0-beta.83",
+          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32 with the change of 0.2.0-beta.83 in the worktree",
           "build": "perf",
-          "value": "3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer; the scroll was over its budget, so each ran t2-explorer-folder twice: 6 runs, each with one listing and 50 measured pages (5 set aside); the median of the 6"
+          "value": "3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer t-explorer-ceiling; 6 runs of t2-explorer-folder in all (one over its scroll's budget runs once more), each with one listing and 50 measured pages (5 set aside); the median of them"
         },
         "conditions": {
           "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
@@ -852,62 +852,62 @@
           "language": "pt-BR",
           "theme": "light",
           "windows_build": "10.0.26200",
-          "load_percent": "7 to 15 at the start and end of the runs",
-          "note": "The listing is measured by the application itself (stats' since_input.shown.explorer) from the click on the folder to the end of the first frame painted after its operation ended. Each entry is opened once as itself (no access right) for its kind, links and identity; the fixture is generated anew for each run, just before it, in the system's temp folder."
+          "load_percent": "11 to 42 at the start and end of the runs",
+          "note": "The listing is measured by the application itself (stats' since_input.shown.explorer) from the click on the folder: list_noted_us to the moment the window had it. The display slept during these runs, when the system's compositor has a window draw every 264 ms instead of at each refresh: list_us, the time to the frame, is left out, and list_frames counts frames of that pace. The fixture is generated anew for each run, just before it, in the system's temp folder."
         },
         "t2-explorer-folder": {
-          "list_us": [
-            1254816,
-            1265849,
-            1252141,
-            1252886,
-            1251206,
-            1248486
+          "list_noted_us": [
+            195202,
+            192610,
+            207492,
+            192045,
+            204961,
+            197124
           ],
-          "list_median_us": 1252514,
-          "list_us_per_entry": 62.6,
+          "list_noted_median_us": 196163,
+          "list_noted_us_per_entry": 9.8,
           "list_frames": [
-            7,
-            7,
-            7,
-            7,
-            7,
-            7
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
           ],
           "list_longest_frame_us": [
-            4927,
-            4604,
-            4887,
-            4637,
-            4604,
-            4680
+            4663,
+            4680,
+            5277,
+            4708,
+            4947,
+            4878
           ],
           "scroll_p50_us": [
-            4177,
-            4183,
-            4146,
-            4202,
-            4174,
-            4206
+            4088,
+            4240,
+            4084,
+            4162,
+            4102,
+            4320
           ],
           "scroll_p95_us": [
-            4624,
-            4652,
-            4580,
-            4826,
-            4615,
-            4700
+            4963,
+            5809,
+            5588,
+            5673,
+            5003,
+            5432
           ],
           "fixture": "one folder of 20,000 empty files; 20,002 rows once it is open"
         }
       },
-      "t5-explorer": {
+      "explorer-ceiling": {
         "taken": {
-          "date": "2026-12-22",
-          "version": "0.2.0-beta.71",
-          "commit": "ff34487f65b5c2917d52033fda19c8ca8881198ea621f0cb995e7fd15eed2492 with the change of 0.2.0-beta.71 in the worktree",
+          "date": "2026-12-24",
+          "version": "0.2.0-beta.83",
+          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32 with the change of 0.2.0-beta.83 in the worktree",
           "build": "perf",
-          "value": "the median of 3 runs of scripts/uitest.sh perf t5-memory-explorer, one launch with the empty project and one with the memory project in each"
+          "value": "3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer t-explorer-ceiling; each listing once per run; 5 of each refresh and of the unfold, after one set aside; 3 keys without a match; 50 pages, after 5 set aside; the median of all measured, each run's, and the largest"
         },
         "conditions": {
           "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
@@ -917,35 +917,406 @@
           "language": "pt-BR",
           "theme": "light",
           "windows_build": "10.0.26200",
-          "load_percent": "6 to 19 at the start and end of the runs",
+          "load_percent": "11 to 42 at the start and end of the runs",
+          "note": "Measured by the application itself. noted_us and *_noted_us: from the click to the moment the window had the result (stats' since_input.shown.explorer). list_one_*: the folder of 98,980 files opened; list_all_*: then the one of 200,936, its own listing alone; the other names: t-explorer-ceiling in docs/development/testing.md. *tree_us and *tree_stop_us: how long the Explorer's tree held the interface's thread, in all and at once, with the progress rows it showed and took away (tree_change_us and tree_progress_us are the two parts of tree_us); its change comes after *noted_us. A time to the first frame that shows a result is *noted_us, that change, what else the window does with the result, the wait until the system's compositor has the window draw, and the frame's own time (at most *longest_frame_us). The display slept during these runs, when the system's compositor has a window draw every 264 ms instead of at each refresh: the times to a frame are left out, and *tree_stop_us can only be too high, since with the display awake a frame would split what here adds up in one stop. The fixture is generated anew for each run, just before it, in the system's temp folder."
+        },
+        "t-explorer-ceiling": {
+          "key_without_match_us": {
+            "run_medians": [
+              9680,
+              8907,
+              9091
+            ],
+            "median": 9070,
+            "max": 10650
+          },
+          "list_all_longest_frame_us": {
+            "runs": [
+              5071,
+              5001,
+              4599
+            ],
+            "median": 5001
+          },
+          "list_all_noted_us": {
+            "runs": [
+              2115046,
+              2058389,
+              2063942
+            ],
+            "median": 2063942
+          },
+          "list_all_tree_change_us": {
+            "runs": [
+              5381,
+              3892,
+              4119
+            ],
+            "median": 4119
+          },
+          "list_all_tree_stop_us": {
+            "runs": [
+              5615,
+              4081,
+              4318
+            ],
+            "median": 4318
+          },
+          "list_all_tree_us": {
+            "runs": [
+              5888,
+              4262,
+              4595
+            ],
+            "median": 4595
+          },
+          "list_one_longest_frame_us": {
+            "runs": [
+              5362,
+              4828,
+              5323
+            ],
+            "median": 5323
+          },
+          "list_one_noted_us": {
+            "runs": [
+              1028306,
+              961191,
+              943509
+            ],
+            "median": 961191
+          },
+          "list_one_tree_change_us": {
+            "runs": [
+              2652,
+              1392,
+              1624
+            ],
+            "median": 1624
+          },
+          "list_one_tree_stop_us": {
+            "runs": [
+              2649,
+              1385,
+              1619
+            ],
+            "median": 1619
+          },
+          "list_one_tree_us": {
+            "runs": [
+              2676,
+              1410,
+              1640
+            ],
+            "median": 1640
+          },
+          "longest_frame_us": {
+            "run_medians": [
+              4841,
+              3844,
+              4007
+            ],
+            "median": 4007,
+            "max": 6781
+          },
+          "noted_us": {
+            "run_medians": [
+              3087667,
+              3015175,
+              2974720
+            ],
+            "median": 3022039,
+            "max": 3216515
+          },
+          "page_us": {
+            "run_medians": [
+              4504,
+              4481,
+              4278
+            ],
+            "run_p95": [
+              5894,
+              5699,
+              5118
+            ],
+            "median": 4450
+          },
+          "private_bytes_all": {
+            "runs": [
+              127897600,
+              126607360,
+              126734336
+            ],
+            "median": 126734336
+          },
+          "private_bytes_folded": {
+            "runs": [
+              91770880,
+              90746880,
+              90832896
+            ],
+            "median": 90832896
+          },
+          "private_bytes_one": {
+            "runs": [
+              106176512,
+              104939520,
+              105144320
+            ],
+            "median": 105144320
+          },
+          "refresh_middle_longest_frame_us": {
+            "run_medians": [
+              4695,
+              4069,
+              4173
+            ],
+            "median": 4173,
+            "max": 4926
+          },
+          "refresh_middle_noted_us": {
+            "run_medians": [
+              3127254,
+              2974859,
+              2969973
+            ],
+            "median": 2983409,
+            "max": 3294940
+          },
+          "refresh_middle_tree_change_us": {
+            "run_medians": [
+              7155,
+              7627,
+              7733
+            ],
+            "median": 7627,
+            "max": 9191
+          },
+          "refresh_middle_tree_stop_us": {
+            "run_medians": [
+              7697,
+              7626,
+              7805
+            ],
+            "median": 7697,
+            "max": 9956
+          },
+          "refresh_middle_tree_us": {
+            "run_medians": [
+              11418,
+              11511,
+              11695
+            ],
+            "median": 11511,
+            "max": 14577
+          },
+          "refresh_one_longest_frame_us": {
+            "run_medians": [
+              4534,
+              3907,
+              4086
+            ],
+            "median": 4086,
+            "max": 5268
+          },
+          "refresh_one_noted_us": {
+            "run_medians": [
+              1003528,
+              956527,
+              993420
+            ],
+            "median": 977616,
+            "max": 1083431
+          },
+          "refresh_one_tree_change_us": {
+            "run_medians": [
+              2088,
+              1962,
+              2179
+            ],
+            "median": 2079,
+            "max": 2716
+          },
+          "refresh_one_tree_stop_us": {
+            "run_medians": [
+              2537,
+              2351,
+              2583
+            ],
+            "median": 2537,
+            "max": 3262
+          },
+          "refresh_one_tree_us": {
+            "run_medians": [
+              3018,
+              2735,
+              2965
+            ],
+            "median": 2941,
+            "max": 4076
+          },
+          "refresh_small_longest_frame_us": {
+            "run_medians": [
+              4436,
+              4235,
+              3692
+            ],
+            "median": 4079,
+            "max": 4637
+          },
+          "refresh_small_noted_us": {
+            "run_medians": [
+              2977987,
+              2899110,
+              2850168
+            ],
+            "median": 2899110,
+            "max": 3035256
+          },
+          "refresh_small_tree_change_us": {
+            "run_medians": [
+              5473,
+              5224,
+              5357
+            ],
+            "median": 5367,
+            "max": 6804
+          },
+          "refresh_small_tree_stop_us": {
+            "run_medians": [
+              5962,
+              5645,
+              5881
+            ],
+            "median": 5881,
+            "max": 7287
+          },
+          "refresh_small_tree_us": {
+            "run_medians": [
+              9344,
+              9097,
+              9185
+            ],
+            "median": 9340,
+            "max": 11129
+          },
+          "tree_change_us": {
+            "run_medians": [
+              6553,
+              6261,
+              6534
+            ],
+            "median": 6342,
+            "max": 7096
+          },
+          "tree_progress_us": {
+            "run_medians": [
+              4696,
+              4216,
+              4305
+            ],
+            "median": 4382,
+            "max": 5749
+          },
+          "tree_stop_us": {
+            "run_medians": [
+              6956,
+              6621,
+              6713
+            ],
+            "median": 6763,
+            "max": 7574
+          },
+          "tree_us": {
+            "run_medians": [
+              11478,
+              10507,
+              10796
+            ],
+            "median": 11089,
+            "max": 11894
+          },
+          "unfold_us": {
+            "run_medians": [
+              7209,
+              6293,
+              6505
+            ],
+            "median": 6799,
+            "max": 9781
+          },
+          "working_set_all": {
+            "runs": [
+              115126272,
+              115130368,
+              115159040
+            ],
+            "median": 115130368
+          },
+          "working_set_folded": {
+            "runs": [
+              77312000,
+              77602816,
+              77549568
+            ],
+            "median": 77549568
+          },
+          "working_set_one": {
+            "runs": [
+              90947584,
+              91013120,
+              91123712
+            ],
+            "median": 91013120
+          },
+          "fixture": "two folders of 200,936 and 98,980 empty files under five small ones of three; 299,999 items at the end, with the files another program makes on the way"
+        }
+      },
+      "t5-explorer": {
+        "taken": {
+          "date": "2026-12-24",
+          "version": "0.2.0-beta.83",
+          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32 with the change of 0.2.0-beta.83 in the worktree",
+          "build": "perf",
+          "value": "the median of 3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer t-explorer-ceiling, one launch with the empty project and one with the memory project in each"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": true,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "load_percent": "11 to 42 at the start and end of the runs",
           "note": "Private bytes at rest in GeppIO Code. The project is a folder of the system's temp folder; a node's bytes do not depend on how deep it is."
         },
         "t5-memory-explorer": {
           "private_bytes_empty": [
-            92643328,
-            92950528,
-            92205056
+            90595328,
+            91910144,
+            90996736
           ],
           "private_bytes_one": [
-            97693696,
-            97972224,
-            97476608
+            96100352,
+            97808384,
+            96149504
           ],
           "private_bytes_all": [
-            103731200,
-            105549824,
-            108707840
+            105119744,
+            106553344,
+            105054208
           ],
           "nodes_one": 25003,
           "nodes_all": 99997,
           "median_private_bytes": {
-            "empty": 92643328,
-            "one": 97693696,
-            "all": 105549824
+            "empty": 90996736,
+            "one": 96149504,
+            "all": 105119744
           },
           "bytes_per_node": {
-            "one": 202,
-            "all": 129
+            "one": 206,
+            "all": 141
           },
           "fixture": "an empty project; four folders of 24,998 empty files, one open, then all four"
         }

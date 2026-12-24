@@ -19,20 +19,20 @@
       "case": "limits",
       "result": {
         "depth": 32,
-        "heldBytes": 268435456,
+        "heldBytes": 100663296,
         "messages": {
           "busy": "Aguarde a operação de arquivo em andamento.",
           "canceled": "Listagem interrompida.",
           "depth": "O Explorador lista pastas até 31 níveis abaixo da pasta do projeto.",
           "invalid": "Solicitação do Explorador inválida.",
-          "limit": "O Explorador mostra no máximo 100.000 itens. Abra uma pasta menor.",
+          "limit": "O Explorador mostra no máximo 300.000 itens. Abra uma pasta menor.",
           "size": "Esta pasta é grande demais para o Explorador. Abra uma pasta menor.",
           "stale": "A pasta ou o item mudou. Atualize a árvore ou abra a pasta novamente.",
           "unavailable": "Não foi possível ler a pasta ou o item. Verifique as permissões e tente novamente.",
           "unsupported": "Pasta ou item não suportado: links e caminhos especiais não são permitidos."
         },
         "name": 255,
-        "nodes": 100000,
+        "nodes": 300000,
         "path": 8192
       }
     }
@@ -636,7 +636,7 @@
       ]
     },
     {
-      "case": "a_listing_past_the_ceiling_of_100000_is_refused",
+      "case": "a_listing_past_the_ceiling_is_refused",
       "result": [
         null,
         null,
@@ -648,22 +648,83 @@
           "nodes": 2
         },
         {
-          "calls": [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000],
+          "calls": [
+            10000,
+            20000,
+            30000,
+            40000,
+            50000,
+            60000,
+            70000,
+            80000,
+            90000,
+            100000,
+            110000,
+            120000,
+            130000,
+            140000,
+            150000,
+            160000,
+            170000,
+            180000,
+            190000,
+            200000,
+            210000,
+            220000,
+            230000,
+            240000,
+            250000,
+            260000,
+            270000,
+            280000,
+            290000
+          ],
           "expected": {"code": "limit", "ok": false},
           "nodes": 2
         },
         null,
         {
-          "calls": [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 99998],
+          "calls": [
+            10000,
+            20000,
+            30000,
+            40000,
+            50000,
+            60000,
+            70000,
+            80000,
+            90000,
+            100000,
+            110000,
+            120000,
+            130000,
+            140000,
+            150000,
+            160000,
+            170000,
+            180000,
+            190000,
+            200000,
+            210000,
+            220000,
+            230000,
+            240000,
+            250000,
+            260000,
+            270000,
+            280000,
+            290000,
+            299998
+          ],
           "expected": {
-            "bytes": 7588743,
-            "count": 99998,
-            "digest": "3552c609",
-            "head": [[100002, "f1", "file"], [100011, "f10", "file"], [100101, "f100", "file"]],
-            "last": [199999, "f99998", "file"],
+            "bytes": 22988742,
+            "count": 299998,
+            "digest": "6f29b07b",
+            "head": [[300002, "f1", "file"], [300011, "f10", "file"], [300101, "f100", "file"]],
+            "last": [400000, "f99999", "file"],
             "ok": true
           },
-          "nodes": 100000
+          "nodes": 300000
         }
       ]
     },

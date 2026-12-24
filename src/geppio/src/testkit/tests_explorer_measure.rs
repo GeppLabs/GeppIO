@@ -18,7 +18,7 @@
 //!   bytes per node of names of three-byte characters and of a root 4,000 levels deep, and a
 //!   larger folder of each listed whole, with the peak while it listed.
 //! - `measure_a_huge_listing`: the private bytes while a folder of 200,000 files lists, at
-//!   its peak, after a stop and after the ceiling refused it; then for a folder of 99,000
+//!   its peak, after a stop and after a ceiling set to 100,000 refused it; then for one of 99,000
 //!   files listed whole through a session: the peak while it lists, what is held once it
 //!   committed, and after a refresh that changed the listing while the window's copy of the
 //!   session kept the old one.
@@ -27,6 +27,10 @@
 //! - `measure_a_write_in_a_large_folder`: files created and renamed in a folder of 20,000
 //!   files, then of 99,000, unchanged and changed by another program just before: the
 //!   operation, the window taking its result, and the frame.
+//! - `measure_the_grant_at_its_limits` (in `ceiling`): the grant full, by its count and by its
+//!   bytes, listed and listed again, and refusing a folder by each, over an in-memory volume:
+//!   the time, the peak and what stays; then the time a save waits for it to look for a file it
+//!   does not hold.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -39,6 +43,8 @@ use geppio_fs::ListedName;
 
 use super::Profile;
 use crate::host_fs::{HostFs, file_id, one_open_each, verbatim};
+
+mod ceiling;
 
 /// The process's private bytes now.
 fn private_bytes() -> u64 {
@@ -475,7 +481,7 @@ fn measure_a_huge_listing() {
         started.elapsed().as_secs_f64()
     );
     for (run, stop_at) in [(0, Some(99_840)), (0, None), (1, Some(99_840)), (1, None)] {
-        let mut store = DirectoryStore::new();
+        let mut store = DirectoryStore::new().with_ceiling(100_000);
         let root = store.select(&folder, &mut HostFs).expect("the folder").id;
         let before = private_bytes();
         let mut fs = Timed {

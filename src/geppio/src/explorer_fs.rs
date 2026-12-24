@@ -2641,4 +2641,44 @@ mod tests {
         assert_eq!(made.session.children(root).map(<[_]>::len), Some(2));
         assert_eq!(made.held.store.counts_agree(), Ok(()));
     }
+
+    /// A rename to a longer name than the byte budget has room for is refused before the file is
+    /// renamed; one that fits to the byte is made.
+    #[cfg(windows)]
+    #[test]
+    fn a_rename_past_the_byte_budget_leaves_the_file_as_it_is() {
+        let scratch = Scratch::new("rename-bytes").expect("scratch folder");
+        scratch.file("a.txt");
+        let profile = [scratch.root.with_extension("profile")];
+        let whole = select(&scratch, scratch.text("")).held.store.held_bytes();
+        let longer = "a longer name.txt";
+        let enough = whole + longer.len() - "a.txt".len();
+        let rename_with = |budget: usize| {
+            let tight = Held {
+                store: DirectoryStore::new().with_byte_budget(budget),
+                ..held()
+            };
+            let path = Op::Select(Ok(scratch.text("")));
+            let none = OpenTabs::default();
+            let listed = run(path, ExplorerSession::new(), tight, &profile, &none);
+            let root = listed.session.root().expect("root").id;
+            let file = listed.session.children(root).expect("listed")[0].id;
+            mutate(
+                &scratch,
+                listed,
+                Mutation::RenameFile,
+                file,
+                Some(root),
+                longer,
+            )
+        };
+        let refused = rename_with(enough - 1);
+        assert!(scratch.root.join("a.txt").is_file(), "not renamed");
+        assert!(!scratch.root.join(longer).exists());
+        let notice = refused.session.mutation_notice().map(Text::msg);
+        assert_eq!(notice, Some(Msg::ExplorerErrorSize));
+        let renamed = rename_with(enough);
+        assert!(scratch.root.join(longer).is_file());
+        assert_eq!(renamed.held.store.held_bytes(), enough);
+    }
 }

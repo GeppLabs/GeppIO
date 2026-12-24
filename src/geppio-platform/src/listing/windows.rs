@@ -119,6 +119,10 @@ const FILE_STAT_INFORMATION: i32 = 68;
 /// the flag keeps it so whatever the name.
 const OBJ_DONT_REPARSE: u32 = 0x1000;
 const STATUS_SUCCESS: i32 = 0;
+/// NTFS's own mark of a folder, that the object holds an index of names: no attribute of a file,
+/// and the system leaves it out of the answer about an open object. An answer by name may carry
+/// it, as it does for a folder that never held anything, and says nothing else by it.
+const HOLDS_NAMES: u32 = 0x1000_0000;
 /// The right to wait on an object, which every open by path asks for.
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const ERROR_NO_MORE_FILES: u32 = 18;
@@ -400,8 +404,9 @@ impl Listing {
             Some(lie) => lie(found),
             None => found,
         };
+        let attributes = found.file_attributes & !HOLDS_NAMES;
         let believed = found.file_id == self.file_index
-            && found.file_attributes & NOT_LOCAL == 0
+            && attributes & NOT_LOCAL == 0
             && found.effective_access & SYNCHRONIZE != 0;
         believed.then_some(Status {
             stamp: Stamp {
@@ -411,7 +416,7 @@ impl Listing {
                     creation_time: found.creation_time,
                     links: found.number_of_links,
                 },
-                attributes: found.file_attributes,
+                attributes,
                 change_time: found.change_time,
             },
             last_write: found.last_write_time,

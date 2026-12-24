@@ -196,14 +196,14 @@ fn pause_release(app: &mut ViewTest<Workbench>) {
 fn a_progress_report_draws_one_frame_of_the_shown_rows_and_asks_nothing(cx: &mut TestAppContext) {
     // 100,023 rows: the root, `pending`, 20 folders of 5,000 files, and `far`.
     let large = steps(cx, (20, 5000), true);
-    // A new row asks about itself alone: a folded folder unfolds to show it (its children,
-    // the row, whether it has any); an open folder or the root gets it as its first child
+    // A new row asks about itself alone: a folded folder unfolds to show it (the number of its
+    // rows, the row); an open folder or the root gets it as its first child
     // (the row, whether it has any). None is a sync. (Its frame draws once more when the row
     // is measured at its own height.)
-    assert_eq!((large.first.asked, large.first.syncs), (3, 0), "{large:?}");
+    assert_eq!((large.first.asked, large.first.syncs), (2, 0), "{large:?}");
     assert_eq!((large.open.asked, large.open.syncs), (2, 0), "{large:?}");
     assert_eq!((large.root.asked, large.root.syncs), (2, 0), "{large:?}");
-    assert_eq!((large.far.asked, large.far.syncs), (3, 0), "{large:?}");
+    assert_eq!((large.far.asked, large.far.syncs), (2, 0), "{large:?}");
     // A new count: no question, no sync, one frame. The same count: nothing at all.
     for step in &large.later[..5] {
         assert_eq!(
@@ -280,21 +280,16 @@ fn the_end_of_a_refresh_reads_a_changed_folder_once(cx: &mut TestAppContext) {
     add("new0.txt");
     let one = refresh_end(app, big, false);
     assert_eq!((one.asked, one.syncs), (2, 1), "{one:?}");
-    // Two more: one read of `big` (whether it has children, their number, each child and
-    // whether it has children).
+    // Two more: one read of `big` (whether it has children, their number, each child).
     add("new1.txt");
     add("new2.txt");
     let changed = refresh_end(app, big, false);
-    assert_eq!(
-        (changed.asked, changed.syncs),
-        (2 + 2 * 23, 1),
-        "{changed:?}"
-    );
+    assert_eq!((changed.asked, changed.syncs), (2 + 23, 1), "{changed:?}");
     // One more, with `big` folded by the tree meanwhile: the finishing sync unfolds it with
     // its new rows, one read for both.
     add("new3.txt");
     let folded = refresh_end(app, big, true);
-    assert_eq!((folded.asked, folded.syncs), (2 + 2 * 24, 1), "{folded:?}");
+    assert_eq!((folded.asked, folded.syncs), (2 + 24, 1), "{folded:?}");
     assert_eq!(expanded(app, big), (true, true));
     assert!(!app.exists(&line(big)));
     resume(app);

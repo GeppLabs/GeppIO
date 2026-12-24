@@ -267,6 +267,13 @@ fn an_operation_whose_way_up_is_broken_is_stale_and_touches_no_disk() {
     assert_eq!(joined(&mut broken), None);
 }
 
+/// A grant that no test narrowed has the Explorer's own limits.
+#[test]
+fn a_grant_has_the_explorer_s_limits() {
+    let grant = DirectoryStore::new();
+    assert_eq!((grant.ceiling(), grant.budget()), (TOTAL, HELD_BYTES));
+}
+
 /// The deepest listed node is held, at [`DEPTH`] below the root; one step more is not.
 #[test]
 fn a_way_is_at_most_as_long_as_the_depth_listed() {

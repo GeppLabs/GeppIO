@@ -1,5 +1,5 @@
 //! The Explorer's counted work: what a wheel step asks and builds in a tree of 100,000 rows
-//! (twenty large folders, or two thousand small ones) as in one of 1,000; what folding and
+//! (twenty large folders, or five hundred small ones) as in one of 1,000; what folding and
 //! unfolding a folder asks; what one row more, or one renamed, asks, and where the view stays;
 //! an operation that changes many folders at once; a tree at rest.
 use std::collections::HashMap;
@@ -14,7 +14,8 @@ use super::tests_explorer::{
 };
 use super::tests_rest::{MEMORY_TICK, assert_at_rest};
 use crate::explorer_rows::ROW;
-use crate::explorer_tree::{ID, Work};
+use crate::explorer_took::Part;
+use crate::explorer_tree::{ID, INLINE, Work};
 use crate::workbench::Workbench;
 
 /// The probe folder's files.
@@ -173,12 +174,12 @@ fn fold_and_unfold(cx: &mut TestAppContext, folders: u64, files: u64) -> (Work, 
 #[gpui::test]
 fn folding_and_unfolding_a_folder_asks_about_its_rows_alone(cx: &mut TestAppContext) {
     let (fold, unfold) = fold_and_unfold(cx, 20, 5000);
-    // A fold asks nothing; an unfold asks for the folder's children, then each child and
-    // whether it has children; each is one sync.
+    // A fold asks nothing; an unfold asks for the number of the folder's children, then for all
+    // of them at once; each is one sync.
     assert_eq!((fold.asked, fold.syncs), (0, 1), "{fold:?}");
     assert_eq!(
         (unfold.asked, unfold.syncs),
-        (1 + 2 * PROBE as usize, 1),
+        (1 + PROBE as usize, 1),
         "{unfold:?}"
     );
     assert_eq!(
@@ -281,8 +282,7 @@ fn a_write_from_the_name_form_asks_about_its_row_alone(cx: &mut TestAppContext) 
 }
 
 /// The only file of a folder, renamed: the folder is without rows for a moment, so it is asked
-/// about them (whether it has any, their number, the file and whether it has children), and it
-/// stays unfolded.
+/// about them (whether it has any, their number, the file), and it stays unfolded.
 #[gpui::test]
 fn the_only_file_of_a_folder_renamed_shows_under_its_new_name(cx: &mut TestAppContext) {
     let (session, mut memory) = large(1, 1);
@@ -291,7 +291,7 @@ fn the_only_file_of_a_folder_renamed_shows_under_its_new_name(cx: &mut TestAppCo
     let asked = relist(&mut app, &mut memory, Some(file), |nodes| {
         nodes[0] = node(file.0, "zz.txt".into(), NodeKind::File);
     });
-    assert_eq!((asked.asked, asked.syncs), (4, 1), "{asked:?}");
+    assert_eq!((asked.asked, asked.syncs), (3, 1), "{asked:?}");
     assert_eq!(cursor(&app), Some(file));
     assert_eq!(id_of(&app, "zz.txt"), file);
 }
@@ -317,10 +317,77 @@ fn one_row_made_while_the_progress_row_shows_takes_its_own_place(cx: &mut TestAp
         wb.explorer.update(None, |s| {
             s.load(FOLDER, &mut memory);
         });
+        let state = wb.explorer.tree.state();
+        let folder = state.index_of(FOLDER.0).expect("its row");
+        let below = [1, 2].map(|at| state.row(folder + at).map(|(key, _)| key));
+        let expected = [FOLDER.0 | INLINE, 1000].map(Some);
+        assert_eq!(below, expected, "the progress row, then the first file");
         assert!(wb.explorer.tree.end_listing());
         cx.notify();
     });
     agree(&app);
+}
+
+/// The project of [`large`], two folders of 50 files, with [`FOLDER`] moved into a folder
+/// `outer`, those three unfolded; and the memory it was listed from.
+fn nested() -> (ExplorerSession, Memory) {
+    let (_, mut memory) = large(2, 50);
+    let outer = node(4_000_000, "outer".into(), NodeKind::Directory);
+    let id = outer.id;
+    let top = memory.listings.get_mut(&NodeId(1)).expect("the root's");
+    let folder = std::mem::replace(&mut top[0], outer);
+    assert_eq!(folder.id, FOLDER);
+    memory.listings.insert(id, vec![folder]);
+    let mut session = ExplorerSession::new();
+    session.select(&mut memory);
+    for folder in [id, FOLDER, NodeId(3)] {
+        session.toggle(folder, NodeKind::Directory, &mut memory);
+    }
+    (session, memory)
+}
+
+/// A folder inside another shows a row that came as one of the root does. Listed again while the
+/// folder above it is folded, together with one that shows, it asks nothing, and its new row shows
+/// when the one above unfolds.
+#[gpui::test]
+fn a_folder_inside_another_shows_its_new_row_at_once_or_when_that_one_unfolds(
+    cx: &mut TestAppContext,
+) {
+    let (session, mut memory) = nested();
+    let mut app = showing(cx, session);
+    let shows =
+        |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.tree.state().index_of(MADE.0));
+    let came = relist(&mut app, &mut memory, None, |nodes| {
+        nodes.push(made("zz.txt"));
+    });
+    assert_eq!((came.asked, came.syncs), (2, 1), "{came:?}");
+    assert!(shows(&app).is_some(), "at once");
+    let gone = relist(&mut app, &mut memory, None, |nodes| {
+        nodes.pop();
+    });
+    assert_eq!((gone.asked, gone.syncs), (0, 1), "{gone:?}");
+    app.click(&row_of(&app, "outer"));
+    for (folder, id) in [(FOLDER, MADE.0), (NodeId(3), MADE.0 + 1)] {
+        let nodes = memory.listings.get_mut(&folder).expect("its files");
+        nodes.push(node(id, "zz.txt".into(), NodeKind::File));
+    }
+    work(&app);
+    app.update(|wb, _, cx| {
+        wb.explorer.update(None, |s| {
+            for folder in [FOLDER, NodeId(3)] {
+                s.load(folder, &mut memory);
+            }
+        });
+        cx.notify();
+    });
+    let both = work(&app);
+    assert_eq!((both.asked, both.syncs), (2, 1), "{both:?}");
+    assert_eq!(both.relisted, 1, "the one that shows, alone");
+    agree(&app);
+    assert_eq!(shows(&app), None, "under the folded one");
+    app.click(&row_of(&app, "outer"));
+    agree(&app);
+    assert!(shows(&app).is_some(), "once it unfolds");
 }
 
 /// The rows the last frame showed: the first one, and whether [`MADE`] is among them.
@@ -381,31 +448,52 @@ fn the_first_file_on_screen_stays_in_view_when_it_is_renamed(cx: &mut TestAppCon
     assert_eq!(cursor(&app), Some(MADE));
 }
 
+/// The folders that one operation changes are changed one by one while the rows below them move
+/// ten times at most: once for a file that came, twice for a renamed one. The tree then asks
+/// about the rows that came alone. Past that it reads all its rows again, once.
 #[gpui::test]
-fn an_operation_that_changes_many_folders_reads_the_tree_again(cx: &mut TestAppContext) {
-    for (folders, files) in [(20, 50), (20, 5000)] {
-        let (session, mut memory) = large(folders, files);
+fn an_operation_reads_the_tree_again_only_past_ten_moves(cx: &mut TestAppContext) {
+    let cases = [
+        (50, false, 10, false),
+        (5000, false, 11, true),
+        (5000, true, 5, false),
+        (50, true, 6, true),
+    ];
+    for (files, renamed, changed, whole) in cases {
+        let (session, mut memory) = large(20, files);
         let mut app = showing(cx, session);
-        // Twelve folders listed again with one file more each, in one operation.
-        for f in 0..12 {
-            let more = node(2_000_000 + f, "zz.txt".into(), NodeKind::File);
-            memory.listings.entry(NodeId(2 + f)).or_default().push(more);
+        // Folders listed again in one operation, each with one file more, or with its last file
+        // renamed.
+        for f in 0..changed {
+            let listed = memory.listings.entry(NodeId(2 + f)).or_default();
+            if renamed {
+                listed.pop();
+            }
+            listed.push(node(2_000_000 + f, "zz.txt".into(), NodeKind::File));
         }
         work(&app);
         app.update(|wb, _, cx| {
             wb.explorer.update(None, |s| {
-                for f in 0..12 {
+                for f in 0..changed {
                     s.load(NodeId(2 + f), &mut memory);
                 }
             });
             cx.notify();
         });
-        assert_eq!(work(&app).syncs, 1);
+        let work = work(&app);
+        assert_eq!(work.syncs, 1);
         agree(&app);
-        assert_eq!(
-            app.read(|wb, _| wb.explorer.tree.state().shown()),
-            rows(folders, files) + 12
-        );
+        let shown = app.read(|wb, _| wb.explorer.tree.state().shown());
+        let more = if renamed { 0 } else { changed as usize };
+        assert_eq!(shown, rows(20, files) + more);
+        // Every row, and how many the top of the tree, the root and its 21 folders have; or each
+        // row that came, and whether it has children.
+        let asked = if whole {
+            shown + 23
+        } else {
+            2 * changed as usize
+        };
+        assert_eq!(work.asked, asked, "{changed} of {files} files: {work:?}");
     }
 }
 
@@ -455,6 +543,81 @@ fn the_state_lists_the_first_rows_and_the_tree_says_where_it_is(cx: &mut TestApp
     let listed = state["explorer"]["rows"].as_array().map_or(0, Vec::len);
     assert_eq!(listed, TRACED_ROWS);
     assert_eq!(state["explorerTree"], moved);
+}
+
+/// The state says how long the tree has held the interface's thread in all: each change adds to
+/// one sum and each progress row shown or taken away to the other; a scroll adds nothing.
+#[gpui::test]
+fn the_state_adds_up_how_long_the_tree_held_the_thread(cx: &mut TestAppContext) {
+    let (session, mut memory) = large(20, 5000);
+    let mut app = showing(cx, session);
+    let took = |app: &ViewTest<Workbench>| {
+        let state = app.read(|wb, _| wb.trace_explorer_tree());
+        ["syncUs", "progressUs"].map(|sum| state[sum].as_u64().expect("microseconds"))
+    };
+    let mut before = took(&app);
+    assert!(before[0] > 0, "100,032 rows read");
+    wheel(&mut app, -300.0);
+    assert_eq!(took(&app), before, "a scroll");
+    let mut grew = |app: &ViewTest<Workbench>, sum: usize, what: &str| {
+        let now = took(app);
+        assert!(now[sum] > before[sum], "{what}: {now:?} after {before:?}");
+        assert_eq!(now[1 - sum], before[1 - sum], "{what}: the other sum");
+        before = now;
+    };
+    for what in ["folded", "unfolded"] {
+        app.update(|wb, _, cx| {
+            wb.explorer.update(None, |s| {
+                s.toggle(FOLDER, NodeKind::Directory, &mut memory);
+            });
+            cx.notify();
+        });
+        grew(&app, 0, what);
+    }
+    let listing = crate::explorer_tree::Shown {
+        ticket: 1,
+        folder: FOLDER,
+        count: 4096,
+    };
+    app.update(|wb, _, _| assert!(wb.explorer.tree.show_listing(listing)));
+    grew(&app, 1, "the progress row shown");
+    app.update(|wb, _, _| assert!(wb.explorer.tree.end_listing()));
+    grew(&app, 1, "the progress row gone");
+}
+
+/// The state says the longest that the tree has held the interface's thread at once since the
+/// last operation started: what it does in one turn counts together, what it does after a frame
+/// drew it counts apart, and an operation looks for the longest anew.
+#[gpui::test]
+fn the_state_says_the_longest_the_tree_held_the_thread_at_once(cx: &mut TestAppContext) {
+    let mut opened = open_project_with(cx, true, 6);
+    let (app, _) = opened.parts();
+    let times = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.tree.took().times());
+    let long = std::time::Duration::from_secs(3600);
+    let listing = crate::explorer_tree::Shown {
+        ticket: 1,
+        folder: id_of(app, "<root>"),
+        count: 4096,
+    };
+    for _ in 0..2 {
+        // The progress row comes and goes in one turn, an hour of work besides.
+        app.update(|wb, _, cx| {
+            let tree = &mut wb.explorer.tree;
+            tree.took().add(Part::Change, long);
+            assert!(tree.show_listing(listing) && tree.end_listing());
+            cx.notify();
+        });
+    }
+    let after = times(app);
+    assert!(after.changes >= 2 * long, "{after:?}");
+    assert!(after.longest_stop > long, "one turn: {after:?}");
+    assert!(after.longest_stop < 2 * long, "a frame between: {after:?}");
+    let state = app.read(|wb, _| wb.trace_explorer_tree());
+    let longest = u64::try_from(after.longest_stop.as_micros()).ok();
+    assert_eq!(state["longestStopUs"].as_u64(), longest);
+    app.click("explorer-refresh");
+    let after = times(app);
+    assert!(after.longest_stop < long, "an operation: {after:?}");
 }
 
 #[gpui::test]

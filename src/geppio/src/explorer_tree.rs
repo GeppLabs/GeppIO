@@ -45,6 +45,7 @@ use gpui::{
 };
 
 use crate::explorer_rows::{EDGE, Ink, Intent, Intents, Look, PAD_RIGHT, Prepared, ROW};
+use crate::explorer_took::{Part, Took};
 use crate::i18n::{Msg, Text, Tr};
 use crate::workbench::Workbench;
 
@@ -67,8 +68,10 @@ const COPY_ID: &str = "explorer-tree-copy";
 /// The bit of a folder's line: its key is the folder's with this bit set. Node ids are
 /// issued in order from 1 and never reach it.
 pub(crate) const INLINE: RowKey = 1 << 63;
-/// More folders than this changed at once: the tree reads its rows again whole, which then
-/// costs less than one replacement per folder.
+/// When the rows below what changed would move more often than this ([`shown::Changes::moves`]),
+/// the tree reads its rows again whole, which then costs less than changing them folder by
+/// folder. In a tree of 300,000 rows, a file renamed in a folder at the top is two moves and
+/// takes about 1 ms, and reading all the rows takes about 6 ms (`t-explorer-ceiling`).
 const BULK: usize = 10;
 
 /// The row of node `id`.
@@ -101,6 +104,7 @@ enum What {
     Bare,
     Folded,
     Recomputed,
+    Relisted,
 }
 
 /// A listing whose progress row shows: its operation's ticket, its folder and the entries
@@ -146,6 +150,8 @@ struct Source {
     /// A folder whose progress row went while the tree held it folded and the session open:
     /// the next sync unfolds it.
     reopen: Cell<Option<NodeId>>,
+    /// The tree's clock, for the timed runs.
+    took: Took,
     #[cfg(test)]
     work: Cell<Work>,
 }
@@ -167,6 +173,7 @@ impl Source {
                 What::Bare => w.bare += n,
                 What::Folded => w.folded += n,
                 What::Recomputed => w.recomputed += n,
+                What::Relisted => w.relisted += n,
             }
             self.work.set(w);
         }
@@ -359,6 +366,24 @@ impl TreeHierarchy for Source {
             .and_then(|id| s.node(id))
             .is_some_and(|node| node.kind == NodeKind::Directory)
     }
+
+    /// The rows of a folder as they come in its listing, with no lookup for any of them.
+    fn each_child(&self, parent: Option<RowKey>, count: usize, take: &mut dyn FnMut(RowKey, bool)) {
+        self.count(What::Asked, count);
+        let s = self.session.borrow();
+        let Some(parent) = parent else {
+            let root = s.root().into_iter().take(count);
+            return root.for_each(|root| take(key(root.id), true));
+        };
+        self.with_below(&s, owner(parent), |line, listed| {
+            let line = line.then_some((parent | INLINE, false));
+            let nodes = listed
+                .iter()
+                .map(|node| (key(node.id), node.kind == NodeKind::Directory));
+            let rows = line.into_iter().chain(nodes).take(count);
+            rows.for_each(|(row, folder)| take(row, folder));
+        });
+    }
 }
 
 /// The tree's nodes for one drawn copy: the source and what the copy shows.
@@ -376,6 +401,9 @@ impl TreeHierarchy for Rows {
     }
     fn has_children(&self, node: RowKey) -> bool {
         self.source.has_children(node)
+    }
+    fn each_child(&self, parent: Option<RowKey>, count: usize, take: &mut dyn FnMut(RowKey, bool)) {
+        self.source.each_child(parent, count, take);
     }
 }
 
@@ -511,6 +539,7 @@ impl ExplorerTree {
                 listing: Cell::default(),
                 below_last: RefCell::default(),
                 reopen: Cell::default(),
+                took: Took::default(),
                 #[cfg(test)]
                 work: Cell::default(),
             }),
@@ -518,6 +547,12 @@ impl ExplorerTree {
             state,
             drops,
         }
+    }
+
+    /// How long the tree holds the interface's thread to follow the session ([`Self::sync`])
+    /// and to show and end a listing's progress row, for the timed runs.
+    pub(crate) fn took(&self) -> &Took {
+        &self.source.took
     }
 
     /// Frees `value` off the interface's thread: a session a change displaced (with the
@@ -566,6 +601,17 @@ impl ExplorerTree {
         touched: Option<NodeId>,
     ) {
         let source = self.source.clone();
+        let follow = || self.follow(session, focus, touched);
+        source.took.time(Part::Change, follow);
+    }
+
+    fn follow(
+        &mut self,
+        session: &ExplorerSession,
+        focus: Option<NodeId>,
+        touched: Option<NodeId>,
+    ) {
+        let source = self.source.clone();
         source.count(What::Syncs, 1);
         let old = source.session.replace(session.clone());
         source.below_last.replace(None);
@@ -578,7 +624,7 @@ impl ExplorerTree {
             self.state.replace_children(None, nodes);
         } else if !shown::same_view(&old, session) {
             let changes = shown::changes(&old, session);
-            if changes.len() > BULK {
+            if changes.moves() > BULK {
                 let open = |(id, open): &(NodeId, bool)| open.then_some(key(*id));
                 let shut = |(id, open): &(NodeId, bool)| (!open).then_some(key(*id));
                 self.state
@@ -619,8 +665,13 @@ impl ExplorerTree {
 
     /// Shows folder `id`'s rows as the session now lists them: one row that came, went or moved
     /// changes alone. Any other change has the folder's rows read again, and so does any change
-    /// while the folder's progress row shows, since its rows are then not the listing's alone.
+    /// while the folder's progress row shows, since its rows are then not the listing's alone. A
+    /// folder under a folded one has no row to change, which is known without a pass over the rows.
     fn relist(&self, id: NodeId, rows: shown::Rows, nodes: &dyn TreeHierarchy) {
+        if !self.unfolded_to(id) {
+            return;
+        }
+        self.source.count(What::Relisted, 1);
         let folder = Some(key(id));
         match rows {
             shown::Rows::One { gone, come } if self.source.listed(id).is_none() => {
@@ -647,6 +698,11 @@ impl ExplorerTree {
     /// the window needs a frame.
     pub(crate) fn show_listing(&mut self, listing: Shown) -> bool {
         let source = self.source.clone();
+        (source.took).time(Part::Progress, || self.show_progress(listing))
+    }
+
+    fn show_progress(&mut self, listing: Shown) -> bool {
+        let source = self.source.clone();
         let id = listing.folder;
         if let Some(shown) = source.listed(id) {
             source.listing.set(Some(listing));
@@ -657,7 +713,7 @@ impl ExplorerTree {
                 .any(|row| self.state.row(row).is_some_and(|(at, _)| at == line));
             return shown != listing && drawn;
         }
-        let ended = self.end_listing();
+        let ended = self.end_progress();
         // Whether the folder is a row: its folders up to the root unfold, read in memory, then
         // its place, so a folder the tree does not show costs no pass over the rows.
         if !self.unfolded_to(id) || self.state.index_of(key(id)).is_none() {
@@ -686,6 +742,11 @@ impl ExplorerTree {
     /// which also unfolds a folder the session holds open and the tree folded meanwhile (one
     /// read of its rows for both). Whether a row went.
     pub(crate) fn end_listing(&mut self) -> bool {
+        let source = self.source.clone();
+        (source.took).time(Part::Progress, || self.end_progress())
+    }
+
+    fn end_progress(&mut self) -> bool {
         let Some(Shown { folder: id, .. }) = self.source.listing.take() else {
             return false;
         };
@@ -746,6 +807,7 @@ impl ExplorerTree {
             self.copy.list().scroll_to(top, ScrollTo::Top);
             (COPY_ID, &self.copy)
         } else {
+            self.source.took.drawn();
             (ID, &self.state)
         };
         self.mark(git);
@@ -945,8 +1007,9 @@ impl Workbench {
 }
 
 /// The work the tree asked of the Explorer since the last reading: questions about the
-/// hierarchy, render calls, rows built, names and descriptions read, syncs, the Git snapshots
-/// taken for their badges, the rows built with a badge and the renders that built none.
+/// hierarchy (a row given with its siblings counts as one), render calls, rows built, names and
+/// descriptions read, syncs, the Git snapshots taken for their badges, the rows built with a
+/// badge and the renders that built none.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -964,6 +1027,9 @@ pub(crate) struct Work {
     /// Folders whose line and listing the tree's questions looked up, not kept from the
     /// question before.
     pub recomputed: usize,
+    /// Folders changed one by one after a new listing, each with passes over the tree's rows to
+    /// find them.
+    pub relisted: usize,
 }
 
 #[cfg(test)]

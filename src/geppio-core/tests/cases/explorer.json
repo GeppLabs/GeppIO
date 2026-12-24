@@ -2025,7 +2025,7 @@
       ]
     },
     {
-      "name": "a_listing_past_the_ceiling_of_100000_is_refused",
+      "name": "a_listing_past_the_ceiling_is_refused",
       "page": 10000,
       "steps": [
         {"op": "fs", "change": {"op": "dir", "path": "C:\\p"}},
@@ -2036,7 +2036,7 @@
             "op": "many",
             "dir": "C:\\p\\full",
             "prefix": "f",
-            "count": 99999,
+            "count": 299999,
             "kind": "file"
           }
         },

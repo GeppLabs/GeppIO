@@ -8,9 +8,9 @@
 //! It also times the frames since the channel's last input ([`Paints::input`]): a frame
 //! runs from the start of the Workbench's render ([`Paints::began`]) to the marker's paint,
 //! the presentation excluded. Since that input it keeps the frames painted, the longest of
-//! them, and, for each thing the application noted it now shows ([`Paints::note`]), when
-//! the first frame painted after the note ended ([`Reached`]). The notes are bounded by the
-//! kinds of [`Shown`], one each.
+//! them, and, for each thing the application noted it now shows ([`Paints::note`]), when it
+//! was noted and when the first frame painted after that ended ([`Reached`]). The notes are
+//! bounded by the kinds of [`Shown`], one each.
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -37,6 +37,9 @@ pub fn started() {
 pub struct Reached {
     /// Microseconds from the input to the end of that frame's painting.
     pub us: u64,
+    /// Microseconds from the input to the first note of it. From the note to that frame, the
+    /// window takes the result and waits until the system has it draw.
+    pub noted_us: u64,
     /// The frames painted from the input to that one, itself included.
     pub frames: u64,
     /// The longest of those frames, in microseconds.
@@ -67,8 +70,8 @@ struct Counts {
     input: Cell<Option<(Instant, u64)>>,
     /// The longest frame since the input.
     longest_us: Cell<u64>,
-    /// What the application noted and no frame painted yet.
-    awaited: RefCell<Vec<Shown>>,
+    /// What the application noted and no frame painted yet, with the moment of its first note.
+    awaited: RefCell<Vec<(Shown, Instant)>>,
     /// What the frames since the input showed.
     reached: RefCell<Vec<(Shown, Reached)>>,
 }
@@ -82,17 +85,19 @@ impl Paints {
     /// counts the frame. It has no size, no automation id, no hit area and no style to paint.
     pub fn marker(&self) -> AnyElement {
         let paints = self.clone();
-        canvas(|_, _, _| (), move |_, (), _, _| paints.painted())
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_0()
-            .into_any_element()
+        canvas(
+            |_, _, _| (),
+            move |_, (), _, _| paints.painted(Instant::now()),
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_0()
+        .into_any_element()
     }
 
-    fn painted(&self) {
+    fn painted(&self, now: Instant) {
         let counts = &self.0;
-        let now = Instant::now();
         counts.frames.set(counts.frames.get().saturating_add(1));
         #[cfg(feature = "automation")]
         if counts.first.get().is_none() {
@@ -106,14 +111,15 @@ impl Paints {
             counts.awaited.borrow_mut().clear();
             return;
         };
-        let reached = Reached {
-            us: micros(now.saturating_duration_since(input)),
-            frames: counts.frames.get().saturating_sub(before),
-            longest_us: counts.longest_us.get(),
-        };
         let mut shown = counts.reached.borrow_mut();
-        for what in counts.awaited.borrow_mut().drain(..) {
+        for (what, noted) in counts.awaited.borrow_mut().drain(..) {
             if shown.iter().all(|(seen, _)| *seen != what) {
+                let reached = Reached {
+                    us: micros(now.saturating_duration_since(input)),
+                    noted_us: micros(noted.saturating_duration_since(input)),
+                    frames: counts.frames.get().saturating_sub(before),
+                    longest_us: counts.longest_us.get(),
+                };
                 shown.push((what, reached));
             }
         }
@@ -121,27 +127,37 @@ impl Paints {
 
     /// The Workbench's render began a frame.
     pub fn began(&self) {
-        self.0.began.set(Some(Instant::now()));
+        self.began_at(Instant::now());
+    }
+
+    fn began_at(&self, now: Instant) {
+        self.0.began.set(Some(now));
     }
 
     /// The channel dispatches an input now: what was counted since the previous one starts
     /// again.
     pub fn input(&self) {
+        self.input_at(Instant::now());
+    }
+
+    fn input_at(&self, now: Instant) {
         let counts = &self.0;
-        counts
-            .input
-            .set(Some((Instant::now(), counts.frames.get())));
+        counts.input.set(Some((now, counts.frames.get())));
         counts.longest_us.set(0);
         counts.awaited.borrow_mut().clear();
         counts.reached.borrow_mut().clear();
     }
 
     /// The application now shows `what`: the next frame painted records it, once since the
-    /// input.
+    /// input, with the moment of the first note.
     pub fn note(&self, what: Shown) {
+        self.note_at(what, Instant::now());
+    }
+
+    fn note_at(&self, what: Shown, now: Instant) {
         let mut awaited = self.0.awaited.borrow_mut();
-        if !awaited.contains(&what) {
-            awaited.push(what);
+        if awaited.iter().all(|(noted, _)| *noted != what) {
+            awaited.push((what, now));
         }
     }
 
@@ -177,35 +193,51 @@ fn micros(duration: std::time::Duration) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
     fn the_frames_since_an_input_hold_what_they_showed_once() {
+        let opened = Instant::now();
+        let ms = |n: u64| opened + Duration::from_millis(n);
         let paints = Paints::default();
-        paints.began();
-        paints.painted();
+        paints.began_at(ms(0));
+        paints.painted(ms(1));
         assert_eq!(paints.since_input(), None, "no input yet");
-        paints.note(Shown::Git);
-        paints.input();
-        paints.painted();
+        paints.note_at(Shown::Git, ms(2));
+        paints.input_at(ms(10));
+        paints.painted(ms(11));
         let since = paints.since_input().expect("an input");
         assert_eq!(
             (since.frames, since.shown.len()),
             (1, 0),
             "a note before the input"
         );
-        paints.note(Shown::Text);
-        paints.note(Shown::Text);
-        paints.began();
-        paints.painted();
-        paints.note(Shown::Text);
-        paints.painted();
+        // Noted twice before the frame that shows it: the first time counts.
+        paints.note_at(Shown::Text, ms(13));
+        paints.note_at(Shown::Text, ms(15));
+        paints.began_at(ms(20));
+        paints.painted(ms(23));
+        paints.note_at(Shown::Text, ms(24));
+        paints.note_at(Shown::Git, ms(25));
+        paints.began_at(ms(30));
+        paints.painted(ms(35));
         let since = paints.since_input().expect("an input");
-        assert_eq!(since.frames, 3);
-        assert_eq!(since.shown.len(), 1, "{since:?}");
-        let (what, reached) = since.shown[0];
-        assert_eq!((what, reached.frames), (Shown::Text, 2));
-        assert!(reached.longest_us <= since.longest_us);
+        assert_eq!((since.frames, since.longest_us), (3, 5_000));
+        let text = Reached {
+            us: 13_000,
+            noted_us: 3_000,
+            frames: 2,
+            longest_us: 3_000,
+        };
+        let git = Reached {
+            us: 25_000,
+            noted_us: 15_000,
+            frames: 3,
+            longest_us: 5_000,
+        };
+        assert_eq!(since.shown, [(Shown::Text, text), (Shown::Git, git)]);
         paints.input();
         let since = paints.since_input().expect("an input");
         assert_eq!((since.frames, since.longest_us), (0, 0));

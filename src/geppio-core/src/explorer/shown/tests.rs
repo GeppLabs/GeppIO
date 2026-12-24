@@ -136,6 +136,35 @@ fn changes_name_the_folders_folded_and_listed_again() {
     assert_eq!(changes(&old, &new).relisted, vec![(NodeId(4), Rows::Many)]);
 }
 
+/// Changed one by one, a folder moves the rows below it once for each row of its own that comes or
+/// goes, and once when it folds or unfolds; one that goes open moves them for its row and its
+/// fold, not for the listing that goes with it.
+#[test]
+fn moves_count_how_often_the_rows_below_move() {
+    let mut disk = disk();
+    let mut s = opened(&mut disk);
+    // Lists folder `id` again as `listed`, or folds or unfolds it.
+    let mut moves = |id: u64, listed: Option<Vec<ExplorerNode>>| {
+        let old = s.clone();
+        if let Some(listed) = listed {
+            disk.0.insert(id, Ok(listed));
+            s.load(NodeId(id), &mut disk);
+        } else {
+            s.toggle(NodeId(id), NodeKind::Directory, &mut disk);
+        }
+        changes(&old, &s).moves()
+    };
+    let (one, two, three) = (file(6, "one"), file(7, "two"), file(8, "three"));
+    assert_eq!(moves(2, None), 1, "unfolded");
+    let grown = vec![one.clone(), two, three.clone()];
+    assert_eq!(moves(2, Some(grown)), 1, "a file more");
+    let renamed = vec![one.clone(), three.clone(), file(7, "zz")];
+    assert_eq!(moves(2, Some(renamed)), 2, "a file renamed");
+    assert_eq!(moves(2, Some(vec![three, one])), 1, "read again whole");
+    let without = vec![folder(3, "b"), folder(4, "empty"), file(5, "x.txt")];
+    assert_eq!(moves(1, Some(without)), 2, "gone, while unfolded");
+}
+
 /// `before` with the row `gone` out and then the row `after` has at `come` put there; nothing
 /// when one of them cannot be done.
 fn applied(

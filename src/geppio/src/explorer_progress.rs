@@ -115,6 +115,7 @@ impl Workbench {
         let ui = &mut self.explorer;
         ui.listing.stop_in_flight();
         ui.tree.end_listing();
+        ui.tree.took().started();
         let state = &mut ui.listing;
         (state.showed, state.announced, state.line) = (None, None, None);
         let listing = Listing::new(ticket, state.progress.clone());
@@ -199,7 +200,8 @@ impl Workbench {
 
     /// The operation `ticket` ended with the session `next`, before the window shows it: its
     /// progress row goes, and when its last listing that showed progress ended listed, its
-    /// count is announced. The timed runs hear that the window shows its result.
+    /// count is announced. The timed runs hear first that the window has its result: what the
+    /// tree does for it comes after (`noted_us` in `docs/development/testing.md`).
     pub(crate) fn explorer_listing_end(&mut self, ticket: u64, next: &ExplorerSession) {
         let ui = &mut self.explorer;
         if ui.listing.current.as_ref().map(Listing::ticket) != Some(ticket) {

@@ -2,7 +2,10 @@
 //! (`geppio-uitest perf`): `measure`, `wheel` and `drag`, always timed, and `stats`, with
 //! what the frames since the last input showed. `docs/development/testing.md`, "Measuring
 //! commands", says what a sample holds.
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 
@@ -39,6 +42,9 @@ pub struct Stats {
 pub struct Reached {
     /// Microseconds from the input to the end of that frame's painting.
     pub us: u64,
+    /// Microseconds from the input to the moment the application had it to show; `None` from an
+    /// application that does not say it.
+    pub noted_us: Option<u64>,
     /// The frames painted from the input to that one, itself included.
     pub frames: u64,
     /// The longest of those frames, in microseconds.
@@ -52,7 +58,7 @@ pub struct SinceInput {
     pub frames: u64,
     /// The longest of them, in microseconds.
     pub longest_frame_us: u64,
-    /// What the application showed since, by name (`text`, `git`).
+    /// What the application showed since, by name (`text`, `git`, `explorer`).
     pub shown: BTreeMap<String, Reached>,
 }
 
@@ -159,6 +165,17 @@ impl Session {
         })
     }
 
+    /// Waits until nothing moves and nothing is pending, as `wait_idle` does, and returns how
+    /// far apart the frames of that wait came, in microseconds: the system's compositor says when
+    /// the window draws, and a frame at rest takes far less than it lets pass between two.
+    pub fn frame_pace(&mut self) -> Result<u64, Failure> {
+        self.step("wait idle".into(), |s| {
+            let started = Instant::now();
+            let frames = s.idle_frames()?;
+            Ok(pace(started.elapsed(), frames))
+        })
+    }
+
     fn measuring(&mut self, name: String, request: Value) -> Result<Samples, Failure> {
         self.step(name, |s| {
             s.request(request, MEASURING)
@@ -167,10 +184,20 @@ impl Session {
     }
 }
 
+/// How far apart `frames` frames came in `took`, in microseconds.
+fn pace(took: Duration, frames: u64) -> u64 {
+    u64::try_from(took.as_micros()).unwrap_or(u64::MAX) / frames.max(1)
+}
+
 fn number(reply: &Value, key: &str) -> Result<u64, Failure> {
     reply[key]
         .as_u64()
         .ok_or_else(|| Failure::new(format!("the reply has no whole number `{key}`: {reply}")))
+}
+
+/// The number `key` of a reply, `None` when the reply does not have it.
+fn number_if_any(reply: &Value, key: &str) -> Result<Option<u64>, Failure> {
+    reply.get(key).map(|_| number(reply, key)).transpose()
 }
 
 /// The samples and the frames painted of a timed reply.
@@ -218,6 +245,7 @@ pub fn since_input(value: &Value) -> Result<Option<SinceInput>, Failure> {
     for (name, reached) in entries {
         let reached = Reached {
             us: number(reached, "us")?,
+            noted_us: number_if_any(reached, "noted_us")?,
             frames: number(reached, "frames")?,
             longest_frame_us: number(reached, "longest_frame_us")?,
         };
@@ -240,23 +268,38 @@ mod tests {
         let value = json!({
             "frames": 9,
             "longest_frame_us": 4200,
-            "shown": {"git": {"us": 812_000, "frames": 7, "longest_frame_us": 3900}},
+            "shown": {
+                "git": {"us": 812_000, "noted_us": 800_000, "frames": 7, "longest_frame_us": 3900},
+                // An application that does not say `noted_us`.
+                "text": {"us": 9_000, "frames": 1, "longest_frame_us": 3000},
+            },
         });
         let read = since_input(&value).unwrap().unwrap();
         assert_eq!((read.frames, read.longest_frame_us), (9, 4200));
-        assert_eq!(
-            read.shown.get("git"),
-            Some(&Reached {
-                us: 812_000,
-                frames: 7,
-                longest_frame_us: 3900
-            })
-        );
+        let git = Reached {
+            us: 812_000,
+            noted_us: Some(800_000),
+            frames: 7,
+            longest_frame_us: 3900,
+        };
+        assert_eq!(read.shown.get("git"), Some(&git));
+        assert_eq!(read.shown["text"].noted_us, None);
+        let mut wrong = value;
+        wrong["shown"]["git"]["noted_us"] = json!(-1);
+        assert!(since_input(&wrong).is_err());
         assert!(since_input(&json!({"frames": 1, "longest_frame_us": 1})).is_err());
         assert!(
             since_input(&json!({"frames": 1, "longest_frame_us": 1, "shown": {"text": {"us": 1}}}))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn the_pace_of_frames_is_the_time_of_each() {
+        let ms = Duration::from_millis;
+        assert_eq!(pace(ms(396), 2), 198_000);
+        assert_eq!(pace(ms(50), 3), 16_666);
+        assert_eq!(pace(ms(7), 0), 7_000);
     }
 
     #[test]

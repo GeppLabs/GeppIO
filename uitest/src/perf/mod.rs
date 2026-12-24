@@ -8,7 +8,8 @@
 //! - [`scenarios`]: what each scenario does; [`shown`], those timed from an input to the
 //!   frame that shows its result (a save to its Git result, a file opened to its text);
 //!   [`explorer`], the Explorer's large project (a folder of 20,000 files listed and
-//!   scrolled, a file created and renamed in it, the memory of the nodes it holds).
+//!   scrolled, a file created and renamed in it, the memory of the nodes it holds, and a tree
+//!   at the Explorer's ceiling listed, refreshed, unfolded and scrolled).
 //! - [`drive`]: a timed command between two `stats` readings at rest, and what scenarios
 //!   share.
 //! - [`fixtures`]: the generated projects.
@@ -18,7 +19,8 @@
 //! - [`report`]: the table and the JSON result, with the machine's folders hidden.
 //!
 //! Budgets are compared, never enforced: a scenario over its budget runs once more and both
-//! runs are kept, and the command does not fail on a breach. `docs/development/testing.md`,
+//! runs are kept, and the command does not fail on a breach. Times to a frame taken while frames
+//! came late ([`shown::LATE_US`]) are compared with nothing. `docs/development/testing.md`,
 //! "Timed runs", describes how to use it.
 pub mod catalog;
 pub mod drive;
@@ -68,9 +70,10 @@ impl Budget {
         }
     }
 
-    /// Whether `run` is over this budget; `None` when there is nothing to compare.
+    /// Whether `run` is over this budget; `None` when there is nothing to compare, as with
+    /// samples taken while frames came late ([`Run::samples_late`]).
     pub fn breached(&self, run: &Run) -> Option<bool> {
-        let summary = numbers::summary(&run.samples_us);
+        let summary = numbers::summary(&run.samples_us).filter(|_| !run.samples_late());
         match self {
             Self::P95Us(limit) => summary.map(|s| s.p95 > *limit),
             Self::P50Us(limit) => summary.map(|s| s.p50 > *limit),
@@ -139,6 +142,12 @@ pub struct Run {
     pub commands: Vec<Timed>,
     /// Other numbers, each with its name and unit in the name (`private_bytes`).
     pub readings: Vec<(&'static str, Vec<u64>)>,
+    /// How far apart the window's frames came the last time it was at rest, in microseconds
+    /// ([`drive::at_rest`]).
+    pub pace_us: u64,
+    /// The times to a frame taken while frames came late ([`shown::LATE_US`]): the name of their
+    /// reading, or [`SAMPLES`], and how far apart the frames came at most, in microseconds.
+    pub late: Vec<(&'static str, u64)>,
     /// What the scenario did and anything it found worth saying.
     pub notes: Vec<String>,
     pub took: Duration,
@@ -165,7 +174,17 @@ impl Run {
     pub fn own_frames(&self) -> i64 {
         self.commands.iter().map(|c| c.own).sum()
     }
+
+    /// Whether its samples are times to a frame and some were taken while frames came late.
+    pub fn samples_late(&self) -> bool {
+        self.late.iter().any(|(name, _)| *name == SAMPLES)
+    }
 }
+
+/// The name of the samples in [`Run::late`].
+pub const SAMPLES: &str = "samples";
+/// What frames that come late say.
+pub const LATE: &str = "the display may be asleep";
 
 /// Where a scenario ended. `own` is the frames the deciding run's application drew of its
 /// own accord around its timed commands (at least), which a verdict always says when they
@@ -178,6 +197,11 @@ pub enum Verdict {
     /// Ran, with no budget to compare yet.
     Ran {
         why: &'static str,
+        own: i64,
+    },
+    /// Its samples are times to a frame and some were taken while frames came late: they are
+    /// compared with nothing, neither its budget nor another result.
+    Late {
         own: i64,
     },
     Within {
@@ -204,6 +228,7 @@ impl Verdict {
             Self::NotExecutable(why) => return format!("not executable: {why}"),
             Self::Failed(why) => return format!("FAILED: {why}"),
             Self::Ran { why, own } => (format!("not compared ({why})"), *own),
+            Self::Late { own } => (format!("not compared (frames came late: {LATE})"), *own),
             Self::Within { own } => ("within".to_owned(), *own),
             Self::WithinOnRerun { own } => ("over, then within on the rerun".to_owned(), *own),
             Self::Over { own } => ("OVER in both runs".to_owned(), *own),
@@ -229,18 +254,20 @@ impl Outcome {
             return Verdict::NotExecutable(why);
         }
         let mut breaches = Vec::new();
-        let mut own = 0;
+        let (mut own, mut late) = (0, false);
         for run in &self.runs {
             match run {
                 Err(failure) => return Verdict::Failed(first_line(&failure.0)),
                 Ok(run) => {
                     breaches.push(self.scenario.budget.breached(run));
                     own = run.own_frames();
+                    late |= run.samples_late();
                 }
             }
         }
         match (self.scenario.budget, breaches.as_slice()) {
             (_, []) => Verdict::Failed("the scenario did not run".to_owned()),
+            _ if late => Verdict::Late { own },
             (Budget::Unset(why), _) => Verdict::Ran { why, own },
             (_, [Some(false)]) => Verdict::Within { own },
             (_, [Some(true), Some(false)]) => Verdict::WithinOnRerun { own },

@@ -1,7 +1,7 @@
 //! The application state the automated flows read: the trace's state lines
 //! (`GEPPIO_TEST_TRACE`) and the automation channel's `state` command. Names, ids, counts,
-//! phases and geometry only; never file content, and no path but those of the files Git
-//! lists as changed, relative to the opened project.
+//! phases, geometry and, in the test builds, durations only; never file content, and no path
+//! but those of the files Git lists as changed, relative to the opened project.
 use std::collections::HashMap;
 
 use geppio_core::layout::Region;

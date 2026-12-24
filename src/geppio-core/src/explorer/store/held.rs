@@ -47,10 +47,10 @@ use crate::explorer::places::Places;
 use crate::explorer::store::inspect::Evidence;
 use crate::explorer::{ExplorerNode, NodeId, NodeKind, sort};
 
-// As many nodes as the ceiling allows, with the longest names there are, fit in the byte
-// budget: below a root of ordinary depth the ceiling is always the limit met first. (A name's
-// unit takes three bytes of UTF-8 at most.)
-const _: () = assert!(TOTAL * (3 * MAX_UNITS + NODE_BYTES) < HELD_BYTES);
+// As many nodes as the ceiling allows, with the longest names of one-byte characters, fit in
+// the byte budget, and the path and chain of the deepest root in what is left: only names of
+// longer characters (a name's unit takes three bytes of UTF-8 at most) meet it before the ceiling.
+const _: () = assert!(TOTAL * (MAX_UNITS + NODE_BYTES) < HELD_BYTES);
 
 /// The bytes a node named `name` holds, as [`HELD_BYTES`] counts them.
 fn node_bytes(name: &str) -> usize {

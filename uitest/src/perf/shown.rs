@@ -12,7 +12,7 @@ use std::{
 
 use serde_json::Value;
 
-use super::{Run, drive, fixtures};
+use super::{Run, SAMPLES, drive, fixtures};
 use crate::{
     Failure,
     cases::{element_named, experience_code, git_missing, id_with},
@@ -24,6 +24,13 @@ use crate::{
 /// The saves and opens a run sets aside, then measures.
 pub const ASIDE: usize = 1;
 pub const MEASURED: usize = 5;
+/// Frames further apart than this at rest, just before an input, come late: the system's
+/// compositor has a window draw at each refresh of the display, and only a few times a second
+/// while the display sleeps. A time to a frame then says more of that wait than of the
+/// application.
+pub const LATE_US: u64 = 50_000;
+/// What a run says of an application that does not say `noted_us`.
+const UNNOTED: &str = "this application does not say when it had a result to show (noted_us)";
 /// How long a run waits for a result to show: longer than Git's own deadline of 15 s.
 const LIMIT: Duration = Duration::from_secs(30);
 /// How often `stats` is read meanwhile, as the waits for rest read it.
@@ -115,14 +122,41 @@ pub(super) fn read(run: &mut Run, name: &'static str, value: u64) {
     }
 }
 
+/// Keeps when the application had the result of `reached`, in the reading `noted`, beside the
+/// time to its frame, which `name` names, and whether that time was taken while frames came late
+/// ([`LATE_US`]).
+fn read_noted(run: &mut Run, [name, noted]: [&'static str; 2], reached: &Reached) {
+    match reached.noted_us {
+        Some(us) => read(run, noted, us),
+        None if run.notes.iter().any(|note| note == UNNOTED) => {}
+        None => run.notes.push(UNNOTED.to_owned()),
+    }
+    let apart = run.pace_us;
+    if apart <= LATE_US {
+        return;
+    }
+    match run.late.iter_mut().find(|(late, _)| *late == name) {
+        Some((_, most)) => *most = apart.max(*most),
+        None => run.late.push((name, apart)),
+    }
+}
+
+/// Keeps a time to a frame in the first of the readings `names`, with what [`read_noted`] says
+/// of it, in the second.
+pub(super) fn read_reached(run: &mut Run, names: [&'static str; 2], reached: &Reached) {
+    read(run, names[0], reached.us);
+    read_noted(run, names, reached);
+}
+
 /// The sample of one input: set aside for the first [`ASIDE`] of them, then measured, with
-/// the frames to it and the longest of them.
-pub(super) fn sample(run: &mut Run, index: usize, reached: Reached) {
+/// what [`read_noted`] says of it (`noted_us`), the frames to it and the longest of them.
+pub(super) fn sample(run: &mut Run, index: usize, reached: &Reached) {
     if index < ASIDE {
         run.warmup_us.push(reached.us);
         return;
     }
     run.samples_us.push(reached.us);
+    read_noted(run, [SAMPLES, "noted_us"], reached);
     read(run, "frames_to_shown", reached.frames);
     read(run, "longest_frame_us", reached.longest_frame_us);
 }
@@ -351,7 +385,7 @@ fn git_save_in(
                 }
             }
         }
-        sample(&mut run, index, reached);
+        sample(&mut run, index, &reached);
         if index >= ASIDE {
             read(&mut run, "modified", modified.into());
             // A status of the whole project follows this answer: its frame dims the Git panel.
@@ -433,7 +467,7 @@ fn git_refresh_in(
                 )));
             }
         }
-        sample(&mut run, index, reached);
+        sample(&mut run, index, &reached);
         if index >= ASIDE {
             read_status(&mut run, last)?;
         }
@@ -496,7 +530,7 @@ fn open_file_in(executable: &Path, prepare: Prepare, bytes: usize) -> Result<Run
                 "{name} shows {length} characters, not its text of {bytes} bytes"
             )));
         }
-        sample(&mut run, index, reached);
+        sample(&mut run, index, &reached);
     }
     run.notes.push(format!(
         "{} documents of {bytes} bytes, each opened once from the Explorer with a click; \

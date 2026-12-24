@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.83
+
+- The Explorer shows up to 300,000 items at a time, three times as many as before. Beyond that it says "The Explorer shows at most 300,000 items. Open a smaller folder."
+- Where most names are very long and in characters that take several bytes, such as Chinese ones, the Explorer can stop earlier, but never below about 119,000 items, and says "This folder is too large for the Explorer. Open a smaller folder." There, renaming a file to a longer name that no longer fits is refused with the same message, and the file keeps its name.
+- When a refresh, or folding a folder, takes away the row at the top of the Explorer's view, the next row in view that is still there stays where it was. Before, the rows moved up. If the selected item goes too, the view still moves with the selection.
+- A folder of 200,000 files opens in about 2 s, and the window keeps responding meanwhile. 300,000 items with names of about ten characters take about 36 MB of memory; longer names take more. After a refresh that changed a folder of 100,000 files, updating the tree holds the window for about 3 ms, where it took 5.
+- Since 0.2.0-beta.80 large folders open much faster, but one whose first item is an empty folder that never held anything could still open as slowly as before. It now opens as fast as the others.
+- The rest is test tooling: a timed run and a measurement of the Explorer at its new limit; the test builds report how long updating the Explorer's tree holds the window; and the timed runs also say when a result was ready, and do not judge how long it took to reach the screen while the display was asleep.
+
 ## 0.2.0-beta.82
 
 - An open file follows its file on disk. When another program changes the file and your tab has no unsaved changes, the tab shows the new text by itself, a moment after the other program stops writing. Your selection and your place in the text stay where they still fit. If GeppIO cannot open the new content (it is no longer text, or it passes 1 MiB), the tab keeps its text and says why.

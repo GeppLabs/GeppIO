@@ -146,8 +146,7 @@ pub fn small(folder: &Path) -> Result<(), Failure> {
     write(folder, "src/main.rs", b"fn main() {}\n")
 }
 
-/// The rows of `t2-explorer`: the root, every folder and every file it holds (the Explorer's
-/// node budget until its ceiling rose to 100,000).
+/// The rows of `t2-explorer`: the root, every folder and every file it holds.
 pub const EXPLORER_NODES: usize = 4096;
 /// The smaller Explorer projects, each a frame whose automation ids the test build's
 /// record of one frame (8,192) keeps whole, so the Explorer's cost can be followed as its
@@ -178,8 +177,8 @@ fn explorer(folder: &Path, nodes: usize) -> Result<(), Failure> {
     Ok(())
 }
 
-/// T2: the Explorer at its node budget.
-pub fn explorer_at_budget(folder: &Path) -> Result<(), Failure> {
+/// T2: the Explorer at [`EXPLORER_NODES`].
+pub fn explorer_4096(folder: &Path) -> Result<(), Failure> {
     explorer(folder, EXPLORER_NODES)
 }
 
@@ -201,6 +200,11 @@ pub const FOLDER_FILES: usize = 20_000;
 pub const MEMORY_FOLDERS: usize = 4;
 pub const MEMORY_FILES: usize = 24_998;
 
+/// The name of file `index` of a folder of empty files, without its ending.
+pub fn empty_stem(index: usize) -> String {
+    format!("f{index:05}")
+}
+
 /// `count` empty files `f00000.txt`… created new in a new folder `name` of `folder`.
 fn empty_files(folder: &Path, name: &str, count: usize) -> Result<(), Failure> {
     let inner = folder.join(name);
@@ -210,7 +214,7 @@ fn empty_files(folder: &Path, name: &str, count: usize) -> Result<(), Failure> {
         std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(inner.join(format!("f{i:05}.txt")))
+            .open(inner.join(format!("{}.txt", empty_stem(i))))
             .map_err(failed)?;
     }
     Ok(())
@@ -225,6 +229,25 @@ pub fn explorer_folder(folder: &Path) -> Result<(), Failure> {
 pub fn explorer_memory(folder: &Path) -> Result<(), Failure> {
     (0..MEMORY_FOLDERS)
         .try_for_each(|index| empty_files(folder, &format!("d{index}"), MEMORY_FILES))
+}
+
+/// The files of the two large folders of `t-explorer-ceiling`, `d0` and `d1`: about 99,000 rows
+/// with the second open, and about 300,000, the Explorer's ceiling, with both. The files the
+/// scenario makes later ([`super::explorer::CHANGED`]) still fit.
+pub const CEILING_FILES: [usize; 2] = [200_936, 98_980];
+/// Its small folders, `c0` and on, above the large ones: the most that the tree changes one by
+/// one with a file renamed in each (`BULK` in `src/geppio/src/explorer_tree.rs`).
+pub const SMALL_FOLDERS: usize = 5;
+/// The files of each.
+pub const SMALL_FILES: usize = 3;
+
+/// The Explorer at its ceiling: the two folders of [`CEILING_FILES`] and [`SMALL_FOLDERS`] small
+/// ones, of empty files.
+pub fn explorer_ceiling(folder: &Path) -> Result<(), Failure> {
+    let [large, small] = CEILING_FILES;
+    empty_files(folder, "d0", large)?;
+    empty_files(folder, "d1", small)?;
+    (0..SMALL_FOLDERS).try_for_each(|index| empty_files(folder, &format!("c{index}"), SMALL_FILES))
 }
 
 /// T5: an empty project.

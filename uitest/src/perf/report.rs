@@ -10,9 +10,10 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use super::{
-    Budget, MEASURED, Outcome, Run, Scenario, WARMUP,
+    Budget, LATE, MEASURED, Outcome, Run, Scenario, WARMUP,
     drive::{QUIET, STEPS_PER_COMMAND},
     numbers,
+    shown::LATE_US,
 };
 use crate::Failure;
 
@@ -119,6 +120,17 @@ fn measured(run: &Run) -> String {
     parts.join("  ")
 }
 
+/// The times of `run` to a frame that were taken while frames came late, in one line.
+fn late(run: &Run) -> Option<String> {
+    let apart = run.late.iter().map(|(_, us)| *us).max()?;
+    let names: Vec<&str> = run.late.iter().map(|(name, _)| *name).collect();
+    Some(format!(
+        "{}: compared with nothing, frames came {} ms apart ({LATE})",
+        names.join(", "),
+        ms(apart)
+    ))
+}
+
 /// `n` frame or frames.
 fn frames(n: i64) -> String {
     if n.abs() == 1 {
@@ -136,8 +148,9 @@ pub fn progress(scenario: &Scenario, run: usize, result: &Result<Run, Failure>) 
                 Some(true) => "  (over its budget)",
                 _ => "",
             };
+            let late = late(done).map_or_else(String::new, |late| format!("\n  {late}"));
             format!(
-                "{} run {run}: {}{over}  ({:.1} s)",
+                "{} run {run}: {}{over}  ({:.1} s){late}",
                 scenario.name,
                 measured(done),
                 done.took.as_secs_f64()
@@ -177,7 +190,7 @@ pub fn header(machine: &Value, build: &Value) -> Vec<String> {
 
 /// The table: one line per run of each scenario, its budget and where it ended, and every
 /// note worth reading (a command whose `painted` differs from its steps, frames the
-/// application drew of its own accord, what the scenario found).
+/// application drew of its own accord, frames that came late, what the scenario found).
 pub fn table(outcomes: &[Outcome]) -> Vec<String> {
     let mut lines = vec![
         String::new(),
@@ -205,6 +218,9 @@ pub fn table(outcomes: &[Outcome]) -> Vec<String> {
         ));
         let mut noted: Vec<&String> = Vec::new();
         for run in outcome.runs.iter().flatten() {
+            if let Some(late) = late(run) {
+                lines.push(format!("{:<25} {late}", ""));
+            }
             for note in &run.notes {
                 if !noted.contains(&note) {
                     noted.push(note);
@@ -259,6 +275,11 @@ fn run_json(budget: &Budget, run: &Result<Run, Failure>) -> Value {
         .iter()
         .map(|(name, values)| ((*name).to_owned(), json!(values)))
         .collect();
+    let late: Map<String, Value> = run
+        .late
+        .iter()
+        .map(|(name, us)| ((*name).to_owned(), json!(us)))
+        .collect();
     json!({
         "ok": true,
         "took_s": run.took.as_secs_f64(),
@@ -269,6 +290,8 @@ fn run_json(budget: &Budget, run: &Result<Run, Failure>) -> Value {
         "commands": commands,
         "own_frames_at_least": run.own_frames(),
         "readings": readings,
+        "pace_us": run.pace_us,
+        "late_us": late,
         "notes": run.notes,
         "over_budget": budget.breached(run),
     })
@@ -330,6 +353,13 @@ pub fn json(context: &Context, outcomes: &[Outcome]) -> Value {
                 its own pointer moves; a frame drawn more than quiet_ms after the one before \
                 it falls between two commands and is in no count",
             "steps_per_command_at_most": STEPS_PER_COMMAND,
+            "late": format!(
+                "the times to a frame taken while the window's frames came more than {} ms \
+                 apart, measured at rest just before the input: late_us holds their names and \
+                 how far apart the frames came at most; they are compared with nothing. \
+                 pace_us: how far apart they came at the last rest",
+                LATE_US / 1000
+            ),
             "rerun": "a scenario over its budget runs once more; both runs are kept",
             "launch": {
                 "size": crate::launch::SIZE,

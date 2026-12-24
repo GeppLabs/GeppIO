@@ -74,8 +74,8 @@ fn refusals() -> ExplorerSession {
 #[gpui::test]
 fn the_ceiling_message_names_the_number_in_both_languages(cx: &mut TestAppContext) {
     for (preference, locale, ceiling) in [
-        (Preference::PtBr, Locale::PtBr, "100.000"),
-        (Preference::En, Locale::En, "100,000"),
+        (Preference::PtBr, Locale::PtBr, "300.000"),
+        (Preference::En, Locale::En, "300,000"),
     ] {
         let options = crate::options::Options {
             language: Some(preference),
@@ -275,12 +275,11 @@ fn a_folder_of_20000_files_lists_and_scrolls_at_the_shown_rows(cx: &mut TestAppC
     // project memory's wait): no frame asked for, no task, no timer but the memory's tick.
     app.fire_timers();
     assert_at_rest(&mut app, &[]);
-    // The listing: one sync; the folder's own rows asked about (its children, then each
-    // child and whether it has children), never the others; the rows on screen built. The
-    // questions grow with the folder (1 + 2 per child): the tree names each new row once,
-    // which is accepted; nothing else grows with it.
+    // The listing: one sync; the folder's own rows asked about (their number, then all of them
+    // at once), never the others; the rows on screen built. The rows given grow with the folder:
+    // the tree names each new row once, which is accepted; nothing else grows with it.
     assert_eq!(listed.syncs, 1, "{listed:?}");
-    assert_eq!(listed.asked, 1 + 2 * 20_000, "{listed:?}");
+    assert_eq!(listed.asked, 1 + 20_000, "{listed:?}");
     // The folder's line and listing are looked up once for all its questions.
     assert_eq!(listed.recomputed, 1, "{listed:?}");
     for (work, laid) in &steps {
@@ -288,7 +287,7 @@ fn a_folder_of_20000_files_lists_and_scrolls_at_the_shown_rows(cx: &mut TestAppC
         assert_eq!(work.built, work.renders * laid, "{work:?}");
     }
     let (small, small_steps, _) = list_and_scroll(cx, 1_000);
-    assert_eq!(small.asked, 1 + 2 * 1_000, "{small:?}");
+    assert_eq!(small.asked, 1 + 1_000, "{small:?}");
     let without_questions = |w: Work| Work { asked: 0, ..w };
     assert_eq!(
         without_questions(listed),

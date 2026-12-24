@@ -284,6 +284,14 @@ pub const SCENARIOS: &[Scenario] = &[
         samples: SHOWN,
         drive: Drive::Run(explorer::create),
     },
+    Scenario {
+        name: "t-explorer-ceiling",
+        budget_id: BY_NAME,
+        covers: "the Explorer at its ceiling of 300,000 items: listed, refreshed, scrolled",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(explorer::ceiling),
+    },
 ];
 
 /// Whether scenario `s` is named by `name` (lowercase): its name, or its budget.

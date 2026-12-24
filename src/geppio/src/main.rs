@@ -39,6 +39,7 @@ mod explorer_fs;
 mod explorer_listing;
 mod explorer_progress;
 mod explorer_rows;
+mod explorer_took;
 mod explorer_trace;
 mod explorer_tree;
 mod explorer_view;

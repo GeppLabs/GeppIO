@@ -11,12 +11,19 @@ pub const DEPTH: usize = 32;
 /// Held metadata nodes in one grant, root and blocked entries included: the Explorer's
 /// ceiling. A listing that would pass it is refused at the page where it would, and a creation
 /// that would pass it is refused before anything is written.
-pub const TOTAL: usize = 100_000;
+///
+/// With names of about ten characters a node takes about 120 bytes of the process, its row in
+/// the tree included, and a full grant about 36 MB (`t-explorer-ceiling` in
+/// `tests/perf/baselines.json`). What sets the ceiling is the interface's thread, which reads
+/// every row of a folder when its listing arrives, when it unfolds and when two or more of them
+/// changed: that scenario times it at this ceiling, on the optimised build.
+pub const TOTAL: usize = 300_000;
 /// Bytes one grant holds: each node's name and its fixed part ([`NODE_BYTES`]), and the root's
-/// path and identity chain, which are kept once. A listing or a creation that would pass it is
-/// refused like one that would pass [`TOTAL`], with [`ExplorerError::Size`]. [`TOTAL`] nodes of
-/// the longest names hold less, so the ceiling is met first.
-pub const HELD_BYTES: usize = 256 * 1024 * 1024;
+/// path and identity chain, which are kept once. A listing, a creation or a rename that would
+/// pass it is refused with [`ExplorerError::Size`]. [`TOTAL`] nodes with the longest names of
+/// one-byte characters hold less, so the ceiling is met first by any ordinary project; what a
+/// project made of names of longer characters takes is bounded here.
+pub const HELD_BYTES: usize = 96 * 1024 * 1024;
 /// The bytes a held node takes besides its name's: its entry in the shared listing (32), its
 /// position there by id (4), its identity (24) and the two counts beside its shared name (16).
 /// A folder's own bookkeeping, the runs of its children's ids (24 bytes each, one for most
@@ -142,11 +149,11 @@ mod tests {
         assert_eq!(ExplorerError::parse("other"), None);
         assert_eq!(
             ExplorerError::Limit.text().render(Locale::En),
-            "The Explorer shows at most 100,000 items. Open a smaller folder."
+            "The Explorer shows at most 300,000 items. Open a smaller folder."
         );
         assert_eq!(
             ExplorerError::Limit.text().render(Locale::PtBr),
-            "O Explorador mostra no máximo 100.000 itens. Abra uma pasta menor."
+            "O Explorador mostra no máximo 300.000 itens. Abra uma pasta menor."
         );
         assert_eq!(
             ExplorerError::Depth.text().render(Locale::En),

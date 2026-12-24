@@ -355,23 +355,26 @@ fn a_file_joins_only_within_the_limits() {
 }
 
 /// A renamed file is no node more: at the ceiling it takes its new name, and at the byte budget
-/// too unless that name is longer.
+/// too unless that name is longer, which is refused before the file is renamed.
 #[test]
 fn a_renamed_file_needs_room_for_its_longer_name_alone() {
     let renames = |name: &str, limited: &dyn Fn(DirectoryStore, usize, usize) -> DirectoryStore| {
         let mut watched = Watched::new(&PROJECT);
         watched.list(r"C:\p");
         let (root, file) = (watched.root, watched.id(r"C:\p\c.txt"));
-        let store = watched.store;
+        let (mut fs, store) = (watched.fs, watched.store);
         let (nodes, bytes) = (store.retained(), store.held_bytes());
         let mut store = limited(store, nodes, bytes);
         let target = store
             .mutation_target(root, file, Mutation::RenameFile, name)
             .expect("a target");
         let source = target.source.clone().expect("the file's evidence");
+        let refused = store.authorize(&target, &mut fs).err();
         let renamed = register(&mut store, &target, &source.chain);
         assert!(renamed.is_none_or(|id| id == file), "it keeps its id");
         assert_eq!(store.retained(), nodes);
+        let expected = renamed.is_none().then_some(ExplorerError::Size.into());
+        assert_eq!(refused, expected, "said before the rename");
         renamed.is_some()
     };
     assert!(renames("d.txt", &|store, nodes, _| store.with_ceiling(nodes)));
