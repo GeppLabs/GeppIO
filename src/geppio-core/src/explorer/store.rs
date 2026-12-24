@@ -182,6 +182,7 @@ impl DirectoryStore {
         let held = self.held.node(id).ok_or(ExplorerError::Stale)?;
         let expect = match held.kind() {
             NodeKind::Blocked => return Err(ExplorerError::Unsupported),
+            NodeKind::Unavailable => return Err(ExplorerError::Unavailable),
             NodeKind::File => Expect::File,
             NodeKind::Directory => Expect::Directory,
         };
@@ -253,11 +254,12 @@ impl DirectoryStore {
     /// that took its path. Entries are admitted with [`admit`] before their `lstat`,
     /// so `.git` is never inspected, the first refused name refuses everything, and
     /// enumeration stops there; an entry gone before its `lstat` is skipped
-    /// ([`ExplorerFs::lstat_entry`]). A folder may hold any number of entries. After every
-    /// [`PAGE`] admitted entries, and after the last shorter page, the listing is refused
-    /// ([`ExplorerError::Limit`]) when the nodes held outside the folder's subtree plus the
-    /// entries admitted so far pass the ceiling ([`TOTAL`]); otherwise the host hears how many
-    /// were admitted ([`ExplorerFs::page`]) and may stop the listing. After a final
+    /// ([`ExplorerFs::lstat_entry`]), and one that the system gives no access to is listed by
+    /// its name alone ([`NodeKind::Unavailable`]). A folder may hold any number of entries.
+    /// After every [`PAGE`] admitted entries, and after the last shorter page, the listing is
+    /// refused ([`ExplorerError::Limit`]) when the nodes held outside the folder's subtree plus
+    /// the entries admitted so far pass the ceiling ([`TOTAL`]); otherwise the host hears how
+    /// many were admitted ([`ExplorerFs::page`]) and may stop the listing. After a final
     /// revalidation of the folder, a listing that names an entry twice is refused
     /// ([`ExplorerError::Unsupported`]). Unchanged entries (same name, identity and kind)
     /// keep their ids; the previous children that are not listed again with their ids are

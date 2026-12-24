@@ -64,8 +64,8 @@ pub(super) fn entry_from(
     mut at: usize,
 ) -> Result<Option<(Entry<'_>, Option<usize>)>, QueryFailed> {
     loop {
-        let record = record_at(answer, at, ALIGN).ok_or(QueryFailed)?;
-        let entry = Entry::read(record.bytes).ok_or(QueryFailed)?;
+        let record = record_at(answer, at, ALIGN).ok_or(QueryFailed::Other)?;
+        let entry = Entry::read(record.bytes).ok_or(QueryFailed::Other)?;
         if !entry.is_dots() {
             return Ok(Some((entry, record.next)));
         }

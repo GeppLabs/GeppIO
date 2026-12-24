@@ -10,8 +10,8 @@ use geppio_core::explorer::{
 use geppio_fs::ListedName;
 
 use super::{HostDir, HostFs, one_open_each, status};
-use crate::testkit::Profile;
 use crate::testkit::in_place::in_place;
+use crate::testkit::{Denied, Profile};
 
 /// A new folder `name` in `profile`, with `count` files.
 fn folder(profile: &Profile, name: &str, count: usize) -> String {
@@ -99,6 +99,43 @@ fn an_unsupported_folder_lists_one_open_at_a_time() {
             .collect();
         assert_eq!(blocked, ["f0007.txt", "linked.txt"]);
     }
+}
+
+/// A file that nobody may open takes its place among the others, by its name alone, whichever way
+/// the folder lists.
+#[test]
+fn a_file_that_nobody_may_open_is_listed_by_its_name() {
+    let profile = Profile::create();
+    let folder = folder(&profile, "folder", 4);
+    let path = format!(r"{folder}\f0002.txt");
+    let _denied = Denied::new(Path::new(&path));
+    for opens in [[false, true], [true, false]] {
+        let [first, second] = listed_twice(&folder, opens);
+        assert!(Arc::ptr_eq(&first, &second), "both ways list the same");
+        let kinds: Vec<(&str, NodeKind)> = first
+            .iter()
+            .map(|node| (node.name.as_str(), node.kind))
+            .collect();
+        let expected = [
+            ("f0000.txt", NodeKind::File),
+            ("f0001.txt", NodeKind::File),
+            ("f0002.txt", NodeKind::Unavailable),
+            ("f0003.txt", NodeKind::File),
+        ];
+        assert_eq!(kinds, expected);
+    }
+}
+
+/// Only a refusal of the entry makes it one that the folder lists by its name. A failure that says
+/// nothing about an entry, as of a listing that named none yet, stays a failure.
+#[test]
+fn a_failure_that_says_nothing_about_an_entry_is_no_refusal_of_it() {
+    let profile = Profile::create();
+    let folder = folder(&profile, "folder", 1);
+    let path = format!(r"{folder}\f0000.txt");
+    let mut dir = HostFs.open_dir(&folder, own(&folder)).expect("the folder");
+    let failed = HostFs.lstat_entry(&mut dir, &path);
+    assert_eq!(failed, Err(ExplorerError::Unavailable));
 }
 
 /// The host, noting the path of every entry it is asked about.

@@ -4,7 +4,20 @@ use super::*;
 fn paths_with_a_nul_are_refused_before_any_call() {
     assert_eq!(file_identity("C:\\a\0b"), None);
     assert_eq!(file_stamp("C:\\a\0"), None);
-    assert_eq!(file_status("C:\\a\0"), Err(QueryFailed));
+    assert_eq!(file_status("C:\\a\0"), Err(QueryFailed::Other));
+}
+
+/// A failure is a refusal of the object only when it is known to be about it. A machine without
+/// memory, files or resources left and a device that fails say nothing about it.
+#[cfg(windows)]
+#[test]
+fn only_a_failure_about_the_object_is_a_refusal() {
+    for code in [5, 32, 1392, 1920] {
+        assert_eq!(windows::why(code), QueryFailed::Refused, "{code}");
+    }
+    for code in [0, 1, 4, 8, 21, 23, 55, 1117, 1167, 1450] {
+        assert_eq!(windows::why(code), QueryFailed::Other, "{code}");
+    }
 }
 
 /// A status is one object's identity, stamp, size and reparse tag; a missing object (or a

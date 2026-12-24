@@ -158,6 +158,48 @@ pub(crate) fn run_command(arguments: &[&str], paths: &[&std::path::Path]) {
     assert!(done, "{arguments:?} must succeed in the temp folder");
 }
 
+/// A file of a test that nobody may open, until this is dropped: the test's folder can be removed
+/// then, also after a failure. It is dropped before the folder's own guard.
+#[cfg(all(test, windows))]
+pub(crate) struct Denied(PathBuf);
+
+#[cfg(all(test, windows))]
+impl Denied {
+    /// Everyone loses the right to wait on the file, which any open by its path asks for.
+    pub(crate) fn new(path: &std::path::Path) -> Self {
+        let inside = path.strip_prefix(temp_folder()).ok();
+        let folder = inside.and_then(|inside| inside.iter().next()?.to_str());
+        let own = folder.is_some_and(|folder| folder.starts_with("geppio-"));
+        assert!(own, "only a file of a test's own folder");
+        let denied = Self(path.to_owned());
+        assert!(denied.change(["/deny", "*S-1-1-0:(S)"]), "icacls");
+        assert_eq!(
+            crate::host_fs::status(path.to_str().expect("a Unicode path")),
+            Err(geppio_core::explorer::ExplorerError::Unavailable),
+            "a process that uses the right to back files up can open it"
+        );
+        denied
+    }
+
+    /// Changes who may do what with the file; whether the system did.
+    fn change(&self, change: [&str; 2]) -> bool {
+        let system = std::env::var_os("SystemRoot").expect("the system's folder");
+        let icacls = PathBuf::from(system).join(r"System32\icacls.exe");
+        let done = std::process::Command::new(icacls)
+            .arg(&self.0)
+            .args(change)
+            .output();
+        done.is_ok_and(|done| done.status.success())
+    }
+}
+
+#[cfg(all(test, windows))]
+impl Drop for Denied {
+    fn drop(&mut self) {
+        self.change(["/remove:d", "*S-1-1-0"]);
+    }
+}
+
 /// The data folder at `path`, an existing `geppio-test-*` folder directly under
 /// [`temp_folder`], on the real disk, written from any thread (tests that drive it without a
 /// writer).

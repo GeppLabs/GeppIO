@@ -854,6 +854,25 @@ mod tests {
         assert!(document_fs::read_granted(&path, &target.1).is_ok());
     }
 
+    /// The search and Quick Open skip a file that nobody may open, count it and go on.
+    #[test]
+    fn a_file_that_nobody_may_open_is_skipped_and_counted() {
+        let scratch = Scratch::new("denied");
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            scratch.write(name, "valor");
+        }
+        let _denied = crate::testkit::Denied::new(&scratch.path("b.txt"));
+        let (store, root) = grant(&scratch);
+        let job = search(&store, root, "valor", false);
+        assert_eq!(files(&job), ["a.txt", "c.txt"]);
+        assert_eq!(job.batch(0).skipped, 1);
+        let job = Job::quick(1, SEARCH_LIMITS, Box::new(SystemClock::start()));
+        run_inventory(&job, &store, root);
+        let page = job.quick_page("txt");
+        let names: Vec<&str> = page.items.iter().map(|(_, f)| f.as_str()).collect();
+        assert_eq!((names, page.skipped), (vec!["a.txt", "c.txt"], 1));
+    }
+
     #[test]
     fn the_inventory_names_files_and_opens_them_by_identity() {
         let scratch = Scratch::new("inventory");

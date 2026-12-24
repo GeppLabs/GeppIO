@@ -17,6 +17,7 @@ use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, Role, TestAppContext, point, px, size};
 
 use super::Profile;
+use super::tests_document_follow::notice;
 use crate::explorer_rows::ROW;
 use crate::explorer_tree::{ID, INLINE};
 use crate::i18n::{Locale, Msg, Preference, Tr};
@@ -785,6 +786,11 @@ fn the_state_names_the_explorer_s_rows_and_holds_no_path(cx: &mut TestAppContext
 
 /// The open root's Git snapshot with one changed file, `notes.txt`.
 fn one_change(app: &mut ViewTest<Workbench>) {
+    change_of(app, "notes.txt");
+}
+
+/// The open root's Git snapshot with one changed file, `name`.
+fn change_of(app: &mut ViewTest<Workbench>, name: &str) {
     let root = app.read(|wb, _| wb.explorer.session().root().map(|root| root.id));
     app.update(|wb, _, cx| {
         wb.git.root = root;
@@ -795,7 +801,7 @@ fn one_change(app: &mut ViewTest<Workbench>) {
             more: false,
             changes: vec![GitChange {
                 id: 1,
-                name: "notes.txt".into(),
+                name: name.into(),
                 previous: None,
                 index: ' ',
                 working: 'M',
@@ -829,6 +835,51 @@ fn a_row_reads_its_git_change_after_its_name(cx: &mut TestAppContext) {
     // The folder above it counts it.
     let root = row_element(app, "<root>");
     assert!(root.description.is_some());
+}
+
+/// An item that nothing can be done with says why after its name, in place of its Git change: a
+/// file with two names on the disk, and one that nobody may open. A press and Enter open neither
+/// and say so, F2 asks for no name, and the file beside them opens as always.
+#[cfg(windows)]
+#[gpui::test]
+fn a_row_that_opens_nothing_says_why(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let again = project.join("src").join("again.txt");
+    std::fs::hard_link(project.join("notes.txt"), again).expect("a second name");
+    std::fs::write(project.join("plain.txt"), "text").expect("a file of the test project");
+    let _denied = super::Denied::new(&project.join("README.md"));
+    app.click("explorer-refresh");
+    for (name, reason, refusal) in [
+        (
+            "notes.txt",
+            Msg::ExplorerRowUnsupported,
+            Msg::ExplorerErrorUnsupported,
+        ),
+        (
+            "README.md",
+            Msg::ExplorerRowUnavailable,
+            Msg::ExplorerErrorUnavailable,
+        ),
+    ] {
+        let id = id_of(app, name);
+        change_of(app, name);
+        let said = row_element(app, name).description;
+        assert_eq!(said, Some(TR.t(reason)), "{name}");
+        assert!(!app.exists(&format!("explorer-badge-{}", id.0)), "{name}");
+        app.click(&row_of(app, name));
+        assert_eq!(cursor(app), Some(id), "a press selects {name}");
+        assert_eq!((active(app), notice(app)), (None, Some(refusal)), "{name}");
+        app.update(|wb, _, _| wb.documents.notice = None);
+        focus_tree(app);
+        app.press("enter");
+        assert_eq!((active(app), notice(app)), (None, Some(refusal)), "{name}");
+        app.press("f2");
+        assert!(app.read(|wb, _| wb.explorer.form.is_none()), "{name}");
+    }
+    assert_eq!(row_element(app, "plain.txt").description, None);
+    app.click(&row_of(app, "plain.txt"));
+    assert_eq!(active(app).as_deref(), Some("plain.txt"));
 }
 
 #[gpui::test]

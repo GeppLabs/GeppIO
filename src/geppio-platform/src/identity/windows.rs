@@ -82,6 +82,10 @@ struct FileBasicInfo {
 /// The system's answers when nothing is at a path.
 pub(crate) const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
+const ERROR_ACCESS_DENIED: u32 = 5;
+const ERROR_SHARING_VIOLATION: u32 = 32;
+const ERROR_FILE_CORRUPT: u32 = 1392;
+const ERROR_CANT_ACCESS_FILE: u32 = 1920;
 /// The listing right (`FILE_READ_DATA` on a directory).
 pub(crate) const FILE_LIST_DIRECTORY: u32 = 0x1;
 pub(crate) const FILE_SHARE_READ: u32 = 0x1;
@@ -227,9 +231,23 @@ pub(crate) fn status(handle: BorrowedHandle<'_>) -> Option<Status> {
 /// [`super::file_status`].
 pub(crate) fn status_at(path: &WideString) -> Result<Option<Status>, QueryFailed> {
     match open_as_itself(path, 0, SHARE_ALL) {
-        Ok(handle) => status(handle.as_handle()).map(Some).ok_or(QueryFailed),
+        Ok(handle) => status(handle.as_handle())
+            .map(Some)
+            .ok_or(QueryFailed::Other),
         Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Ok(None),
-        Err(_) => Err(QueryFailed),
+        Err(code) => Err(why(code)),
+    }
+}
+
+/// Why an open failed with `code`. Only what is known to be about the object itself is a
+/// refusal.
+pub(super) fn why(code: u32) -> QueryFailed {
+    match code {
+        ERROR_ACCESS_DENIED
+        | ERROR_SHARING_VIOLATION
+        | ERROR_FILE_CORRUPT
+        | ERROR_CANT_ACCESS_FILE => QueryFailed::Refused,
+        _ => QueryFailed::Other,
     }
 }
 

@@ -66,9 +66,16 @@ pub struct Status {
     pub reparse_tag: u32,
 }
 
-/// A status query that failed for another reason than a missing object.
+/// Why a status query failed. A missing object is not a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct QueryFailed;
+pub enum QueryFailed {
+    /// The object is there, and the system lets nobody ask about it: its rights do not allow it,
+    /// a program keeps it to itself, or it is damaged.
+    Refused,
+    /// Any other failure, such as a machine without resources or a device that does not answer:
+    /// it says nothing about the object.
+    Other,
+}
 
 /// `FILE_ATTRIBUTE_DIRECTORY`.
 pub const DIRECTORY: u32 = 0x10;
@@ -151,7 +158,7 @@ pub fn handle_stamp(file: &File) -> Option<Stamp> {
 /// when nothing is at the path (`ERROR_FILE_NOT_FOUND` or `ERROR_PATH_NOT_FOUND`); any other
 /// failure, and a path with a NUL, is [`QueryFailed`].
 pub fn file_status(path: &str) -> Result<Option<Status>, QueryFailed> {
-    let wide = WideString::path(path).ok_or(QueryFailed)?;
+    let wide = WideString::path(path).ok_or(QueryFailed::Other)?;
     #[cfg(windows)]
     {
         windows::status_at(&wide)
@@ -159,7 +166,7 @@ pub fn file_status(path: &str) -> Result<Option<Status>, QueryFailed> {
     #[cfg(not(windows))]
     {
         let _ = wide;
-        Err(QueryFailed)
+        Err(QueryFailed::Other)
     }
 }
 

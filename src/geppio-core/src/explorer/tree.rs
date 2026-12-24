@@ -173,13 +173,13 @@ pub fn key(session: &ExplorerSession, rows: &[Row<'_>], index: usize, key: Key) 
     }
 }
 
-/// Enter, Space or a click: a folder toggles, a file opens, a blocked entry does nothing
-/// (the session's `open` ignores it).
+/// Enter, Space or a click: a folder toggles, a file opens, and a blocked entry or one that
+/// the system gives no access to does nothing (the session's `open` ignores it).
 pub fn activate(node: &ExplorerNode) -> KeyEffect {
     match node.kind {
         NodeKind::Directory => KeyEffect::Toggle(node.id),
         NodeKind::File => KeyEffect::Open(node.id),
-        NodeKind::Blocked => KeyEffect::None,
+        NodeKind::Blocked | NodeKind::Unavailable => KeyEffect::None,
     }
 }
 
@@ -193,6 +193,23 @@ pub fn indent(level: usize, width: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_folder_and_a_file_do_something() {
+        let done = |kind: NodeKind| {
+            assert_eq!(NodeKind::parse(kind.as_str()), Some(kind));
+            activate(&ExplorerNode {
+                id: NodeId(1),
+                name: "x".into(),
+                kind,
+            })
+        };
+        assert_eq!(done(NodeKind::Directory), KeyEffect::Toggle(NodeId(1)));
+        assert_eq!(done(NodeKind::File), KeyEffect::Open(NodeId(1)));
+        for kind in [NodeKind::Blocked, NodeKind::Unavailable] {
+            assert_eq!(done(kind), KeyEffect::None);
+        }
+    }
 
     #[test]
     fn indentation_is_capped_by_the_width() {

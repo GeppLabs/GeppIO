@@ -21,7 +21,7 @@ use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
 use geppio_core::explorer::{Changed, ExplorerError, FileId};
 use geppio_fs::ListedName;
-use geppio_platform::ListRefusal;
+use geppio_platform::{ListRefusal, QueryFailed};
 
 /// The verbatim form of a drive path (`C:\x` → `\\?\C:\x`). The core only hands out
 /// lexical drive paths; anything else is refused rather than guessed.
@@ -103,20 +103,23 @@ impl ExplorerFs for HostFs {
         status(path)?.ok_or(ExplorerError::Unavailable)
     }
 
-    /// `lstat` of the entry the folder named last: `Ok(None)` when it is gone. The folder's own
-    /// handle answers for it whatever `path` leads to by now, but for an entry that has to be
-    /// opened, which is found by its path.
+    /// `lstat` of the entry the folder named last: `Ok(None)` when it is gone, and
+    /// [`Stat::REFUSED`] when the system gives no access to it. The folder's own handle answers
+    /// for it whatever `path` leads to by now, but for an entry that has to be opened, which is
+    /// found by its path.
     fn lstat_entry(
         &mut self,
         dir: &mut Self::Dir,
         path: &str,
     ) -> Result<Option<Stat>, ExplorerError> {
-        match dir {
-            HostDir::Held(listing) => listing
-                .status()
-                .map(|status| status.map(stat_of))
-                .map_err(|_| ExplorerError::Unavailable),
-            HostDir::Named(..) => status(path),
+        let told = match dir {
+            HostDir::Held(listing) => listing.status(),
+            HostDir::Named(..) => geppio_platform::file_status(&verbatim(path)?),
+        };
+        match told {
+            Ok(told) => Ok(told.map(stat_of)),
+            Err(QueryFailed::Refused) => Ok(Some(Stat::REFUSED)),
+            Err(QueryFailed::Other) => Err(ExplorerError::Unavailable),
         }
     }
 

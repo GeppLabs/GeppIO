@@ -110,7 +110,7 @@ fn a_listing_gives_the_statuses_that_opens_give() {
     // Nothing of a batch is left for the reader of the next answer.
     assert!(listing.inner.batch.bytes().iter().all(|byte| *byte == 0));
     assert!(listing.next_name().is_none(), "the end is the end");
-    assert_eq!(listing.status(), Err(QueryFailed), "of no entry");
+    assert_eq!(listing.status(), Err(QueryFailed::Other), "of no entry");
 
     #[allow(clippy::permissions_set_readonly_false)]
     fixed.set_readonly(false);
@@ -122,7 +122,11 @@ fn an_empty_folder_names_nothing_and_naming_opens_nothing() {
     let scratch = Scratch::new("list-empty");
     fs::create_dir(scratch.path("empty")).unwrap();
     let mut empty = open(&scratch.path("empty"));
-    assert_eq!(empty.status(), Err(QueryFailed), "no entry named yet");
+    assert_eq!(
+        empty.status(),
+        Err(QueryFailed::Other),
+        "no entry named yet"
+    );
     assert!(empty.next_name().is_none());
     // Whoever lists decides which names to ask about: until then none is opened.
     let mut listing = open(&scratch.folder());
@@ -468,7 +472,7 @@ fn batches_that_name_nothing_end_as_a_failure() {
     for again in [2, 1_000] {
         assert_eq!(
             listed(again),
-            (Some(Err(QueryFailed)), true),
+            (Some(Err(QueryFailed::Other)), true),
             "{again} more"
         );
     }
@@ -485,7 +489,7 @@ fn a_name_that_leads_elsewhere_has_no_status() {
     assert_eq!(named(&mut listing).as_deref(), Some("in"));
     for name in [r"in\a.txt", "in/a.txt", "z.txt:s", "z.txt\0", ".", "..", ""] {
         listing.inner.name = name.encode_utf16().collect();
-        assert_eq!(listing.status(), Err(QueryFailed), "{name:?}");
+        assert_eq!(listing.status(), Err(QueryFailed::Other), "{name:?}");
     }
     assert_eq!(listing.opened(), 0);
 }
@@ -677,14 +681,17 @@ fn an_entry_that_may_not_be_opened_is_refused_as_by_an_open() {
     let _denied = Denied::new(scratch.plain("b"));
     assert_eq!(
         file_status(&scratch.path("b")),
-        Err(QueryFailed),
+        Err(QueryFailed::Refused),
         "the control; a process that uses the right to back files up can open it"
     );
     let mut listing = open(&scratch.folder());
     let mut told = Vec::new();
     while let Some(name) = named(&mut listing) {
-        told.push((name, listing.status().is_ok()));
+        told.push((name, listing.status().err()));
     }
-    let expected = [("a", true), ("b", false), ("c", true)];
-    assert_eq!(told, expected.map(|(name, ok)| (name.to_owned(), ok)));
+    let expected = [("a", None), ("b", Some(QueryFailed::Refused)), ("c", None)];
+    assert_eq!(
+        told,
+        expected.map(|(name, failed)| (name.to_owned(), failed))
+    );
 }

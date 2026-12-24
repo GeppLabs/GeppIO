@@ -103,10 +103,11 @@ fn a_listing_builds_paths_by_operation_not_by_entry() {
         (listing, store.take_built())
     };
     // A listing: the folder's, before and after its enumeration. A creation: the target's, the
-    // folder's twice in the listing before it and twice in its checks, and when the file joins
-    // it. In a folder known not to have changed, the same without the listing's.
-    assert_eq!(built(10, false), (2, 1 + 2 + 2 + 1));
-    assert_eq!(built(10, true), (2, 1 + 2 + 1));
+    // folder's when it is checked before its time is asked, twice in the listing before it and
+    // twice in its checks, and when the file joins it. In a folder known not to have changed,
+    // the same without the listing's.
+    assert_eq!(built(10, false), (2, 1 + 1 + 2 + 2 + 1));
+    assert_eq!(built(10, true), (2, 1 + 1 + 2 + 1));
     for times in [false, true] {
         assert_eq!(built(3_000, times), built(10, times));
     }

@@ -53,13 +53,17 @@ impl<D: Disk> std::fmt::Debug for Root<D> {
     }
 }
 
-/// Every folder from the volume down to `path` is a plain folder; the identity of `path`.
+/// Every folder from the volume down to `path` is a plain folder; the identity of `path`. They
+/// are asked about in that order, and nothing below a link is: what a link leads to can be on
+/// another computer.
 pub(crate) fn plain_chain<D: Disk>(disk: &D, path: &AbsPath) -> Result<Identity, FsError> {
+    let mut way: Vec<AbsPath> = path.ancestors().collect();
+    way.reverse();
     let mut identity = None;
-    for folder in path.ancestors() {
-        let entry = disk.status(&folder)?.ok_or(FsError::Missing)?;
+    for folder in &way {
+        let entry = disk.status(folder)?.ok_or(FsError::Missing)?;
         entry.plain_folder()?;
-        identity.get_or_insert(entry.witness.identity);
+        identity = Some(entry.witness.identity);
     }
     identity.ok_or(FsError::Missing)
 }

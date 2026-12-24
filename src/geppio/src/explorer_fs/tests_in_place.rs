@@ -7,6 +7,7 @@ use geppio_core::explorer::{ExplorerFs, write};
 use super::tests::{Scratch, child, children, listed_by, listing, listing_of, select};
 use super::writes::run_before_write;
 use super::*;
+use crate::host_fs::asked::{note, noted};
 use crate::i18n::Text;
 
 /// Waits until the folder at `relative` last changed long enough ago for a listing of it to be
@@ -131,6 +132,44 @@ fn a_folder_never_opened_is_listed_once() {
     let shown: Vec<&str> = shown.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(shown, ["a.txt", "b.txt"]);
     assert!(o.session.is_expanded(sub));
+}
+
+/// A folder above the listed one became a link, which leads to that very folder. No write is made
+/// there, and the questions about the way end at the link: what it leads to can be on another
+/// computer.
+#[test]
+fn a_write_below_a_new_link_asks_nothing_below_it() {
+    let mut scratch = Scratch::new("write-below-a-link").expect("scratch folder");
+    scratch.dir(r"a\b");
+    scratch.file(r"a\b\one.txt");
+    rest(&scratch, r"a\b");
+    let mut o = select(&scratch, scratch.text(""));
+    let a = child(&o, "a");
+    o = counted(&scratch, o, Op::Toggle(a, NodeKind::Directory)).0;
+    let b = listed_in(&o, a, "b");
+    o = counted(&scratch, o, Op::Toggle(b, NodeKind::Directory)).0;
+    let one = listed_in(&o, b, "one.txt");
+    std::fs::rename(scratch.root.join("a"), scratch.root.join("moved")).expect("it moves");
+    assert!(scratch.junction("a", "moved"), "mklink /J must succeed");
+    let link = scratch.text("a");
+    let below = format!(r"{link}\");
+    for op in [
+        asked(Mutation::CreateFile, (b, Some(a)), "new.txt"),
+        asked(Mutation::CreateDirectory, (b, Some(a)), "new"),
+        asked(Mutation::RenameFile, (one, Some(b)), "two.txt"),
+    ] {
+        note();
+        o = counted(&scratch, o, op).0;
+        let questions = noted();
+        assert!(questions.contains(&link), "it asked about the link");
+        let further = questions.iter().find(|path| path.starts_with(&below));
+        assert_eq!(further, None);
+    }
+    let left = std::fs::read_dir(scratch.root.join(r"moved\b")).expect("the folder");
+    let left: Vec<_> = left
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(left, ["one.txt"], "nothing was written");
 }
 
 /// A write asked in the folder `in`: of the file called so, or of the folder; the new name; how

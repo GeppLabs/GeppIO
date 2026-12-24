@@ -29,7 +29,7 @@ pub(super) enum Reading {
 }
 
 fn status(path: &str) -> Result<Option<Status>, QueryFailed> {
-    file_status(&verbatim(path).map_err(|_| QueryFailed)?)
+    file_status(&verbatim(path).map_err(|_| QueryFailed::Other)?)
 }
 
 /// What stands between the drive and the file at `path`, if it is not the folders the file was
@@ -47,7 +47,7 @@ fn in_the_way(path: &str) -> Option<Seen> {
             }
             Ok(Some(_)) => {}
             Ok(None) => return Some(Seen::Missing),
-            Err(QueryFailed) => return Some(Seen::Unknown),
+            Err(_) => return Some(Seen::Unknown),
         }
     }
     None
@@ -64,7 +64,7 @@ pub(super) fn look(path: &str, stamp: Stamp, size: u64) -> Seen {
         Ok(Some(now)) if now.stamp.attributes & ELSEWHERE != 0 => Seen::NotLocal,
         Ok(Some(_)) => Seen::Different,
         Ok(None) => Seen::Missing,
-        Err(QueryFailed) => Seen::Unknown,
+        Err(_) => Seen::Unknown,
     }
 }
 

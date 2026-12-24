@@ -22,6 +22,8 @@ pub enum StatKind {
     Link,
     /// Anything else (device, socket, FIFO...).
     Other,
+    /// An entry that the system gives no access to ([`Stat::REFUSED`]).
+    Refused,
 }
 
 /// One `lstat` result. `identity` is the host's stable native identity of the object; it must
@@ -34,12 +36,23 @@ pub struct Stat {
     pub identity: FileId,
 }
 
-/// How a listing shows an `lstat` result: a directory, a file with exactly one link, or a
-/// blocked entry.
+impl Stat {
+    /// What a listing is told of an entry that the system gives no access to: its folder names
+    /// it, and nothing else is known.
+    pub const REFUSED: Self = Self {
+        kind: StatKind::Refused,
+        links: 0,
+        identity: FileId::UNTOLD,
+    };
+}
+
+/// How a listing shows an `lstat` result: a directory, a file with exactly one link, an entry
+/// that the system gives no access to, or a blocked one.
 pub fn classify(kind: StatKind, links: u64) -> NodeKind {
     match kind {
         StatKind::Directory => NodeKind::Directory,
         StatKind::File if links == 1 => NodeKind::File,
+        StatKind::Refused => NodeKind::Unavailable,
         _ => NodeKind::Blocked,
     }
 }
@@ -113,5 +126,7 @@ mod tests {
         );
         assert_eq!(classify(StatKind::File, 2), NodeKind::Blocked);
         assert_eq!(classify(StatKind::Link, 1), NodeKind::Blocked);
+        let refused = Stat::REFUSED;
+        assert_eq!(classify(refused.kind, refused.links), NodeKind::Unavailable);
     }
 }

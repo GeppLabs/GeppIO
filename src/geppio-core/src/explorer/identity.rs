@@ -22,6 +22,15 @@ pub struct FileId {
 }
 
 impl FileId {
+    /// What stands for the identity of an entry that the system gives no access to. It is no
+    /// object's: such an entry is never opened, and nothing is compared with it but another
+    /// listing of the same name.
+    pub const UNTOLD: Self = Self {
+        volume: 0,
+        index: 0,
+        created: 0,
+    };
+
     /// The identity whose text is `text`, if it is one, exactly as [`Self`] writes it.
     pub fn parse(text: &str) -> Option<Self> {
         let mut parts = text.split(':').map(number);

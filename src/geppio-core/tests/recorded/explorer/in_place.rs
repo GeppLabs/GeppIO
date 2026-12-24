@@ -327,6 +327,19 @@ fn a_write_in_a_folder_never_listed_is_refused() {
     watched.check();
 }
 
+/// A folder is asked for its time only below folders that were verified. When one above it became
+/// a link, even one that leads to that very folder, nothing is known of it.
+#[test]
+fn a_folder_below_a_link_is_not_asked_for_its_time() {
+    let mut watched = project();
+    watched.fs.rest();
+    watched.list(FOLDER);
+    assert!(current(&mut watched, FOLDER), "the control");
+    let above = watched.fs.entries.get_mut(&units(r"C:\p"));
+    above.expect("a folder").kind = FakeKind::Link;
+    assert!(!current(&mut watched, FOLDER));
+}
+
 /// A name another program took is refused before anything is written: the folder's time is
 /// another one, so it is listed first. A name that program freed can be used.
 #[test]

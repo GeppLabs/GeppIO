@@ -59,22 +59,26 @@ pub use write::{Mutation, Outcome, Receipt};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(pub u64);
 
-/// What a listed entry is (`ExplorerNode['kind']`). `Blocked` is a link, hardlinked file or
-/// special file: shown disabled, never traversed or opened.
+/// What a listed entry is (`ExplorerNode['kind']`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NodeKind {
     Directory,
     File,
+    /// A link, hardlinked file or special file: shown disabled, never traversed or opened.
     Blocked,
+    /// An entry that the system gives no access to, so that nothing proves what it is: shown
+    /// disabled by its name, never traversed or opened.
+    Unavailable,
 }
 
 impl NodeKind {
-    /// The stable spelling (`'directory' | 'file' | 'blocked'`).
+    /// The stable spelling (`'directory' | 'file' | 'blocked' | 'unavailable'`).
     pub fn as_str(self) -> &'static str {
         match self {
             NodeKind::Directory => "directory",
             NodeKind::File => "file",
             NodeKind::Blocked => "blocked",
+            NodeKind::Unavailable => "unavailable",
         }
     }
     /// The kind spelled `text`, if any.
@@ -83,6 +87,7 @@ impl NodeKind {
             "directory" => Some(NodeKind::Directory),
             "file" => Some(NodeKind::File),
             "blocked" => Some(NodeKind::Blocked),
+            "unavailable" => Some(NodeKind::Unavailable),
             _ => None,
         }
     }

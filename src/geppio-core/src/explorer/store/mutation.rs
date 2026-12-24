@@ -206,11 +206,13 @@ impl DirectoryStore {
     }
 
     /// Whether the listing held for the receiving folder is still what the folder holds: the
-    /// folder's change time is the one the listing is known as of. Otherwise, a folder never
-    /// listed and a file system without such times included, the host lists the folder before
-    /// [`Self::authorize`], so that the write is checked against what is there now.
+    /// folder's change time is the one the listing is known as of. The folder is verified before
+    /// it is asked for its time ([`Self::verify_parent`]), which would be asked through a link
+    /// above it. Otherwise, a folder never listed, one that is refused and a file system without
+    /// such times included, the host lists the folder before [`Self::authorize`], so that the
+    /// write is checked against what is there now.
     pub fn current(&self, target: &MutationTarget, fs: &mut impl ExplorerFs) -> bool {
-        self.known(target, fs).is_some()
+        self.verify_parent(target, fs).is_ok() && self.known(target, fs).is_some()
     }
 
     /// The receiving folder's change time now, when the listing held for it is known as of that

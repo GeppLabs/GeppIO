@@ -231,7 +231,7 @@ impl Source {
         let map = badges.and_then(|badges| match node.kind {
             NodeKind::Directory => Some(&badges.folders),
             NodeKind::File => Some(&badges.files),
-            NodeKind::Blocked => None,
+            NodeKind::Blocked | NodeKind::Unavailable => None,
         });
         let badge = map
             .filter(|map| !map.is_empty())
@@ -245,12 +245,18 @@ impl Source {
         } else {
             name.clone()
         };
+        let refused = match node.kind {
+            NodeKind::Directory | NodeKind::File => None,
+            NodeKind::Blocked => Some(Msg::ExplorerRowUnsupported),
+            NodeKind::Unavailable => Some(Msg::ExplorerRowUnavailable),
+        };
         Prepared::Node {
             id,
             kind: node.kind,
             name,
             label,
             badge,
+            refused: refused.map(|reason| tr.t(reason)),
         }
     }
 

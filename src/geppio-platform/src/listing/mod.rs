@@ -109,7 +109,7 @@ impl FolderListing {
         }
         #[cfg(not(windows))]
         {
-            Err(QueryFailed)
+            Err(QueryFailed::Other)
         }
     }
 

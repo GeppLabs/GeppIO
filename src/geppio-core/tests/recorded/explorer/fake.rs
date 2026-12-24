@@ -88,12 +88,16 @@ pub struct Times {
 /// target) but is never enumerated. Identities are `7:{ino}:{ino * 1000}`. It records what
 /// each call of the page hook was told (`pages`) and stops the listing at the call
 /// `stop_at` (counted from 1 over `pages`); at the call `replace_at` names, the object at its
-/// path becomes another one. It counts the folders opened to be listed (`opened`), and keeps
-/// no change times until a test asks for them ([`FakeFs::keep_times`]).
+/// path becomes another one. It gives no access to the objects at the paths `refused`, and
+/// answers `fails` when a listing asks about the entry at its path. It counts the folders opened
+/// to be listed (`opened`), and keeps no change times until a test asks for them
+/// ([`FakeFs::keep_times`]).
 pub struct FakeFs {
     pub entries: HashMap<Vec<u16>, FakeEntry>,
     pub canonical: HashMap<String, String>,
     pub unreadable: HashSet<Vec<u16>>,
+    pub refused: HashSet<Vec<u16>>,
+    pub fails: Option<(&'static str, ExplorerError)>,
     pub ino: u64,
     pub pages: Vec<usize>,
     pub stop_at: Option<usize>,
@@ -125,6 +129,8 @@ impl FakeFs {
             entries: HashMap::from([(units("C:\\"), root)]),
             canonical: HashMap::new(),
             unreadable: HashSet::new(),
+            refused: HashSet::new(),
+            fails: None,
             ino: 1,
             pages: Vec::new(),
             stop_at: None,
@@ -249,10 +255,11 @@ impl FakeFs {
 impl ExplorerFs for FakeFs {
     type Dir = std::vec::IntoIter<Vec<u16>>;
     fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
-        let entry = self
-            .entries
-            .get(&units(path))
-            .ok_or(ExplorerError::Unavailable)?;
+        let key = units(path);
+        if self.refused.contains(&key) {
+            return Err(ExplorerError::Unavailable);
+        }
+        let entry = self.entries.get(&key).ok_or(ExplorerError::Unavailable)?;
         let kind = match entry.kind {
             FakeKind::Directory => StatKind::Directory,
             FakeKind::File => StatKind::File,
@@ -264,6 +271,19 @@ impl ExplorerFs for FakeFs {
             links: entry.links,
             identity: entry.identity(),
         })
+    }
+    fn lstat_entry(
+        &mut self,
+        _: &mut Self::Dir,
+        path: &str,
+    ) -> Result<Option<Stat>, ExplorerError> {
+        if let Some((_, failure)) = self.fails.filter(|(at, _)| *at == path) {
+            return Err(failure);
+        }
+        if self.refused.contains(&units(path)) {
+            return Ok(Some(Stat::REFUSED));
+        }
+        self.lstat(path).map(Some)
     }
     fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
         if !self.entries.contains_key(&units(path)) {

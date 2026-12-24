@@ -865,7 +865,7 @@
     {
       "case": 3,
       "result": {
-        "calls": [["lstat", "C:\\a"], ["lstat", "C:\\"], ["realpath", "C:\\a"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\a"], ["realpath", "C:\\a"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -874,9 +874,9 @@
       "case": 4,
       "result": {
         "calls": [
-          ["lstat", "C:\\a\\b"],
-          ["lstat", "C:\\a"],
           ["lstat", "C:\\"],
+          ["lstat", "C:\\a"],
+          ["lstat", "C:\\a\\b"],
           ["realpath", "C:\\a\\b"]
         ],
         "chain": "7:1:1000/7:1:1000/7:1:1000",
@@ -887,10 +887,10 @@
       "case": 5,
       "result": {
         "calls": [
-          ["lstat", "c:\\Users\\Café\\😀 proj"],
-          ["lstat", "c:\\Users\\Café"],
-          ["lstat", "c:\\Users"],
           ["lstat", "c:\\"],
+          ["lstat", "c:\\Users"],
+          ["lstat", "c:\\Users\\Café"],
+          ["lstat", "c:\\Users\\Café\\😀 proj"],
           ["realpath", "c:\\Users\\Café\\😀 proj"]
         ],
         "chain": "7:1:1000/7:1:1000/7:1:1000/7:1:1000",
@@ -927,21 +927,21 @@
     {
       "case": 33,
       "result": {
-        "calls": [["lstat", "C:\\ a"], ["lstat", "C:\\"], ["realpath", "C:\\ a"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\ a"], ["realpath", "C:\\ a"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
     },
     {"case": 34, "result": {"calls": [], "code": "unsupported", "ok": false}},
-    {"case": 35, "result": {"calls": [["lstat", "C:\\CON\\x"]], "code": "unsupported", "ok": false}},
+    {"case": 35, "result": {"calls": [], "code": "unsupported", "ok": false}},
     {"case": 36, "result": {"calls": [], "code": "unsupported", "ok": false}},
     {"case": 37, "result": {"calls": [], "code": "unsupported", "ok": false}},
-    {"case": 38, "result": {"calls": [["lstat", "C:\\a:b\\c"]], "code": "unsupported", "ok": false}},
+    {"case": 38, "result": {"calls": [], "code": "unsupported", "ok": false}},
     {"case": 39, "result": {"calls": [], "code": "unsupported", "ok": false}},
     {
       "case": 40,
       "result": {
-        "calls": [["lstat", "C:\\.git"], ["lstat", "C:\\"], ["realpath", "C:\\.git"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\.git"], ["realpath", "C:\\.git"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -950,10 +950,10 @@
       "case": 41,
       "result": {
         "calls": [
-          ["lstat", "C:\\x\\.GIT\\y"],
-          ["lstat", "C:\\x\\.GIT"],
-          ["lstat", "C:\\x"],
           ["lstat", "C:\\"],
+          ["lstat", "C:\\x"],
+          ["lstat", "C:\\x\\.GIT"],
+          ["lstat", "C:\\x\\.GIT\\y"],
           ["realpath", "C:\\x\\.GIT\\y"]
         ],
         "chain": "7:1:1000/7:1:1000/7:1:1000/7:1:1000",
@@ -973,7 +973,7 @@
     {
       "case": 52,
       "result": {
-        "calls": [["lstat", 258], ["lstat", "C:\\"], ["realpath", 258]],
+        "calls": [["lstat", "C:\\"], ["lstat", 258], ["realpath", 258]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -984,51 +984,51 @@
       "case": 55,
       "result": {
         "calls": [
-          ["lstat", 8192],
-          ["lstat", 8042],
-          ["lstat", 7841],
-          ["lstat", 7640],
-          ["lstat", 7439],
-          ["lstat", 7238],
-          ["lstat", 7037],
-          ["lstat", 6836],
-          ["lstat", 6635],
-          ["lstat", 6434],
-          ["lstat", 6233],
-          ["lstat", 6032],
-          ["lstat", 5831],
-          ["lstat", 5630],
-          ["lstat", 5429],
-          ["lstat", 5228],
-          ["lstat", 5027],
-          ["lstat", 4826],
-          ["lstat", 4625],
-          ["lstat", 4424],
-          ["lstat", 4223],
-          ["lstat", 4022],
-          ["lstat", 3821],
-          ["lstat", 3620],
-          ["lstat", 3419],
-          ["lstat", 3218],
-          ["lstat", 3017],
-          ["lstat", 2816],
-          ["lstat", 2615],
-          ["lstat", 2414],
-          ["lstat", 2213],
-          ["lstat", 2012],
-          ["lstat", 1811],
-          ["lstat", 1610],
-          ["lstat", 1409],
-          ["lstat", 1208],
-          ["lstat", 1007],
-          ["lstat", 806],
-          ["lstat", 605],
-          ["lstat", 404],
+          ["lstat", "C:\\"],
           [
             "lstat",
             "C:\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
           ],
-          ["lstat", "C:\\"],
+          ["lstat", 404],
+          ["lstat", 605],
+          ["lstat", 806],
+          ["lstat", 1007],
+          ["lstat", 1208],
+          ["lstat", 1409],
+          ["lstat", 1610],
+          ["lstat", 1811],
+          ["lstat", 2012],
+          ["lstat", 2213],
+          ["lstat", 2414],
+          ["lstat", 2615],
+          ["lstat", 2816],
+          ["lstat", 3017],
+          ["lstat", 3218],
+          ["lstat", 3419],
+          ["lstat", 3620],
+          ["lstat", 3821],
+          ["lstat", 4022],
+          ["lstat", 4223],
+          ["lstat", 4424],
+          ["lstat", 4625],
+          ["lstat", 4826],
+          ["lstat", 5027],
+          ["lstat", 5228],
+          ["lstat", 5429],
+          ["lstat", 5630],
+          ["lstat", 5831],
+          ["lstat", 6032],
+          ["lstat", 6233],
+          ["lstat", 6434],
+          ["lstat", 6635],
+          ["lstat", 6836],
+          ["lstat", 7037],
+          ["lstat", 7238],
+          ["lstat", 7439],
+          ["lstat", 7640],
+          ["lstat", 7841],
+          ["lstat", 8042],
+          ["lstat", 8192],
           ["realpath", 8192]
         ],
         "chain": "7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000/7:1:1000",
@@ -1040,7 +1040,7 @@
     {
       "case": 58,
       "result": {
-        "calls": [["lstat", "C:\\Proj"], ["lstat", "C:\\"], ["realpath", "C:\\Proj"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\Proj"], ["realpath", "C:\\Proj"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -1048,7 +1048,7 @@
     {
       "case": 59,
       "result": {
-        "calls": [["lstat", "C:\\proj"], ["lstat", "C:\\"], ["realpath", "C:\\proj"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\proj"], ["realpath", "C:\\proj"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -1056,7 +1056,7 @@
     {
       "case": 60,
       "result": {
-        "calls": [["lstat", "C:\\a"], ["lstat", "C:\\"], ["realpath", "C:\\a"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\a"], ["realpath", "C:\\a"]],
         "code": "unsupported",
         "ok": false
       }
@@ -1064,7 +1064,7 @@
     {
       "case": 61,
       "result": {
-        "calls": [["lstat", "C:\\a"], ["lstat", "C:\\"], ["realpath", "C:\\a"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\a"], ["realpath", "C:\\a"]],
         "code": "unsupported",
         "ok": false
       }
@@ -1072,7 +1072,7 @@
     {
       "case": 62,
       "result": {
-        "calls": [["lstat", "C:\\İ"], ["lstat", "C:\\"], ["realpath", "C:\\İ"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\İ"], ["realpath", "C:\\İ"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -1080,7 +1080,7 @@
     {
       "case": 63,
       "result": {
-        "calls": [["lstat", "C:\\ΣΑΣ"], ["lstat", "C:\\"], ["realpath", "C:\\ΣΑΣ"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\ΣΑΣ"], ["realpath", "C:\\ΣΑΣ"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -1088,7 +1088,7 @@
     {
       "case": 64,
       "result": {
-        "calls": [["lstat", "C:\\straße"], ["lstat", "C:\\"], ["realpath", "C:\\straße"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\straße"], ["realpath", "C:\\straße"]],
         "code": "unsupported",
         "ok": false
       }
@@ -1096,7 +1096,7 @@
     {
       "case": 65,
       "result": {
-        "calls": [["lstat", "C:\\K"], ["lstat", "C:\\"], ["realpath", "C:\\K"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\K"], ["realpath", "C:\\K"]],
         "chain": "7:1:1000/7:1:1000",
         "ok": true
       }
@@ -1104,7 +1104,7 @@
     {
       "case": 66,
       "result": {
-        "calls": [["lstat", "C:\\a"], ["lstat", "C:\\"], ["realpath", "C:\\a"]],
+        "calls": [["lstat", "C:\\"], ["lstat", "C:\\a"], ["realpath", "C:\\a"]],
         "code": "unsupported",
         "ok": false
       }

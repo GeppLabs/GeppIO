@@ -20,8 +20,10 @@ pub trait ExplorerFs {
     /// `lstat` of the entry `dir` named last ([`Self::next_entry`]), whose path is `path`; a
     /// host that can answers for the entry of the open folder, wherever the path leads by now.
     /// `Ok(None)` when it is there no more (it went between the enumeration and its
-    /// inspection), which the listing skips; any other failure as [`Self::lstat`]'s, a stop
-    /// ([`ExplorerError::Canceled`]) included. By default, [`Self::lstat`]'s answer.
+    /// inspection), which the listing skips; [`Stat::REFUSED`] when it is the system that gives
+    /// no access to it, which the listing shows by its name alone. A failure that says nothing
+    /// about the entry is as [`Self::lstat`]'s and ends the listing, as a stop
+    /// ([`ExplorerError::Canceled`]) does. By default, [`Self::lstat`]'s answer.
     fn lstat_entry(
         &mut self,
         dir: &mut Self::Dir,
@@ -99,10 +101,13 @@ pub struct Evidence {
     pub chain: String,
 }
 
-/// Path inspection: the [`paths::lexical`] rules, then every lexical ancestor up to
-/// the volume root is a [`names::shown`] component and an `lstat`-ed directory that is not a
-/// link (the target being a single-link file for [`Expect::File`]), then the canonical path
-/// may differ only in case.
+/// Path inspection: the [`paths::lexical`] rules and the [`names::shown`] rule of every
+/// component; then, from the volume root down to the target, each is an `lstat`-ed directory that
+/// is not a link (the target being a single-link file for [`Expect::File`]); then the canonical
+/// path may differ only in case.
+///
+/// The way down matters: a question about a path is answered through the links above it, and
+/// what a link leads to can be on another computer. Nothing below a link is asked about.
 pub fn inspect(
     path: &str,
     expect: Expect,
@@ -111,11 +116,15 @@ pub fn inspect(
     if !paths::lexical(path) {
         return Err(ExplorerError::Unsupported);
     }
-    let mut chain = Vec::new();
+    let mut way = Vec::new();
     for (current, name) in paths::ancestors(path) {
         if name.is_some_and(|name| names::shown(name).is_err()) {
             return Err(ExplorerError::Unsupported);
         }
+        way.push(current);
+    }
+    let mut chain = Vec::with_capacity(way.len());
+    for current in way.into_iter().rev() {
         let stat = fs.lstat(current)?;
         let wrong = if current == path && expect == Expect::File {
             stat.kind != StatKind::File || stat.links != 1
@@ -133,6 +142,103 @@ pub fn inspect(
     }
     Ok(Evidence {
         path: path.to_owned(),
-        chain: identity::chain(chain.into_iter(), None),
+        chain: identity::chain(chain.into_iter().rev(), None),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A volume of plain folders with one link and, maybe, a file: every question is noted.
+    struct Asked<'a> {
+        link: &'a str,
+        file: &'a str,
+        asked: Vec<String>,
+    }
+
+    impl ExplorerFs for Asked<'_> {
+        type Dir = ();
+        fn lstat(&mut self, path: &str) -> Result<Stat, ExplorerError> {
+            self.asked.push(path.to_owned());
+            let kind = match path {
+                _ if path == self.link => StatKind::Link,
+                _ if path == self.file => StatKind::File,
+                _ => StatKind::Directory,
+            };
+            Ok(Stat {
+                kind,
+                links: 1,
+                identity: id(self.asked.len()),
+            })
+        }
+        fn realpath(&mut self, path: &str) -> Result<String, ExplorerError> {
+            self.asked.push(format!("realpath {path}"));
+            Ok(path.to_owned())
+        }
+        fn open_dir(&mut self, _: &str, _: FileId) -> Result<(), ExplorerError> {
+            Err(ExplorerError::Unavailable)
+        }
+        fn next_entry(&mut self, _: &mut ()) -> Option<Result<ListedName, ExplorerError>> {
+            None
+        }
+    }
+
+    /// The identity of the object asked about at `place`, counted from one.
+    fn id(place: usize) -> FileId {
+        FileId {
+            volume: 1,
+            index: place as u64,
+            created: 0,
+        }
+    }
+
+    const WAY: [&str; 4] = [r"C:\", r"C:\work", r"C:\work\app", r"C:\work\app\notes.txt"];
+
+    fn asked(expect: Expect, link: &str) -> (Result<Evidence, ExplorerError>, Vec<String>) {
+        let file = if expect == Expect::File { WAY[3] } else { "" };
+        let asked = Vec::new();
+        let mut fs = Asked { link, file, asked };
+        (inspect(WAY[3], expect, &mut fs), fs.asked)
+    }
+
+    /// With a link at each place of the way, the target included, the questions go from the
+    /// volume down to the link and end there.
+    #[test]
+    fn nothing_below_a_link_is_asked_about() {
+        for expect in [Expect::File, Expect::Directory] {
+            for (place, link) in WAY.into_iter().enumerate() {
+                let (found, asked) = asked(expect, link);
+                assert_eq!(found, Err(ExplorerError::Unsupported), "{link}");
+                assert_eq!(asked, WAY[..=place], "{link}");
+            }
+        }
+    }
+
+    /// The canonical path, which the system finds through every link, is asked for last. The
+    /// evidence names the target first.
+    #[test]
+    fn a_plain_way_is_asked_down_and_its_evidence_is_named_up() {
+        let (found, asked) = asked(Expect::File, "");
+        assert_eq!(asked[..4], WAY);
+        assert_eq!(asked[4..], [format!("realpath {}", WAY[3])]);
+        let up = [4, 3, 2, 1].map(id);
+        assert_eq!(
+            found.map(|evidence| evidence.chain),
+            Ok(identity::chain(up.into_iter(), None))
+        );
+    }
+
+    /// A component that no name of a held path may be is refused before any question.
+    #[test]
+    fn a_refused_name_anywhere_asks_nothing() {
+        for path in [r"C:\CON\x", r"C:\work\a:b\c", r"C:\work\NUL"] {
+            let (link, file) = ("", "");
+            let asked = Vec::new();
+            let mut fs = Asked { link, file, asked };
+            let found = inspect(path, Expect::Directory, &mut fs);
+            assert_eq!(found, Err(ExplorerError::Unsupported), "{path}");
+            assert_eq!(fs.asked, [""; 0], "{path}");
+        }
+    }
 }

@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.84
+
+- A folder with a file or folder you have no access to now lists in the Explorer. That item shows dimmed, and its tooltip says "the system gives no access to this item". Before, the whole folder was refused with "Could not read the folder or item."
+- Items that the Explorer cannot use (links, files with more than one name on the disk and, now, items you have no access to) now tell a screen reader what their tooltip says, after their name.
+- When GeppIO checks a path of the project, it now starts at the drive and stops at the first link. Before, it asked about the path first, which could reach another computer through a link to a network place.
+
 ## 0.2.0-beta.83
 
 - The Explorer shows up to 300,000 items at a time, three times as many as before. Beyond that it says "The Explorer shows at most 300,000 items. Open a smaller folder."

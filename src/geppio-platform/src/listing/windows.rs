@@ -334,7 +334,7 @@ impl Listing {
                 }
                 if !self.ended {
                     let any = entries(self.folder.as_handle(), GO_ON, &mut self.batch);
-                    self.ended = !any.map_err(|_| QueryFailed)?;
+                    self.ended = !any.map_err(|_| QueryFailed::Other)?;
                 }
                 if self.ended {
                     return Ok(false);
@@ -354,7 +354,7 @@ impl Listing {
                 None if at == 0 => {
                     self.nameless += 1;
                     if self.nameless > NAMELESS {
-                        return Err(QueryFailed);
+                        return Err(QueryFailed::Other);
                     }
                 }
                 None => {}
@@ -365,7 +365,7 @@ impl Listing {
     /// [`super::FolderListing::status`].
     pub(super) fn status(&mut self) -> Result<Option<Status>, QueryFailed> {
         if !bare(&self.name) {
-            return Err(QueryFailed);
+            return Err(QueryFailed::Other);
         }
         let ordinary = self.attributes & NOT_LOCAL == 0;
         let answer = if ordinary && self.way != Way::ByOpen {
@@ -429,7 +429,7 @@ impl Listing {
     /// gone.
     fn by_open(&mut self) -> Result<Option<Status>, QueryFailed> {
         self.opened += 1;
-        let path = WideString::from_units(&joined(&self.path, &self.name)).ok_or(QueryFailed)?;
-        status_at(&path)
+        let path = WideString::from_units(&joined(&self.path, &self.name));
+        status_at(&path.ok_or(QueryFailed::Other)?)
     }
 }

@@ -1,7 +1,7 @@
 //! Explorer (`cases/explorer.json`): the limits and messages, name and path rules, sorting,
-//! child lookup, folder listings, the grant's store, what it holds ([`held`]), what a write adds
-//! to it ([`writes`]) and when it lists nothing for one ([`in_place`]), the tree session and
-//! listings in pages ([`paging`]),
+//! child lookup, folder listings, the grant's store, what it holds ([`held`]), the entries that
+//! the system gives no access to ([`unavailable`]), what a write adds to it ([`writes`]) and when
+//! it lists nothing for one ([`in_place`]), the tree session and listings in pages ([`paging`]),
 //! run against the in-memory volume of [`fake`] with ids issued in order (`NodeId(n)` is the
 //! n-th id).
 
@@ -11,6 +11,7 @@ mod grant_copy;
 mod held;
 mod in_place;
 mod paging;
+mod unavailable;
 mod writes;
 
 use std::sync::Arc;
@@ -233,14 +234,10 @@ fn inspected_json(path: &str, canonical: Option<String>) -> Json {
         }
         Err(error) => refusal_json(error),
     };
-    // Nothing is inspected for a non-lexical path or a refused last component.
-    let target = paths::lexical(path).then(|| paths::basename(path));
-    let refused = target.is_some_and(|name| !name.is_empty() && names::shown(name).is_err());
-    assert_eq!(
-        fs.calls.is_empty(),
-        !paths::lexical(path) || refused,
-        "{path:?}: lexical"
-    );
+    // Nothing is asked of the system for a path that is not lexical or has a refused component.
+    let mut parts = paths::ancestors(path).filter_map(|(_, name)| name);
+    let refused = !paths::lexical(path) || parts.any(|part| names::shown(part).is_err());
+    assert_eq!(fs.calls.is_empty(), refused, "{path:?}: lexical");
     let calls = fs
         .calls
         .iter()

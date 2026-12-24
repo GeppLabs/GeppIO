@@ -45,7 +45,7 @@ pub(crate) type Intents = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 /// A shown row, prepared once per frame.
 #[derive(Clone, Debug)]
 pub(crate) enum Prepared {
-    /// A file, folder or entry the Explorer does not support.
+    /// A file, a folder, or an entry that nothing can be done with.
     Node {
         id: NodeId,
         kind: NodeKind,
@@ -55,6 +55,8 @@ pub(crate) enum Prepared {
         label: SharedString,
         /// The Git badge and its description, in the window's language.
         badge: Option<(SharedString, SharedString)>,
+        /// Why nothing can be done with the entry, in the window's language.
+        refused: Option<SharedString>,
     },
     /// A folder's line under it, in the window's language.
     Line {
@@ -82,11 +84,24 @@ impl Prepared {
         }
     }
 
-    /// The description read after the name: the Git badge's.
+    /// The description read after the name: why nothing can be done with the entry, or the Git
+    /// badge's.
     pub(crate) fn description(&self) -> Option<SharedString> {
         match self {
-            Self::Node { badge, .. } => badge.as_ref().map(|(_, d)| d.clone()),
+            Self::Node { badge, refused, .. } => {
+                let badge = badge.as_ref().map(|(_, description)| description);
+                refused.as_ref().or(badge).cloned()
+            }
             Self::Line { .. } | Self::Progress { .. } => None,
+        }
+    }
+
+    /// The row's tooltip: the name it shows, then its description.
+    fn title(&self, tr: Tr) -> SharedString {
+        let name = self.name();
+        match self.description() {
+            Some(description) => tr.f(Msg::ExplorerRowTitle, &[&name, &description]),
+            None => name,
         }
     }
 }
@@ -149,6 +164,7 @@ impl Look {
                 name,
                 label,
                 badge,
+                ..
             } => self.node(*id, *kind, name, label, badge.as_ref(), current, i),
             Prepared::Line { folder, line, text } => self.line(*folder, *line, text, i),
             Prepared::Progress {
@@ -399,23 +415,10 @@ impl Look {
         outline: bool,
         i: Ink,
     ) -> AnyElement {
-        let Prepared::Node {
-            id,
-            kind,
-            label,
-            badge,
-            ..
-        } = row
-        else {
+        let Prepared::Node { id, refused, .. } = row else {
             return element;
         };
         let Ink { m, t, tr } = i;
-        let blocked = *kind == NodeKind::Blocked;
-        let title = match badge {
-            _ if blocked => tr.f(Msg::ExplorerRowUnsupported, &[label]),
-            Some((_, description)) => format!("{label} — {description}").into(),
-            None => label.clone(),
-        };
         let item = SharedString::from(format!("explorer-item-{}", id.0));
         let edge = if outline {
             t.accent
@@ -437,15 +440,47 @@ impl Look {
                 el.bg(t.surface.blend(t.accent.opacity(0.18)))
             })
             .hover(move |s| s.bg(t.border))
-            .when(blocked || self.disabled, |el| el.opacity(0.6))
+            .when(refused.is_some() || self.disabled, |el| el.opacity(0.6))
             .child(element);
         // The hover only shows the tooltip: no eased progress, so a row that comes under a
         // resting pointer as the tree scrolls asks for no frame of its own.
-        titled(whole, item, Some(title)).still().into_any_element()
+        titled(whole, item, Some(row.title(tr)))
+            .still()
+            .into_any_element()
     }
 }
 
 /// The hover group of node `id`'s row: its pencil shows while the pointer is over the row.
 fn group(id: NodeId) -> SharedString {
     SharedString::from(format!("explorer-row-{}", id.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Locale;
+
+    /// The tooltip is the name and what there is to say of the entry, as it is read after the name.
+    #[test]
+    fn a_row_s_tooltip_is_its_name_and_its_description() {
+        let row = |badge: Option<&'static str>, refused: Option<&'static str>| Prepared::Node {
+            id: NodeId(1),
+            kind: NodeKind::File,
+            name: "a.txt".into(),
+            label: "a.txt".into(),
+            badge: badge.map(|said| ("M".into(), said.into())),
+            refused: refused.map(Into::into),
+        };
+        for (badge, refused, said) in [
+            (None, None, None),
+            (Some("changed"), None, Some("changed")),
+            (None, Some("no access"), Some("no access")),
+            (Some("changed"), Some("no access"), Some("no access")),
+        ] {
+            let row = row(badge, refused);
+            assert_eq!(row.description(), said.map(Into::into));
+            let title = said.map_or("a.txt".to_owned(), |said| format!("a.txt — {said}"));
+            assert_eq!(row.title(Tr(Locale::En)), title);
+        }
+    }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use geppio_core::explorer::limits::NODE_BYTES;
 use geppio_core::explorer::session::ExplorerSession;
 use geppio_core::explorer::store::DirectoryStore;
-use geppio_core::explorer::{ExplorerError, Listed, Mutation, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerError, FileId, Listed, Mutation, NodeId, NodeKind};
 
 use super::fake::{Bridge, FakeFs, FakeKind, units};
 use crate::common::object;
@@ -111,14 +111,21 @@ impl Watched {
             let name = String::from_utf16(name).expect("a name");
             let path = inside(path, &name);
             let entry = &self.fs.entries[&units(&path)];
+            let refused = self.fs.refused.contains(&units(&path));
+            let own = if refused {
+                FileId::UNTOLD.to_string()
+            } else {
+                self.identity(&path)
+            };
             let kind = match entry.kind {
+                _ if refused => NodeKind::Unavailable,
                 FakeKind::Directory => NodeKind::Directory,
                 FakeKind::File if entry.links == 1 => NodeKind::File,
                 _ => NodeKind::Blocked,
             };
             let frozen = Frozen {
                 name: name.clone(),
-                chain: format!("{}/{above}", self.identity(&path)),
+                chain: format!("{own}/{above}"),
                 path,
                 kind,
                 parent: Some(folder),
@@ -181,7 +188,7 @@ impl Watched {
 
     /// What the grant answers of `id` through the targets it resolves: a folder's own path
     /// and chain, or a file's with those of its folder, which the table must hold. Of a
-    /// blocked node it answers no path: only that it is held.
+    /// node that is neither it answers no path: only that it is held.
     pub fn answer(&self, id: NodeId) -> Option<Frozen> {
         let target = |operation| {
             self.store
@@ -210,7 +217,9 @@ impl Watched {
                 })
             }
             (Err(ExplorerError::Unsupported), Err(ExplorerError::Unsupported)) => {
-                assert_eq!(table.map(|node| node.kind), Some(NodeKind::Blocked));
+                let kind = table.map(|node| node.kind);
+                let neither = [NodeKind::Blocked, NodeKind::Unavailable];
+                assert!(kind.is_some_and(|kind| neither.contains(&kind)), "{kind:?}");
                 table.cloned()
             }
             (create, rename) => {

@@ -756,6 +756,7 @@ mod tests {
 
     use super::*;
 
+    use crate::host_fs::asked::{note, noted};
     use crate::host_fs::plain_path;
     use crate::i18n::Text;
 
@@ -918,7 +919,7 @@ mod tests {
             std::fs::write(self.root.join(relative), b"x").expect("scratch file");
         }
         /// `mklink /J link target`, both relative to the scratch folder.
-        fn junction(&mut self, link: &str, target: &str) -> bool {
+        pub(super) fn junction(&mut self, link: &str, target: &str) -> bool {
             let (link, target) = (self.root.join(link), self.root.join(target));
             let made = std::process::Command::new("cmd")
                 .args(["/c", "mklink", "/J"])
@@ -2246,6 +2247,29 @@ mod tests {
             assert!(kinds.contains(&("symlink.txt".to_owned(), NodeKind::Blocked)));
             let _ = std::fs::remove_file(scratch.root.join("symlink.txt"));
         }
+    }
+
+    /// The questions go from the drive down and end at the link: nothing is asked about what
+    /// lies below it, nor for the canonical path, which the system finds through every link.
+    #[cfg(windows)]
+    #[test]
+    fn nothing_below_a_link_is_asked_of_the_system() {
+        let mut scratch = Scratch::new("below-a-link").expect("scratch folder");
+        scratch.dir("target");
+        scratch.file(r"target\a.txt");
+        assert!(
+            scratch.junction("junction", "target"),
+            "mklink /J must succeed"
+        );
+        let below = scratch.text(r"junction\a.txt");
+        note();
+        let found = store::inspect(&below, Expect::File, &mut HostFs);
+        let asked = noted();
+        assert_eq!(found, Err(ExplorerError::Unsupported));
+        let link = scratch.text("junction");
+        let mut way: Vec<&str> = paths::ancestors(&link).map(|(folder, _)| folder).collect();
+        way.reverse();
+        assert_eq!(asked, way);
     }
 
     /// A file with two links is listed blocked and never opened: its inspection demands one

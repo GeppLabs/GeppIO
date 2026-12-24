@@ -22,6 +22,8 @@ fn a_root_needs_plain_folders_all_the_way_down() {
     assert!(Root::open(disk.clone(), abs(r"C:\")).is_ok());
     for (path, error) in [
         (r"C:\atalho\app", FsError::Link),
+        // Refused for the link, before anything is asked about what lies below it.
+        (r"C:\atalho\faltando", FsError::Link),
         (r"C:\atalho", FsError::Link),
         (r"C:\nuvem", FsError::Link),
         (r"C:\arquivo", FsError::Kind),
@@ -173,10 +175,14 @@ fn junctions_on_the_way_are_refused_on_the_real_disk() {
     std::fs::write(scratch.text(r"fora\segredo.txt"), b"segredo").unwrap();
     assert!(scratch.junction(r"p\via", "fora"), "mklink /J must succeed");
     assert!(scratch.junction("atalho", "p"), "mklink /J must succeed");
-    assert_eq!(
-        Root::open(RealDisk, scratch.path(r"atalho\src")).err(),
-        Some(FsError::Link)
-    );
+    // A folder that is there and one that is not: neither is asked about below the link.
+    for below in [r"atalho\src", r"atalho\faltando"] {
+        assert_eq!(
+            Root::open(RealDisk, scratch.path(below)).err(),
+            Some(FsError::Link),
+            "{below}"
+        );
+    }
     let root = Root::open(RealDisk, scratch.path("p")).unwrap();
     let held = root.hold().unwrap();
     assert_eq!(
