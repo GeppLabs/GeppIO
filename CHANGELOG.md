@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.90
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.
+- The plugin API now has the messages between a plugin and its own areas. With them a plugin is to ask for a tree to be shown in an area, to change the values its texts follow, to ask for the focus to move there and to ask for an area to come into view.
+- In return a plugin is to be told that a button, a row or its status bar item was activated, that an option, a row or a tab was chosen, what a field, a toggle or a checkbox holds when it changes, what a field holds when Enter is pressed in it, and that an area came into view or left it. None of these says which keys were pressed.
+- The contract says that a plugin moves the focus or brings an area into view only in answer to something the person has just done in one of its areas or on its status bar item, and that a second click on a button that has gone off meanwhile does nothing.
+- The part of GeppIO that is to run plugins, which the application does not use yet, checks each of these requests. While nothing draws a plugin, one that is in order and allowed is answered as unavailable.
+
 ## 0.2.0-beta.89
 
 - A screen reader now says GeppIO's messages when they appear. Why a save, a file, a folder, a search or a change in the text was refused is said at once. What became of something is said after what is being read: a save, a file that another program changed or took away, the end of a search, how many items a slow listing found, what the last gesture in Edit did, and the answer of Quick Open once you stop typing. Before, almost none of them was said.

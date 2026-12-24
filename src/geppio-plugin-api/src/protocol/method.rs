@@ -1,22 +1,25 @@
-//! The methods of the API, their params and the authority each needs, and the strict reading
-//! of a request's params (steps 8 to 10 of reading a frame): exactly the method's record, then
-//! each plugin value within its depth, then within its size.
+//! The methods of the API, their params and the authority each needs, the names kept for later
+//! ones, and the strict reading of a request's params (steps 8 to 10 of reading a frame):
+//! exactly the method's record, then each plugin value within its depth, then within its size.
+//! What the interface's methods hold is read in [`ui`].
 
-use alloc::vec::Vec;
-
+use alloc::boxed::Box;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use serde_json::{Map, Value};
 
 use super::reply::{InvalidReason, ReplyError};
+use super::ui::{self, UiValues};
 use super::value::{Json, depth};
 use crate::budget::Budget;
 use crate::capability::Capability;
 use crate::endpoint::CallKind;
-use crate::error::Pointer;
-use crate::id::{Name, PluginId, PluginRef, Publisher, StorageKey};
+use crate::error::{Pointer, ViewProblem};
+use crate::id::{Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName};
 use crate::level::{ApiLevel, EndpointVersion, available};
 use crate::limits;
+use crate::view::{Target, Tree};
 
 /// A method of the API. Not `#[non_exhaustive]`: the broker decides on every method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +40,14 @@ pub enum Method {
     EndpointsCall,
     /// `endpoints.emit`: emits one of its own events.
     EndpointsEmit,
+    /// `ui.render`: this tree is now what one of its surfaces shows.
+    UiRender,
+    /// `ui.values`: sets or removes values its texts and flags bind to.
+    UiValues,
+    /// `ui.focus`: moves the focus to a node of one of its surfaces.
+    UiFocus,
+    /// `ui.show`: brings one of its widgets or panels into view.
+    UiShow,
 }
 
 /// The authority a method needs.
@@ -77,6 +88,11 @@ const fn optional(name: &'static str) -> Param {
     }
 }
 
+/// `param`, introduced by the minor `since`.
+const fn from(since: u16, param: Param) -> Param {
+    Param { since, ..param }
+}
+
 /// A method's row of the vocabulary.
 #[derive(Clone, Copy, Debug)]
 pub struct MethodSpec {
@@ -98,7 +114,7 @@ pub struct MethodSpec {
 pub const METHODS: &[MethodSpec] = &SPECS;
 
 /// The rows, in the order of [`Method::ALL`].
-const SPECS: [MethodSpec; 8] = [
+const SPECS: [MethodSpec; 12] = [
     MethodSpec {
         method: Method::StorageGet,
         name: "storage.get",
@@ -173,6 +189,56 @@ const SPECS: [MethodSpec; 8] = [
         declaration: "emit(endpoint: { name: string; version: number }, payload: Json): \
                       Promise<void>;",
     },
+    MethodSpec {
+        method: Method::UiRender,
+        name: "ui.render",
+        since: 1,
+        authority: Authority::Capability(Capability::Surface),
+        params: &[from(1, required("surface")), from(1, required("tree"))],
+        declaration: "render(surface: string, tree: Ui.Node): Promise<void>;",
+    },
+    MethodSpec {
+        method: Method::UiValues,
+        name: "ui.values",
+        since: 1,
+        authority: Authority::Capability(Capability::Surface),
+        params: &[from(1, required("source")), from(1, required("values"))],
+        declaration: "values(source: string, values: { [field: string]: string | boolean | null }): \
+                      Promise<void>;",
+    },
+    MethodSpec {
+        method: Method::UiFocus,
+        name: "ui.focus",
+        since: 1,
+        authority: Authority::Capability(Capability::Surface),
+        params: &[
+            from(1, required("surface")),
+            from(1, optional("list")),
+            from(1, optional("row")),
+            from(1, optional("key")),
+        ],
+        declaration: "focus(surface: string, target: Ui.Target): Promise<void>;",
+    },
+    MethodSpec {
+        method: Method::UiShow,
+        name: "ui.show",
+        since: 1,
+        authority: Authority::Capability(Capability::Surface),
+        params: &[from(1, required("surface"))],
+        declaration: "show(surface: string): Promise<void>;",
+    },
+];
+
+/// Methods kept for later, for this minor while it stays open or for another one: `ui.patch`, a
+/// part of a tree, by its key; `ui.append`, more text at the end of a value; `ui.source` and
+/// `ui.rows`, a list's rows kept by the host in pages; `notifications.post`. A request of one is
+/// answered as any unknown method is, since a method has no other refusal.
+pub const RESERVED_METHODS: &[&str] = &[
+    "notifications.post",
+    "ui.append",
+    "ui.patch",
+    "ui.rows",
+    "ui.source",
 ];
 
 impl Method {
@@ -186,6 +252,10 @@ impl Method {
         Method::TimerClear,
         Method::EndpointsCall,
         Method::EndpointsEmit,
+        Method::UiRender,
+        Method::UiValues,
+        Method::UiFocus,
+        Method::UiShow,
     ];
 
     /// Its row of the vocabulary.
@@ -199,6 +269,10 @@ impl Method {
             Method::TimerClear => &SPECS[5],
             Method::EndpointsCall => &SPECS[6],
             Method::EndpointsEmit => &SPECS[7],
+            Method::UiRender => &SPECS[8],
+            Method::UiValues => &SPECS[9],
+            Method::UiFocus => &SPECS[10],
+            Method::UiShow => &SPECS[11],
         }
     }
 
@@ -286,6 +360,32 @@ pub enum MethodCall {
         /// What it emits.
         payload: Json,
     },
+    /// `ui.render`.
+    UiRender {
+        /// The surface.
+        surface: SurfaceName,
+        /// The whole of what it shows now.
+        tree: Box<Tree>,
+    },
+    /// `ui.values`.
+    UiValues {
+        /// The plugin's source the fields belong to.
+        source: Name,
+        /// Its fields that change; the others keep their values.
+        values: UiValues,
+    },
+    /// `ui.focus`.
+    UiFocus {
+        /// The surface.
+        surface: SurfaceName,
+        /// The node that takes the focus.
+        target: Target,
+    },
+    /// `ui.show`.
+    UiShow {
+        /// The surface.
+        surface: SurfaceName,
+    },
 }
 
 impl MethodCall {
@@ -300,6 +400,28 @@ impl MethodCall {
             MethodCall::TimerClear { .. } => Method::TimerClear,
             MethodCall::EndpointsCall { .. } => Method::EndpointsCall,
             MethodCall::EndpointsEmit { .. } => Method::EndpointsEmit,
+            MethodCall::UiRender { .. } => Method::UiRender,
+            MethodCall::UiValues { .. } => Method::UiValues,
+            MethodCall::UiFocus { .. } => Method::UiFocus,
+            MethodCall::UiShow { .. } => Method::UiShow,
+        }
+    }
+}
+
+/// Why a request is refused before any effect.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    /// What the plugin is answered.
+    pub(crate) error: ReplyError,
+    /// For a tree, what is wrong at the place the answer names.
+    pub(crate) problem: Option<ViewProblem>,
+}
+
+impl From<ReplyError> for Refusal {
+    fn from(error: ReplyError) -> Refusal {
+        Refusal {
+            error,
+            problem: None,
         }
     }
 }
@@ -311,27 +433,8 @@ pub(crate) fn read(
     method: Method,
     params: &Map<String, Value>,
     level: ApiLevel,
-) -> Result<MethodCall, ReplyError> {
-    let spec = method.spec();
-    let mut keys: Vec<&str> = params.keys().map(|k| k.as_str()).collect();
-    keys.sort_unstable();
-    for key in keys {
-        match spec.params.iter().find(|param| param.name == key) {
-            Some(param) if available(param.since, level) => {}
-            Some(param) => return Err(ReplyError::invalid_params(param.name)),
-            None => {
-                return Err(ReplyError::Invalid {
-                    reason: InvalidReason::Params,
-                    field: None,
-                });
-            }
-        }
-    }
-    for param in spec.params.iter().filter(|p| p.required) {
-        if !params.contains_key(param.name) {
-            return Err(ReplyError::invalid_params(param.name));
-        }
-    }
+) -> Result<MethodCall, Refusal> {
+    members(method.spec(), params, level)?;
     let p = Params(params);
     let call = match method {
         Method::StorageGet => MethodCall::StorageGet { key: p.key()? },
@@ -339,7 +442,7 @@ pub(crate) fn read(
             let key = p.key()?;
             let value = p.get("value");
             if value.is_none_or(Value::is_null) {
-                return Err(ReplyError::invalid_params("value"));
+                return Err(ReplyError::invalid_params("value").into());
             }
             MethodCall::StorageSet {
                 key,
@@ -384,12 +487,49 @@ pub(crate) fn read(
                 payload: p.value("payload")?,
             }
         }
+        Method::UiRender => ui::render(params, level)?,
+        Method::UiValues => ui::values(params)?,
+        Method::UiFocus => ui::focus(params)?,
+        Method::UiShow => MethodCall::UiShow {
+            surface: ui::surface(params)?,
+        },
     };
     sizes(&call)?;
     Ok(call)
 }
 
-/// Step 10: each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`].
+/// The members a request has: none the method's record does not define at `level`, and every
+/// one it requires.
+fn members(
+    spec: &MethodSpec,
+    params: &Map<String, Value>,
+    level: ApiLevel,
+) -> Result<(), ReplyError> {
+    let mut keys: Vec<&str> = params.keys().map(|k| k.as_str()).collect();
+    keys.sort_unstable();
+    for key in keys {
+        match spec.params.iter().find(|param| param.name == key) {
+            Some(param) if available(param.since, level) => {}
+            Some(param) => return Err(ReplyError::invalid_params(param.name)),
+            None => {
+                return Err(ReplyError::Invalid {
+                    reason: InvalidReason::Params,
+                    field: None,
+                });
+            }
+        }
+    }
+    for param in spec.params.iter().filter(|p| p.required) {
+        if !params.contains_key(param.name) {
+            return Err(ReplyError::invalid_params(param.name));
+        }
+    }
+    Ok(())
+}
+
+/// Step 10: each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]. A tree
+/// and what a text binds to are no such value: the host reads them into a form of its own and
+/// hands them to no plugin, so the frame that carries them is their bound.
 fn sizes(call: &MethodCall) -> Result<(), ReplyError> {
     let value = match call {
         MethodCall::StorageSet { value, .. } => Some(value),

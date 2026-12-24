@@ -271,6 +271,15 @@
       ]
     },
     {"name": "type-in-another-case", "base": "get", "replace": [["\"request\"", "\"Request\""]]},
+    {
+      "name": "an-event-from-a-guest",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"key\":\"send\",\"dropped\":0}"
+    },
+    {
+      "name": "a-call-from-a-guest",
+      "text": "{\"type\":\"call\",\"id\":1,\"kind\":\"service\",\"name\":\"notes.search\",\"version\":1,\"caller\":{\"publisher\":\"local\",\"id\":\"acme.digest\"},\"input\":null}"
+    },
+    {"name": "an-init-from-a-guest", "text": "{\"type\":\"init\",\"protocol\":1}"},
     {"name": "type-missing", "base": "get", "replace": [["\"type\":\"request\",", ""]]},
     {
       "name": "type-twice-escaped",
@@ -322,6 +331,102 @@
       "base": "get",
       "replace": [["}}", "}}PAD"]],
       "fill": [["PAD", " ", 262066]]
+    },
+    {
+      "name": "ui-render",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"column\",\"gap\":8,\"children\":[{\"kind\":\"text\",\"text\":{\"bind\":\"agents.count\",\"text\":\"none\"}},{\"kind\":\"list\",\"key\":\"chats\",\"label\":{\"text\":\"chats\"},\"children\":[{\"kind\":\"listItem\",\"key\":\"c42\",\"name\":{\"data\":\"Fix the build\"},\"children\":[{\"kind\":\"button\",\"key\":\"pin\",\"label\":{\"text\":\"pin\"}}]}]}]}}}"
+    },
+    {
+      "name": "ui-render-written-in-its-own-order-and-without-defaults",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"tree\":{\"children\":[{\"label\":{\"text\":\"send\"},\"visible\":true,\"key\":\"send\",\"kind\":\"button\"}],\"gap\":0,\"kind\":\"column\"},\"surface\":\"agents\"}}"
+    },
+    {
+      "name": "ui-render-a-label-that-is-no-text",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"column\",\"children\":[{\"kind\":\"divider\"},{\"kind\":\"button\",\"key\":\"send\",\"label\":\"Send\"}]}}}"
+    },
+    {
+      "name": "ui-render-a-kind-of-a-later-minor",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"canvas\",\"key\":\"area\"}}}"
+    },
+    {
+      "name": "ui-render-a-field-nobody-knows",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"divider\",\"{U+202E}width\":1}}}"
+    },
+    {
+      "name": "ui-render-without-a-tree",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\"}}"
+    },
+    {
+      "name": "ui-render-in-a-surface-of-the-host",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"geppio\",\"tree\":{\"kind\":\"divider\"}}}"
+    },
+    {
+      "name": "ui-render-in-anothers-surface-by-a-longer-name",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"acme.notes/agents\",\"tree\":{\"kind\":\"divider\"}}}"
+    },
+    {
+      "name": "ui-values",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"agents.state\",\"values\":{\"count\":\"3 running\",\"busy\":true,\"note\":null}}}"
+    },
+    {
+      "name": "ui-values-none",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"agents\",\"values\":{}}}"
+    },
+    {
+      "name": "ui-values-a-number",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"agents\",\"values\":{\"count\":3}}}"
+    },
+    {
+      "name": "ui-values-a-name-outside-its-grammar",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"agents\",\"values\":{\"count.now\":\"3\"}}}"
+    },
+    {
+      "name": "ui-values-of-a-source-of-the-host",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"geppio.project\",\"values\":{\"name\":\"x\"}}}"
+    },
+    {
+      "name": "ui-focus-a-node",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"key\":\"draft\"}}"
+    },
+    {
+      "name": "ui-focus-a-row",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\"}}"
+    },
+    {
+      "name": "ui-focus-a-row-by-its-key",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\",\"key\":\"c42\"}}"
+    },
+    {
+      "name": "ui-focus-a-node-in-a-row",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"key\":\"pin\"}}"
+    },
+    {
+      "name": "ui-focus-in-a-row-of-no-list",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"row\":\"c42\",\"key\":\"pin\"}}"
+    },
+    {
+      "name": "ui-focus-a-row-of-no-list",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"row\":\"c42\"}}"
+    },
+    {
+      "name": "ui-focus-a-list-alone",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\"}}"
+    },
+    {
+      "name": "ui-focus-nothing",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\"}}"
+    },
+    {
+      "name": "ui-show",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\"}}"
+    },
+    {
+      "name": "ui-show-in-a-project",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\",\"project\":\"notes\"}}"
+    },
+    {
+      "name": "ui-method-of-a-later-minor",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.patch\",\"params\":{\"surface\":\"agents\",\"key\":\"draft\"}}"
     }
   ],
   "reply": [
@@ -589,6 +694,10 @@
       "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"pendingCalls\"}}"
     },
     {
+      "name": "budget-exceeded-by-the-values-of-the-interface",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"uiValues\"}}"
+    },
+    {
       "name": "invalid-params",
       "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"params\",\"field\":\"/key\"}}"
     },
@@ -643,6 +752,70 @@
       "name": "endpoint-drops-past-the-limit",
       "base": "endpointEvent",
       "replace": [["\"dropped\":0", "\"dropped\":9007199254740992"]]
+    },
+    {
+      "name": "ui-activate-a-button",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"key\":\"send\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-activate-a-row",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-activate-a-button-in-a-row",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"key\":\"pin\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-activate-the-status-item",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"status\",\"dropped\":3}"
+    },
+    {
+      "name": "ui-select",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"select\",\"surface\":\"agents\",\"key\":\"model\",\"value\":\"small\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-change-a-text",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"change\",\"surface\":\"agents\",\"key\":\"draft\",\"value\":\"a{U+005C}nb\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-change-a-toggle",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"change\",\"surface\":\"agents\",\"key\":\"wrap\",\"value\":false,\"dropped\":0}"
+    },
+    {
+      "name": "ui-submit",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"submit\",\"surface\":\"agents\",\"key\":\"draft\",\"value\":\"Fix the build\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-visible",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"visible\",\"surface\":\"agents\",\"shown\":true,\"dropped\":0}"
+    },
+    {
+      "name": "ui-in-a-row-of-no-list",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"row\":\"c42\",\"key\":\"pin\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-a-row-of-no-list",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"row\":\"c42\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-a-row-by-its-key",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"key\":\"c42\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-a-list-alone",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-select-of-a-row-and-no-control",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"select\",\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"value\":\"small\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-with-a-member-of-another-event",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"key\":\"send\",\"value\":\"x\",\"dropped\":0}"
+    },
+    {
+      "name": "ui-event-of-a-later-minor",
+      "text": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"pointer\",\"surface\":\"agents\",\"key\":\"area\",\"dropped\":0}"
     }
   ],
   "hostCancel": [
@@ -711,6 +884,13 @@
         "{\"type\":\"startFailed\",\"message\":\"x\"}",
         "{\"type\":\"log\",\"level\":\"info\",\"message\":\"y\"}",
         "{\"type\":\"started\"}"
+      ]
+    },
+    {
+      "name": "a-refused-tree-ends-nothing",
+      "frames": [
+        "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"button\"}}}",
+        "{\"type\":\"request\",\"id\":2,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\"}}"
       ]
     }
   ]

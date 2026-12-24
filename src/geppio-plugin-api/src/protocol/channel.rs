@@ -17,7 +17,8 @@
 //!    issued, a cancel names a request sent, `started` or `startFailed` once, before any reply,
 //!    nothing after `startFailed`;
 //! 7. a request's method, known at the plugin's level (`invalid`/`method`);
-//! 8. its params, exactly the method's record (`invalid`/`params` and the member);
+//! 8. its params, exactly the method's record (`invalid`/`params` and the member; for a tree,
+//!    the place in it);
 //! 9. each plugin value within [`limits::VALUE_DEPTH`] levels (`invalid`/`params`);
 //! 10. each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]
 //!     (`budgetExceeded`/`messageSize`);
@@ -36,10 +37,10 @@ use serde_json::{Map, Value};
 
 use super::decode::json;
 use super::fields::{exactly, id, member, object, string, text};
-use super::method::{self, Method};
+use super::method::{self, Method, Refusal};
 use super::reply::{GuestError, InvalidReason, ReplyError};
 use super::{CallId, FRAME_LIMITS, LogLevel, RequestId, ToHost, frame_problem};
-use crate::error::FrameProblem;
+use crate::error::{FrameProblem, ViewProblem};
 use crate::level::ApiLevel;
 use crate::limits;
 
@@ -80,6 +81,9 @@ pub enum Received {
         id: RequestId,
         /// The error to reply with.
         error: ReplyError,
+        /// For a tree, what is wrong at the place the error names. The reply does not say it: it
+        /// is to go to the plugin's own log, for its author, and the broker drops it until then.
+        problem: Option<ViewProblem>,
     },
     /// A provider's reply whose value is larger, as the host encodes it, than
     /// [`limits::VALUE_BYTES`]. Not an error of the instance: it continues.
@@ -253,11 +257,15 @@ impl Channel {
                 reason: InvalidReason::Method,
                 field: None,
             };
-            return Ok(Received::Refused { id, error });
+            return Ok(Received::Refused {
+                id,
+                error,
+                problem: None,
+            });
         };
         Ok(match method::read(method, params, self.level) {
             Ok(call) => Received::Frame(GuestFrame(ToHost::Request { id, call })),
-            Err(error) => Received::Refused { id, error },
+            Err(Refusal { error, problem }) => Received::Refused { id, error, problem },
         })
     }
 

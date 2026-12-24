@@ -14,7 +14,7 @@ use super::fields::{
 use super::reply::{DenyReason, Failure, HostFailure, InvalidReason, ReplyError};
 use super::{
     Call, CallId, Consumed, Event, FRAME_LIMITS, Init, Json, RequestId, StartReason, ToGuest,
-    frame_problem,
+    frame_problem, ui,
 };
 use crate::PROTOCOL;
 use crate::budget::{Budget, Budgets};
@@ -173,6 +173,7 @@ fn event(frame: &Map<String, Value>) -> Result<Event, FrameProblem> {
                 dropped: integer(member(frame, "dropped")?, &(0..=limits::DROPPED_MAX))?,
             })
         }
+        "ui" => ui::read_event(frame).map(Event::Ui),
         _ => Err(FrameProblem::Shape),
     }
 }

@@ -3,13 +3,15 @@
 //! [`DenyReason::ALL`], [`InvalidReason::ALL`], [`Budget::ALL`], [`HostFailure::ALL`],
 //! [`CallKind::ALL`], [`StartReason::ALL`]), the log's members from [`LogLevel::ALL`], the
 //! budgets from [`Budgets`](crate::budget::Budgets), the nodes of a tree from the vocabulary
-//! ([`Kind::ALL`](crate::view::Kind::ALL)), the methods of `storage`, `timer` and `endpoints`
-//! from [`METHODS`], the limits in its comments from [`limits`]; the rest is typed by hand
-//! from those unions. A method, a kind of node or a member that a later minor adds carries
-//! `@since 1.<minor>`; a word of a union, such as an icon, does not. The output is
+//! ([`Kind::ALL`](crate::view::Kind::ALL)), the events of the interface from
+//! [`UI_EVENTS`](crate::protocol::UI_EVENTS), the methods of `storage`, `timer`, `endpoints` and
+//! `ui` from [`METHODS`], the limits in its comments from [`limits`]; the rest is typed by hand
+//! from those unions. A method, a kind of node, a member or a budget that a later minor adds
+//! carries `@since 1.<minor>`; any other word of a union, such as an icon, does not. The output is
 //! deterministic: the tables' order, LF, a final newline, no time stamp. The repository tracks
 //! the file; a test and `xtask check repo` refuse it when it differs from [`render`].
 
+mod event;
 mod fixed;
 mod view;
 
@@ -78,6 +80,9 @@ pub fn render() -> String {
     line(&fixed::HEADER.replace("{level}", &ApiLevel::CURRENT.to_string()));
     line(fixed::OPENING);
     for (name, members) in unions() {
+        if name == "Budget" {
+            line(fixed::BUDGET);
+        }
         line(&union(name, &members));
     }
     line(fixed::INTERFACES);
@@ -104,6 +109,7 @@ pub fn render() -> String {
     line("      };");
     namespace(&mut line, "timer", &[fixed::TIMER_ON]);
     namespace(&mut line, "endpoints", fixed::ENDPOINTS_LOCAL);
+    namespace(&mut line, "ui", fixed::UI_LOCAL);
     line(fixed::CLOSING);
     out
 }
@@ -122,15 +128,10 @@ fn namespace(line: &mut impl FnMut(&str), name: &str, local: &[&str]) {
     line(&format!("      readonly {name}: {{"));
     let prefix = format!("{name}.");
     for spec in METHODS.iter().filter(|spec| spec.name.starts_with(&prefix)) {
-        if let Some(doc) = doc(spec) {
-            line(&format!("        /** {doc} */"));
-        }
-        if spec.since > 0 {
-            line(&format!(
-                "        /** @since {}.{} */",
-                crate::API_MAJOR,
-                spec.since
-            ));
+        let since = (spec.since > 0).then(|| since(spec.since));
+        let comment: Vec<String> = doc(spec).into_iter().chain(since).collect();
+        if !comment.is_empty() {
+            line(&format!("        /** {} */", comment.join(" ")));
         }
         line(&format!("        {}", spec.declaration));
     }
@@ -138,6 +139,11 @@ fn namespace(line: &mut impl FnMut(&str), name: &str, local: &[&str]) {
         line(&format!("        {member}"));
     }
     line("      };");
+}
+
+/// `@since 1.<minor>`.
+fn since(minor: u16) -> String {
+    format!("@since {}.{minor}", crate::API_MAJOR)
 }
 
 /// The comment before a method, with the limits it states: what the crate enforces, and what
@@ -167,8 +173,56 @@ fn doc(spec: &MethodSpec) -> Option<String> {
         Method::EndpointsEmit => Some(format!(
             "Payload: at most {value} bytes in the host's JSON encoding."
         )),
+        Method::UiRender => Some(format!(
+            "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
+             at most {} bytes. A fault in it is refused at its node: field is \
+             /tree/children/3/label. While the surface is closed, \"unavailable\", unless the \
+             plugin just asked to show it. Accepted is not drawn: of several, the latest one is \
+             (enforced by the host).",
+            grouped(limits::TREE_NODES as u64),
+            limits::TREE_DEPTH,
+            grouped(limits::FRAME_BYTES as u64),
+        )),
+        Method::UiValues => Some(format!(
+            "Values: {} to {} fields, each a text of at most {} UTF-16 units, true or false, or \
+             null, which removes it; the other fields of the source stay. A field is a letter a to \
+             z, then such letters, digits and single hyphens, at most {} in all, and does not end \
+             in a hyphen. A text that the status item shows keeps the rules of its own, one line \
+             of at most {} units. The request is at most {} bytes ({}), and the plugin's values at \
+             most {} fields and {} bytes ({}); one that is refused sets nothing (enforced by the \
+             host).",
+            limits::UI_VALUES.start(),
+            limits::UI_VALUES.end(),
+            grouped(limits::TEXT_DATA_UNITS as u64),
+            limits::SEGMENT_BYTES,
+            limits::NAME_UNITS,
+            grouped(limits::FRAME_BYTES as u64),
+            Budget::MessageSize.name(),
+            grouped(limits::UI_VALUES_HELD as u64),
+            grouped(limits::UI_VALUES_BYTES as u64),
+            Budget::UiValues.name(),
+        )),
+        Method::UiFocus => Some(format!(
+            "{} otherwise \"unavailable\". Accepted does not say that the focus moved (enforced by \
+             the host).",
+            after_an_act(),
+        )),
+        Method::UiShow => Some(format!(
+            "{} one surface for each act, otherwise \"unavailable\". A closed one opens where the \
+             host chooses, and takes a tree and a focus at once (enforced by the host).",
+            after_an_act(),
+        )),
         Method::StorageDelete | Method::StorageKeys | Method::TimerClear => None,
     }
+}
+
+/// When `ui.focus` and `ui.show` are accepted.
+fn after_an_act() -> String {
+    format!(
+        "Only while the plugin handles {}, less than {} ms after the person did it;",
+        event::by_person(),
+        grouped(limits::UI_ACT_MS),
+    )
 }
 
 #[cfg(test)]

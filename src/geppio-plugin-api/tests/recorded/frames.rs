@@ -1,9 +1,10 @@
 //! Frames (`cases/frames.json`): one section per kind of frame and direction, and sequences.
 //! A frame from an instance is read by a new channel, prepared by `calls` (call ids the host
 //! issued) and `before` (frames it read first); its result is the frame as written back, the
-//! refusal the host replies with, a reply too large for its caller, or the problem that ends
-//! the instance. Every frame read is read again from its own encoding as the same frame; every
-//! host frame decodes and encodes to the same bytes.
+//! refusal the host replies with (for a tree with its `problem`, which the reply leaves out), a
+//! reply too large for its caller, or the problem that ends the instance. Every frame read is
+//! read again from its own encoding as the same frame; every host frame decodes and encodes to
+//! the same bytes.
 
 use geppio_plugin_api::protocol::{Channel, ReplyError, RequestId, ToGuest};
 use geppio_plugin_api::{ApiLevel, FrameProblem, Received};
@@ -77,8 +78,12 @@ fn written(encoded: String) -> Json {
 fn outcome(read: Result<Received, FrameProblem>) -> Json {
     match read {
         Ok(Received::Frame(frame)) => written(frame.frame().encode()),
-        Ok(Received::Refused { id, error }) => {
-            json!({ "refused": { "id": id.get(), "error": error_json(&error) } })
+        Ok(Received::Refused { id, error, problem }) => {
+            let mut refused = json!({ "id": id.get(), "error": error_json(&error) });
+            if let Some(problem) = problem {
+                refused["problem"] = json!(problem.name());
+            }
+            json!({ "refused": refused })
         }
         Ok(Received::ReplyTooLarge { id }) => json!({ "replyTooLarge": { "id": id.get() } }),
         Err(problem) => json!({ "fatal": problem.name() }),

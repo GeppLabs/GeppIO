@@ -19,8 +19,9 @@ pub enum ErrorCode {
     BudgetExceeded,
     /// Not a request this level understands.
     Invalid,
-    /// The provider is not running, disabled, suspended, busy, ended while serving, or has no
-    /// handler.
+    /// What it needs is not there now: the provider of a call is not running, disabled,
+    /// suspended, busy, ended while serving, or has no handler; a surface is not open, or the
+    /// person did nothing in the plugin's surfaces or on its status item just before.
     Unavailable,
     /// The deadline passed.
     Timeout,
@@ -156,8 +157,9 @@ pub enum ReplyError {
     /// `budgetExceeded`, with the budget.
     BudgetExceeded(Budget),
     /// `invalid`, with what is invalid and, for params, the member: a pointer into `params`
-    /// that names only members the method defines (an unknown member is not named, so no text
-    /// of the plugin comes back in it).
+    /// that names only members the method and a tree define, positions, and a field of
+    /// `ui.values` within its grammar (an unknown member is not named, so no text of the plugin
+    /// comes back in it).
     Invalid {
         /// The method or its params.
         reason: InvalidReason,

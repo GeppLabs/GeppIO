@@ -8,12 +8,12 @@ What an author relies on becomes a public contract from the first release the ow
 
 | Change | Within the major | Needs a new major |
 | --- | --- | --- |
-| A new capability, method, optional param, optional manifest field, locale, error code or deny reason, a new kind of node, optional field of one or word of a closed set, or a reserved name implemented | yes, tagged with the minor that adds it (`since`) | |
+| A new capability, method, optional param, optional manifest field, locale, error code or deny reason, a new kind of node, optional field of one or word of a closed set, a new event or member of one, or a reserved name implemented | yes, tagged with the minor that adds it (`since`) | |
 | A higher limit of a text table, a view file or a tree, or of a manifest but for its size and depth | yes, from the level of the minor that raises it on: below it the one before still holds | |
 | A new member of a result; a higher default budget | yes | |
 | Removing or renaming anything; a new meaning, type, default or error for an existing case; a field made required; a lower limit or budget | | yes: manifest `version: 2`, `api: "2.m"`, a kept reader of version 1, and the same for the files a manifest names |
 
-A plugin declares its level (`api: "1.m"`); a host that implements `1.H` reads it when `m ≤ H`, and the plugin then sees exactly the items of its minor and the earlier ones. **A name once reserved gets one answer from every host that reads the manifest:** below the minor that defined it, it is still refused as reserved, as an earlier host refuses it. An item that never was reserved is "not in this level" for a host that knows it, and unknown to an earlier one. `1.1` adds what a plugin contributes to the interface and the trees its areas show; it stays open while the interface contract is built ([what does not exist yet](plugins.md)). A change that closes a hole may narrow behaviour at any level; nothing ever widens authority without a new capability name.
+A plugin declares its level (`api: "1.m"`); a host that implements `1.H` reads it when `m ≤ H`, and the plugin then sees exactly the items of its minor and the earlier ones: the host is not to send it an event or a member newer than its level. **A name once reserved gets one answer from every host that reads the manifest:** below the minor that defined it, it is still refused as reserved, as an earlier host refuses it. An item that never was reserved is "not in this level" for a host that knows it, and unknown to an earlier one. `1.1` adds what a plugin contributes to the interface, the trees its areas show and the messages between the two; it stays open while the interface contract is built ([what does not exist yet](plugins.md)). A change that closes a hole may narrow behaviour at any level; nothing ever widens authority without a new capability name.
 
 ## Identifiers
 
@@ -62,7 +62,7 @@ A manifest's update is compared item by item (`manifest::diff`): each capability
 
 ## Contributions and texts
 
-What a plugin adds to the interface is said in its manifest, so a host can list it without running any of the plugin's code. A contribution grants nothing by itself, and a widget or a panel appears only where the person places or opens it. A plugin's surfaces are built from components GeppIO draws, never from HTML or a web page; drawing freely inside its own area comes in a later minor. **Not in the contract yet:** the messages that draw a tree while the plugin runs and set a bound value; `1.1` stays open for them.
+What a plugin adds to the interface is said in its manifest, so a host can list it without running any of the plugin's code. A contribution grants nothing by itself, and a widget or a panel appears only when the person places or opens it, or when the plugin shows it in answer to what the person just did ([`ui.show`](#the-interfaces-messages)). A plugin's surfaces are built from components GeppIO draws, never from HTML or a web page; drawing freely inside its own area comes in a later minor.
 
 ```json
 "texts": {"en": "texts/en.json", "pt-BR": "texts/pt-br.json"},
@@ -89,7 +89,7 @@ What a plugin adds to the interface is said in its manifest, so a host can list 
 - **Names** are unique across the three lists, and a name is how the host knows what the person placed: a name changed in an update is another contribution. A widget and a panel are *surfaces*: the plugin draws in them.
 - **Texts are keys** of the plugin's tables, never a text: `title`, `description` and `text`. A manifest with a contribution names its tables. A title is also the accessible name of a panel's button, and that of a status item and its tooltip.
 - **`view`** is a data file, the tree a surface shows until the plugin gives its first one ([trees](#trees)). Two surfaces may name one file.
-- **`bind`** names a value the plugin sets while it runs; `text` shows until there is one. The value keeps the rules of that text: the host refuses one that breaks them, and the last good one stays.
+- **`bind`** names a value the plugin sets while it runs; `text` shows until there is one. The value keeps the rules of that text: the host refuses one that breaks them, at its field, and the last good one stays.
 - **Icons** are named by meaning, a closed set (`Icon` in `src/geppio-plugin-api/src/icon.rs`): `add`, `archive`, `bell`, `chart`, `check`, `chevron-down`, `chevron-right`, `clipboard`, `close`, `code`, `copy`, `download`, `edit`, `file`, `folder`, `folder-open`, `git`, `grid`, `info`, `list`, `more`, `move`, `pin`, `refresh`, `search`, `settings`, `terminal`.
 
 **Binding rules for hosts.** A contribution is listed, shown and drawn only while the capability of its kind is allowed, and goes at once when it no longer is; each draw is authorized by that capability, since `ui.surface`, which every plugin holds, would go on drawing in a panel the person refused. A widget may name a smallest size of one pixel, and the host raises it to its own least size: a surface nobody can see would keep its plugin awake.
@@ -143,6 +143,7 @@ The `label` of a `textField`, a `select`, a `segmented`, a `list` and a `tabs`, 
 - **Data** (`data`, `args`, a text field's `value`) is at most 4,096 UTF-16 units of any characters: one odd file name never blanks a screen. A text field holds and gives back its `value` as it was written; only what is drawn of it changes.
 - **What is drawn or announced** of any text (`drawable`, and `filled` with its arguments) is at most 4,096 UTF-16 units, the arguments included, the marks that keep their direction apart not counted: the rest is cut, never inside a character, and an ellipsis as the last one says so. A line feed starts another line in a `text` and in the `body` of an `empty`, and is a space in every other text. A tab is a space, and a carriage return before a line feed is dropped. What is not visible text, except the joiners (U+200C, U+200D, U+FE00 to U+FE0F), in data as in a table's text, is U+FFFD, and so is a combining mark past the third in a row. An argument keeps its own direction, line by line: one written from right to left reorders nothing around it.
 - **A flag** (`visible`, `disabled`) is `true`, `false` or `{"bind": "status.busy"}`, a value the plugin sets while it runs: until there is one it is `false`.
+- **A value of the other type counts as none:** a flag bound to a text is `false`, and a text bound to a boolean shows its own `text`, or nothing.
 - **A length** is a number of logical pixels, 0 to 4,096, fractions allowed. Sides are start and end, never left and right.
 - **A color** is a token, `text`, `muted`, `accent`, `success`, `warning` or `danger`, or a literal, `#rrggbb` or `#rrggbbaa` in lowercase. A token follows the person's theme; a literal is the same in every theme, so prefer a token. Where a text could not be read, the host may draw a literal otherwise.
 - **A choice** (`value` of `select`, `segmented` and `tabs`, `selected` of `list`) is the key of one of the node's own options, tabs or rows.
@@ -159,7 +160,7 @@ The `label` of a `textField`, a `select`, a `segmented`, a `list` and a `tabs`, 
 
 **Reserved names**, refused as such at their place: the kinds `box`, `canvas`, `image`, `shape` (free drawing), `card`, `codeBlock`, `copyButton`, `link`, `progress`, `richText`, `section`, `textArea`, `transcript`, `comparison`, `editor`, `terminal`, `tree`; the fields of any node `style`, `states`, `transition`, `animate`, `live`, `source`, `template`, `menu`; the member `time` of a text.
 
-**Refusals** (`ApiError::View`, `ViewProblem`) stop at the first problem and name its place by a JSON pointer, `/view/children/2/label`. A node's kind comes first, then its place, its reserved fields, a field it does not have (named by the node, never quoted), its key, `visible`, its fields in the table's order, its children, and last the row or the tab it says is chosen; the depth and the count are checked on the way down, so no node past a limit is visited. A text key that the plugin's tables do not have is found once the tree is read (`Tree::unknown_text`), and is refused at its place too.
+**Refusals** (`ApiError::View`, `ViewProblem`) stop at the first problem and name its place by a JSON pointer, `/view/children/2/label` in a file and `/tree/children/2/label` in a request. A node's kind comes first, then its place, its reserved fields, a field it does not have (named by the node, never quoted), its key, `visible`, its fields in the table's order, its children, and last the row or the tab it says is chosen; the depth and the count are checked on the way down, so no node past a limit is visited. A text key that the plugin's tables do not have is found once the tree is read (`Tree::unknown_text`), and is refused at its place too.
 
 ## Capabilities
 
@@ -185,7 +186,7 @@ An edge from a consumer to a provider's endpoint exists only when the provider e
 
 ## Protocol
 
-JSON frames, read strictly by one `Channel` per instance; only the channel builds the frame the broker acts on. A frame from an instance is at most 262,144 bytes, 40 levels and 65,536 values, with exactly the members of its type: an identity, chain or handle member ends the instance. Requests carry ids that follow one another from 1; a reply names a call the host issued; `started` or `startFailed` comes once, before any reply. A provider answers only a value, `failed` or `unavailable`. A frame that ends the instance leaves the channel dead: it reads nothing more. A request the plugin's level does not allow is refused with a reply: an unknown method (`invalid`/`method`), params other than the method's record (`invalid`/`params`, naming only a member the method defines), a value deeper than 32 levels, a value larger than 253,952 bytes as the host encodes it (`budgetExceeded`/`messageSize`). Every request counts toward the `rate` budget, a refused one included, and the broker answers `rate` before any other refusal.
+JSON frames, read strictly by one `Channel` per instance; only the channel builds the frame the broker acts on. A frame from an instance is at most 262,144 bytes, 40 levels and 65,536 values, with exactly the members of its type: an identity, chain or handle member ends the instance. Requests carry ids that follow one another from 1; a reply names a call the host issued; `started` or `startFailed` comes once, before any reply. A provider answers only a value, `failed` or `unavailable`. A frame that ends the instance leaves the channel dead: it reads nothing more. A request the plugin's level does not allow is refused with a reply: an unknown method (`invalid`/`method`), params other than the method's record (`invalid`/`params`, naming only a member the method or a tree defines, a position, or a field of `ui.values` within its grammar), a value deeper than 32 levels, a value larger than 253,952 bytes as the host encodes it (`budgetExceeded`/`messageSize`). Every request counts toward the `rate` budget, a refused one included, and the broker answers `rate` before any other refusal.
 
 **Every plugin value is sized as the host encodes it**, which can be longer than the plugin wrote it (a float written `1e15` becomes `1000000000000000.0`, an integer past 2^64 a float in exponent notation): a stored value, a call's input, an emitted payload, and a provider's result. A provider's result over 253,952 bytes does not end the provider: its caller's request is answered `budgetExceeded`/`messageSize` and receives no part of the value; the provider's call counts as answered and failed, and the provider observes nothing, since no frame acknowledges a reply. Every value a host frame carries is therefore within that size, and the largest host frame, with the longest names, fits 262,144 bytes. The answer to `storage.keys` is bounded the same way: no character of a key is escaped in JSON, so 1,024 keys of 128 bytes take 2 + 1,024 × 128 + 3 × 1,024 − 1 = 134,145 bytes.
 
@@ -200,10 +201,69 @@ JSON frames, read strictly by one `Channel` per instance; only the channel build
 | `timer.clear` | `{name}` | `timer` |
 | `endpoints.call` | `{provider, kind, name, version, input, timeoutMs?}`, timeout 1 to 5,000 ms | a granted edge |
 | `endpoints.emit` | `{name, version, payload}` | its own event exposure |
+| `ui.render` | `{surface, tree}` | `ui.surface` |
+| `ui.values` | `{source, values}`, 1 to 64 fields | `ui.surface` |
+| `ui.focus` | `{surface, list?, row?, key?}`, which name [a node](#the-interfaces-messages) | `ui.surface` |
+| `ui.show` | `{surface}` | `ui.surface` |
 
-Error codes: `denied` (`notDeclared`, `noGrant`, `tier`, `trust`, `policy`, `chain`), `revoked`, `budgetExceeded` (`rate`, `messageSize`, `storage`, `timers`, `pendingRequests`, `pendingCalls`), `invalid` (`method`, `params`), `unavailable`, `timeout`, `cancelled` (the prelude's, never on the wire), `failed` (a provider's `message`, or the host's `failure`: `storage`, also while the host cannot read the plugin's kept data; the plugin goes on). A plugin's own data belongs to its installation and outlives its instances and the host's runs; uninstalling keeps it unless the person removes it ([data](data.md#a-plugins-own-data)). Plugin values are data: the host re-encodes them compactly with object members in the bytes' order of their keys.
+Error codes: `denied` (`notDeclared`, `noGrant`, `tier`, `trust`, `policy`, `chain`), `revoked`, `budgetExceeded` (`rate`, `messageSize`, `storage`, `timers`, `pendingRequests`, `pendingCalls`; from 1.1 `uiValues`, what `ui.values` holds for the plugin, its fields and their bytes), `invalid` (`method`, `params`), `unavailable`, `timeout`, `cancelled` (the prelude's, never on the wire), `failed` (a provider's `message`, or the host's `failure`: `storage`, also while the host cannot read the plugin's kept data; the plugin goes on). A plugin's own data belongs to its installation and outlives its instances and the host's runs; uninstalling keeps it unless the person removes it ([data](data.md#a-plugins-own-data)). Plugin values are data: the host re-encodes them compactly with object members in the bytes' order of their keys.
 
-Budgets, as minimum guarantees: memory 32 MiB (to 128 with `budget.memory`), 2,000 ms per delivery (to 10,000 with `budget.time`), a time share of 15,000 ms per minute, 60 requests per second with a burst of 120, own data 1 MiB in 1,024 keys, 16 timers, 64 pending requests of which 32 calls, a 5,000 ms call deadline. An instance's effective budgets lie from these defaults to their caps: nothing outside them is built or read.
+Budgets, as minimum guarantees: memory 32 MiB (to 128 with `budget.memory`), 2,000 ms per delivery (to 10,000 with `budget.time`), a time share of 15,000 ms per minute, 60 requests per second with a burst of 120, own data 1 MiB in 1,024 keys, 16 timers, 64 pending requests of which 32 calls, a 5,000 ms call deadline; from 1.1, values for 1,024 fields, 1 MiB with their names (`uiValues`). An instance's effective budgets lie from these defaults to their caps: nothing outside them is built or read.
+
+## The interface's messages
+
+What a plugin draws and what the person did there: the four `ui` methods and the event source `ui`, since `1.1` (`src/geppio-plugin-api/src/protocol/ui.rs`). **Only the contract exists so far:** the broker checks the authority of each request and answers `unavailable`, it sends no event of this source, and the engine's module of this build installs the global of `1.0`, without `geppio.ui`. What this section says of surfaces, values and events is what the host is to do.
+
+**The member `surface`** names a widget, a panel or the status item, by its name in the manifest. Only the first two are surfaces, which the plugin draws in; the status item's events are ordered and counted as a surface's are. A widget or a panel is *open* while it has a place in the interface, and then it is *in view* or *hidden*, behind another tab for one; without a place it is *closed*, as it is once its permission ends. A status item shows what the manifest says, or the value its `bind` names: it takes no tree and no focus, and gives `activate` alone.
+
+- **`ui.render`**: this tree is now the whole of what the surface shows. The answer says that it was accepted, not that it was drawn: of several that wait, only the latest is. A fault in the tree is refused at its node, `/tree/children/3/label`, and the plugin goes on. The reply says where; what is wrong there comes beside it (`Received::Refused`), for the plugin's own log. What no frame may hold is not a fault of a tree: past 40 levels, which a tree reaches from about 20 of its own, or 65,536 values the host cannot read the request, and that ends the run.
+- **`ui.values`**: sets fields of one of the plugin's sources, which its texts and flags bind to: a text of at most 4,096 UTF-16 units, `true` or `false`, or `null`, which removes it. The other fields keep their values. It is how a small part changes without sending the tree again. A plugin has values for at most 1,024 fields, 1 MiB with the names of their sources and fields: past either the answer is `budgetExceeded`/`uiValues`. A request that is refused, for one field or for all, sets nothing.
+- **`ui.focus`** and **`ui.show`**: move the focus to a node, or bring a widget or a panel into view; one that is closed opens where the host chooses. Both are only for the answer to something the person just did in a surface of the plugin or on its status item, less than 2 seconds before, and `unavailable` at any other time. The 2 seconds count from what the person did: waiting for something else in the handler does not make them longer. One act brings one surface into view, and a surface the plugin just asked for takes a tree and a move of the focus at once, before it opens: show, draw and focus, in one handler. `null` says that the request was accepted: when the person went on to something else meanwhile nothing moves, and no answer tells the plugin so.
+
+A tree and the values are read into forms of the host's own and handed to no other plugin, so the frame of 262,144 bytes is their bound, and a request within the limits of a tree may still be too large for it (`budgetExceeded`/`messageSize`).
+
+**The first of these that refuses a request is its answer:** the rate; a fault in what it holds, each member in the order of its record and a tree from the root down (`invalid`, at its place); more waiting for the plugin than its share (`budgetExceeded`/`messageSize`); the permission (`denied`), which may also come before a fault inside a tree, since the host need not read one that may not be drawn; a surface that is no widget or panel of the manifest (`invalid` at `/surface`); for `ui.render` and `ui.focus`, one that is not open, and for `ui.focus` also one that is hidden or where this run has rendered nothing yet (`unavailable`), but one the plugin just asked to show counts as open and in view; for `ui.focus` and `ui.show`, nothing the person just did (`unavailable`); then what only the host knows: a text its tables do not have (`invalid` at its place in the tree), a value its status item may not show (`invalid` at its field), a node the latest tree does not have, the room left for values.
+
+An event holds `surface`, `dropped` and its own members, and names its node as `ui.focus` does: a row by `list` and `row`, a node in a row by `list`, `row` and `key`, any other by `key` alone. A row is always `row`: `key` never means one, and `list` and `row` come together or not at all. A request that leaves one out is refused at the member that is missing, once what it does hold is found right.
+
+| Event | Besides the node | When | Given by |
+| --- | --- | --- | --- |
+| `activate` | | a button or a row was activated, or the status item, which names no node | `button`, `listItem`, a status item |
+| `select` | `value`, a key | an option, a row or a tab was chosen; the node is the control that holds it | `select`, `segmented`, `list`, `tabs` |
+| `change` | `value`, the whole text, or on or off | what the control holds changed; never the keys pressed | `textField`, `toggle`, `checkbox` |
+| `submit` | `value`, the whole text | Enter in a text field | `textField` |
+| `visible` | `shown`, and no node | the surface came into view, or left it | a widget, a panel |
+
+The first four are what the person did: a value that a tree or `ui.values` sets gives no event, so a plugin never hears of its own changes. No member of an event says that the person did it: the host knows, and a plugin has nothing to decide with it. The events of all the surfaces of a plugin come in the order things happened, after what a run that starts is told first. A `select` or a `change` takes the place of the one before it when both are about the same node and nothing came between them; of the `visible` of one surface only the latest waits. **Not in the contract yet:** which act on a row gives `select` and which `activate`, which comes with the delivery that draws lists.
+
+**What the person writes** in a surface goes to its plugin alone, at most 4,096 UTF-16 units of a text, and into no log, activity record or report of GeppIO.
+
+**What a run finds.** A run knows nothing of its surfaces when it starts. It is told first of each one in view, by a `visible` with `shown` true, and then of what else waited. What the run before it drew and set stays on screen while the plugin sleeps, and after a run that failed, was too slow or lost a budget: so a plugin renders again at every `visible` with `shown` true, and sets its values again in each run. Trees and values go at the third failure, when the person stops, pauses or disables the plugin, when it is updated or uninstalled, and while the application allows no surfaces. A plugin with a surface in view is started again after any end but the person's Stop, as long as it may run: one that is paused, disabled or suspended waits until the person resumes it.
+
+**A surface that closed or changed meanwhile.** A plugin that renders at every `visible` with `shown` true has nothing else to keep track of:
+
+| What comes | What happens |
+| --- | --- |
+| a surface the manifest does not contribute, or a status item in a request | `invalid`/`params` at `/surface` |
+| a tree for a surface that is hidden | kept, and drawn when it shows |
+| a tree for one that is not open, and that the plugin did not just ask to show | `unavailable`, and nothing is kept |
+| a focus on one that is closed or hidden, and that the plugin did not just ask to show, or on one where this run has rendered nothing yet | `unavailable` |
+| a focus on a node the surface's latest tree does not have | `invalid`/`params` at `/key`, or at `/row` for a row |
+| a focus on a node that is hidden or disabled | the surface itself takes it |
+| values | kept, whatever is open: they belong to the plugin |
+| what the person did before this run's first tree | told, whatever that tree holds: often it is what started the plugin |
+| what they did in a surface that closed, or on a node the latest tree no longer has or has as another kind; a `select` of an option, a row or a tab that is gone | dropped, not counted: nothing is lost |
+| a `select` or a `change` older than another `revision` of its node | dropped, not counted: the node holds what the plugin set |
+| an `activate` or a `submit` of a node that is hidden or disabled by then (a tab that is not the open one hides nothing) | dropped, not counted: a button that is off does nothing, a second click on it included |
+| any other `select` or `change` of a node that is hidden or disabled by then | told: the node still holds it |
+| more than 16 acts of the person waiting in one surface | the oldest go, counted in `dropped` of the surface's next event |
+| a `visible` | never dropped: the one with `shown` false comes though the surface closed |
+
+An event names its node by keys alone: when a button comes to act on something else it needs another key, or a click meant for the first acts on the second.
+
+**The interface's language can change while a plugin runs**, and the plugin goes on: restarting it would end the work it has under way. A text of its tables changes at once, since the host resolves the key; a text it wrote itself, in a tree or in `ui.values`, stays as it was written. `instance.locale` is the language the instance started with, and the next one starts with the new one. So what should follow the language belongs in the tables, with the parts that vary as `args`.
+
+**Names kept for later**, refused today like any unknown one: the methods `ui.patch` (a part of a tree, by its key), `ui.append` (more text at the end of a value), `ui.source` and `ui.rows` (a list's rows kept by the host, in pages) and `notifications.post`; the events `pointer`, `keyboard` and `resize` (a drawn area), `expand` and `menu` (a row), `fetch` (rows the host does not have), `command` and `language` (the interface's language changed); the members `region` (a part of a drawn area), `project` and `copy` (which of several copies of a widget). The event is `keyboard` and not `key`, since `key` is the member that names a node.
 
 ## The environment of a plugin's code
 
@@ -211,7 +271,7 @@ A plugin's entry is one ES module, compiled by the host to bytecode and run once
 
 ## Declaration file
 
-`sdk/geppio-plugin.d.ts` declares the `geppio` global for authors. It is rendered from the crate's tables (`geppio_plugin_api::dts::render`): every union from its enum (locales, error codes, deny and invalid reasons, budgets, host failures, call kinds, start reasons), the log's members from the log levels, and the nodes of a tree, in the namespace `Geppio.Ui`, from the vocabulary (`view::kind`); the other interfaces are typed by hand. A comment states only what the crate enforces, or says "enforced by the host". The file is tracked in the repository, refused by a test and by `xtask check repo` when it differs from what the crate renders, and rewritten by `cargo run --locked -p xtask -- bless`.
+`sdk/geppio-plugin.d.ts` declares the `geppio` global for authors. It is rendered from the crate's tables (`geppio_plugin_api::dts::render`): every union from its enum (locales, error codes, deny and invalid reasons, budgets, host failures, call kinds, start reasons), the log's members from the log levels, and, in the namespace `Geppio.Ui`, the nodes of a tree from the vocabulary (`view::kind`) and the events of the interface from their table (`UI_EVENTS`); the other interfaces are typed by hand. A comment states only what the crate enforces, or says "enforced by the host". The file is tracked in the repository, refused by a test and by `xtask check repo` when it differs from what the crate renders, and rewritten by `cargo run --locked -p xtask -- bless`.
 
 ## Texts
 

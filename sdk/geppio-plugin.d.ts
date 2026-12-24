@@ -9,7 +9,8 @@ declare global {
     type ErrorCode = "denied" | "revoked" | "budgetExceeded" | "invalid" | "unavailable" | "timeout" | "cancelled" | "failed";
     type DenyReason = "notDeclared" | "noGrant" | "tier" | "trust" | "policy" | "chain";
     type InvalidReason = "method" | "params";
-    type Budget = "rate" | "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls";
+    /** uiValues: what ui.values holds for the plugin, its fields and their bytes (enforced by the host). @since 1.1 */
+    type Budget = "rate" | "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues";
     type Failure = "storage";
     type CallKind = "command" | "service";
     type StartReason = "startup" | "demand";
@@ -30,9 +31,9 @@ declare global {
     }
     /** What a surface shows: one tree of nodes, drawn by the host. What the person typed or chose in a node stays until its revision is another one or the plugin starts again; the label of a textField, select, segmented, list, tabs or icon, and the name of a listItem, are announced and not drawn (enforced by the host). @since 1.1 */
     namespace Ui {
-      /** Drawn: at most 4,096 UTF-16 units, the rest cut with an ellipsis. A line feed starts another line in a text node and in the body of an empty, and is a space in any other text (enforced by the host). */
+      /** Drawn: at most 4,096 UTF-16 units, the rest cut with an ellipsis. A line feed starts another line in a text node and in the body of an empty, and is a space in any other text. bind: "<source>.<field>", a value geppio.ui.values sets; until it does, text shows (enforced by the host). */
       type Text = { text: string; args?: readonly string[]; data?: never; bind?: never } | { data: string; text?: never; args?: never; bind?: never } | { bind: string; text?: string; data?: never; args?: never };
-      /** Bound to a value that is not set yet, it is false (enforced by the host). */
+      /** bind: "<source>.<field>", a value geppio.ui.values sets; until it does, it is false (enforced by the host). */
       type Flag = boolean | { bind: string };
       type Color = "text" | "muted" | "accent" | "success" | "warning" | "danger" | `#${string}`;
       type Icon = "add" | "archive" | "bell" | "chart" | "check" | "chevron-down" | "chevron-right" | "clipboard" | "close" | "code" | "copy" | "download" | "edit" | "file" | "folder" | "folder-open" | "git" | "grid" | "info" | "list" | "more" | "move" | "pin" | "refresh" | "search" | "settings" | "terminal";
@@ -56,6 +57,20 @@ declare global {
       interface TabsNode { kind: "tabs"; key: string; visible?: Flag; label: Text; value: string; revision?: number; children: readonly TabNode[]; }
       interface TabNode { kind: "tab"; key: string; visible?: Flag; label: Text; children?: readonly Node[]; }
       type Node = ColumnNode | RowNode | ScrollNode | DividerNode | TextNode | IconNode | BadgeNode | EmptyNode | ButtonNode | TextFieldNode | ToggleNode | CheckboxNode | SelectNode | SegmentedNode | ListNode | TabsNode;
+      /** Names a node: list and row, a row of a list; list, row and key, a node in a row; key alone, any other node. */
+      type Target = { key: string; list?: never; row?: never } | { list: string; row: string; key?: string };
+      /** A button or a row was activated, or the status item, which names no node (enforced by the host). */
+      interface ActivateEvent { readonly event: "activate"; readonly surface: string; readonly list?: string; readonly row?: string; readonly key?: string; readonly dropped: number; }
+      /** An option, a row or a tab was chosen. value: its key; the node named is the control that holds it (enforced by the host). */
+      interface SelectEvent { readonly event: "select"; readonly surface: string; readonly list?: string; readonly row?: string; readonly key: string; readonly value: string; readonly dropped: number; }
+      /** value: what the control holds now, the whole text of a textField or whether a toggle or a checkbox is on (enforced by the host). */
+      interface ChangeEvent { readonly event: "change"; readonly surface: string; readonly list?: string; readonly row?: string; readonly key: string; readonly value: string | boolean; readonly dropped: number; }
+      /** Enter in a textField. value: its whole text (enforced by the host). */
+      interface SubmitEvent { readonly event: "submit"; readonly surface: string; readonly list?: string; readonly row?: string; readonly key: string; readonly value: string; readonly dropped: number; }
+      /** The surface came into view, or left it (enforced by the host). */
+      interface VisibleEvent { readonly event: "visible"; readonly surface: string; readonly shown: boolean; readonly dropped: number; }
+      /** dropped: how many events of this surface were lost before this one, because more than 16 waited (enforced by the host). */
+      type Event = ActivateEvent | SelectEvent | ChangeEvent | SubmitEvent | VisibleEvent;
     }
     interface Instance {
       readonly plugin: PluginRef; readonly reason: StartReason; readonly locale: Locale;
@@ -91,6 +106,18 @@ declare global {
         handle(endpoint: { kind: CallKind; name: string; version: number },
                handler: (input: Json, info: CallInfo) => Json | void | Promise<Json | void>): void;
         on(source: Source, handler: (payload: Json, info: EventInfo) => void | Promise<void>): void;
+      };
+      readonly ui: {
+        /** Tree: the whole of what the surface shows, at most 4,096 nodes in 16 levels, the request at most 262,144 bytes. A fault in it is refused at its node: field is /tree/children/3/label. While the surface is closed, "unavailable", unless the plugin just asked to show it. Accepted is not drawn: of several, the latest one is (enforced by the host). @since 1.1 */
+        render(surface: string, tree: Ui.Node): Promise<void>;
+        /** Values: 1 to 64 fields, each a text of at most 4,096 UTF-16 units, true or false, or null, which removes it; the other fields of the source stay. A field is a letter a to z, then such letters, digits and single hyphens, at most 32 in all, and does not end in a hyphen. A text that the status item shows keeps the rules of its own, one line of at most 40 units. The request is at most 262,144 bytes (messageSize), and the plugin's values at most 1,024 fields and 1,048,576 bytes (uiValues); one that is refused sets nothing (enforced by the host). @since 1.1 */
+        values(source: string, values: { [field: string]: string | boolean | null }): Promise<void>;
+        /** Only while the plugin handles activate, select, change or submit, less than 2,000 ms after the person did it; otherwise "unavailable". Accepted does not say that the focus moved (enforced by the host). @since 1.1 */
+        focus(surface: string, target: Ui.Target): Promise<void>;
+        /** Only while the plugin handles activate, select, change or submit, less than 2,000 ms after the person did it; one surface for each act, otherwise "unavailable". A closed one opens where the host chooses, and takes a tree and a focus at once (enforced by the host). @since 1.1 */
+        show(surface: string): Promise<void>;
+        /** surface: a widget, a panel or a status item of the manifest, one handler for each: a later one takes its place. Render again at every visible event with shown true, and set the values again in each run: what an earlier run drew and set may still show (enforced by the host). @since 1.1 */
+        on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;
       };
       /** Stops waiting for a pending request; it rejects with "cancelled" (enforced by the host). */
       cancel(pending: Promise<unknown>): boolean;

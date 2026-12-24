@@ -111,6 +111,17 @@ pub enum Flag {
     Bound(Binding),
 }
 
+impl Flag {
+    /// Whether it is on. `set` says so of a value the plugin sets: one it did not set, or that is
+    /// a text, is not.
+    pub fn is_on(&self, set: impl Fn(&Binding) -> bool) -> bool {
+        match self {
+            Flag::Fixed(on) => *on,
+            Flag::Bound(bind) => set(bind),
+        }
+    }
+}
+
 /// Logical pixels, 0 to [`limits::LENGTH_MAX`], fractions allowed.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct Length(f64);

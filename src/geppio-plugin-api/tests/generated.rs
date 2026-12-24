@@ -20,11 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use geppio_format::Plain;
-use geppio_plugin_api::protocol::{Channel, ToGuest};
+use geppio_plugin_api::protocol::{Channel, METHODS, ReplyError, ToGuest};
 use geppio_plugin_api::scope::{Scope, ScopeKind};
 use geppio_plugin_api::view::kind::{Kind, OPTION, RESERVED_FIELDS, RESERVED_IN_TEXT};
 use geppio_plugin_api::{
-    ApiError, ApiLevel, Locale, ManifestProblem, Received, Texts, Tree, manifest,
+    ApiError, ApiLevel, FieldName, Locale, ManifestProblem, Received, Texts, Tree, manifest,
 };
 use serde_json::{Value, json};
 
@@ -347,18 +347,23 @@ const TABLES: [&str; 2] = [
     r#"{"kind":"geppio-plugin-texts","version":1,"texts":{"chat.title":"Conversa","chats.title":"Conversas","status.idle":"Parado","status.title":"Conversas em curso"}}"#,
 ];
 
-const FRAMES: [&str; 8] = [
+const FRAMES: [&str; 11] = [
     r#"{"type":"request","id":1,"method":"storage.get","params":{"key":"notes/today"}}"#,
     r#"{"type":"request","id":1,"method":"storage.set","params":{"key":"k","value":{"b":[1,2.5,null],"a":"x"}}}"#,
     r#"{"type":"request","id":1,"method":"endpoints.call","params":{"provider":{"publisher":"local","id":"acme.notes"},"kind":"service","name":"notes.search","version":1,"input":{"w":"x"},"timeoutMs":2000}}"#,
     r#"{"type":"request","id":1,"method":"timer.set","params":{"name":"tick","afterMs":1000,"everyMs":60000}}"#,
+    r#"{"type":"request","id":1,"method":"ui.render","params":{"surface":"agents","tree":{"kind":"column","gap":2.5,"children":[{"kind":"list","key":"chats","label":{"text":"chats"},"children":[{"kind":"listItem","key":"c42","name":{"data":"One"},"children":[]}]}]}}}"#,
+    r#"{"type":"request","id":1,"method":"ui.values","params":{"source":"agents","values":{"count":"3 running","busy":true,"note":null}}}"#,
+    r#"{"type":"request","id":1,"method":"ui.focus","params":{"surface":"agents","list":"chats","row":"c42","key":"pin"}}"#,
     r#"{"type":"log","level":"info","message":"7 notes"}"#,
     r#"{"type":"started"}"#,
     r#"{"type":"startFailed","message":"x"}"#,
     r#"{"type":"cancel","id":1}"#,
 ];
 
-const HOST_FRAMES: [&str; 4] = [
+const HOST_FRAMES: [&str; 6] = [
+    r#"{"type":"event","source":"ui","event":"change","surface":"agents","list":"chats","row":"c42","key":"name","value":"One","dropped":2}"#,
+    r#"{"type":"event","source":"ui","event":"visible","surface":"agents","shown":true,"dropped":0}"#,
     r#"{"type":"call","id":1,"kind":"service","name":"notes.search","version":1,"caller":{"publisher":"local","id":"acme.digest"},"input":{"w":"x"}}"#,
     r#"{"type":"event","source":"endpoint","provider":{"publisher":"local","id":"acme.notes"},"name":"notes.changed","version":1,"payload":[1],"dropped":2}"#,
     r#"{"type":"reply","id":3,"error":{"code":"invalid","reason":"params","field":"/key"}}"#,
@@ -393,8 +398,40 @@ fn mutate(rng: &mut Lcg, bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The names a refusal of a tree may give back: those of the contract, kept ones included.
+fn tree_members() -> BTreeSet<&'static str> {
+    let of_any = [
+        "kind", "key", "visible", "children", "bind", "data", "text", "args",
+    ];
+    let fields = Kind::ALL.iter().flat_map(|kind| kind.spec().fields);
+    fields
+        .chain(OPTION)
+        .map(|field| field.name)
+        .chain(of_any)
+        .chain(RESERVED_FIELDS.iter().chain(RESERVED_IN_TEXT).copied())
+        .collect()
+}
+
+/// Whether the place a refused request names is a member of a method and, below it, only what the
+/// contract defines there: a name or a position of a tree, the two names of a provider, a field
+/// within its grammar. Nothing else that a plugin wrote is given back to it.
+fn names_only_members(field: &str, tree: &BTreeSet<&str>) -> bool {
+    let mut parts = field.split('/').skip(1);
+    let first = parts.next().unwrap_or_default();
+    let mut params = METHODS.iter().flat_map(|method| method.params);
+    params.any(|param| param.name == first)
+        && parts.all(|part| match first {
+            "tree" => tree.contains(part) || part.parse::<usize>().is_ok(),
+            "values" => FieldName::parse(part).is_ok(),
+            "provider" => ["publisher", "id"].contains(&part),
+            _ => false,
+        })
+}
+
 #[test]
 fn reading_mutations_never_panics_and_round_trips() {
+    let tree = tree_members();
+    let mut outcomes = [0usize; 3];
     for seed in 0..600u64 {
         let mut rng = Lcg(seed);
         for (index, text) in MANIFESTS.iter().enumerate() {
@@ -414,14 +451,29 @@ fn reading_mutations_never_panics_and_round_trips() {
             let mut channel = Channel::new(ApiLevel::CURRENT);
             let read = catch_unwind(AssertUnwindSafe(|| channel.receive(&bytes)))
                 .unwrap_or_else(|_| panic!("seed {seed}: frame {index} panicked"));
-            if let Ok(Received::Frame(frame)) = read {
-                let encoded = frame.frame().encode();
-                match Channel::new(ApiLevel::CURRENT).receive(encoded.as_bytes()) {
-                    Ok(Received::Frame(again)) => {
-                        assert_eq!(again, frame, "seed {seed}: frame {index}")
+            match read {
+                Ok(Received::Frame(frame)) => {
+                    let encoded = frame.frame().encode();
+                    match Channel::new(ApiLevel::CURRENT).receive(encoded.as_bytes()) {
+                        Ok(Received::Frame(again)) => {
+                            assert_eq!(again, frame, "seed {seed}: frame {index}")
+                        }
+                        other => panic!("seed {seed}: frame {index}: {other:?}"),
                     }
-                    other => panic!("seed {seed}: frame {index}: {other:?}"),
+                    outcomes[0] += 1;
                 }
+                Ok(Received::Refused { error, .. }) => {
+                    if let ReplyError::Invalid {
+                        field: Some(field), ..
+                    } = &error
+                    {
+                        let known = names_only_members(field.as_str(), &tree);
+                        assert!(known, "seed {seed}: frame {index}: {field:?}");
+                    }
+                    outcomes[1] += 1;
+                }
+                Ok(other) => panic!("seed {seed}: frame {index}: {other:?}"),
+                Err(_) => outcomes[2] += 1,
             }
         }
         for (index, text) in HOST_FRAMES.iter().enumerate() {
@@ -435,6 +487,8 @@ fn reading_mutations_never_panics_and_round_trips() {
             }
         }
     }
+    // Read, refused and fatal: each happens often enough to say something.
+    assert!(outcomes.iter().all(|n| *n > 50), "{outcomes:?}");
 }
 
 /// The key an error of a table names, if it names one.
@@ -478,16 +532,8 @@ const VIEW: &str = r##"{"kind":"geppio-plugin-view","version":1,"view":{"kind":"
 
 #[test]
 fn reading_mutated_trees_never_panics_and_names_only_members() {
-    let text_members = ["bind", "data", "text", "args"];
-    let node_members = ["view", "kind", "key", "visible", "children"];
-    let fields = Kind::ALL.iter().flat_map(|kind| kind.spec().fields);
-    let members: BTreeSet<&str> = fields
-        .chain(OPTION)
-        .map(|field| field.name)
-        .chain(text_members)
-        .chain(node_members)
-        .chain(RESERVED_FIELDS.iter().chain(RESERVED_IN_TEXT).copied())
-        .collect();
+    let mut members = tree_members();
+    members.insert("view");
     let parse = |bytes: &[u8]| Tree::parse_file(bytes, ApiLevel::CURRENT);
     assert!(parse(VIEW.as_bytes()).is_ok());
     let mut outcomes = [0usize; 3];

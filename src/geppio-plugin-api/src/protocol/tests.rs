@@ -58,7 +58,8 @@ fn request_ids_follow_one_another_from_one() {
             error: ReplyError::Invalid {
                 reason: InvalidReason::Method,
                 field: None
-            }
+            },
+            problem: None
         })
     );
     assert!(matches!(take(&mut c, &get(2)), Ok(Received::Frame(_))));
@@ -366,7 +367,8 @@ fn a_value_is_bounded_in_depth_then_in_size() {
         take(&mut c, &set(2, &nested(33))),
         Ok(Received::Refused {
             id: RequestId::new(2).unwrap(),
-            error: ReplyError::invalid_params("value")
+            error: ReplyError::invalid_params("value"),
+            problem: None
         })
     );
     // 253,952 bytes as the host encodes it, then one more.
@@ -379,7 +381,8 @@ fn a_value_is_bounded_in_depth_then_in_size() {
         take(&mut c, &set(4, &text(limits::VALUE_BYTES + 1))),
         Ok(Received::Refused {
             id: RequestId::new(4).unwrap(),
-            error: ReplyError::BudgetExceeded(crate::Budget::MessageSize)
+            error: ReplyError::BudgetExceeded(crate::Budget::MessageSize),
+            problem: None
         })
     );
 }
@@ -436,7 +439,11 @@ fn host_frames_round_trip() {
         },
         ToGuest::Cancel(CallId::new(limits::ID_MAX).unwrap()),
     ];
-    for frame in frames {
+    let budgets = crate::Budget::ALL.iter().map(|budget| ToGuest::Reply {
+        id: RequestId::new(6).unwrap(),
+        outcome: Err(ReplyError::BudgetExceeded(*budget)),
+    });
+    for frame in frames.into_iter().chain(budgets) {
         let bytes = frame.encode();
         let decoded = ToGuest::decode(bytes.as_bytes()).unwrap();
         assert_eq!(decoded, frame);

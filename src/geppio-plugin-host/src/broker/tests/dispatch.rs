@@ -1,10 +1,13 @@
 //! One instance's frames through the broker: identity, the start, the rate budget before any
 //! other answer, its own data, timers and log, and what the activity log records.
 
-use geppio_plugin_api::protocol::{DenyReason, LogLevel, MethodCall, ReplyError, ToHost};
+use geppio_plugin_api::protocol::{
+    DenyReason, InvalidReason, LogLevel, Method, MethodCall, ReplyError, RequestId, ToGuest, ToHost,
+};
 use geppio_plugin_api::{Budget, Capability, Name, PluginText};
 use serde_json::json;
 
+use super::only::sample;
 use super::*;
 use crate::activity::{About, Verdict};
 use crate::broker::EndCause;
@@ -312,6 +315,161 @@ fn every_decision_is_recorded_and_identical_ones_are_counted() {
         ]
     );
     assert_eq!(log.changes().count(), 0, "no change of a grant here");
+}
+
+/// A broker with one plugin, of this build's level, that declares nothing.
+fn with_agents() -> (Broker<MemoryDisk>, InstallationId) {
+    let mut broker = Broker::new(setup::<MemoryDisk>(Policy::open()));
+    let agents = installation("acme.agents", 7);
+    let id = agents.id();
+    let nothing_declared = interface("acme.agents", json!([]));
+    broker
+        .install(agents, nothing_declared, Vec::new(), now())
+        .unwrap();
+    (broker, id)
+}
+
+/// A tree with a fault is answered at its node, recorded as a request that was not valid, and
+/// ends nothing: the next request is answered as ever.
+#[test]
+fn a_refused_tree_is_answered_at_its_node_and_ends_nothing() {
+    let (mut broker, agents) = with_agents();
+    let guest = Guest::start(&mut broker, agents);
+    let request = |id: u64, method: &str, params: &str| {
+        format!(r#"{{"type":"request","id":{id},"method":"{method}","params":{params}}}"#)
+    };
+    let no_key = request(
+        1,
+        "ui.render",
+        r#"{"surface":"agents","tree":{"kind":"button"}}"#,
+    );
+    assert_eq!(guest.raw(&mut broker, &no_key), Dispatched::Read);
+    let id = |id: u64| RequestId::new(id).unwrap();
+    let answer = guest.reply(&mut broker, id(1));
+    let Err(ReplyError::Invalid { reason, field }) = answer else {
+        panic!("{answer:?}");
+    };
+    let place = field.map(|field| field.as_str().to_owned());
+    assert_eq!(
+        (reason, place),
+        (InvalidReason::Params, Some("/tree/key".to_owned()))
+    );
+    assert!(broker.ends(agents).next().is_none());
+    let next = request(2, "storage.keys", "{}");
+    assert_eq!(guest.raw(&mut broker, &next), Dispatched::Read);
+    assert!(guest.reply(&mut broker, id(2)).is_ok());
+    let log = broker.grants().activity(agents).unwrap();
+    let first = log.decisions().next().unwrap();
+    assert_eq!(
+        (first.about.clone(), first.verdict),
+        (About::Request, Verdict::Invalid)
+    );
+}
+
+/// A plugin of 1.0 has every capability that needs no declaration, and none of what came later:
+/// its level refuses each request of the interface before its authority is asked.
+#[test]
+fn a_plugin_of_1_0_has_no_request_of_the_interface() {
+    let mut w = world(false);
+    let mut reader = Guest::start(&mut w.broker, w.reader);
+    let later = Method::ALL.iter().filter(|method| method.since() > 0);
+    let (reason, field) = (InvalidReason::Method, None);
+    let unknown = ReplyError::Invalid { reason, field };
+    for method in later {
+        let request = reader.request(&mut w.broker, sample(*method));
+        let answer = reader.reply(&mut w.broker, request);
+        assert_eq!(answer, Err(unknown.clone()), "{}", method.name());
+    }
+    let log = w.broker.grants().activity(w.reader).unwrap();
+    let decided: Vec<_> = log
+        .decisions()
+        .map(|d| (d.about.clone(), d.verdict, d.count))
+        .collect();
+    assert_eq!(decided, [(About::Request, Verdict::Invalid, 4)]);
+}
+
+/// The requests of the interface share the rate of all the others, and it is answered first.
+#[test]
+fn an_interface_request_takes_its_share_of_the_rate() {
+    let (mut broker, agents) = with_agents();
+    let mut guest = Guest::start(&mut broker, agents);
+    for _ in 0..121 {
+        guest.request(&mut broker, sample(Method::UiShow));
+    }
+    let answers = guest
+        .frames(&mut broker)
+        .into_iter()
+        .map(|frame| match frame {
+            ToGuest::Reply {
+                outcome: Err(error),
+                ..
+            } => error,
+            other => panic!("{other:?}"),
+        });
+    let mut expected = vec![ReplyError::Unavailable; 120];
+    expected.push(ReplyError::BudgetExceeded(Budget::Rate));
+    assert_eq!(answers.collect::<Vec<_>>(), expected);
+}
+
+/// The broker holds no surface: each request of the interface is decided and recorded like any
+/// other, needs no declaration, and is answered `unavailable`. The instance goes on.
+#[test]
+fn an_interface_request_answers_unavailable() {
+    let (mut broker, agents) = with_agents();
+    let mut guest = Guest::start(&mut broker, agents);
+    let mut answers = |broker: &mut Broker<MemoryDisk>, expected: &ReplyError| {
+        let of_interface = Method::ALL.iter().filter(|m| m.name().starts_with("ui."));
+        for method in of_interface {
+            let request = guest.request(broker, sample(*method));
+            let answer = guest.reply(broker, request);
+            assert_eq!(answer, Err(expected.clone()), "{}", method.name());
+        }
+        let request = guest.request(broker, get("a"));
+        assert!(guest.reply(broker, request).is_ok(), "it goes on");
+    };
+    answers(&mut broker, &ReplyError::Unavailable);
+    // Where the policy refuses surfaces the answer says so.
+    broker.set_policy(Policy::open().denying(Capability::Surface), now());
+    answers(&mut broker, &ReplyError::Denied(DenyReason::Policy));
+    let log = broker.grants().activity(agents).unwrap();
+    let decided: Vec<_> = log
+        .decisions()
+        .filter(|d| d.about == About::Capability(Capability::Surface))
+        .map(|d| (d.verdict, d.count))
+        .collect();
+    assert_eq!(
+        decided,
+        vec![
+            (Verdict::Unavailable, 4),
+            (Verdict::Denied(DenyReason::Policy), 4)
+        ]
+    );
+}
+
+/// What a request holds is read before its authority is asked: a fault is answered at its
+/// place where the policy refuses surfaces too.
+#[test]
+fn a_fault_in_an_interface_request_is_told_before_the_permission() {
+    let (mut broker, agents) = with_agents();
+    let guest = Guest::start(&mut broker, agents);
+    broker.set_policy(Policy::open().denying(Capability::Surface), now());
+    let mut show = |id: u64, surface: &str| {
+        let request = format!(
+            r#"{{"type":"request","id":{id},"method":"ui.show","params":{{"surface":"{surface}"}}}}"#
+        );
+        assert_eq!(guest.raw(&mut broker, &request), Dispatched::Read);
+        guest.reply(&mut broker, RequestId::new(id).unwrap())
+    };
+    let answer = show(1, "geppio");
+    let Err(ReplyError::Invalid {
+        field: Some(at), ..
+    }) = answer
+    else {
+        panic!("{answer:?}");
+    };
+    assert_eq!(at.as_str(), "/surface");
+    let denied = Err(ReplyError::Denied(DenyReason::Policy));
+    assert_eq!(show(2, "agents"), denied);
 }
 
 /// The bytes of the store: sixteen keys `k00` to `k15`, each with a string value whose

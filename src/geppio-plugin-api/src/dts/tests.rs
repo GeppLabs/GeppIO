@@ -145,6 +145,164 @@ fn a_field_of_a_later_minor_says_since_when() {
 }
 
 #[test]
+fn what_is_newer_than_what_holds_it_says_since_when() {
+    use crate::protocol::{UI_EVENTS, UiMember, UiShape};
+    let member = |since, required| UiMember {
+        name: "copy",
+        since,
+        shape: UiShape::Key,
+        required,
+    };
+    assert_eq!(event::member(&member(1, true), 1), "readonly copy: string;");
+    assert_eq!(
+        event::member(&member(2, false), 1),
+        "/** @since 1.2 */ readonly copy?: string;"
+    );
+    // The events, when what holds them were of 1.0 and when it is of the same minor.
+    for (first, dated) in [(0, UI_EVENTS.len()), (1, 0)] {
+        let mut found = 0;
+        event::events(
+            &mut |line: &str| found += usize::from(line.ends_with("@since 1.1 */")),
+            first,
+        );
+        assert_eq!(found, dated, "{first}");
+    }
+}
+
+/// The line of `text` before the one that starts with `declared`.
+fn above<'a>(text: &'a str, declared: &str) -> &'a str {
+    let lines: Vec<&str> = text.lines().map(str::trim_start).collect();
+    let at = lines.iter().position(|line| line.starts_with(declared));
+    lines[at.unwrap_or_else(|| panic!("no {declared}")) - 1]
+}
+
+#[test]
+fn a_budget_of_a_later_minor_says_what_it_counts_and_since_when() {
+    let text = render();
+    let said = above(&text, "type Budget = ");
+    let later: Vec<&Budget> = Budget::ALL.iter().filter(|b| b.since() > 0).collect();
+    assert_eq!(said.matches("@since").count(), later.len(), "{said}");
+    for budget in later {
+        assert!(said.contains(&alloc::format!("{}: what ", budget.name())));
+        assert!(said.contains(&since(budget.since())), "{said}");
+    }
+}
+
+/// What an author gets wrong first, said where the editor shows it.
+#[test]
+fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
+    let text = render();
+    let before = |declared: &str| above(&text, declared);
+    assert!(before("type Target = ").contains("list and row, a row of a list;"));
+    for bound in ["type Text = ", "type Flag = "] {
+        let said = before(bound).contains("bind: \"<source>.<field>\", a value geppio.ui.values");
+        assert!(said, "{bound}");
+    }
+    let values = before("values(source: string,");
+    assert!(
+        values
+            .contains("a letter a to z, then such letters, digits and single hyphens, at most 32")
+    );
+    assert!(values.contains(
+        "at most 262,144 bytes (messageSize), and the plugin's values at most 1,024 fields and \
+         1,048,576 bytes (uiValues); one that is refused sets nothing"
+    ));
+    assert!(before("on(surface: string,").contains("a widget, a panel or a status item"));
+    assert!(before("render(surface: string,").contains("closed, \"unavailable\""));
+    for refused in ["focus(surface: string,", "show(surface: string)"] {
+        let when =
+            "handles activate, select, change or submit, less than 2,000 ms after the person";
+        assert!(before(refused).contains(when), "{refused}");
+    }
+    assert!(before("type Event = ").contains("because more than 16 waited"));
+}
+
+/// The lines of the API's `ui`, without the braces that hold them.
+fn interface_lines(text: &str) -> Vec<&str> {
+    let open = "      readonly ui: {";
+    let inside = text.lines().skip_while(|line| *line != open).skip(1);
+    inside.take_while(|line| *line != "      };").collect()
+}
+
+/// Every method, event and member of the interface's tables is in the file, and nothing else is
+/// in its `ui`.
+#[test]
+fn the_declaration_file_matches_the_contract() {
+    use crate::protocol::{RESERVED_EVENTS, RESERVED_MEMBERS, RESERVED_METHODS, UI_EVENTS};
+    let text = render();
+    let declared: Vec<&str> = interface_lines(&text)
+        .into_iter()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with("/**"))
+        .collect();
+    let methods = METHODS.iter().filter(|spec| spec.name.starts_with("ui."));
+    let mut expected: Vec<&str> = methods.map(|spec| spec.declaration).collect();
+    expected.push("on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;");
+    assert_eq!(declared, expected);
+    // A method newer than the first level says since when, and so does the handler.
+    let since = interface_lines(&text)
+        .into_iter()
+        .filter(|line| line.ends_with("@since 1.1 */"));
+    assert_eq!(since.count(), expected.len());
+
+    let interface = |event: &str| {
+        let start = alloc::format!("Event {{ readonly event: \"{event}\"; ");
+        text.lines().find(|line| line.contains(&start))
+    };
+    for spec in UI_EVENTS {
+        let line = interface(spec.name).unwrap_or_else(|| panic!("{}", spec.name));
+        let own = spec.members.iter().map(|m| (m.name, m.required));
+        let every = [("event", true), ("surface", true), ("dropped", true)];
+        for (name, required) in own.chain(every) {
+            let mark = if required { "" } else { "?" };
+            let member = alloc::format!(" readonly {name}{mark}: ");
+            assert_eq!(line.matches(&member).count(), 1, "{line}: {name}");
+        }
+        assert_eq!(line.matches("readonly ").count(), spec.members.len() + 3);
+    }
+    assert_eq!(
+        text.matches("Event { readonly event: ").count(),
+        UI_EVENTS.len()
+    );
+    // What names a node for `ui.focus` is what its params hold besides the surface, a row never by
+    // its key.
+    let target = text.lines().find(|line| line.contains(" type Target = "));
+    let shapes: Vec<&str> = target
+        .unwrap_or_default()
+        .split(['=', '|'])
+        .skip(1)
+        .collect();
+    assert_eq!(
+        shapes,
+        [
+            " { key: string; list?: never; row?: never } ",
+            " { list: string; row: string; key?: string };"
+        ]
+    );
+    for param in Method::UiFocus.spec().params {
+        let named = |shape: &&str| shape.contains(&alloc::format!(" {}", param.name));
+        assert_eq!(shapes.iter().all(named), param.name != "surface");
+    }
+
+    for reserved in RESERVED_EVENTS {
+        assert_eq!(interface(reserved), None, "{reserved}");
+    }
+    for reserved in RESERVED_METHODS {
+        let (space, name) = reserved.split_once('.').unwrap();
+        let start = alloc::format!("{name}(");
+        let found = space == "ui" && declared.iter().any(|line| line.starts_with(&start));
+        assert!(!found, "{reserved}");
+    }
+    for reserved in RESERVED_MEMBERS {
+        let member = alloc::format!("readonly {reserved}");
+        let found = text
+            .lines()
+            .any(|l| l.contains("Event {") && l.contains(&member));
+        assert!(!found, "{reserved}");
+    }
+}
+
+#[test]
 fn the_file_is_deterministic_text() {
     let text = render();
     assert_eq!(text, render());
@@ -167,6 +325,12 @@ fn the_file_is_deterministic_text() {
     ));
     assert!(text.contains(
         "/** Input and result: at most 253,952 bytes each in the host's JSON encoding. */"
+    ));
+    assert!(text.contains("at most 4,096 nodes in 16 levels, the request at most 262,144 bytes."));
+    assert!(text.contains(
+        "/** Only while the plugin handles activate, select, change or submit, less than 2,000 ms \
+         after the person did it; otherwise \"unavailable\". Accepted does not say that the focus \
+         moved (enforced by the host). @since 1.1 */"
     ));
 }
 
@@ -194,6 +358,7 @@ fn comments_state_enforced_limits() {
         let crate_rule = line.contains("Key: ")
             || line.contains("Input and result")
             || line.contains("Payload: ")
+            || line.contains("Names a node: ")
             || line.contains("@since");
         assert!(hosted || crate_rule, "unmarked: {line}");
     }

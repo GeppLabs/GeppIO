@@ -2,17 +2,23 @@
 //! pair: list lengths of a manifest, its nesting, a text table's size, texts and longest text,
 //! a view file's size, a call's shortest timeout, the largest protocol id; the limits inside a
 //! tree are in `src/view/tests/`. The size of a manifest with every list full. The size of every
-//! plugin value as the host encodes it, and what that bounds: the largest host frames and the
-//! answer to `storage.keys`. The bundle's size is the host's to check when it reads the bundle
+//! plugin value as the host encodes it, and what that bounds: the largest host frames, with the
+//! largest event of the interface, and the answer to `storage.keys`; the largest requests of
+//! the interface. The bundle's size is the host's to check when it reads the bundle
 //! (`limits::BUNDLE_BYTES`).
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
 use geppio_format::Plain;
 use geppio_plugin_api::endpoint::CallKind;
-use geppio_plugin_api::id::{Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey};
+use geppio_plugin_api::id::{
+    Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName,
+};
 use geppio_plugin_api::level::EndpointVersion;
-use geppio_plugin_api::protocol::{Call, CallId, Channel, Event, Json, RequestId, ToGuest};
+use geppio_plugin_api::protocol::{
+    Call, CallId, Channel, Event, Json, RequestId, ToGuest, UiEvent, UiHappened, UiValue,
+};
+use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{
     ApiError, ApiLevel, Budget, FrameProblem, Locale, ManifestProblem, Received, ReplyError,
     TextKey, TextProblem, Texts, Tree, ViewProblem, limits, manifest,
@@ -167,6 +173,72 @@ fn the_largest_host_frames_fit_a_frame() {
             Ok(bytes)
         );
     }
+}
+
+/// The largest thing the interface tells a plugin: a text field's whole text, of characters
+/// JSON writes in six bytes each, in a row, with the longest names.
+#[test]
+fn the_largest_interface_event_fits_a_frame() {
+    // Characters of two bytes, the longest a key of 128 bytes is in JSON.
+    let key = NodeKey::parse(&"\u{e9}".repeat(64)).unwrap();
+    let text = "\u{1}".repeat(limits::TEXT_DATA_UNITS);
+    let what = UiHappened::Change {
+        target: Target::in_row(key.clone(), key.clone(), key),
+        value: UiValue::Text(Data::new(&text).unwrap()),
+    };
+    let event = ToGuest::Event(Event::Ui(UiEvent {
+        surface: SurfaceName::parse(&"s".repeat(32)).unwrap(),
+        what,
+        dropped: limits::DROPPED_MAX,
+    }));
+    let bytes = event.encode();
+    assert!(bytes.len() > 6 * limits::TEXT_DATA_UNITS, "{}", bytes.len());
+    // A tenth of a frame: sixteen that wait for one surface are under half a MiB.
+    assert!(bytes.len() <= limits::FRAME_BYTES / 10, "{}", bytes.len());
+    assert_eq!(ToGuest::decode(bytes.as_bytes()), Ok(event));
+    assert_eq!(Data::new(&format!("{text}a")), None);
+}
+
+/// A request of the interface is bounded by its frame alone: a tree of a whole frame is read,
+/// and values of the longest texts are refused by the frame before they are counted.
+#[test]
+fn the_largest_interface_requests_are_a_frame() {
+    let render = |pad: usize| {
+        let node = format!(
+            r#"{{"kind":"text","text":{{"data":"{}"}}}}"#,
+            "a".repeat(limits::TEXT_DATA_UNITS)
+        );
+        let nodes = vec![node; 62].join(",");
+        format!(
+            r#"{{"type":"request","id":1,"method":"ui.render","params":{{"surface":"s","tree":{{"kind":"column","children":[{nodes}]}}}}}}{}"#,
+            " ".repeat(pad)
+        )
+    };
+    let pad = limits::FRAME_BYTES - render(0).len();
+    // The tree is longer than a value may be: that limit is for what another plugin receives.
+    assert!(render(0).len() - 200 > limits::VALUE_BYTES);
+    assert_eq!(render(pad).len(), limits::FRAME_BYTES);
+    let receive = |text: &str| Channel::new(ApiLevel::CURRENT).receive(text.as_bytes());
+    assert!(matches!(receive(&render(pad)), Ok(Received::Frame(_))));
+    assert_eq!(receive(&render(pad + 1)), Err(FrameProblem::TooLarge));
+    // `escaped` texts of characters JSON writes in six bytes each, then `plain` ones.
+    let values = |escaped: usize, plain: usize| {
+        let text = |c: &str| serde_json::to_string(&c.repeat(limits::TEXT_DATA_UNITS)).unwrap();
+        let texts = [vec![text("\u{1}"); escaped], vec![text("a"); plain]].concat();
+        let fields = texts.iter().enumerate();
+        let fields: Vec<String> = fields.map(|(i, t)| format!("\"f{i}\":{t}")).collect();
+        format!(
+            r#"{{"type":"request","id":1,"method":"ui.values","params":{{"source":"s","values":{{{}}}}}}}"#,
+            fields.join(",")
+        )
+    };
+    let read = |text: &str| matches!(receive(text), Ok(Received::Frame(_)));
+    assert!(read(&values(10, 0)));
+    assert_eq!(receive(&values(11, 0)), Err(FrameProblem::TooLarge));
+    // Nor are they a value of the plugin's: more than one may be in bytes, and a frame still.
+    let most = values(10, 3);
+    assert!(most.len() > limits::VALUE_BYTES && most.len() < limits::FRAME_BYTES);
+    assert!(read(&most));
 }
 
 #[test]

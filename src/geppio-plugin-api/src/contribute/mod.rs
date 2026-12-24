@@ -1,7 +1,8 @@
 //! What a plugin adds to the interface, as its manifest says it: widgets for the catalog,
 //! panels and a status item. The host lists them without running any code of the plugin, and
 //! they grant nothing by themselves: each kind needs its capability declared, and a surface
-//! appears only when the person places or opens it.
+//! appears only when the person places or opens it, or when the plugin shows it in answer to
+//! what the person just did (`ui.show`).
 //!
 //! **Binding rules for hosts.**
 //!

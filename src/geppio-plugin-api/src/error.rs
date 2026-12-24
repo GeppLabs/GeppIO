@@ -1,10 +1,11 @@
 //! The crate's one error, [`ApiError`], its problem enums and [`Pointer`].
 //!
 //! A problem is a fixed name, numbers are the contract's limits, and a pointer names only the
-//! contract's own members, positions, and, in a text table, a key that passed its grammar
+//! contract's own members, positions, in a text table a key that passed its grammar
 //! ([`TextKey`](crate::table::TextKey): lowercase ASCII letters, digits, `_` and `.`, at most
-//! 64 bytes), so an author learns which text is wrong. That grammar leaves nothing that could
-//! hide, forge a line or inject. No other text a plugin wrote reaches a log or a report
+//! 64 bytes), so an author learns which text is wrong, and in `ui.values` a field that passed
+//! its own ([`FieldName`](crate::bind::FieldName): one segment). Those grammars leave nothing
+//! that could hide, forge a line or inject. No other text a plugin wrote reaches a log or a report
 //! through an error: a key outside the grammar is reported at the table and an unknown field
 //! of a tree at its node, without being quoted; a node is named by its position, never by its
 //! key.
@@ -17,8 +18,8 @@ use crate::text::Locale;
 
 /// A JSON pointer (RFC 6901) into a document: `""` is the whole document, `/capabilities/0`
 /// the first item of the member `capabilities`. Built only from the contract's own member
-/// names, from positions and from text keys that passed their grammar
-/// (`/texts/agents.title`).
+/// names, from positions, and from text keys and names of values that passed their grammar
+/// (`/texts/agents.title`, `/values/count`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Pointer(String);
 

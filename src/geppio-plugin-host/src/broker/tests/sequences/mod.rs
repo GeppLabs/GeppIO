@@ -505,6 +505,9 @@ impl Run {
                 self.chains.took_other(id);
                 self.seen.timers += 1;
             }
+            ToGuest::Event(Event::Ui(event)) => {
+                panic!("the broker holds no surface yet, so nothing happens on one: {event:?}")
+            }
             ToGuest::Event(Event::Endpoint {
                 provider,
                 name,

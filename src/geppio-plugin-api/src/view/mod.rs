@@ -52,6 +52,7 @@ pub use node::{
 };
 pub use value::{Color, Data, Flag, Length, NodeKey, Target, Text};
 
+use crate::bind::Binding;
 use crate::error::{ApiError, ManifestProblem, Pointer, ViewProblem};
 use crate::level::ApiLevel;
 use crate::table::{TextKey, Texts};
@@ -107,17 +108,30 @@ impl Tree {
 
     /// The node `target` names.
     pub fn find(&self, target: &Target) -> Option<&Node> {
+        self.find_in(target, &|_| true)
+    }
+
+    /// The node `target` names, when neither it nor a node it is in is hidden; `set` as in
+    /// [`Flag::is_on`]. A closed tab hides nothing here: which one is open is the person's choice
+    /// and not the tree's.
+    pub fn find_shown(&self, target: &Target, set: impl Fn(&Binding) -> bool) -> Option<&Node> {
+        self.find_in(target, &|node| node.visible().is_on(&set))
+    }
+
+    /// The node `target` names, looked for only in nodes that `enter` accepts.
+    fn find_in(&self, target: &Target, enter: &impl Fn(&Node) -> bool) -> Option<&Node> {
         let Some(list) = target.list() else {
-            return named(&self.root, target.key());
+            return named(&self.root, target.key(), enter);
         };
-        let list = named(&self.root, list).filter(|node| node.kind() == Kind::List)?;
-        let row = |key: &NodeKey| list.children().iter().find(|row| row.key() == Some(key));
+        let list = named(&self.root, list, enter).filter(|node| node.kind() == Kind::List)?;
+        let mut rows = list.children().iter().filter(|row| enter(row));
+        let mut row = |key: &NodeKey| rows.find(|row| row.key() == Some(key));
         match target.row() {
             None => row(target.key()),
             Some(key) => row(key)?
                 .children()
                 .iter()
-                .find_map(|node| named(node, target.key())),
+                .find_map(|node| named(node, target.key(), enter)),
         }
     }
 
@@ -149,8 +163,12 @@ impl<'a> Iterator for Nodes<'a> {
     }
 }
 
-/// The node events name by `key`, in `node` and below it, rows and what they hold aside.
-fn named<'a>(node: &'a Node, key: &NodeKey) -> Option<&'a Node> {
+/// The node events name by `key`, in `node` and below it, rows and what they hold aside; nothing
+/// in a node that `enter` does not accept.
+fn named<'a>(node: &'a Node, key: &NodeKey, enter: &impl Fn(&Node) -> bool) -> Option<&'a Node> {
+    if !enter(node) {
+        return None;
+    }
     let kind = node.kind();
     if kind.spec().key == KeyRule::Named && node.key() == Some(key) {
         return Some(node);
@@ -158,7 +176,8 @@ fn named<'a>(node: &'a Node, key: &NodeKey) -> Option<&'a Node> {
     if kind == Kind::List {
         return None;
     }
-    node.children().iter().find_map(|child| named(child, key))
+    let mut children = node.children().iter();
+    children.find_map(|child| named(child, key, enter))
 }
 
 /// The first text of `node`, of its options and of what is below it whose key is not `known`.

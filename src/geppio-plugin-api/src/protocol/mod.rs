@@ -20,6 +20,10 @@
 //! storage budget), the stored keys (bounded, see
 //! [`StorageKey`](crate::id::StorageKey)) or `null`; and the largest host frame with the
 //! largest value and the longest names fits [`limits::FRAME_BYTES`].
+//!
+//! **The interface** ([`UiEvent`] and the four `ui` methods): a tree and the values its texts
+//! and flags bind to are read into checked forms of the host's own ([`Tree`](crate::Tree),
+//! [`UiValues`]), never handed on, and bounded by the frame that carries them.
 
 mod channel;
 mod decode;
@@ -27,14 +31,19 @@ mod encode;
 mod fields;
 mod method;
 mod reply;
+mod ui;
 mod value;
 
 use alloc::vec::Vec;
 
 pub use channel::{Admission, Channel, GuestFrame, Received};
-pub use method::{Authority, METHODS, Method, MethodCall, MethodSpec, Param};
+pub use method::{Authority, METHODS, Method, MethodCall, MethodSpec, Param, RESERVED_METHODS};
 pub use reply::{
     DenyReason, ErrorCode, Failure, GuestError, HostFailure, InvalidReason, ReplyError,
+};
+pub use ui::{
+    RESERVED_EVENTS, RESERVED_MEMBERS, UI_EVENTS, UiEvent, UiEventKind, UiEventSpec, UiHappened,
+    UiMember, UiSeen, UiShape, UiValue, UiValues,
 };
 pub use value::Json;
 
@@ -247,6 +256,8 @@ pub enum Event {
         /// Events of this endpoint dropped since the last delivery (queue full), 0 to 2^53 - 1.
         dropped: u64,
     },
+    /// Something happened in one of its surfaces.
+    Ui(UiEvent),
 }
 
 /// A frame from the host to an instance.

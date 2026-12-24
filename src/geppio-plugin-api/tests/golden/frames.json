@@ -37,7 +37,68 @@
         "frame": "{\"type\":\"event\",\"source\":\"endpoint\",\"provider\":{\"publisher\":\"local\",\"id\":\"acme.notes\"},\"name\":\"notes.changed\",\"version\":1,\"payload\":{\"note\":7},\"dropped\":9007199254740991}"
       }
     },
-    {"case": "endpoint-drops-past-the-limit", "result": {"fatal": "Shape"}}
+    {"case": "endpoint-drops-past-the-limit", "result": {"fatal": "Shape"}},
+    {
+      "case": "ui-activate-a-button",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"key\":\"send\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-activate-a-row",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-activate-a-button-in-a-row",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"key\":\"pin\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-activate-the-status-item",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"activate\",\"surface\":\"status\",\"dropped\":3}"
+      }
+    },
+    {
+      "case": "ui-select",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"select\",\"surface\":\"agents\",\"key\":\"model\",\"value\":\"small\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-change-a-text",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"change\",\"surface\":\"agents\",\"key\":\"draft\",\"value\":\"a\\nb\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-change-a-toggle",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"change\",\"surface\":\"agents\",\"key\":\"wrap\",\"value\":false,\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-submit",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"submit\",\"surface\":\"agents\",\"key\":\"draft\",\"value\":\"Fix the build\",\"dropped\":0}"
+      }
+    },
+    {
+      "case": "ui-visible",
+      "result": {
+        "frame": "{\"type\":\"event\",\"source\":\"ui\",\"event\":\"visible\",\"surface\":\"agents\",\"shown\":true,\"dropped\":0}"
+      }
+    },
+    {"case": "ui-in-a-row-of-no-list", "result": {"fatal": "Shape"}},
+    {"case": "ui-a-row-of-no-list", "result": {"fatal": "Shape"}},
+    {"case": "ui-a-row-by-its-key", "result": {"fatal": "Shape"}},
+    {"case": "ui-a-list-alone", "result": {"fatal": "Shape"}},
+    {"case": "ui-select-of-a-row-and-no-control", "result": {"fatal": "Shape"}},
+    {"case": "ui-with-a-member-of-another-event", "result": {"fatal": "Shape"}},
+    {"case": "ui-event-of-a-later-minor", "result": {"fatal": "Shape"}}
   ],
   "hostCancel": [
     {"case": "cancel", "result": {"frame": "{\"type\":\"cancel\",\"id\":7}"}},
@@ -62,6 +123,12 @@
       "case": "budget-exceeded",
       "result": {
         "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"pendingCalls\"}}"
+      }
+    },
+    {
+      "case": "budget-exceeded-by-the-values-of-the-interface",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"uiValues\"}}"
       }
     },
     {
@@ -505,6 +572,9 @@
     {"case": "handle-field", "result": {"fatal": "Shape"}},
     {"case": "raw-value-marker-as-a-field", "result": {"fatal": "Shape"}},
     {"case": "type-in-another-case", "result": {"fatal": "UnknownType"}},
+    {"case": "an-event-from-a-guest", "result": {"fatal": "UnknownType"}},
+    {"case": "a-call-from-a-guest", "result": {"fatal": "UnknownType"}},
+    {"case": "an-init-from-a-guest", "result": {"fatal": "UnknownType"}},
     {"case": "type-missing", "result": {"fatal": "Shape"}},
     {"case": "type-twice-escaped", "result": {"fatal": "DuplicateKey"}},
     {"case": "key-twice-escaped-in-params", "result": {"fatal": "DuplicateKey"}},
@@ -530,7 +600,162 @@
         "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.get\",\"params\":{\"key\":\"notes/today\"}}"
       }
     },
-    {"case": "frame-past-its-size", "result": {"fatal": "TooLarge"}}
+    {"case": "frame-past-its-size", "result": {"fatal": "TooLarge"}},
+    {
+      "case": "ui-render",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"column\",\"gap\":8,\"children\":[{\"kind\":\"text\",\"text\":{\"bind\":\"agents.count\",\"text\":\"none\"}},{\"kind\":\"list\",\"key\":\"chats\",\"label\":{\"text\":\"chats\"},\"children\":[{\"kind\":\"listItem\",\"key\":\"c42\",\"name\":{\"data\":\"Fix the build\"},\"children\":[{\"kind\":\"button\",\"key\":\"pin\",\"label\":{\"text\":\"pin\"}}]}]}]}}}"
+      }
+    },
+    {
+      "case": "ui-render-written-in-its-own-order-and-without-defaults",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.render\",\"params\":{\"surface\":\"agents\",\"tree\":{\"kind\":\"column\",\"children\":[{\"kind\":\"button\",\"key\":\"send\",\"label\":{\"text\":\"send\"}}]}}}"
+      }
+    },
+    {
+      "case": "ui-render-a-label-that-is-no-text",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/tree/children/1/label", "reason": "params"},
+          "id": 1,
+          "problem": "Malformed"
+        }
+      }
+    },
+    {
+      "case": "ui-render-a-kind-of-a-later-minor",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/tree/kind", "reason": "params"},
+          "id": 1,
+          "problem": "Reserved"
+        }
+      }
+    },
+    {
+      "case": "ui-render-a-field-nobody-knows",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/tree", "reason": "params"},
+          "id": 1,
+          "problem": "Unknown"
+        }
+      }
+    },
+    {
+      "case": "ui-render-without-a-tree",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/tree", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-render-in-a-surface-of-the-host",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/surface", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-render-in-anothers-surface-by-a-longer-name",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/surface", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-values",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.values\",\"params\":{\"source\":\"agents.state\",\"values\":{\"busy\":true,\"count\":\"3 running\",\"note\":null}}}"
+      }
+    },
+    {
+      "case": "ui-values-none",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/values", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-values-a-number",
+      "result": {
+        "refused": {
+          "error": {"code": "invalid", "field": "/values/count", "reason": "params"},
+          "id": 1
+        }
+      }
+    },
+    {
+      "case": "ui-values-a-name-outside-its-grammar",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/values", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-values-of-a-source-of-the-host",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/source", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-focus-a-node",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"key\":\"draft\"}}"
+      }
+    },
+    {
+      "case": "ui-focus-a-row",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\"}}"
+      }
+    },
+    {
+      "case": "ui-focus-a-row-by-its-key",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/row", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-focus-a-node-in-a-row",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"list\":\"chats\",\"row\":\"c42\",\"key\":\"pin\"}}"
+      }
+    },
+    {
+      "case": "ui-focus-in-a-row-of-no-list",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/list", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-focus-a-row-of-no-list",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/list", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-focus-a-list-alone",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/row", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-focus-nothing",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/key", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-show",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\"}}"
+      }
+    },
+    {
+      "case": "ui-show-in-a-project",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "params"}, "id": 1}}
+    },
+    {
+      "case": "ui-method-of-a-later-minor",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "method"}, "id": 1}}
+    }
   ],
   "sequence": [
     {
@@ -592,6 +817,21 @@
         {"frame": "{\"type\":\"startFailed\",\"message\":\"x\"}"},
         {"fatal": "Order"},
         {"fatal": "Order"}
+      ]
+    },
+    {
+      "case": "a-refused-tree-ends-nothing",
+      "result": [
+        {
+          "refused": {
+            "error": {"code": "invalid", "field": "/tree/key", "reason": "params"},
+            "id": 1,
+            "problem": "Malformed"
+          }
+        },
+        {
+          "frame": "{\"type\":\"request\",\"id\":2,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\"}}"
+        }
       ]
     }
   ],

@@ -2,7 +2,7 @@
 //! and refused by these tests without a new one.
 
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use serde_json::{Map, json};
@@ -309,6 +309,75 @@ fn the_nodes_come_from_the_root_down_in_order() {
         keys,
         ["root", "first", "a", "b", "rows", "one", "c", "two", "last"]
     );
+}
+
+#[test]
+fn a_node_shows_only_when_nothing_from_the_root_hides_it() {
+    let hidden = |node: Value| with(node, "visible", json!(false));
+    let bound = |node: Value| with(node, "visible", json!({ "bind": "status.shown" }));
+    let rows = |row: fn(Value) -> Value| {
+        let mut rows = list(alloc::vec![("r1", alloc::vec![button("pin")])]);
+        rows["children"][0] = row(rows["children"][0].take());
+        rows
+    };
+    let go = Target::node(node_key("go"));
+    let row = Target::row_of(node_key("rows"), node_key("r1"));
+    let pin = Target::in_row(node_key("rows"), node_key("r1"), node_key("pin"));
+    let shown = |view: &Value, target: &Target, set: bool| {
+        let read = tree(view);
+        let found = read.find_shown(target, |bind| set && bind.to_string() == "status.shown");
+        // What it finds is what the tree has there, hidden or not.
+        assert!(found.is_none() || found == read.find(target), "{view}");
+        assert!(read.find(target).is_some(), "{view}");
+        found.is_some()
+    };
+    for (view, target) in [
+        (hidden(button("go")), &go),
+        (hidden(column(alloc::vec![button("go")])), &go),
+        (
+            column(alloc::vec![hidden(column(alloc::vec![button("go")]))]),
+            &go,
+        ),
+        (hidden(rows(|row| row)), &row),
+        (hidden(rows(|row| row)), &pin),
+        (rows(|row| with(row, "visible", json!(false))), &row),
+        (rows(|row| with(row, "visible", json!(false))), &pin),
+    ] {
+        assert!(!shown(&view, target, true), "{view}");
+    }
+    // A value that is not set hides, as one set to false does.
+    let view = bound(column(alloc::vec![button("go")]));
+    assert!(shown(&view, &go, true) && !shown(&view, &go, false));
+    // Which tab is open is the person's choice: what a closed one holds is not hidden.
+    let tab = |key: &str, held: Vec<Value>| json!({ "kind": "tab", "key": key, "label": { "text": key }, "children": held });
+    let tabs = [
+        tab("first", Vec::new()),
+        tab("two", alloc::vec![button("go")]),
+    ];
+    let tabs = json!({
+        "kind": "tabs", "key": "tabs", "label": { "text": "tabs" }, "value": "first",
+        "children": tabs,
+    });
+    assert!(shown(&tabs, &go, false));
+}
+
+#[test]
+fn a_node_gives_the_revision_and_the_flag_its_kind_has() {
+    for kind in Kind::ALL {
+        let has = |name: &str| kind.spec().fields.iter().any(|field| field.name == name);
+        let (view, place) = placed(*kind, full(*kind));
+        let read = tree(&view);
+        let node = match place {
+            "" => read.root(),
+            _ => &read.root().children()[0],
+        };
+        let revision = has("revision").then_some(limits::REVISION_MAX);
+        assert_eq!((node.kind(), node.revision()), (*kind, revision));
+        let disabled = node
+            .disabled()
+            .map(|flag| flag.is_on(|bind| bind.to_string() == "status.on"));
+        assert_eq!(disabled, has("disabled").then_some(true), "{}", kind.word());
+    }
 }
 
 #[test]

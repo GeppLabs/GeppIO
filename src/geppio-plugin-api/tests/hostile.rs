@@ -8,7 +8,7 @@
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
-use geppio_plugin_api::protocol::{Channel, MethodCall, ReplyError, ToHost};
+use geppio_plugin_api::protocol::{Channel, MethodCall, ReplyError, ToGuest, ToHost, UI_EVENTS};
 use geppio_plugin_api::{
     ApiError, ApiLevel, FrameProblem, Locale, ManifestProblem, Received, TextProblem, Texts, Tree,
     ViewProblem, limits, manifest,
@@ -310,6 +310,100 @@ fn the_marker_is_an_unknown_field_in_a_frame_and_data_in_a_value() {
         value.encode(),
         format!(r#"{{"{MARKER}":{}}}"#, quoted(inner))
     );
+}
+
+/// A request of each method of the interface, with `EXTRA` as one more member of its params.
+const INTERFACE: [&str; 4] = [
+    r#"{"type":"request","id":1,"method":"ui.render","params":{"surface":"agents","tree":{"kind":"divider"}EXTRA}}"#,
+    r#"{"type":"request","id":1,"method":"ui.values","params":{"source":"agents","values":{"busy":true}EXTRA}}"#,
+    r#"{"type":"request","id":1,"method":"ui.focus","params":{"surface":"agents","key":"send"EXTRA}}"#,
+    r#"{"type":"request","id":1,"method":"ui.show","params":{"surface":"agents"EXTRA}}"#,
+];
+
+/// Each event of the interface, with `EXTRA` as one more member.
+const HAPPENED: [&str; 5] = [
+    r#"{"type":"event","source":"ui","event":"activate","surface":"agents","key":"send","dropped":0EXTRA}"#,
+    r#"{"type":"event","source":"ui","event":"select","surface":"agents","key":"model","value":"small","dropped":0EXTRA}"#,
+    r#"{"type":"event","source":"ui","event":"change","surface":"agents","key":"wrap","value":true,"dropped":0EXTRA}"#,
+    r#"{"type":"event","source":"ui","event":"submit","surface":"agents","key":"draft","value":"x","dropped":0EXTRA}"#,
+    r#"{"type":"event","source":"ui","event":"visible","surface":"agents","shown":true,"dropped":0EXTRA}"#,
+];
+
+#[test]
+fn a_hostile_member_of_an_interface_frame_is_refused() {
+    precondition_the_library_reinterprets_the_marker_in_this_build();
+    let marker = format!(r#","{MARKER}":"{{}}""#);
+    let extras = [
+        marker.as_str(),
+        r#","plugin":{"publisher":"local","id":"acme.notes"}"#,
+        r#","installation":7"#,
+        r#","__proto__":{}"#,
+        r#","copy":"w1""#,
+        r#","region":"r1""#,
+    ];
+    for frame in INTERFACE {
+        assert!(matches!(
+            receive(&frame.replace("EXTRA", "")),
+            Ok(Received::Frame(_))
+        ));
+        for extra in extras {
+            // In the params: refused with a reply that does not name it.
+            let refused = receive(&frame.replace("EXTRA", extra));
+            let unnamed = matches!(
+                refused,
+                Ok(Received::Refused {
+                    error: ReplyError::Invalid { field: None, .. },
+                    problem: None,
+                    ..
+                })
+            );
+            assert!(unnamed, "{extra}: {refused:?}");
+            // In the frame: the instance ends.
+            let outside =
+                frame
+                    .replace("EXTRA", "")
+                    .replacen("\"id\":1", &format!("\"id\":1{extra}"), 1);
+            assert_eq!(receive(&outside), Err(FrameProblem::Shape), "{extra}");
+        }
+    }
+    let decode = |text: String| ToGuest::decode(text.as_bytes()).map(|_| ());
+    assert_eq!(HAPPENED.len(), UI_EVENTS.len());
+    for (event, spec) in HAPPENED.iter().zip(UI_EVENTS) {
+        assert!(event.contains(&format!(r#""event":"{}""#, spec.name)));
+        assert_eq!(decode(event.replace("EXTRA", "")), Ok(()), "{event}");
+        for extra in extras {
+            let read = decode(event.replace("EXTRA", extra));
+            assert_eq!(read, Err(FrameProblem::Shape), "{}: {extra}", spec.name);
+        }
+    }
+    // A value, a tree and a field's name hidden in the marker's string are not read as such.
+    let hidden = |text: &str| format!(r#"{{"{MARKER}":{}}}"#, quoted(text));
+    for (frame, from, to, place) in [
+        (
+            INTERFACE[0],
+            r#"{"kind":"divider"}"#,
+            hidden(r#"{"kind":"divider"}"#),
+            "/tree/kind",
+        ),
+        (
+            INTERFACE[1],
+            r#"{"busy":true}"#,
+            hidden(r#"{"busy":true}"#),
+            "/values",
+        ),
+        (INTERFACE[1], "true", hidden("true"), "/values/busy"),
+    ] {
+        match receive(&frame.replace("EXTRA", "").replace(from, &to)) {
+            Ok(Received::Refused {
+                error:
+                    ReplyError::Invalid {
+                        field: Some(field), ..
+                    },
+                ..
+            }) => assert_eq!(field.as_str(), place),
+            other => panic!("{place}: {other:?}"),
+        }
+    }
 }
 
 #[test]

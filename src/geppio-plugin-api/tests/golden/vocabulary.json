@@ -509,6 +509,88 @@
       "result": {"key": "a", "kind": "button", "label": {"data": "a"}, "variant": "danger"}
     }
   ],
+  "events": [
+    {
+      "case": "activate",
+      "result": {
+        "byPerson": true,
+        "from": ["button", "listItem"],
+        "latest": false,
+        "members": [
+          {"name": "list", "required": false, "shape": "key", "since": 1},
+          {"name": "row", "required": false, "shape": "key", "since": 1},
+          {"name": "key", "required": false, "shape": "key", "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "select",
+      "result": {
+        "byPerson": true,
+        "from": ["select", "segmented", "list", "tabs"],
+        "latest": true,
+        "members": [
+          {"name": "list", "required": false, "shape": "key", "since": 1},
+          {"name": "row", "required": false, "shape": "key", "since": 1},
+          {"name": "key", "required": true, "shape": "key", "since": 1},
+          {"name": "value", "required": true, "shape": "key", "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "change",
+      "result": {
+        "byPerson": true,
+        "from": ["textField", "toggle", "checkbox"],
+        "latest": true,
+        "members": [
+          {"name": "list", "required": false, "shape": "key", "since": 1},
+          {"name": "row", "required": false, "shape": "key", "since": 1},
+          {"name": "key", "required": true, "shape": "key", "since": 1},
+          {"name": "value", "required": true, "shape": "value", "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "submit",
+      "result": {
+        "byPerson": true,
+        "from": ["textField"],
+        "latest": false,
+        "members": [
+          {"name": "list", "required": false, "shape": "key", "since": 1},
+          {"name": "row", "required": false, "shape": "key", "since": 1},
+          {"name": "key", "required": true, "shape": "key", "since": 1},
+          {"name": "value", "required": true, "shape": "text", "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "visible",
+      "result": {
+        "byPerson": false,
+        "from": [],
+        "latest": true,
+        "members": [{"name": "shown", "required": true, "shape": "flag", "since": 1}],
+        "since": 1
+      }
+    },
+    {"case": "command", "result": "reserved"},
+    {"case": "expand", "result": "reserved"},
+    {"case": "fetch", "result": "reserved"},
+    {"case": "keyboard", "result": "reserved"},
+    {"case": "language", "result": "reserved"},
+    {"case": "menu", "result": "reserved"},
+    {"case": "pointer", "result": "reserved"},
+    {"case": "resize", "result": "reserved"},
+    {"case": "Activate", "result": "unknown"},
+    {"case": "key", "result": "unknown"},
+    {"case": "click", "result": "unknown"}
+  ],
   "fields": [
     {"case": "kind", "result": {"field": "known", "since": 0}},
     {"case": "version", "result": {"field": "known", "since": 0}},
@@ -535,6 +617,12 @@
     {"case": "uninstallable", "result": {"field": "never"}},
     {"case": "publisher", "result": {"field": "unknown"}},
     {"case": "homepage", "result": {"field": "unknown"}}
+  ],
+  "members": [
+    {"case": "copy", "result": "reserved"},
+    {"case": "project", "result": "reserved"},
+    {"case": "region", "result": "reserved"},
+    {"case": "window", "result": "unknown"}
   ],
   "methods": [
     {
@@ -620,6 +708,56 @@
     {"case": "log.info", "result": "unknown"},
     {"case": "timer.on", "result": "unknown"},
     {"case": "endpoints.handle", "result": "unknown"},
-    {"case": "plugins.list", "result": "unknown"}
+    {"case": "plugins.list", "result": "unknown"},
+    {
+      "case": "ui.render",
+      "result": {
+        "authority": {"capability": "ui.surface"},
+        "params": [
+          {"name": "surface", "required": true, "since": 1},
+          {"name": "tree", "required": true, "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "ui.values",
+      "result": {
+        "authority": {"capability": "ui.surface"},
+        "params": [
+          {"name": "source", "required": true, "since": 1},
+          {"name": "values", "required": true, "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "ui.focus",
+      "result": {
+        "authority": {"capability": "ui.surface"},
+        "params": [
+          {"name": "surface", "required": true, "since": 1},
+          {"name": "list", "required": false, "since": 1},
+          {"name": "row", "required": false, "since": 1},
+          {"name": "key", "required": false, "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
+      "case": "ui.show",
+      "result": {
+        "authority": {"capability": "ui.surface"},
+        "params": [{"name": "surface", "required": true, "since": 1}],
+        "since": 1
+      }
+    },
+    {"case": "ui.source", "result": "reserved"},
+    {"case": "ui.rows", "result": "reserved"},
+    {"case": "ui.patch", "result": "reserved"},
+    {"case": "ui.append", "result": "reserved"},
+    {"case": "notifications.post", "result": "reserved"},
+    {"case": "ui.draw", "result": "unknown"},
+    {"case": "ui.on", "result": "unknown"}
   ]
 }

@@ -1,10 +1,12 @@
 //! The vocabulary (`cases/vocabulary.json`, each case named by the word it asks about): what
 //! each capability name is (known, reserved, never or unknown) with a known one's tier, scope,
 //! minor and texts, and what a manifest of 1.0 and one of 1.1 answer to a declaration of it; what
-//! each method name is with its authority and params; what a manifest of 1.1 answers to each kept
-//! member and to each word of a contribution, and a tree of 1.1 to each kind, each word and each
-//! kept name; what each top-level manifest field is (known, never, reserved or unknown). No name
-//! of the contract is without its case.
+//! each method name is, a known one with its authority and params; what each event name of the
+//! interface is, a known one with its members and the nodes that give it; which member names of
+//! the interface are kept; what a manifest of 1.1 answers to each kept member and to each word of
+//! a contribution, and a tree of 1.1 to each kind, each word and each kept name; what each
+//! top-level manifest field is (known, never, reserved or unknown). No name of the contract is
+//! without its case.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +14,10 @@ use geppio_plugin_api::capability::{self, Lookup, lookup};
 use geppio_plugin_api::contribute::{self, Category, Place, Region};
 use geppio_plugin_api::icon::{Icon, RESERVED_ICONS};
 use geppio_plugin_api::manifest::{FIELDS, NEVER_FIELDS, RESERVED_FIELDS};
-use geppio_plugin_api::protocol::{Authority, METHODS, Method};
+use geppio_plugin_api::protocol::{
+    Authority, METHODS, Method, RESERVED_EVENTS, RESERVED_MEMBERS, RESERVED_METHODS, UI_EVENTS,
+    UiEventKind, UiShape,
+};
 use geppio_plugin_api::view::kind::{
     self, Align, ButtonVariant, ColorToken, Justify, Kind, TextVariant,
 };
@@ -31,6 +36,37 @@ fn scope_name(kind: ScopeKind) -> &'static str {
         ScopeKind::Prefixes => "prefixes",
         ScopeKind::Access => "access",
     }
+}
+
+fn shape_name(shape: UiShape) -> &'static str {
+    match shape {
+        UiShape::Key => "key",
+        UiShape::Text => "text",
+        UiShape::Flag => "flag",
+        UiShape::Value => "value",
+    }
+}
+
+/// What an event name of the interface is.
+fn event(name: &str) -> Json {
+    let Some(kind) = UiEventKind::parse(name) else {
+        let reserved = RESERVED_EVENTS.contains(&name);
+        return json!(if reserved { "reserved" } else { "unknown" });
+    };
+    let spec = kind.spec();
+    let from: Vec<&str> = spec.from.iter().map(|kind| kind.word()).collect();
+    let members: Vec<Json> = spec
+        .members
+        .iter()
+        .map(|m| {
+            let shape = shape_name(m.shape);
+            json!({ "name": m.name, "required": m.required, "shape": shape, "since": m.since })
+        })
+        .collect();
+    json!({
+        "since": spec.since, "members": members, "from": from,
+        "byPerson": spec.by_person, "latest": spec.latest,
+    })
 }
 
 /// A manifest of 1.1 with one contribution of each kind and what `name` names in it: a member
@@ -135,9 +171,20 @@ fn vocabulary_cases_match() {
                     .collect();
                 json!({ "authority": authority, "since": spec.since, "params": params })
             }
+            None if RESERVED_METHODS.contains(&name) => json!("reserved"),
             None => json!("unknown"),
         };
         results.record("methods", &id, result);
+    }
+    for (id, case) in cases.section("events") {
+        let name = case["name"].as_str().unwrap_or_else(|| panic!("{id}"));
+        results.record("events", &id, event(name));
+    }
+    for (id, case) in cases.section("members") {
+        let name = case["name"].as_str().unwrap_or_else(|| panic!("{id}"));
+        let reserved = RESERVED_MEMBERS.contains(&name);
+        let result = json!(if reserved { "reserved" } else { "unknown" });
+        results.record("members", &id, result);
     }
     for (id, case) in cases.section("contributed") {
         let name = case["name"].as_str().unwrap_or_else(|| panic!("{id}"));
@@ -196,6 +243,10 @@ fn every_name_and_word_of_the_contract_is_asked_about() {
         each_is_asked(section, "", capability::NEVER.iter().copied());
     }
     each_is_asked("methods", "", METHODS.iter().map(|spec| spec.name));
+    each_is_asked("methods", "", RESERVED_METHODS.iter().copied());
+    each_is_asked("events", "", UI_EVENTS.iter().map(|spec| spec.name));
+    each_is_asked("events", "", RESERVED_EVENTS.iter().copied());
+    each_is_asked("members", "", RESERVED_MEMBERS.iter().copied());
     each_is_asked("fields", "", FIELDS.iter().map(|(name, _)| *name));
     each_is_asked("fields", "", NEVER_FIELDS.iter().copied());
     each_is_asked("fields", "", RESERVED_FIELDS.iter().copied());

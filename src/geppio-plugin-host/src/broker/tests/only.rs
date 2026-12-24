@@ -9,9 +9,12 @@
 //!   API is sent and the grants and modes are compared.
 
 use geppio_plugin_api::protocol::{
-    DenyReason, LogLevel, Method, MethodCall, ReplyError, RequestId, ToHost,
+    DenyReason, LogLevel, Method, MethodCall, ReplyError, RequestId, ToHost, UiValue, UiValues,
 };
-use geppio_plugin_api::{CallKind, Capability, EndpointKind, Name, PluginText};
+use geppio_plugin_api::view::{NodeKey, Target};
+use geppio_plugin_api::{
+    ApiLevel, CallKind, Capability, EndpointKind, FieldName, Name, PluginText, SurfaceName, Tree,
+};
 use serde_json::json;
 
 use super::*;
@@ -132,7 +135,8 @@ fn the_caller_is_the_instance_the_broker_created() {
 
 /// A request of every method of the API: a new method does not compile here until it has
 /// one.
-fn sample(method: Method) -> MethodCall {
+pub(super) fn sample(method: Method) -> MethodCall {
+    let surface = SurfaceName::parse("agents").unwrap();
     match method {
         Method::StorageGet => MethodCall::StorageGet { key: skey("a") },
         Method::StorageSet => MethodCall::StorageSet {
@@ -151,6 +155,23 @@ fn sample(method: Method) -> MethodCall {
         },
         Method::EndpointsCall => call(STORE, CallKind::Service, "store.get", json!(1)),
         Method::EndpointsEmit => emit("reader.list", json!(1)),
+        Method::UiRender => {
+            let file = br#"{"kind":"geppio-plugin-view","version":1,"view":{"kind":"divider"}}"#;
+            let tree = Box::new(Tree::parse_file(file, ApiLevel::CURRENT).unwrap());
+            MethodCall::UiRender { surface, tree }
+        }
+        Method::UiValues => MethodCall::UiValues {
+            source: Name::parse_endpoint("agents").unwrap(),
+            values: UiValues::from([(
+                FieldName::parse("busy").unwrap(),
+                Some(UiValue::Flag(true)),
+            )]),
+        },
+        Method::UiFocus => MethodCall::UiFocus {
+            surface,
+            target: Target::node(NodeKey::parse("send").unwrap()),
+        },
+        Method::UiShow => MethodCall::UiShow { surface },
     }
 }
 
@@ -166,6 +187,12 @@ fn no_protocol_message_changes_a_grant_or_a_mode() {
         lifetime: Lifetime::UntilRevoked,
     };
     w.broker.give(w.reader, memory, now()).unwrap();
+    // The reader is at 1.0: what came later is asked by a plugin of this build's level.
+    let agents = installation("acme.agents", 7);
+    let manifest = interface("acme.agents", json!([]));
+    w.broker
+        .install(agents.clone(), manifest, Vec::new(), now())
+        .unwrap();
     let snapshot = |broker: &Broker<MemoryDisk>| {
         let modes: Vec<_> = broker.grants().advanced_modes().cloned().collect();
         (
@@ -177,9 +204,15 @@ fn no_protocol_message_changes_a_grant_or_a_mode() {
     let before = snapshot(&w.broker);
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let store = Guest::start(&mut w.broker, w.store);
-    assert_eq!(Method::ALL.len(), 8);
+    let mut agents = Guest::start(&mut w.broker, agents.id());
+    assert_eq!(Method::ALL.len(), 12);
     for method in Method::ALL {
-        reader.request(&mut w.broker, sample(*method));
+        let sender = if method.since() > 0 {
+            &mut agents
+        } else {
+            &mut reader
+        };
+        sender.request(&mut w.broker, sample(*method));
     }
     if let Some((call_id, _)) = store
         .frames(&mut w.broker)

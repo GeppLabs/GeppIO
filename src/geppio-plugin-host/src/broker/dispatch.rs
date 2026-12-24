@@ -33,6 +33,11 @@ fn capability(capability: Capability) -> Need {
     }
 }
 
+/// The need of a capability without a scope, and what its decision is recorded about.
+fn need_of(which: Capability) -> (Need, About) {
+    (capability(which), About::Capability(which))
+}
+
 impl<D: Disk> Broker<D> {
     /// Reads one frame `bytes` that `instance` sent and acts on it, at `now`: the one way
     /// anything an instance sends reaches the host. The frame is read by the instance's own
@@ -70,7 +75,7 @@ impl<D: Disk> Broker<D> {
                 self.end(instance, EndCause::Frame(problem), now);
                 Ok(Dispatched::Ended)
             }
-            Ok(Received::Refused { id, error }) => {
+            Ok(Received::Refused { id, error, .. }) => {
                 let error = if self.within_rate(instance, now) {
                     error
                 } else {
@@ -151,38 +156,26 @@ impl<D: Disk> Broker<D> {
         else {
             return;
         };
-        let storage = || {
-            (
-                capability(Capability::Storage),
-                About::Capability(Capability::Storage),
-            )
-        };
-        let timer = || {
-            (
-                capability(Capability::Timer),
-                About::Capability(Capability::Timer),
-            )
-        };
         let outcome = match call {
             MethodCall::StorageGet { key } => {
-                let (need, about) = storage();
+                let (need, about) = need_of(Capability::Storage);
                 self.gate(instance, need, about, now, |_| Ok(()))
                     .and_then(|permit| self.storage.get(permit, &key))
             }
             MethodCall::StorageSet { key, value } => {
-                let (need, about) = storage();
+                let (need, about) = need_of(Capability::Storage);
                 let permit = self.gate(instance, need, about, now, |broker| {
                     broker.storage.fits(&caller, &key, &value)
                 });
                 permit.and_then(|permit| self.storage.set(permit, key, value))
             }
             MethodCall::StorageDelete { key } => {
-                let (need, about) = storage();
+                let (need, about) = need_of(Capability::Storage);
                 self.gate(instance, need, about, now, |_| Ok(()))
                     .and_then(|permit| self.storage.delete(permit, &key))
             }
             MethodCall::StorageKeys => {
-                let (need, about) = storage();
+                let (need, about) = need_of(Capability::Storage);
                 self.gate(instance, need, about, now, |_| Ok(()))
                     .and_then(|permit| self.storage.keys(permit))
             }
@@ -191,7 +184,7 @@ impl<D: Disk> Broker<D> {
                 after_ms,
                 every_ms,
             } => {
-                let (need, about) = timer();
+                let (need, about) = need_of(Capability::Timer);
                 let permit = self.gate(instance, need, about, now, |broker| {
                     broker.timers.fits(&caller, &name)
                 });
@@ -201,7 +194,7 @@ impl<D: Disk> Broker<D> {
                 })
             }
             MethodCall::TimerClear { name } => {
-                let (need, about) = timer();
+                let (need, about) = need_of(Capability::Timer);
                 self.gate(instance, need, about, now, |_| Ok(()))
                     .and_then(|permit| self.timers.clear(permit, &name))
             }
@@ -243,8 +236,21 @@ impl<D: Disk> Broker<D> {
                 };
                 self.emit(instance, key, payload, now)
             }
+            MethodCall::UiRender { .. }
+            | MethodCall::UiValues { .. }
+            | MethodCall::UiFocus { .. }
+            | MethodCall::UiShow { .. } => self.interface(instance, now),
         };
         self.reply(instance, id, outcome);
+    }
+
+    /// A request of the interface. The broker holds no surface: after the authority, which is
+    /// decided and recorded as for any request, each is answered `unavailable`.
+    fn interface(&mut self, instance: InstanceId, now: Now) -> Result<Json, ReplyError> {
+        let (need, about) = need_of(Capability::Surface);
+        let absent = Err(ReplyError::Unavailable);
+        self.gate(instance, need, about, now, |_| absent)
+            .and(Err(ReplyError::Unavailable))
     }
 
     /// Answers `instance`'s request `id`.

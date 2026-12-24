@@ -1,7 +1,8 @@
 //! The limits of a tree at their value and one past it, and what they leave of a frame.
 
 use super::*;
-use crate::protocol::FRAME_LIMITS;
+use crate::error::FrameProblem;
+use crate::protocol::{Channel, FRAME_LIMITS, MethodCall, Received, ReplyError, ToHost};
 
 #[test]
 fn the_node_and_depth_limits_are_exact() {
@@ -78,14 +79,18 @@ fn frame(tree: &Value) -> String {
 #[test]
 fn the_deepest_tree_fits_a_frame() {
     let frame = frame(&deepest());
-    let document = geppio_format::parse_with(&frame, FRAME_LIMITS).unwrap();
-    let start = Pointer::root().key("tree");
-    let read = Tree::read(
-        &document.value()["params"]["tree"],
-        ApiLevel::CURRENT,
-        &start,
-    );
-    assert_eq!(read, Ok(tree(&deepest())));
+    let request = match Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes()) {
+        Ok(Received::Frame(request)) => request.into_frame(),
+        other => panic!("{other:?}"),
+    };
+    let ToHost::Request {
+        call: MethodCall::UiRender { tree: read, .. },
+        ..
+    } = request
+    else {
+        panic!("a request to draw");
+    };
+    assert_eq!(*read, tree(&deepest()));
     // How deep it is: three levels of a frame stay free for what a later minor puts in a node.
     let within = |depth: usize| {
         let limits = geppio_format::ShapeLimits {
@@ -96,6 +101,37 @@ fn the_deepest_tree_fits_a_frame() {
     };
     assert_eq!(limits::FRAME_DEPTH, 40);
     assert!(within(37) && !within(36));
+}
+
+/// A tree past its depth is refused at the first node past it and the plugin goes on, until its
+/// frame passes the depth of any frame: that one the channel cannot read, so it ends the plugin.
+#[test]
+fn a_tree_too_deep_is_refused_until_its_frame_is_too_deep() {
+    let max = limits::TREE_DEPTH;
+    let mut channel = Channel::new(ApiLevel::CURRENT);
+    for (id, levels) in [(1, max + 1), (2, 19)] {
+        let text = frame(&chain(levels, divider())).replace("\"id\":1", &format!("\"id\":{id}"));
+        let read = channel.receive(text.as_bytes());
+        let Ok(Received::Refused { error, problem, .. }) = read else {
+            panic!("{levels}: {read:?}");
+        };
+        let place = format!("/tree{}", "/children/0".repeat(max));
+        let ReplyError::Invalid {
+            field: Some(field), ..
+        } = error
+        else {
+            panic!("{levels}: {error:?}");
+        };
+        assert_eq!(field.as_str(), place, "{levels}");
+        assert_eq!(problem, Some(ViewProblem::TooDeep { max }), "{levels}");
+    }
+    let good = frame(&divider()).replace("\"id\":1", "\"id\":3");
+    assert!(matches!(
+        channel.receive(good.as_bytes()),
+        Ok(Received::Frame(_))
+    ));
+    let past = frame(&chain(20, divider())).replace("\"id\":1", "\"id\":4");
+    assert_eq!(channel.receive(past.as_bytes()), Err(FrameProblem::TooDeep));
 }
 
 #[test]

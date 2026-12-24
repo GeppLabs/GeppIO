@@ -4,7 +4,7 @@
 use alloc::string::String;
 
 use super::reply::{Failure, GuestError, ReplyError, writable};
-use super::{Call, Event, Init, MethodCall, ToGuest, ToHost};
+use super::{Call, Event, Init, MethodCall, ToGuest, ToHost, ui};
 use crate::PROTOCOL;
 use crate::endpoint::EndpointKey;
 use crate::id::PluginRef;
@@ -182,6 +182,16 @@ fn params(call: &MethodCall) -> String {
             .text("name", name.as_str())
             .number("version", u64::from(version.get()))
             .raw("payload", &payload.encode()),
+        MethodCall::UiRender { surface, tree } => object
+            .text("surface", surface.as_str())
+            .raw("tree", &tree.canonical_json()),
+        MethodCall::UiValues { source, values } => object
+            .text("source", source.as_str())
+            .raw("values", &ui::write_values(values)),
+        MethodCall::UiFocus { surface, target } => {
+            ui::with_target(object.text("surface", surface.as_str()), target)
+        }
+        MethodCall::UiShow { surface } => object.text("surface", surface.as_str()),
     }
     .end()
 }
@@ -274,6 +284,7 @@ fn event(event: &Event) -> Object {
             .number("version", u64::from(version.get()))
             .raw("payload", &payload.encode())
             .number("dropped", (*dropped).min(limits::DROPPED_MAX)),
+        Event::Ui(event) => ui::write_event(object.text("source", "ui"), event),
     }
 }
 

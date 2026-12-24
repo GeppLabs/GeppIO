@@ -294,6 +294,29 @@ impl Node {
         }
     }
 
+    /// The flag that says whether nobody can use it now, for a kind that has one.
+    pub fn disabled(&self) -> Option<&Flag> {
+        match &self.content {
+            Content::Button(n) => Some(&n.disabled),
+            Content::TextField(n) => Some(&n.disabled),
+            Content::Toggle(n) | Content::Checkbox(n) => Some(&n.disabled),
+            Content::Select(n) | Content::Segmented(n) => Some(&n.disabled),
+            _ => None,
+        }
+    }
+
+    /// The revision of the value, the row or the tab it sets, for a kind that sets one.
+    pub fn revision(&self) -> Option<u64> {
+        match &self.content {
+            Content::TextField(n) => Some(n.revision),
+            Content::Toggle(n) | Content::Checkbox(n) => Some(n.revision),
+            Content::Select(n) | Content::Segmented(n) => Some(n.revision),
+            Content::List(n) => Some(n.revision),
+            Content::Tabs(n) => Some(n.revision),
+            _ => None,
+        }
+    }
+
     /// Its own texts, each with the field that holds it; those of its options are theirs.
     pub fn texts(&self) -> impl Iterator<Item = (&'static str, &Text)> {
         let (first, second) = match &self.content {

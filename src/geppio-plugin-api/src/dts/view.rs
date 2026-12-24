@@ -1,13 +1,13 @@
-//! The nodes of a tree in the declaration file, from the vocabulary of
-//! [`view::kind`](crate::view::kind): each kind is an interface and each of its fields a
-//! member, in the vocabulary's order. What an interface cannot say (a key that is unique, a
-//! list that is not inside a row) is in `docs/architecture/plugin-api.md`, "Trees".
+//! The namespace `Ui` of the declaration file: the nodes of a tree, from the vocabulary of
+//! [`view::kind`](crate::view::kind), then the [`event`]s. Each kind is an interface and each of
+//! its fields a member, in the vocabulary's order. What an interface cannot say (a key that is
+//! unique, a list that is not inside a row) is in `docs/architecture/plugin-api.md`, "Trees".
 
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::API_MAJOR;
+use super::{event, since};
 use crate::icon::Icon;
 use crate::level::grouped;
 use crate::limits;
@@ -32,11 +32,15 @@ pub(super) fn namespace(line: &mut impl FnMut(&str)) {
     line(&format!(
         "      /** Drawn: at most {} UTF-16 units, the rest cut with an ellipsis. A line feed starts \
          another line in a text node and in the body of an empty, and is a space in any other \
-         text (enforced by the host). */",
+         text. bind: \"<source>.<field>\", a value geppio.ui.values sets; until it does, text \
+         shows (enforced by the host). */",
         grouped(limits::TEXT_DATA_UNITS as u64)
     ));
     line(&format!("      {TEXT}"));
-    line("      /** Bound to a value that is not set yet, it is false (enforced by the host). */");
+    line(
+        "      /** bind: \"<source>.<field>\", a value geppio.ui.values sets; until it does, it is \
+         false (enforced by the host). */",
+    );
     line("      type Flag = boolean | { bind: string };");
     line(&format!(
         "      type Color = {} | `#${{string}}`;",
@@ -58,11 +62,8 @@ pub(super) fn namespace(line: &mut impl FnMut(&str)) {
         .map(|kind| name(*kind))
         .collect();
     line(&format!("      type Node = {};", anywhere.join(" | ")));
+    event::events(line, SINCE);
     line("    }");
-}
-
-fn since(minor: u16) -> String {
-    format!("@since {API_MAJOR}.{minor}")
 }
 
 /// `"a" | "b"`.
