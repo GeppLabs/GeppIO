@@ -28,6 +28,35 @@ declare global {
       readonly timers: number; readonly timerMinMs: number; readonly pendingRequests: number;
       readonly pendingCalls: number; readonly callTimeoutMs: number;
     }
+    /** What a surface shows: one tree of nodes, drawn by the host. What the person typed or chose in a node stays until its revision is another one or the plugin starts again; the label of a textField, select, segmented, list, tabs or icon, and the name of a listItem, are announced and not drawn (enforced by the host). @since 1.1 */
+    namespace Ui {
+      /** Drawn: at most 4,096 UTF-16 units, the rest cut with an ellipsis. A line feed starts another line in a text node and in the body of an empty, and is a space in any other text (enforced by the host). */
+      type Text = { text: string; args?: readonly string[]; data?: never; bind?: never } | { data: string; text?: never; args?: never; bind?: never } | { bind: string; text?: string; data?: never; args?: never };
+      /** Bound to a value that is not set yet, it is false (enforced by the host). */
+      type Flag = boolean | { bind: string };
+      type Color = "text" | "muted" | "accent" | "success" | "warning" | "danger" | `#${string}`;
+      type Icon = "add" | "archive" | "bell" | "chart" | "check" | "chevron-down" | "chevron-right" | "clipboard" | "close" | "code" | "copy" | "download" | "edit" | "file" | "folder" | "folder-open" | "git" | "grid" | "info" | "list" | "more" | "move" | "pin" | "refresh" | "search" | "settings" | "terminal";
+      interface Option { key: string; label: Text; disabled?: Flag; }
+      interface ColumnNode { kind: "column"; key?: string; visible?: Flag; gap?: number; padding?: number; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; children: readonly Node[]; }
+      interface RowNode { kind: "row"; key?: string; visible?: Flag; gap?: number; padding?: number; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; wrap?: boolean; children: readonly Node[]; }
+      interface ScrollNode { kind: "scroll"; key: string; visible?: Flag; children: readonly Node[]; }
+      interface DividerNode { kind: "divider"; key?: string; visible?: Flag; }
+      interface TextNode { kind: "text"; key?: string; visible?: Flag; text: Text; variant?: "body" | "caption" | "heading" | "code"; color?: Color; wrap?: boolean; }
+      interface IconNode { kind: "icon"; key?: string; visible?: Flag; icon: Icon; color?: Color; label?: Text; }
+      interface BadgeNode { kind: "badge"; key?: string; visible?: Flag; text: Text; color?: Color; }
+      interface EmptyNode { kind: "empty"; key?: string; visible?: Flag; title: Text; body?: Text; icon?: Icon; children?: readonly ButtonNode[]; }
+      interface ButtonNode { kind: "button"; key: string; visible?: Flag; label: Text; icon?: Icon; iconOnly?: boolean; variant?: "default" | "primary" | "danger"; disabled?: Flag; }
+      interface TextFieldNode { kind: "textField"; key: string; visible?: Flag; label: Text; value?: string; placeholder?: Text; disabled?: Flag; revision?: number; }
+      interface ToggleNode { kind: "toggle"; key: string; visible?: Flag; label: Text; value: boolean; disabled?: Flag; revision?: number; }
+      interface CheckboxNode { kind: "checkbox"; key: string; visible?: Flag; label: Text; value: boolean; disabled?: Flag; revision?: number; }
+      interface SelectNode { kind: "select"; key: string; visible?: Flag; label: Text; options: readonly Option[]; value?: string; disabled?: Flag; revision?: number; }
+      interface SegmentedNode { kind: "segmented"; key: string; visible?: Flag; label: Text; options: readonly Option[]; value?: string; disabled?: Flag; revision?: number; }
+      interface ListNode { kind: "list"; key: string; visible?: Flag; label: Text; selected?: string; revision?: number; children: readonly ListItemNode[]; }
+      interface ListItemNode { kind: "listItem"; key: string; visible?: Flag; name: Text; children: readonly Node[]; }
+      interface TabsNode { kind: "tabs"; key: string; visible?: Flag; label: Text; value: string; revision?: number; children: readonly TabNode[]; }
+      interface TabNode { kind: "tab"; key: string; visible?: Flag; label: Text; children?: readonly Node[]; }
+      type Node = ColumnNode | RowNode | ScrollNode | DividerNode | TextNode | IconNode | BadgeNode | EmptyNode | ButtonNode | TextFieldNode | ToggleNode | CheckboxNode | SelectNode | SegmentedNode | ListNode | TabsNode;
+    }
     interface Instance {
       readonly plugin: PluginRef; readonly reason: StartReason; readonly locale: Locale;
       readonly persistent: boolean; readonly budgets: Budgets;

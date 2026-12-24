@@ -94,6 +94,18 @@
     {
       "case": "pt-br-of-another-kind",
       "result": {"locale": "pt-BR", "path": "", "problem": "WrongKind"}
+    },
+    {
+      "case": "a-placeholder-only-in-english",
+      "result": {"locale": "pt-BR", "path": "/texts/status.idle", "problem": "PlaceholderMissing"}
+    },
+    {
+      "case": "a-placeholder-only-in-pt-br",
+      "result": {"locale": "en", "path": "/texts/status.idle", "problem": "PlaceholderMissing"}
+    },
+    {
+      "case": "seventeen-placeholders-in-one-text",
+      "result": {"locale": "en", "max": 16, "path": "/texts/status.idle", "problem": "TooMany"}
     }
   ],
   "shown": [
@@ -264,6 +276,25 @@
           "status.title": "What is running"
         },
         "pt-BR": null
+      }
+    },
+    {
+      "case": "placeholders-in-another-order",
+      "result": {
+        "en": {
+          "agents.title": "Agents",
+          "conversation.description": "Shows one conversation.",
+          "conversation.title": "Conversation",
+          "status.idle": "{0} of {1}",
+          "status.title": "What is running"
+        },
+        "pt-BR": {
+          "agents.title": "Agentes",
+          "conversation.description": "Mostra uma conversa.",
+          "conversation.title": "Conversa",
+          "status.idle": "De {1}, {0} ({0})",
+          "status.title": "O que está em execução"
+        }
       }
     }
   ]

@@ -27,6 +27,33 @@ fn an_api_level_has_one_spelling() {
 }
 
 #[test]
+fn a_word_of_a_later_minor_is_refused_below_it() {
+    // A member here is the minor that brought it.
+    let parse = |text: &str| match text {
+        "old" => Some(0),
+        "new" => Some(2),
+        _ => None,
+    };
+    let read = |text: &str, minor: u16, reserved: &[&str]| {
+        word(
+            text,
+            ApiLevel::new(1, minor),
+            parse,
+            |since| since,
+            reserved,
+        )
+    };
+    assert_eq!(read("old", 0, &[]), Ok(0));
+    assert_eq!(read("new", 2, &[]), Ok(2));
+    assert_eq!(read("new", 1, &[]), Err(WordProblem::NotInApi { since: 2 }));
+    // Kept until minor 2 brought it: below that one it still is.
+    assert_eq!(read("new", 2, &["new"]), Ok(2));
+    assert_eq!(read("new", 1, &["new"]), Err(WordProblem::Reserved));
+    assert_eq!(read("kept", 2, &["kept"]), Err(WordProblem::Reserved));
+    assert_eq!(read("none", 2, &["kept"]), Err(WordProblem::Unknown));
+}
+
+#[test]
 fn an_item_is_available_from_its_minor_on() {
     assert!(available(0, ApiLevel::new(1, 0)));
     assert!(!available(1, ApiLevel::new(1, 0)));

@@ -248,6 +248,25 @@ fn a_surface_text_with_nothing_visible_is_empty() {
 }
 
 #[test]
+fn the_placeholders_of_a_text_are_those_the_host_replaces() {
+    for (text, expected) in [
+        ("", &[][..]),
+        ("Three files", &[]),
+        ("{0} of {1}", &[0, 1]),
+        ("{7}{0}{7}", &[7, 0, 7]),
+        ("{8} {9} {10} {99999999999999999999}", &[]),
+        // Written in one way only.
+        ("{} {x} {-1} {0 } { 0} {01} {+2} {\u{663}} {0", &[]),
+        // What opens no placeholder is a character, and what follows it is still read.
+        ("{{0}} {a{2}", &[0, 2]),
+    ] {
+        let found: alloc::vec::Vec<usize> = placeholders(text).collect();
+        assert_eq!(found, expected, "{text:?}");
+    }
+    assert_eq!(crate::limits::TEXT_ARGS, 8);
+}
+
+#[test]
 fn a_joiner_does_not_end_a_row_of_combining_marks() {
     let mark = '\u{301}';
     let row = |between: &str| format!("e{mark}{mark}{between}{mark}{mark}");

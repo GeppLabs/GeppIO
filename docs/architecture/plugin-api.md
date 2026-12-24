@@ -4,15 +4,16 @@ The contract between a plugin and GeppIO, version 1 of the manifest at API level
 
 ## Stability
 
-What an author relies on becomes a public contract from the first release the owner marks as stable (until then, through the whole beta, it may still change without migration): the manifest, the capability vocabulary and its scopes, the methods with their params, results and error codes, the budgets as minimum guarantees, and the `geppio` global with its declaration file. The frames between a plugin instance and the host are not: the host ships the prelude that speaks them, so they change with the host build (`init.protocol`).
+What an author relies on becomes a public contract from the first release the owner marks as stable (until then, through the whole beta, it may still change without migration): the manifest with its text tables and view files, the trees, the capability vocabulary and its scopes, the methods with their params, results and error codes, the budgets as minimum guarantees, and the `geppio` global with its declaration file. The frames between a plugin instance and the host are not: the host ships the prelude that speaks them, so they change with the host build (`init.protocol`).
 
 | Change | Within the major | Needs a new major |
 | --- | --- | --- |
-| A new capability, method, optional param, optional manifest field, locale, error code or deny reason, or a reserved name implemented | yes, tagged with the minor that adds it (`since`) | |
+| A new capability, method, optional param, optional manifest field, locale, error code or deny reason, a new kind of node, optional field of one or word of a closed set, or a reserved name implemented | yes, tagged with the minor that adds it (`since`) | |
+| A higher limit of a text table, a view file or a tree, or of a manifest but for its size and depth | yes, from the level of the minor that raises it on: below it the one before still holds | |
 | A new member of a result; a higher default budget | yes | |
-| Removing or renaming anything; a new meaning, type, default or error for an existing case; a field made required; a lower limit or budget | | yes: manifest `version: 2`, `api: "2.m"`, a kept reader of version 1 |
+| Removing or renaming anything; a new meaning, type, default or error for an existing case; a field made required; a lower limit or budget | | yes: manifest `version: 2`, `api: "2.m"`, a kept reader of version 1, and the same for the files a manifest names |
 
-A plugin declares its level (`api: "1.m"`); a host that implements `1.H` reads it when `m ≤ H`, and the plugin then sees exactly the items of its minor and the earlier ones. **A name once reserved gets one answer from every host that reads the manifest:** below the minor that defined it, it is still refused as reserved, as an earlier host refuses it. An item that never was reserved is "not in this level" for a host that knows it, and unknown to an earlier one. `1.1` adds what a plugin contributes to the interface; it stays open while the interface contract is built ([what does not exist yet](plugins.md)). A change that closes a hole may narrow behaviour at any level; nothing ever widens authority without a new capability name.
+A plugin declares its level (`api: "1.m"`); a host that implements `1.H` reads it when `m ≤ H`, and the plugin then sees exactly the items of its minor and the earlier ones. **A name once reserved gets one answer from every host that reads the manifest:** below the minor that defined it, it is still refused as reserved, as an earlier host refuses it. An item that never was reserved is "not in this level" for a host that knows it, and unknown to an earlier one. `1.1` adds what a plugin contributes to the interface and the trees its areas show; it stays open while the interface contract is built ([what does not exist yet](plugins.md)). A change that closes a hole may narrow behaviour at any level; nothing ever widens authority without a new capability name.
 
 ## Identifiers
 
@@ -31,6 +32,7 @@ ASCII, compared byte for byte: nothing is case-folded, trimmed, normalised or de
 | Entry path | 1 to 4 segments joined by `/`, each `[a-z0-9][a-z0-9_.-]*` without `..` and not ending in `.`, no device name before the first dot, the last ending in `.js`, at most 128 bytes | |
 | Data path | the entry path's grammar, the last segment ending in `.json`; lowercase only, so letter case makes no difference between two paths | starts with `geppio` or `gepplabs` |
 | Name of a contribution | one segment; it is the plugin's own: a host is to hold it beside the plugin's identity and never join the two into one text | starts with `geppio` or `gepplabs` |
+| Key of a node, an option or a row | the storage key's grammar: data of the plugin, never shown in a log | |
 | Text key | parts of `[a-z0-9_]+` joined by `.`, a letter first, at most 64 bytes | first part `geppio` |
 | Binding | `<source>.<field>`, split at the last dot: the source as an endpoint name, the field one segment | a source's first segment `geppio` |
 
@@ -60,7 +62,7 @@ A manifest's update is compared item by item (`manifest::diff`): each capability
 
 ## Contributions and texts
 
-What a plugin adds to the interface is said in its manifest, so a host can list it without running any of the plugin's code. A contribution grants nothing by itself, and a widget or a panel appears only where the person places or opens it. A plugin's surfaces are built from components GeppIO draws, never from HTML or a web page; drawing freely inside its own area comes in a later minor. **Not in the contract yet:** the components, the format of the file a `view` names (only its path is checked) and the method that sets a bound value; `1.1` stays open for them.
+What a plugin adds to the interface is said in its manifest, so a host can list it without running any of the plugin's code. A contribution grants nothing by itself, and a widget or a panel appears only where the person places or opens it. A plugin's surfaces are built from components GeppIO draws, never from HTML or a web page; drawing freely inside its own area comes in a later minor. **Not in the contract yet:** the messages that draw a tree while the plugin runs and set a bound value; `1.1` stays open for them.
 
 ```json
 "texts": {"en": "texts/en.json", "pt-BR": "texts/pt-br.json"},
@@ -86,7 +88,7 @@ What a plugin adds to the interface is said in its manifest, so a host can list 
 
 - **Names** are unique across the three lists, and a name is how the host knows what the person placed: a name changed in an update is another contribution. A widget and a panel are *surfaces*: the plugin draws in them.
 - **Texts are keys** of the plugin's tables, never a text: `title`, `description` and `text`. A manifest with a contribution names its tables. A title is also the accessible name of a panel's button, and that of a status item and its tooltip.
-- **`view`** is a data file, what the surface shows until the plugin draws. Two surfaces may name one file.
+- **`view`** is a data file, the tree a surface shows until the plugin gives its first one ([trees](#trees)). Two surfaces may name one file.
 - **`bind`** names a value the plugin sets while it runs; `text` shows until there is one. The value keeps the rules of that text: the host refuses one that breaks them, and the last good one stays.
 - **Icons** are named by meaning, a closed set (`Icon` in `src/geppio-plugin-api/src/icon.rs`): `add`, `archive`, `bell`, `chart`, `check`, `chevron-down`, `chevron-right`, `clipboard`, `close`, `code`, `copy`, `download`, `edit`, `file`, `folder`, `folder-open`, `git`, `grid`, `info`, `list`, `more`, `move`, `pin`, `refresh`, `search`, `settings`, `terminal`.
 
@@ -94,11 +96,70 @@ What a plugin adds to the interface is said in its manifest, so a host can list 
 
 **Reserved members**, refused as such at their place, before the typed record is read: in `contributes`, `apps`, `commands`, `keys`, `menus`, `notices`, `projects`, `settings`, `viewers`, `windows`; in a widget, `presence`, `presents`, `project`; in a panel, `badge`, `project`; in a status item, `command`, `priority`, `side`. **Reserved values**, refused as such when their member is read: a panel's places `main` and `window`; the icons `attach`, `chat`, `error`, `play`, `send`, `stop`, `warning`.
 
-**A text table** is a file of its own, one per language: `{"kind": "geppio-plugin-texts", "version": 1, "texts": {"agents.title": "Agents"}}`, at most 64 KiB, 1,024 texts and 2,000 UTF-16 units a text, read by the strict rules. `en` is required. The `pt-BR` file may be left out, and the English texts are then shown; when it is there, both hold exactly the same keys, so a forgotten text is refused by its key instead of appearing in English in the middle of a Portuguese screen.
+**A text table** is a file of its own, one per language: `{"kind": "geppio-plugin-texts", "version": 1, "texts": {"agents.title": "Agents"}}`, at most 64 KiB, 1,024 texts and 2,000 UTF-16 units a text, read by the strict rules. `en` is required. The `pt-BR` file may be left out, and the English texts are then shown; when it is there, both hold exactly the same keys, so a forgotten text is refused by its key instead of appearing in English in the middle of a Portuguese screen. The two texts of a key also have the same placeholders, in any order and repeated or not: a value never disappears from a sentence in one language only. A placeholder is written exactly `{0}` to `{7}`, and one text has at most 16, repetitions counted.
 
 A table's texts are drawn inside the plugin's own area, so four things the display rules refuse are allowed: quotation marks, line feeds, spaces at the ends, and the joiners U+200C and U+200D with the variation selectors U+FE00 to U+FE0F, which several scripts and many emoji need. A text of nothing but those spaces, line feeds and joiners is refused as empty: a control labelled with it would have no name. A joiner between combining marks does not end their row. **What GeppIO's own screens show** (`Manifest::shown`) keeps every display rule: a title and a status text within 40 units that never name the host, a description within 120. A refusal of a table names the language and, for a text, its key: a key outside its grammar is never quoted.
 
 The limits are in `src/geppio-plugin-api/src/limits.rs`.
+
+## Trees
+
+A surface shows one tree of nodes that GeppIO draws (`Tree`, in `src/geppio-plugin-api/src/view/`): each node is a `kind`, a `key` and typed fields. **Only the contract exists so far:** nothing draws a tree yet, and what this section says of drawing binds the delivery that will. The plugin's code is on the path of no keystroke, no frame and no scrolling. The first tree of a surface may be a file, the `view` its contribution names, which shows until the plugin gives its first one:
+
+```json
+{"kind": "geppio-plugin-view", "version": 1, "view": {
+  "kind": "column", "gap": 8, "children": [
+    {"kind": "text", "text": {"text": "agents.title"}, "variant": "heading"},
+    {"kind": "empty", "title": {"text": "agents.none"}, "children": [
+      {"kind": "button", "key": "new", "label": {"text": "agents.new"}, "icon": "add"}
+    ]}
+  ]
+}}
+```
+
+Every node may hold `visible`, a flag: `false` hides the node with all it holds, which then takes no room, and changes nothing else. Every node may hold a `key`; the kinds marked K require it. In the table, ? marks a field that may be left out, and what it then means is in parentheses. `null` is never a missing field.
+
+| Kind | Fields | What it is |
+| --- | --- | --- |
+| `column`, `row` | `children`, `gap?` and `padding?` (0), `align?` (`start`, `center`, `end`, `stretch`; a column stretches, a row centres), `justify?` (`start`, `center`, `end`, `between`; `start`), `grow?` (false: takes no free space); `row` also `wrap?` (false) | its children from top to bottom, or from start to end |
+| `scroll` K | `children` | its children from top to bottom, scrolled when they do not fit |
+| `divider` | | a line between two parts |
+| `text` | `text`, `variant?` (`body`, `caption`, `heading`, `code`; `body`), `color?`, `wrap?` (false: a line that does not fit is cut at its end; a line feed always starts another) | a text; a heading is announced as one |
+| `icon` | `icon`, `color?`, `label?` | without a label it is decoration and is not announced |
+| `badge` | `text`, `color?` | a short text that stands out |
+| `empty` | `title`, `body?`, `icon?`, `children?` (only `button`) | what a place shows when it has nothing, and how to go on, its buttons from start to end |
+| `button` K | `label`, `icon?`, `iconOnly?` (false), `variant?` (`default`, `primary`, `danger`; `default`), `disabled?` (false) | with `iconOnly`, which needs an `icon`, the label is the accessible name and the tooltip |
+| `textField` K | `label`, `value?` (empty), `placeholder?`, `disabled?`, `revision?` (0) | one line to write in |
+| `toggle`, `checkbox` K | `label`, `value`, `disabled?`, `revision?` | on or off; chosen or not |
+| `select`, `segmented` K | `label`, `options`, `value?` (none chosen), `disabled?`, `revision?`; an option is `{key, label, disabled?}` | one of some options: in a menu, or side by side |
+| `list` K | `label`, `children` (only `listItem`), `selected?` (none), `revision?` | rows |
+| `listItem` K | `name`, `children` | a row, its children from start to end; `name` is announced, and finds it by typing |
+| `tabs` K | `label`, `value` (the open tab), `children` (only `tab`), `revision?` | parts of which one shows at a time |
+| `tab` K | `label`, `children?` (none) | a part, its children from top to bottom; a plugin may leave out what a closed one holds until it opens, and what was typed there is then gone |
+
+The `label` of a `textField`, a `select`, a `segmented`, a `list` and a `tabs`, and the `name` of a row, are announced and not drawn; every other `label` is both, but that of an `icon`, which is only announced. **Not in the contract yet:** how much room each kind takes and how much text one tree draws in all, which come with the delivery that draws them.
+
+- **A text** is never a bare string: `{"text": "agents.count", "args"?: ["3"]}`, a text of the plugin's tables whose placeholders `{0}` to `{7}` are replaced once, from left to right (one without an argument stays as written); `{"data": "main.rs"}`, what a person or a program wrote; or `{"bind": "status.text", "text"?: "status.idle"}`, a value the plugin sets while it runs, with the text that shows until there is one.
+- **Data** (`data`, `args`, a text field's `value`) is at most 4,096 UTF-16 units of any characters: one odd file name never blanks a screen. A text field holds and gives back its `value` as it was written; only what is drawn of it changes.
+- **What is drawn or announced** of any text (`drawable`, and `filled` with its arguments) is at most 4,096 UTF-16 units, the arguments included, the marks that keep their direction apart not counted: the rest is cut, never inside a character, and an ellipsis as the last one says so. A line feed starts another line in a `text` and in the `body` of an `empty`, and is a space in every other text. A tab is a space, and a carriage return before a line feed is dropped. What is not visible text, except the joiners (U+200C, U+200D, U+FE00 to U+FE0F), in data as in a table's text, is U+FFFD, and so is a combining mark past the third in a row. An argument keeps its own direction, line by line: one written from right to left reorders nothing around it.
+- **A flag** (`visible`, `disabled`) is `true`, `false` or `{"bind": "status.busy"}`, a value the plugin sets while it runs: until there is one it is `false`.
+- **A length** is a number of logical pixels, 0 to 4,096, fractions allowed. Sides are start and end, never left and right.
+- **A color** is a token, `text`, `muted`, `accent`, `success`, `warning` or `danger`, or a literal, `#rrggbb` or `#rrggbbaa` in lowercase. A token follows the person's theme; a literal is the same in every theme, so prefer a token. Where a text could not be read, the host may draw a literal otherwise.
+- **A choice** (`value` of `select`, `segmented` and `tabs`, `selected` of `list`) is the key of one of the node's own options, tabs or rows.
+
+**Keys.** No two siblings have the same key. The keys of the kinds marked K, rows and tabs aside, are unique in the whole tree outside rows, and unique inside each row: a button of every row may have one key, and what happens to it names the list, the row and the button (`Target`). A `list` or `tabs` is never inside a row.
+
+**The same node.** A node is the one the tree drawn before had when its kind is the same and its keys name the same place (`Target`: its key, and in a row the list and the row too), wherever it is now, hidden or not. It keeps what was typed or chosen in it, the focus and how far it was scrolled. Any other node *appears*, with what its tree gives it; one that a tree leaves out is gone with all it kept. A choice of an option, a row or a tab that is gone falls back to the tree's. The focus of a node that is gone, hidden or disabled goes to the surface itself, so that no key acts where nobody sees it.
+
+**What the person did wins until the tree changes it.** The `value` of a control, the `selected` row and the open tab are applied when their node appears, and when its `revision` (0 to 2^53 − 1) is not the one applied last. Another value with the same `revision` changes nothing on screen: the answer to an older `change` comes after the person typed more, and must not take that back. A plugin that refuses or corrects what the person did gives the value with another `revision`; one that clears a field after sending leaves `value` out, with another `revision`, and what was typed meanwhile goes too. **A plugin that just started** knows nothing of what its surface shows, be it the view file or what an earlier run left: its first tree applies every value, but for a control whose `change` or `select` this run received or still will.
+
+**Rules for hosts.** A tree stays inside its surface. What leaves it, the menu of a `select` or a tooltip, has a bounded size, draws each of its texts as one line that is cut at its end, names its plugin and stays below GeppIO's own layers. A control, a row, a tab or a `scroll` whose name has nothing visible is announced by its kind.
+
+**Limits:** 4,096 nodes, an option counting as one, and 16 levels, since a tree has to fit the depth of one frame; a view file, 256 KiB. A tree of 4,096 nodes takes 1.3 MB of memory while it is held and 3 ms to read, and one of texts with all their arguments, close to the most a frame can hold, 2.5 MB and 10 ms; a file of 261,871 bytes, nothing but nested members, refused at the first child of its root, takes up to 37 MB while it is read (`measure_the_largest_trees`, on the optimised build). The canonical form leaves out what holds its default.
+
+**Reserved names**, refused as such at their place: the kinds `box`, `canvas`, `image`, `shape` (free drawing), `card`, `codeBlock`, `copyButton`, `link`, `progress`, `richText`, `section`, `textArea`, `transcript`, `comparison`, `editor`, `terminal`, `tree`; the fields of any node `style`, `states`, `transition`, `animate`, `live`, `source`, `template`, `menu`; the member `time` of a text.
+
+**Refusals** (`ApiError::View`, `ViewProblem`) stop at the first problem and name its place by a JSON pointer, `/view/children/2/label`. A node's kind comes first, then its place, its reserved fields, a field it does not have (named by the node, never quoted), its key, `visible`, its fields in the table's order, its children, and last the row or the tab it says is chosen; the depth and the count are checked on the way down, so no node past a limit is visited. A text key that the plugin's tables do not have is found once the tree is read (`Tree::unknown_text`), and is refused at its place too.
 
 ## Capabilities
 
@@ -150,7 +211,7 @@ A plugin's entry is one ES module, compiled by the host to bytecode and run once
 
 ## Declaration file
 
-`sdk/geppio-plugin.d.ts` declares the `geppio` global for authors. It is rendered from the crate's tables (`geppio_plugin_api::dts::render`): every union from its enum (locales, error codes, deny and invalid reasons, budgets, host failures, call kinds, start reasons) and the log's members from the log levels; the interfaces that hold them are typed by hand. A comment states only what the crate enforces, or says "enforced by the host". The file is tracked in the repository, refused by a test and by `xtask check repo` when it differs from what the crate renders, and rewritten by `cargo run --locked -p xtask -- bless`.
+`sdk/geppio-plugin.d.ts` declares the `geppio` global for authors. It is rendered from the crate's tables (`geppio_plugin_api::dts::render`): every union from its enum (locales, error codes, deny and invalid reasons, budgets, host failures, call kinds, start reasons), the log's members from the log levels, and the nodes of a tree, in the namespace `Geppio.Ui`, from the vocabulary (`view::kind`); the other interfaces are typed by hand. A comment states only what the crate enforces, or says "enforced by the host". The file is tracked in the repository, refused by a test and by `xtask check repo` when it differs from what the crate renders, and rewritten by `cargo run --locked -p xtask -- bless`.
 
 ## Texts
 

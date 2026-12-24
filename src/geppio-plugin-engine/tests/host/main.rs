@@ -12,6 +12,7 @@
 mod data;
 mod deputy;
 mod hogs;
+mod measure;
 mod misbehaving;
 mod refusals;
 mod rule;

@@ -10,7 +10,9 @@
 //!   an independent model of the two sets of rules says so, and is refused for the reason it
 //!   gives;
 //! - reading mutations of text tables never panics, and an error of theirs names a key only
-//!   within the letters and the length of one.
+//!   within the letters and the length of one;
+//! - reading mutations of a tree never panics, what is read round-trips, and an error of theirs
+//!   names a place only by the contract's own members and positions.
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
@@ -20,7 +22,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use geppio_format::Plain;
 use geppio_plugin_api::protocol::{Channel, ToGuest};
 use geppio_plugin_api::scope::{Scope, ScopeKind};
-use geppio_plugin_api::{ApiError, ApiLevel, Locale, ManifestProblem, Received, Texts, manifest};
+use geppio_plugin_api::view::kind::{Kind, OPTION, RESERVED_FIELDS, RESERVED_IN_TEXT};
+use geppio_plugin_api::{
+    ApiError, ApiLevel, Locale, ManifestProblem, Received, Texts, Tree, manifest,
+};
 use serde_json::{Value, json};
 
 /// A seeded linear congruential generator (Knuth's MMIX constants).
@@ -468,6 +473,48 @@ fn reading_mutated_tables_never_panics_and_names_only_keys() {
     assert!(outcomes.iter().all(|n| *n > 50), "{outcomes:?}");
 }
 
+/// A view file with most kinds and every spelling of a value.
+const VIEW: &str = r##"{"kind":"geppio-plugin-view","version":1,"view":{"kind":"column","gap":8,"padding":4.5,"align":"start","grow":true,"children":[{"kind":"row","justify":"between","wrap":true,"children":[{"kind":"text","text":{"text":"agents.title","args":["3"]},"variant":"heading","color":"muted","wrap":true},{"kind":"icon","icon":"bell","color":"#0a1b2c80","label":{"data":"main.rs"}},{"kind":"badge","text":{"bind":"status.text","text":"status.idle"},"visible":{"bind":"status.shown"}}]},{"kind":"divider","key":"line"},{"kind":"list","key":"agents","label":{"text":"agents.title"},"selected":"b","revision":2,"children":[{"kind":"listItem","key":"a","name":{"data":"A"},"children":[{"kind":"button","key":"go","label":{"text":"go"},"icon":"check","iconOnly":true,"variant":"primary"}]},{"kind":"listItem","key":"b","name":{"data":"B"},"children":[{"kind":"button","key":"go","label":{"text":"go"},"disabled":true}]}]},{"kind":"scroll","key":"page","children":[{"kind":"textField","key":"name","label":{"text":"name"},"value":"x","placeholder":{"text":"name.hint"}},{"kind":"toggle","key":"on","label":{"text":"on"},"value":true},{"kind":"checkbox","key":"all","label":{"text":"all"},"value":false,"disabled":{"bind":"status.busy"}},{"kind":"select","key":"model","label":{"text":"model"},"options":[{"key":"m1","label":{"data":"One"}},{"key":"m2","label":{"data":"Two"},"disabled":true}],"value":"m1"},{"kind":"segmented","key":"mode","label":{"text":"mode"},"options":[]}]},{"kind":"tabs","key":"parts","label":{"text":"parts"},"value":"one","children":[{"kind":"tab","key":"one","label":{"text":"one"},"children":[]}]}]}}"##;
+
+#[test]
+fn reading_mutated_trees_never_panics_and_names_only_members() {
+    let text_members = ["bind", "data", "text", "args"];
+    let node_members = ["view", "kind", "key", "visible", "children"];
+    let fields = Kind::ALL.iter().flat_map(|kind| kind.spec().fields);
+    let members: BTreeSet<&str> = fields
+        .chain(OPTION)
+        .map(|field| field.name)
+        .chain(text_members)
+        .chain(node_members)
+        .chain(RESERVED_FIELDS.iter().chain(RESERVED_IN_TEXT).copied())
+        .collect();
+    let parse = |bytes: &[u8]| Tree::parse_file(bytes, ApiLevel::CURRENT);
+    assert!(parse(VIEW.as_bytes()).is_ok());
+    let mut outcomes = [0usize; 3];
+    for seed in 0..4_000u64 {
+        let mut rng = Lcg(seed);
+        let bytes = mutate(&mut rng, VIEW.as_bytes());
+        let read = catch_unwind(|| parse(&bytes))
+            .unwrap_or_else(|_| panic!("seed {seed}: a tree panicked"));
+        match read {
+            Ok(tree) => {
+                let start = r#"{"kind":"geppio-plugin-view","version":1,"view":"#;
+                let again = format!("{start}{}}}", tree.canonical_json());
+                assert_eq!(parse(again.as_bytes()), Ok(tree), "seed {seed}");
+                outcomes[0] += 1;
+            }
+            Err(ApiError::View { path, .. }) => {
+                let known = |step: &str| members.contains(step) || step.parse::<usize>().is_ok();
+                let path = path.as_str();
+                assert!(path.split('/').skip(1).all(known), "seed {seed}: {path}");
+                outcomes[if path.is_empty() { 1 } else { 2 }] += 1;
+            }
+            Err(other) => panic!("seed {seed}: an error of a tree: {other:?}"),
+        }
+    }
+    assert!(outcomes.iter().all(|n| *n > 50), "{outcomes:?}");
+}
+
 /// Pieces of texts that the rules tell apart: plain ones, what only a plugin's own area may
 /// hold, what no text may, the host's name and halves of its names.
 const PIECES: [&str; 14] = [
@@ -628,6 +675,7 @@ fn reading_arbitrary_bytes_never_panics() {
         let outcome = catch_unwind(|| {
             let _ = manifest::parse(&bytes);
             let _ = Texts::parse(&bytes, Some(&bytes));
+            let _ = Tree::parse_file(&bytes, ApiLevel::CURRENT);
             let _ = Channel::new(ApiLevel::CURRENT).receive(&bytes);
             let _ = ToGuest::decode(&bytes);
         });

@@ -141,6 +141,63 @@ fn an_extra_key_in_one_language_is_named() {
 }
 
 #[test]
+fn a_placeholder_one_language_lacks_is_named() {
+    let both = |en: &str, pt_br: &str| {
+        let table = |text: &str| table(&format!(r#""a":"One","b":"{text}""#));
+        parse(&table(en), Some(&table(pt_br)))
+    };
+    let missing = |locale: Locale| {
+        Err(ApiError::Texts {
+            locale,
+            path: key("b").pointer(),
+            problem: ManifestProblem::PlaceholderMissing,
+        })
+    };
+    // Each sentence has its own order, and may say a value twice.
+    for (en, pt_br) in [
+        ("{0} of {1}", "{1}: {0}"),
+        ("{0}", "{0} ({0})"),
+        ("{x} {8}", "None"),
+    ] {
+        assert!(both(en, pt_br).is_ok(), "{en} {pt_br}");
+    }
+    assert_eq!(both("{0} files", "Arquivos"), missing(Locale::PtBr));
+    assert_eq!(both("Files", "{0} arquivos"), missing(Locale::En));
+    // Both lack one: the lowest number decides.
+    assert_eq!(both("{0} {2}", "{0} {1}"), missing(Locale::En));
+    assert_eq!(both("{1}", "{2}"), missing(Locale::PtBr));
+    // The keys are compared before the texts.
+    let en = table(r#""a":"{0}","b":"Two""#);
+    let pt_br = table(r#""a":"Um""#);
+    assert_eq!(problem(&en, Some(&pt_br)).2, ManifestProblem::TextMissing);
+    // One language alone lacks nothing.
+    assert!(parse(&en, None).is_ok());
+}
+
+#[test]
+fn a_text_holds_16_placeholders() {
+    let max = limits::TEXT_PLACEHOLDERS;
+    assert_eq!(max, 16);
+    // Each repetition counts; what only looks like one does not.
+    let text = |n: usize| format!("{}{{8}}{{0", "{0}{7}".repeat(n / 2) + &"{3}".repeat(n % 2));
+    let both = |en: usize, pt_br: usize| {
+        let table = |n: usize| table(&format!(r#""a":"One","b":"{}""#, text(n)));
+        parse(&table(en), Some(&table(pt_br)))
+    };
+    assert!(both(max, max).is_ok());
+    for (en, pt_br, locale) in [(max + 1, max, Locale::En), (max, max + 1, Locale::PtBr)] {
+        assert_eq!(
+            both(en, pt_br),
+            Err(ApiError::Texts {
+                locale,
+                path: key("b").pointer(),
+                problem: ManifestProblem::TooMany { max },
+            })
+        );
+    }
+}
+
+#[test]
 fn each_file_is_read_by_the_steps_of_every_file() {
     use ManifestProblem::{
         DuplicateKey, Malformed, TooDeep, TooLarge, UnsupportedVersion, WrongKind,

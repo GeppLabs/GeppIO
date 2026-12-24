@@ -1,0 +1,431 @@
+//! A tree's reader over the vocabulary table, so a kind or a field added there is read, written
+//! and refused by these tests without a new one.
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use serde_json::{Map, json};
+
+use super::kind::{Field, Shape};
+use super::*;
+use crate::limits;
+use crate::text::INVISIBLE;
+
+mod bounds;
+mod refused;
+
+fn read(view: &Value) -> Result<Tree, ApiError> {
+    Tree::read(view, ApiLevel::CURRENT, &Pointer::root())
+}
+
+/// A tree that reads.
+fn tree(view: &Value) -> Tree {
+    read(view).unwrap_or_else(|error| panic!("{error}: {view}"))
+}
+
+/// The pointer and the problem of a tree that is refused.
+fn problem(view: &Value) -> (String, ViewProblem) {
+    match read(view) {
+        Err(ApiError::View { path, problem }) => (path.as_str().into(), problem),
+        other => panic!("expected a problem, got {other:?}: {view}"),
+    }
+}
+
+fn at(path: &str, problem: ViewProblem) -> (String, ViewProblem) {
+    (path.into(), problem)
+}
+
+fn node_key(text: &str) -> NodeKey {
+    NodeKey::parse(text).unwrap()
+}
+
+/// `node` with the member `name` set to `value`.
+fn with(mut node: Value, name: &str, value: Value) -> Value {
+    node[name] = value;
+    node
+}
+
+/// `node` without the member `name`.
+fn without(mut node: Value, name: &str) -> Value {
+    assert!(node.as_object_mut().unwrap().remove(name).is_some());
+    node
+}
+
+fn column(children: Vec<Value>) -> Value {
+    json!({ "kind": "column", "children": children })
+}
+
+fn divider() -> Value {
+    json!({ "kind": "divider" })
+}
+
+fn button(key: &str) -> Value {
+    json!({ "kind": "button", "key": key, "label": { "text": "go" } })
+}
+
+/// A list with these rows, each its key and its children.
+fn list(rows: Vec<(&str, Vec<Value>)>) -> Value {
+    let rows: Vec<Value> = rows
+        .into_iter()
+        .map(|(key, children)| {
+            json!({ "kind": "listItem", "key": key, "name": { "data": key }, "children": children })
+        })
+        .collect();
+    json!({ "kind": "list", "key": "rows", "label": { "text": "rows" }, "children": rows })
+}
+
+/// `last` as the only node of its level, `levels` deep.
+fn chain(levels: usize, last: Value) -> Value {
+    (1..levels).fold(last, |node, _| column(alloc::vec![node]))
+}
+
+/// A value of `field` other than its default: of a set of words, the one before the last.
+fn sample(field: &Field) -> Value {
+    match field.shape {
+        Shape::Text(_) => json!({ "text": "a.b", "args": ["1", "{0}"] }),
+        Shape::Flag => json!({ "bind": "status.on" }),
+        Shape::Length => json!(7.5),
+        Shape::Color => json!("#0a1b2c80"),
+        Shape::Icon => json!("git"),
+        Shape::Bool => json!(true),
+        Shape::Key => json!("one"),
+        Shape::Data => json!("main.rs"),
+        Shape::Revision => json!(limits::REVISION_MAX),
+        Shape::Options => json!([
+            { "key": "one", "label": { "data": "One" }, "disabled": true },
+            { "key": "two", "label": { "bind": "two.label", "text": "two" } },
+        ]),
+        Shape::Words(words) => json!(words[words.len() - 2]),
+    }
+}
+
+#[test]
+fn a_stack_has_its_gap_and_its_padding() {
+    let read = |kind: &str| {
+        let node = json!({ "kind": kind, "gap": 8, "padding": 16, "children": [] });
+        tree(&node).root().content().clone()
+    };
+    let (Content::Column(column), Content::Row(row)) = (read("column"), read("row")) else {
+        panic!("a column and a row");
+    };
+    for stack in [column, row] {
+        let lengths = [stack.gap, stack.padding].map(Some);
+        assert_eq!(lengths, [8.0, 16.0].map(Length::new));
+    }
+}
+
+/// A node of `kind` with every member it may have, and one child with its own.
+fn full(kind: Kind) -> Value {
+    let spec = kind.spec();
+    let mut node = Map::new();
+    node.insert("kind".into(), kind.word().into());
+    node.insert("key".into(), "one".into());
+    node.insert("visible".into(), json!({ "bind": "status.shown" }));
+    for field in spec.fields {
+        node.insert(field.name.into(), sample(field));
+    }
+    if let Some(children) = spec.children {
+        let child = full(children.only.unwrap_or(Kind::Divider));
+        node.insert("children".into(), json!([child]));
+    }
+    Value::Object(node)
+}
+
+/// A tree whose root is `node`, or that holds it where its `kind` belongs, and the pointer to
+/// it.
+fn placed(kind: Kind, node: Value) -> (Value, &'static str) {
+    let parent = match kind {
+        Kind::ListItem => Kind::List,
+        Kind::Tab => Kind::Tabs,
+        _ => return (node, ""),
+    };
+    (with(full(parent), "children", json!([node])), "/children/0")
+}
+
+#[test]
+fn only_a_text_and_the_body_of_an_empty_have_lines() {
+    let mut many = Vec::new();
+    for kind in Kind::ALL {
+        for field in kind.spec().fields {
+            if field.shape == Shape::Text(Lines::Many) {
+                many.push((kind.word(), field.name));
+            }
+        }
+    }
+    assert_eq!(many, [("text", "text"), ("empty", "body")]);
+}
+
+#[test]
+fn a_tree_reads_back_to_the_same_form() {
+    for kind in Kind::ALL {
+        let (view, _) = placed(*kind, full(*kind));
+        let read = tree(&view);
+        // Every member, in the order of the vocabulary.
+        assert_eq!(read.canonical_json(), view.to_string());
+        assert!(read.nodes().any(|node| node.kind() == *kind));
+    }
+    // One of each, side by side.
+    let all: Vec<Value> = Kind::ALL
+        .iter()
+        .enumerate()
+        .filter(|(_, kind)| kind.spec().key != KeyRule::Child)
+        .map(|(index, kind)| with(full(*kind), "key", json!(format!("node {index}"))))
+        .collect();
+    // The largest one too.
+    let largest = alloc::vec![divider(); limits::TREE_NODES - 1];
+    for view in [column(all), column(largest)] {
+        let read = tree(&view);
+        let written: Value = serde_json::from_str(&read.canonical_json()).unwrap();
+        assert_eq!(tree(&written), read);
+    }
+}
+
+#[test]
+fn the_canonical_form_follows_the_vocabulary_and_leaves_out_defaults() {
+    let view = json!({
+        "children": [
+            { "wrap": false, "text": { "args": [], "text": "a" }, "kind": "text", "variant": "body" },
+            { "revision": 0, "value": "", "label": { "data": "" }, "key": "f", "kind": "textField" },
+            { "kind": "text", "text": { "text": "s", "bind": "a.b" }, "color": "#0a1b2cff" },
+        ],
+        "padding": 0, "visible": true, "grow": true, "align": "stretch", "gap": 8.0, "key": "k",
+        "kind": "column",
+    });
+    assert_eq!(
+        tree(&view).canonical_json(),
+        concat!(
+            r#"{"kind":"column","key":"k","gap":8,"grow":true,"children":["#,
+            r#"{"kind":"text","text":{"text":"a"}},"#,
+            r#"{"kind":"textField","key":"f","label":{"data":""}},"#,
+            r##"{"kind":"text","text":{"bind":"a.b","text":"s"},"color":"#0a1b2c"}]}"##,
+        )
+    );
+    // Children are centred across a row and stretch across a column, unless it says otherwise.
+    let stack = |kind: &str, align: &str| json!({ "kind": kind, "align": align, "children": [] });
+    for (kind, usual, other) in [
+        ("row", "center", "stretch"),
+        ("column", "stretch", "center"),
+    ] {
+        let short = without(stack(kind, usual), "align");
+        assert_eq!(tree(&short), tree(&stack(kind, usual)), "{kind}");
+        assert_eq!(tree(&short).canonical_json(), short.to_string());
+        let other = stack(kind, other);
+        assert_eq!(tree(&other).canonical_json(), other.to_string());
+    }
+}
+
+#[test]
+fn a_view_file_is_read_by_the_steps_of_every_file() {
+    use ManifestProblem::{
+        DuplicateKey, Malformed, TooDeep, TooLarge, UnsupportedVersion, WrongKind,
+    };
+    let parse = |text: &str| Tree::parse_file(text.as_bytes(), ApiLevel::CURRENT);
+    let good = r#"{"kind":"geppio-plugin-view","version":1,"view":{"kind":"divider"}}"#;
+    assert_eq!(parse(good), Ok(tree(&divider())));
+    assert_eq!(parse(&format!("\u{feff}{good}")), Ok(tree(&divider())));
+    let deep = format!("{}{}", "[".repeat(70), "]".repeat(70));
+    for (text, expected) in [
+        (good.replace("-view", "-texts"), WrongKind),
+        (
+            good.replace("\"version\":1", "\"version\":2"),
+            UnsupportedVersion,
+        ),
+        (
+            good.replace("\"view\"", "\"view\":{},\"view\""),
+            DuplicateKey,
+        ),
+        (good.replace("{\"kind\":\"divider\"}", &deep), TooDeep),
+        (
+            good.replace("\"view\"", "\"api\":\"1.1\",\"view\""),
+            Malformed,
+        ),
+        (good.replace("\"view\"", "\"tree\""), Malformed),
+        (
+            good.replace(",\"view\":{\"kind\":\"divider\"}", ""),
+            Malformed,
+        ),
+        (String::new(), Malformed),
+        (" ".repeat(limits::VIEW_BYTES + 1), TooLarge),
+    ] {
+        let first = text.chars().take(80).collect::<String>();
+        assert_eq!(
+            parse(&text),
+            Err(ApiError::View {
+                path: Pointer::root(),
+                problem: ViewProblem::File(expected)
+            }),
+            "{first}"
+        );
+    }
+    // One byte-order mark at the start, not two; and only UTF-8.
+    let twice = format!("\u{feff}\u{feff}{good}");
+    for bytes in [twice.as_bytes(), b"\xff"] {
+        assert_eq!(
+            Tree::parse_file(bytes, ApiLevel::CURRENT),
+            Err(ApiError::View {
+                path: Pointer::root(),
+                problem: ViewProblem::File(Malformed)
+            })
+        );
+    }
+    // Inside the file the tree starts at its member, and is of the level of its plugin.
+    let kind = |problem: ViewProblem| {
+        Err(ApiError::View {
+            path: Pointer::root().key("view").key("kind"),
+            problem,
+        })
+    };
+    let node = good.replace("divider", "dividers");
+    assert_eq!(parse(&node), kind(ViewProblem::Unknown));
+    assert_eq!(
+        Tree::parse_file(good.as_bytes(), ApiLevel::new(1, 0)),
+        kind(ViewProblem::NotInApi { since: 1 })
+    );
+}
+
+#[test]
+fn the_nodes_come_from_the_root_down_in_order() {
+    let keyed = |key: &str| with(divider(), "key", json!(key));
+    let first = with(
+        column(alloc::vec![keyed("a"), keyed("b")]),
+        "key",
+        json!("first"),
+    );
+    let view = column(alloc::vec![
+        first,
+        list(alloc::vec![
+            ("one", alloc::vec![keyed("c")]),
+            ("two", Vec::new())
+        ]),
+        keyed("last"),
+    ]);
+    let read = tree(&with(view, "key", json!("root")));
+    let keys: Vec<&str> = read
+        .nodes()
+        .map(|node| node.key().map_or("", NodeKey::as_str))
+        .collect();
+    assert_eq!(
+        keys,
+        ["root", "first", "a", "b", "rows", "one", "c", "two", "last"]
+    );
+}
+
+#[test]
+fn an_unknown_text_key_is_named_by_its_place() {
+    let table = r#"{"kind":"geppio-plugin-texts","version":1,"texts":{"a.b":"A","two":"B"}}"#;
+    let texts = Texts::parse(table.as_bytes(), None).unwrap();
+    let unknown = |view: &Value| {
+        let place = tree(view).unknown_text(&texts);
+        place.map(|place| String::from(place.as_str()))
+    };
+    // Every text of every kind is looked up: the samples name only what the table has.
+    for kind in Kind::ALL {
+        let (view, start) = placed(*kind, full(*kind));
+        assert_eq!(unknown(&view), None, "{}", kind.word());
+        for field in kind.spec().fields {
+            if !matches!(field.shape, Shape::Text(_)) {
+                continue;
+            }
+            let lost = json!({ "text": "lost" });
+            let (view, _) = placed(*kind, with(full(*kind), field.name, lost));
+            let place = format!("{start}/{}/text", field.name);
+            assert_eq!(unknown(&view), Some(place), "{}", kind.word());
+        }
+    }
+    let option = json!({ "key": "one", "label": { "text": "lost" } });
+    let view = column(alloc::vec![
+        divider(),
+        with(full(Kind::Segmented), "options", json!([option])),
+    ]);
+    assert_eq!(
+        unknown(&view).as_deref(),
+        Some("/children/1/options/0/label/text")
+    );
+    // Of several, the first: a node's own in the order of its fields, then those of its options
+    // and of what it holds.
+    let lost = || json!({ "text": "lost" });
+    let named = |kind: Kind| with(full(kind), "label", lost());
+    let row = || json!({ "kind": "listItem", "key": "one", "name": lost(), "children": [] });
+    for (view, place) in [
+        (
+            with(named(Kind::TextField), "placeholder", lost()),
+            "/label/text",
+        ),
+        (
+            with(named(Kind::Select), "options", json!([option])),
+            "/label/text",
+        ),
+        (
+            with(named(Kind::List), "children", json!([row()])),
+            "/label/text",
+        ),
+        (
+            with(
+                full(Kind::List),
+                "children",
+                json!([row(), with(row(), "key", json!("two"))]),
+            ),
+            "/children/0/name/text",
+        ),
+    ] {
+        assert_eq!(unknown(&view).as_deref(), Some(place));
+    }
+    // The text shown until a value exists is one of the tables too; data is not.
+    let bound = json!({ "kind": "badge", "text": { "bind": "a.b", "text": "lost" } });
+    assert_eq!(unknown(&bound).as_deref(), Some("/text/text"));
+    for known in [
+        json!({ "bind": "lost.one" }),
+        json!({ "data": "lost" }),
+        json!({ "text": "a.b", "args": ["lost"] }),
+    ] {
+        assert_eq!(unknown(&json!({ "kind": "badge", "text": known })), None);
+    }
+}
+
+#[test]
+fn data_is_never_refused_and_kept_as_written() {
+    let mut odd: String = INVISIBLE
+        .iter()
+        .flat_map(|(first, last)| [*first, *last])
+        .filter_map(char::from_u32)
+        .collect();
+    odd.push_str("\"\\{0}\r\n\t");
+    let view = json!({
+        "kind": "column",
+        "children": [
+            { "kind": "text", "text": { "data": odd } },
+            { "kind": "text", "text": { "text": "a", "args": [odd] } },
+            { "kind": "textField", "key": "f", "label": { "data": odd }, "value": odd },
+        ],
+    });
+    let read = tree(&view);
+    let written: Value = serde_json::from_str(&read.canonical_json()).unwrap();
+    assert_eq!(tree(&written), read);
+    let mut data = Vec::new();
+    for node in read.nodes() {
+        for (_, text) in node.texts() {
+            match text {
+                Text::Data(text) => data.push(text),
+                Text::Key { args, .. } => data.extend(args),
+                Text::Bound { .. } => {}
+            }
+        }
+        if let Content::TextField(field) = node.content() {
+            data.push(&field.value);
+        }
+    }
+    assert_eq!(data.len(), 4);
+    for data in data {
+        assert_eq!(data.raw(), odd);
+        for lines in [Lines::One, Lines::Many] {
+            assert_eq!(data.drawn(lines), drawable(&odd, lines));
+        }
+    }
+}
+
+#[test]
+fn a_tree_is_shared_between_threads() {
+    fn shared<T: Send + Sync + 'static>() {}
+    shared::<Tree>();
+}

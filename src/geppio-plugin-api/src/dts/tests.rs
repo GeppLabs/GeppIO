@@ -41,7 +41,7 @@ fn every_union_is_its_enum() {
     for (name, members) in &expected {
         assert_eq!(&union_members(&text, name), members, "{name}");
     }
-    // No union is written by hand: every `type` line but `Json` is one of the tables'.
+    // Outside the namespace `Ui`, every `type` line but `Json` is one of the tables'.
     let written = text
         .lines()
         .filter(|line| line.starts_with("    type ") && !line.starts_with("    type Json "))
@@ -84,6 +84,64 @@ fn every_method_and_level_appears_once() {
         let member = alloc::format!(" {}(message: string): void;", level.name());
         assert_eq!(text.matches(&member).count(), 1, "{}", level.name());
     }
+}
+
+#[test]
+fn every_kind_and_field_of_a_tree_is_declared() {
+    use crate::view::kind::{KeyRule, Kind, RESERVED_FIELDS, RESERVED_KINDS};
+    let text = render();
+    let interface = |word: &str| {
+        let start = alloc::format!("Node {{ kind: \"{word}\"; ");
+        text.lines().find(|line| line.contains(&start))
+    };
+    for kind in Kind::ALL {
+        let spec = kind.spec();
+        let line = interface(kind.word()).unwrap_or_else(|| panic!("{}", kind.word()));
+        let key = if spec.key == KeyRule::Optional {
+            " key?: string; "
+        } else {
+            " key: string; "
+        };
+        assert!(line.contains(key), "{line}");
+        for field in spec.fields {
+            let mark = if field.required { "" } else { "?" };
+            let member = alloc::format!(" {}{mark}: ", field.name);
+            assert_eq!(line.matches(&member).count(), 1, "{line}: {}", field.name);
+        }
+        assert_eq!(
+            line.contains(" children"),
+            spec.children.is_some(),
+            "{line}"
+        );
+        // A kept name is there only once a minor defined it.
+        for reserved in RESERVED_FIELDS {
+            let defined = spec.fields.iter().any(|field| field.name == *reserved);
+            assert_eq!(
+                line.contains(&alloc::format!(" {reserved}")),
+                defined,
+                "{line}"
+            );
+        }
+    }
+    for reserved in RESERVED_KINDS {
+        let defined = Kind::parse(reserved).is_some();
+        assert_eq!(interface(reserved).is_some(), defined, "{reserved}");
+    }
+}
+
+#[test]
+fn a_field_of_a_later_minor_says_since_when() {
+    use crate::view::kind::{Field, Shape};
+    let field = |name, since, required| Field {
+        name,
+        since,
+        required,
+        shape: Shape::Bool,
+    };
+    assert_eq!(
+        view::fields(&[field("first", 1, true), field("later", 2, false)]),
+        "first: boolean; /** @since 1.2 */ later?: boolean;"
+    );
 }
 
 #[test]

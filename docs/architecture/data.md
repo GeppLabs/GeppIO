@@ -16,8 +16,9 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
 | `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 64 KiB |
 | a text table, named by the plugin's manifest | `geppio-plugin-texts` | 1 | a plugin's folder (exchanged; read by nothing yet) | 64 KiB |
+| a view, named by the plugin's manifest | `geppio-plugin-view` | 1 | a plugin's folder (exchanged; read by nothing yet) | 256 KiB |
 
-The plugin manifest and its text tables are the plugin contract's files, documented field by field in [plugin API](plugin-api.md); the manifest adds `api`, the API level, to the envelope.
+The plugin manifest, its text tables and its views are the plugin contract's files, documented field by field in [plugin API](plugin-api.md); the manifest adds `api`, the API level, to the envelope, and that level says which nodes a view may hold.
 
 ## Common rules
 

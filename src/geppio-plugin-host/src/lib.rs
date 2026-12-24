@@ -72,6 +72,7 @@ mod tests {
         use geppio_plugin_api::limits;
         assert_eq!(geppio_fs::limits::PLUGIN_MANIFEST, limits::MANIFEST_BYTES);
         assert_eq!(geppio_fs::limits::PLUGIN_TEXTS, limits::TEXT_TABLE_BYTES);
+        assert_eq!(geppio_fs::limits::PLUGIN_VIEW, limits::VIEW_BYTES);
         assert_eq!(geppio_fs::limits::PLUGIN_BUNDLE, limits::BUNDLE_BYTES);
     }
 }

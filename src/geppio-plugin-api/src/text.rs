@@ -267,6 +267,30 @@ pub fn joiner(character: char) -> bool {
     matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}')
 }
 
+/// The first placeholder of `text` with a number below `count`: what is before it, its number,
+/// what is after it. A placeholder is one digit between braces, `{0}` to `{7}`, and is written
+/// no other way; a `{` that opens none is a character like any other.
+pub(crate) fn placeholder(text: &str, count: usize) -> Option<(&str, usize, &str)> {
+    text.match_indices('{').find_map(|(open, _)| {
+        let (before, from) = text.split_at_checked(open)?;
+        let mut rest = from.chars();
+        rest.next();
+        let index = usize::try_from(rest.next()?.to_digit(10)?).ok()?;
+        (index < count && rest.next() == Some('}')).then_some((before, index, rest.as_str()))
+    })
+}
+
+/// The numbers of the placeholders of `text`, `{0}` to `{7}`, in its order and each as often as
+/// it is there: what [`filled`](crate::view::filled) replaces.
+pub fn placeholders(text: &str) -> impl Iterator<Item = usize> {
+    let mut rest = text;
+    core::iter::from_fn(move || {
+        let (_, index, after) = placeholder(rest, crate::limits::TEXT_ARGS)?;
+        rest = after;
+        Some(index)
+    })
+}
+
 /// 1 to `max_units` UTF-16 units.
 fn length(text: &str, max_units: usize) -> Result<(), TextProblem> {
     match units(text) {

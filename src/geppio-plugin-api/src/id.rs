@@ -266,6 +266,17 @@ impl Serialize for SurfaceName {
     }
 }
 
+/// Whether `text` may be a key of a plugin's data: 1 to 128 bytes of UTF-8, no C0 control, DEL
+/// or C1 control, no `"` and no `\`. The grammar of [`StorageKey`] and of a node's key.
+pub(crate) fn data_key(text: &str) -> Result<(), GrammarProblem> {
+    let refused =
+        |c: char| c <= '\u{1f}' || ('\u{7f}'..='\u{9f}').contains(&c) || c == '"' || c == '\\';
+    if !limits::STORAGE_KEY_BYTES.contains(&text.len()) || text.chars().any(refused) {
+        return Err(GrammarProblem::Form);
+    }
+    Ok(())
+}
+
 /// A key of a plugin's own data: 1 to 128 bytes of UTF-8, no C0 control, DEL or C1 control,
 /// no `"` and no `\`. Data, never a path.
 ///
@@ -279,11 +290,7 @@ pub struct StorageKey(String);
 impl StorageKey {
     /// Reads a key.
     pub fn parse(text: &str) -> Result<StorageKey, GrammarProblem> {
-        let refused =
-            |c: char| c <= '\u{1f}' || ('\u{7f}'..='\u{9f}').contains(&c) || c == '"' || c == '\\';
-        if !limits::STORAGE_KEY_BYTES.contains(&text.len()) || text.chars().any(refused) {
-            return Err(GrammarProblem::Form);
-        }
+        data_key(text)?;
         Ok(StorageKey(text.to_owned()))
     }
 

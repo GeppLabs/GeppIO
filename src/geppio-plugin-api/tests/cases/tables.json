@@ -18,6 +18,11 @@
         "base": "en",
         "replace": [["\"Idle\"", "\" {U+201C}Idle{U+201D},{U+005C}n{U+00AB}now{U+00BB} \""]]
       }
+    },
+    {
+      "name": "placeholders-in-another-order",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"{0} of {1}\""]]},
+      "ptBr": {"base": "ptBr", "replace": [["\"Parado\"", "\"De {1}, {0} ({0})\""]]}
     }
   ],
   "invalid": [
@@ -113,7 +118,25 @@
       "en": {"base": "en", "replace": [["\"Idle\"", "\"\""]]},
       "ptBr": {"base": "ptBr", "replace": [["\"Agentes\"", "\"\""]]}
     },
-    {"name": "pt-br-of-another-kind", "en": {"base": "en"}, "ptBr": {"base": "contributing"}}
+    {"name": "pt-br-of-another-kind", "en": {"base": "en"}, "ptBr": {"base": "contributing"}},
+    {
+      "name": "a-placeholder-only-in-english",
+      "en": {"base": "en", "replace": [["\"Idle\"", "\"{0} of {1}\""]]},
+      "ptBr": {"base": "ptBr", "replace": [["\"Parado\"", "\"{0}\""]]}
+    },
+    {
+      "name": "a-placeholder-only-in-pt-br",
+      "en": {"base": "en"},
+      "ptBr": {"base": "ptBr", "replace": [["\"Parado\"", "\"{0} parados\""]]}
+    },
+    {
+      "name": "seventeen-placeholders-in-one-text",
+      "en": {
+        "base": "en",
+        "replace": [["\"Idle\"", "\"{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}\""]]
+      },
+      "ptBr": {"base": "ptBr"}
+    }
   ],
   "shown": [
     {"name": "both-languages", "en": {"base": "en"}, "ptBr": {"base": "ptBr"}},

@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.88
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.
+- The plugin API can now describe what a plugin's own area is to show: one tree of components for GeppIO itself to draw, such as texts, icons, buttons, text fields, lists and tabs. The first tree of an area may be a file that comes with the plugin, so that there is something to see before the plugin starts.
+- A plugin has to name every control of a tree, so that it can be read aloud, and a color given by its name is to follow the theme. In what a person or a program wrote, characters that would hide or reorder the text around them are to be replaced, and a very long text is to be cut, with an ellipsis that says so.
+- The contract says that what a person types or chooses in a plugin's area stays until the plugin changes it on purpose or starts again, so that an answer that comes late does not take back what was typed since.
+- The English and the Portuguese text of a plugin's sentence must now have places for the same values, so no value goes missing in one language only. A text has at most 16 places.
+
 ## 0.2.0-beta.87
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.

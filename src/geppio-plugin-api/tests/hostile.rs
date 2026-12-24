@@ -10,8 +10,8 @@
 
 use geppio_plugin_api::protocol::{Channel, MethodCall, ReplyError, ToHost};
 use geppio_plugin_api::{
-    ApiError, ApiLevel, FrameProblem, Locale, ManifestProblem, Received, TextProblem, Texts,
-    manifest,
+    ApiError, ApiLevel, FrameProblem, Locale, ManifestProblem, Received, TextProblem, Texts, Tree,
+    ViewProblem, limits, manifest,
 };
 use serde_json::{Value, json};
 
@@ -174,6 +174,105 @@ fn a_hostile_text_table_is_refused() {
         table_problem(&table(&deep)),
         (String::new(), ManifestProblem::TooDeep)
     );
+}
+
+/// The file whose tree is `view`.
+fn view_file(view: &str) -> String {
+    format!(r#"{{"kind":"geppio-plugin-view","version":1,"view":{view}}}"#)
+}
+
+/// The pointer and the problem of the view file whose tree is `view`.
+fn view_problem(view: &str) -> (String, ViewProblem) {
+    match Tree::parse_file(view_file(view).as_bytes(), ApiLevel::CURRENT) {
+        Err(ApiError::View { path, problem }) => (path.as_str().into(), problem),
+        other => panic!("expected a problem, got {other:?}"),
+    }
+}
+
+#[test]
+fn hostile_trees_never_panic() {
+    precondition_the_library_reinterprets_the_marker_in_this_build();
+    let divider = r#"{"kind":"divider"}"#;
+    // The marker is an unknown field of a node, and a node hidden in it is not read.
+    let hidden = format!(r#"{{"{MARKER}":{}}}"#, quoted(divider));
+    assert_eq!(
+        view_problem(&hidden),
+        ("/view/kind".into(), ViewProblem::Malformed)
+    );
+    let member = format!(r#"{{"kind":"divider","{MARKER}":"{{}}"}}"#);
+    assert_eq!(
+        view_problem(&member),
+        ("/view".into(), ViewProblem::Unknown)
+    );
+    let text = format!(r#"{{"kind":"badge","text":{{"{MARKER}":"{{\"data\":\"x\"}}"}}}}"#);
+    assert_eq!(
+        view_problem(&text),
+        ("/view/text".into(), ViewProblem::Unknown)
+    );
+    // A field spelled twice, once with an escape.
+    let twice = format!(r#"{{"kind":"divider","{}u006bind":"column"}}"#, '\\');
+    let file = |problem| (String::new(), ViewProblem::File(problem));
+    assert_eq!(view_problem(&twice), file(ManifestProblem::DuplicateKey));
+    // A chain of nodes: past the tree's depth refused at the node, past a file's by the walk,
+    // however long it is.
+    let chain = |levels: usize| {
+        let open = r#"{"kind":"column","children":["#.repeat(levels - 1);
+        format!("{open}{divider}{}", "]}".repeat(levels - 1))
+    };
+    let max = limits::TREE_DEPTH;
+    assert_eq!(
+        view_problem(&chain(max + 1)),
+        (
+            format!("/view{}", "/children/0".repeat(max)),
+            ViewProblem::TooDeep { max }
+        )
+    );
+    assert_eq!(view_problem(&chain(5_000)), file(ManifestProblem::TooDeep));
+    // More nodes than a tree holds, each as short as a node can be.
+    let max = limits::TREE_NODES;
+    let many = |n: usize| {
+        let children = vec![divider; n - 1].join(",");
+        format!(r#"{{"kind":"column","children":[{children}]}}"#)
+    };
+    assert_eq!(
+        view_problem(&many(max + 1)),
+        ("/view/children/4095".into(), ViewProblem::TooMany { max })
+    );
+    // Numbers out of range, and what is no number.
+    let gap = |gap: &str| format!(r#"{{"kind":"column","children":[],"gap":{gap}}}"#);
+    for (number, expected) in [
+        ("1e308", ViewProblem::Range),
+        ("-1e-300", ViewProblem::Range),
+        ("18446744073709551616", ViewProblem::Range),
+        ("\"1\"", ViewProblem::Malformed),
+        ("[1]", ViewProblem::Malformed),
+    ] {
+        assert_eq!(
+            view_problem(&gap(number)),
+            ("/view/gap".into(), expected),
+            "{number}"
+        );
+    }
+    assert_eq!(
+        view_problem(&gap("1e400")),
+        file(ManifestProblem::Malformed)
+    );
+    // A kind of another type, of a later minor, and one that only looks like a known one.
+    for (kind, expected) in [
+        ("[\"divider\"]", ViewProblem::Malformed),
+        ("null", ViewProblem::Malformed),
+        ("\"canvas\"", ViewProblem::Reserved),
+        ("\"Divider\"", ViewProblem::Unknown),
+        ("\"divider \"", ViewProblem::Unknown),
+        ("\"d\u{456}vider\"", ViewProblem::Unknown),
+        ("\"__proto__\"", ViewProblem::Unknown),
+    ] {
+        assert_eq!(
+            view_problem(&format!(r#"{{"kind":{kind}}}"#)),
+            ("/view/kind".into(), expected),
+            "{kind}"
+        );
+    }
 }
 
 #[test]

@@ -2,14 +2,16 @@
 //! tables: every union from its enum ([`Locale::ALL`], [`ErrorCode::ALL`],
 //! [`DenyReason::ALL`], [`InvalidReason::ALL`], [`Budget::ALL`], [`HostFailure::ALL`],
 //! [`CallKind::ALL`], [`StartReason::ALL`]), the log's members from [`LogLevel::ALL`], the
-//! budgets from [`Budgets`](crate::budget::Budgets), the methods of `storage`, `timer` and
-//! `endpoints` from [`METHODS`], the limits in its comments from [`limits`]; the rest is typed
-//! by hand from those unions. A member a later minor adds carries `@since 1.<minor>`. The
-//! output is deterministic: the tables' order, LF, a final newline, no time stamp. The
-//! repository tracks the file; a test and `xtask check repo` refuse it when it differs from
-//! [`render`].
+//! budgets from [`Budgets`](crate::budget::Budgets), the nodes of a tree from the vocabulary
+//! ([`Kind::ALL`](crate::view::Kind::ALL)), the methods of `storage`, `timer` and `endpoints`
+//! from [`METHODS`], the limits in its comments from [`limits`]; the rest is typed by hand
+//! from those unions. A method, a kind of node or a member that a later minor adds carries
+//! `@since 1.<minor>`; a word of a union, such as an icon, does not. The output is
+//! deterministic: the tables' order, LF, a final newline, no time stamp. The repository tracks
+//! the file; a test and `xtask check repo` refuse it when it differs from [`render`].
 
 mod fixed;
+mod view;
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -88,6 +90,7 @@ pub fn render() -> String {
         line(&format!("      {}", chunk.join(" ")));
     }
     line("    }");
+    view::namespace(&mut line);
     line(fixed::INSTANCE);
     namespace(&mut line, "storage", &[]);
     line("      readonly log: {");

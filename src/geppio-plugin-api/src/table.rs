@@ -11,11 +11,16 @@
 //! 2. the typed record: exactly `kind`, `version` and `texts`, an object of strings;
 //! 3. at most [`TEXT_ENTRIES`](limits::TEXT_ENTRIES) texts (`TooMany` at `/texts`);
 //! 4. each text in the bytes' order of the keys: its key's grammar (`Grammar` at `/texts`, the
-//!    key not quoted; `Reserved` at the key), then its text by the rules of a plugin's own area
-//!    ([`check_surface`], `Text` at the key).
+//!    key not quoted; `Reserved` at the key), its text by the rules of a plugin's own area
+//!    ([`check_surface`], `Text` at the key), then at most
+//!    [`TEXT_PLACEHOLDERS`](limits::TEXT_PLACEHOLDERS) placeholders, each repetition counted
+//!    (`TooMany` at the key).
 //!
 //! The English file is read whole, then the other one, then the keys are compared: the first
-//! key in the bytes' order that one of them lacks is `TextMissing` in that language.
+//! key in the bytes' order that one of them lacks is `TextMissing` in that language. Last, the
+//! two texts of each key have the same placeholders `{0}` to `{7}`, in any order and repeated
+//! or not: the first one that one of them lacks is `PlaceholderMissing` in that language, so a
+//! value never disappears from a sentence in one language only.
 
 use alloc::borrow::ToOwned;
 use alloc::collections::BTreeMap;
@@ -26,7 +31,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::error::{ApiError, GrammarProblem, ManifestProblem, Pointer};
 use crate::id::{DataPath, RESERVED_NAME_PREFIX};
-use crate::text::{Locale, check_surface};
+use crate::text::{Locale, check_surface, placeholders};
 use crate::{TEXTS_FORMAT, file, limits};
 
 /// The name of a text in a plugin's tables: `[a-z][a-z0-9_.]*` with no empty part before,
@@ -143,6 +148,10 @@ impl TextTable {
             })?;
             check_surface(&text, limits::TEXT_VALUE_UNITS)
                 .map_err(|problem| refuse(key.pointer(), ManifestProblem::Text(problem)))?;
+            let max = limits::TEXT_PLACEHOLDERS;
+            if placeholders(&text).count() > max {
+                return Err(refuse(key.pointer(), ManifestProblem::TooMany { max }));
+            }
             texts.insert(key, text);
         }
         Ok(TextTable(texts))
@@ -182,6 +191,7 @@ impl Texts {
             .transpose()?;
         if let Some(other) = &pt_br {
             same_keys(&en, other)?;
+            same_placeholders(&en, other)?;
         }
         Ok(Texts { en, pt_br })
     }
@@ -215,6 +225,31 @@ fn same_keys(en: &TextTable, pt_br: &TextTable) -> Result<(), ApiError> {
         path: key.pointer(),
         problem: ManifestProblem::TextMissing,
     })
+}
+
+/// Whether the two texts of each key have the same placeholders. The keys are the same.
+fn same_placeholders(en: &TextTable, pt_br: &TextTable) -> Result<(), ApiError> {
+    // A bit for each of the eight numbers.
+    let set = |text: &str| placeholders(text).fold(0_u8, |set, index| set | 1 << index);
+    for (key, text) in en.iter() {
+        let own = set(text);
+        let differ = own ^ pt_br.get(key).map_or(0, set);
+        if differ != 0 {
+            // The lowest one that only one of them has: the other language is at fault.
+            let first = differ.isolate_lowest_one();
+            let locale = if own & first == 0 {
+                Locale::En
+            } else {
+                Locale::PtBr
+            };
+            return Err(ApiError::Texts {
+                locale,
+                path: key.pointer(),
+                problem: ManifestProblem::PlaceholderMissing,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -2,8 +2,9 @@
 //! each capability name is (known, reserved, never or unknown) with a known one's tier, scope,
 //! minor and texts, and what a manifest of 1.0 and one of 1.1 answer to a declaration of it; what
 //! each method name is with its authority and params; what a manifest of 1.1 answers to each kept
-//! member and to each word of a contribution; what each top-level manifest field is (known,
-//! never, reserved or unknown). No name of the contract is without its case.
+//! member and to each word of a contribution, and a tree of 1.1 to each kind, each word and each
+//! kept name; what each top-level manifest field is (known, never, reserved or unknown). No name
+//! of the contract is without its case.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +13,10 @@ use geppio_plugin_api::contribute::{self, Category, Place, Region};
 use geppio_plugin_api::icon::{Icon, RESERVED_ICONS};
 use geppio_plugin_api::manifest::{FIELDS, NEVER_FIELDS, RESERVED_FIELDS};
 use geppio_plugin_api::protocol::{Authority, METHODS, Method};
-use geppio_plugin_api::{ApiError, ApiLevel, Capability, ScopeKind, manifest};
+use geppio_plugin_api::view::kind::{
+    self, Align, ButtonVariant, ColorToken, Justify, Kind, TextVariant,
+};
+use geppio_plugin_api::{ApiError, ApiLevel, Capability, ScopeKind, Tree, manifest};
 use serde_json::json;
 
 use crate::common::{Cases, Json, Results, api_error};
@@ -143,6 +147,14 @@ fn vocabulary_cases_match() {
         };
         results.record("contributed", &id, result);
     }
+    for (id, case) in cases.section("drawn") {
+        let file = json!({ "kind": "geppio-plugin-view", "version": 1, "view": case["view"] });
+        let result = match Tree::parse_file(file.to_string().as_bytes(), ApiLevel::new(1, 1)) {
+            Ok(tree) => serde_json::from_str(&tree.canonical_json()).unwrap(),
+            Err(error) => api_error(&error),
+        };
+        results.record("drawn", &id, result);
+    }
     for (id, case) in cases.section("fields") {
         let name = case["name"].as_str().unwrap_or_else(|| panic!("{id}"));
         let result = match FIELDS.iter().find(|(field, _)| *field == name) {
@@ -196,6 +208,19 @@ fn every_name_and_word_of_the_contract_is_asked_about() {
         ("panels.icon.", RESERVED_ICONS),
     ] {
         each_is_asked("contributed", prefix, names.iter().copied());
+    }
+    for (prefix, names) in [
+        ("kind.", Kind::WORDS),
+        ("kind.", kind::RESERVED_KINDS),
+        ("field.", kind::RESERVED_FIELDS),
+        ("text.", kind::RESERVED_IN_TEXT),
+        ("column.align.", Align::WORDS),
+        ("column.justify.", Justify::WORDS),
+        ("text.variant.", TextVariant::WORDS),
+        ("text.color.", ColorToken::WORDS),
+        ("button.variant.", ButtonVariant::WORDS),
+    ] {
+        each_is_asked("drawn", prefix, names.iter().copied());
     }
     let words = |prefix: &str, names: Vec<&str>| each_is_asked("contributed", prefix, names);
     words("panels.icon.", Icon::ALL.iter().map(|w| w.name()).collect());

@@ -14,7 +14,7 @@ use crate::capability::Capability;
 use crate::error::{ApiError, ManifestProblem, Pointer};
 use crate::icon::{Icon, RESERVED_ICONS};
 use crate::id::{DataPath, SurfaceName};
-use crate::level::{ApiLevel, available};
+use crate::level::{self, ApiLevel};
 use crate::limits;
 use crate::manifest::{Manifest, at, grammar, length};
 use crate::table::TextKey;
@@ -291,9 +291,7 @@ fn optional<T>(
     text.map(|text| read(&text, path)).transpose()
 }
 
-/// A word of a closed set in a manifest of `level`: one of its minor or an earlier one, else
-/// reserved, of a later minor, or unknown. A name stays among the `reserved` ones when a minor
-/// defines it, so below that minor it has the answer a host of an earlier one gives.
+/// A word of a closed set, in a manifest of `level`.
 pub(super) fn word<T: Copy>(
     text: &str,
     path: Pointer,
@@ -302,13 +300,7 @@ pub(super) fn word<T: Copy>(
     since: fn(T) -> u16,
     reserved: &[&str],
 ) -> Result<T, ApiError> {
-    let problem = match parse(text) {
-        Some(word) if available(since(word), level) => return Ok(word),
-        _ if reserved.contains(&text) => ManifestProblem::Reserved,
-        Some(word) => ManifestProblem::NotInApi { since: since(word) },
-        None => ManifestProblem::Unknown,
-    };
-    Err(at(path, problem))
+    level::word(text, level, parse, since, reserved).map_err(|problem| at(path, problem.into()))
 }
 
 /// Each side in its range, then the smallest size within the first one on each axis.

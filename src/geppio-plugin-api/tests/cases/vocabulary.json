@@ -199,6 +199,153 @@
     {"name": "widgets.regions.bottom"},
     {"name": "panels.place.activity"}
   ],
+  "drawn": [
+    {"name": "kind.box", "view": {"kind": "box"}},
+    {"name": "kind.canvas", "view": {"kind": "canvas"}},
+    {"name": "kind.card", "view": {"kind": "card"}},
+    {"name": "kind.codeBlock", "view": {"kind": "codeBlock"}},
+    {"name": "kind.comparison", "view": {"kind": "comparison"}},
+    {"name": "kind.copyButton", "view": {"kind": "copyButton"}},
+    {"name": "kind.editor", "view": {"kind": "editor"}},
+    {"name": "kind.image", "view": {"kind": "image"}},
+    {"name": "kind.link", "view": {"kind": "link"}},
+    {"name": "kind.progress", "view": {"kind": "progress"}},
+    {"name": "kind.richText", "view": {"kind": "richText"}},
+    {"name": "kind.section", "view": {"kind": "section"}},
+    {"name": "kind.shape", "view": {"kind": "shape"}},
+    {"name": "kind.terminal", "view": {"kind": "terminal"}},
+    {"name": "kind.textArea", "view": {"kind": "textArea"}},
+    {"name": "kind.transcript", "view": {"kind": "transcript"}},
+    {"name": "kind.tree", "view": {"kind": "tree"}},
+    {"name": "field.animate", "view": {"kind": "divider", "animate": true}},
+    {"name": "field.live", "view": {"kind": "divider", "live": true}},
+    {"name": "field.menu", "view": {"kind": "divider", "menu": true}},
+    {"name": "field.source", "view": {"kind": "divider", "source": true}},
+    {"name": "field.states", "view": {"kind": "divider", "states": true}},
+    {"name": "field.style", "view": {"kind": "divider", "style": true}},
+    {"name": "field.template", "view": {"kind": "divider", "template": true}},
+    {"name": "field.transition", "view": {"kind": "divider", "transition": true}},
+    {"name": "text.time", "view": {"kind": "text", "text": {"time": 0}}},
+    {"name": "kind.column", "view": {"kind": "column", "children": []}},
+    {"name": "kind.row", "view": {"kind": "row", "children": []}},
+    {"name": "kind.scroll", "view": {"kind": "scroll", "key": "a", "children": []}},
+    {"name": "kind.divider", "view": {"kind": "divider"}},
+    {"name": "kind.text", "view": {"kind": "text", "text": {"data": "a"}}},
+    {"name": "kind.icon", "view": {"kind": "icon", "icon": "git"}},
+    {"name": "kind.badge", "view": {"kind": "badge", "text": {"data": "a"}}},
+    {"name": "kind.empty", "view": {"kind": "empty", "title": {"data": "a"}}},
+    {"name": "kind.button", "view": {"kind": "button", "key": "a", "label": {"data": "a"}}},
+    {"name": "kind.textField", "view": {"kind": "textField", "key": "a", "label": {"data": "a"}}},
+    {
+      "name": "kind.toggle",
+      "view": {"kind": "toggle", "key": "a", "label": {"data": "a"}, "value": true}
+    },
+    {
+      "name": "kind.checkbox",
+      "view": {"kind": "checkbox", "key": "a", "label": {"data": "a"}, "value": true}
+    },
+    {
+      "name": "kind.select",
+      "view": {"kind": "select", "key": "a", "label": {"data": "a"}, "options": []}
+    },
+    {
+      "name": "kind.segmented",
+      "view": {"kind": "segmented", "key": "a", "label": {"data": "a"}, "options": []}
+    },
+    {
+      "name": "kind.list",
+      "view": {"kind": "list", "key": "a", "label": {"data": "a"}, "children": []}
+    },
+    {
+      "name": "kind.listItem",
+      "view": {
+        "kind": "list",
+        "key": "a",
+        "label": {"data": "a"},
+        "children": [{"kind": "listItem", "key": "a", "name": {"data": "a"}, "children": []}]
+      }
+    },
+    {
+      "name": "kind.tabs",
+      "view": {
+        "kind": "tabs",
+        "key": "a",
+        "label": {"data": "a"},
+        "value": "a",
+        "children": [{"kind": "tab", "key": "a", "label": {"data": "a"}}]
+      }
+    },
+    {
+      "name": "kind.tab",
+      "view": {
+        "kind": "tabs",
+        "key": "a",
+        "label": {"data": "a"},
+        "value": "a",
+        "children": [{"kind": "tab", "key": "a", "label": {"data": "a"}}]
+      }
+    },
+    {"name": "column.align.start", "view": {"kind": "column", "align": "start", "children": []}},
+    {"name": "column.align.center", "view": {"kind": "column", "align": "center", "children": []}},
+    {"name": "column.align.end", "view": {"kind": "column", "align": "end", "children": []}},
+    {"name": "column.align.stretch", "view": {"kind": "column", "align": "stretch", "children": []}},
+    {"name": "column.justify.start", "view": {"kind": "column", "justify": "start", "children": []}},
+    {
+      "name": "column.justify.center",
+      "view": {"kind": "column", "justify": "center", "children": []}
+    },
+    {"name": "column.justify.end", "view": {"kind": "column", "justify": "end", "children": []}},
+    {
+      "name": "column.justify.between",
+      "view": {"kind": "column", "justify": "between", "children": []}
+    },
+    {
+      "name": "text.variant.body",
+      "view": {"kind": "text", "text": {"data": "a"}, "variant": "body"}
+    },
+    {
+      "name": "text.variant.caption",
+      "view": {"kind": "text", "text": {"data": "a"}, "variant": "caption"}
+    },
+    {
+      "name": "text.variant.heading",
+      "view": {"kind": "text", "text": {"data": "a"}, "variant": "heading"}
+    },
+    {
+      "name": "text.variant.code",
+      "view": {"kind": "text", "text": {"data": "a"}, "variant": "code"}
+    },
+    {"name": "text.color.text", "view": {"kind": "text", "text": {"data": "a"}, "color": "text"}},
+    {"name": "text.color.muted", "view": {"kind": "text", "text": {"data": "a"}, "color": "muted"}},
+    {
+      "name": "text.color.accent",
+      "view": {"kind": "text", "text": {"data": "a"}, "color": "accent"}
+    },
+    {
+      "name": "text.color.success",
+      "view": {"kind": "text", "text": {"data": "a"}, "color": "success"}
+    },
+    {
+      "name": "text.color.warning",
+      "view": {"kind": "text", "text": {"data": "a"}, "color": "warning"}
+    },
+    {
+      "name": "text.color.danger",
+      "view": {"kind": "text", "text": {"data": "a"}, "color": "danger"}
+    },
+    {
+      "name": "button.variant.default",
+      "view": {"kind": "button", "key": "a", "label": {"data": "a"}, "variant": "default"}
+    },
+    {
+      "name": "button.variant.primary",
+      "view": {"kind": "button", "key": "a", "label": {"data": "a"}, "variant": "primary"}
+    },
+    {
+      "name": "button.variant.danger",
+      "view": {"kind": "button", "key": "a", "label": {"data": "a"}, "variant": "danger"}
+    }
+  ],
   "fields": [
     {"name": "kind"},
     {"name": "version"},

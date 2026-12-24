@@ -1,8 +1,8 @@
 //! Every numeric limit of the contract: identifiers, the manifest and what it contributes,
-//! text tables, scopes and frames. A later minor may raise one, gated by the minor that raises
-//! it; none is ever lowered within the major. A manifest's size and depth, [`MANIFEST_BYTES`]
-//! and [`MANIFEST_DEPTH`], are checked before its level is read, so they belong to the major:
-//! no minor changes them.
+//! text tables, trees, scopes and frames. A later minor may raise one, gated by the minor that
+//! raises it; none is ever lowered within the major. A manifest's size and depth,
+//! [`MANIFEST_BYTES`] and [`MANIFEST_DEPTH`], are checked before its level is read, so they
+//! belong to the major: no minor changes them.
 
 use core::ops::RangeInclusive;
 
@@ -85,6 +85,31 @@ pub const TEXT_TABLE_BYTES: usize = 65_536;
 pub const TEXT_ENTRIES: usize = 1_024;
 /// A text of a table, in UTF-16 units.
 pub const TEXT_VALUE_UNITS: usize = 2_000;
+/// The placeholders of one text of a table, each repetition counted. An argument may be as long
+/// as [`TEXT_DATA_UNITS`], so without a limit a short text could stand for millions of units.
+pub const TEXT_PLACEHOLDERS: usize = 16;
+
+// ---- Trees ----------------------------------------------------------------------------------
+
+/// The largest view file read, in bytes (a leading byte-order mark included): a tree a request
+/// could also carry.
+pub const VIEW_BYTES: usize = FRAME_BYTES;
+/// Nodes in one tree, an option counting as one.
+pub const TREE_NODES: usize = 4_096;
+/// The levels of nodes in one tree. A request holds its root inside two containers and each
+/// level is two more, so a node of the last level is container 33 of the [`FRAME_DEPTH`] a
+/// frame may nest; the deepest value inside a node of 1.1 (the arguments of an option's label)
+/// is four below it, and three stay free for the styles of a later minor.
+pub const TREE_DEPTH: usize = 16;
+/// A text a person or a program wrote, in UTF-16 units, and what a node draws of any text.
+/// Longer content is for the kinds of a later minor.
+pub const TEXT_DATA_UNITS: usize = 4_096;
+/// What takes the places of a text's placeholders, `{0}` to `{7}`.
+pub const TEXT_ARGS: usize = 8;
+/// The largest length, in logical pixels.
+pub const LENGTH_MAX: f64 = 4_096.0;
+/// The largest revision of a control's value: 2^53 - 1.
+pub const REVISION_MAX: u64 = ID_MAX;
 
 // ---- Scopes ---------------------------------------------------------------------------------
 

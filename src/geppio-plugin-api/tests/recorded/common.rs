@@ -230,6 +230,7 @@ pub fn api_error(error: &geppio_plugin_api::ApiError) -> Json {
             object.insert("locale".into(), locale.name().into());
             refusal(&mut object, path, problem);
         }
+        ApiError::View { path, problem } => view_refusal(&mut object, path, problem),
         ApiError::Frame(problem) => {
             object.insert("frame".into(), problem.name().into());
         }
@@ -239,6 +240,33 @@ pub fn api_error(error: &geppio_plugin_api::ApiError) -> Json {
         _ => panic!("an error this harness does not know: {error:?}"),
     }
     Json::Object(object)
+}
+
+/// A tree's problem, its numbers and its path; one of its file, before the tree, says so.
+fn view_refusal(
+    object: &mut json::JsonObject,
+    path: &geppio_plugin_api::Pointer,
+    problem: &geppio_plugin_api::ViewProblem,
+) {
+    use geppio_plugin_api::ViewProblem;
+    if let ViewProblem::File(problem) = problem {
+        object.insert("file".into(), true.into());
+        refusal(object, path, problem);
+        return;
+    }
+    object.insert("problem".into(), problem.name().into());
+    object.insert("path".into(), path.as_str().into());
+    match problem {
+        ViewProblem::NotInApi { since } => {
+            object.insert("since".into(), (*since).into());
+        }
+        ViewProblem::TooLong { max }
+        | ViewProblem::TooMany { max }
+        | ViewProblem::TooDeep { max } => {
+            object.insert("max".into(), (*max as u64).into());
+        }
+        _ => {}
+    }
 }
 
 /// A file's problem, its numbers and its path.

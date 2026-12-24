@@ -1,0 +1,634 @@
+{
+  "shared": {
+    "file": "{\"kind\":\"geppio-plugin-view\",\"version\":1,\"view\":VIEW}",
+    "divider": "{\"kind\":\"geppio-plugin-view\",\"version\":1,\"view\":{\"kind\":\"divider\"}}"
+  },
+  "valid": [
+    {"name": "one-node", "view": {"kind": "divider"}},
+    {
+      "name": "layouts",
+      "view": {
+        "kind": "column",
+        "key": "all",
+        "visible": {"bind": "status.shown"},
+        "gap": 8,
+        "padding": 12,
+        "align": "start",
+        "justify": "between",
+        "grow": true,
+        "children": [
+          {
+            "kind": "row",
+            "gap": 4,
+            "padding": 4.5,
+            "align": "stretch",
+            "justify": "end",
+            "grow": true,
+            "wrap": true,
+            "children": [{"kind": "divider"}]
+          },
+          {"kind": "scroll", "key": "page", "children": [{"kind": "divider"}]},
+          {"kind": "divider", "key": "line", "visible": false}
+        ]
+      }
+    },
+    {
+      "name": "contents",
+      "view": {
+        "kind": "column",
+        "children": [
+          {
+            "kind": "text",
+            "text": {"text": "title"},
+            "variant": "heading",
+            "color": "accent",
+            "wrap": true
+          },
+          {
+            "kind": "text",
+            "text": {"data": "fn main() {}"},
+            "variant": "code",
+            "color": "#0a1b2c80"
+          },
+          {"kind": "text", "text": {"text": "hint"}, "variant": "caption", "color": "muted"},
+          {"kind": "icon", "icon": "bell", "color": "warning", "label": {"text": "waiting"}},
+          {"kind": "icon", "icon": "chevron-right"},
+          {"kind": "badge", "text": {"text": "count", "args": ["3"]}, "color": "danger"},
+          {
+            "kind": "empty",
+            "title": {"text": "nothing"},
+            "body": {"text": "nothing.body"},
+            "icon": "folder",
+            "children": [
+              {"kind": "button", "key": "add", "label": {"text": "add"}},
+              {"kind": "button", "key": "open", "label": {"text": "open"}}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "controls",
+      "view": {
+        "kind": "column",
+        "children": [
+          {
+            "kind": "button",
+            "key": "go",
+            "label": {"text": "go"},
+            "icon": "check",
+            "iconOnly": true,
+            "variant": "primary",
+            "disabled": {"bind": "status.busy"}
+          },
+          {
+            "kind": "textField",
+            "key": "name",
+            "label": {"text": "name"},
+            "value": "x",
+            "placeholder": {"text": "name.hint"},
+            "disabled": true,
+            "revision": 9007199254740991
+          },
+          {
+            "kind": "toggle",
+            "key": "on",
+            "label": {"text": "on"},
+            "value": true,
+            "disabled": true,
+            "revision": 1
+          },
+          {
+            "kind": "checkbox",
+            "key": "all",
+            "label": {"text": "all"},
+            "value": false,
+            "disabled": {"bind": "status.busy"},
+            "revision": 2
+          },
+          {
+            "kind": "select",
+            "key": "model",
+            "label": {"text": "model"},
+            "options": [
+              {"key": "m 1", "label": {"data": "One"}},
+              {"key": "m 2", "label": {"bind": "models.second", "text": "two"}, "disabled": true}
+            ],
+            "value": "m 1",
+            "disabled": {"bind": "status.busy"},
+            "revision": 3
+          },
+          {
+            "kind": "segmented",
+            "key": "mode",
+            "label": {"text": "mode"},
+            "options": [{"key": "ask", "label": {"text": "ask"}}]
+          }
+        ]
+      }
+    },
+    {
+      "name": "tabs",
+      "view": {
+        "kind": "tabs",
+        "key": "parts",
+        "label": {"text": "parts"},
+        "value": "two",
+        "revision": 1,
+        "children": [
+          {"kind": "tab", "key": "one", "label": {"text": "one"}},
+          {
+            "kind": "tab",
+            "key": "two",
+            "label": {"text": "two"},
+            "children": [
+              {
+                "kind": "list",
+                "key": "rows",
+                "label": {"text": "rows"},
+                "selected": "a",
+                "revision": 4,
+                "children": [
+                  {
+                    "kind": "listItem",
+                    "key": "a",
+                    "name": {"data": "a"},
+                    "children": [{"kind": "divider"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "defaults-are-left-out",
+      "view": {
+        "kind": "column",
+        "visible": true,
+        "align": "stretch",
+        "children": [
+          {
+            "kind": "row",
+            "gap": 0,
+            "padding": 0,
+            "align": "center",
+            "justify": "start",
+            "grow": false,
+            "wrap": false,
+            "children": []
+          },
+          {
+            "kind": "text",
+            "text": {"text": "a"},
+            "variant": "body",
+            "wrap": false,
+            "color": "#0a1b2cff"
+          },
+          {
+            "kind": "button",
+            "key": "go",
+            "label": {"text": "go"},
+            "iconOnly": false,
+            "variant": "default",
+            "disabled": false
+          },
+          {
+            "kind": "textField",
+            "key": "name",
+            "label": {"text": "name"},
+            "value": "",
+            "disabled": false,
+            "revision": 0
+          },
+          {
+            "kind": "tabs",
+            "key": "parts",
+            "label": {"text": "parts"},
+            "value": "one",
+            "revision": 0,
+            "children": [{"kind": "tab", "key": "one", "label": {"text": "one"}, "children": []}]
+          },
+          {"kind": "empty", "title": {"text": "nothing", "args": []}, "children": []},
+          {
+            "kind": "toggle",
+            "key": "on",
+            "label": {"text": "on"},
+            "value": false,
+            "disabled": false,
+            "revision": 0
+          },
+          {
+            "kind": "checkbox",
+            "key": "chosen",
+            "label": {"text": "chosen"},
+            "value": false,
+            "disabled": false,
+            "revision": 0
+          },
+          {
+            "kind": "select",
+            "key": "select",
+            "label": {"text": "select"},
+            "options": [{"key": "one", "label": {"text": "one"}, "disabled": false}],
+            "disabled": false,
+            "revision": 0
+          },
+          {
+            "kind": "segmented",
+            "key": "segmented",
+            "label": {"text": "segmented"},
+            "options": [{"key": "one", "label": {"text": "one"}, "disabled": false}],
+            "disabled": false,
+            "revision": 0
+          },
+          {"kind": "list", "key": "rows", "label": {"text": "rows"}, "revision": 0, "children": []}
+        ]
+      }
+    },
+    {
+      "name": "what-someone-wrote-is-kept",
+      "view": {"kind": "text", "text": {"data": "Ação “final”{U+005C}u0000 {0}.txt"}}
+    },
+    {
+      "name": "one-key-in-two-rows",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [
+          {
+            "kind": "listItem",
+            "key": "a",
+            "name": {"data": "a"},
+            "children": [{"kind": "button", "key": "go", "label": {"text": "go"}}]
+          },
+          {
+            "kind": "listItem",
+            "key": "b",
+            "name": {"data": "b"},
+            "children": [
+              {
+                "kind": "column",
+                "children": [{"kind": "button", "key": "go", "label": {"text": "go"}}]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-screen-of-conversations",
+      "view": {
+        "kind": "column",
+        "padding": 12,
+        "gap": 12,
+        "children": [
+          {
+            "kind": "row",
+            "justify": "between",
+            "children": [
+              {"kind": "text", "text": {"text": "agents.title"}, "variant": "heading"},
+              {
+                "kind": "badge",
+                "text": {"bind": "status.count", "text": "agents.none"},
+                "visible": {"bind": "status.any"}
+              }
+            ]
+          },
+          {
+            "kind": "scroll",
+            "key": "projects",
+            "children": [
+              {
+                "kind": "column",
+                "key": "project 1",
+                "gap": 4,
+                "children": [
+                  {"kind": "text", "text": {"data": "notes"}, "variant": "heading"},
+                  {
+                    "kind": "list",
+                    "key": "project 1",
+                    "label": {"text": "project.conversations", "args": ["notes"]},
+                    "selected": "c 7",
+                    "children": [
+                      {
+                        "kind": "listItem",
+                        "key": "c 7",
+                        "name": {"data": "Fix the search"},
+                        "children": [
+                          {
+                            "kind": "row",
+                            "gap": 8,
+                            "children": [
+                              {
+                                "kind": "icon",
+                                "icon": "refresh",
+                                "color": "accent",
+                                "label": {"text": "state.working"}
+                              },
+                              {"kind": "text", "text": {"data": "Fix the search"}},
+                              {
+                                "kind": "button",
+                                "key": "stop",
+                                "label": {"text": "stop"},
+                                "icon": "close",
+                                "iconOnly": true
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "button",
+                    "key": "new 1",
+                    "label": {"text": "project.new", "args": ["notes"]},
+                    "icon": "add"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "row",
+            "gap": 8,
+            "children": [
+              {
+                "kind": "textField",
+                "key": "message",
+                "label": {"text": "message"},
+                "placeholder": {"text": "message.hint"},
+                "revision": 12
+              },
+              {"kind": "button", "key": "send", "label": {"text": "send"}, "variant": "primary"}
+            ]
+          }
+        ]
+      }
+    },
+    {"name": "a-byte-order-mark", "base": "divider", "prefix": "efbbbf"}
+  ],
+  "invalid": [
+    {"name": "too-large", "base": "divider", "padTo": 262145},
+    {"name": "not-json", "text": "view"},
+    {"name": "a-text-table", "base": "divider", "replace": [["-view", "-texts"]]},
+    {"name": "a-later-version", "base": "divider", "replace": [["\"version\":1", "\"version\":2"]]},
+    {
+      "name": "unknown-member",
+      "base": "divider",
+      "replace": [["\"version\":1", "\"version\":1,\"api\":\"1.1\""]]
+    },
+    {"name": "no-view", "base": "divider", "replace": [[",\"view\":{\"kind\":\"divider\"}", ""]]},
+    {
+      "name": "member-twice",
+      "base": "divider",
+      "replace": [["\"divider\"", "\"divider\",\"kind\":\"column\""]]
+    },
+    {
+      "name": "deeper-than-a-file",
+      "base": "file",
+      "replace": [["VIEW", "OPENCLOSE"]],
+      "fill": [["OPEN", "{\"kind\":\"column\",\"children\":[", 40], ["CLOSE", "]}", 40]]
+    },
+    {"name": "not-a-node", "view": [{"kind": "divider"}]},
+    {"name": "no-kind", "view": {"key": "a"}},
+    {"name": "unknown-kind", "view": {"kind": "column", "children": [{"kind": "video"}]}},
+    {
+      "name": "reserved-kind",
+      "view": {"kind": "column", "children": [{"kind": "divider"}, {"kind": "canvas"}]}
+    },
+    {"name": "reserved-field", "view": {"kind": "divider", "style": {}}},
+    {
+      "name": "unknown-field",
+      "view": {"kind": "column", "children": [{"kind": "divider", "margin": 1}]}
+    },
+    {"name": "wrap-in-a-column", "view": {"kind": "column", "wrap": true, "children": []}},
+    {"name": "no-children", "view": {"kind": "column"}},
+    {"name": "no-key", "view": {"kind": "button", "label": {"text": "go"}}},
+    {"name": "no-label", "view": {"kind": "button", "key": "go"}},
+    {
+      "name": "a-row-without-a-name",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [{"kind": "listItem", "key": "a", "children": []}]
+      }
+    },
+    {"name": "key-with-a-quotation-mark", "view": {"kind": "divider", "key": "a\"b"}},
+    {
+      "name": "key-twice-among-siblings",
+      "view": {
+        "kind": "column",
+        "children": [{"kind": "divider", "key": "a"}, {"kind": "divider", "key": "a"}]
+      }
+    },
+    {
+      "name": "control-key-twice-in-the-tree",
+      "view": {
+        "kind": "column",
+        "children": [
+          {"kind": "column", "children": [{"kind": "button", "key": "go", "label": {"text": "go"}}]},
+          {"kind": "column", "children": [{"kind": "button", "key": "go", "label": {"text": "go"}}]}
+        ]
+      }
+    },
+    {
+      "name": "control-key-twice-in-a-row",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [
+          {
+            "kind": "listItem",
+            "key": "a",
+            "name": {"data": "a"},
+            "children": [
+              {
+                "kind": "column",
+                "children": [{"kind": "button", "key": "go", "label": {"text": "go"}}]
+              },
+              {"kind": "button", "key": "go", "label": {"text": "go"}}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "option-key-twice",
+      "view": {
+        "kind": "select",
+        "key": "s",
+        "label": {"text": "s"},
+        "options": [{"key": "a", "label": {"text": "a"}}, {"key": "a", "label": {"text": "b"}}]
+      }
+    },
+    {
+      "name": "a-row-outside-a-list",
+      "view": {
+        "kind": "column",
+        "children": [{"kind": "listItem", "key": "a", "name": {"data": "a"}, "children": []}]
+      }
+    },
+    {
+      "name": "a-divider-in-a-list",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [{"kind": "divider"}]
+      }
+    },
+    {
+      "name": "a-list-in-a-row",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [
+          {
+            "kind": "listItem",
+            "key": "a",
+            "name": {"data": "a"},
+            "children": [
+              {
+                "kind": "column",
+                "children": [
+                  {"kind": "list", "key": "inner", "label": {"text": "rows"}, "children": []}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "tabs-in-a-row",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "children": [
+          {
+            "kind": "listItem",
+            "key": "a",
+            "name": {"data": "a"},
+            "children": [
+              {
+                "kind": "tabs",
+                "key": "parts",
+                "label": {"text": "parts"},
+                "value": "one",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-text-in-an-empty-state",
+      "view": {
+        "kind": "empty",
+        "title": {"text": "nothing"},
+        "children": [{"kind": "text", "text": {"text": "a"}}]
+      }
+    },
+    {"name": "text-as-a-string", "view": {"kind": "text", "text": "Hello"}},
+    {"name": "text-key-grammar", "view": {"kind": "text", "text": {"text": "Hello"}}},
+    {"name": "text-in-two-spellings", "view": {"kind": "text", "text": {"data": "a", "text": "a"}}},
+    {"name": "reserved-spelling-of-a-text", "view": {"kind": "text", "text": {"time": 0}}},
+    {
+      "name": "nine-arguments",
+      "view": {
+        "kind": "text",
+        "text": {"text": "a", "args": ["0", "1", "2", "3", "4", "5", "6", "7", "8"]}
+      }
+    },
+    {
+      "name": "data-at-4097-units",
+      "base": "file",
+      "replace": [["VIEW", "{\"kind\":\"text\",\"text\":{\"data\":\"TEXT\"}}"]],
+      "fill": [["TEXT", "a", 4097]]
+    },
+    {"name": "unknown-variant", "view": {"kind": "text", "text": {"text": "a"}, "variant": "title"}},
+    {"name": "unknown-color", "view": {"kind": "text", "text": {"text": "a"}, "color": "red"}},
+    {
+      "name": "color-in-uppercase",
+      "view": {"kind": "text", "text": {"text": "a"}, "color": "#0A1B2C"}
+    },
+    {"name": "null-color", "view": {"kind": "text", "text": {"text": "a"}, "color": null}},
+    {"name": "negative-gap", "view": {"kind": "column", "gap": -1, "children": []}},
+    {"name": "gap-past-the-limit", "view": {"kind": "column", "gap": 4096.5, "children": []}},
+    {"name": "gap-with-a-unit", "view": {"kind": "column", "gap": "8px", "children": []}},
+    {"name": "unknown-icon", "view": {"kind": "icon", "icon": "rocket"}},
+    {"name": "reserved-icon", "view": {"kind": "icon", "icon": "send"}},
+    {
+      "name": "icon-only-without-an-icon",
+      "view": {"kind": "button", "key": "go", "label": {"text": "go"}, "iconOnly": true}
+    },
+    {"name": "binding-without-a-field", "view": {"kind": "divider", "visible": {"bind": "status"}}},
+    {
+      "name": "binding-to-the-host",
+      "view": {"kind": "divider", "visible": {"bind": "geppio.focus"}}
+    },
+    {
+      "name": "a-bound-value",
+      "view": {
+        "kind": "toggle",
+        "key": "on",
+        "label": {"text": "on"},
+        "value": {"bind": "status.on"}
+      }
+    },
+    {
+      "name": "revision-past-the-limit",
+      "view": {
+        "kind": "textField",
+        "key": "name",
+        "label": {"text": "name"},
+        "revision": 9007199254740992
+      }
+    },
+    {
+      "name": "a-value-no-option-has",
+      "view": {"kind": "select", "key": "s", "label": {"text": "s"}, "options": [], "value": "a"}
+    },
+    {
+      "name": "a-selected-row-that-is-not-there",
+      "view": {
+        "kind": "list",
+        "key": "rows",
+        "label": {"text": "rows"},
+        "selected": "b",
+        "children": [{"kind": "listItem", "key": "a", "name": {"data": "a"}, "children": []}]
+      }
+    },
+    {
+      "name": "an-open-tab-that-is-not-there",
+      "view": {
+        "kind": "tabs",
+        "key": "parts",
+        "label": {"text": "parts"},
+        "value": "two",
+        "children": [{"kind": "tab", "key": "one", "label": {"text": "one"}}]
+      }
+    },
+    {
+      "name": "4097-nodes",
+      "base": "file",
+      "replace": [["VIEW", "{\"kind\":\"column\",\"children\":[NODES{\"kind\":\"divider\"}]}"]],
+      "fill": [["NODES", "{\"kind\":\"divider\"},", 4095]]
+    },
+    {
+      "name": "17-levels",
+      "base": "file",
+      "replace": [["VIEW", "OPEN{\"kind\":\"divider\"}CLOSE"]],
+      "fill": [["OPEN", "{\"kind\":\"column\",\"children\":[", 16], ["CLOSE", "]}", 16]]
+    }
+  ]
+}

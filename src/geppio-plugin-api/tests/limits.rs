@@ -1,9 +1,10 @@
 //! Limits at their value and one past it, where the recorded results do not already hold the
 //! pair: list lengths of a manifest, its nesting, a text table's size, texts and longest text,
-//! a call's shortest timeout, the largest protocol id. The size of a manifest with every list
-//! full. The size of every plugin value as the host encodes it, and what that bounds: the
-//! largest host frames and the answer to `storage.keys`. The bundle's size is the host's to
-//! check when it reads the bundle (`limits::BUNDLE_BYTES`).
+//! a view file's size, a call's shortest timeout, the largest protocol id; the limits inside a
+//! tree are in `src/view/tests/`. The size of a manifest with every list full. The size of every
+//! plugin value as the host encodes it, and what that bounds: the largest host frames and the
+//! answer to `storage.keys`. The bundle's size is the host's to check when it reads the bundle
+//! (`limits::BUNDLE_BYTES`).
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
 
@@ -14,7 +15,7 @@ use geppio_plugin_api::level::EndpointVersion;
 use geppio_plugin_api::protocol::{Call, CallId, Channel, Event, Json, RequestId, ToGuest};
 use geppio_plugin_api::{
     ApiError, ApiLevel, Budget, FrameProblem, Locale, ManifestProblem, Received, ReplyError,
-    TextKey, TextProblem, Texts, limits, manifest,
+    TextKey, TextProblem, Texts, Tree, ViewProblem, limits, manifest,
 };
 use serde_json::{Value, json};
 
@@ -373,6 +374,32 @@ fn a_text_of_a_table_holds_2000_units() {
             ManifestProblem::Text(TextProblem::TooLong)
         ))
     );
+}
+
+#[test]
+fn a_view_file_holds_262144_bytes() {
+    assert_eq!(limits::VIEW_BYTES, 262_144);
+    let refusal = |text: &str| match Tree::parse_file(text.as_bytes(), ApiLevel::CURRENT) {
+        Ok(_) => None,
+        Err(ApiError::View { path, problem }) => Some((path.as_str().to_owned(), problem)),
+        Err(other) => panic!("{other:?}"),
+    };
+    // Longest texts until the bytes run out, long before the nodes do.
+    let text = format!(
+        r#"{{"kind":"text","text":{{"data":"{}"}}}}"#,
+        "a".repeat(limits::TEXT_DATA_UNITS)
+    );
+    let mut file = format!(
+        r#"{{"kind":"geppio-plugin-view","version":1,"view":{{"kind":"column","children":[{}]}}}}"#,
+        vec![text; 63].join(",")
+    );
+    assert!(file.len() < limits::VIEW_BYTES);
+    file.push_str(&" ".repeat(limits::VIEW_BYTES - file.len()));
+    assert_eq!(refusal(&file), None);
+    let too_large = || Some((String::new(), ViewProblem::File(ManifestProblem::TooLarge)));
+    assert_eq!(refusal(&format!("{file} ")), too_large());
+    // A byte-order mark is skipped, but it counts.
+    assert_eq!(refusal(&format!("\u{feff}{file}")), too_large());
 }
 
 #[test]

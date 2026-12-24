@@ -31,7 +31,7 @@
 //! leaves out what is missing or empty. No check depends on the order of an object's members.
 //!
 //! The files a manifest names ([`Manifest::files`]) are not read here: [`Texts`] reads the text
-//! tables, and nothing reads the views yet.
+//! tables and [`Tree::parse_file`](crate::Tree::parse_file) the views.
 //!
 //! The size and depth limits of steps 1 and 2 belong to the major version, not to a minor:
 //! they are checked before the API level is read, so a later minor cannot raise them; only a

@@ -5,11 +5,14 @@
 //! ([`TextKey`](crate::table::TextKey): lowercase ASCII letters, digits, `_` and `.`, at most
 //! 64 bytes), so an author learns which text is wrong. That grammar leaves nothing that could
 //! hide, forge a line or inject. No other text a plugin wrote reaches a log or a report
-//! through an error: a key outside the grammar is reported at the table, without being quoted.
+//! through an error: a key outside the grammar is reported at the table and an unknown field
+//! of a tree at its node, without being quoted; a node is named by its position, never by its
+//! key.
 
 use alloc::string::String;
 use core::fmt::{self, Write as _};
 
+use crate::level::WordProblem;
 use crate::text::Locale;
 
 /// A JSON pointer (RFC 6901) into a document: `""` is the whole document, `/capabilities/0`
@@ -92,6 +95,14 @@ pub enum ApiError {
         /// What.
         problem: ManifestProblem,
     },
+    /// A tree of an area of the plugin, in a view file or in a request, with the first problem
+    /// found and where.
+    View {
+        /// Where, in the file or in the request's params.
+        path: Pointer,
+        /// What.
+        problem: ViewProblem,
+    },
     /// A frame from a plugin instance that the shipped prelude would never send: the instance
     /// ends and nothing in the frame takes effect.
     Frame(FrameProblem),
@@ -115,6 +126,9 @@ impl fmt::Display for ApiError {
                 locale.name(),
                 problem.name()
             ),
+            ApiError::View { path, problem } => {
+                write!(f, "view: {} at \"{path}\"", problem.name())
+            }
             ApiError::Frame(problem) => write!(f, "frame: {}", problem.name()),
             ApiError::Grammar(problem) => write!(f, "grammar: {}", problem.name()),
         }
@@ -123,8 +137,8 @@ impl fmt::Display for ApiError {
 
 impl core::error::Error for ApiError {}
 
-/// Why a manifest or a text table was refused (`docs/architecture/plugin-api.md`, "Manifest"
-/// and "Contributions and texts").
+/// Why a manifest or a text table was refused, or a view file before its tree
+/// (`docs/architecture/plugin-api.md`, "Manifest", "Contributions and texts" and "Trees").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ManifestProblem {
@@ -134,7 +148,7 @@ pub enum ManifestProblem {
     DuplicateKey,
     /// Nested deeper than the limit.
     TooDeep,
-    /// `kind` is not the file's: `geppio-plugin`, `geppio-plugin-texts`.
+    /// `kind` is not the file's: `geppio-plugin`, `geppio-plugin-texts`, `geppio-plugin-view`.
     WrongKind,
     /// A `version`, or the major of `api`, this build does not read.
     UnsupportedVersion,
@@ -189,6 +203,8 @@ pub enum ManifestProblem {
     /// No text tables for a contribution, a key it names that no table has, or any key one
     /// language has and the other lacks.
     TextMissing,
+    /// A text without a placeholder that the other language's text has.
+    PlaceholderMissing,
 }
 
 impl ManifestProblem {
@@ -218,6 +234,101 @@ impl ManifestProblem {
             ManifestProblem::SelfReference => "SelfReference",
             ManifestProblem::CapabilityMissing => "CapabilityMissing",
             ManifestProblem::TextMissing => "TextMissing",
+            ManifestProblem::PlaceholderMissing => "PlaceholderMissing",
+        }
+    }
+}
+
+/// Why a tree was refused (`docs/architecture/plugin-api.md`, "Trees").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ViewProblem {
+    /// The view file, before its tree.
+    File(ManifestProblem),
+    /// A field that is missing or of another type.
+    Malformed,
+    /// A kind, a field or a word outside the vocabulary; a choice that is none of the options,
+    /// rows or tabs. An unknown field is reported at its node.
+    Unknown,
+    /// A kind, a field, an icon or a spelling a later minor will define; a value of the host's.
+    Reserved,
+    /// A kind, a field or a word newer than the plugin's level.
+    NotInApi {
+        /// The minor that introduced it.
+        since: u16,
+    },
+    /// Outside its grammar: a key, a text key, a binding, a colour.
+    Grammar,
+    /// A number outside its range.
+    Range,
+    /// A key a sibling has, or, for a node that events name, another node of the tree or of
+    /// the row.
+    Duplicate,
+    /// A node where its kind may not be: a row outside a list, a list inside a row.
+    Place,
+    /// More UTF-16 units than a text may hold.
+    TooLong {
+        /// The limit.
+        max: usize,
+    },
+    /// More nodes, or more arguments of a text, than allowed.
+    TooMany {
+        /// The limit.
+        max: usize,
+    },
+    /// Nodes nested deeper than allowed.
+    TooDeep {
+        /// The limit.
+        max: usize,
+    },
+}
+
+impl ViewProblem {
+    /// The problem's name, the same in every report (its numbers aside).
+    pub fn name(&self) -> &'static str {
+        match self {
+            ViewProblem::File(problem) => problem.name(),
+            ViewProblem::Malformed => "Malformed",
+            ViewProblem::Unknown => "Unknown",
+            ViewProblem::Reserved => "Reserved",
+            ViewProblem::NotInApi { .. } => "NotInApi",
+            ViewProblem::Grammar => "Grammar",
+            ViewProblem::Range => "Range",
+            ViewProblem::Duplicate => "Duplicate",
+            ViewProblem::Place => "Place",
+            ViewProblem::TooLong { .. } => "TooLong",
+            ViewProblem::TooMany { .. } => "TooMany",
+            ViewProblem::TooDeep { .. } => "TooDeep",
+        }
+    }
+}
+
+impl From<GrammarProblem> for ViewProblem {
+    fn from(problem: GrammarProblem) -> ViewProblem {
+        match problem {
+            GrammarProblem::Reserved => ViewProblem::Reserved,
+            GrammarProblem::Range => ViewProblem::Range,
+            GrammarProblem::Form | GrammarProblem::TooDeep => ViewProblem::Grammar,
+        }
+    }
+}
+
+impl From<WordProblem> for ViewProblem {
+    fn from(problem: WordProblem) -> ViewProblem {
+        match problem {
+            WordProblem::Reserved => ViewProblem::Reserved,
+            WordProblem::NotInApi { since } => ViewProblem::NotInApi { since },
+            WordProblem::Unknown => ViewProblem::Unknown,
+        }
+    }
+}
+
+impl From<WordProblem> for ManifestProblem {
+    fn from(problem: WordProblem) -> ManifestProblem {
+        match problem {
+            WordProblem::Reserved => ManifestProblem::Reserved,
+            WordProblem::NotInApi { since } => ManifestProblem::NotInApi { since },
+            WordProblem::Unknown => ManifestProblem::Unknown,
         }
     }
 }
