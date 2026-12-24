@@ -15,8 +15,8 @@ use geppio_core::apps::{
 };
 use geppio_core::workbench::WorkbenchChrome;
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, Metrics, Segment, Theme, anchor_probe, checkbox,
-    css_weight, icon, icon_button, menu_item, popover, segmented,
+    Accessible, AnchorHandle, Announce, AutomationId, Metrics, Segment, Theme, anchor_probe,
+    checkbox, css_weight, icon, icon_button, menu_item, popover, segmented,
 };
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -603,18 +603,9 @@ impl Workbench {
         let open = self.explorer.root_name().is_some();
         let workspace = self.explorer.workspace.clone();
         // `state.error ?? workspace.error ?? workspace.notice`.
-        let status = self
-            .explorer
-            .session()
-            .error()
-            .map(|e| tr.text(e))
-            .or_else(|| {
-                workspace.as_ref().and_then(|w| {
-                    w.error
-                        .map(|e| tr.t(e))
-                        .or_else(|| w.notice.as_ref().map(|n| tr.text(n)))
-                })
-            });
+        let error = self.explorer.session().error().cloned();
+        let status = error.or_else(|| workspace.as_ref().and_then(|w| w.message()));
+        let status = status.map(|status| tr.text(&status));
         let remember = workspace.as_ref().is_none_or(|w| w.remember);
         let remember_locked = locked || workspace.is_none();
         let recovery = workspace
@@ -776,18 +767,15 @@ impl Workbench {
                     .into_any_element(),
             );
         }
-        // `<p role="status">`: the Explorer's message, else the remembered project's error
-        // or notice.
+        // The Explorer's message, else the remembered project's: the window said each when it
+        // came.
         if let Some(status) = status {
-            out.push(
-                div()
-                    .id("workspace-status")
-                    .accessible_role(gpui::Role::Status)
-                    .px(m.px(11.0))
-                    .pt(m.px(4.0))
-                    .child(note_text(status, m))
-                    .into_any_element(),
-            );
+            let words = div()
+                .automation_id("workspace-status")
+                .px(m.px(11.0))
+                .pt(m.px(4.0))
+                .child(note_text(status.clone(), m));
+            out.push(Announce::Quiet.say(words, status).into_any_element());
         }
         (out, ids)
     }

@@ -71,6 +71,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 547.0, 69.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Salvo · UTF-8",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [456.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -187,6 +195,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 60.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "label",
       "states": []
     },
     {
@@ -309,6 +325,14 @@
       "states": ["selected"]
     },
     {
+      "bounds": [64.0, 746.0, 251.0, 19.0],
+      "id": "explorer-write-feedback",
+      "live": "off",
+      "name": "Arquivo criado.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [291.0, 42.0, 32.0, 32.0],
       "id": "pin-docked",
       "name": "Recolher barra lateral",
@@ -348,6 +372,14 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Arquivo criado.",
+      "role": "status",
       "states": []
     },
     {

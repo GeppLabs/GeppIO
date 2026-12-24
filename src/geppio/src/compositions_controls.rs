@@ -1,13 +1,20 @@
 //! The buttons of the composition library (`compositions_view`): the footer's tool buttons,
 //! the tile controls (default pin, favorite star, options) and the "Formato" / "Widgets"
-//! restore buttons.
-use geppui::{Accessible, AutomationId, Metrics, Theme, css_weight, icon};
+//! restore buttons; and the message of its dialogs.
+use geppui::{Accessible, Announce, AutomationId, Metrics, Theme, css_weight, icon};
 use gpui::{
     Div, InteractiveElement, MouseButton, ParentElement, SharedString, Styled, div,
     prelude::FluentBuilder,
 };
 
 use crate::identity::kebab;
+
+/// The message of a dialog. Without one there is no height, but the gap between two rows stays.
+pub(crate) fn message_line(id: &'static str, how: Announce, message: SharedString) -> Div {
+    div().when(!message.is_empty(), |el| {
+        el.child(how.show(div().automation_id(id), message))
+    })
+}
 
 /// `.tool-button` at 36px (`.layout-menu-footer`).
 #[allow(clippy::too_many_arguments)]

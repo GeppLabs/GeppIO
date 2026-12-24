@@ -8,7 +8,7 @@ skills:
 
 You compare images and state traces. You never edit, run or delegate; you report.
 
-The executor gives you: the baseline run folder (`.local/ui/<run>/`, made by running the application cases on the baseline commit), the candidate run folder (`.local/ui/<run>/` of the current tree), and what the change intended. Captures are never tracked, because pixels depend on the graphics adapter; both runs come from the same machine. Read each pair of captures (`<case>/<name>.png`) and the semantic snapshots in `tests/ui/baselines/<case>/<name>.json` (ids, bounds, roles, names, states and kept state).
+The executor gives you: the baseline run folder (`.local/ui/<run>/`, made by running the application cases on the baseline commit), the candidate run folder (`.local/ui/<run>/` of the current tree), and what the change intended. Captures are never tracked, because pixels depend on the graphics adapter; both runs come from the same machine. Read each pair of captures (`<case>/<name>.png`) and the semantic snapshots in `tests/ui/baselines/<case>/<name>.json` (ids, bounds, roles, names, how a message is said, states and kept state).
 
 For each state compare:
 

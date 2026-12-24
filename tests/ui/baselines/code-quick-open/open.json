@@ -64,6 +64,14 @@
       "states": ["off"]
     },
     {
+      "bounds": [353.0, 547.0, 142.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Seleção por diálogo nativo",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [716.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -145,6 +153,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 60.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "label",
       "states": []
     },
     {
@@ -302,6 +318,14 @@
       "states": []
     },
     {
+      "bounds": [453.0, 429.0, 374.0, 17.0],
+      "id": "quick-open-status",
+      "live": "off",
+      "name": "Digite parte do nome ou do caminho do arquivo.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [8.0, 691.0, 32.0, 32.0],
       "id": "rail-profile",
       "name": "Abrir menu do perfil",
@@ -407,6 +431,7 @@
       "focus": "field",
       "inventory": false,
       "items": null,
+      "settling": false,
       "status": "Digite parte do nome ou do caminho do arquivo.",
       "visible": true
     }

@@ -64,6 +64,14 @@
       "states": ["off"]
     },
     {
+      "bounds": [353.0, 547.0, 142.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Seleção por diálogo nativo",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [716.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -173,6 +181,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 236.0, 15.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git · main · 3 arquivos com alterações",
+      "role": "label",
       "states": []
     },
     {

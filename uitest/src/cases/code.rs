@@ -24,6 +24,14 @@ pub const CASES: &[Case] = &[
         run: explorer_files,
     },
     Case {
+        name: "code-explorer-refused",
+        description: "a folder that cannot be listed says why, and lists when it can",
+        launches: &[PROJECT_LAUNCH, super::english(PROJECT_LAUNCH, &["refused"])],
+        snapshots: &["refused", "listed"],
+        skip: None,
+        run: explorer_refused,
+    },
+    Case {
         name: "code-search",
         description: "a project search lists its results and a result opens its file",
         launches: &[PROJECT_LAUNCH],
@@ -160,6 +168,37 @@ fn main_row_among(s: &mut Session, names: &[&str]) -> Result<String, Failure> {
     let tree = s.tree()?;
     element_named(&tree, "explorer-tree-row-", "main.txt")
         .ok_or_else(|| Failure::new("the Explorer shows no main.txt"))
+}
+
+/// A folder where another program made a name that Windows itself does not open: the folder's
+/// line in the tree says that it cannot be listed, and a screen reader is told each time it is
+/// asked for. With that name gone, trying again lists the folder and nothing more is said.
+pub fn explorer_refused(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["experience", "project", "explorer"]);
+    experience_code(s)?;
+    open_project(s)?;
+    let name = s
+        .project_file("src/bad.")
+        .ok_or_else(|| Failure::new("the case has no project"))?;
+    // Only a path that the system takes as it is written keeps the dot at the end.
+    let name = std::path::PathBuf::from(format!(r"\\?\{}", name.display()));
+    std::fs::write(&name, "").map_err(|e| Failure::new(format!("bad.: {e}")))?;
+    let folder = element_named(&s.tree()?, "explorer-tree-row-", "src")
+        .ok_or_else(|| Failure::new("the Explorer shows no src"))?;
+    s.click(&folder)?;
+    let ended = |st: &Value| st["explorer"]["busy"] == false;
+    s.wait_for("the end of the listing", ended)?;
+    s.snapshot("refused")?;
+    let retry = |s: &mut Session| {
+        let again = super::first_id(&s.tree()?, "explorer-retry-");
+        s.click(&again.ok_or_else(|| Failure::new("src is not refused"))?)
+    };
+    retry(s)?;
+    s.wait_for("the end of the second listing", ended)?;
+    std::fs::remove_file(&name).map_err(|e| Failure::new(format!("bad.: {e}")))?;
+    retry(s)?;
+    main_row_among(s, &["src", "main.txt", "notes.txt", "README.md"])?;
+    s.snapshot("listed")
 }
 
 /// Opens the name form with the button `action` and writes `name` in it.

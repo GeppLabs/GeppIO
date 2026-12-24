@@ -6,13 +6,15 @@ use std::sync::Arc;
 
 use geppio_core::explorer::ExplorerSession;
 use geppio_core::git::{GitError, GitFailure, GitSnapshot, GitStatus};
+use geppui::Announce;
 use geppui::testing::ViewTest;
-use gpui::{Role, TestAppContext};
+use gpui::TestAppContext;
 
 use super::tests_explorer::{element, open_project};
 use super::tests_git::{
     Script, badge, lines, open_git_window, refresh, snapshot, with_one_change, work,
 };
+use super::tests_said::{says, so};
 use crate::git_fs::Reply;
 use crate::git_queue::DiskChange;
 use crate::git_text;
@@ -198,7 +200,6 @@ fn the_panel_s_error_is_found_by_its_id(cx: &mut TestAppContext) {
     script.then(Err(failure));
     app.update(|wb, _, cx| wb.git_sync(Some(DiskChange::Everything), cx));
     app.settle();
-    let error = element(app, "git-window-error");
-    assert_eq!(error.role, Some(Role::Alert));
-    assert_eq!(error.name, Some(text(&failure.message().into())));
+    let shown = says(app, "git-window-error");
+    assert_eq!(shown, Some(so(Announce::Quiet, failure.message())));
 }

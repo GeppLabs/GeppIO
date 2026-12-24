@@ -596,6 +596,22 @@
       "states": []
     },
     {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Not enough space for the widgets' minimum sizes. Composition preserved; expand or reopen the region.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Edit the composition. Save edits confirms a checkpoint; Finish ends the session.",
+      "role": "status",
+      "states": []
+    },
+    {
       "bounds": [8.0, 607.0, 32.0, 32.0],
       "id": "saved-bars",
       "name": "Saved bars",

@@ -141,6 +141,14 @@
       "states": []
     },
     {
+      "bounds": [453.0, 585.0, 374.0, 34.0],
+      "id": "composition-save-status",
+      "live": "off",
+      "name": "Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [697.0, 648.0, 129.0, 34.0],
       "id": "composition-save-submit",
       "name": "Salvar composição",
@@ -362,6 +370,14 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.",
+      "role": "status",
       "states": []
     },
     {

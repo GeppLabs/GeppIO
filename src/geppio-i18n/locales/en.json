@@ -539,6 +539,7 @@
  "explorer.file_renamed": "File renamed.",
  "explorer.folder_created": "Folder created.",
  "explorer.folder_name": "Folder name",
+ "explorer.folders": "{0} folders",
  "explorer.git_refresh_name": "Refresh Git in the Explorer",
  "explorer.invalid_name_or_operation": "Invalid name or operation.",
  "explorer.listed_one": "{0} item listed.",

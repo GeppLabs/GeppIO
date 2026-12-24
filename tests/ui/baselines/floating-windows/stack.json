@@ -64,6 +64,14 @@
       "states": ["on"]
     },
     {
+      "bounds": [353.0, 547.0, 142.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Seleção por diálogo nativo",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [716.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -227,8 +235,9 @@
     {
       "bounds": [799.0, 173.0, 438.0, 32.0],
       "id": "git-window-error",
+      "live": "off",
       "name": "A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
-      "role": "alert",
+      "role": "label",
       "states": []
     },
     {
@@ -404,6 +413,14 @@
       "id": "tools-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [641.0, 263.0, 454.0, 17.0],
+      "id": "tools-status",
+      "live": "polite",
+      "name": "Última leitura: <d/m/y, time>",
+      "role": "status",
       "states": []
     },
     {

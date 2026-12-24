@@ -49,6 +49,15 @@ pub fn profile_for(options: &Options) -> Option<PathBuf> {
     }
 }
 
+/// The word of an element's `live`: when assistive technology says it by itself.
+fn live_name(live: gpui::accesskit::Live) -> &'static str {
+    match live {
+        gpui::accesskit::Live::Off => "off",
+        gpui::accesskit::Live::Polite => "polite",
+        gpui::accesskit::Live::Assertive => "assertive",
+    }
+}
+
 /// Why the window is not idle: `motion` while the Workbench asks for animation frames, then
 /// each feature with an operation in flight, read from the application state.
 pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static str> {
@@ -71,6 +80,10 @@ pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static 
         Some("starting" | "running" | "canceling")
     ) {
         reasons.push("search");
+    }
+    // Quick Open's answer is said a moment after the last key: the screen's record changes then.
+    if state["quickOpen"]["settling"] == serde_json::Value::Bool(true) {
+        reasons.push("quick-open");
     }
     reasons
 }

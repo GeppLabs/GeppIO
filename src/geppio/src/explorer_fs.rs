@@ -12,6 +12,8 @@
 //! ([`crate::host_fs`]).
 #[cfg(all(test, windows))]
 mod tests_in_place;
+#[cfg(all(test, windows))]
+mod tests_opening;
 mod writes;
 
 use std::path::PathBuf;
@@ -2095,6 +2097,7 @@ mod tests {
         assert!(ids.iter().all(|id| refreshed.session.is_expanded(*id)));
         assert!(refreshed.session.errors().next().is_none());
         assert!(refresh.ended_stopped() && stopped_message(&refreshed));
+        assert_eq!(refresh.refused(), [], "a stop refuses nothing");
     }
 
     /// A restoration whose operation was stopped (the window's close) looks up no remembered

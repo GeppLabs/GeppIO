@@ -25,7 +25,7 @@ use geppio_core::explorer::NodeId;
 use geppio_core::search::quick_open::{self, DEBOUNCE_MS, FIELD, LIST, POLL_MS, TITLE};
 use geppio_core::search::scan::{Job, QuickData, QuickPage, Slot, SystemClock};
 use geppio_core::search::{SEARCH_LIMITS, Status, valid_query};
-use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
+use geppui::{Accessible, Announce, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -33,6 +33,7 @@ use gpui::{
 };
 
 use crate::i18n::{self, Text};
+use crate::said::{Notice, Saying};
 use crate::search_fs::{self, OpenFailure};
 use crate::workbench::Workbench;
 
@@ -44,7 +45,7 @@ pub struct QuickOpenUi {
     pub page: Option<QuickPage>,
     pub error: Option<Text>,
     pub opening: bool,
-    root: Option<NodeId>,
+    pub(crate) root: Option<NodeId>,
     /// The window's one inventory scanner: the current job, and whether a scan task still
     /// runs.
     scanner: Slot<QuickData>,
@@ -55,6 +56,7 @@ pub struct QuickOpenUi {
     next_job: u64,
     generation: u64,
     timer: Option<Task<()>>,
+    saying: Saying,
     /// Where the focus returns when the dialog closes.
     opener: Option<FocusHandle>,
     scroll: ScrollHandle,
@@ -94,6 +96,7 @@ impl QuickOpenUi {
             next_job: 0,
             generation: 0,
             timer: None,
+            saying: Saying::Over,
             opener: None,
             scroll: ScrollHandle::new(),
         }
@@ -103,9 +106,37 @@ impl QuickOpenUi {
     fn reset(&mut self) {
         self.generation += 1;
         self.timer = None;
+        self.saying = Saying::Over;
         self.pending = false;
         self.scanner.revoke();
         self.job_root = None;
+    }
+
+    /// The status line: the prompt, a search that runs, its answer, or what was refused.
+    fn line(&self) -> Text {
+        let page = self.page.as_ref();
+        quick_open::status_line(
+            self.opening,
+            self.error.as_ref(),
+            &self.query,
+            page.map(|p| (p.status, p.items.len(), p.truncated)),
+        )
+    }
+
+    /// Whether the line answers what was typed.
+    fn answers(&self) -> bool {
+        let page = self.page.as_ref();
+        let ended = page.is_some_and(|page| page.status != Status::Running);
+        self.error.is_some() || ended
+    }
+
+    /// Whether something still waits for time to pass: a search to start or go on, or the
+    /// typing to stop.
+    #[cfg(test)]
+    pub(crate) fn waits(&self) -> bool {
+        let page = self.page.as_ref();
+        matches!(self.saying, Saying::Typing(_))
+            || page.is_some_and(|page| page.status == Status::Running)
     }
 
     /// `closed`.
@@ -216,7 +247,21 @@ impl Workbench {
         if valid {
             self.quick_open_schedule(DEBOUNCE_MS, cx);
         }
+        self.quick_open.saying = Saying::typing(cx, |this, cx| {
+            this.quick_open.saying = Saying::Due;
+            this.quick_open_say(cx);
+        });
         cx.notify();
+    }
+
+    /// Says the answer to what was typed, if it is due and there.
+    fn quick_open_say(&mut self, cx: &mut Context<Self>) {
+        let q = &mut self.quick_open;
+        if matches!(q.saying, Saying::Due) && q.answers() {
+            q.saying = Saying::Over;
+            let line = q.line();
+            self.say(Announce::Status, &line, cx);
+        }
     }
 
     fn quick_open_schedule(&mut self, ms: u64, cx: &mut Context<Self>) {
@@ -293,6 +338,7 @@ impl Workbench {
         if running {
             self.quick_open_schedule(POLL_MS, cx);
         }
+        self.quick_open_say(cx);
         cx.notify();
     }
 
@@ -325,10 +371,14 @@ impl Workbench {
         let Some(Some((root, store))) = self.explorer.terminal_grant() else {
             return;
         };
+        // The person has the answer: what is said from here on is what became of the file.
+        self.quick_open.saying = Saying::Over;
+        let q = &self.quick_open;
         // The grant must still be the root the dialog and its inventory belong to.
         if Some(root) != q.root || Some(root) != q.job_root {
-            self.quick_open.error = Some(DocumentError::Stale.message().into());
-            cx.notify();
+            let stale = DocumentError::Stale.message().into();
+            self.say(Announce::Alert, &stale, cx);
+            self.quick_open.error = Some(stale);
             return;
         }
         let generation = q.generation;
@@ -388,7 +438,7 @@ impl Workbench {
         }
         match error {
             Some(message) => {
-                self.documents.notice = Some(message.into());
+                self.documents.notice = Some(Notice::refused(message));
                 self.quick_open.error = Some(message.into());
                 if self
                     .quick_open
@@ -661,13 +711,14 @@ impl Workbench {
                         .child(div().font_weight(css_weight(400.0)).child(field)),
                 )
                 .child(
-                    div()
-                        .id("quick-open-status")
-                        .accessible_role(gpui::Role::Status)
-                        .mt(m.px(8.0))
-                        .mb(m.px(8.2))
-                        .text_color(t.text_muted)
-                        .child(status),
+                    Announce::Quiet.show(
+                        div()
+                            .automation_id("quick-open-status")
+                            .mt(m.px(8.0))
+                            .mb(m.px(8.2))
+                            .text_color(t.text_muted),
+                        status,
+                    ),
                 )
                 .child(div().max_h(m.px(max_list)).flex().flex_col().child(list))
                 .into_any_element(),
@@ -689,16 +740,12 @@ impl Workbench {
         };
         serde_json::json!({
             "visible": q.visible,
-            "status": q.visible.then(|| i18n::text(&quick_open::status_line(
-                q.opening,
-                q.error.as_ref(),
-                &q.query,
-                page.map(|p| (p.status, p.items.len(), p.truncated)),
-            ))),
+            "status": q.visible.then(|| i18n::text(&q.line())),
             "count": count,
             "items": page.map(|p| p.items.iter().map(|(_, f)| f.clone()).collect::<Vec<_>>()),
             "focus": focus,
             "inventory": q.scanner.current().is_some(),
+            "settling": matches!(q.saying, Saying::Typing(_)),
         })
     }
 }

@@ -64,6 +64,14 @@
       "states": ["on"]
     },
     {
+      "bounds": [353.0, 547.0, 142.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Seleção por diálogo nativo",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [716.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -139,6 +147,14 @@
       "name": "Pastas excluídas",
       "role": "disclosure-triangle",
       "states": ["collapsed"]
+    },
+    {
+      "bounds": [74.0, 400.0, 220.0, 48.0],
+      "id": "code-search-feedback",
+      "live": "off",
+      "name": "Confira o resultado por arquivo. Para outra substituição, revise uma nova prévia.",
+      "role": "label",
+      "states": []
     },
     {
       "bounds": [74.0, 172.0, 220.0, 16.0],
@@ -274,6 +290,14 @@
       "states": []
     },
     {
+      "bounds": [74.0, 344.0, 220.0, 48.0],
+      "id": "code-search-status",
+      "live": "off",
+      "name": "Busca concluída para “on”. Ocorrências: 2. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [75.0, 237.0, 137.0, 34.0],
       "id": "code-search-window",
       "name": "Abrir busca em janela",
@@ -327,6 +351,54 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Busca concluída para “Gamma”. Ocorrências: 0. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Busca concluída para “Gamma”. Ocorrências: 2. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-3",
+      "live": "polite",
+      "name": "Confira o resultado por arquivo. Para outra substituição, revise uma nova prévia.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-4",
+      "live": "polite",
+      "name": "Busca concluída para “on”. Ocorrências: 2. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-5",
+      "live": "polite",
+      "name": "Interrompendo após o arquivo em andamento.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-6",
+      "live": "polite",
+      "name": "Confira o resultado por arquivo. Para outra substituição, revise uma nova prévia.",
+      "role": "status",
       "states": []
     },
     {

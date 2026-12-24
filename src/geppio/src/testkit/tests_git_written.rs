@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use geppio_core::apps::code::GitMode;
 use geppio_core::git::{GitError, GitFailure};
+use geppui::Announce;
 use geppui::testing::ViewTest;
 use gpui::{Context, TestAppContext};
 
@@ -13,6 +14,7 @@ use super::tests_explorer::{Opened, open_project, row_of};
 use super::tests_explorer_listing::pause;
 use super::tests_git::{Script, alone, another_project, lines, refresh, saved, with_one_change};
 use super::tests_git_running::{ROW, hold, look, places, release, save, step};
+use super::tests_said::{Voice, so};
 use crate::explorer_view::Closing;
 use crate::git_fs::{Reply, Request};
 use crate::git_queue::{AGAIN, AGAIN_FOR, Asking, DiskChange};
@@ -433,6 +435,7 @@ fn any_other_failure_after_the_write_shows_at_once(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
     let script = with_one_change(app);
+    let mut voice = Voice::of(app);
     // A project that did not fit may fit after another `.gitignore`; the rest waits for
     // "Atualizar".
     for (kind, fits) in [
@@ -446,6 +449,8 @@ fn any_other_failure_after_the_write_shows_at_once(cx: &mut TestAppContext) {
         script.then(Err(GitFailure::new(kind)));
         app.click(ROW[1]);
         assert!(gave_up(app, kind), "{kind:?}");
+        let why = Text::new(Msg::GitIndexRefreshFailed).arg(kind.message());
+        assert_eq!(voice.said(app), [so(Announce::Alert, why)]);
         save(app);
         assert_eq!(script.asked()[before..], stage_and(1));
         script.status(&[(1, "notes.txt", ' ', 'M')]);
@@ -466,6 +471,7 @@ fn an_action_that_wrote_nothing_leaves_the_rows(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
     let script = with_one_change(app);
+    let mut voice = Voice::of(app);
     for kind in [GitError::Timeout, GitError::Limit, GitError::Unsupported] {
         // Its words are its own, the row can start another, and a save asks about its file.
         let before = script.asked().len();
@@ -474,6 +480,7 @@ fn an_action_that_wrote_nothing_leaves_the_rows(cx: &mut TestAppContext) {
         let (code, error) = app.read(|wb, _| (wb.git.code, wb.git.error.as_ref().map(text)));
         assert_eq!(code, Some(kind));
         assert_eq!(error, Some(text(&Text::from(kind.message()))));
+        assert_eq!(voice.said(app), [so(Announce::Alert, kind.message())]);
         assert_eq!(lines(app), [ROW[0]]);
         assert!(look(app)[3].1.is_empty(), "the action is enabled");
         script.status(&[(1, "notes.txt", ' ', 'M')]);
@@ -481,6 +488,12 @@ fn an_action_that_wrote_nothing_leaves_the_rows(cx: &mut TestAppContext) {
         let asked = [Request::Stage(1), alone(&["notes.txt"])];
         assert_eq!(script.asked()[before..], asked);
     }
+    // Neither does a comparison that fails, which says so.
+    let kind = GitError::Timeout;
+    script.then(Err(GitFailure::new(kind)));
+    app.click(ROW[0]);
+    assert_eq!(voice.said(app), [so(Announce::Alert, kind.message())]);
+    assert_eq!(lines(app), [ROW[0]]);
 }
 
 #[gpui::test]

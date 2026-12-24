@@ -7,16 +7,19 @@ use geppio_core::explorer::{ExplorerError, NodeId};
 use super::fake::{FakeKind, units};
 use super::held::{PROJECT, Watched};
 
-/// Where each of `files`, a path below the root, is found, one after the other.
+/// Where the file at `path`, below the root, is found with the `lists` of the files before it.
+fn find(watched: &mut Watched, lists: &mut Lists, path: &str) -> Result<NodeId, ExplorerError> {
+    let names: Vec<String> = path.split('/').map(str::to_owned).collect();
+    let Watched {
+        fs, store, root, ..
+    } = watched;
+    store.resolve_file(*root, &names, lists, fs)
+}
+
+/// Where each of `files` is found, one after the other.
 fn found(watched: &mut Watched, files: &[&str]) -> Vec<Result<NodeId, ExplorerError>> {
     let mut lists = Lists::default();
-    let find = |path: &&str| {
-        let names: Vec<String> = path.split('/').map(str::to_owned).collect();
-        let Watched {
-            fs, store, root, ..
-        } = &mut *watched;
-        store.resolve_file(*root, &names, &mut lists, fs)
-    };
+    let find = |path: &&str| find(watched, &mut lists, path);
     files.iter().map(find).collect()
 }
 
@@ -83,6 +86,37 @@ fn a_name_in_another_case_is_found_when_it_is_the_only_one() {
         [stale; 3],
         "a folder, a file as a folder, no such name"
     );
+}
+
+/// A list is a moment old when the next file is looked for in it. What took the place of its
+/// folder, or of the file, since then is never read: the grant refuses the file that the list gave.
+#[test]
+fn what_was_replaced_since_the_list_is_not_opened() {
+    let (folder, file) = (r"C:\p\a", r"C:\p\a\more.txt");
+    for replaced in [folder, file] {
+        let mut watched = Watched::new(&PROJECT);
+        watched.fs.create(units(file), FakeKind::File, 1);
+        let mut lists = Lists::default();
+        let first = find(&mut watched, &mut lists, "a/one.txt").expect("found");
+        watched.fs.renumber(replaced);
+        let next = find(&mut watched, &mut lists, "a/more.txt").expect("the list has it");
+        assert_eq!(watched.fs.opened, 2, "the root and `a`, once each");
+        let Watched {
+            fs, store, root, ..
+        } = &mut watched;
+        let stale = Err(ExplorerError::Stale);
+        assert_eq!(
+            store.file(*root, next, fs),
+            stale,
+            "{replaced} was replaced"
+        );
+        let kept = store.file(*root, first, fs).is_ok();
+        assert_eq!(
+            kept,
+            replaced == file,
+            "the file before it, {replaced} replaced"
+        );
+    }
 }
 
 /// The id of the root's child `name`.

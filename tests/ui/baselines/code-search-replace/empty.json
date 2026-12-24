@@ -64,6 +64,14 @@
       "states": ["on"]
     },
     {
+      "bounds": [353.0, 547.0, 142.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Seleção por diálogo nativo",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [716.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -190,6 +198,14 @@
       "states": []
     },
     {
+      "bounds": [74.0, 344.0, 231.0, 48.0],
+      "id": "code-search-status",
+      "live": "off",
+      "name": "Busca concluída para “Gamma”. Ocorrências: 0. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [75.0, 237.0, 137.0, 34.0],
       "id": "code-search-window",
       "name": "Abrir busca em janela",
@@ -243,6 +259,14 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Busca concluída para “Gamma”. Ocorrências: 0. Arquivos pesquisados: 3. Itens ignorados: 0.",
+      "role": "status",
       "states": []
     },
     {

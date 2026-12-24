@@ -75,12 +75,14 @@ impl Progress {
 }
 
 /// One operation's listings: its ticket, its stop flag, whether one of its listings ended
-/// stopped, where it reports, its clock and its sizes. Clones share the flags.
+/// stopped, the folders that were refused, where it reports, its clock and its sizes. Clones
+/// share the flags.
 #[derive(Clone)]
 pub struct Listing {
     ticket: u64,
     stop: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
+    refused: Arc<Mutex<Vec<NodeId>>>,
     progress: Arc<Progress>,
     clock: Clock,
     page: usize,
@@ -92,6 +94,9 @@ pub struct Listing {
     /// Tests: how many folders the operation opened to list them.
     #[cfg(test)]
     opened: Arc<std::sync::atomic::AtomicUsize>,
+    /// Tests: what another program does as the operation opened that many.
+    #[cfg(test)]
+    meanwhile: Option<(usize, Arc<dyn Fn() + Send + Sync>)>,
 }
 
 impl Listing {
@@ -102,6 +107,7 @@ impl Listing {
             ticket,
             stop: Arc::default(),
             stopped: Arc::default(),
+            refused: Arc::default(),
             progress,
             clock: Arc::new(Instant::now),
             page: PAGE,
@@ -110,6 +116,8 @@ impl Listing {
             stop_at: None,
             #[cfg(test)]
             opened: Arc::default(),
+            #[cfg(test)]
+            meanwhile: None,
         }
     }
 
@@ -132,6 +140,13 @@ impl Listing {
     /// Whether one of the operation's listings ended stopped.
     pub fn ended_stopped(&self) -> bool {
         self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// The folders whose listing this operation asked for and was refused (a stop is none), in
+    /// the order of their listings.
+    pub fn refused(&self) -> Vec<NodeId> {
+        let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        refused.clone()
     }
 
     /// `Ok` while the operation was not stopped; once it was, the listing that asks ends
@@ -171,8 +186,13 @@ impl Listing {
             let listed = store.list_in_pages(root, folder, self.page, &mut fs);
             (listed, fs.reported)
         };
-        if matches!(listed, Err(ExplorerError::Canceled)) {
-            self.stopped.store(true, Ordering::SeqCst);
+        match &listed {
+            Err(ExplorerError::Canceled) => self.stopped.store(true, Ordering::SeqCst),
+            Err(_) => {
+                let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+                refused.push(folder);
+            }
+            Ok(_) => {}
         }
         if reported > 0 {
             let count = listed.as_ref().map_or(reported, |nodes| nodes.len());
@@ -231,7 +251,7 @@ impl ExplorerFs for PagedFs<'_> {
     }
     fn open_dir(&mut self, path: &str, expected: FileId) -> Result<Self::Dir, ExplorerError> {
         #[cfg(test)]
-        self.listing.opened.fetch_add(1, Ordering::SeqCst);
+        self.listing.opens();
         HostFs.open_dir(path, expected)
     }
     fn next_entry(&mut self, dir: &mut Self::Dir) -> Option<Result<ListedName, ExplorerError>> {
@@ -292,6 +312,25 @@ impl Listing {
     /// How many folders the operation opened to list them.
     pub fn opened(&self) -> usize {
         self.opened.load(Ordering::SeqCst)
+    }
+
+    /// Calls `meanwhile` as the operation opens its folder number `count` to list it.
+    pub fn when_opened(
+        mut self,
+        count: usize,
+        meanwhile: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        self.meanwhile = Some((count, Arc::new(meanwhile)));
+        self
+    }
+
+    fn opens(&self) {
+        let opened = self.opened.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some((_, meanwhile)) =
+            (self.meanwhile.as_ref()).filter(|(count, _)| *count == opened)
+        {
+            meanwhile();
+        }
     }
 
     /// The listing of `folder` ended, as that listing reports it.

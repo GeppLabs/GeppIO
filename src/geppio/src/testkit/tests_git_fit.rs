@@ -79,7 +79,7 @@ fn places(
 }
 
 /// A label begins with the file's name (the module's own test), so what does not fit in its
-/// room is the folder's end.
+/// room is the end of the folder, or of a name that is longer than the room.
 #[gpui::test]
 fn a_file_s_row_is_one_line_whatever_its_path(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);

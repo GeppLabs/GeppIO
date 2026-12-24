@@ -308,13 +308,13 @@ impl Workbench {
                     let message = self.session.message().clone();
                     self.edit.toast(&message, now);
                     if *kind == DragKind::Move {
-                        self.edit
-                            .rearm(&Text::new(Msg::EditDestinationIncompatible), now);
+                        let why = Text::new(Msg::EditDestinationIncompatible);
+                        self.edit.toast_again(&why, now);
                     }
                 }
                 _ if ended.lifted => {
                     let message = self.session.message().clone();
-                    self.edit.rearm(&message, now);
+                    self.edit.toast_again(&message, now);
                 }
                 _ => {}
             }
@@ -339,7 +339,8 @@ impl Workbench {
                         self.edit.rearm(&message, now);
                     }
                 } else {
-                    self.edit.rearm(&Text::new(Msg::EditGestureCancelled), now);
+                    let canceled = Text::new(Msg::EditGestureCancelled);
+                    self.edit.toast_again(&canceled, now);
                 }
             }
         }
@@ -378,10 +379,11 @@ impl Workbench {
             match e {
                 BoardEvent::Committed { .. } | BoardEvent::Transferred { .. } => {
                     let message = self.session.message().clone();
-                    self.edit.rearm(&message, now);
+                    self.edit.toast_again(&message, now);
                 }
                 BoardEvent::Cancelled { .. } => {
-                    self.edit.rearm(&Text::new(Msg::EditGestureCancelled), now);
+                    let canceled = Text::new(Msg::EditGestureCancelled);
+                    self.edit.toast_again(&canceled, now);
                 }
                 _ => {}
             }

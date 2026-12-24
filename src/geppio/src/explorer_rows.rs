@@ -320,7 +320,9 @@ impl Look {
     }
 
     /// A folder's line, at the tree's left edge: "Empty folder", or its refused
-    /// listing (`.explorer-inline-error`) with "Try again", wrapped.
+    /// listing (`.explorer-inline-error`) with "Try again", wrapped. The row is named by the
+    /// line's text. The window says a refusal once, as the operation that asked ends, and not
+    /// each time its row comes into view.
     fn line(&self, folder: NodeId, line: Inline, text: &SharedString, i: Ink) -> AnyElement {
         let Ink { m, t, tr } = i;
         if line == Inline::Empty {
@@ -347,8 +349,6 @@ impl Look {
             div().text_size(m.px(12.0)).child(label).into_any_element()
         };
         div()
-            .id(SharedString::from(format!("explorer-error-{}", folder.0)))
-            .accessible_role(gpui::Role::Alert)
             .w_full()
             .flex()
             .flex_wrap()

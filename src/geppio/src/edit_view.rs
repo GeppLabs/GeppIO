@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use geppio_core::layout::regions;
 use geppio_core::layout::{PerRegion, Region, Size};
-use geppio_core::shell::{self, ShellLayout};
+use geppio_core::shell::ShellLayout;
 use geppio_core::workbench::compositions::SlotIntention;
 use geppio_core::workbench::model::{Operation, PlacementRefusal, evaluate_placement};
 use geppio_core::workbench::presentations::panel_ids;
@@ -349,7 +349,7 @@ impl Workbench {
         } else if self.session.recovery() {
             // Edit stays closed: the recovery message keeps showing (`begin` returns).
             let message = self.session.message().clone();
-            self.edit.rearm(&message, now);
+            self.edit.toast_again(&message, now);
         } else {
             let message = self.session.message().clone();
             self.edit.toast(&message, now);
@@ -1726,37 +1726,7 @@ impl Workbench {
             top.push(dialog);
         }
         top.extend(overlays.over);
-        // The geometry warning stays while a region is infeasible; a transaction message joins it.
-        // An App's presentation shows only the transaction messages: the Workbench's geometry,
-        // recovery and panel notices stay with the hidden Workbench (`workbenchVisible &&`).
-        let workbench = !self.code_active();
-        let warning = (workbench && self.geometry_warning()).then_some(Msg::EditRegionTooSmall);
-        // Toast texts are messages; they are rendered in the current language as they show.
-        // While the warning shows, the transaction's latest message stays with it
-        // whenever the toast is visible.
-        // In recovery the toast stays up with the latest message.
-        let recovery = workbench && self.session.recovery() && !self.editing();
-        let notice = self.panel_notice().filter(|_| workbench);
-        let latest = if warning.is_some() || recovery || notice.is_some() {
-            match &self.edit.toast {
-                Some((message, _)) => message.clone(),
-                None => Some(self.session.message().clone()),
-            }
-        } else {
-            self.edit.toast_text(now).cloned()
-        };
-        let parts: Vec<String> = [notice.map(Text::new), warning.map(Text::new), latest]
-            .into_iter()
-            .flatten()
-            .map(|text| crate::i18n::text(&text).to_string())
-            .filter(|text| !text.is_empty())
-            .collect();
-        let text = (!parts.is_empty()).then(|| parts.join(" "));
-        if let Some(text) = text {
-            top.push(
-                geppui::toast("toast", text, (shell::STATUS + 16.0) as f32).into_any_element(),
-            );
-        }
+        top.extend(self.edit_toast(now));
         (below_header, top)
     }
 }
@@ -1878,7 +1848,7 @@ impl gpui::RenderOnce for BannerSlot {
 
 #[cfg(test)]
 mod tests {
-    use geppio_core::shell::{BOTTOM_LIMITS, SIDEBAR_LIMITS, Tracks};
+    use geppio_core::shell::{self, BOTTOM_LIMITS, SIDEBAR_LIMITS, Tracks};
 
     use super::*;
 

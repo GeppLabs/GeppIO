@@ -23,6 +23,10 @@ mod tests_document_follow_orders;
 mod tests_document_follow_refused;
 #[cfg(all(test, windows))]
 mod tests_document_reload;
+#[cfg(all(test, windows))]
+mod tests_document_said;
+#[cfg(test)]
+mod tests_edit_said;
 #[cfg(test)]
 mod tests_explorer;
 #[cfg(test)]
@@ -33,6 +37,8 @@ mod tests_explorer_listing_work;
 mod tests_explorer_measure;
 #[cfg(test)]
 mod tests_explorer_numbers;
+#[cfg(test)]
+mod tests_explorer_said;
 #[cfg(test)]
 mod tests_explorer_saved;
 #[cfg(test)]
@@ -51,6 +57,8 @@ mod tests_git_running;
 mod tests_git_written;
 #[cfg(test)]
 mod tests_rest;
+#[cfg(test)]
+mod tests_said;
 
 use std::{
     path::PathBuf,

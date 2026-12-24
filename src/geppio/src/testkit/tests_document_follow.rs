@@ -15,6 +15,7 @@ use geppio_core::document::groups::Side;
 use geppio_core::document::registry::DocumentId;
 use geppio_core::document::status::DocumentState;
 use geppio_platform::watch::{Reach, What};
+use geppui::Announce;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
@@ -23,8 +24,10 @@ use super::tests_explorer_saved::{
     change_and_save, close_tab, current, rename_to, replace_in_project, replace_outside, save_as,
 };
 use super::tests_rest::{MEMORY_TICK, assert_at_rest};
+use super::tests_said::{Voice, so};
 use super::{Profile, run_command};
-use crate::i18n::{Msg, Text};
+use crate::i18n::Msg;
+use crate::said::Notice;
 use crate::workbench::Workbench;
 
 /// The quiet a file needs before it is looked at.
@@ -96,7 +99,7 @@ pub(super) fn tab(app: &ViewTest<Workbench>, name: &str) -> Tab {
 
 /// The feedback line's notice.
 pub(super) fn notice(app: &ViewTest<Workbench>) -> Option<Msg> {
-    app.read(|wb, _| wb.documents.notice.as_ref().map(Text::msg))
+    app.read(|wb, _| wb.documents.notice.as_ref().map(Notice::msg))
 }
 
 /// What the feedback line says.
@@ -224,19 +227,24 @@ fn a_changed_tab_that_is_not_on_screen_is_marked_silently(cx: &mut TestAppContex
     let notes = current(app);
     follow(app, "README.md");
     let readme = current(app);
+    let mut voice = Voice::of(app);
     writes(app, &project, "notes.txt", "outside\n");
     app.advance(NEXT);
     let marked = |text: &str| changed(text).saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), marked("xalpha\n"));
     assert_eq!(notice(app), None);
+    assert_eq!(voice.said(app), []);
     writes(app, &project, "README.md", "# another\n");
     app.advance(NEXT);
     assert_eq!(tab(app, "README.md"), clean("# another\n"));
     assert_eq!(notice(app), Some(Msg::DocumentsReloaded));
     // On screen, the first says what it has to say, and not what was said of the second.
     assert!(!app.exists("document-conflict-left"));
+    voice.said(app);
     app.click(&format!("document-tab-{notes}"));
     assert!(app.exists("document-conflict-left"));
+    let asks = so(Announce::Status, Msg::DocumentsConflictChanged);
+    assert_eq!(voice.said(app), std::slice::from_ref(&asks));
     assert_eq!(feedback(app), Msg::DocumentsUnsavedChanges);
     app.click(&format!("document-tab-{readme}"));
     assert!(!app.exists("document-conflict-left"));
@@ -246,6 +254,12 @@ fn a_changed_tab_that_is_not_on_screen_is_marked_silently(cx: &mut TestAppContex
     writes(app, &project, "README.md", "# a third text\n");
     app.press("ctrl-s");
     app.advance(NEXT);
+    // What the line goes on saying is about the second: the first says its own as it comes.
+    voice.said(app);
+    app.click(&format!("document-tab-{notes}"));
+    assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
+    assert_eq!(voice.said(app), [asks]);
+    app.click(&format!("document-tab-{readme}"));
     writes(app, &project, "notes.txt", "alpha\n");
     app.advance(NEXT);
     assert_eq!(tab(app, "notes.txt"), changed("xalpha\n"));
@@ -619,10 +633,12 @@ fn a_draft_equal_to_the_new_disk_text_becomes_clean(cx: &mut TestAppContext) {
     writes(app, &project, "notes.txt", "outside\n");
     app.advance(NEXT);
     assert_eq!(tab(app, "notes.txt").says, Some(DocumentError::Conflict));
+    let mut voice = Voice::of(app);
     writes(app, &project, "notes.txt", "xalpha\n");
     app.advance(NEXT);
     assert_eq!(tab(app, "notes.txt"), clean("xalpha\n"));
     assert_eq!(notice(app), None);
+    assert_eq!(voice.said(app), []);
     app.press("ctrl-z");
     assert_eq!(tab(app, "notes.txt"), changed("alpha\n"));
 }

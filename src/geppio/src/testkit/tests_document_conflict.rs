@@ -9,10 +9,11 @@ use geppio_core::document::DocumentError;
 use geppio_core::document::dialogs;
 use geppio_core::document::groups::Side;
 use geppio_core::document::recovery::editor::MAX_WAIT;
-use geppio_core::document::registry::DocumentId;
+use geppio_core::document::registry::{DocumentId, named_error};
 use geppio_platform::watch::What;
+use geppui::Announce;
 use geppui::testing::ViewTest;
-use gpui::{Modifiers, MouseButton, TestAppContext, accesskit::Live};
+use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::tests_document_follow::{
     NEXT, QUIET, Tab, changed, clean, deletes, feedback, follow, notice, reports, tab, types, work,
@@ -22,6 +23,8 @@ use super::tests_document_follow_orders::{answer, composes, finishes, hold, hold
 use super::tests_explorer::{element, open_project};
 use super::tests_explorer_saved::{close_tab, current, replace_outside, save_as};
 use super::tests_rest::assert_at_rest;
+use super::tests_said::{Said, Voice, says, so};
+use crate::document_follow::REST;
 use crate::document_text::test_dialogs;
 use crate::i18n::{Locale, Msg, Preference};
 use crate::workbench::Workbench;
@@ -29,6 +32,8 @@ use crate::workbench::Workbench;
 const BAR: &str = "document-conflict-left";
 const USE_DISK: &str = "document-conflict-left-use-disk";
 const KEEP_MINE: &str = "document-conflict-left-keep-mine";
+/// The bar's words.
+const MESSAGE: &str = "document-conflict-left-message";
 
 /// The project's `notes.txt` is open with an `x` typed at its start, and another program wrote
 /// "outside" in the file: the bar comes.
@@ -72,16 +77,15 @@ fn copies(app: &mut ViewTest<Workbench>) -> Vec<String> {
     })
 }
 
-/// The messages of the bars on screen, each with how it is said.
-fn messages(app: &mut ViewTest<Workbench>) -> Vec<(String, Option<Live>)> {
-    let own = |id: &str| id.starts_with("document-conflict-") && id.contains("-text-");
-    let shown = app.elements().into_iter().filter(|e| own(&e.id));
-    shown.map(|e| (e.id.to_string(), e.live)).collect()
+/// What the bar says, said so.
+fn bar(how: Announce) -> Said {
+    so(how, named_error("notes.txt", Msg::DocumentsConflictChanged))
 }
 
-/// The message of the left group's bar about the text `number`, said so.
-fn said(number: u32, live: Live) -> (String, Option<Live>) {
-    (format!("document-conflict-left-text-{number}"), Some(live))
+/// An answer that was refused because the file holds yet another text, and the bar about that one.
+fn refused_again() -> [Said; 2] {
+    let refusal = DocumentError::Conflict.message();
+    [so(Announce::Alert, refusal), bar(Announce::Status)]
 }
 
 /// Another program writes `text` in the project's `notes.txt`, and no watch reports it.
@@ -208,43 +212,44 @@ fn taking_the_disk_version_discards_the_draft_and_its_copy(cx: &mut TestAppConte
     assert_eq!(tab(app, "notes.txt"), clean("outside again\n"));
 }
 
-/// Another text while the bar shows: it is a new message, which shows by itself and is said
-/// without a hurry, and the choice is about that text. The same bytes in another file are the
+/// Another text while the bar shows: it is said by itself and without a hurry, and the choice is
+/// about that text. The same bytes in another file are the
 /// text already asked about, and can still be replaced.
 #[gpui::test]
 fn a_second_change_updates_the_bar(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
+    let mut voice = Voice::of(app);
     asks(app, &project);
-    assert_eq!(messages(app), [said(1, Live::Assertive)]);
+    assert_eq!(voice.said(app), [bar(Announce::Alert)]);
+    app.elapse(Duration::from_millis(REST));
     writes(app, &project, "notes.txt", "outside again\n");
     app.elapse(NEXT);
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), [bar(Announce::Status)]);
     assert_eq!(tab(app, "notes.txt"), mine());
     replace_outside(&project.join("notes.txt"), "outside again\n");
     reports(app, &[(What::RenamedTo, "notes.txt")]);
     let (_, reads) = work(app);
     app.advance(NEXT);
     assert_eq!(work(app).1, reads + 1, "another file");
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), []);
     app.click(KEEP_MINE);
     app.press("ctrl-s");
     assert_eq!(on_disk(&project), "xalpha\n");
 }
 
-/// The keyboard goes from the tab strip to the bar and on to the text, each button acts by it,
-/// and a screen reader hears the message as an alert, with its words.
+/// The keyboard goes from the tab strip to the bar and on to the text, and each button acts by
+/// it. A screen reader says the message as the bar comes, and reads it there.
 #[gpui::test]
 fn the_bar_works_by_keyboard_and_is_announced(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
+    let mut voice = Voice::of(app);
     comes(app, &project);
-    let message = element(app, "document-conflict-left-text-1");
-    assert_eq!(message.live, Some(Live::Assertive));
-    assert_eq!(
-        message.name.as_deref(),
-        Some("Este arquivo mudou no disco.")
-    );
+    let words = "Este arquivo mudou no disco.";
+    let named = format!("notes.txt \u{2014} {words}");
+    assert_eq!(voice.said(app), [(Announce::Alert, named.into())]);
+    assert_eq!(says(app, MESSAGE), Some((Announce::Quiet, words.into())));
     let strip = format!("document-tab-{}", current(app));
     app.click(&strip);
     tabs_to(app, USE_DISK);
@@ -266,7 +271,8 @@ fn the_bar_works_by_keyboard_and_is_announced(cx: &mut TestAppContext) {
 
 /// The bar comes under a pointer that was on its way to the text: a press then answers nothing, not
 /// even when it ends later, and the focus stays, so the next key is text and no answer. Another text
-/// does not start that again: the bar of a file that is written all the time can be answered.
+/// does not start that again: the bar of a file that is written all the time can be answered, and
+/// is not said each time.
 #[gpui::test]
 fn a_press_as_the_bar_comes_answers_nothing(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -284,9 +290,10 @@ fn a_press_as_the_bar_comes_answers_nothing(cx: &mut TestAppContext) {
     app.settle();
     let typed = changed("x  alpha\n").saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), typed);
+    let mut voice = Voice::of(app);
     writes(app, &project, "notes.txt", "outside again\n");
     app.advance(NEXT);
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), []);
     app.click(USE_DISK);
     assert_eq!(tab(app, "notes.txt"), clean("outside again\n"));
 }
@@ -322,8 +329,8 @@ fn the_bar_never_takes_the_focus(cx: &mut TestAppContext) {
     assert!(app.exists(BAR));
 }
 
-/// Both groups show the document: each has the bar, only the one with the focus says it, and an
-/// answer in the other one brings the focus there.
+/// Both groups show the document: each has the bar, its message is said once, and an answer in the
+/// group without the focus brings the focus there.
 #[gpui::test]
 fn both_groups_show_the_bar_and_it_is_announced_once(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -331,26 +338,32 @@ fn both_groups_show_the_bar_and_it_is_announced_once(cx: &mut TestAppContext) {
     follow(app, "notes.txt");
     app.click("code-editor-split");
     types(app, "x");
+    let mut voice = Voice::of(app);
     writes(app, &project, "notes.txt", "outside\n");
     app.advance(QUIET);
-    let right = ("document-conflict-right-text-1".to_owned(), Some(Live::Off));
-    assert_eq!(messages(app), [said(1, Live::Assertive), right]);
+    let bars = [BAR, "document-conflict-right"];
+    assert!(bars.iter().all(|bar| app.exists(bar)));
+    assert_eq!(voice.said(app), [bar(Announce::Alert)]);
     stands(app);
     app.click("document-conflict-right-keep-mine");
-    assert!(messages(app).is_empty());
+    assert!(!bars.iter().any(|bar| app.exists(bar)));
     assert_eq!(app.read(|wb, _| wb.documents.groups.active), Side::Right);
     assert!(writes_in(app, Side::Right));
 }
 
-/// The group with the focus shows another document: only the other group's bar can say it, and
-/// it does. The person goes on where they are, until they answer it: that is about its own
-/// document, and they go on there.
+/// The group with the focus shows another document: what is said names the file. The person goes on
+/// where they are, until they answer the bar: that is about its own document, and they go on
+/// there.
 #[gpui::test]
 fn a_bar_beside_another_document_is_announced(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
+    let mut voice = Voice::of(app);
     asks_beside(app, &project);
-    assert_eq!(messages(app), [said(1, Live::Assertive)]);
+    let folder = project.file_name().expect("its folder").to_string_lossy();
+    let name = format!("{folder}/notes.txt");
+    let named = named_error(&name, Msg::DocumentsConflictChanged);
+    assert_eq!(voice.said(app), [so(Announce::Alert, named)]);
     let other = tab(app, "README.md");
     stands(app);
     app.click(USE_DISK);
@@ -396,6 +409,23 @@ fn another_error_shows_beside_the_bar(cx: &mut TestAppContext) {
     assert_eq!(feedback(app), failed.message());
 }
 
+/// An answer by keyboard in the group without the focus brings its tab there, and is refused: the
+/// tab has nothing more to say as it comes, and says nothing before the answer ends.
+#[gpui::test]
+fn a_refused_answer_in_the_other_group_is_said_once(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    asks_beside(app, &project);
+    follow(app, "README.md");
+    stands(app);
+    tabs_to(app, USE_DISK);
+    write(&project, "a third text\n");
+    let mut voice = Voice::of(app);
+    app.press("enter");
+    assert!(writes_in(app, Side::Left));
+    assert_eq!(voice.said(app), refused_again());
+}
+
 /// The file changes again and no watch says so: nothing is taken, the feedback line says why, and
 /// the bar asks about the text that is there now.
 #[gpui::test]
@@ -405,10 +435,11 @@ fn taking_the_disk_version_reads_again_when_the_file_changed_again(cx: &mut Test
     asks(app, &project);
     app.advance(NEXT);
     write(&project, "a third text\n");
+    let mut voice = Voice::of(app);
     app.click(USE_DISK);
     assert_eq!(tab(app, "notes.txt"), mine());
     assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), refused_again());
     assert!(writes_in(app, Side::Left));
     app.click(USE_DISK);
     assert_eq!(tab(app, "notes.txt"), clean("a third text\n"));
@@ -481,12 +512,13 @@ fn an_answer_older_than_a_refused_choice_changes_nothing(cx: &mut TestAppContext
     // What that read found is held back, and what is asked from here on is not.
     let older = app.update(|wb, _, _| wb.documents.follow.tests.late.take());
     write(&project, "a third text\n");
+    let mut voice = Voice::of(app);
     app.click(USE_DISK);
     assert_eq!(tab(app, "notes.txt"), mine());
     older.expect("the read is held back").notify();
     app.settle();
     assert_eq!(tab(app, "notes.txt"), mine());
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), refused_again());
 }
 
 /// The file changes again and is read while the person keeps their text: that answer is about the
@@ -556,7 +588,9 @@ fn a_third_version_after_keeping_mine_refuses_the_save_and_shows_the_bar_again(
     app.click(KEEP_MINE);
     app.advance(NEXT);
     write(&project, "a third text\n");
+    let mut voice = Voice::of(app);
     app.press("ctrl-s");
+    assert_eq!(voice.said(app), refused_again());
     assert_eq!(on_disk(&project), "a third text\n");
     assert_eq!(tab(app, "notes.txt"), mine());
     assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
@@ -693,11 +727,12 @@ fn keeping_the_same_text_asks_about_a_third_one(cx: &mut TestAppContext) {
     app.type_text("y");
     stands(app);
     write(&project, "a third text\n");
+    let mut voice = Voice::of(app);
     app.click(KEEP_MINE);
     app.advance(NEXT);
     let marked = changed("xyalpha\n").saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), marked);
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), refused_again());
 }
 
 /// The draft keeps its own line endings and byte order mark over a text without them.
@@ -776,12 +811,14 @@ fn the_choice_waits_while_something_holds_the_documents(cx: &mut TestAppContext)
     let id = DocumentId(current(app));
     app.update(|wb, _, cx| wb.conflict_answers(id, 1, cx));
     assert_eq!(tab(app, "notes.txt"), mine());
+    let mut voice = Voice::of(app);
+    app.elapse(Duration::from_millis(REST));
     writes(app, &project, "notes.txt", "outside again\n");
     app.advance(NEXT);
-    assert_eq!(messages(app), [said(1, Live::Assertive)]);
+    assert_eq!(voice.said(app), []);
     app.cx().simulate_new_path_selection(|_| None);
     app.settle();
-    assert_eq!(messages(app), [said(2, Live::Polite)]);
+    assert_eq!(voice.said(app), [bar(Announce::Status)]);
     assert_eq!(tab(app, "notes.txt"), mine());
 }
 
@@ -868,7 +905,7 @@ fn the_first_answer_says_what_it_discards_in_both_languages(cx: &mut TestAppCont
         app.update(|wb, _, cx| wb.set_language(preference, cx));
         app.settle();
         let text = |msg: Msg| Some(geppio_i18n::text(locale, msg));
-        let message = element(app, "document-conflict-left-text-1");
+        let message = element(app, MESSAGE);
         assert_eq!(message.name.as_deref(), text(Msg::DocumentsConflictChanged));
         let first = element(app, USE_DISK);
         assert_eq!(first.name.as_deref(), text(Msg::DocumentsConflictUseDisk));

@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.89
+
+- A screen reader now says GeppIO's messages when they appear. Why a save, a file, a folder, a search or a change in the text was refused is said at once. What became of something is said after what is being read: a save, a file that another program changed or took away, the end of a search, how many items a slow listing found, what the last gesture in Edit did, and the answer of Quick Open once you stop typing. Before, almost none of them was said.
+- A message that shows in two places is said once, and it is said also when its panel is not on the screen. Only the local copies, the reports and the compositions' dialogs say theirs while they are open. What is wrong with an open file is said again when you go back to its tab. A save, a file, a folder or a search that is refused again is said again.
+- What another program does to the file of the tab you are in is said with the file's name; what is wrong with another tab's file you hear when you go to it. When a tab on screen has changes of yours and its file changes too, that is said at once, since you have to choose a text, or after what is being read if the tab had said so already. Up to three folders refused for one reason are said by their names, more by their number. When another program writes an open file again and again, you hear it once, and not again until the file has rested for five seconds.
+- What comes and goes by itself, such as "Loading…", "Searching…" and what GeppIO asks Git on its own, is not said: you hear it when you go to it.
+- When a refresh takes away the item you were on in the Explorer, you are now on the nearest folder above it that is still there. Before, you could end up on an item far from it.
+
 ## 0.2.0-beta.88
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.

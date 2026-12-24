@@ -15,6 +15,9 @@
 //!   focus. It comes by itself, where the first lines of the text were, so it takes no press at
 //!   first ([`STILL`]). A document whose last outcome is uncertain has none: only the person's own
 //!   reload settles that.
+//! - What the bar says is said once, however many groups show it, and for another text only after
+//!   a rest or an answer ([`Workbench::conflict_say`]); it is said again when the person comes to
+//!   the tab ([`Workbench::disk_news`]).
 use geppio_core::document::codec::{Decoded, DocumentError};
 use geppio_core::document::follow::Millis;
 use geppio_core::document::groups::Side;
@@ -27,6 +30,7 @@ use gpui::{
 
 use super::disk::{self, Reading, Version};
 use super::disk_now;
+use super::news::Told;
 use crate::document_fs::Evidence;
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
@@ -35,13 +39,14 @@ use crate::workbench::Workbench;
 /// way to the text. A key counts at once, since the focus has to be moved to the bar first.
 const STILL: Millis = 500;
 
+/// What the bar says.
+pub(super) const CHANGED: Msg = Msg::DocumentsConflictChanged;
+
 /// Another text that the disk holds while the tab keeps its own, for the revision that the
 /// tab's rules know.
 pub(super) struct Conflict {
     /// Its number in this window: the next text has another one.
     number: u64,
-    /// The bar asked about an earlier text before.
-    again: bool,
     /// When the bar came on screen: another text does not start that again.
     since: Millis,
     evidence: Evidence,
@@ -83,16 +88,15 @@ impl Workbench {
             // about.
             let asked = before.as_ref();
             let same = asked.filter(|own| own.evidence.bytes == evidence.bytes);
-            let (number, again) = match same {
-                Some(own) => (own.number, own.again),
-                None => {
+            let number = same.map_or_else(
+                || {
                     follow.asked += 1;
-                    (follow.asked, before.is_some())
-                }
-            };
+                    follow.asked
+                },
+                |own| own.number,
+            );
             Conflict {
                 number,
-                again,
                 since: asked.map_or(now, |own| own.since),
                 evidence,
                 decoded,
@@ -100,8 +104,26 @@ impl Workbench {
         });
         let number = |own: &Conflict| own.number;
         if before.as_ref().map(number) != file.conflict.as_ref().map(number) {
+            self.conflict_say(id, cx);
             cx.notify();
         }
+    }
+
+    /// Says that the file of the document `id` changed, if a bar on screen shows it now: at once,
+    /// or after what is being said when the tab says so already, because of an earlier text or of
+    /// a refusal that the person has just heard.
+    fn conflict_say(&mut self, id: DocumentId, cx: &mut Context<Self>) {
+        let documents = &self.documents;
+        let shows = |side| documents.groups.group(side).selected == Some(id);
+        if self.document_conflict(id).is_none() || !Side::BOTH.into_iter().any(shows) {
+            return;
+        }
+        let how = if self.disk_says(id) == Some(DocumentError::Conflict.message()) {
+            Announce::Status
+        } else {
+            Announce::Alert
+        };
+        self.disk_tell(id, how, CHANGED, cx);
     }
 
     /// The text on the disk that the person is asked about for the document `id`.
@@ -128,24 +150,14 @@ impl Workbench {
         disabled: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let groups = &self.documents.groups;
-        let id = groups.group(side).selected?;
-        let conflict = self.document_conflict(id)?;
-        let number = conflict.number;
+        let id = self.documents.groups.group(side).selected?;
+        let number = self.document_conflict(id)?.number;
         let shown = Shown { side, id, number };
         let prefix = match side {
             Side::Left => "document-conflict-left",
             Side::Right => "document-conflict-right",
         };
         let named = |part: &str| SharedString::from(format!("{prefix}-{part}"));
-        // Both groups may show the document: the one with the focus says it. The first text is
-        // an alert; the next ones take its place without a hurry.
-        let says = groups.active == side || groups.group(groups.active).selected != Some(id);
-        let announce = match says {
-            true if conflict.again => Announce::Status,
-            true => Announce::Alert,
-            false => Announce::Quiet,
-        };
         let tr = crate::i18n::tr(cx);
         let action = |part, label, answer: fn(&mut Self, Shown, &mut Context<Self>)| {
             button(named(part))
@@ -167,10 +179,8 @@ impl Workbench {
         );
         // What it discards is seen as the tooltip and heard after the button's name.
         let discards = tr.t(Msg::DocumentsConflictUseDiskHint);
-        let bar = message_bar(prefix, tr.t(Msg::DocumentsConflictChanged))
-            // A new text is a new message, so that it is said again.
-            .message_id(named(&format!("text-{number}")))
-            .announce(announce)
+        let bar = message_bar(prefix, tr.t(CHANGED))
+            .announce(Announce::Quiet)
             .action(
                 use_disk
                     .tooltip(discards.clone())
@@ -213,6 +223,10 @@ impl Workbench {
         if self.documents.groups.active != side {
             self.document_focus_group(side, Some(Some(id)), cx);
         }
+        // The person knows what the tab says of its file, and what comes after the answer is news.
+        self.documents.follow.turned = false;
+        let file = self.documents.follow.files.get_mut(&id)?;
+        file.told = Told::default();
         Some(id)
     }
 

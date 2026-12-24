@@ -25,43 +25,28 @@ use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, Node
 use geppio_core::git;
 use geppio_core::workspace::{self, Project, WorkspaceStatus};
 use geppui::{
-    Accessible, DialogButtonKind, Metrics, TextField, Theme, button, css_weight, dialog,
-    dialog_button, icon_button, titled,
+    Accessible, Announce, AutomationId, Metrics, TextField, Theme, button, css_weight, icon_button,
+    titled,
 };
 use gpui::{
-    AnyElement, AnyWindowHandle, AppContext, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, ScrollHandle, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, AnyWindowHandle, AppContext, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, ScrollHandle, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::explorer_tree::ExplorerTree;
 use crate::git_queue::DiskChange;
-use crate::i18n::{Msg, TextArg};
+use crate::i18n::Msg;
 pub(crate) use crate::workspace_view::RememberState;
 use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
 mod grant;
+mod name_form;
+
+pub use name_form::NameForm;
 
 /// The longest a window close waits for an operation or the project save.
 const CLOSE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// The name form: what it writes, where, and the focus to give back
-/// when it closes (a modal dialog returns focus to the control that opened it).
-pub struct NameForm {
-    pub operation: Mutation,
-    pub root: NodeId,
-    pub node: NodeId,
-    /// The folder that lists the node (a rename's folder).
-    pub parent: Option<NodeId>,
-    /// The node's name (a rename starts from it and may not only change its case).
-    pub original: String,
-    /// The root-relative path the location line shows (the root's label for the root).
-    pub path: TextArg,
-    /// The write is running: the form stays, inert, until it ends.
-    pub submitting: bool,
-    return_focus: Option<FocusHandle>,
-}
 
 /// The window close while a project is open: it waits for the operation in flight, then for
 /// the project to be remembered.
@@ -83,6 +68,8 @@ pub enum Closing {
 #[derive(Clone, Copy, Debug)]
 enum After {
     Nothing,
+    /// Nobody asked for it: what it lists shows and is not said.
+    Unasked,
     /// From the project popover: a new root closes it and shows the Explorer in GeppIO Code
     /// (`WorkspaceControls` `done`).
     Done,
@@ -102,8 +89,8 @@ enum After {
 
 /// The Explorer's session state for this window.
 pub struct ExplorerUi {
-    /// The shared navigation state (root, listings, expansion, errors); it changes through
-    /// [`ExplorerUi::update`] alone, so the tree always follows it.
+    /// The shared navigation state (root, listings, expansion, errors); what its rows show
+    /// changes through [`ExplorerUi::update`] alone, so the tree always follows it.
     session: ExplorerSession,
     /// The navigation grant and the remembered project; away while an operation holds them.
     held: Option<Held>,
@@ -167,7 +154,7 @@ impl ExplorerUi {
         let form_field = cx.new(|cx| TextField::new("explorer-form-name", cx).font(13.0, 18.0));
         cx.subscribe(&form_field, |this, _, event, cx| match event {
             geppui::TextFieldEvent::Submitted => this.explorer_form_submit(cx),
-            geppui::TextFieldEvent::Changed => cx.notify(),
+            geppui::TextFieldEvent::Changed => this.explorer_form_typed(cx),
         })
         .detach();
         Self {
@@ -220,6 +207,12 @@ impl ExplorerUi {
         self.session.set_focus(None);
         self.tree.sync(&self.session, focus, touched);
         out
+    }
+
+    /// The session's messages that were not said yet: the panel's, then the last write's. No
+    /// row shows them, so the tree has nothing to follow.
+    pub(crate) fn news(&mut self) -> [Option<geppio_core::explorer::News>; 2] {
+        self.session.news()
     }
 
     /// The open folder's name (never a path).
@@ -320,6 +313,8 @@ impl Workbench {
             cx.notify();
             return;
         };
+        // What the session has to say is said now, and not by the operation's copy too.
+        self.say_news(cx);
         let session = self.explorer.session.clone();
         self.explorer_run(op, after, session, held, cx);
     }
@@ -395,7 +390,8 @@ impl Workbench {
             renamed,
             written,
         } = outcome;
-        self.explorer_listing_end(ticket, &next);
+        let asked = !matches!(after, After::Unasked);
+        self.explorer_listing_end(ticket, &next, asked, cx);
         // A confirmed rename of an open document's file happened on disk: the document
         // follows it even when this operation was superseded.
         if let Some((from, result)) = renamed {
@@ -412,7 +408,7 @@ impl Workbench {
             // held and listed is freed off the interface's thread.
             if self.explorer.held.is_none() {
                 (self.explorer.tree).drop_later((held.store.revoke_releasing(), next));
-                self.explorer.workspace = Some(status);
+                self.workspace_status(status, cx);
                 self.explorer.held = Some(held);
                 self.explorer
                     .update(None, |s| s.replace_with(ExplorerSession::new()));
@@ -438,7 +434,7 @@ impl Workbench {
         if matches!(after, After::Restoring)
             && let Some(restoring) = restoring
         {
-            self.explorer.workspace = Some(status);
+            self.workspace_status(status, cx);
             self.workspace_decide(next, held, restoring, cx);
             return;
         }
@@ -448,7 +444,7 @@ impl Workbench {
         let mutated = written.is_some();
         // The tree follows; a new root starts a new tree, scrolled to the top.
         self.explorer.update(None, |s| s.replace_with(next));
-        self.explorer.workspace = Some(status);
+        self.workspace_status(status, cx);
         self.explorer.held = Some(held);
         self.explorer.busy = false;
         if root.is_none() {
@@ -491,7 +487,8 @@ impl Workbench {
                     if self.documents_disabled() {
                         self.explorer.update(None, |s| s.open_failed(None));
                     } else if !self.document_explorer_opened(node, result, cx) {
-                        let reason = self.documents.notice.clone();
+                        // The Explorer says it, with what became of the write.
+                        let reason = self.documents.notice.as_mut().map(|notice| notice.leave());
                         let reason = reason.unwrap_or_else(|| Msg::ExplorerCheckTree.into());
                         self.explorer.update(None, |s| s.open_failed(Some(reason)));
                     }
@@ -507,7 +504,7 @@ impl Workbench {
                     self.document_explorer_opened(node, result, cx);
                 }
             }
-            After::Nothing | After::Done => {}
+            After::Nothing | After::Unasked | After::Done => {}
         }
         self.explorer_resume_close(cx);
         // A finished write unlocks the editors.
@@ -548,10 +545,19 @@ impl Workbench {
 
     /// "Atualizar árvore" and "Tentar novamente" (`session.refresh`).
     pub(crate) fn explorer_refresh(&mut self, cx: &mut Context<Self>) {
+        self.explorer_list_again(After::Nothing, cx);
+    }
+
+    /// The same after a write in doubt, which nobody asked for.
+    pub(crate) fn explorer_refresh_unasked(&mut self, cx: &mut Context<Self>) {
+        self.explorer_list_again(After::Unasked, cx);
+    }
+
+    fn explorer_list_again(&mut self, after: After, cx: &mut Context<Self>) {
         if self.explorer_disabled() || self.explorer.session.root().is_none() {
             return;
         }
-        self.explorer_start(Op::Refresh, After::Nothing, cx);
+        self.explorer_start(Op::Refresh, after, cx);
     }
 
     /// "Fechar pasta" and "Fechar projeto" (`session.release` → `WorkspaceOwner.close`): the
@@ -706,124 +712,6 @@ impl Workbench {
             return;
         }
         self.explorer_start(Op::OpenFile(id), After::Open, cx);
-    }
-
-    // ---- writes ---------------------------------------------------------------------------
-
-    /// `prompt`: opens the name form for the row `id` (the focused row when `None`). A
-    /// rename needs a file (and an idle Explorer), a creation a folder.
-    pub(crate) fn explorer_prompt(
-        &mut self,
-        operation: Mutation,
-        id: Option<NodeId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let disabled = self.explorer_disabled();
-        let session = &self.explorer.session;
-        let Some(root) = session.root().cloned() else {
-            return;
-        };
-        let id = id.or_else(|| self.explorer.tree.focused(session));
-        let Some(node) = id.and_then(|id| session.node(id)) else {
-            return;
-        };
-        let allowed = if operation.renames() {
-            write::rename_reason(disabled, Some(node.kind)).is_none()
-        } else {
-            !disabled && node.kind == NodeKind::Directory
-        };
-        if !allowed || self.explorer.form.is_some() {
-            return;
-        }
-        let form = NameForm {
-            operation,
-            root: root.id,
-            node: node.id,
-            parent: session.parent(node.id),
-            original: node.name.to_string(),
-            path: match session.path(node.id) {
-                Some(path) if !path.is_empty() => path.into(),
-                _ => root.label(),
-            },
-            submitting: false,
-            return_focus: window.focused(cx),
-        };
-        let initial = if operation.renames() {
-            form.original.clone()
-        } else {
-            String::new()
-        };
-        self.explorer
-            .form_field
-            .update(cx, |field, cx| field.set_text(&initial, cx));
-        self.explorer.form = Some(form);
-        self.pending_text_focus = Some(self.explorer.form_field.clone());
-        cx.notify();
-    }
-
-    /// Whether the form's name may be submitted (`validName`).
-    fn explorer_form_valid(&self, cx: &gpui::App) -> bool {
-        self.explorer.form.as_ref().is_some_and(|form| {
-            let name = self.explorer.form_field.read(cx).text();
-            write::form_valid(form.operation, &form.original, name)
-        })
-    }
-
-    /// Submit (button or Enter): a valid name runs the write; the form stays, inert, until
-    /// the write ends.
-    pub(crate) fn explorer_form_submit(&mut self, cx: &mut Context<Self>) {
-        // Without the grant at hand (the startup read) nothing starts: never leave the form
-        // stuck in its running state.
-        if !self.explorer_form_valid(cx) || self.explorer_disabled() || self.explorer.held.is_none()
-        {
-            return;
-        }
-        let name = self.explorer.form_field.read(cx).text().to_owned();
-        let bound = self.document_bound_paths();
-        let Some(form) = self.explorer.form.as_mut() else {
-            return;
-        };
-        if form.submitting {
-            return;
-        }
-        form.submitting = true;
-        let op = Op::Mutate {
-            operation: form.operation,
-            node: form.node,
-            parent: form.parent,
-            name,
-            bound,
-        };
-        // The editors stay read-only until the write ends.
-        self.document_sync_editing(cx);
-        self.explorer_start(op, After::Form, cx);
-    }
-
-    /// Cancel, the close button, Escape or a press outside: the form closes unless a write
-    /// is running.
-    pub(crate) fn explorer_form_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.explorer.form.as_ref().is_some_and(|f| f.submitting) {
-            return;
-        }
-        if let Some(form) = self.explorer.form.take()
-            && let Some(focus) = form.return_focus
-        {
-            window.focus(&focus, cx);
-        }
-        cx.notify();
-    }
-
-    /// The write ended: the form closes and gives the focus back.
-    fn explorer_form_end(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = self.explorer.form.take() else {
-            return;
-        };
-        if let (Some(focus), Some(window)) = (form.return_focus, self.explorer.window) {
-            cx.defer(move |cx| {
-                let _ = window.update(cx, |_, window, cx| window.focus(&focus, cx));
-            });
-        }
     }
 
     // ---- window close ---------------------------------------------------------------------
@@ -1181,10 +1069,12 @@ impl Workbench {
                 None => (None, Some(refresh)),
             };
             let line = tr.text(&line);
+            // It changes with each check of the project: it is only read.
+            let words =
+                Announce::Quiet.show(div().automation_id("explorer-git-status"), line.clone());
             panel = panel.child(titled(
                 div()
-                    .id("explorer-git-status")
-                    .accessible_role(gpui::Role::Status)
+                    .id("explorer-git")
                     .flex_none()
                     .max_h(m.px(max))
                     .border_b(m.border(1.0))
@@ -1213,12 +1103,12 @@ impl Workbench {
                                         div()
                                             .relative()
                                             .child(git_inline_probe(
-                                                line.clone(),
+                                                line,
                                                 tr.t(Msg::CommonRefresh),
                                                 self.explorer.git_inline.clone(),
                                                 m,
                                             ))
-                                            .child(line)
+                                            .child(words)
                                             .when_some(inline, |el, (x, row, refresh)| {
                                                 el.child(
                                                     div()
@@ -1234,7 +1124,7 @@ impl Workbench {
                                     }),
                             ),
                     ),
-                "explorer-git-status",
+                "explorer-git",
                 Some(tr.text(&title)),
             ));
         } else {
@@ -1269,116 +1159,6 @@ impl Workbench {
         // (`data-explorer-write-feedback`) in the same style.
         let lines = self.explorer_status_lines((interactive, live), (height, m), tr, cx);
         panel.children(lines).into_any_element()
-    }
-
-    /// The name form (`Dialog` with `.explorer-name-form`): the title, the location, the
-    /// labelled field with its initial focus, the validation line, Cancelar and the submit.
-    pub(crate) fn explorer_form_dialog(
-        &self,
-        m: Metrics,
-        t: Theme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let form = self.explorer.form.as_ref()?;
-        if self.explorer.session.root().map(|root| root.id) != Some(form.root) {
-            return None;
-        }
-        let operation = form.operation;
-        let tr = crate::i18n::tr(cx);
-        let field = self.explorer.form_field.read(cx);
-        let name = field.text().to_owned();
-        let focused = field.is_focused(window);
-        let message = write::form_message(operation, &form.original, &name);
-        let valid = write::form_valid(operation, &form.original, &name);
-        let submitting = form.submitting;
-        let location = tr.f(operation.location(), &[&tr.arg(&form.path)]);
-        let view = cx.entity().downgrade();
-        let dismiss = move |window: &mut Window, cx: &mut gpui::App| {
-            let _ = view.update(cx, |this, cx| this.explorer_form_close(window, cx));
-        };
-        let ring = t.ring;
-        // `.explorer-name-form`: a grid with `gap: .7rem`; the label is a grid with
-        // `gap: .3rem`. Its text, the label and the field are regular weight.
-        let body = div()
-            .id("explorer-name-form")
-            .flex()
-            .flex_col()
-            .gap(m.px(11.2))
-            .text_size(m.px(13.0))
-            .line_height(m.px(18.0))
-            .font_weight(css_weight(400.0))
-            .child(div().whitespace_normal().child(location))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(m.px(4.8))
-                    .child(tr.t(operation.field()))
-                    .child(
-                        // A borderless input: the focus ring is a 2px outline,
-                        // 2px outside the field.
-                        div()
-                            .relative()
-                            .h(m.px(18.0))
-                            .when(focused, |el| {
-                                el.child(
-                                    div()
-                                        .absolute()
-                                        .top(m.px(-4.0))
-                                        .left(m.px(-4.0))
-                                        .right(m.px(-4.0))
-                                        .bottom(m.px(-4.0))
-                                        .border(m.px(2.0))
-                                        .border_color(ring),
-                                )
-                            })
-                            .child(self.explorer.form_field.clone()),
-                    ),
-            )
-            .when_some(message, |el, message| {
-                el.child(
-                    div()
-                        .id("explorer-name-status")
-                        .accessible_role(gpui::Role::Status)
-                        .whitespace_normal()
-                        .child(tr.t(message)),
-                )
-            });
-        // The footer is the form's last grid item: its 22px margin adds to the 11.2px gap.
-        let footer = div()
-            .mt(m.px(22.0 + 11.2))
-            .flex()
-            .justify_end()
-            .items_center()
-            .gap(m.px(9.0))
-            .child(
-                dialog_button(
-                    "explorer-name-cancel",
-                    tr.t(Msg::CommonCancel),
-                    DialogButtonKind::Secondary,
-                )
-                .disabled(submitting)
-                .on_click(cx.listener(|this, _, window, cx| this.explorer_form_close(window, cx))),
-            )
-            .child(
-                dialog_button(
-                    "explorer-name-submit",
-                    tr.t(operation.submit()),
-                    DialogButtonKind::Primary,
-                )
-                .disabled(self.explorer_disabled() || !valid)
-                .on_click(cx.listener(|this, _, _, cx| this.explorer_form_submit(cx))),
-            );
-        let focus = gpui::Focusable::focus_handle(self.explorer.form_field.read(cx), cx);
-        Some(
-            dialog("explorer-name-dialog", tr.t(operation.title()))
-                .initial_focus(&focus)
-                .on_dismiss(dismiss)
-                .child(body)
-                .child(footer)
-                .into_any_element(),
-        )
     }
 }
 

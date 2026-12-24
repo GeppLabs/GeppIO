@@ -78,6 +78,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 547.0, 113.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Alterações não salvas",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [800.0, 103.0, 139.0, 16.0],
       "id": "code-editor-move-other",
       "name": "Mover para o outro grupo",
@@ -257,6 +265,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 60.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "label",
       "states": []
     },
     {

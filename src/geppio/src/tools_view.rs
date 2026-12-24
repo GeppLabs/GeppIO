@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
-use geppui::{Accessible, AutomationId, Metrics, Theme, button, select};
+use geppui::{Accessible, Announce, AutomationId, Metrics, Theme, button, select};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -212,14 +212,20 @@ impl Workbench {
             .flatten()
             .collect();
         let status = (!lines.is_empty()).then(|| {
-            div()
-                .id("tools-status")
-                .accessible_role(gpui::Role::Status)
+            // Said as the window opens and when a reading ends; that one runs is only read.
+            let how = if session.reading {
+                Announce::Quiet
+            } else {
+                Announce::Status
+            };
+            let words = div()
+                .automation_id("tools-status")
                 .flex()
                 .flex_col()
                 .gap(m.px(8.0))
                 .text_color(t.text_muted)
-                .children(lines)
+                .children(lines.iter().cloned());
+            how.say(words, lines.join(" "))
         });
         let article = report.map(|report| {
             let blocks: Vec<AnyElement> = report

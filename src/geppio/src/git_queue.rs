@@ -247,8 +247,8 @@ impl GitUi {
         again
     }
 
-    /// The question `request` ended with `failure`: what is said of it, and what holds the next
-    /// ones. Gives the snapshot that no longer shows.
+    /// The question `request` ended with `failure`: what the panel shows of it, what is said when
+    /// the person asked, and what holds the next ones. Gives the snapshot that no longer shows.
     pub(crate) fn failed(
         &mut self,
         request: &Request,
@@ -256,10 +256,20 @@ impl GitUi {
     ) -> Option<Arc<GitSnapshot>> {
         let whole = *request == Request::Status;
         let message = failure.message();
-        self.error = Some(match self.hold.failed(whole, failure.kind) {
+        let owed = self.hold.failed(whole, failure.kind);
+        let error = match owed {
             true => Text::new(Msg::GitIndexRefreshFailed).arg(message),
             false => message.into(),
-        });
+        };
+        let asked = match request {
+            Request::Status => std::mem::take(&mut self.asked) || owed,
+            Request::Paths(_) => false,
+            _ => true,
+        };
+        if asked {
+            self.news = Some(error.clone());
+        }
+        self.error = Some(error);
         self.code = Some(failure.kind);
         if self.hold.holds() {
             self.owed = Owed::default();
@@ -317,6 +327,7 @@ impl Workbench {
                 git.owed.everything();
             }
             git.root = root;
+            (git.asked, git.asked_history) = (false, false);
             // Another project's snapshot never shows.
             self.explorer.tree.mark(None);
             self.explorer.tree.drop_later(git.status.take());
@@ -475,6 +486,7 @@ impl Workbench {
         git.owed = Owed::default();
         git.owed.everything();
         git.runs.asked(true);
+        git.asked = true;
         git.comparison = None;
         git.error = None;
         git.code = None;

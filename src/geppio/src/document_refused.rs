@@ -6,6 +6,7 @@ use geppio_core::document::codec::DocumentError;
 use geppio_core::document::registry::{self, DocumentId};
 use gpui::Context;
 
+use crate::said::Notice;
 use crate::workbench::Workbench;
 
 impl Workbench {
@@ -29,11 +30,12 @@ impl Workbench {
             .get(id)
             .map(|d| d.label.clone())
             .unwrap_or_default();
-        self.documents.notice = Some(if self.documents.current_id() == Some(id) {
+        let text = if self.documents.current_id() == Some(id) {
             message.into()
         } else {
             registry::named_error(&label, message)
-        });
+        };
+        self.documents.notice = Some(Notice::refused(text));
         self.documents_changed(cx);
         cx.notify();
     }

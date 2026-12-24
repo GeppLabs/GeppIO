@@ -22,9 +22,9 @@ use geppio_core::workbench::portable_compositions::{
 };
 use geppio_core::workbench::{ApplyMode, Composition, CompositionMode, WorkbenchSnapshot};
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, DialogButtonKind, Metrics, Placement, TextField, Theme,
-    Transition, anchor_probe, checkbox, css_weight, dialog, dialog_button, icon, menu_item,
-    popover, text_action,
+    Accessible, AnchorHandle, Announce, AutomationId, DialogButtonKind, Metrics, Placement,
+    TextField, Theme, Transition, anchor_probe, checkbox, css_weight, dialog, dialog_button, icon,
+    menu_item, popover, text_action,
 };
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
@@ -32,7 +32,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::compositions_controls::{restore_button, tile_control, tool_button};
+use crate::compositions_controls::{message_line, restore_button, tile_control, tool_button};
 use crate::compositions_fs::{ExportOutcome, read_recipe, selected_path, write_export};
 use crate::i18n::{Msg, Text, Tr};
 use crate::identity::kebab;
@@ -389,6 +389,11 @@ impl Workbench {
         cx.notify();
     }
 
+    /// Shows what the session says of what it did, or refused to do.
+    fn session_message(&mut self, cx: &mut Context<Self>) {
+        self.library_message(self.session.message().clone(), cx);
+    }
+
     /// "Formato" / "Widgets" of a tile (`apply`).
     pub(crate) fn apply_library(&mut self, id: &str, mode: ApplyMode, cx: &mut Context<Self>) {
         let Some(item) = self.session.composition(id) else {
@@ -511,8 +516,7 @@ impl Workbench {
             ConfirmAction::SaveFirst => {
                 let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
                 let ok = self.session.save(&surfaces, store).is_ok();
-                let message = self.session.message().clone();
-                self.library_message(message, cx);
+                self.session_message(cx);
                 if ok {
                     self.open_save_form(cx);
                 }
@@ -599,8 +603,7 @@ impl Workbench {
                 .name_field
                 .update(cx, |f, cx| f.set_text("", cx));
         }
-        let message = self.session.message().clone();
-        self.library_message(message, cx);
+        self.session_message(cx);
     }
 
     /// "Restaurar layout padrão": the default favorite (or Padrão) with its widgets.
@@ -825,8 +828,7 @@ impl Workbench {
             }
             let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
             if self.session.save(&surfaces, store).is_err() {
-                let message = self.session.message().clone();
-                self.library_message(message, cx);
+                self.session_message(cx);
                 return;
             }
         }
@@ -858,10 +860,7 @@ impl Workbench {
                     .update(cx, |f, cx| f.set_text("", cx));
                 self.library_message(Text::new(Msg::CompositionsImportedNamed).arg(label), cx);
             }
-            Err(_) => {
-                let message = self.session.message().clone();
-                self.library_message(message, cx);
-            }
+            Err(_) => self.session_message(cx),
         }
     }
 
@@ -2151,7 +2150,9 @@ impl Workbench {
             self.session.slots(),
         );
         let disabled = form.scopes.is_empty() && !form.side_width;
+        // The toast says it.
         let message = self.latest_message(tr);
+        let message = message_line("composition-save-status", Announce::Quiet, message);
         let choice =
             |id: &'static str, label: Msg, checked: bool, toggle: Box<dyn Fn(&mut SaveForm)>| {
                 let toggle = std::rc::Rc::new(toggle);
@@ -2283,7 +2284,7 @@ impl Workbench {
                             .text_color(t.text_muted)
                             .child(tr.t(Msg::CompositionsSaveScopesHint)),
                     )
-                    .child(div().child(message))
+                    .child(message)
                     .child(
                         div()
                             .flex()

@@ -71,6 +71,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 547.0, 339.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Rascunho recuperado. Use Salvar como para escolher o destino.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [456.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -243,6 +251,14 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Rascunho recuperado. Use Salvar como para escolher o destino.",
+      "role": "status",
       "states": []
     },
     {

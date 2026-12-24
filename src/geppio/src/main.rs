@@ -71,6 +71,7 @@ mod recovery_io;
 mod recovery_view;
 mod regions;
 mod replace_fs;
+mod said;
 #[cfg(feature = "automation")]
 mod samples;
 mod search_fs;

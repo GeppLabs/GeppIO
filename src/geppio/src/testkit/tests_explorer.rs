@@ -58,7 +58,7 @@ pub(super) fn node(id: u64, name: String, kind: NodeKind) -> ExplorerNode {
 }
 
 /// The test windows' options: no profile, and the window's language fixed.
-fn options() -> crate::options::Options {
+pub(super) fn options() -> crate::options::Options {
     crate::options::Options {
         language: Some(Preference::PtBr),
         ..super::options()
@@ -533,7 +533,7 @@ fn the_explorer_tree_reports_levels_positions_and_states(cx: &mut TestAppContext
 
 /// The verbatim spelling of `path`, which names an entry the plain spelling would rewrite
 /// (a trailing dot).
-fn verbatim(path: &std::path::Path) -> std::path::PathBuf {
+pub(super) fn verbatim(path: &std::path::Path) -> std::path::PathBuf {
     std::path::PathBuf::from(format!(r"\\?\{}", path.display()))
 }
 

@@ -6,6 +6,7 @@
 //! persistence instead of falling back to the owner's profile.
 use std::path::{Path, PathBuf};
 
+use geppio_core::workbench::WidgetSet;
 use geppio_fs::profile::locate::{self, Location};
 use geppio_fs::{AbsPath, Disk, FileName, Profile, RealDisk};
 use geppui::ThemeName;
@@ -219,6 +220,16 @@ impl Options {
     /// The data folder and its writer.
     pub fn folder(&self) -> crate::writes::Folder {
         (self.profile.clone(), self.writer())
+    }
+
+    /// The widgets the workbench offers: the product's, or in the test-only build the sample
+    /// widgets when `GEPPIO_TEST_SAMPLES` asks for them.
+    pub fn widgets(&self) -> WidgetSet {
+        #[cfg(feature = "automation")]
+        if self.samples {
+            return geppio_core::workbench::samples::widgets();
+        }
+        geppio_core::workbench::product::widgets()
     }
 }
 

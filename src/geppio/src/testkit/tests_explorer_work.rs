@@ -497,6 +497,45 @@ fn an_operation_reads_the_tree_again_only_past_ten_moves(cx: &mut TestAppContext
     }
 }
 
+/// The file with the cursor went, with the folder it was in: the cursor goes to the nearest
+/// folder above that is still there. So it does in an operation that changed many folders,
+/// after which the tree reads its rows again.
+#[gpui::test]
+fn the_cursor_of_an_item_that_went_is_on_the_nearest_folder_left(cx: &mut TestAppContext) {
+    let (left, deep, file) = (NodeId(5), NodeId(900), NodeId(901));
+    for changed in [1, 12] {
+        let (mut session, mut memory) = large(20, 5);
+        let without = memory.listings[&left].clone();
+        let folder = node(deep.0, "deep".into(), NodeKind::Directory);
+        let last = node(file.0, "last.txt".into(), NodeKind::File);
+        memory.listings.entry(left).or_default().push(folder);
+        memory.listings.insert(deep, vec![last]);
+        session.load(left, &mut memory);
+        session.toggle(deep, NodeKind::Directory, &mut memory);
+        let mut app = showing(cx, session);
+        app.update(|wb, _, cx| {
+            wb.explorer.tree.select(file);
+            cx.notify();
+        });
+        assert_eq!(cursor(&app), Some(file));
+        memory.listings.insert(left, without);
+        for other in (10..).take(changed - 1) {
+            let more = node(2_000_000 + other, "zz.txt".into(), NodeKind::File);
+            memory.listings.entry(NodeId(other)).or_default().push(more);
+        }
+        app.update(|wb, _, cx| {
+            wb.explorer.update(None, |s| {
+                for id in (10..).take(changed - 1).chain([left.0]) {
+                    s.load(NodeId(id), &mut memory);
+                }
+            });
+            cx.notify();
+        });
+        agree(&app);
+        assert_eq!(cursor(&app), Some(left), "{changed} folders changed");
+    }
+}
+
 #[gpui::test]
 fn the_state_lists_the_first_rows_and_the_tree_says_where_it_is(cx: &mut TestAppContext) {
     use crate::explorer_trace::TRACED_ROWS;

@@ -85,6 +85,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 537.0, 93.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Unsaved changes",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [770.0, 103.0, 112.0, 16.0],
       "id": "code-editor-move-other",
       "name": "Move to other group",
@@ -191,7 +199,8 @@
     },
     {
       "bounds": [353.0, 157.0, 134.0, 16.0],
-      "id": "document-conflict-left-text-2",
+      "id": "document-conflict-left-message",
+      "live": "off",
       "name": "This file changed on disk.",
       "role": "label",
       "states": []
@@ -219,9 +228,10 @@
     },
     {
       "bounds": [591.0, 163.0, 134.0, 16.0],
-      "id": "document-conflict-right-text-2",
+      "id": "document-conflict-right-message",
+      "live": "off",
       "name": "This file changed on disk.",
-      "role": "alert",
+      "role": "label",
       "states": []
     },
     {
@@ -299,6 +309,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 45.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: The selected folder does not contain .git. Select the exact root of the repository; inner folders are not discovered automatically.",
+      "role": "label",
       "states": []
     },
     {
@@ -432,6 +450,30 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "assertive",
+      "name": "notes.txt — This file changed on disk.",
+      "role": "alert",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Saved · UTF-8",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-3",
+      "live": "assertive",
+      "name": "notes.txt — This file changed on disk.",
+      "role": "alert",
       "states": []
     },
     {

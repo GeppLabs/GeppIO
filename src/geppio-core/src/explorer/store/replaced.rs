@@ -20,9 +20,8 @@ impl DirectoryStore {
     /// Nothing changes when no file is held as `before` was (also when a folder, or an entry that
     /// nothing can be done with, is there), or when `after` is not one identity in the same
     /// folder. It looks, in memory, at the folders on the way to the file. What is known of the
-    /// folder's change time stays too:
-    /// the write moved the time on the disk, so the grant lists the folder before it writes there
-    /// next.
+    /// folder's change time stays too: the write moved the time on the disk, so the grant lists
+    /// the folder before it writes there next.
     pub fn file_replaced(&mut self, path: &str, before: &str, after: &str) -> bool {
         let Some(new) = in_one_folder(before, after) else {
             return false;

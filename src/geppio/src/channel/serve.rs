@@ -285,13 +285,17 @@ fn tree(window: &gpui::Window) -> Value {
         .into_iter()
         .map(|e| {
             let b = e.bounds;
-            json!({
+            let mut element = json!({
                 "id": e.id.as_ref(),
                 "bounds": [px(b.origin.x), px(b.origin.y), px(b.size.width), px(b.size.height)],
                 "role": e.role.map(geppui::automation::role_name),
                 "name": e.name.as_ref().map(|n| n.as_ref()),
                 "states": e.states,
-            })
+            });
+            if let Some(live) = e.live {
+                element["live"] = json!(super::live_name(live));
+            }
+            element
         })
         .collect();
     json!({ "elements": elements })

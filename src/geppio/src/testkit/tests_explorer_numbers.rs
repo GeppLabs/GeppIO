@@ -17,12 +17,12 @@ use super::tests_explorer::{
     Memory, TR, agree, element, id_of, node, open_project, open_project_with, row_of, showing,
 };
 use super::tests_explorer_listing::{
-    folder_of, in_flight, line, listing_text, pause, release, report, resume, stop,
+    folder_of, in_flight, line, listing_text, pause, release, report, resume, status, stop,
 };
 use super::tests_explorer_work::wheel;
 use super::tests_rest::assert_at_rest;
 use crate::explorer_tree::Work;
-use crate::i18n::{Locale, Msg, Preference};
+use crate::i18n::{Locale, Msg, Preference, Text, TextArg};
 use crate::workbench::Workbench;
 
 /// A bridge over [`Memory`] whose listings of some folders are refused.
@@ -71,6 +71,19 @@ fn refusals() -> ExplorerSession {
     session
 }
 
+/// What is said of folders refused for two reasons: a message for each, with its own folders.
+#[test]
+fn each_reason_is_said_with_its_own_folders() {
+    let both = [NodeId(2), NodeId(3)];
+    let said = crate::explorer_progress::refusals(&both, &refusals(), TR);
+    let of = |folder: &str, why: ExplorerError| {
+        let folder = TextArg::from(folder.to_owned());
+        Text::with(Msg::ExplorerRowTitle, [folder, why.text().into()])
+    };
+    let deep = of("deep", ExplorerError::Depth);
+    assert_eq!(said, [deep, of("full", ExplorerError::Limit)]);
+}
+
 #[gpui::test]
 fn the_ceiling_message_names_the_number_in_both_languages(cx: &mut TestAppContext) {
     for (preference, locale, ceiling) in [
@@ -106,13 +119,6 @@ fn the_ceiling_message_names_the_number_in_both_languages(cx: &mut TestAppContex
 /// The line under the tree that shows a listing whose folder is not a row.
 const LISTING: &str = "explorer-listing";
 
-/// The status line under the tree: its name, none while it stays empty.
-fn status(app: &mut ViewTest<Workbench>) -> Option<SharedString> {
-    let line = element(app, "explorer-feedback");
-    assert_eq!(line.role, Some(Role::Status));
-    line.name
-}
-
 #[gpui::test]
 fn the_new_root_listing_shows_its_progress_and_stops(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -134,8 +140,8 @@ fn the_new_root_listing_shows_its_progress_and_stops(cx: &mut TestAppContext) {
         listing_text(4096),
         TR.f(Msg::ExplorerListingOther, &["4.096"])
     );
-    // The status line stays, empty: no count is said while the listing goes on.
-    assert_eq!(status(app), None);
+    // It takes the place of the status line, and is only read while the listing goes on.
+    assert_eq!((status(app), shown.live), (None, None));
     let button = element(app, &stop(root));
     assert_eq!(button.role, Some(Role::Button));
     assert!(!button.states.contains(&"disabled"));

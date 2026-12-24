@@ -1,10 +1,10 @@
-//! Semantic snapshots: the elements on screen (automation id, bounds, role, name, states)
-//! and selected fields of the application state, as stable JSON, and their comparison with a
-//! baseline.
+//! Semantic snapshots: the elements on screen (automation id, bounds, role, name, states and,
+//! for a message, when a screen reader says it by itself) and selected fields of the
+//! application state, as stable JSON, and their comparison with a baseline.
 //!
 //! The text is pretty-printed JSON with sorted keys and elements sorted by id, ending with a
 //! line feed, so a baseline diff reads line by line. Two snapshots match when they list the
-//! same ids with the same role, name and states, their bounds differ by at most
+//! same ids with the same role, name, states and `live`, their bounds differ by at most
 //! [`TOLERANCE`] logical pixels in each value, and the selected state fields are equal.
 use serde_json::{Map, Value, json};
 
@@ -20,13 +20,17 @@ pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
         .unwrap_or_default()
         .into_iter()
         .map(|e| {
-            json!({
+            let mut kept = json!({
                 "id": e["id"],
                 "bounds": e["bounds"],
                 "role": e["role"],
                 "name": e["name"],
                 "states": e["states"],
-            })
+            });
+            if !e["live"].is_null() {
+                kept["live"] = e["live"].clone();
+            }
+            kept
         })
         .collect();
     let mut selected = Map::new();
@@ -42,6 +46,7 @@ pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
         .chain(std::iter::once(&mut state))
         .for_each(|v| number_uuids(v, &mut seen));
     number_git(&mut elements);
+    elements.iter_mut().for_each(hide_times);
     elements.sort_by(|a, b| {
         let key = |v: &Value| v["id"].as_str().unwrap_or_default().to_owned();
         key(a)
@@ -148,6 +153,30 @@ fn number_git(elements: &mut [Value]) {
     }
 }
 
+/// The forms in which the interface writes a date with its time, each `0` a digit, and what a
+/// snapshot holds in place of each: the form stays, so that a language that changes it shows.
+const TIMES: [(&str, &str); 2] = [
+    ("00/00/0000, 00:00:00", "<d/m/y, time>"),
+    ("0000-00-00 00:00:00", "<y-m-d time>"),
+];
+
+/// Hides each date with its time in the name of `element`: what the application did just now has
+/// another one in every run.
+fn hide_times(element: &mut Value) {
+    let Value::String(name) = &mut element["name"] else {
+        return;
+    };
+    for (form, word) in TIMES {
+        let is_there = |bytes: &[u8]| {
+            let mut pairs = bytes.iter().zip(form.bytes());
+            pairs.all(|(b, own)| *b == own || own == b'0' && b.is_ascii_digit())
+        };
+        while let Some(at) = name.as_bytes().windows(form.len()).position(is_there) {
+            name.replace_range(at..at + form.len(), word);
+        }
+    }
+}
+
 /// Replaces `from` with `to` in every string of `value`, keys excepted.
 pub fn replace_text(value: &mut Value, from: &str, to: &str) {
     match value {
@@ -246,7 +275,7 @@ pub fn compare(expected: &Value, actual: &Value) -> Vec<String> {
 }
 
 fn compare_element(id: &str, old: &Value, new: &Value, diff: &mut Vec<String>) {
-    for field in ["role", "name", "states"] {
+    for field in ["role", "name", "states", "live"] {
         if old[field] != new[field] {
             diff.push(format!("~ {id}: {field} {} -> {}", old[field], new[field]));
         }
@@ -383,6 +412,36 @@ mod tests {
                 "~ state.experience: \"workbench\" -> \"geppio-code\"",
             ]
         );
+    }
+
+    #[test]
+    fn when_a_message_is_said_is_kept_and_compared() {
+        let snapshot = |live: Value| {
+            let mut message = json!({"id": "a", "bounds": [0, 0, 1, 1], "role": "status", "name": "Saved", "states": []});
+            message["live"] = live;
+            build(&tree(json!([message])), &json!({}), &[])
+        };
+        let (said, mute) = (snapshot(json!("polite")), snapshot(Value::Null));
+        assert_eq!(said["elements"][0]["live"], "polite");
+        assert!(mute["elements"][0].get("live").is_none());
+        assert!(compare(&said, &said).is_empty());
+        assert_eq!(compare(&said, &mute), ["~ a: live \"polite\" -> null"]);
+    }
+
+    #[test]
+    fn a_time_that_changes_with_each_run_is_not_kept() {
+        let name = |text: &str| {
+            let element = json!({"id": "a", "bounds": [0, 0, 1, 1], "role": "status", "name": text, "states": []});
+            let snapshot = build(&tree(json!([element])), &json!({}), &[]);
+            snapshot["elements"][0]["name"].as_str().unwrap().to_owned()
+        };
+        let once = "\u{da}ltima leitura: 24/12/2026, 02:33:13";
+        assert_eq!(name(once), "\u{da}ltima leitura: <d/m/y, time>");
+        let twice = "Read 2026-12-24 02:33:20, then 2026-12-24 02:34:20.";
+        assert_eq!(name(twice), "Read <y-m-d time>, then <y-m-d time>.");
+        // The date of a commit is the fixture's own.
+        let commit = "Fixture Author \u{b7} 2026-01-01T12:00:00.000Z";
+        assert_eq!(name(commit), commit);
     }
 
     #[test]

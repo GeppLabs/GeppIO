@@ -45,7 +45,7 @@ pub use identity::FileId;
 pub use limits::ExplorerError;
 pub use listed::Listed;
 pub use name::EntryName;
-pub use session::{ExplorerBridge, ExplorerSession};
+pub use session::{ExplorerBridge, ExplorerSession, News};
 pub use store::{
     Authorized, Changed, DirectoryStore, ExplorerFs, Flow, MutationTarget, Registered,
     WriteRefusal, Written,

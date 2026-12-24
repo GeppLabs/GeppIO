@@ -64,6 +64,14 @@
       "states": ["off"]
     },
     {
+      "bounds": [353.0, 547.0, 187.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Selection through the native dialog",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [839.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
       "name": "New document",
@@ -145,6 +153,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 45.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: The selected folder does not contain .git. Select the exact root of the repository; inner folders are not discovered automatically.",
+      "role": "label",
       "states": []
     },
     {
@@ -309,6 +325,14 @@
       "states": []
     },
     {
+      "bounds": [453.0, 410.0, 374.0, 17.0],
+      "id": "quick-open-status",
+      "live": "off",
+      "name": "1 file",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [8.0, 691.0, 32.0, 32.0],
       "id": "rail-profile",
       "name": "Open profile menu",
@@ -327,6 +351,14 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "1 file",
+      "role": "status",
       "states": []
     },
     {
@@ -414,6 +446,7 @@
       "focus": "field",
       "inventory": true,
       "items": ["src/main.txt"],
+      "settling": false,
       "status": "1 file",
       "visible": true
     }

@@ -1,7 +1,8 @@
 //! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform crate, the
 //! terminal emulator crate's process and event-loop modules never named, the model naming
-//! only the size limits and file names of the path authority, and no cargo configuration
-//! directory. The pure crates' rules are in `purity`, the record types' in `records`.
+//! only the size limits and file names of the path authority, the interface's messages said
+//! through the library's one way, and no cargo configuration directory. The pure crates' rules
+//! are in `purity`, the record types' in `records`.
 
 use crate::report::Violation;
 use crate::rust_source::{self, find_word, is_identifier_char, line_of};
@@ -59,6 +60,14 @@ const MODEL_MAY_NAME: [&str; 10] = [
 ];
 /// The modules of the path authority the model may reach only in part ([`MODEL_MAY_NAME`]).
 const PARTLY_NAMED: [&str; 1] = ["path"];
+
+/// The application's sources, which draw its messages.
+const INTERFACE_SOURCES: &str = "src/geppio/src/";
+/// The roles of a message. Alone they say nothing: `geppui::Announce` gives the role, the name
+/// and the setting together.
+const MESSAGE_ROLES: [&str; 2] = ["Status", "Alert"];
+/// The method that gives an element the setting alone.
+const MESSAGE_SETTING: &str = "accessible_live";
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name`, `global_asm` and a lint
 /// attribute that allows, warns or expects `unsafe_code`, outside the platform crate (and the
@@ -199,6 +208,36 @@ pub fn check_terminal_modules(path: &str, source: &str) -> Vec<Violation> {
                 line_of(&code, *offset),
                 format!("`{TERMINAL_CRATE}::{module}` must not be used"),
             ));
+        }
+    }
+    violations
+}
+
+/// A message's role or its setting given by hand in the application's sources, outside its tests
+/// (`testkit/` and the files that `check size` knows by their name): either alone is not said
+/// ([`MESSAGE_ROLES`], [`MESSAGE_SETTING`]).
+pub fn check_messages(path: &str, source: &str) -> Vec<Violation> {
+    let test = path.contains("/testkit/") || !crate::size::is_measured(path);
+    if !path.starts_with(INTERFACE_SOURCES) || test {
+        return Vec::new();
+    }
+    let code = rust_source::strip(source);
+    let tokens = tokens(&code);
+    let mut violations = Vec::new();
+    let mut alone = |offset: usize, named: &str| {
+        let line = line_of(&code, offset);
+        let said = "a message goes through `geppui::Announce`";
+        let message = format!("`{named}` alone is never said; {said}");
+        violations.push(Violation::at(path, line, message));
+    };
+    for (index, (offset, token)) in tokens.iter().enumerate() {
+        let next = |at: usize| tokens.get(index + at).map(|(_, token)| *token);
+        match (*token, next(1), next(2)) {
+            ("Role", Some("::"), Some(role)) if MESSAGE_ROLES.contains(&role) => {
+                alone(*offset, &format!("Role::{role}"));
+            }
+            (MESSAGE_SETTING, ..) => alone(*offset, MESSAGE_SETTING),
+            _ => {}
         }
     }
     violations

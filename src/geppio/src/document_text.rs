@@ -7,14 +7,14 @@ use geppio_core::document::eol::document_eol;
 use geppio_core::document::groups::{self, Side};
 use geppio_core::document::recovery::controls;
 use geppio_core::document::registry::{Document, DocumentId, named_error};
-use geppio_core::document::status::{self, CursorPosition, DocumentState};
+use geppio_core::document::status::{self, CursorPosition, DocumentState, FeedbackDocument};
 use geppui::{Accessible, Metrics, Theme, titled};
 use gpui::{
     AnyElement, AsyncApp, Context, Div, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _,
 };
 
-use crate::i18n::Msg;
+use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 
 /// The window that owns a native dialog, captured on the UI thread when the action starts
@@ -186,6 +186,22 @@ impl Workbench {
             }
         };
         (state, title)
+    }
+
+    /// The feedback line: an operation, a notice, the error, else the document's state.
+    pub(crate) fn document_feedback(&self) -> Text {
+        let active = self.documents.current();
+        status::feedback_label(
+            self.documents.busy,
+            self.documents.notice.as_ref().map(|notice| &notice.text),
+            self.document_error(),
+            false,
+            active.map(|d| FeedbackDocument {
+                untitled: d.untitled,
+                bom: d.bom,
+                dirty: d.dirty(),
+            }),
+        )
     }
 
     /// The trace's view of the documents (names only, never paths): the tabs in opening

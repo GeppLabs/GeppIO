@@ -859,6 +859,14 @@ pub struct WorkspaceStatus {
     pub notice: Option<Text>,
 }
 
+impl WorkspaceStatus {
+    /// What the popover says of the project: the error, else the last notice.
+    pub fn message(&self) -> Option<Text> {
+        let error = self.error.map(Text::new);
+        error.or_else(|| self.notice.clone())
+    }
+}
+
 /// The owner's state between file operations: the record last read or written, whether the
 /// file is in error, and the notice. A failed read leaves the empty record with the
 /// preference off (an empty record).

@@ -29,7 +29,8 @@ use geppio_core::git::limits::{
 use geppio_core::git::owed::Owed;
 use geppio_core::git::{self, GitComparison, GitError, GitFailure, GitSnapshot, GitStatus};
 use geppui::{
-    Accessible, AutomationId, Brightness, Metrics, Theme, button, css_weight, dialog, icon, titled,
+    Accessible, Announce, AutomationId, Brightness, Metrics, Theme, button, css_weight, dialog,
+    icon, titled,
 };
 use gpui::{
     AnyElement, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
@@ -123,6 +124,12 @@ pub struct GitUi {
     pub history: Option<Page>,
     pub commit: Option<Detail>,
     pub history_error: Option<Msg>,
+    /// The person asked for the whole status, or for the history, and it was not answered yet.
+    pub(crate) asked: bool,
+    pub(crate) asked_history: bool,
+    /// Why something that the person asked for failed, until it is said. What Git is asked by
+    /// itself fails without a word: the panel shows it.
+    pub(crate) news: Option<Text>,
     pub(crate) generation: u64,
     /// What Git is still to be asked: the snapshot shown waits for its replacement, and
     /// nothing it authorizes can start.
@@ -189,6 +196,9 @@ impl GitUi {
             history: None,
             commit: None,
             history_error: None,
+            asked: false,
+            asked_history: false,
+            news: None,
             generation: 0,
             owed: Owed::default(),
             hold: Hold::default(),
@@ -397,7 +407,7 @@ impl Workbench {
         }
         let git = &mut self.git;
         git.history_generation += 1;
-        git.pending_history = true;
+        (git.pending_history, git.asked_history) = (true, true);
         git.clear_history();
         self.git_drain(cx);
         cx.notify();
@@ -416,7 +426,7 @@ impl Workbench {
             && git.history_error.is_none()
             && !git.reading_history
         {
-            git.pending_history = true;
+            (git.pending_history, git.asked_history) = (true, true);
             git.stop_following();
         } else if mode == GitMode::Changes {
             git.pending_history = false;
@@ -642,6 +652,7 @@ impl Workbench {
                         unchanged = scoped && git.status.as_ref().is_some_and(same);
                         gone = git.status.replace(status.clone());
                         git.hold.told();
+                        git.asked &= scoped;
                     }
                     Reply::Everything => {
                         git.owed.everything();
@@ -788,6 +799,10 @@ impl Workbench {
                     }
                     git.history_error = Some(failure.message());
                 }
+            }
+            let asked = std::mem::take(&mut git.asked_history) || request != Request::History;
+            if let Some(error) = git.history_error.filter(|_| asked) {
+                git.news = Some(error.into());
             }
         }
         self.git_drain(cx);
@@ -995,40 +1010,25 @@ impl Workbench {
         if git.root.is_none() {
             panel = panel.child(div().flex_none().child(tr.t(labels::NO_ROOT)));
         }
+        // What comes and goes with each check is only read; the window says what it has to.
+        let message = |part: &str, text: SharedString| {
+            Announce::Quiet.show(div().automation_id(id(part)).flex_none(), text)
+        };
         if git.announced() {
-            panel = panel.child(
-                div()
-                    .id(id("busy"))
-                    .accessible_role(gpui::Role::Status)
-                    .flex_none()
-                    .child(tr.t(labels::QUERYING)),
-            );
+            panel = panel.child(message("busy", tr.t(labels::QUERYING)));
         }
         if let Some(error) = git
             .error
             .as_ref()
             .filter(|_| !history || git.hold.in_doubt())
         {
-            let error = tr.text(error);
-            panel = panel.child(
-                div()
-                    .automation_id(id("error"))
-                    .accessible(gpui::Role::Alert, error.clone())
-                    .flex_none()
-                    .child(error),
-            );
+            panel = panel.child(message("error", tr.text(error)));
         }
         let scroll = &git.scrolls[surface.index()];
         if history && git.root.is_some() {
             panel = panel.child(note(tr.t(labels::HISTORY_POLICY)));
             if let Some(error) = git.history_error {
-                panel = panel.child(
-                    div()
-                        .id(id("history-error"))
-                        .accessible_role(gpui::Role::Alert)
-                        .flex_none()
-                        .child(tr.t(error)),
-                );
+                panel = panel.child(message("history-error", tr.t(error)));
             }
             if let Some(page) = &git.history {
                 if page.detached {
@@ -1222,12 +1222,8 @@ impl Workbench {
             );
         }
         if page.limited {
-            list = list.child(
-                div()
-                    .id(SharedString::from(format!("git-{key}-limited")))
-                    .accessible_role(gpui::Role::Status)
-                    .child(tr.t(Msg::GitHistoryLimited)),
-            );
+            let words = div().automation_id(SharedString::from(format!("git-{key}-limited")));
+            list = list.child(Announce::Quiet.show(words, tr.t(Msg::GitHistoryLimited)));
         }
         list
     }

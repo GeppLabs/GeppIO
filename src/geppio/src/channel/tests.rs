@@ -783,6 +783,13 @@ fn the_channel_starts_only_when_asked_with_a_test_profile() {
 }
 
 #[test]
+fn a_message_tells_when_it_is_said_by_itself() {
+    use gpui::accesskit::Live;
+    let names = [Live::Off, Live::Polite, Live::Assertive].map(super::live_name);
+    assert_eq!(names, ["off", "polite", "assertive"]);
+}
+
+#[test]
 fn busy_reasons_name_motion_and_operations_in_flight() {
     let idle = json!({
         "explorer": {"busy": false},
@@ -797,9 +804,17 @@ fn busy_reasons_name_motion_and_operations_in_flight() {
         "git": {"busy": true},
         "writes": {"busy": true},
         "projectSearch": {"status": "running"},
+        "quickOpen": {"settling": true},
     });
     assert_eq!(
         super::busy_reasons(true, &busy),
-        ["motion", "explorer", "git", "writes", "search"]
+        [
+            "motion",
+            "explorer",
+            "git",
+            "writes",
+            "search",
+            "quick-open"
+        ]
     );
 }

@@ -18,6 +18,7 @@
 //!   (a program that keeps the file open, a drive that reports nothing).
 //! - Neither Git nor the Explorer is told: these are not writes of the application.
 //! - When a file and its tab both changed, the person chooses ([`conflict`]).
+//! - What a document says of its file, and when it is said: [`news`].
 //!
 //! What is followed is derived from the documents' evidence in one place
 //! ([`Workbench::disk_follow`]), whatever opened, saved, renamed or closed them.
@@ -31,21 +32,24 @@ use geppio_core::document::registry::{self, Document, DocumentId};
 use geppio_core::explorer::NodeId;
 use geppio_fs::path::native as paths;
 use geppio_platform::watch::Reach;
+use geppui::Announce;
 use gpui::{Context, Task, Window};
 
 use crate::disk_watch::{File, Folder, Watching};
 use crate::document_fs::{self, Evidence};
 use crate::host_fs::frozen_identity;
-use crate::i18n::{Msg, Text};
+use crate::said::Notice;
 use crate::signal::Signal;
 use crate::workbench::Workbench;
 
 mod conflict;
 mod disk;
+mod news;
 
 use conflict::Conflict;
 use disk::{Reading, Version};
 pub(crate) use disk::{gone, save_known};
+use news::Told;
 
 /// The least time between two looks at every open file because the window became active.
 const LOOKED: Millis = 1_000;
@@ -62,6 +66,7 @@ struct Followed {
     fresh: bool,
     /// The document's revision that the rules know.
     revision: u64,
+    told: Told,
 }
 
 impl Followed {
@@ -108,6 +113,8 @@ pub(crate) struct DocumentFollow {
     looked: Option<Millis>,
     /// How many texts the person was asked about: the last one's number ([`Conflict`]).
     asked: u64,
+    /// Another tab came on screen, and what it says of its file was not said yet.
+    turned: bool,
     #[cfg(test)]
     pub(crate) tests: Tests,
 }
@@ -546,13 +553,13 @@ impl Workbench {
             (Step::Take { quiet }, Some((evidence, decoded))) => {
                 let (captured, resolved) = self.document_resolving(&[id]);
                 self.disk_unsay(id, before);
-                // A notice that is left is about something else: it may be the only word of an
-                // operation that failed, so the reload does not take its place.
-                let taken = self.documents.notice.is_some();
-                if quiet || taken || self.documents.current_id() != Some(id) {
-                    self.document_take_disk(id, evidence, decoded.text, decoded.bom, cx);
-                } else {
-                    self.document_reloaded(id, evidence, decoded, cx);
+                self.document_take_disk(id, evidence, decoded.text, decoded.bom, cx);
+                if !quiet && self.documents.current_id() == Some(id) {
+                    // A notice that is left is about something else: it may be the only word of
+                    // an operation that failed, so the reload does not take its place.
+                    let line = &mut self.documents.notice;
+                    line.get_or_insert_with(|| Notice::shown(registry::RELOADED));
+                    self.disk_tell(id, Announce::Status, registry::RELOADED, cx);
                 }
                 // The draft is what the disk holds: its local copy has nothing left to keep.
                 self.recovery_retire(vec![id], captured, resolved, cx);
@@ -573,76 +580,15 @@ impl Workbench {
             }
         }
     }
-
-    /// What the document `id` says is wrong with it.
-    fn disk_says(&self, id: DocumentId) -> Option<Msg> {
-        let document = self.documents.registry.get(id)?;
-        document.error.as_ref().map(Text::msg)
-    }
-
-    /// The document `id` says `code` of its file: in its tab's tooltip and, while it is on screen,
-    /// in the status bar and in the bar above its text; without that bar and without a notice, in
-    /// the feedback line. No notice is written: the file of a tab that is not on screen does not
-    /// take the line from the one that is.
-    fn disk_say(&mut self, id: DocumentId, code: DocumentError, cx: &mut Context<Self>) {
-        self.documents.registry.set_error(id, code, code.message());
-        cx.notify();
-    }
-
-    /// What the document `id` last `said` of its file is no longer true: the feedback line drops
-    /// it, if it is the document on screen. A notice about anything else stays.
-    fn disk_unsay(&mut self, id: DocumentId, said: Option<DocumentError>) {
-        let notice = self.documents.notice.as_ref().map(Text::msg);
-        let of_file = notice == Some(registry::RELOADED)
-            || said.is_some_and(|said| notice == Some(said.message()));
-        if of_file && self.documents.current_id() == Some(id) {
-            self.documents.notice = None;
-        }
-    }
-
-    /// The document `id` becomes the session's one: that a file was reloaded is about the one that
-    /// was there, and a bar that comes with a tab is new to the person.
-    pub(crate) fn disk_turn(&mut self, id: Option<DocumentId>, cx: &Context<Self>) {
-        if self.documents.current_id() == id {
-            return;
-        }
-        if self.documents.notice.as_ref().map(Text::msg) == Some(registry::RELOADED) {
-            self.documents.notice = None;
-        }
-        if let Some(id) = id {
-            self.conflict_comes(id, cx);
-        }
-    }
-
-    /// The tab `id` says something now that is not about its file, or not yet known to be.
-    pub(crate) fn disk_unsaid(&mut self, id: DocumentId) {
-        if let Some(file) = self.documents.follow.files.get_mut(&id) {
-            file.follow.unsaid();
-        }
-    }
-
-    /// The tab `id` says `code` of its own file now, because an operation of the person's on it
-    /// was refused: [`Follow::refused`] says what follows from that.
-    pub(crate) fn disk_refused(
-        &mut self,
-        id: DocumentId,
-        code: DocumentError,
-        cx: &mut Context<Self>,
-    ) {
-        let now = disk_now(cx);
-        let document = self.documents.registry.get(id).map(facts_of);
-        let file = self.documents.follow.files.get_mut(&id);
-        if let (Some((revision, facts)), Some(file)) = (document, file) {
-            file.at(revision).refused(code, facts, now);
-            self.disk_look_due(now, cx);
-        }
-    }
 }
 
 /// GeppUI's clock, which the view tests move, in whole milliseconds.
 fn disk_now(cx: &gpui::App) -> Millis {
     geppui::now(cx).max(0.0) as Millis
 }
+
+#[cfg(test)]
+pub(crate) use news::REST;
 
 /// What the tests hold back and count.
 #[cfg(test)]

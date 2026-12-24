@@ -6,8 +6,8 @@ use std::{collections::HashMap, time::Duration};
 
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, Metrics, Rect, TextField, Transition, anchor_probe,
-    button, css_weight, icon, icon_button,
+    Accessible, AnchorHandle, Announcer, AutomationId, Metrics, Rect, TextField, Transition,
+    anchor_probe, button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
 };
@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use geppio_core::layout::Region;
-use geppio_core::workbench::{EditSession, LocalState, WidgetSet, WorkbenchChrome, WorkbenchStore};
+use geppio_core::workbench::{EditSession, LocalState, WorkbenchChrome, WorkbenchStore};
 use gpui::ScrollHandle;
 
 use crate::i18n::{self, Msg, Text};
@@ -47,6 +47,8 @@ struct SplitterDrag {
 
 pub struct Workbench {
     pub(crate) focus: FocusHandle,
+    /// What says the window's messages ([`crate::said`]).
+    pub(crate) voice: Announcer,
     /// The window's focus handles by control id (`geppui::focus`).
     pub(crate) controls: geppui::focus::Registry,
     pub(crate) profile: Option<geppio_fs::Profile>,
@@ -193,17 +195,6 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> shell_rect::R {
     shell_rect::R(Rect::new(x as f32, y as f32, w as f32, h as f32))
 }
 
-/// The widgets the workbench offers: the product's, or in the test-only build the sample
-/// widgets when `GEPPIO_TEST_SAMPLES` asks for them.
-fn offered_widgets(options: &Options) -> WidgetSet {
-    #[cfg(feature = "automation")]
-    if options.samples {
-        return geppio_core::workbench::samples::widgets();
-    }
-    let _ = options;
-    geppio_core::workbench::product::widgets()
-}
-
 impl Workbench {
     pub fn new(options: &Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prefs = Prefs::load(options.profile.as_ref());
@@ -217,7 +208,7 @@ impl Workbench {
         // The workbench document lives in the profile; region chrome is part of it
         // (`organization.chrome`).
         let store = FileStore::new(options.profile.clone(), options.writer());
-        let widgets = offered_widgets(options);
+        let widgets = options.widgets();
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let session = match store.get() {
             Ok(stored) => EditSession::open(widgets, stored.as_deref()),
@@ -298,6 +289,7 @@ impl Workbench {
         .detach();
         let mut this = Self {
             focus,
+            voice: Announcer::new("said"),
             controls: geppui::focus::Registry::of(window),
             profile: options.profile.clone(),
             writes: options.writes.clone(),
@@ -2093,6 +2085,7 @@ impl Render for Workbench {
         let floating = s.floating;
         let status_rect = s.status;
         let peek_open = self.regions.peek;
+        self.say_news(cx);
         div()
             .automation_id("workbench")
             .relative()
@@ -2192,5 +2185,6 @@ impl Render for Workbench {
                 }),
             )
             .children(self.automation.marked(layers))
+            .child(self.voice.element(window))
     }
 }

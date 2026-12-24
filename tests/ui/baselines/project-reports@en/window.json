@@ -64,6 +64,14 @@
       "states": ["off"]
     },
     {
+      "bounds": [353.0, 547.0, 187.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Selection through the native dialog",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [839.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
       "name": "New document",
@@ -145,6 +153,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 45.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: The selected folder does not contain .git. Select the exact root of the repository; inner folders are not discovered automatically.",
+      "role": "label",
       "states": []
     },
     {
@@ -362,6 +378,14 @@
       "id": "tools-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [641.0, 263.0, 454.0, 17.0],
+      "id": "tools-status",
+      "live": "polite",
+      "name": "Last read: <y-m-d time>",
+      "role": "status",
       "states": []
     },
     {

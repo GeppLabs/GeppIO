@@ -1,8 +1,8 @@
 //! Edit-mode UI state around `geppio_core::workbench::EditSession`. The GeppUI Board
 //! component (`geppui_board_view`, [`EditUi::board`]) owns every gesture's state (pointer
 //! and keyboard, the lift, the picture, flights, FLIP, the format slot under a drag); this
-//! module adds the catalog column, the bar a drag hovers and transaction toasts. The core
-//! owns geometry, transactions and history.
+//! module adds the catalog column, the bar a drag hovers and transaction toasts ([`toast`]). The
+//! core owns geometry, transactions and history.
 use std::collections::HashMap;
 
 use geppio_core::layout::Region;
@@ -12,6 +12,8 @@ use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
 use crate::i18n::{Msg, Text};
+
+mod toast;
 
 pub fn area(region: Region) -> Area {
     match region {
@@ -56,6 +58,7 @@ pub struct EditUi {
     pub board: BoardView<Region>,
     /// The transaction message and since when; `None` once it was cleared.
     pub toast: Option<(Option<Text>, f64)>,
+    news: toast::News,
     /// Layout bounds of each catalog tile.
     pub tile_anchors: HashMap<SharedString, AnchorHandle>,
     pub grid_scroll: ScrollHandle,
@@ -106,6 +109,7 @@ impl EditUi {
             search_focused: false,
             board: BoardView::new(BoardIds::sole(), Region::ALL).with_editing(false),
             toast: None,
+            news: Default::default(),
             tile_anchors: HashMap::new(),
             grid_scroll: ScrollHandle::new(),
             category_scroll: ScrollHandle::new(),
@@ -124,28 +128,6 @@ impl EditUi {
 }
 
 impl EditUi {
-    /// Toast lifetime (3.2s).
-    pub const TOAST_MS: f64 = 3200.0;
-
-    /// Shows a transaction message. The same message again does not restart it (the
-    /// toast follows changes of the message).
-    pub fn toast(&mut self, message: &Text, now: f64) {
-        let shown = self.toast.as_ref().and_then(|(m, _)| m.as_ref());
-        if shown != Some(message) {
-            self.toast = Some((Some(message.clone()), now));
-        }
-    }
-    /// Clears the transaction message (`tx.setMessage('')`): nothing shows, the session
-    /// message no longer stands in for it, and the next message shows even if it repeats the
-    /// last one.
-    pub fn clear_toast(&mut self, now: f64) {
-        self.toast = Some((None, now));
-    }
-    /// Shows `message` again from `now`: a gesture just ended (the toast stays hidden while
-    /// one runs and the latest message appears when it ends).
-    pub fn rearm(&mut self, message: &Text, now: f64) {
-        self.toast = Some((Some(message.clone()), now));
-    }
     /// Whether a gesture (pointer or keyboard) or the rejection shake is running
     /// (`feedbackActive`).
     pub fn feedback_active(&self, now: f64) -> bool {
@@ -154,15 +136,6 @@ impl EditUi {
     /// Whether a pointer or keyboard gesture is running.
     pub fn gesture_running(&self) -> bool {
         self.board.drag.is_some() || self.board.keys_on().is_some()
-    }
-    pub fn toast_text(&self, now: f64) -> Option<&Text> {
-        if self.feedback_active(now) {
-            return None;
-        }
-        self.toast
-            .as_ref()
-            .filter(|(_, at)| now - at < Self::TOAST_MS)
-            .and_then(|(m, _)| m.as_ref())
     }
     pub fn set_catalog(&mut self, open: bool, now: f64, reduced: bool) {
         self.catalog_open = open;

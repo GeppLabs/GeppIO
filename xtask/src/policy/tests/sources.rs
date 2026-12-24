@@ -131,6 +131,36 @@ fn markers_in_comments_strings_and_longer_identifiers_pass() {
 }
 
 #[test]
+fn a_message_of_the_interface_goes_through_the_library() {
+    let by_hand = "fn f() {\n    div().accessible_role(gpui::Role::Status);\n    \
+                   div().accessible(Role::Alert, name);\n    \
+                   div().accessible_live(Live::Polite);\n}\n";
+    let found = messages(&check_messages("src/geppio/src/view.rs", by_hand));
+    let said = "a message goes through `geppui::Announce`";
+    assert_eq!(
+        found,
+        [
+            format!("src/geppio/src/view.rs: line 2: `Role::Status` alone is never said; {said}"),
+            format!("src/geppio/src/view.rs: line 3: `Role::Alert` alone is never said; {said}"),
+            format!(
+                "src/geppio/src/view.rs: line 4: `accessible_live` alone is never said; {said}"
+            ),
+        ]
+    );
+    let others =
+        "// Role::Status\nfn f() { div().accessible(Role::Button, \"accessible_live\"); }\n";
+    assert!(check_messages("src/geppio/src/view.rs", others).is_empty());
+    for test in [
+        "src/geppio/src/testkit/tests_said.rs",
+        "src/geppio/src/view/tests.rs",
+        "src/geppio/src/view/tests_names.rs",
+        "src/geppio/src/view/names_tests.rs",
+    ] {
+        assert!(check_messages(test, by_hand).is_empty(), "{test}");
+    }
+}
+
+#[test]
 fn the_terminal_process_modules_are_never_named() {
     let source = "use alacritty_terminal::tty;\nlet x = alacritty_terminal :: event_loop::EventLoop::new();\n\
                   use alacritty_terminal::{term::Term, tty::Pty};\n";

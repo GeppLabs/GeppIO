@@ -49,20 +49,22 @@ use geppio_core::terminal::{
     scrollbar,
 };
 use geppio_platform::PtySpec;
-use geppui::{Accessible, AutomationId, Brightness, Metrics, Theme, button, css_weight, titled};
+use geppui::{
+    Accessible, Announce, AutomationId, Brightness, Metrics, Theme, button, css_weight, titled,
+};
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, Corners,
-    CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId,
-    Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement,
-    KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, ScrollDelta, ScrollEvent, ShapedLine, SharedString,
-    StatefulInteractiveElement, StrikethroughStyle, Style, Styled, Subscription, Task, TextAlign,
-    TextRun, UTF16Selection, UnderlineStyle, Window, div, fill, outline, point,
-    prelude::FluentBuilder, px, relative, size,
+    AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, CursorStyle,
+    DispatchPhase, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox,
+    HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement,
+    StrikethroughStyle, Style, Styled, Subscription, Task, TextAlign, TextRun, UTF16Selection,
+    UnderlineStyle, Window, div, fill, outline, point, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::i18n::Msg;
+use crate::said::Notice;
 use crate::terminal_ed::TerminalHandler;
 use crate::terminal_session::{Process, Queued, Signal};
 use crate::workbench::Workbench;
@@ -310,7 +312,7 @@ enum Pump {
 pub struct Terminal {
     pub state: TerminalState,
     /// The view's feedback (`TerminalViewState.feedback`).
-    pub feedback: Option<Msg>,
+    pub(crate) feedback: Option<Notice>,
     term: Term<Listener>,
     parser: Processor,
     listener: Listener,
@@ -470,6 +472,7 @@ impl Terminal {
                 self.state.shell = Some(launch.shell);
                 self.state.cwd = launch.directory;
                 self.state.startup_note = launch.note;
+                self.feedback = launch.note.map(Notice::done);
                 self.state.cols = cols;
                 self.state.rows = rows;
                 // Output may have arrived before the session was in place.
@@ -485,6 +488,7 @@ impl Terminal {
             self.process = None;
             self.state.phase = Phase::Failed;
             self.state.error = Some(model::START_FAILED);
+            self.feedback = Some(Notice::refused(model::START_FAILED));
         }
     }
 
@@ -511,18 +515,19 @@ impl Terminal {
         }
         let chars = model::char_len(data);
         if chars > model::INPUT_LIMIT {
-            self.feedback = Some(model::INPUT_TOO_LONG);
+            // Said each time: a paste does not come in a row.
+            self.feedback = Some(Notice::refused(model::INPUT_TOO_LONG));
         } else if !self
             .budget
             .admit(self.clock.elapsed().as_secs_f64() * 1000.0, chars)
         {
-            self.feedback = Some(model::INPUT_TOO_FAST);
+            Notice::refused(model::INPUT_TOO_FAST).once_in(&mut self.feedback);
         } else if let Some(process) = &self.process {
             match process.write(data.as_bytes().to_vec()) {
                 Queued::Yes => {}
                 // The pipe's queue is full: refused, never queued (as the budget refuses).
-                Queued::Full => self.feedback = Some(model::INPUT_TOO_FAST),
-                Queued::Closed => self.feedback = Some(model::INPUT_FAILED),
+                Queued::Full => Notice::refused(model::INPUT_TOO_FAST).once_in(&mut self.feedback),
+                Queued::Closed => Notice::refused(model::INPUT_FAILED).once_in(&mut self.feedback),
             }
             self.term.scroll_display(Scroll::Bottom);
         }
@@ -576,7 +581,7 @@ impl Terminal {
         if let Some(page) = shared.take_page() {
             if page.dropped {
                 self.reset_emulator();
-                self.feedback = Some(model::OUTPUT_DROPPED);
+                Notice::done(model::OUTPUT_DROPPED).once_in(&mut self.feedback);
             }
             self.mouse_modes.feed(page.data.as_bytes());
             self.parser
@@ -590,7 +595,7 @@ impl Terminal {
         }
         self.answer();
         if shared.take_write_failure() {
-            self.feedback = Some(model::INPUT_FAILED);
+            Notice::refused(model::INPUT_FAILED).once_in(&mut self.feedback);
             cx.notify();
         }
         if let Some(code) = shared.take_exit() {
@@ -677,7 +682,7 @@ impl Terminal {
                 self.state.cols = cols;
                 self.state.rows = rows;
             } else {
-                self.feedback = Some(model::RESIZE_FAILED);
+                Notice::done(model::RESIZE_FAILED).once_in(&mut self.feedback);
             }
         }
     }
@@ -1677,32 +1682,21 @@ impl Element for TerminalGrid {
                 cx,
             );
         }
-        // A shape whose bottom corners follow the card's: painted taller (so the radius fits)
-        // and clipped back to its rectangle.
+        // The bottom corners follow the card's: the background is painted taller, so that their
+        // radius fits, and clipped back.
         let corner = p.corner;
-        let rounded = |window: &mut Window, rect: Bounds<Pixels>, color: Hsla, l: bool, r: bool| {
-            if corner <= px(0.0) || !(l || r) {
-                window.paint_quad(fill(rect, color));
-                return;
-            }
-            let tall = rect.size.height.max(corner * 2.0);
-            let shape = Bounds::new(
-                point(rect.origin.x, rect.bottom() - tall),
-                size(rect.size.width, tall),
-            );
-            let mut quad = fill(shape, color);
-            quad.corner_radii = Corners {
-                top_left: px(0.0),
-                top_right: px(0.0),
-                bottom_right: if r { corner } else { px(0.0) },
-                bottom_left: if l { corner } else { px(0.0) },
-            };
-            window.with_content_mask(Some(ContentMask { bounds: rect }), |window| {
-                window.paint_quad(quad)
-            });
-        };
+        let tall = bounds.size.height.max(corner * 2.0);
+        let mut background = fill(
+            Bounds::new(
+                point(bounds.origin.x, bounds.bottom() - tall),
+                size(bounds.size.width, tall),
+            ),
+            p.background,
+        );
+        background.corner_radii.bottom_left = corner;
+        background.corner_radii.bottom_right = corner;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            rounded(window, bounds, p.background, true, true);
+            window.paint_quad(background);
             for (quad, color) in &p.quads {
                 window.paint_quad(fill(*quad, *color));
             }
@@ -1978,7 +1972,8 @@ impl Workbench {
     ) -> AnyElement {
         let (tr, terminal) = (crate::i18n::tr(cx), self.terminal.read(cx));
         let state = terminal.state.clone();
-        let feedback = state.feedback(terminal.feedback).map(|msg| tr.t(msg));
+        let feedback = terminal.feedback.as_ref().map(Notice::msg);
+        let feedback = state.feedback(feedback).map(|msg| tr.t(msg));
         let focus = terminal.focus.clone();
         let label = tr.text(&model::label(&state));
         // `.terminal-toolbar .ui-button`: 5px side padding and 11px text on the 36px button.
@@ -2094,19 +2089,16 @@ impl Workbench {
             .children(toolbar_bar)
             .child(host)
             .when_some(feedback, |el, text| {
-                // `.terminal-feedback` (`role="status"`): 11px, 1px margins, at most 36px.
-                el.child(
-                    div()
-                        .id("terminal-feedback")
-                        .accessible_role(gpui::Role::Status)
-                        .flex_none()
-                        .my(m.px(1.0))
-                        .max_h(m.px(36.0))
-                        .overflow_hidden()
-                        .text_size(m.px(11.0))
-                        .line_height(m.px((11.0f32 * 1.33).round()))
-                        .child(text),
-                )
+                // `.terminal-feedback`: 11px, 1px margins, at most 36px.
+                let words = div()
+                    .automation_id("terminal-feedback")
+                    .flex_none()
+                    .my(m.px(1.0))
+                    .max_h(m.px(36.0))
+                    .overflow_hidden()
+                    .text_size(m.px(11.0))
+                    .line_height(m.px((11.0f32 * 1.33).round()));
+                el.child(Announce::Quiet.show(words, text))
             })
             .into_any_element()
     }
@@ -2308,6 +2300,41 @@ mod tests {
             0x090909
         );
         assert_eq!(Palette::of(false).background, 0xffffff);
+    }
+
+    /// A paste that is too long is refused, and said, each time it is tried.
+    #[gpui::test]
+    fn a_long_paste_is_refused_each_time(cx: &mut gpui::TestAppContext) {
+        let terminal = gpui::AppContext::new(cx, Terminal::new);
+        let long = "x".repeat(model::INPUT_LIMIT + 1);
+        for _ in 0..2 {
+            let news = terminal.update(cx, |terminal, cx| {
+                terminal.state.phase = Phase::Running;
+                terminal.input(&long, cx);
+                terminal.feedback.as_mut().and_then(Notice::news)
+            });
+            let refused = (Announce::Alert, model::INPUT_TOO_LONG.into());
+            assert_eq!(news, Some(refused));
+        }
+    }
+
+    /// What is typed after the second's share was spent is refused key by key, and said once.
+    #[gpui::test]
+    fn keys_that_come_too_fast_are_refused_and_said_once(cx: &mut gpui::TestAppContext) {
+        let terminal = gpui::AppContext::new(cx, Terminal::new);
+        let said = terminal.update(cx, |terminal, cx| {
+            terminal.state.phase = Phase::Running;
+            // No time passes for it before then.
+            terminal.clock = Instant::now() + Duration::from_secs(3_600);
+            assert!(terminal.budget.admit(0.0, model::INPUT_BUDGET));
+            let mut said = Vec::new();
+            for _ in 0..3 {
+                terminal.input("x", cx);
+                said.extend(terminal.feedback.as_mut().and_then(Notice::news));
+            }
+            said
+        });
+        assert_eq!(said, [(Announce::Alert, model::INPUT_TOO_FAST.into())]);
     }
 
     #[test]

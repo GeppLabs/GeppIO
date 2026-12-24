@@ -21,8 +21,10 @@ use geppio_core::document::groups::{Side, map_tab_arrangement};
 use geppio_core::document::registry::{DocumentId, Location};
 use geppio_core::explorer::ExplorerSession;
 use geppio_core::workspace::{
-    self, Changed, OpenTab, OpenTabs, bounded_selection, chars_of_utf16, utf16_of_chars,
+    self, Changed, OpenTab, OpenTabs, WorkspaceStatus, bounded_selection, chars_of_utf16,
+    utf16_of_chars,
 };
+use geppui::Announce;
 use gpui::{App, Context};
 
 use crate::explorer_fs::{self, Held, Restored, Restoring};
@@ -197,12 +199,23 @@ impl Workbench {
                 }
                 // A record written as it was says nothing new: nothing is drawn.
                 if this.explorer.workspace.as_ref() != Some(&status) {
-                    this.explorer.workspace = Some(status);
+                    this.workspace_status(status, cx);
                     cx.notify();
                 }
             });
         })
         .detach();
+    }
+
+    /// The project popover's state from now on. Its message is said when it is another one: the
+    /// popover that shows it may be closed.
+    pub(crate) fn workspace_status(&mut self, status: WorkspaceStatus, cx: &mut Context<Self>) {
+        let before = self.explorer.workspace.replace(status);
+        let before = before.and_then(|status| status.message());
+        let message = (self.explorer.workspace.as_ref()).and_then(WorkspaceStatus::message);
+        if let Some(message) = message.filter(|now| Some(now) != before.as_ref()) {
+            self.say(Announce::Status, &message, cx);
+        }
     }
 
     /// The restoration read the remembered files (`restoring`, on `session` and `held`,

@@ -539,6 +539,7 @@
  "explorer.file_renamed": "Arquivo renomeado.",
  "explorer.folder_created": "Pasta criada.",
  "explorer.folder_name": "Nome da pasta",
+ "explorer.folders": "{0} pastas",
  "explorer.git_refresh_name": "Atualizar Git no Explorador",
  "explorer.invalid_name_or_operation": "Nome ou operação inválida.",
  "explorer.listed_one": "{0} item listado.",

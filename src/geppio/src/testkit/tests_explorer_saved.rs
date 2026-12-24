@@ -7,18 +7,22 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use geppio_core::document::registry::Scope;
+use geppio_core::document::registry::{Scope, named_error};
 use geppio_core::explorer::ExplorerError;
+use geppui::Announce;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::Profile;
-use super::tests_explorer::{agree, focus_tree, id_of, open_project, row_of};
+use super::tests_document_follow::types;
+use super::tests_explorer::{agree, focus_tree, id_of, open_project, row_of, verbatim};
 use super::tests_explorer_listing::{pause, resume};
 use super::tests_git::{Script, alone, refresh};
+use super::tests_said::{Voice, so};
 use crate::document_text::test_dialogs;
 use crate::git_fs::Request;
 use crate::i18n::{Msg, Text};
+use crate::said::Notice;
 use crate::workbench::Workbench;
 
 /// The active document's name, and the message the editor shows, if any.
@@ -30,7 +34,7 @@ fn shown(app: &ViewTest<Workbench>) -> (Option<String>, Option<Msg>) {
             .and_then(|id| documents.registry.get(id));
         (
             current.map(|document| document.name.clone()),
-            documents.notice.as_ref().map(Text::msg),
+            documents.notice.as_ref().map(Notice::msg),
         )
     })
 }
@@ -375,8 +379,12 @@ fn a_document_changed_outside_before_its_rename_is_not_followed(cx: &mut TestApp
     app.click(&row_of(app, "notes.txt"));
     // Written in place: it is still the file the tree listed.
     std::fs::write(project.join("notes.txt"), "outside\n").expect("another program's change");
+    let mut voice = Voice::of(app);
     rename_to(app, "zz.txt");
     let unconfirmed = Msg::ExplorerRenameUnconfirmed;
+    let refusal = so(Announce::Alert, unconfirmed);
+    let renamed = so(Announce::Status, Msg::ExplorerFileRenamed);
+    assert_eq!(voice.said(app), [refusal, renamed]);
     assert_eq!(
         shown(app),
         (Some("notes.txt".to_owned()), Some(unconfirmed))
@@ -503,14 +511,19 @@ fn with_a_status(app: &mut ViewTest<Workbench>) -> Script {
 
 /// Replaces `from` with `to` in the one place of the project that has it.
 pub(super) fn replace_in_project(app: &mut ViewTest<Workbench>, from: &str, to: &str) {
+    preview_a_replacement(app, from, to);
+    app.click("code-search-replace-confirm");
+    app.click("code-activity-explorer");
+}
+
+/// The same, up to its preview.
+fn preview_a_replacement(app: &mut ViewTest<Workbench>, from: &str, to: &str) {
     search(app, from);
     app.click("code-search-replace");
     app.click("code-search-replacement");
     app.type_text(to);
     app.click("code-search-include-0");
     app.click("code-search-replace-preview");
-    app.click("code-search-replace-confirm");
-    app.click("code-activity-explorer");
 }
 
 #[gpui::test]
@@ -519,7 +532,10 @@ fn a_replaced_file_in_project_opens_again(cx: &mut TestAppContext) {
     let (app, project) = opened.parts();
     let (row, started) = (row_of(app, "notes.txt"), operations(app));
     let git = with_a_status(app);
+    let mut voice = Voice::of(app);
     replace_in_project(app, "alpha", "omega");
+    let done = so(Announce::Status, Msg::SearchReplaceDone);
+    assert_eq!(voice.said(app).last(), Some(&done));
     let text = std::fs::read_to_string(project.join("notes.txt")).expect("the replaced file");
     assert_eq!(text, "omega\n", "the replacement reached the disk");
     assert_eq!(operations(app), started, "a replacement lists nothing");
@@ -530,19 +546,86 @@ fn a_replaced_file_in_project_opens_again(cx: &mut TestAppContext) {
     assert_eq!(saved_text(app).as_deref(), Some("omega\n"));
 }
 
+/// Another program writes the file after the preview: the replacement leaves it as it is, and says
+/// its end at once.
+#[gpui::test]
+fn a_replacement_that_refused_a_file_is_said_at_once(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let mut voice = Voice::of(app);
+    preview_a_replacement(app, "alpha", "omega");
+    replace_outside(&project.join("notes.txt"), "alpha again\n");
+    app.click("code-search-replace-confirm");
+    let text = std::fs::read_to_string(project.join("notes.txt")).expect("the other's file");
+    assert_eq!(text, "alpha again\n");
+    let (said, end) = (voice.said(app), so(Announce::Alert, Msg::SearchReplaceDone));
+    assert_eq!(said.last(), Some(&end), "{said:?}");
+}
+
+/// The open tab of a file whose replacement is in doubt says so, with the file's name.
+#[gpui::test]
+fn a_replacement_in_doubt_is_said_of_its_tab(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    app.click(&row_of(app, "notes.txt"));
+    let mut voice = Voice::of(app);
+    preview_a_replacement(app, "alpha", "omega");
+    crate::document_fs::FAIL_AFTER_RENAME.set(true);
+    app.click("code-search-replace-confirm");
+    let lost = named_error("notes.txt", Msg::SearchReplaceLost);
+    let (said, lost) = (voice.said(app), so(Announce::Status, lost));
+    assert!(said.contains(&lost), "{said:?}");
+}
+
+/// A preview that the person gives up, a result whose place a draft no longer shows, and results
+/// that go because the project changed are said as results.
+#[gpui::test]
+fn what_the_search_gives_up_is_said(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    let mut voice = Voice::of(app);
+    let mut says = |app: &mut ViewTest<Workbench>, message: Msg| {
+        let (said, own) = (voice.said(app), so(Announce::Status, message));
+        assert!(said.contains(&own), "{said:?}");
+    };
+    preview_a_replacement(app, "alpha", "omega");
+    app.click("code-search-replace-cancel");
+    says(app, Msg::SearchReplaceCanceled);
+    app.click("code-search-result-0");
+    types(app, "x");
+    app.click("code-search-result-0");
+    says(app, Msg::SearchPreserved);
+    app.click("code-activity-explorer");
+    app.click(&row_of(app, "README.md"));
+    rename_to(app, "other.md");
+    says(app, Msg::SearchTreeChanged);
+}
+
 /// A replacement whose file could not be confirmed tells the tree nothing: the project is listed
 /// again instead.
 #[gpui::test]
 fn a_replacement_in_doubt_lists_the_tree_again(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
+    app.click(&row_of(app, "docs"));
+    let mut voice = Voice::of(app);
     let started = operations(app);
     let git = with_a_status(app);
+    preview_a_replacement(app, "alpha", "omega");
+    // A folder that the project is then listed with again, and refused: nobody asked for it.
+    let bad = verbatim(&project.join("docs").join("bad."));
+    std::fs::write(bad, "").expect("a name the Explorer refuses");
     crate::document_fs::FAIL_AFTER_RENAME.set(true);
-    replace_in_project(app, "alpha", "omega");
+    app.click("code-search-replace-confirm");
+    app.click("code-activity-explorer");
     let text = std::fs::read_to_string(project.join("notes.txt")).expect("the replaced file");
     assert_eq!(text, "omega\n", "the replacement reached the disk");
     assert_eq!(operations(app), started + 1, "the refresh");
+    let docs = id_of(app, "docs");
+    assert!(app.read(|wb, _| wb.explorer.session().error_of(docs).is_some()));
+    let said = voice.said(app);
+    let end = so(Announce::Alert, Msg::SearchReplaceDone);
+    assert_eq!(said.last(), Some(&end), "{said:?}");
     let asked = git.asked();
     assert_eq!(asked[..2], [Request::Status, alone(&["notes.txt"])]);
     app.click(&row_of(app, "notes.txt"));

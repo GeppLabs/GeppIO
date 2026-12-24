@@ -30,7 +30,9 @@ use geppio_core::document::recovery::editor::{
 use geppio_core::document::recovery::storage::StorageError;
 use geppio_core::document::recovery::{Draft, RecoveryStatus, controls};
 use geppio_core::document::registry::{DocumentId, Registry};
-use geppui::{Accessible, AnchorHandle, Metrics, anchor_probe, button, popover};
+use geppui::{
+    Accessible, AnchorHandle, Announce, AutomationId, Metrics, anchor_probe, button, popover,
+};
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div,
@@ -379,7 +381,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         if let Some(feedback) = next.feedback {
-            self.documents.notice = Some(feedback.into());
+            self.documents.notice = Some(crate::said::Notice::done(feedback));
         }
         self.recovery_call(next.call, cx);
     }
@@ -681,12 +683,8 @@ impl Workbench {
                     .line_height(m.px(17.0))
                     .child(paragraph(content.intro))
                     .when_some(content.message, |el, message| {
-                        el.child(
-                            div()
-                                .id("draft-recovery-message")
-                                .accessible_role(gpui::Role::Status)
-                                .child(tr.t(message)),
-                        )
+                        let words = div().automation_id("draft-recovery-message");
+                        el.child(Announce::Status.show(words, tr.t(message)))
                     })
                     .when_some(content.hint, |el, hint| el.child(paragraph(hint)))
                     // The buttons flow inline after the paragraphs, as `.ui-button`s do.

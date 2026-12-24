@@ -35,7 +35,8 @@ use geppio_core::document::history::{self, edit_cost};
 use geppio_core::document::recovery::Draft;
 use geppio_core::document::recovery::coordinator::Captured;
 use geppio_core::document::registry::{DocumentId, Location, Registry, SaveStatus, save_summary};
-use geppio_core::document::status::{self, FeedbackDocument};
+use geppio_core::document::session::DRAFT_REFUSED;
+use geppio_core::document::status;
 use geppio_core::document::{
     DocumentError, DocumentHistoryBudget, DocumentLanguage, EndingsLedger, InvalidChange,
     SESSION_COUNT, TextChange, codec, dialogs, registry,
@@ -46,8 +47,8 @@ use geppui::editor::{
     ChangeKind, CodeEditor, CodeEditorEvent, Editing, EditorChange, EditorColors, EditorStyle,
 };
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, Metrics, Theme, anchor_probe, button, css_weight,
-    menu_item, popover, titled,
+    Accessible, AnchorHandle, Announce, AutomationId, Metrics, Theme, anchor_probe, button,
+    css_weight, menu_item, popover, titled,
 };
 use gpui::{
     AnyElement, App, AppContext, AsyncApp, ClipboardItem, Context, Div, Entity, FocusHandle,
@@ -61,6 +62,7 @@ pub(crate) use crate::document_text::ask;
 use crate::i18n::{Msg, Text};
 use crate::panels::Menu;
 use crate::recovery_view::{CloseRetire, RecoveryUi, resolved_drafts};
+use crate::said::Notice;
 use crate::workbench::Workbench;
 
 /// The pilot note shown under the editor.
@@ -85,11 +87,14 @@ pub struct DocumentUi {
     budget: DocumentHistoryBudget,
     /// Tabs that reached a history limit or needed a repair: history only.
     limited: HashSet<DocumentId>,
+    /// The document whose changes are refused, each one, since the last that was accepted: why
+    /// was said with the first.
+    refused: Option<DocumentId>,
     tab_focus: HashMap<(Side, DocumentId), FocusHandle>,
     /// A disk operation or a native dialog is running.
     pub busy: bool,
     /// The feedback line's notice (`state.notice`).
-    pub notice: Option<Text>,
+    pub(crate) notice: Option<Notice>,
     /// Editor versions produced by the host itself (a refusal's undo or repair): their
     /// change events, which GPUI delivers after the update, are not edits.
     ignored: HashSet<(DocumentId, u64)>,
@@ -129,6 +134,7 @@ impl DocumentUi {
             ledgers: HashMap::new(),
             budget: DocumentHistoryBudget::presentation(),
             limited: HashSet::new(),
+            refused: None,
             tab_focus: HashMap::new(),
             busy: false,
             notice: None,
@@ -465,6 +471,9 @@ async fn decide_release(this: WeakEntity<Workbench>, release: Release, cx: &mut 
     };
     this.update(cx, |this, cx| {
         if close {
+            if answer == dialogs::SAVE {
+                this.say_saved_closing(release.id, cx);
+            }
             this.document_released(
                 release.side,
                 release.id,
@@ -598,8 +607,8 @@ impl Workbench {
                     DocumentError::Unconfirmed,
                     geppio_core::explorer::write::RENAME_UNCONFIRMED,
                 );
-                self.documents.notice =
-                    Some(geppio_core::explorer::write::RENAME_UNCONFIRMED.into());
+                let message = geppio_core::explorer::write::RENAME_UNCONFIRMED;
+                self.documents.notice = Some(Notice::refused(message));
             }
         }
         cx.notify();
@@ -832,9 +841,11 @@ impl Workbench {
                         && self.documents.budget.fits(&key, cost));
                 if !capacity {
                     self.documents.limited.insert(id);
-                    self.documents.notice = Some(history::HISTORY_LIMIT_NOTICE.into());
+                    self.documents.notice = Some(Notice::refused(history::HISTORY_LIMIT_NOTICE));
                 }
-                if capacity && self.documents.registry.propose(id, &candidate.text) {
+                let proposed = capacity && self.documents.registry.propose(id, &candidate.text);
+                if proposed {
+                    self.documents.refused = None;
                     if !candidate.known {
                         self.documents.budget.retain(&key, cost);
                     }
@@ -847,10 +858,10 @@ impl Workbench {
                     if let Some(ledger) = self.documents.ledgers.get_mut(&id) {
                         ledger.record(version, &draft);
                     }
-                    true
-                } else {
-                    false
+                } else if capacity && self.documents.refused.replace(id) != Some(id) {
+                    self.say(Announce::Alert, &DRAFT_REFUSED.into(), cx);
                 }
+                proposed
             }
             Err(_) => false,
         };
@@ -893,7 +904,7 @@ impl Workbench {
             });
             self.document_ignore_since(id, editor, before, cx);
             self.documents.limited.insert(id);
-            self.documents.notice = Some(history::EDIT_REPAIRED_NOTICE.into());
+            self.documents.notice = Some(Notice::refused(history::EDIT_REPAIRED_NOTICE));
         }
         let version = editor.read(cx).alternative_version();
         if let Some(ledger) = self.documents.ledgers.get_mut(&id) {
@@ -1155,13 +1166,11 @@ impl Workbench {
                 }
             }
             let _ = this.update(cx, |this, cx| {
-                let notice = this.documents.notice.take();
-                this.documents.notice = Some(groups::close_tabs_feedback(
-                    closed,
-                    plan.len(),
-                    stopped,
-                    notice.as_ref(),
-                ));
+                let notice = this.documents.notice.take().filter(|_| stopped);
+                let why = notice.as_ref().map(|notice| &notice.text);
+                let text = groups::close_tabs_feedback(closed, plan.len(), stopped, why);
+                let refused = notice.as_ref().is_some_and(Notice::is_refusal);
+                this.documents.notice = Some(Notice::outcome(text, refused));
                 this.document_end(cx);
             });
         })
@@ -1328,6 +1337,7 @@ impl Workbench {
     // ---- operations ------------------------------------------------------------------------
 
     pub(crate) fn document_begin(&mut self, cx: &mut Context<Self>) {
+        self.say_news(cx);
         self.documents.busy = true;
         self.documents.notice = None;
         self.document_sync_editing(cx);
@@ -1347,6 +1357,7 @@ impl Workbench {
         if self.documents_disabled() {
             return;
         }
+        self.say_news(cx);
         self.documents.notice = None;
         // The untitled name is rendered once: from then on it is the document's name.
         match self
@@ -1359,7 +1370,7 @@ impl Workbench {
                 self.documents_view(Some(id), cx);
                 self.documents_changed(cx);
             }
-            Err(code) => self.documents.notice = Some(code.message().into()),
+            Err(code) => self.documents.notice = Some(Notice::refused(code.message())),
         }
         self.document_sync_editing(cx);
         cx.notify();
@@ -1461,7 +1472,7 @@ impl Workbench {
                 }
             }
             Err((_, message)) => {
-                self.documents.notice = Some(message.into());
+                self.documents.notice = Some(Notice::refused(message));
                 Err(None)
             }
         };
@@ -1484,7 +1495,7 @@ impl Workbench {
         let (opened, location) = match result {
             Ok(value) => value,
             Err(code) => {
-                self.documents.notice = Some(code.message().into());
+                self.documents.notice = Some(Notice::refused(code.message()));
                 return false;
             }
         };
@@ -1501,7 +1512,7 @@ impl Workbench {
             return true;
         }
         if let Err(code) = self.documents.registry.admit(opened.evidence.bytes.len()) {
-            self.documents.notice = Some(code.message().into());
+            self.documents.notice = Some(Notice::refused(code.message()));
             return false;
         }
         let Opened {
@@ -1683,7 +1694,10 @@ impl Workbench {
                     this.recovery_retire(vec![id], captured, resolved, cx);
                     this.documents_changed(cx);
                 }
-                this.document_end(cx)
+                this.document_end(cx);
+                if end == SaveEnd::Done {
+                    this.say_saved(cx);
+                }
             });
         })
         .detach();
@@ -1737,15 +1751,13 @@ impl Workbench {
                         (name, *status)
                     })
                     .collect();
-                let failure = this
-                    .documents
-                    .notice
-                    .clone()
-                    .filter(|_| statuses.iter().any(|(_, s)| *s == SaveStatus::Failed));
-                this.documents.notice = save_summary(&entries).map(|summary| match failure {
-                    Some(failure) => Text::with(Msg::DocumentsSaveAllFailure, [summary, failure]),
+                let failed = statuses.iter().any(|(_, s)| *s == SaveStatus::Failed);
+                let failure = this.documents.notice.take().filter(|_| failed);
+                let summary = save_summary(&entries).map(|summary| match failure {
+                    Some(why) => Text::with(Msg::DocumentsSaveAllFailure, [summary, why.text]),
                     None => summary,
                 });
+                this.documents.notice = summary.map(|text| Notice::outcome(text, failed));
                 let resolved_ids: Vec<DocumentId> = statuses
                     .iter()
                     .filter(|(_, s)| matches!(s, SaveStatus::Saved | SaveStatus::Clean))
@@ -1768,7 +1780,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.document_take_disk(id, evidence, decoded.text, decoded.bom, cx);
-        self.documents.notice = Some(registry::RELOADED.into());
+        self.documents.notice = Some(Notice::done(registry::RELOADED));
     }
 
     /// A new confirmed disk state replaces document `id`'s draft (a reload, by the person or
@@ -1913,11 +1925,12 @@ impl Workbench {
         if let Some(binding) = binding {
             let id = DocumentId(binding.document);
             if self.documents.registry.get(id).is_some() {
-                self.documents.registry.set_error(
-                    id,
-                    DocumentError::Unconfirmed,
-                    replace::texts::LOST,
-                );
+                let lost = replace::texts::LOST;
+                let documents = &mut self.documents;
+                (documents.registry).set_error(id, DocumentError::Unconfirmed, lost);
+                if documents.current_id() == Some(id) {
+                    self.disk_tell(id, Announce::Status, lost, cx);
+                }
             }
         }
         self.documents.disk_version += 1;
@@ -2263,11 +2276,10 @@ impl Workbench {
             });
         let group_tools = self.document_group_tools(width, disabled, m, cx);
         let groups_area = self.document_groups(width, disabled, m, t, cx);
-        let feedback = self.document_feedback();
+        let words = div().automation_id("code-editor-feedback").min_w_0();
+        let words = Announce::Quiet.show(words, tr.text(&self.document_feedback()));
         let show_copy = active.as_ref().is_some_and(|d| d.error.is_some());
         let feedback_row = div()
-            .id("code-editor-feedback")
-            .accessible_role(gpui::Role::Status)
             .flex()
             .flex_none()
             .flex_wrap()
@@ -2280,7 +2292,7 @@ impl Workbench {
             .border_color(t.border)
             .text_size(m.px(12.0))
             .line_height(m.px(16.0))
-            .child(div().min_w_0().child(tr.text(&feedback)))
+            .child(words)
             .when(show_copy, |el| {
                 el.child(
                     button("code-editor-copy-draft")
@@ -2290,7 +2302,7 @@ impl Workbench {
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(d) = this.documents.current() {
                                 cx.write_to_clipboard(ClipboardItem::new_string(d.draft.clone()));
-                                this.documents.notice = Some(COPIED.into());
+                                this.documents.notice = Some(Notice::done(COPIED));
                                 cx.notify();
                             }
                         })),
@@ -2677,22 +2689,6 @@ impl Workbench {
                     ),
             )
             .into_any_element()
-    }
-
-    /// The feedback line: an operation, a notice, the error, else the document's state.
-    pub(crate) fn document_feedback(&self) -> Text {
-        let active = self.documents.current();
-        status::feedback_label(
-            self.documents.busy,
-            self.documents.notice.as_ref(),
-            self.document_error(),
-            false,
-            active.map(|d| FeedbackDocument {
-                untitled: d.untitled,
-                bom: d.bom,
-                dirty: d.dirty(),
-            }),
-        )
     }
 
     /// A group's tab strip (`role="tablist"`, "Arquivos abertos", or "Arquivos do grupo

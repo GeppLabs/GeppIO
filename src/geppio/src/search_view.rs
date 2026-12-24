@@ -43,7 +43,9 @@ use geppio_core::search::scan::{Job, Page, SearchData, SearchMatch, Slot, System
 use geppio_core::search::{
     self, Filters, SEARCH_LIMITS, Status, excluded_directories, inside_git, texts, valid_query,
 };
-use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, button, checkbox, disclosure};
+use geppui::{
+    Accessible, Announce, AutomationId, Metrics, TextField, Theme, button, checkbox, disclosure,
+};
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, Hsla, InteractiveElement, IntoElement,
     ParentElement, Rgba, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task,
@@ -51,12 +53,15 @@ use gpui::{
 };
 
 use crate::floating::Kind;
-use crate::i18n::{Msg, Text};
+use crate::i18n::Msg;
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
+use crate::said::Notice;
 use crate::search_fs::{self, OpenFailure, Target, Witness};
 use crate::search_results::result_row;
 use crate::signal::Signal;
 use crate::workbench::Workbench;
+
+mod messages;
 
 /// Where the search panel is shown; each keeps its own fields, disclosures and scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,7 +194,7 @@ pub struct SearchUi {
     /// The last page without its items (its counts and reason).
     pub page: Option<Page>,
     pub matches: Vec<SearchMatch>,
-    pub feedback: Option<Text>,
+    pub(crate) feedback: Option<Notice>,
     /// The window's one scanner: the current job, and whether a scan task still runs.
     scanner: Slot<SearchData<Witness>>,
     /// The search's submitted case option and filters (`submittedCase`, `submittedFilters`).
@@ -425,11 +430,16 @@ impl Workbench {
             cx.notify();
             return;
         }
+        let before = s.invalid(which);
         match which {
             Field::Query => s.query = text.clone(),
             Field::Path => s.filters.path = text.clone(),
             Field::Extensions => s.filters.extensions = text.clone(),
             Field::Replacement => {}
+        }
+        // Said when the text stops being valid, not with each key after that.
+        if let (None, Some(invalid)) = (before, s.invalid(which)) {
+            self.say(Announce::Status, &invalid.into(), cx);
         }
         for other in Surface::ALL.into_iter().filter(|s| *s != surface) {
             let twin = self.search.surfaces[other.index()].field(which).clone();
@@ -467,6 +477,7 @@ impl Workbench {
         if !self.search_startable() {
             return;
         }
+        self.say_news(cx);
         let s = &mut self.search;
         s.invalidate();
         s.idle();
@@ -494,7 +505,7 @@ impl Workbench {
         self.search.waiting = false;
         let refused = |this: &mut Self| {
             this.search.status = Status::Failed;
-            this.search.feedback = Some(texts::UNAVAILABLE.into());
+            this.search.feedback = Some(Notice::refused(texts::UNAVAILABLE));
         };
         let Some((root, store)) = grant.filter(|(root, _)| Some(*root) == self.search.root) else {
             refused(self);
@@ -569,6 +580,7 @@ impl Workbench {
         }
         let job = self.search.scanner.current()?;
         let s = &mut self.search;
+        let ran = s.searching();
         let mut page = job.batch(s.matches.len());
         s.matches.extend(std::mem::take(&mut page.items));
         s.status = match page.status {
@@ -578,6 +590,17 @@ impl Workbench {
         };
         let more = page.more;
         s.page = Some(page);
+        // The counts of a search that runs are only read: its end is said.
+        if ran
+            && !s.searching()
+            && let Some(line) = s.line()
+        {
+            let how = match s.status {
+                Status::Failed => Announce::Alert,
+                _ => Announce::Status,
+            };
+            self.say(how, &line, cx);
+        }
         cx.notify();
         Some(more)
     }
@@ -588,6 +611,7 @@ impl Workbench {
         if !self.search.can_cancel() {
             return;
         }
+        self.say_news(cx);
         let s = &mut self.search;
         s.feedback = None;
         let Some(job) = s.scanner.current() else {
@@ -619,17 +643,18 @@ impl Workbench {
         s.idle();
         s.root = root;
         if mutated && had_page {
-            s.feedback = Some(texts::TREE_CHANGED.into());
+            s.feedback = Some(Notice::done(texts::TREE_CHANGED));
         }
         cx.notify();
     }
 
-    /// `expired(feedback)`: the job's root no longer validates; the results go.
+    /// `expired(feedback)`: the job's root no longer validates; the results go. The editor's line
+    /// says why.
     fn search_expired(&mut self, feedback: Msg) {
         let s = &mut self.search;
         s.invalidate();
         s.idle();
-        s.feedback = Some(feedback.into());
+        s.feedback = Some(Notice::shown(feedback));
     }
 
     /// The window is closing: the search and the Quick Open inventory are revoked at once
@@ -658,7 +683,7 @@ impl Workbench {
         };
         // The grant must still be the root the session and the job belong to.
         if Some(root) != self.search.root || Some(root) != self.search.job_root {
-            self.search.feedback = Some(texts::STALE_RESULT.into());
+            self.search.feedback = Some(Notice::refused(texts::STALE_RESULT));
             cx.notify();
             return;
         }
@@ -701,7 +726,7 @@ impl Workbench {
         let outcome = match result {
             Err(OpenFailure::Expired) => {
                 let message = DocumentError::Stale.message();
-                self.documents.notice = Some(message.into());
+                self.documents.notice = Some(Notice::refused(message));
                 if current {
                     self.search_expired(message);
                 }
@@ -712,10 +737,7 @@ impl Workbench {
                     OpenFailure::Document(code) => code.message(),
                     _ => texts::STALE_RESULT,
                 };
-                self.documents.notice = Some(message.into());
-                if current {
-                    self.search.feedback = Some(message.into());
-                }
+                self.search_open_refused(message, current);
                 None
             }
             Ok((opened, names)) => {
@@ -726,10 +748,7 @@ impl Workbench {
                 match self.document_adopt_found(opened, location, Some(&target.2), cx) {
                     Ok(adopted) => Some(adopted),
                     Err(message) => {
-                        self.documents.notice = Some(message.into());
-                        if current {
-                            self.search.feedback = Some(message.into());
-                        }
+                        self.search_open_refused(message, current);
                         None
                     }
                 }
@@ -740,7 +759,7 @@ impl Workbench {
             && current
         {
             let shown = self.document_reveal(id, (found.line, found.column, found.length), cx);
-            self.search.feedback = (!shown).then(|| texts::PRESERVED.into());
+            self.search.feedback = (!shown).then(|| Notice::done(texts::PRESERVED));
         }
         cx.notify();
     }
@@ -815,6 +834,7 @@ impl Workbench {
         if self.replace_unavailable().is_some() {
             return;
         }
+        self.say_news(cx);
         let generation = self.search.generation;
         let version = self.search.review.begin_prepare();
         self.search.plan = None;
@@ -822,7 +842,7 @@ impl Workbench {
         cx.notify();
         let refuse = |this: &mut Self, message: Msg| {
             if this.search.review.finish_prepare(version, None) {
-                this.search.feedback = Some(message.into());
+                this.search.feedback = Some(Notice::refused(message));
             }
         };
         if self.documents.busy || self.explorer_writing_now() || self.git.index_writing() {
@@ -933,7 +953,7 @@ impl Workbench {
                 Some(Err(ReviewFailure::Excluded(reason))) => *excluded = Some(reason),
                 Some(Err(ReviewFailure::Expired)) | None => {
                     if self.search.review.finish_prepare(version, None) {
-                        self.search.feedback = Some(replace::texts::EXPIRED.into());
+                        self.search.feedback = Some(Notice::refused(replace::texts::EXPIRED));
                     }
                     cx.notify();
                     return;
@@ -984,11 +1004,11 @@ impl Workbench {
         let s = &mut self.search;
         if s.review.applying {
             s.review.stop_requested = true;
-            s.feedback = Some(replace::texts::INTERRUPTING.into());
+            s.feedback = Some(Notice::done(replace::texts::INTERRUPTING));
         } else {
             let change = s.review.cancel();
             if s.reviewed(change) {
-                s.feedback = Some(replace::texts::CANCELED.into());
+                s.feedback = Some(Notice::done(replace::texts::CANCELED));
             }
         }
         cx.notify();
@@ -1010,13 +1030,14 @@ impl Workbench {
         let Some(pending) = self.search.review.begin_apply() else {
             return;
         };
+        self.say_news(cx);
         let generation = self.search.generation;
         let live = Arc::new(AtomicBool::new(true));
         self.search.apply_live = Some(live.clone());
         self.search.feedback = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let mut uncertain = false;
+            let (mut uncertain, mut refused) = (false, false);
             for file in pending {
                 let outcome = Self::replace_file(&this, generation, file, &live, cx).await;
                 let go_on = this
@@ -1028,6 +1049,7 @@ impl Workbench {
                             return false;
                         }
                         uncertain |= outcome.uncertain();
+                        refused |= matches!(outcome, Outcome::Refused(_));
                         let go_on = this.search.review.record(file, outcome);
                         cx.notify();
                         go_on
@@ -1043,10 +1065,12 @@ impl Workbench {
                     this.search.plan = None;
                     this.search.apply_live = None;
                     this.search.review.finish_apply();
-                    this.search.feedback = Some(replace::texts::DONE.into());
+                    let refused = refused || uncertain;
+                    let done = Notice::outcome(replace::texts::DONE, refused);
+                    this.search.feedback = Some(done);
                     // The tree was told of every file confirmed: only a doubt lists it again.
                     if uncertain {
-                        this.explorer_refresh(cx);
+                        this.explorer_refresh_unasked(cx);
                     }
                 }
                 cx.notify();
@@ -1358,24 +1382,17 @@ impl Workbench {
                 .disabled(unavailable.is_some())
                 .on_click(cx.listener(|this, _, _, cx| this.replace_prepare(cx))),
         );
-        let note: Option<AnyElement> = if review.preparing {
-            Some(
-                div()
-                    .id(id("preparing"))
-                    .accessible_role(gpui::Role::Status)
-                    .my(m.px(8.0))
-                    .child(tr.t(replace::texts::PREPARING))
-                    .into_any_element(),
-            )
+        let note = if review.preparing {
+            Some(("preparing", replace::texts::PREPARING))
         } else {
-            unavailable.filter(|_| !applying).map(|reason| {
-                div()
-                    .id(id("unavailable"))
-                    .my(m.px(8.0))
-                    .child(tr.t(reason))
-                    .into_any_element()
-            })
+            unavailable
+                .filter(|_| !applying)
+                .map(|reason| ("unavailable", reason))
         };
+        let note = note.map(|(part, text)| {
+            let words = div().automation_id(id(part)).my(m.px(8.0));
+            Announce::Quiet.show(words, tr.t(text)).into_any_element()
+        });
         let region = review.preview.as_ref().map(|preview| {
             // The header with the query and the replacement as code.
             let parts = replace::header_pieces(
@@ -1556,8 +1573,10 @@ impl Workbench {
             focused(&ui.path),
             focused(&ui.extensions),
         );
-        let query_invalid = !s.query.is_empty() && !valid_query(&s.query);
-        let filters_valid = s.filters.valid();
+        // The panel's messages are only read: the window says each when it comes.
+        let words = |part: &str, text: SharedString| {
+            Announce::Quiet.show(div().automation_id(id(part)).mt(m.px(8.0)), text)
+        };
         let filters = div()
             .flex()
             .flex_col()
@@ -1584,13 +1603,11 @@ impl Workbench {
                 id("extensions-cover"),
                 search_input(&ui.extensions, extensions_focused, m, t),
             ))
-            .when(!filters_valid, |el| {
+            .when_some(s.invalid(Field::Path), |el, invalid| {
                 el.child(
                     div()
-                        .id(id("filters-alert"))
-                        .accessible_role(gpui::Role::Alert)
-                        .my(m.px(8.0))
-                        .child(tr.t(texts::FILTERS_INVALID)),
+                        .mb(m.px(8.0))
+                        .child(words("filters-alert", tr.t(invalid))),
                 )
             });
         let match_case = s.match_case;
@@ -1641,8 +1658,12 @@ impl Workbench {
                 id("query-cover"),
                 search_input(&ui.query, query_focused, m, t),
             ))
-            .when(query_invalid, |el| {
-                el.child(div().my(m.px(8.0)).child(tr.t(texts::QUERY_INVALID)))
+            .when_some(s.invalid(Field::Query), |el, invalid| {
+                el.child(
+                    div()
+                        .mb(m.px(8.0))
+                        .child(words("query-alert", tr.t(invalid))),
+                )
             })
             .child(
                 div()
@@ -1674,15 +1695,6 @@ impl Workbench {
                     .child(filters),
             )
             .child(actions);
-        let status = (!s.submitted.is_empty()).then(|| {
-            search::status_line(
-                s.status,
-                &s.submitted,
-                s.page
-                    .as_ref()
-                    .map(|p| (p.found, p.files, p.skipped, p.reason)),
-            )
-        });
         let mark = mix(t.accent, t.surface, 0.42);
         let include = ui.replace_open;
         let (applying_rows, focus) = (s.review.applying, self.controls);
@@ -1711,7 +1723,7 @@ impl Workbench {
             .p(m.px(10.0))
             .child(form)
             .when(s.root.is_none(), |el| {
-                el.child(div().mt(m.px(8.0)).child(tr.t(texts::NO_PROJECT)))
+                el.child(words("no-project", tr.t(texts::NO_PROJECT)))
             })
             .child(
                 div()
@@ -1735,23 +1747,11 @@ impl Workbench {
                         ),
                 ),
             )
-            .when_some(status, |el, line| {
-                el.child(
-                    div()
-                        .id(id("status"))
-                        .accessible_role(gpui::Role::Status)
-                        .mt(m.px(8.0))
-                        .child(tr.text(&line)),
-                )
+            .when_some(s.line(), |el, line| {
+                el.child(words("status", tr.text(&line)))
             })
-            .when_some(s.feedback.as_ref(), |el, feedback| {
-                el.child(
-                    div()
-                        .id(id("feedback"))
-                        .accessible_role(gpui::Role::Alert)
-                        .mt(m.px(8.0))
-                        .child(tr.text(feedback)),
-                )
+            .when_some(s.feedback.as_ref(), |el, notice| {
+                el.child(words("feedback", tr.text(&notice.text)))
             })
             .children(replace)
             .children(results);
@@ -1788,7 +1788,7 @@ impl Workbench {
             "reason": s.page.as_ref().and_then(|p| p.reason).map(|reason| tr.t(reason)),
             "results": s.matches.len(),
             "first": s.matches.first().map(|m| format!("{} {}:{}", m.file, m.line, m.column)),
-            "feedback": s.feedback.as_ref().map(|feedback| tr.text(feedback)),
+            "feedback": s.feedback.as_ref().map(|notice| tr.text(&notice.text)),
             "matchCase": s.match_case,
             "window": self.floating.is_open(Kind::Search),
             "replace": self.trace_replace(),

@@ -3,12 +3,13 @@
 //! portable record with ambiguous bindings.
 use geppio_core::layout::Region;
 use geppio_core::workbench::portable_compositions::portable_dependencies;
-use geppui::{DialogButtonKind, Metrics, Theme, css_weight, dialog, dialog_button};
+use geppui::{Announce, DialogButtonKind, Metrics, Theme, css_weight, dialog, dialog_button};
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div,
     prelude::FluentBuilder,
 };
 
+use crate::compositions_controls::message_line;
 use crate::compositions_view::{Mapping, text_input, thumbnail};
 use crate::i18n::{Msg, Text, Tr};
 use crate::identity::kebab;
@@ -39,15 +40,17 @@ impl Workbench {
             &preview.record,
         );
         let record = &preview.record;
-        let status: SharedString = if stale {
-            tr.t(Msg::CompositionsDependenciesChanged)
+        // What the toast says shows here too; the dialog says what nothing else shows.
+        let (how, status): (Announce, SharedString) = if stale {
+            (Announce::Status, tr.t(Msg::CompositionsDependenciesChanged))
         } else if full {
-            tr.t(Msg::CompositionsLimitReached)
+            (Announce::Status, tr.t(Msg::CompositionsLimitReached))
         } else {
-            match &self.edit.toast {
+            let message = match &self.edit.toast {
                 Some((Some(message), at)) if *at >= preview.opened_at => tr.text(message),
                 _ => SharedString::default(),
-            }
+            };
+            (Announce::Quiet, message)
         };
         let working = self.compositions.working;
         let thumb = div()
@@ -170,8 +173,7 @@ impl Workbench {
                                 .on_click(cx.listener(|this, _, _, cx| this.refresh_import(cx))),
                         )
                     })
-                    // `<p role="status">`: an empty one has no height but keeps its flex gap.
-                    .child(div().when(!status.is_empty(), |el| el.child(status)))
+                    .child(message_line("composition-import-status", how, status))
                     // `.custom-bar-actions`: Cancelar is a 36px `.tool-button`, the submit a
                     // `.plugins-button` (min-height 32, 13px/650, its own 11px margin-left).
                     .child(
@@ -224,10 +226,14 @@ impl Workbench {
                 .iter()
                 .any(|(k, v)| *k == d.key && !v.is_empty())
         });
-        let status = if stale {
-            tr.t(Msg::CompositionsPresentationsChanged)
+        // What the toast says shows here too; the dialog says what nothing else shows.
+        let (how, status) = if stale {
+            (
+                Announce::Status,
+                tr.t(Msg::CompositionsPresentationsChanged),
+            )
         } else {
-            self.latest_message(tr)
+            (Announce::Quiet, self.latest_message(tr))
         };
         let choose = tr.t(Msg::CompositionsMappingChoose);
         dialog("composition-mapping", tr.t(Msg::CompositionsMappingTitle))
@@ -285,9 +291,7 @@ impl Workbench {
                         )),
                     )
             }))
-            // `<p role="status">`: empty (the message is cleared as the dialog opens) it has no
-            // height.
-            .child(div().when(!status.is_empty(), |el| el.child(status)))
+            .child(message_line("composition-mapping-status", how, status))
             .child(
                 div()
                     .mt(m.px(22.0))

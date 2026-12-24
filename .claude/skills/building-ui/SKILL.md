@@ -22,6 +22,16 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 - an accessibility role, name and state;
 - its label from the application's text (see the `writing-text` skill), never a literal in a library.
 
+## Every message has one way to be said
+
+- The window has one voice, an element outside the panels (`src/geppio/src/said.rs` over `geppui::Announcer`): it says a message when the thing happens, once however many places show it, and also when none does. A message that a place keeps is a `Notice` (`refused`, `done`, or `shown` when another message says its words); one that leaves nothing on screen is said with `Workbench::say`.
+- Where a message is drawn it is only read: `Announce::Quiet` on its element, or on a component that takes one (a message bar, the toast). It gives the role, the name and the setting together; a role or a setting alone says nothing, and `xtask check` refuses one given by hand.
+- `Alert`, at once: why something the person asked for was not done. `Status`, after what is being said: what an operation did. Nothing: what comes and goes by itself ("Loading…", a count that runs, the state of a document).
+- Only what a person opens and finds once, a menu, a dialog or the reports' window, says its own message where it is drawn (`Announce::say` on that element).
+- A message about a file or a folder that the person may not be looking at names it. What a program can repeat many times a second is said once, and again when it has rested (`document_follow/news.rs`).
+- A control stays outside the element that is said: its name would be said with the message.
+- In a test, `testkit::tests_said::Voice` gives what the window said, and `says` how an element is said.
+
 ## Behaviour
 
 - No I/O, process start or waiting in `render`, event handlers or `cx.update`; use the background executor and deliver the result as an event (see the `guarding-performance` skill).

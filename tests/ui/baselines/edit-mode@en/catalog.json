@@ -302,6 +302,14 @@
       "states": []
     },
     {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Edit the composition. Save edits confirms a checkpoint; Finish ends the session.",
+      "role": "status",
+      "states": []
+    },
+    {
       "bounds": [8.0, 607.0, 32.0, 32.0],
       "id": "saved-bars",
       "name": "Saved bars",

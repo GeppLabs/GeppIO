@@ -15,17 +15,19 @@
 use std::time::Duration;
 
 use geppio_core::explorer::limits::PAGE;
-use geppio_core::explorer::{ExplorerFs, Flow, NodeId};
+use geppio_core::explorer::{ExplorerError, ExplorerFs, Flow, NodeId};
+use geppui::Announce;
 use geppui::testing::ViewTest;
 use gpui::{Role, SharedString, TestAppContext};
 use serde_json::json;
 
 use super::tests::assert_ids_are_sound;
 use super::tests_explorer::{TR, agree, element, focus_tree, id_of, open_project, refused, row_of};
+use super::tests_said::{Voice, says, so};
 use crate::explorer_listing::{Listing, PROGRESS};
 use crate::explorer_tree::{ID, INLINE};
 use crate::explorer_view::Closing;
-use crate::i18n::{Msg, Text};
+use crate::i18n::{Msg, Text, TextArg};
 use crate::workbench::Workbench;
 
 /// Makes `name/` with `files` files in the project folder.
@@ -74,16 +76,12 @@ fn state(app: &ViewTest<Workbench>) -> serde_json::Value {
     app.read(|wb, _| wb.trace_explorer_listing())
 }
 
-/// The status line under the tree as the last frame drew it (`explorer-feedback`): checked to
-/// be a status, and its name, which is its text (none while it stays empty). `None` when the
-/// line is not there.
-fn status(app: &mut ViewTest<Workbench>) -> Option<Option<SharedString>> {
-    if !app.exists("explorer-feedback") {
-        return None;
-    }
-    let line = element(app, "explorer-feedback");
-    assert_eq!(line.role, Some(Role::Status));
-    Some(line.name)
+/// The text of the status line under the tree (`explorer-feedback`), which is only read; none when
+/// the line is not there.
+pub(super) fn status(app: &mut ViewTest<Workbench>) -> Option<SharedString> {
+    let (how, text) = says(app, "explorer-feedback")?;
+    assert_eq!(how, Announce::Quiet, "{text}");
+    Some(text)
 }
 
 pub(super) fn line(folder: NodeId) -> String {
@@ -137,10 +135,10 @@ fn the_stop_button_ends_a_listing_and_the_folder_stays_closed(cx: &mut TestAppCo
     app.click(&row_of(app, "big"));
     assert!(app.read(|wb, _| wb.explorer.busy));
     let listing = in_flight(app);
-    assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerLoading))));
+    assert_eq!(status(app), Some(TR.t(Msg::ExplorerLoading)));
     assert!(!app.exists(&line(big)));
     // The first report: the folder shows its progress row, a tree item the keys reach, with
-    // Stop named after the folder; the status line stays, empty.
+    // Stop named after the folder, in place of the status line.
     report(app, &listing, big, 8);
     let row = element(app, &line(big));
     assert_eq!((row.role, row.level), (Some(Role::TreeItem), Some(3)));
@@ -151,7 +149,7 @@ fn the_stop_button_ends_a_listing_and_the_folder_stays_closed(cx: &mut TestAppCo
         !button.states.contains(&"disabled"),
         "Stop acts while the Explorer is busy"
     );
-    assert_eq!(status(app), Some(None), "the status line stays, empty");
+    assert_eq!(status(app), None);
     let expected = json!({"folder": "big", "count": 8, "stopped": false, "announced": null});
     assert_eq!(state(app), expected);
     let whole = app.update(|wb, window, cx| wb.app_state(0.0, window, cx));
@@ -182,7 +180,7 @@ fn the_stop_button_ends_a_listing_and_the_folder_stays_closed(cx: &mut TestAppCo
     );
     assert_eq!(listed(app, big), None);
     let stopped = TR.t(Msg::ExplorerListingStopped);
-    assert_eq!(status(app), Some(Some(stopped)));
+    assert_eq!(status(app), Some(stopped));
     let expected = json!({"folder": null, "count": 0, "stopped": true, "announced": null});
     assert_eq!(state(app), expected);
     agree(app);
@@ -207,7 +205,7 @@ fn only_a_listing_that_takes_a_while_shows_its_progress_row(cx: &mut TestAppCont
     app.click("explorer-refresh");
     let (quick, long) = (id_of(app, "quick"), id_of(app, "long"));
     let step = Duration::from_millis(100);
-    let loading = Some(Some(TR.t(Msg::ExplorerLoading)));
+    let loading = Some(TR.t(Msg::ExplorerLoading));
     pause(app);
     app.click(&row_of(app, "quick"));
     let listing = in_flight(app).stepping(step);
@@ -236,7 +234,7 @@ fn only_a_listing_that_takes_a_while_shows_its_progress_row(cx: &mut TestAppCont
     assert!(!app.exists(&line(long)));
     assert_eq!(listed(app, long), None);
     let stopped = TR.t(Msg::ExplorerListingStopped);
-    assert_eq!(status(app), Some(Some(stopped)));
+    assert_eq!(status(app), Some(stopped));
     agree(app);
 }
 
@@ -315,15 +313,15 @@ fn progress_from_a_superseded_listing_is_dropped(cx: &mut TestAppContext) {
     assert_ne!(second.ticket(), first.ticket());
     report(app, &first, big, 32);
     assert_eq!(state(app)["folder"], serde_json::Value::Null);
-    assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerLoading))));
+    assert_eq!(status(app), Some(TR.t(Msg::ExplorerLoading)));
     // A report about a folder that is not a row shows on the line under the tree, with
-    // Stop; the status line stays, empty.
+    // Stop, in place of the status line.
     let elsewhere = NodeId(1 << 40);
     report(app, &second, elsewhere, 4);
     assert_eq!(state(app)["folder"], serde_json::Value::Null);
     assert_eq!(state(app)["count"], 4);
     assert!(app.exists(&stop(elsewhere)));
-    assert_eq!(status(app), Some(None));
+    assert_eq!(status(app), None);
     // Its own show, under the open folder and above its listing; the line goes.
     report(app, &second, big, 4);
     assert!(!app.exists(&stop(elsewhere)));
@@ -374,20 +372,24 @@ fn a_listing_that_showed_progress_announces_its_count(cx: &mut TestAppContext) {
     refused(&project, "huge");
     app.click("explorer-refresh");
     let (big, one, huge) = (id_of(app, "big"), id_of(app, "one"), id_of(app, "huge"));
+    let mut voice = Voice::of(app);
     pause(app);
     app.click(&row_of(app, "big"));
     let listing = in_flight(app);
     report(app, &listing, big, 8);
-    // It ends listed: the status line, which was there all along, says how many items it
-    // listed; a screen reader hears it.
+    assert_eq!(voice.said(app), [], "the progress is only read");
+    // It ends listed: the status line shows how many items it listed, and the window says it.
     release(app);
     assert_eq!(listed(app, big), Some(20));
-    assert_eq!(status(app), Some(Some(listed_text(20))));
+    assert_eq!(status(app), Some(listed_text(20)));
+    let count = (Announce::Status, listed_text(20));
+    assert_eq!(voice.said(app), [count]);
     assert_eq!(state(app)["announced"], json!(listed_text(20)));
     // The next operation clears it; one that showed no progress says nothing.
     resume(app);
     app.click("explorer-refresh");
     assert_eq!(status(app), None);
+    assert_eq!(voice.said(app), []);
     // One item (`big` folded first, so the others are in view).
     app.click(&row_of(app, "big"));
     pause(app);
@@ -395,10 +397,11 @@ fn a_listing_that_showed_progress_announces_its_count(cx: &mut TestAppContext) {
     let listing = in_flight(app);
     report(app, &listing, one, 1);
     release(app);
-    assert_eq!(status(app), Some(Some(listed_text(1))));
+    assert_eq!(status(app), Some(listed_text(1)));
     assert_eq!(listed_text(1), TR.f(Msg::ExplorerListedOne, &["1"]));
-    // A listing that showed progress and was then refused says nothing: its refusal shows
-    // under the folder.
+    assert_eq!(voice.said(app), [(Announce::Status, listed_text(1))]);
+    // A listing that showed progress and was then refused has no count: its refusal shows under
+    // the folder, and is said.
     app.click(&row_of(app, "huge"));
     let listing = in_flight(app);
     report(app, &listing, huge, 8);
@@ -406,6 +409,9 @@ fn a_listing_that_showed_progress_announces_its_count(cx: &mut TestAppContext) {
     assert!(app.read(|wb, _| wb.explorer.session().error_of(huge).is_some()));
     assert_eq!(status(app), None);
     assert_eq!(state(app)["announced"], serde_json::Value::Null);
+    let why = ExplorerError::Unsupported.text();
+    let refused = Text::with(Msg::ExplorerRowTitle, ["huge".into(), TextArg::from(why)]);
+    assert_eq!(voice.said(app), [so(Announce::Alert, refused)]);
 }
 
 #[gpui::test]
@@ -427,7 +433,7 @@ fn a_stopped_refresh_keeps_an_open_folder_as_it_was(cx: &mut TestAppContext) {
     app.click(&stop(big));
     resume(app);
     // No count; the folder open with the rows it had; no progress row.
-    assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerListingStopped))));
+    assert_eq!(status(app), Some(TR.t(Msg::ExplorerListingStopped)));
     assert_eq!(state(app)["announced"], serde_json::Value::Null);
     assert_eq!(expanded(app, big), (true, true));
     assert_eq!(listed(app, big), Some(20));
@@ -454,7 +460,7 @@ fn a_folder_s_progress_row_goes_when_its_listing_ends(cx: &mut TestAppContext) {
     app.settle();
     assert!(!app.exists(&line(big)));
     assert_eq!(state(app)["folder"], serde_json::Value::Null);
-    assert_eq!(status(app), Some(Some(TR.t(Msg::ExplorerLoading))));
+    assert_eq!(status(app), Some(TR.t(Msg::ExplorerLoading)));
     assert_eq!(expanded(app, big), (true, true));
     agree(app);
     // The end of another folder's listing takes no row away.
@@ -462,10 +468,10 @@ fn a_folder_s_progress_row_goes_when_its_listing_ends(cx: &mut TestAppContext) {
     listing.report_end(NodeId(1 << 40), 3);
     app.settle();
     assert!(app.exists(&line(big)));
-    // The operation ends listed: the count of the listing that showed progress is said.
+    // The operation ends listed: the count of the listing that showed progress shows.
     resume(app);
     assert_eq!(listed(app, big), Some(20));
-    assert_eq!(status(app), Some(Some(listed_text(20))));
+    assert_eq!(status(app), Some(listed_text(20)));
     agree(app);
 }
 

@@ -18,6 +18,9 @@
 //! ([`ExplorerSession::shown_children`], [`ExplorerSession::shown_child`],
 //! [`ExplorerSession::parent`], [`ExplorerSession::node`], [`ExplorerSession::path`]) without
 //! building every row, and [`ExplorerSession::revision`] tells when those rows changed.
+//!
+//! The session's two messages stay until they are replaced; [`ExplorerSession::news`] gives each
+//! one once, for whoever says it aloud.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -62,6 +65,14 @@ fn placed<'a>(
     Some((folder, listing.get(at)?))
 }
 
+/// A message of the session, the one time it is news ([`ExplorerSession::news`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct News {
+    pub text: Text,
+    /// It says why something that was asked for was not done.
+    pub refused: bool,
+}
+
 /// The shared navigation state (`ExplorerState` plus the session's `focus` and `scroll`).
 #[derive(Clone, Debug, Default)]
 pub struct ExplorerSession {
@@ -87,6 +98,8 @@ pub struct ExplorerSession {
     active: Option<NodeId>,
     disk_version: u64,
     mutation_notice: Option<Text>,
+    /// The panel's message and the last write's, until [`news`](Self::news) gave them.
+    news: [Option<News>; 2],
     focus: Option<NodeId>,
     scroll: f64,
 }
@@ -160,11 +173,26 @@ impl ExplorerSession {
     /// Replaces the panel-level message (a project operation's refusal, or `None` when one
     /// starts).
     pub fn set_error(&mut self, error: Option<Text>) {
+        self.news[0] = error.clone().map(|text| {
+            // Who stopped a listing was not refused it.
+            let refused = text.msg() != ExplorerError::Canceled.message();
+            News { text, refused }
+        });
         self.error = error;
     }
     /// The last write's message, cleared by a new root and a refresh.
     pub fn mutation_notice(&self) -> Option<&Text> {
         self.mutation_notice.as_ref()
+    }
+    /// Replaces the last write's message; `refused`: it says why the write was not made.
+    fn set_notice(&mut self, notice: Option<Text>, refused: bool) {
+        self.news[1] = notice.clone().map(|text| News { text, refused });
+        self.mutation_notice = notice;
+    }
+    /// The panel's message and the last write's, each only the first time since it was set: the
+    /// same words set again are news again.
+    pub fn news(&mut self) -> [Option<News>; 2] {
+        std::mem::take(&mut self.news)
     }
     /// The file whose open was confirmed (the selected tree item).
     pub fn active(&self) -> Option<NodeId> {
@@ -196,9 +224,9 @@ impl ExplorerSession {
     /// canceled picker changes nothing, and a new root starts focused with its listing
     /// loaded and expanded (collapsed when its listing was stopped).
     pub fn select(&mut self, bridge: &mut impl ExplorerBridge) {
-        self.error = None;
+        self.set_error(None);
         match bridge.select() {
-            Err(error) => self.error = Some(error.text()),
+            Err(error) => self.set_error(Some(error.text())),
             Ok(None) => {}
             Ok(Some(root)) => {
                 let id = root.id;
@@ -218,9 +246,9 @@ impl ExplorerSession {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
         };
-        self.error = None;
+        self.set_error(None);
         match bridge.release(root) {
-            Err(error) => self.error = Some(error.text()),
+            Err(error) => self.set_error(Some(error.text())),
             Ok(()) => {
                 self.scroll = 0.0;
                 self.focus = None;
@@ -238,7 +266,7 @@ impl ExplorerSession {
         if self.root != root || below {
             self.revision += 1;
         }
-        self.mutation_notice = None;
+        self.set_notice(None, false);
         self.root = root;
         self.children.clear();
         self.places = Arc::default();
@@ -285,8 +313,8 @@ impl ExplorerSession {
         let Some(root) = self.root.as_ref().map(|root| root.id) else {
             return;
         };
-        self.error = None;
-        self.mutation_notice = None;
+        self.set_error(None);
+        self.set_notice(None, false);
         self.disk_version += 1;
         self.visit(root, bridge);
         self.forget_unreachable();
@@ -323,7 +351,7 @@ impl ExplorerSession {
         };
         match bridge.list(root, id) {
             Err(ExplorerError::Canceled) => {
-                self.error = Some(ExplorerError::Canceled.text());
+                self.set_error(Some(ExplorerError::Canceled.text()));
                 return false;
             }
             Err(error) => {
@@ -346,7 +374,7 @@ impl ExplorerSession {
             .as_ref()
             .is_some_and(|error| error.msg() == stopped)
         {
-            self.error = None;
+            self.set_error(None);
         }
         // The rows change when the folder shows its children and they differ; an equal listing
         // (the grant answers the one it held when nothing changed) keeps the one held, so its
@@ -442,11 +470,11 @@ impl ExplorerSession {
         if kind != NodeKind::File {
             return;
         }
-        self.error = None;
+        self.set_error(None);
         match open(root, id) {
             Ok(()) => self.active = Some(id),
             Err(error) => {
-                self.error = error;
+                self.set_error(error);
                 self.disk_version += 1;
             }
         }
@@ -602,7 +630,7 @@ impl ExplorerSession {
             }
         };
         if refused {
-            self.mutation_notice = Some(write::CHECK_NAME.into());
+            self.set_notice(Some(write::CHECK_NAME.into()), true);
             return None;
         }
         let directory = if rename {
@@ -610,10 +638,10 @@ impl ExplorerSession {
         } else {
             node
         };
-        self.error = None;
-        self.mutation_notice = None;
+        self.set_error(None);
+        self.set_notice(None, false);
         let receipt = bridge.mutate(operation, root.id, node, name);
-        self.mutation_notice = Some(receipt.message);
+        self.set_notice(Some(receipt.message), receipt.outcome == Outcome::Refused);
         if let Some(listing) = receipt.listing {
             self.take(directory, listing);
         }
@@ -675,7 +703,7 @@ impl ExplorerSession {
         if let Some(reason) = reason {
             notice = notice.arg(reason);
         }
-        self.mutation_notice = Some(notice);
+        self.set_notice(Some(notice), false);
     }
 }
 

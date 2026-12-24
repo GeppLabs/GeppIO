@@ -78,6 +78,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 547.0, 160.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Arquivo recarregado do disco.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [800.0, 103.0, 139.0, 16.0],
       "id": "code-editor-move-other",
       "name": "Mover para o outro grupo",
@@ -239,6 +247,14 @@
       "states": []
     },
     {
+      "bounds": [72.0, 144.0, 226.0, 60.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [200.0, 116.0, 24.0, 24.0],
       "id": "explorer-new-file",
       "name": "Novo arquivo",
@@ -369,6 +385,38 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "assertive",
+      "name": "notes.txt — Este arquivo mudou no disco.",
+      "role": "alert",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Salvo · UTF-8",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-3",
+      "live": "assertive",
+      "name": "notes.txt — Este arquivo mudou no disco.",
+      "role": "alert",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-4",
+      "live": "polite",
+      "name": "Arquivo recarregado do disco.",
+      "role": "status",
       "states": []
     },
     {

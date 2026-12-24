@@ -64,6 +64,14 @@
       "states": ["on"]
     },
     {
+      "bounds": [353.0, 547.0, 187.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Selection through the native dialog",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [839.0, 55.0, 110.0, 34.0],
       "id": "code-editor-new",
       "name": "New document",
@@ -288,6 +296,14 @@
       "states": []
     },
     {
+      "bounds": [74.0, 344.0, 220.0, 32.0],
+      "id": "code-search-status",
+      "live": "off",
+      "name": "Search complete for “Gamma”. Matches: 2. Files searched: 3. Items skipped: 0.",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [75.0, 237.0, 156.0, 34.0],
       "id": "code-search-window",
       "name": "Open search in a window",
@@ -341,6 +357,22 @@
       "id": "rail-tools-viewport",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Search complete for “Gamma”. Matches: 0. Files searched: 3. Items skipped: 0.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Search complete for “Gamma”. Matches: 2. Files searched: 3. Items skipped: 0.",
+      "role": "status",
       "states": []
     },
     {

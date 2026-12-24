@@ -462,6 +462,37 @@ fn both_changed(s: &mut Session, run: &mut Run, mut total: usize) -> Result<usiz
     Ok(total)
 }
 
+/// Per round, a refresh after another program deleted the file the cursor is on, the last one of
+/// the tree, and one of the other large folder: the tree looks for the cursor's next place among
+/// all its rows. That place is the folder of the file, `d1`.
+fn cursor_lost(s: &mut Session, run: &mut Run, mut total: usize) -> Result<usize, Failure> {
+    let rounds = shown::ASIDE + shown::MEASURED;
+    for round in 0..rounds {
+        go(s, END)?;
+        let state = s.state()?;
+        let last = state["explorer"]["focus"].as_str();
+        let last = last.ok_or_else(|| Failure::new("the tree has no cursor"))?;
+        // Of the files that [`both_changed`] made in the other folder, one a round.
+        let [_, other] = &made(0, Place::Ends, rounds + round);
+        for (folder, name) in [(1, last), (0, other)] {
+            let path = s
+                .project_file(&format!("d{folder}/{name}"))
+                .ok_or_else(|| Failure::new("the scenario has no project"))?;
+            std::fs::remove_file(path).map_err(|e| Failure::new(format!("{name}: {e}")))?;
+            total -= 1;
+        }
+        let arrived = arrive(s, run, total, |s| s.click("explorer-refresh"))?;
+        let focus = &s.state()?["explorer"]["focus"];
+        if focus != "d1" {
+            return Err(Failure::new(format!("the cursor went to {focus}")));
+        }
+        if round >= shown::ASIDE {
+            arrived.read(run, arrived!("refresh_lost"));
+        }
+    }
+    Ok(total)
+}
+
 /// The name that a file of each small folder has after `renames` renames.
 fn renamed(renames: usize) -> String {
     match renames {
@@ -511,7 +542,8 @@ fn small_folders(s: &mut Session, run: &mut Run, mut total: usize) -> Result<usi
 
 /// The Explorer filled to its ceiling: one of its two large folders opened
 /// ([`one_large_folder`]), then the other too ([`both_large_folders`]), both changed by another
-/// program ([`both_changed`]), and its small folders changed at once ([`small_folders`]). Each
+/// program ([`both_changed`]), the cursor's file deleted ([`cursor_lost`]), and its small
+/// folders changed at once ([`small_folders`]). Each
 /// listing is timed to its first frame, with how long the tree held the interface's thread, in
 /// all and at once, and the longest frame ([`Arrived`]).
 pub fn ceiling(executable: &Path) -> Result<Run, Failure> {
@@ -529,6 +561,7 @@ pub fn ceiling(executable: &Path) -> Result<Run, Failure> {
     let total = one_large_folder(&mut s, &mut run, 1 + folders + 2)?;
     let total = both_large_folders(&mut s, &mut run, total)?;
     let total = both_changed(&mut s, &mut run, total)?;
+    let total = cursor_lost(&mut s, &mut run, total)?;
     let total = small_folders(&mut s, &mut run, total)?;
     run.notes.push(format!(
         "two folders of {large} and {small} empty files, {total} items at the end; samples from \
@@ -538,6 +571,7 @@ pub fn ceiling(executable: &Path) -> Result<Run, Failure> {
          holds; *tree_change_us: its part for the change, which comes after the listing's end \
          (the rest is for the folders' progress rows); *tree_stop_us: the most it held it \
          between two frames; refresh_middle_*: the two files halfway through each folder; \
+         refresh_lost_*: the file under the cursor deleted, and one in the other folder; \
          refresh_small_*: a file renamed in each of {folders} small folders above them, so \
          that all the rows below move for each"
     ));

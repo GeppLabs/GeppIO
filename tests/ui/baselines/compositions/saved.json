@@ -288,6 +288,22 @@
       "states": []
     },
     {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Composição salva.",
+      "role": "status",
+      "states": []
+    },
+    {
       "bounds": [8.0, 607.0, 32.0, 32.0],
       "id": "saved-bars",
       "name": "Barras salvas",

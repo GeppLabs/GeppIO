@@ -71,6 +71,14 @@
       "states": []
     },
     {
+      "bounds": [353.0, 547.0, 69.0, 16.0],
+      "id": "code-editor-feedback",
+      "live": "off",
+      "name": "Salvo · UTF-8",
+      "role": "label",
+      "states": []
+    },
+    {
       "bounds": [456.0, 55.0, 123.0, 34.0],
       "id": "code-editor-new",
       "name": "Novo documento",
@@ -187,6 +195,14 @@
       "id": "explorer-git-scroll",
       "name": null,
       "role": null,
+      "states": []
+    },
+    {
+      "bounds": [72.0, 144.0, 226.0, 60.0],
+      "id": "explorer-git-status",
+      "live": "off",
+      "name": "Git: A pasta selecionada não contém .git. Selecione a raiz exata do repositório; pastas internas não são descobertas automaticamente.",
+      "role": "label",
       "states": []
     },
     {
@@ -323,6 +339,14 @@
       "states": []
     },
     {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "1 arquivo",
+      "role": "status",
+      "states": []
+    },
+    {
       "bounds": [331.0, 34.0, 10.0, 741.0],
       "id": "sidebar-splitter",
       "name": "Largura da barra lateral",
@@ -414,6 +438,7 @@
       "focus": null,
       "inventory": false,
       "items": null,
+      "settling": false,
       "status": null,
       "visible": false
     }
