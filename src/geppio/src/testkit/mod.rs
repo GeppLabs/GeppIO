@@ -14,11 +14,15 @@ pub(crate) mod in_place;
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, windows))]
+mod tests_document_conflict;
+#[cfg(all(test, windows))]
 mod tests_document_follow;
 #[cfg(all(test, windows))]
 mod tests_document_follow_orders;
 #[cfg(all(test, windows))]
 mod tests_document_follow_refused;
+#[cfg(all(test, windows))]
+mod tests_document_reload;
 #[cfg(test)]
 mod tests_explorer;
 #[cfg(test)]

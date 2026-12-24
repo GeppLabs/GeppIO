@@ -7,12 +7,18 @@
 //! - A look compares one status of the file with what the document knows of it ([`Seen`]); only
 //!   a different file is read. A save of the application's own changes what the document knows,
 //!   so it needs no exception.
+//! - A text that is taken costs the interface's thread time, the more the longer it is. A tab
+//!   that took one waits before it takes the next, so that the reloads of a file that is written
+//!   all the time take a small share of that thread, whatever its size ([`Follow::took`]). The
+//!   last text always arrives. A tab that keeps its own text does not wait for its turn, not even
+//!   when it has that text only since the wait began ([`Follow::typed`]).
 //! - **What is in the tab alone is never replaced.** The text read becomes the tab's only when
 //!   the tab has no change, or when its draft is that very text. Any other tab says that the
 //!   file changed and keeps its draft.
 //! - From then on that tab is never replaced here, not even when the person takes their changes
-//!   back: those are one redo away. A save, a reload or a rename of theirs ends it, and so does
-//!   the file, when it holds the tab's draft, or is what the tab knows again while the tab says
+//!   back: those are one redo away. The tab asks about the file's text, and the person chooses one
+//!   of the two. Their choice, a save, a reload or a rename of theirs ends it, and so does the
+//!   file, when it holds the tab's draft, or is what the tab knows again while the tab says
 //!   something of it.
 //! - An operation of the person's that the file made fail counts like an answer
 //!   ([`Follow::refused`]), and a look that began before it is not believed.
@@ -31,6 +37,14 @@ pub const AT_MOST: Millis = 1_000;
 /// The least time between a read and the next look, so that a file written many times a second is
 /// not read as often, nor the editor's text replaced. The last text always arrives.
 pub const APART: Millis = 500;
+/// The reloads of one file take at most one part in this many of the interface's thread, while the
+/// wait stays below [`LONGEST`]: after a text that took it 60 ms, the tab takes the next one 3 s
+/// later. One that took 10 ms or less, which a frame has room for, holds back nothing: the next one
+/// waits as after any read ([`APART`]).
+pub const SHARE: Millis = 50;
+/// The longest a tab waits before it takes the next text, however long the last one took. The
+/// clock goes on while the machine sleeps, and that may be in the middle of a reload.
+pub const LONGEST: Millis = 10_000;
 /// The waits after a read that did not settle: the file's writer still holds it, or two reads
 /// differ. After the last one the next hint asks again.
 const AGAIN: [Millis; 3] = [150, 300, 600];
@@ -47,6 +61,8 @@ pub enum Seen {
     /// Different, and reading it would bring it from elsewhere (a cloud file that is not on this
     /// computer).
     NotLocal,
+    /// Different, and the one the tab asks about already: the person has not chosen yet.
+    Asked,
 }
 
 /// What a read of a different file found.
@@ -110,6 +126,8 @@ enum Wait {
     Hinted { first: Millis, last: Millis },
     /// Then.
     Until(Millis),
+    /// Then, when it is the tab's turn to take another text ([`Follow::took`]).
+    Turn(Millis),
 }
 
 /// One open document that follows its file.
@@ -122,6 +140,8 @@ pub struct Follow {
     gone: bool,
     /// When a read of the file last settled, whatever it found.
     read: Option<Millis>,
+    /// How long what that read found took the interface's thread.
+    took: Millis,
     /// What the tab says of its file.
     said: Option<Said>,
     /// The tab had changes when it said something of its file, and nothing has settled that
@@ -155,17 +175,37 @@ impl Follow {
     }
 
     /// The file is to be looked at without waiting for quiet, unless a look is waited for already.
+    /// The wait for the tab's turn is none.
     pub fn look(&mut self, now: Millis) {
-        self.wait.get_or_insert(Wait::Until(now));
+        if matches!(self.wait, None | Some(Wait::Turn(_))) {
+            self.wait = Some(Wait::Until(now));
+        }
+    }
+
+    /// The person changed the tab's text. When the tab waits for its turn to take another one,
+    /// that is not its to take any more: the file is looked at now (`true`), and the person is
+    /// asked.
+    pub fn typed(&mut self, now: Millis) -> bool {
+        let waits = matches!(self.wait, Some(Wait::Turn(_)));
+        if waits {
+            self.look(now);
+        }
+        waits
     }
 
     /// When the file is to be looked at, if at all.
     pub fn due(&self) -> Option<Millis> {
         let at = match self.wait? {
             Wait::Hinted { first, last } => (last + SETTLE).min(first + AT_MOST),
-            Wait::Until(at) => at,
+            Wait::Until(at) | Wait::Turn(at) => at,
         };
         Some(self.read.map_or(at, |read| at.max(read + APART)))
+    }
+
+    /// What the last read found took the interface's thread `time` more: to compare it and give
+    /// it to the tab, or to draw the first frame after that.
+    pub fn took(&mut self, time: Millis) {
+        self.took = self.took.saturating_add(time);
     }
 
     /// The host looks now: a hint that comes from here on asks for another look.
@@ -179,7 +219,7 @@ impl Follow {
     }
 
     /// The document has another file, or another text confirmed on the disk, by an operation of
-    /// its own: what earlier answers left is about the old one.
+    /// its own: what earlier answers left is about the old one. The pace of its reads stays.
     pub fn renewed(&mut self) {
         (self.tries, self.gone, self.said) = (0, false, None);
         self.both = false;
@@ -187,8 +227,10 @@ impl Follow {
 
     /// An operation of the person's on the document's own file was refused with `code`, and the
     /// tab says so. That counts like an answer here, whatever the code: the changes of a tab
-    /// that has some wait for the person from now on.
-    pub fn refused(&mut self, code: DocumentError, facts: Facts) {
+    /// that has some wait for the person from now on. When the file is another one than the
+    /// document knows, a look is asked for, with or without a hint, and no turn is waited for: the
+    /// person is waiting for what is there.
+    pub fn refused(&mut self, code: DocumentError, facts: Facts, now: Millis) {
         use DocumentError::{
             Busy, Conflict, Invalid, Limit, Missing, Oversized, Stale, Unavailable, Unconfirmed,
             Unsupported, Write,
@@ -202,6 +244,10 @@ impl Follow {
         self.said = Some(Said { code, stays });
         self.both |= facts.dirty;
         self.void = true;
+        if code == Conflict {
+            self.took = 0;
+            self.look(now);
+        }
     }
 
     /// The tab says something else now, which is not about its file: no answer takes that back,
@@ -226,13 +272,17 @@ impl Follow {
                 self.tries = 0;
                 self.settled()
             }
-            Seen::Different => Step::Read,
+            Seen::Different => self.different(facts, now),
             Seen::Missing => self.missing(facts, now),
             Seen::Unknown => {
                 self.unsettled(now);
                 Step::Rest
             }
             Seen::NotLocal => self.there(),
+            Seen::Asked => {
+                self.tries = 0;
+                Step::Rest
+            }
         }
     }
 
@@ -260,8 +310,21 @@ impl Follow {
             // something the person did not see.
             Found::Other | Found::Refused(_) => self.say(DocumentError::Conflict, facts),
         };
-        (self.tries, self.gone, self.read) = (0, false, Some(now));
+        (self.tries, self.gone) = (0, false);
+        (self.read, self.took) = (Some(now), 0);
         step
+    }
+
+    /// The file is another one. A tab that would take its text waits until the last one it took
+    /// has had its share of the interface's thread.
+    fn different(&mut self, facts: Facts, now: Millis) -> Step {
+        let pause = self.took.saturating_mul(SHARE).min(LONGEST);
+        let next = self.read.map_or(now, |read| read + pause);
+        if facts.dirty || self.both || next <= now {
+            return Step::Read;
+        }
+        self.wait.get_or_insert(Wait::Turn(next));
+        Step::Rest
     }
 
     /// The file is what the document knows. The protection ends with the word that began it: while

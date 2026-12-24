@@ -1666,9 +1666,7 @@ impl Render for Workbench {
         }
         // A Git query waits for the Explorer, the documents and Edit: once they settled,
         // the deferred one starts. So does following the files of the documents open by then.
-        if self.git_wants_drain() || self.disk_waits(cx) {
-            cx.defer_in(window, |this, _, cx| this.disk_drain(cx));
-        }
+        self.disk_defer(now, window, cx);
         if let Some(save) = self.pending_focus.take() {
             let handle = if save {
                 self.save_focus.clone()

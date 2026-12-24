@@ -454,6 +454,43 @@ fn the_row_of_an_older_file_stays_refused_after_a_save(cx: &mut TestAppContext) 
     assert_eq!(shown(app), refused_as_changed());
 }
 
+/// Another file with the same text took the place of the one that the tree holds. "Save file" goes
+/// over it, with something to write or not, and tells the tree of that file and not of the one the
+/// tab knew: the row stays refused, unless the folder was listed before the save.
+#[gpui::test]
+fn the_row_of_a_file_with_the_same_text_knows_what_a_save_replaced(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let path = project.join("notes.txt");
+    app.click(&row_of(app, "notes.txt"));
+    let mut text = "alpha\n".to_owned();
+    for (typed, listed) in [("", false), ("x", false), ("x", true)] {
+        assert_eq!(shown(app), opened_as("notes.txt"));
+        app.click(&format!("editor-left-{}", current(app)));
+        app.press("ctrl-home");
+        app.type_text(typed);
+        replace_outside(&path, &text);
+        if listed {
+            app.click("explorer-refresh");
+        }
+        app.press("ctrl-s");
+        text.insert_str(0, typed);
+        assert_eq!(
+            saved_text(app),
+            Some(text.clone()),
+            "nothing is left to save"
+        );
+        close_tab(app);
+        app.click(&row_of(app, "notes.txt"));
+        if !listed {
+            assert_eq!(shown(app), refused_as_changed(), "{typed:?}");
+            app.click("explorer-refresh");
+            app.click(&row_of(app, "notes.txt"));
+        }
+        assert_eq!(shown(app), opened_as("notes.txt"));
+    }
+}
+
 /// A scripted Git that shows no change: its next answers are to have none either.
 fn with_a_status(app: &mut ViewTest<Workbench>) -> Script {
     let git = Script::install(app);

@@ -155,6 +155,34 @@
       "states": []
     },
     {
+      "bounds": [343.0, 151.0, 925.0, 40.0],
+      "id": "document-conflict-left",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1178.0, 158.0, 79.0, 26.0],
+      "id": "document-conflict-left-keep-mine",
+      "name": "Keep mine",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [353.0, 163.0, 134.0, 16.0],
+      "id": "document-conflict-left-text-1",
+      "name": "This file changed on disk.",
+      "role": "alert",
+      "states": []
+    },
+    {
+      "bounds": [1040.0, 158.0, 128.0, 26.0],
+      "id": "document-conflict-left-use-disk",
+      "name": "Use the disk version",
+      "role": "button",
+      "states": []
+    },
+    {
       "bounds": [343.0, 121.0, 74.0, 26.0],
       "id": "document-tab-1",
       "name": "notes.txt",
@@ -176,7 +204,7 @@
       "states": []
     },
     {
-      "bounds": [343.0, 151.0, 925.0, 367.0],
+      "bounds": [343.0, 192.0, 925.0, 326.0],
       "id": "editor-left-1",
       "name": "File content",
       "role": "multiline-text-input",
@@ -426,7 +454,7 @@
         "selections": 1
       },
       "errors": ["notes.txt — The file or its destination changed on disk. The draft was kept. You can copy it before you use Reload from disk."],
-      "feedback": "The file or its destination changed on disk. The draft was kept. You can copy it before you use Reload from disk.",
+      "feedback": "Unsaved changes",
       "find": "closed",
       "groups": {
         "active": 0,

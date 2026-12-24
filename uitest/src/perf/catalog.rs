@@ -1,5 +1,5 @@
 //! The timed scenarios of the Issue's budgets, in run order, and choosing them by name.
-use super::{Budget, Drive, MEASURED, Scenario, WARMUP, explorer, scenarios, shown};
+use super::{Budget, Drive, MEASURED, Scenario, WARMUP, explorer, follow, scenarios, shown};
 use crate::Failure;
 
 /// A scenario sampled with [`WARMUP`] samples set aside and [`MEASURED`] kept.
@@ -275,6 +275,22 @@ pub const SCENARIOS: &[Scenario] = &[
         budget: MEASURE,
         samples: SHOWN,
         drive: Drive::Run(shown::open_file_large),
+    },
+    Scenario {
+        name: "t-follow-file",
+        budget_id: UNBUDGETED,
+        covers: "the longest that a new text of an open 1 KiB file, written outside, holds the thread",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(follow::small),
+    },
+    Scenario {
+        name: "t-follow-file-1m",
+        budget_id: UNBUDGETED,
+        covers: "the same with 1,040,000 bytes in 30,000 lines",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(follow::large),
     },
     Scenario {
         name: "t-explorer-create",

@@ -207,6 +207,17 @@ enum SaveEnd {
     Failed,
 }
 
+/// Which command a save belongs to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SaveOrder {
+    /// "Save file": over the document's file, also one that another program only touched.
+    File,
+    /// "Save as": it asks for the destination.
+    As,
+    /// A step of another command: "Save all", or a tab or the window that closes.
+    Step,
+}
+
 /// What a save needs from the UI thread.
 struct SaveJob {
     untitled: bool,
@@ -235,12 +246,12 @@ fn picked_path(path: &std::path::Path) -> Option<String> {
     drive.then(|| text.to_owned())
 }
 
-/// Saves the document `id` (`saveDocument`): an untitled document, or `choose`, asks for a
-/// destination (Save As); a file document is saved over its file.
+/// Saves the document `id`: an untitled document, or [`SaveOrder::As`], asks for a destination
+/// (Save As); a file document is saved over its file.
 async fn save_document(
     this: WeakEntity<Workbench>,
     id: DocumentId,
-    choose: bool,
+    order: SaveOrder,
     cx: &mut AsyncApp,
 ) -> SaveEnd {
     let Ok(Some(job)) = this.update(cx, |this, _| this.document_save_job(id)) else {
@@ -261,19 +272,19 @@ async fn save_document(
             return SaveEnd::Failed;
         }
     };
-    if !job.untitled && !choose {
+    if !job.untitled && order != SaveOrder::As {
         let Some(evidence) = job.evidence else {
             return SaveEnd::Failed;
         };
-        let replaced = Some(evidence.chain.clone());
-        let result = cx
-            .background_executor()
-            .spawn(async move { document_fs::save(&evidence, &bytes) })
-            .await;
+        let save = move || match order {
+            SaveOrder::File => crate::document_follow::save_known(&evidence, &bytes),
+            _ => document_fs::save(&evidence, &bytes).map(|saved| (saved, evidence.chain)),
+        };
+        let result = cx.background_executor().spawn(async move { save() }).await;
         return match result {
-            Ok(evidence) => {
+            Ok((evidence, replaced)) => {
                 let _ = this.update(cx, |this, cx| {
-                    this.document_saved(id, evidence, replaced, job.text, false, cx)
+                    this.document_saved(id, evidence, Some(replaced), job.text, false, cx)
                 });
                 SaveEnd::Done
             }
@@ -446,7 +457,9 @@ async fn decide_release(this: WeakEntity<Workbench>, release: Release, cx: &mut 
     )
     .await;
     let close = match answer {
-        dialogs::SAVE => save_document(this.clone(), release.id, false, cx).await == SaveEnd::Done,
+        dialogs::SAVE => {
+            save_document(this.clone(), release.id, SaveOrder::Step, cx).await == SaveEnd::Done
+        }
         dialogs::DISCARD => true,
         _ => false,
     };
@@ -842,6 +855,7 @@ impl Workbench {
             Err(_) => false,
         };
         if accepted {
+            self.disk_typed(id, cx);
             self.documents_changed(cx);
         } else {
             self.document_refuse(id, change.kind, &exact, editor, cx);
@@ -924,7 +938,7 @@ impl Workbench {
         if let Some(id) = id {
             self.documents.registry.activate(id);
         }
-        self.disk_turn(id);
+        self.disk_turn(id, cx);
         self.documents.current = id;
         self.document_sync_views(cx);
         cx.notify();
@@ -1658,7 +1672,12 @@ impl Workbench {
         let (captured, resolved) = self.document_resolving(&[id]);
         self.document_begin(cx);
         cx.spawn(async move |this, cx| {
-            let end = save_document(this.clone(), id, choose, cx).await;
+            let order = if choose {
+                SaveOrder::As
+            } else {
+                SaveOrder::File
+            };
+            let end = save_document(this.clone(), id, order, cx).await;
             let _ = this.update(cx, |this, cx| {
                 if end == SaveEnd::Done {
                     this.recovery_retire(vec![id], captured, resolved, cx);
@@ -1696,7 +1715,7 @@ impl Workbench {
                     *status = SaveStatus::Clean;
                     continue;
                 }
-                *status = match save_document(this.clone(), *id, false, cx).await {
+                *status = match save_document(this.clone(), *id, SaveOrder::Step, cx).await {
                     SaveEnd::Done => SaveStatus::Saved,
                     SaveEnd::Canceled => SaveStatus::Canceled,
                     SaveEnd::Failed => SaveStatus::Failed,
@@ -1734,47 +1753,6 @@ impl Workbench {
                     .collect();
                 this.recovery_retire(resolved_ids, captured, resolved, cx);
                 this.documents_changed(cx);
-                this.document_end(cx);
-            });
-        })
-        .detach();
-    }
-
-    /// "Recarregar do disco": rereads the session's file; a dirty draft is discarded only
-    /// after the native confirmation (Cancel by default). The editor's history restarts when
-    /// the text changes; every view keeps its selection and scroll where they still fit.
-    pub(crate) fn document_reload(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.documents.current_id() else {
-            return;
-        };
-        let Some(evidence) = self.documents.evidence.get(&id).cloned() else {
-            return;
-        };
-        if self.documents_disabled() {
-            return;
-        }
-        let dirty = self.documents.registry.get(id).is_some_and(|d| d.dirty());
-        let owner = geppio_platform::active_window();
-        let (captured, resolved) = self.document_resolving(&[id]);
-        self.document_begin(cx);
-        cx.spawn(async move |this, cx| {
-            if dirty && ask(cx, owner, dialogs::reload()).await != 1 {
-                let _ = this.update(cx, |this, cx| this.document_end(cx));
-                return;
-            }
-            let result = cx
-                .background_executor()
-                .spawn(async move { document_fs::reload(&evidence) })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok((evidence, decoded)) => {
-                        this.document_reloaded(id, evidence, decoded, cx);
-                        this.recovery_retire(vec![id], captured, resolved, cx);
-                        this.documents_changed(cx);
-                    }
-                    Err(code) => this.document_file_failed(id, code, cx),
-                }
                 this.document_end(cx);
             });
         })
@@ -2040,7 +2018,9 @@ impl Workbench {
                 };
                 match ask(cx, owner, dialogs::unsaved(&name, path.as_deref())).await {
                     dialogs::SAVE => {
-                        if save_document(this.clone(), id, false, cx).await != SaveEnd::Done {
+                        if save_document(this.clone(), id, SaveOrder::Step, cx).await
+                            != SaveEnd::Done
+                        {
                             resolved = false;
                             break;
                         }
@@ -2633,6 +2613,7 @@ impl Workbench {
             .h_full()
             .overflow_hidden()
             .children(tabs)
+            .children(self.document_conflict_bar(side, disabled, cx))
             .child(body)
     }
 
@@ -2704,7 +2685,7 @@ impl Workbench {
         status::feedback_label(
             self.documents.busy,
             self.documents.notice.as_ref(),
-            active.and_then(|d| d.error.as_ref()),
+            self.document_error(),
             false,
             active.map(|d| FeedbackDocument {
                 untitled: d.untitled,

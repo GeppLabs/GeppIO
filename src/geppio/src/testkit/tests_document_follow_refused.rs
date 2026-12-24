@@ -12,8 +12,9 @@ use gpui::TestAppContext;
 use super::tests_document_follow::{
     NEXT, QUIET, Tab, changed, clean, deletes, follow, notice, reports, tab, types, writes,
 };
+use super::tests_document_follow_orders::hold;
 use super::tests_explorer::{open_project, row_of};
-use super::tests_explorer_saved::{close_tab, current, save_as};
+use super::tests_explorer_saved::{close_tab, current, replace_outside, save_as};
 use super::{Profile, run_command};
 use crate::document_text::test_dialogs;
 use crate::i18n::{Msg, Text};
@@ -79,19 +80,20 @@ fn a_refused_save_protects_what_is_taken_back(cx: &mut TestAppContext) {
     }
 }
 
-/// A tab without changes has nothing to protect: refused, its save says the same, and the tab
-/// takes the file's text at the next look, which is what the feedback line says then.
+/// A tab without changes has nothing to protect: its save is refused, and the look that follows
+/// takes the file's text, which is what the feedback line says then.
 #[gpui::test]
 fn a_refused_save_of_a_tab_without_changes_protects_nothing(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     follow(app, "notes.txt");
     write(&project.join("notes.txt"), "outside\n");
+    hold(app, true);
     app.click("code-editor-save");
     let refused = clean("alpha\n").saying(DocumentError::Conflict);
     assert_eq!(notes(app), refused);
-    reports(app, &[(What::Modified, "notes.txt")]);
-    app.advance(QUIET);
+    hold(app, false);
+    app.settle();
     assert_eq!(notes(app), clean("outside\n"));
     assert_eq!(notice(app), Some(Msg::DocumentsReloaded));
 }
@@ -107,18 +109,18 @@ fn a_refusal_goes_when_it_is_no_longer_true(cx: &mut TestAppContext) {
     let large = "x".repeat(geppio_fs::limits::DOCUMENT + 1);
     follow(app, "notes.txt");
     let mut known = "alpha\n".to_owned();
-    // The first is the file's own text under a new time: a conflict for the save.
     for (text, code) in [
-        (None, Conflict),
-        (Some("outside\n"), Conflict),
-        (Some("no text\0"), Unsupported),
-        (Some(large.as_str()), Oversized),
+        ("outside\n", Conflict),
+        ("no text\0", Unsupported),
+        (large.as_str(), Oversized),
     ] {
         types(app, "x");
         let draft = format!("x{known}");
-        write(&path, text.unwrap_or(&known));
+        write(&path, text);
+        hold(app, true);
         app.press("ctrl-s");
         assert_eq!(notes(app), changed(&draft).saying(code), "{code:?}");
+        hold(app, false);
         writes(app, &project, "notes.txt", &known);
         app.advance(NEXT);
         assert_eq!(notes(app), changed(&draft), "{code:?}");
@@ -362,6 +364,73 @@ fn a_tab_closed_while_its_file_changes_keeps_what_was_not_given_up(cx: &mut Test
     test_dialogs::answer_with(None);
     let left = app.read(|wb, _| wb.documents.registry.documents().len());
     assert_eq!(left, 0);
+}
+
+/// Another program touched the file, or put another one with the same text there, and the tab does
+/// not know yet: the person's save goes over it, and nothing is said.
+#[gpui::test]
+fn a_save_over_a_touched_file_is_made_once_more(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let path = project.join("notes.txt");
+    follow(app, "notes.txt");
+    let mut known = "alpha\n".to_owned();
+    for moved_over in [false, true] {
+        hold(app, true);
+        types(app, "x");
+        let draft = format!("x{known}");
+        if moved_over {
+            replace_outside(&path, &known);
+        } else {
+            write(&path, &known);
+        }
+        app.press("ctrl-s");
+        assert_eq!(notes(app), clean(&draft), "{moved_over}");
+        assert_eq!(notice(app), None, "{moved_over}");
+        let text = std::fs::read_to_string(&path).expect("the saved file");
+        assert_eq!(text, draft);
+        hold(app, false);
+        app.advance(NEXT);
+        assert_eq!(notes(app), clean(&draft), "{moved_over}");
+        known = draft;
+    }
+}
+
+/// Only "Save file" is made once more. "Save all", "Save as" over the same file, and the save of a
+/// tab or a window that closes are refused over a touched file; the look that follows finds the
+/// text that the tab knows, and the tab says nothing more.
+#[gpui::test]
+fn a_save_within_another_order_is_refused_over_a_touched_file(cx: &mut TestAppContext) {
+    type Order<'a> = &'a dyn Fn(&mut ViewTest<Workbench>);
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let path = project.join("notes.txt");
+    follow(app, "notes.txt");
+    types(app, "x");
+    let closes_window = |app: &mut ViewTest<Workbench>| {
+        app.update(|wb, window, cx| wb.close_requested(window, cx));
+        app.settle();
+    };
+    let orders: [(&str, Order); 4] = [
+        ("all", &|app| app.click("code-editor-save-all")),
+        ("as", &|app| save_as(app, &path)),
+        ("the tab", &close_tab),
+        ("the window", &closes_window),
+    ];
+    for (order, gives) in orders {
+        write(&path, "alpha\n");
+        hold(app, true);
+        test_dialogs::answer_with(Some(dialogs::SAVE));
+        gives(app);
+        test_dialogs::answer_with(None);
+        let refused = changed("xalpha\n").saying(DocumentError::Conflict);
+        assert_eq!(notes(app), refused, "{order}");
+        hold(app, false);
+        app.advance(NEXT);
+        assert_eq!(notes(app), changed("xalpha\n"), "{order}");
+        let text = std::fs::read_to_string(&path).expect("the file of the test");
+        assert_eq!(text, "alpha\n", "{order}");
+    }
 }
 
 /// The window is asked to close, and the person to save: the refused save keeps the window, the

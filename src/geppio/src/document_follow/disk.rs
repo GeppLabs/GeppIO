@@ -1,6 +1,6 @@
-//! What a followed document's file is now. Both functions block and run off the interface's
-//! thread; they write nothing, and they read only through the document's own authority
-//! ([`document_fs::reload_at`]: its path, its folders, its size and text rules).
+//! What a followed document's file is now. The functions block and run off the interface's
+//! thread; they read only through the document's own authority ([`document_fs::reload_at`]: its
+//! path, its folders, its size and text rules), and only [`save_known`] writes.
 use geppio_core::document::codec::{Decoded, DocumentError};
 use geppio_core::document::follow::Seen;
 use geppio_core::explorer::listing::StatKind;
@@ -53,19 +53,57 @@ fn in_the_way(path: &str) -> Option<Seen> {
     None
 }
 
-/// Compares the file at `path` with the `stamp` and the `size` the document knows: one status
-/// of each folder above it and one of the file, no content.
-pub(super) fn look(path: &str, stamp: Stamp, size: u64) -> Seen {
+/// Whether nothing is at `path`. No link on the way to it is followed.
+pub(crate) fn gone(path: &str) -> bool {
+    match in_the_way(path) {
+        None => status(path) == Ok(None),
+        Some(seen) => seen == Seen::Missing,
+    }
+}
+
+/// What tells one version of a file from another without its content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Version {
+    stamp: Stamp,
+    size: u64,
+}
+
+impl From<&Evidence> for Version {
+    fn from(evidence: &Evidence) -> Self {
+        Self {
+            stamp: evidence.stamp,
+            size: evidence.size,
+        }
+    }
+}
+
+/// Compares the file at `path` with the version the document `knows`, and with the one its tab
+/// asks about, if it asks: one status of each folder above it and one of the file, no content.
+pub(super) fn look(path: &str, knows: Version, asked: Option<Version>) -> Seen {
     if let Some(seen) = in_the_way(path) {
         return seen;
     }
-    match status(path) {
-        Ok(Some(now)) if now.stamp == stamp && now.size == size => Seen::Same,
-        Ok(Some(now)) if now.stamp.attributes & ELSEWHERE != 0 => Seen::NotLocal,
-        Ok(Some(_)) => Seen::Different,
-        Ok(None) => Seen::Missing,
-        Err(_) => Seen::Unknown,
+    let Status { stamp, size, .. } = match status(path) {
+        Ok(Some(now)) => now,
+        Ok(None) => return Seen::Missing,
+        Err(_) => return Seen::Unknown,
+    };
+    let now = Version { stamp, size };
+    if now == knows {
+        Seen::Same
+    } else if asked == Some(now) {
+        Seen::Asked
+    } else if stamp.attributes & ELSEWHERE != 0 {
+        Seen::NotLocal
+    } else {
+        Seen::Different
     }
+}
+
+/// Reads the file at `path` again unless it is still the `version` that was read: `None` then.
+/// The person asked for it, so content that is elsewhere comes, as with their own reload.
+pub(super) fn read_if_other(path: &str, version: Version, parents: &str) -> Option<Reading> {
+    (look(path, version, None) != Seen::Same).then(|| read_again(path, parents))
 }
 
 /// Reads the file at `path`, whose folders must be the ones of the chain `parents`.
@@ -90,12 +128,35 @@ pub(super) fn read_again(path: &str, parents: &str) -> Reading {
             Reading::Refused(code)
         }
         // Another folder, or a link, has the place of one the document was opened in: what it
-        // holds is not read.
+        // holds is not taken.
         (Some(Ok(false) | Err(ExplorerError::Unsupported)), _) => {
             Reading::Refused(DocumentError::Conflict)
         }
         _ if status(path) == Ok(None) => Reading::Missing,
         _ => Reading::Unsettled,
+    }
+}
+
+/// Saves `bytes` over the file that the document `knows`, for the person's own order. When it is
+/// another file or time by now, but still holds the very bytes the document knows (a program
+/// touched it, or put the same text there), nothing there is new to the person: the save is made
+/// once more over the file as it is, and compares it again. Anything else there refuses the save.
+/// Also the identity chain of the file whose place it took: that one, and not the one known before.
+pub(crate) fn save_known(
+    knows: &Evidence,
+    bytes: &[u8],
+) -> Result<(Evidence, String), DocumentError> {
+    let over = |file: &Evidence| {
+        let saved = document_fs::save(file, bytes);
+        saved.map(|saved| (saved, file.chain.clone()))
+    };
+    let saved = over(knows);
+    if !matches!(saved, Err(DocumentError::Conflict)) {
+        return saved;
+    }
+    match read_again(&knows.path, knows.parent_chain()) {
+        Reading::Text(now, _) if now.bytes == knows.bytes => over(&now),
+        _ => saved,
     }
 }
 

@@ -553,6 +553,26 @@ fn documents(folder: &Path, lines: usize, bytes: usize) -> Result<(), Failure> {
     Ok(())
 }
 
+/// The file of the open tab that `t-follow-file` and `t-follow-file-1m` write.
+pub const FOLLOWED: &str = "followed.rs";
+
+/// A project of [`FOLLOWED`] alone, 1 KiB and 30 lines of it.
+pub fn followed_small(folder: &Path) -> Result<(), Failure> {
+    followed(folder, 30, 1_024)
+}
+
+/// The same with 30,000 lines, and room under the limit of a document for the text that the
+/// scenario adds.
+pub fn followed_large(folder: &Path) -> Result<(), Failure> {
+    followed(folder, DOCUMENT_LINES, 1_040_000)
+}
+
+fn followed(folder: &Path, lines: usize, bytes: usize) -> Result<(), Failure> {
+    let text = rust_document(lines, bytes)
+        .ok_or_else(|| Failure::new(format!("no document of {bytes} bytes")))?;
+    write(folder, FOLLOWED, text.as_bytes())
+}
+
 /// The open scenario's documents of 64 KiB.
 pub fn open_small(folder: &Path) -> Result<(), Failure> {
     documents(folder, OPEN_SMALL_LINES, OPEN_SMALL)

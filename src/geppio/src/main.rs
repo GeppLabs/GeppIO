@@ -27,6 +27,7 @@ mod disk_watch;
 mod document_follow;
 mod document_fs;
 mod document_refused;
+mod document_reload;
 mod document_text;
 mod document_view;
 mod draft_fs;

@@ -7,7 +7,7 @@ src/geppio-core/src/workbench/session.rs 1454
 src/geppio/src/bars.rs 2219
 src/geppio/src/catalog.rs 966
 src/geppio/src/compositions_view.rs 2382
-src/geppio/src/document_view.rs 2629
+src/geppio/src/document_view.rs 2609
 src/geppio/src/edit_view.rs 1730
 src/geppio/src/explorer_view.rs 1173
 src/geppio/src/git_fs.rs 1390
@@ -17,4 +17,4 @@ src/geppio/src/presentations_view.rs 1180
 src/geppio/src/recovery_view.rs 840
 src/geppio/src/search_view.rs 1586
 src/geppio/src/terminal_view.rs 2012
-src/geppio/src/workbench.rs 1972
+src/geppio/src/workbench.rs 1970

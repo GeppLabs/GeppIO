@@ -58,7 +58,7 @@ impl Workbench {
             code
         };
         self.document_failed(id, code, cx);
-        self.disk_refused(id, code);
+        self.disk_refused(id, code, cx);
     }
 
     /// The same for "Save as", whose path is the document's `own` one or another.

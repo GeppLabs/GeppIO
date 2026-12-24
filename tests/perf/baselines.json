@@ -836,6 +836,158 @@
           "fixture": "six Rust documents of 1,048,576 bytes and 30,000 lines, each opened once"
         }
       },
+      "folder-watch": {
+        "taken": {
+          "date": "2026-12-23",
+          "version": "0.2.0-beta.82",
+          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32",
+          "build": "release",
+          "value": "3 runs of the measuring test watch::tests::measure_a_burst of geppio-platform"
+        },
+        "conditions": {
+          "windows_build": "10.0.26200",
+          "load_percent": "60 before the first run",
+          "note": "The system counts processor time in steps of about 15.6 ms: 0 means less than one."
+        },
+        "measure_a_burst": {
+          "one_writer": {
+            "burst_ms": [
+              4149,
+              3496,
+              3454
+            ],
+            "changes": [
+              30002,
+              30002,
+              30002
+            ],
+            "losses": [
+              0,
+              0,
+              0
+            ],
+            "requests": [
+              65,
+              58,
+              57
+            ],
+            "wake_ups": [
+              128,
+              114,
+              112
+            ],
+            "processor_ms": [
+              0,
+              0,
+              0
+            ]
+          },
+          "eight_writers": {
+            "burst_ms": [
+              2506,
+              3024,
+              2964
+            ],
+            "changes": [
+              27494,
+              27126,
+              27379
+            ],
+            "losses": [
+              0,
+              0,
+              0
+            ],
+            "requests": [
+              42,
+              46,
+              46
+            ],
+            "wake_ups": [
+              82,
+              90,
+              90
+            ],
+            "processor_ms": [
+              0,
+              0,
+              0
+            ]
+          },
+          "fixture": "10,000 files written in a watched folder, by one writer and by eight"
+        }
+      },
+      "open-file-followed": {
+        "taken": {
+          "date": "2026-12-23",
+          "version": "0.2.0-beta.82",
+          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32",
+          "build": "perf",
+          "value": "2 runs of 20 writes each per document, and 2 of 10 s at rest; medians of all writes and of each run"
+        },
+        "conditions": {
+          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "window": "1280x800",
+          "scale": 1.0,
+          "reduced_motion": false,
+          "language": "pt-BR",
+          "theme": "light",
+          "windows_build": "10.0.26200",
+          "load_percent": "5 to 15 at the start and end of the runs with writes, 4 to 65 of the runs at rest",
+          "note": "This build has no pace of reloads. Unlike in the scenarios, each run wrote the open file 21 times, 1.5 s after the last input, and set the first write aside. held_us is the scenarios' sample, the longest that the application left a question unanswered after the write; longest_frame_us its longest frame. The display was asleep, so frames came 264 ms apart instead of 16.7 ms: neither number depends on that, but the time from the write to the text on screen does, and it is not here."
+        },
+        "t-follow-file": {
+          "held_us": {
+            "run_medians": [
+              3053,
+              3036
+            ],
+            "median": 3045,
+            "max": 5643
+          },
+          "longest_frame_us": {
+            "run_medians": [
+              2514,
+              2552
+            ],
+            "median": 2528,
+            "max": 3421
+          },
+          "fixture": "a Rust document of 1,024 bytes and 30 lines, its tab on screen"
+        },
+        "t-follow-file-1m": {
+          "held_us": {
+            "run_medians": [
+              26512,
+              26901
+            ],
+            "median": 26672,
+            "max": 29299
+          },
+          "longest_frame_us": {
+            "run_medians": [
+              25880,
+              26283
+            ],
+            "median": 26054,
+            "max": 28531
+          },
+          "fixture": "a Rust document of 1,040,000 bytes and 30,000 lines, its tab on screen, at its top"
+        },
+        "at-rest": {
+          "frames_in_10_s": 0,
+          "private_bytes": [
+            88801280,
+            88784896
+          ],
+          "private_bytes_without_following": [
+            86499328,
+            86740992
+          ],
+          "median_private_bytes": 88793088,
+          "fixture": "a small project with three of its files open; without following: 0.2.0-beta.80"
+        }
+      },
       "explorer-folder": {
         "taken": {
           "date": "2026-12-24",

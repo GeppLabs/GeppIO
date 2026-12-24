@@ -5,7 +5,7 @@ use std::path::Path;
 use super::*;
 use crate::host_fs::asked::{note, noted};
 use crate::testkit::in_place::in_place;
-use crate::testkit::{Profile, run_command};
+use crate::testkit::{Profile, run_command, set_created};
 
 /// A folder with `src\notes.txt`, and the file as a document knows it.
 struct Known {
@@ -31,7 +31,7 @@ impl Known {
     }
 
     fn look(&self) -> Seen {
-        look(&self.path, self.evidence.stamp, self.evidence.size)
+        look(&self.path, (&self.evidence).into(), None)
     }
 
     fn read_again(&self) -> Reading {
@@ -83,7 +83,92 @@ fn a_file_with_the_same_bytes_is_read_once() {
         panic!("a text file of the same folder");
     };
     assert_eq!(evidence.bytes, known.evidence.bytes);
-    assert_eq!(look(&known.path, evidence.stamp, evidence.size), Seen::Same);
+    assert_eq!(look(&known.path, (&evidence).into(), None), Seen::Same);
+}
+
+/// A save goes over the text that the document knows, also once the file was touched or another one
+/// with that text took its place, and tells which file it replaced. It goes over nothing else: what
+/// is there then stays.
+#[test]
+fn a_save_goes_over_the_known_text_and_no_other() {
+    let known = Known::new();
+    let path = Path::new(&known.path);
+    let save = |text: &str| save_known(&known.evidence, text.as_bytes());
+    let there = || std::fs::read_to_string(path).expect("the file of the test");
+    // Its creation is another moment too: two writes can come within one step of the clock.
+    let touches = || {
+        write(path, "alpha\n");
+        set_created(path);
+    };
+    let moves = || {
+        let incoming = known.src().join("incoming");
+        write(&incoming, "alpha\n");
+        std::fs::rename(&incoming, path).expect("moved over the first");
+    };
+    for another in [&touches as &dyn Fn(), &moves] {
+        another();
+        assert_eq!(known.look(), Seen::Different);
+        let Reading::Text(before, _) = known.read_again() else {
+            panic!("a text file of the same folder");
+        };
+        let (saved, replaced) = save("mine\n").expect("the known text was there");
+        assert_eq!(there(), "mine\n");
+        assert_eq!(replaced, before.chain);
+        assert_eq!(look(&known.path, (&saved).into(), None), Seen::Same);
+    }
+    let refused = |code, text: &str| {
+        assert_eq!(save("mine\n").err(), Some(code), "{text}");
+        assert_eq!(there(), text);
+    };
+    write(path, "outside\n");
+    refused(DocumentError::Conflict, "outside\n");
+    // The save that is made once more can be refused too, and says why.
+    touches();
+    run_command(&["attrib", "+R"], &[path]);
+    refused(DocumentError::Write, "alpha\n");
+    run_command(&["attrib", "-R"], &[path]);
+    // The same text under two names: a save would leave the other one behind.
+    let other = known.folder.0.join("other name");
+    std::fs::hard_link(path, &other).expect("another name");
+    refused(DocumentError::Unsupported, "alpha\n");
+    std::fs::remove_file(&other).expect("the other name");
+    // Another folder took the place of the document's, with a file of the same text, then a link to
+    // that one.
+    std::fs::rename(known.src(), known.folder.0.join("before")).expect("the folder goes");
+    std::fs::create_dir(known.src()).expect("another folder");
+    touches();
+    refused(DocumentError::Conflict, "alpha\n");
+    let moved = known.folder.0.join("moved");
+    std::fs::rename(known.src(), &moved).expect("the other folder goes");
+    run_command(&["mklink", "/J"], &[&known.src(), &moved]);
+    refused(DocumentError::Unsupported, "alpha\n");
+    std::fs::remove_dir(known.src()).expect("the junction");
+}
+
+/// The version that a tab asks about is told from the one the document knows and from any
+/// other, and it is read again only when it is another one by then.
+#[test]
+fn a_look_knows_the_version_that_a_tab_asks_about() {
+    let known = Known::new();
+    let read = |text: &str| {
+        write(Path::new(&known.path), text);
+        let Reading::Text(evidence, _) = known.read_again() else {
+            panic!("a text file of the same folder");
+        };
+        evidence
+    };
+    let asked = Version::from(&read("outside\n"));
+    let look = || look(&known.path, (&known.evidence).into(), Some(asked));
+    let parents = known.evidence.parent_chain();
+    let again = || read_if_other(&known.path, asked, parents);
+    assert_eq!(look(), Seen::Asked);
+    assert!(again().is_none());
+    write(Path::new(&known.path), "outside again\n");
+    assert_eq!(look(), Seen::Different);
+    let Some(Reading::Text(evidence, _)) = again() else {
+        panic!("a text file of the same folder");
+    };
+    assert_eq!(evidence.bytes, b"outside again\n");
 }
 
 /// A file whose content is not on this computer is told apart before anything reads it.
@@ -154,6 +239,7 @@ fn nothing_is_asked_of_what_a_link_leads_to() {
     let (src, away) = (known.src(), known.folder.0.join("away"));
     std::fs::rename(&src, &away).expect("the folder moved");
     assert_eq!(known.look(), Seen::Missing, "no folder and no link");
+    assert!(gone(&known.path));
     let empty = known.folder.0.join("empty");
     std::fs::create_dir(&empty).expect("a folder elsewhere");
     run_command(&["mklink", "/J"], &[&src, &empty]);
@@ -166,6 +252,9 @@ fn nothing_is_asked_of_what_a_link_leads_to() {
         assert_eq!(noted(), down, "{leads}");
         note();
         assert_eq!(known.refused(), Err(DocumentError::Conflict), "{leads}");
+        assert_eq!(noted(), down, "{leads}");
+        note();
+        assert!(!gone(&known.path), "nobody knows, {leads}");
         assert_eq!(noted(), down, "{leads}");
         let _ = std::fs::remove_dir(&empty);
     }

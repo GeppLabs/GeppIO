@@ -82,7 +82,7 @@ fn another_revision_starts_the_rules_again() {
         uncertain: false,
     };
     let mut file = Followed::default();
-    file.at(1).refused(DocumentError::Conflict, facts(true));
+    file.at(1).refused(DocumentError::Conflict, facts(true), 0);
     file.at(1).begin();
     let same = file.at(1).read(Found::Other, facts(false), 0);
     assert_eq!(same, Step::Say(DocumentError::Conflict));

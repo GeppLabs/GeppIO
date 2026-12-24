@@ -1,6 +1,8 @@
 //! GeppIO Code cases over the documents: tabs and editor groups, an open file that another
-//! program writes, Quick Open and the recovery of an unsaved draft after the application is
-//! reopened.
+//! program writes, the choice when its tab changed too, Quick Open and the recovery of an
+//! unsaved draft after the application is reopened.
+use std::path::PathBuf;
+
 use serde_json::Value;
 
 use super::Case;
@@ -42,6 +44,26 @@ pub const CASES: &[Case] = &[
         snapshots: &["reloaded", "conflict", "missing"],
         skip: None,
         run: on_disk,
+    },
+    Case {
+        name: "code-documents-conflict",
+        description: "a changed tab whose file changed: the bar, and each of its answers",
+        launches: &[
+            Launch {
+                tag: Some("light"),
+                ..super::code::PROJECT_LAUNCH
+            },
+            super::english(super::code::PROJECT_LAUNCH, &["asked", "narrow"]),
+            Launch {
+                tag: Some("dark"),
+                theme: "dark",
+                only: &["asked", "narrow"],
+                ..super::code::PROJECT_LAUNCH
+            },
+        ],
+        snapshots: &["asked", "kept", "narrow", "taken"],
+        skip: None,
+        run: conflict,
     },
     Case {
         name: "code-quick-open",
@@ -149,20 +171,32 @@ pub fn documents(s: &mut Session) -> Result<(), Failure> {
     Ok(())
 }
 
+/// The project's `notes.txt` on the disk.
+fn notes(s: &Session) -> Result<PathBuf, Failure> {
+    s.project_file("notes.txt")
+        .ok_or_else(|| Failure::new("the case has no project"))
+}
+
+/// Another program writes `text` in `notes.txt`.
+fn outside(s: &Session, text: &str) -> Result<(), Failure> {
+    std::fs::write(notes(s)?, text).map_err(|e| Failure::new(format!("notes.txt: {e}")))
+}
+
+/// The length of the active document's draft.
+fn length(state: &Value) -> Option<u64> {
+    state["documents"]["textLength"].as_u64()
+}
+
+/// How many documents say something of their file.
+fn errors(state: &Value) -> Option<usize> {
+    state["documents"]["errors"].as_array().map(Vec::len)
+}
+
 /// Another program writes the open `notes.txt`: a tab without changes takes the text, one with
 /// a change keeps it and says so until the file is as before, and a deleted file keeps its tab.
 /// Nothing in the window is touched for it.
 fn on_disk(s: &mut Session) -> Result<(), Failure> {
     const LONGER: &str = "alpha\nbeta\ngamma\ndelta\n";
-    let path = |s: &Session| {
-        s.project_file("notes.txt")
-            .ok_or_else(|| Failure::new("the case has no project"))
-    };
-    let outside = |s: &Session, text: &str| {
-        std::fs::write(path(s)?, text).map_err(|e| Failure::new(format!("notes.txt: {e}")))
-    };
-    let length = |state: &Value| state["documents"]["textLength"].as_u64();
-    let errors = |state: &Value| state["documents"]["errors"].as_array().map(Vec::len);
 
     s.keep_state(&["documents"]);
     experience_code(s)?;
@@ -191,12 +225,65 @@ fn on_disk(s: &mut Session) -> Result<(), Failure> {
     s.wait_for("notes.txt saved", |st| {
         !dirty(st, "notes.txt") && st["documents"]["busy"] == false
     })?;
-    std::fs::remove_file(path(s)?).map_err(|e| Failure::new(format!("notes.txt: {e}")))?;
+    std::fs::remove_file(notes(s)?).map_err(|e| Failure::new(format!("notes.txt: {e}")))?;
     let state = s.wait_for("the missing file", |st| errors(st) == Some(1))?;
     if length(&state) != Some(27) {
         return Err(Failure::new("the tab lost its text"));
     }
     s.snapshot("missing")
+}
+
+/// Another program writes the open `notes.txt` while its tab has a change, twice: the person
+/// keeps their text and saves it over the other one, then takes the disk's, both by keyboard: a
+/// bar that has just come takes no click, and a case does not wait by the clock. With two groups,
+/// the left one as narrow as it can be, both have the bar.
+fn conflict(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["documents"]);
+    experience_code(s)?;
+    open_project(s)?;
+    open_file(s, "notes.txt")?;
+    s.click("editor-left-1")?;
+    s.press("ctrl-end")?;
+    s.type_text("zeta")?;
+    s.wait_for("notes.txt changed", |st| dirty(st, "notes.txt"))?;
+    outside(s, "another text\n")?;
+    s.wait_for("the file's change", |st| errors(st) == Some(1))?;
+    s.snapshot("asked")?;
+
+    // The tab, its close button, the first answer, the second one.
+    s.click("document-tab-1")?;
+    s.press("tab tab tab space")?;
+    let state = s.wait_for("the text kept", |st| errors(st) == Some(0))?;
+    if length(&state) != Some(21) || !dirty(&state, "notes.txt") {
+        return Err(Failure::new("the tab lost its change"));
+    }
+    s.snapshot("kept")?;
+    s.press("ctrl-s")?;
+    s.wait_for("notes.txt saved", |st| {
+        !dirty(st, "notes.txt") && st["documents"]["busy"] == false
+    })?;
+    let saved = std::fs::read_to_string(notes(s)?).ok();
+    if !saved.is_some_and(|text| text.len() == 21 && text.contains("zeta")) {
+        return Err(Failure::new("the save did not replace the other text"));
+    }
+
+    s.type_text("eta")?;
+    s.wait_for("notes.txt changed again", |st| dirty(st, "notes.txt"))?;
+    outside(s, "the second one\n")?;
+    s.wait_for("the file's second change", |st| errors(st) == Some(1))?;
+    s.click("code-editor-split")?;
+    s.wait_for("two groups", |st| groups(st)["split"] == true)?;
+    s.click("code-editor-divider")?;
+    s.press("home")?;
+    s.wait_idle()?;
+    s.snapshot("narrow")?;
+    // The left group's tab, its close button, the first answer.
+    s.click("document-tab-1")?;
+    s.press("tab tab space")?;
+    s.wait_for("the disk's text", |st| {
+        length(st) == Some(15) && !dirty(st, "notes.txt") && errors(st) == Some(0)
+    })?;
+    s.snapshot("taken")
 }
 
 /// Quick Open lists the files matching a query, Enter opens the first, Escape closes it.

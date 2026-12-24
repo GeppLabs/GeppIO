@@ -155,6 +155,34 @@
       "states": []
     },
     {
+      "bounds": [343.0, 151.0, 925.0, 40.0],
+      "id": "document-conflict-left",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1151.0, 158.0, 106.0, 26.0],
+      "id": "document-conflict-left-keep-mine",
+      "name": "Manter a minha",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [353.0, 163.0, 157.0, 16.0],
+      "id": "document-conflict-left-text-1",
+      "name": "Este arquivo mudou no disco.",
+      "role": "alert",
+      "states": []
+    },
+    {
+      "bounds": [999.0, 158.0, 142.0, 26.0],
+      "id": "document-conflict-left-use-disk",
+      "name": "Usar a versão do disco",
+      "role": "button",
+      "states": []
+    },
+    {
       "bounds": [343.0, 121.0, 74.0, 26.0],
       "id": "document-tab-1",
       "name": "notes.txt",
@@ -176,7 +204,7 @@
       "states": []
     },
     {
-      "bounds": [343.0, 151.0, 925.0, 367.0],
+      "bounds": [343.0, 192.0, 925.0, 326.0],
       "id": "editor-left-1",
       "name": "Conteúdo do arquivo",
       "role": "multiline-text-input",
@@ -426,7 +454,7 @@
         "selections": 1
       },
       "errors": ["notes.txt — O arquivo ou seu destino mudou no disco. O rascunho foi mantido. Você pode copiá-lo antes de usar Recarregar do disco."],
-      "feedback": "O arquivo ou seu destino mudou no disco. O rascunho foi mantido. Você pode copiá-lo antes de usar Recarregar do disco.",
+      "feedback": "Alterações não salvas",
       "find": "closed",
       "groups": {
         "active": 0,

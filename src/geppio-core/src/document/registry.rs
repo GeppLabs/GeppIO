@@ -435,6 +435,21 @@ impl Registry {
         }
     }
 
+    /// The person keeps the draft over `text`, the disk's one that the tab asked about: that is
+    /// what the next save replaces. The draft stays to the last character, and so does its byte
+    /// order mark: both are what a save writes.
+    pub fn rebased(&mut self, id: DocumentId, text: String) {
+        let revision = self.revise();
+        if let Some(document) = self.get_mut(id) {
+            document.disk = text;
+            document.revision = revision;
+            if !document.uncertain {
+                document.error = None;
+                document.code = None;
+            }
+        }
+    }
+
     /// A confirmed reload: the disk text and mark replace both texts.
     pub fn reloaded(&mut self, id: DocumentId, text: String, bom: bool) {
         let revision = self.revise();
@@ -636,6 +651,31 @@ mod tests {
             Some("a — salvo · b — sem alterações · c — cancelado")
         );
         assert_eq!(save_summary(&[]), None);
+    }
+
+    /// Keeping the draft over another disk text changes neither the draft, its line endings nor
+    /// its mark. The document is changed exactly when the two texts differ.
+    #[test]
+    fn a_rebased_document_keeps_its_draft_as_it_is() {
+        let mut r = Registry::new();
+        let a = r.open("a.txt".into(), "a.txt".into(), None, "a\r\nb".into(), true);
+        assert!(r.propose(a, "a\r\nb!"));
+        let refused = DocumentError::Conflict;
+        r.set_error(a, refused, refused.message());
+        let before = r.get(a).unwrap().revision;
+        r.rebased(a, "outside\n".into());
+        let document = r.get(a).unwrap();
+        assert_eq!(document.draft, "a\r\nb!");
+        assert!(document.bom && document.dirty() && document.revision != before);
+        assert_eq!((&document.error, document.code), (&None, None));
+        assert!(r.propose(a, "outside\n"));
+        assert!(!r.get(a).unwrap().dirty());
+        // An uncertain outcome is not settled by it.
+        let lost = DocumentError::Unconfirmed;
+        r.set_error(a, lost, lost.message());
+        r.rebased(a, "again\n".into());
+        let document = r.get(a).unwrap();
+        assert!(document.uncertain && document.code == Some(lost));
     }
 
     #[test]

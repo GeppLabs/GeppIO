@@ -23,7 +23,7 @@ use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
 /// Holds every look and every read back before it starts, or lets them run again.
-fn hold(app: &mut ViewTest<Workbench>, held: bool) {
+pub(super) fn hold(app: &mut ViewTest<Workbench>, held: bool) {
     app.update(|wb, _, _| {
         let gate = &mut wb.documents.follow.tests.gate;
         let before = std::mem::replace(gate, held.then(Arc::default));
@@ -41,7 +41,7 @@ fn step(app: &mut ViewTest<Workbench>) {
 }
 
 /// Holds back what every look and every read found, before it is an answer, or lets it go on.
-fn hold_answers(app: &mut ViewTest<Workbench>, held: bool) {
+pub(super) fn hold_answers(app: &mut ViewTest<Workbench>, held: bool) {
     app.update(|wb, _, _| {
         let late = &mut wb.documents.follow.tests.late;
         let before = std::mem::replace(late, held.then(Arc::default));
@@ -50,7 +50,7 @@ fn hold_answers(app: &mut ViewTest<Workbench>, held: bool) {
 }
 
 /// Lets the answer that is held back go on, and holds the next one.
-fn answer(app: &mut ViewTest<Workbench>) {
+pub(super) fn answer(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, _| {
         let late = wb.documents.follow.tests.late.as_ref();
         late.expect("they are held back").notify();
@@ -116,13 +116,11 @@ fn a_marked_tab_without_changes_waits_for_the_person(cx: &mut TestAppContext) {
     assert_eq!(work(app).1, reads + 1, "it is read again");
     waits(app, "alpha\n");
     app.advance(Duration::from_secs(1));
+    let (looks, _) = work(app);
     app.deactivate();
     app.activate();
-    assert_eq!(
-        work(app).1,
-        reads + 2,
-        "and when the window is active again"
-    );
+    let asked = (looks + 1, reads + 1);
+    assert_eq!(work(app), asked, "the text that the tab asks about");
     waits(app, "alpha\n");
     app.click("code-editor-reload");
     assert!(test_dialogs::asked().is_empty());
@@ -179,7 +177,7 @@ fn a_key_typed_after_the_reload_changes_the_new_text(cx: &mut TestAppContext) {
 
 /// The input method of the system puts `text` in the place of `range` in the active document and
 /// goes on: another letter may still change it.
-fn composes(app: &mut ViewTest<Workbench>, range: Range<usize>, text: &str) {
+pub(super) fn composes(app: &mut ViewTest<Workbench>, range: Range<usize>, text: &str) {
     let id = DocumentId(current(app));
     app.update(|wb, window, cx| {
         let view = wb.documents.any_view(id).cloned().expect("an editor");
@@ -190,7 +188,7 @@ fn composes(app: &mut ViewTest<Workbench>, range: Range<usize>, text: &str) {
 }
 
 /// The input method leaves its text as it is.
-fn finishes(app: &mut ViewTest<Workbench>) {
+pub(super) fn finishes(app: &mut ViewTest<Workbench>) {
     let id = DocumentId(current(app));
     app.update(|wb, window, cx| {
         let view = wb.documents.any_view(id).cloned().expect("an editor");
@@ -406,8 +404,8 @@ fn an_answer_from_before_a_rename_is_asked_again(cx: &mut TestAppContext) {
     assert_eq!(tab(app, "renamed.txt"), clean("outside\n"));
 }
 
-/// The save finds the change before the watch says so: it is refused, as it always was, and
-/// the look that follows changes nothing.
+/// The save finds the change before the watch says so: it is refused, and the person is asked at
+/// once. The report that follows changes nothing.
 #[gpui::test]
 fn a_save_that_finds_the_change_first_is_refused(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -419,8 +417,11 @@ fn a_save_that_finds_the_change_first_is_refused(cx: &mut TestAppContext) {
     let marked = || changed("xalpha\n").saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), marked());
     assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
+    assert!(app.exists("document-conflict-left"));
+    let (looks, reads) = work(app);
     reports(app, &[(What::Modified, "notes.txt")]);
-    app.advance(QUIET);
+    app.advance(NEXT);
+    assert_eq!(work(app), (looks + 1, reads));
     assert_eq!(tab(app, "notes.txt"), marked());
     assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict), "it stays");
     let text = std::fs::read_to_string(project.join("notes.txt"));

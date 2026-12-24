@@ -11,9 +11,13 @@
 //! - **What the person typed is never replaced**: [`Follow::read`] decides, from the draft of
 //!   that same update.
 //! - At rest there is no timer: one runs while a file waits to be looked at ([`Follow::due`]).
+//! - What an answer costs this thread is measured: its application, and the first frame after a
+//!   text was taken, where a long text costs the most. The next text waits by that
+//!   ([`Follow::took`]).
 //! - The window's activation looks at every open file once: it covers what no watch reports
 //!   (a program that keeps the file open, a drive that reports nothing).
 //! - Neither Git nor the Explorer is told: these are not writes of the application.
+//! - When a file and its tab both changed, the person chooses ([`conflict`]).
 //!
 //! What is followed is derived from the documents' evidence in one place
 //! ([`Workbench::disk_follow`]), whatever opened, saved, renamed or closed them.
@@ -36,9 +40,12 @@ use crate::i18n::{Msg, Text};
 use crate::signal::Signal;
 use crate::workbench::Workbench;
 
+mod conflict;
 mod disk;
 
-use disk::Reading;
+use conflict::Conflict;
+use disk::{Reading, Version};
+pub(crate) use disk::{gone, save_known};
 
 /// The least time between two looks at every open file because the window became active.
 const LOOKED: Millis = 1_000;
@@ -46,9 +53,13 @@ const LOOKED: Millis = 1_000;
 /// One document that follows its file.
 #[derive(Default)]
 struct Followed {
+    /// The text on the disk that the person has not chosen for or against.
+    conflict: Option<Conflict>,
     follow: Follow,
     /// Its file is being looked at or read.
     looking: bool,
+    /// It took a text, and no frame was drawn since.
+    fresh: bool,
     /// The document's revision that the rules know.
     revision: u64,
 }
@@ -59,6 +70,7 @@ impl Followed {
     fn at(&mut self, revision: u64) -> &mut Follow {
         if self.revision != revision {
             self.revision = revision;
+            self.conflict = None;
             self.follow.renewed();
         }
         &mut self.follow
@@ -94,6 +106,8 @@ pub(crate) struct DocumentFollow {
     held: Vec<DocumentId>,
     /// When the window's activation last looked at every file.
     looked: Option<Millis>,
+    /// How many texts the person was asked about: the last one's number ([`Conflict`]).
+    asked: u64,
     #[cfg(test)]
     pub(crate) tests: Tests,
 }
@@ -177,20 +191,53 @@ impl Workbench {
 
     /// Whether [`Self::disk_follow`] has something to do. Asked at each frame: it compares a
     /// few numbers and nothing else.
-    pub(crate) fn disk_waits(&self, cx: &gpui::App) -> bool {
+    fn disk_waits(&self, cx: &gpui::App) -> bool {
         let follow = &self.documents.follow;
         let project = self.explorer.session().root().map(|root| root.id);
         follow.again
+            || follow.files.values().any(|file| file.fresh)
             || follow.held.iter().any(|id| !self.disk_holds(*id, cx))
             || follow.from.1 != project
             || !follow.from.0.iter().copied().eq(self.file_documents())
     }
 
-    /// What waited for the end of a frame: Git's next question, and the files the documents
-    /// have now.
-    pub(crate) fn disk_drain(&mut self, cx: &mut Context<Self>) {
+    /// Asked by the frame that is being drawn and `began` at that time of GeppUI's clock: its end
+    /// does what waits for it, if anything does.
+    pub(crate) fn disk_defer(&self, began: f64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.git_wants_drain() || self.disk_waits(cx) {
+            #[cfg(test)]
+            self.disk_draws(cx);
+            cx.defer_in(window, move |this, _, cx| this.disk_drain(began, cx));
+        }
+    }
+
+    /// What waited for the end of the frame that `began` then: how long it took, Git's next
+    /// question, and the files the documents have now.
+    fn disk_drain(&mut self, began: f64, cx: &mut Context<Self>) {
+        self.disk_drawn(began, cx);
         self.git_drain(cx);
         self.disk_follow(cx);
+    }
+
+    /// The frame that `began` then is drawn: its time counts for each text it was the first to
+    /// have.
+    fn disk_drawn(&mut self, began: f64, cx: &Context<Self>) {
+        let time = (geppui::now(cx) - began).max(0.0) as Millis;
+        for file in self.documents.follow.files.values_mut() {
+            if std::mem::take(&mut file.fresh) {
+                file.follow.took(time);
+            }
+        }
+    }
+
+    /// The frame that is being drawn takes as long as the test says, if it is the first one with
+    /// a text.
+    #[cfg(test)]
+    fn disk_draws(&self, cx: &mut Context<Self>) {
+        let follow = &self.documents.follow;
+        if follow.files.values().any(|file| file.fresh) {
+            Tests::lasts(follow.tests.drawing, cx);
+        }
     }
 
     /// Follows the files that the open documents have now, and looks at what was held back.
@@ -277,6 +324,16 @@ impl Workbench {
         self.disk_look_due(now, cx);
     }
 
+    /// The person changed the text of the document `id`: a text that waits for its turn there is
+    /// asked about now.
+    pub(crate) fn disk_typed(&mut self, id: DocumentId, cx: &mut Context<Self>) {
+        let now = disk_now(cx);
+        let file = self.documents.follow.files.get_mut(&id);
+        if file.is_some_and(|file| file.follow.typed(now)) {
+            self.disk_look_due(now, cx);
+        }
+    }
+
     /// The window became active: every open file is looked at, and a watch that ended starts
     /// again.
     fn disk_look_again(&mut self, cx: &mut Context<Self>) {
@@ -352,14 +409,15 @@ impl Workbench {
         };
         file.at(revision).begin();
         file.looking = true;
-        let (path, stamp, size) = (evidence.path.clone(), evidence.stamp, evidence.size);
+        let (path, knows) = (evidence.path.clone(), Version::from(evidence));
+        let asked = file.conflict.as_ref().map(Conflict::version);
         let parents = evidence.parent_chain().to_owned();
         #[cfg(test)]
         {
             self.documents.follow.tests.looks += 1;
         }
         let again = path.clone();
-        let look = (self.documents.follow).spawn(cx, move || disk::look(&path, stamp, size));
+        let look = (self.documents.follow).spawn(cx, move || disk::look(&path, knows, asked));
         cx.spawn(async move |this, cx| {
             let seen = look.await;
             let read = this.update(cx, |this, cx| {
@@ -429,8 +487,15 @@ impl Workbench {
         file.looking = false;
         let before = file.follow.said();
         let step = file.follow.read(found, facts, now);
+        file.fresh |= matches!(step, Step::Take { .. });
         self.disk_apply((id, before), step, text, cx);
-        self.disk_look_due(now, cx);
+        #[cfg(test)]
+        Tests::lasts(self.documents.follow.tests.applying, cx);
+        let after = disk_now(cx);
+        if let Some(file) = self.documents.follow.files.get_mut(&id) {
+            file.follow.took(after.saturating_sub(now));
+        }
+        self.disk_look_due(after, cx);
     }
 
     /// What the document `asked` about is now, if an answer about its file may be applied:
@@ -465,6 +530,7 @@ impl Workbench {
         match (step, text) {
             (Step::Rest | Step::Read, _) | (Step::Take { .. }, None) => {}
             (Step::Settled(said), text) => {
+                self.conflict_keep(id, None, cx);
                 if let Some((evidence, _)) = text {
                     self.documents.evidence.insert(id, evidence);
                 }
@@ -494,7 +560,9 @@ impl Workbench {
                 self.documents_changed(cx);
                 cx.notify();
             }
-            (Step::Say(code), _) => {
+            (Step::Say(code), text) => {
+                // A text that was read and not taken is the one the person is asked about.
+                self.conflict_keep(id, text, cx);
                 if self.disk_says(id) != Some(code.message()) {
                     self.disk_unsay(id, before);
                     self.disk_say(id, code, cx);
@@ -513,9 +581,9 @@ impl Workbench {
     }
 
     /// The document `id` says `code` of its file: in its tab's tooltip and, while it is on screen,
-    /// in the status bar and, when no notice is there, in the feedback line. No notice is
-    /// written: the file of a tab that is not on screen does not take the line from the one
-    /// that is.
+    /// in the status bar and in the bar above its text; without that bar and without a notice, in
+    /// the feedback line. No notice is written: the file of a tab that is not on screen does not
+    /// take the line from the one that is.
     fn disk_say(&mut self, id: DocumentId, code: DocumentError, cx: &mut Context<Self>) {
         self.documents.registry.set_error(id, code, code.message());
         cx.notify();
@@ -532,11 +600,17 @@ impl Workbench {
         }
     }
 
-    /// The document `id` comes on screen: that a file was reloaded is about the one that was there.
-    pub(crate) fn disk_turn(&mut self, id: Option<DocumentId>) {
-        let notice = self.documents.notice.as_ref().map(Text::msg);
-        if notice == Some(registry::RELOADED) && self.documents.current_id() != id {
+    /// The document `id` becomes the session's one: that a file was reloaded is about the one that
+    /// was there, and a bar that comes with a tab is new to the person.
+    pub(crate) fn disk_turn(&mut self, id: Option<DocumentId>, cx: &Context<Self>) {
+        if self.documents.current_id() == id {
+            return;
+        }
+        if self.documents.notice.as_ref().map(Text::msg) == Some(registry::RELOADED) {
             self.documents.notice = None;
+        }
+        if let Some(id) = id {
+            self.conflict_comes(id, cx);
         }
     }
 
@@ -549,11 +623,18 @@ impl Workbench {
 
     /// The tab `id` says `code` of its own file now, because an operation of the person's on it
     /// was refused: [`Follow::refused`] says what follows from that.
-    pub(crate) fn disk_refused(&mut self, id: DocumentId, code: DocumentError) {
+    pub(crate) fn disk_refused(
+        &mut self,
+        id: DocumentId,
+        code: DocumentError,
+        cx: &mut Context<Self>,
+    ) {
+        let now = disk_now(cx);
         let document = self.documents.registry.get(id).map(facts_of);
         let file = self.documents.follow.files.get_mut(&id);
         if let (Some((revision, facts)), Some(file)) = (document, file) {
-            file.at(revision).refused(code, facts);
+            file.at(revision).refused(code, facts, now);
+            self.disk_look_due(now, cx);
         }
     }
 }
@@ -573,6 +654,20 @@ pub(crate) struct Tests {
     pub late: Option<Arc<Signal>>,
     pub looks: usize,
     pub reads: usize,
+    /// How long it takes to apply what was read, and to draw the first frame after a text was
+    /// taken: the clock goes on by it.
+    pub applying: Millis,
+    pub drawing: Millis,
+}
+
+#[cfg(test)]
+impl Tests {
+    fn lasts(time: Millis, cx: &mut gpui::App) {
+        if time > 0 {
+            let clock = &mut cx.global_mut::<geppui::Appearance>().clock;
+            clock.drive(clock.now() + time as f64);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -590,6 +685,13 @@ impl DocumentFollow {
             .collect();
         waits.sort();
         waits
+    }
+
+    /// The documents for which another text is kept until the person chooses.
+    pub(crate) fn conflicts(&self) -> Vec<DocumentId> {
+        let files = self.files.iter();
+        let kept = files.filter(|(_, file)| file.conflict.is_some());
+        kept.map(|(id, _)| *id).collect()
     }
 }
 

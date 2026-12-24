@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use geppio_core::document::DocumentError;
-use geppio_core::document::follow::{APART, AT_MOST, SETTLE};
+use geppio_core::document::follow::{APART, AT_MOST, SETTLE, SHARE};
 use geppio_core::document::groups::Side;
 use geppio_core::document::registry::DocumentId;
 use geppio_core::document::status::DocumentState;
@@ -234,9 +234,12 @@ fn a_changed_tab_that_is_not_on_screen_is_marked_silently(cx: &mut TestAppContex
     assert_eq!(tab(app, "README.md"), clean("# another\n"));
     assert_eq!(notice(app), Some(Msg::DocumentsReloaded));
     // On screen, the first says what it has to say, and not what was said of the second.
+    assert!(!app.exists("document-conflict-left"));
     app.click(&format!("document-tab-{notes}"));
-    assert_eq!(feedback(app), Msg::DocumentsErrorConflict);
+    assert!(app.exists("document-conflict-left"));
+    assert_eq!(feedback(app), Msg::DocumentsUnsavedChanges);
     app.click(&format!("document-tab-{readme}"));
+    assert!(!app.exists("document-conflict-left"));
     assert_eq!(notice(app), None);
     // Now both are marked, and the one on screen says so in the feedback line too.
     types(app, "y");
@@ -307,9 +310,12 @@ fn a_tab_with_changes_keeps_its_draft_and_is_marked(cx: &mut TestAppContext) {
     assert_eq!(tab(app, "notes.txt"), marked());
     let state = app.read(|wb, _| wb.document_status().0);
     assert_eq!(state, DocumentState::Error { conflict: true });
-    assert_eq!(feedback(app), Msg::DocumentsErrorConflict);
+    // The bar over the text says it, so the feedback line does not.
+    assert!(app.exists("document-conflict-left"));
+    assert_eq!(feedback(app), Msg::DocumentsUnsavedChanges);
     // Saving stays refused, whatever changes there next, and the draft goes on.
     app.press("ctrl-s");
+    assert_eq!(feedback(app), Msg::DocumentsErrorConflict);
     let (_, reads) = work(app);
     writes(app, &project, "notes.txt", "outside again\n");
     app.advance(NEXT);
@@ -621,8 +627,8 @@ fn a_draft_equal_to_the_new_disk_text_becomes_clean(cx: &mut TestAppContext) {
     assert_eq!(tab(app, "notes.txt"), changed("alpha\n"));
 }
 
-/// The file gets back the bytes the tab knows, after a save that was refused too: the mark and
-/// the refusal's notice go, and the draft can be saved.
+/// The file gets back the bytes the tab knows, after a save that was refused too: the mark, the
+/// question and the refusal's notice go, and the draft can be saved.
 #[gpui::test]
 fn the_mark_goes_when_the_disk_text_comes_back(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -635,10 +641,12 @@ fn the_mark_goes_when_the_disk_text_comes_back(cx: &mut TestAppContext) {
     app.advance(NEXT);
     let marked = changed("xalpha\n").saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), marked);
+    assert!(app.exists("document-conflict-left"));
     writes(app, &project, "notes.txt", "alpha\n");
     app.advance(NEXT);
     assert_eq!(tab(app, "notes.txt"), changed("xalpha\n"));
     assert_eq!(notice(app), None);
+    assert!(!app.exists("document-conflict-left"));
     app.press("ctrl-s");
     assert_eq!(tab(app, "notes.txt"), clean("xalpha\n"));
 }
@@ -770,6 +778,73 @@ fn a_marked_tab_is_read_at_most_twice_a_second(cx: &mut TestAppContext) {
     app.advance(Duration::from_millis(AT_MOST));
     let marked = changed("yalpha\n").saying(DocumentError::Conflict);
     assert_eq!(tab(app, "notes.txt"), marked);
+}
+
+/// A text that takes the interface's thread long holds back the next one. The time to give it to
+/// the tab and the time of the first frame with it count together. The next text still arrives,
+/// and after a quick one the usual distance is back.
+#[gpui::test]
+fn a_text_that_is_slow_to_show_holds_back_the_next_one(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    follow(app, "notes.txt");
+    let ms = Duration::from_millis;
+    let takes = |app: &mut ViewTest<Workbench>, [applying, drawing]: [u64; 2]| {
+        app.update(|wb, _, _| {
+            let tests = &mut wb.documents.follow.tests;
+            (tests.applying, tests.drawing) = (applying, drawing);
+        });
+    };
+    for times in [[60, 0], [0, 60], [20, 40]] {
+        takes(app, times);
+        writes(app, &project, "notes.txt", "slow\n");
+        app.advance(QUIET);
+        assert_eq!(tab(app, "notes.txt"), clean("slow\n"));
+        // Another frame is not the text's.
+        app.update(|_, _, cx| cx.notify());
+        takes(app, [0, 0]);
+        writes(app, &project, "notes.txt", "the next\n");
+        // 60 ms have passed since the read. The file is looked at as after any other, and the
+        // text waits until the slow one had its share.
+        let (looks, reads) = work(app);
+        app.advance(NEXT - ms(60));
+        assert_eq!(work(app), (looks + 1, reads), "{times:?}");
+        app.advance(ms(60 * SHARE - APART - 1));
+        assert_eq!(tab(app, "notes.txt"), clean("slow\n"), "{times:?}");
+        app.advance(ms(1));
+        assert_eq!(tab(app, "notes.txt"), clean("the next\n"), "{times:?}");
+        writes(app, &project, "notes.txt", "quick\n");
+        app.advance(NEXT - ms(1));
+        assert_eq!(tab(app, "notes.txt"), clean("the next\n"), "{times:?}");
+        app.advance(ms(1));
+        assert_eq!(tab(app, "notes.txt"), clean("quick\n"), "{times:?}");
+        app.advance(NEXT);
+    }
+}
+
+/// The person acts while a text waits for its turn: after a key they are asked about it, after a
+/// refused save it is there, and no time passes.
+#[gpui::test]
+fn a_text_that_waits_for_its_turn_comes_when_the_person_acts(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    follow(app, "notes.txt");
+    let waits = |app: &mut ViewTest<Workbench>, [slow, next]: [&str; 2]| {
+        app.update(|wb, _, _| wb.documents.follow.tests.applying = 60);
+        writes(app, &project, "notes.txt", slow);
+        app.advance(NEXT);
+        app.update(|wb, _, _| wb.documents.follow.tests.applying = 0);
+        writes(app, &project, "notes.txt", next);
+        app.advance(NEXT);
+        assert_eq!(tab(app, "notes.txt"), clean(slow), "it waits");
+    };
+    waits(app, ["slow\n", "the next\n"]);
+    app.click("code-editor-save");
+    assert_eq!(tab(app, "notes.txt"), clean("the next\n"));
+    waits(app, ["slow again\n", "outside\n"]);
+    types(app, "x");
+    let asked = changed("xslow again\n").saying(DocumentError::Conflict);
+    assert_eq!(tab(app, "notes.txt"), asked);
 }
 
 /// Hints that keep coming do not set a timer each: the one that runs stays, and sets the next.

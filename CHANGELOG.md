@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.85
+
+- When a file changes on disk and its tab has unsaved changes, a bar above the text says so and offers two choices. "Use the disk version" shows the file's text and discards your changes, as its tooltip says; undo does not bring them back. "Keep mine" keeps your text, its undo history and its local copy, and leaves the file as it is: your next save replaces the version the bar told you about. In its first half second the bar takes no click, because the click may have been meant for the text. When the new content cannot be opened, or the file's folder was deleted and created again, no bar comes: the tab only says that the file changed, as before.
+- Nothing is replaced before you choose, on the disk or in the tab. If the file changes again after "Keep mine", the bar comes back, and saving is refused until you choose.
+- "Save file" now works at once when another program has just saved the file again with the same content. Before, it was refused until GeppIO had looked at the file, a moment later. "Save all", "Save as" over the same file, and a save when you close a tab or the window are still refused in that moment.
+- "Reload from disk" now also works when a folder inside the project was deleted and created again with the file in it, as when Git switches branches. Right after a file is deleted, it says that the file is no longer on disk; before, it said that the file was unavailable.
+- When another program writes a large open file again and again, its tab now shows the new text less often, so that it gets less in the way while you type in another tab. The longer a text takes to show, the longer the tab waits for the next one, up to 10 seconds. The last text always shows, and small files are as before.
+- The rest is test tooling: two timed runs with an open file that another program writes, and the first measurements of how GeppIO follows open files.
+
 ## 0.2.0-beta.84
 
 - A folder with a file or folder you have no access to now lists in the Explorer. That item shows dimmed, and its tooltip says "the system gives no access to this item". Before, the whole folder was refused with "Could not read the folder or item."
