@@ -119,9 +119,7 @@ impl Workbench {
             || self.edit.pairs.swap.is_some()
             || self.edit.panel.drag.is_some()
             || self.regions.changing()
-            || self.compositions.drag.is_some()
-            || self.bars.reorder.is_some()
-            || self.bars.restore.is_some()
+            || self.dragging()
             || self.dialog_open()
     }
 

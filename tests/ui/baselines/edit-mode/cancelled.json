@@ -218,6 +218,7 @@
   "state": {
     "destination": null,
     "editing": false,
+    "focus": "edit-layout",
     "open": false,
     "placements": [],
     "redo": false,

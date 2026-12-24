@@ -1011,8 +1011,8 @@ impl Workbench {
                 .top(p.top)
                 .w(p.width)
                 .h(p.height)
-                // An edit gesture crossing a panel keeps reaching the workbench.
-                .when(self.edit.board.drag.is_none(), |el| el.occlude())
+                // A drag that crosses a panel keeps reaching the Workbench.
+                .when(!self.dragging(), |el| el.occlude())
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let now = geppui::now(cx);
                     this.panel_hover(&hover_id, *hovered, now);

@@ -2331,8 +2331,8 @@ impl Workbench {
                     .text_color(t.text_muted)
                     .child(tr.t(LIMIT_NOTE)),
             )
-            // Edit: the widget's content is inert.
-            .when(locked, |el| {
+            // Edit: the widget's content is inert, but for a drag that crosses it.
+            .when(locked && !self.dragging(), |el| {
                 el.child(
                     div()
                         .id("code-editor-inert")
@@ -2792,7 +2792,7 @@ impl Workbench {
                                 .child("●"),
                         )
                     });
-            let tab = titled(tab, tab_id.clone(), Some(tr.arg(&d.title())));
+            let tab = titled(tab, tab_id.clone(), Some(tr.arg(&self.document_hint(d))));
             let close =
                 geppui::icon_button(
                     SharedString::from(format!("document-tab-close-{prefix}{}", id.0)),

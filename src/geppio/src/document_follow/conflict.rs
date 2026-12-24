@@ -21,7 +21,7 @@
 use geppio_core::document::codec::{Decoded, DocumentError};
 use geppio_core::document::follow::Millis;
 use geppio_core::document::groups::Side;
-use geppio_core::document::registry::DocumentId;
+use geppio_core::document::registry::{Document, DocumentId};
 use geppui::{Announce, button, message_bar};
 use gpui::{
     AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement as _, MouseDownEvent,
@@ -32,7 +32,7 @@ use super::disk::{self, Reading, Version};
 use super::disk_now;
 use super::news::Told;
 use crate::document_fs::Evidence;
-use crate::i18n::{Msg, Text};
+use crate::i18n::{Msg, Text, TextArg};
 use crate::workbench::Workbench;
 
 /// How long a bar that has come on screen takes no press of the pointer, which may have been on its
@@ -66,6 +66,23 @@ struct Shown {
     side: Side,
     id: DocumentId,
     number: u64,
+}
+
+/// `text` with the refusal of a changed file, its own or the reason that it gives for something
+/// that stopped, in the words that send the person to the bar. A message that names a document is
+/// about another one.
+fn to_the_bar(text: Text) -> Text {
+    match text.msg() {
+        msg if msg == DocumentError::Conflict.message() => Msg::DocumentsConflictRefused.into(),
+        Msg::DocumentsSaveAllFailure | Msg::DocumentsClosingStoppedNotice => {
+            let args = text.args().iter().cloned().map(|arg| match arg {
+                TextArg::Text(why) => to_the_bar(why).into(),
+                own => own,
+            });
+            Text::with(text.msg(), args)
+        }
+        _ => text,
+    }
 }
 
 impl Workbench {
@@ -141,6 +158,30 @@ impl Workbench {
         let barred = self.document_conflict(document.id).is_some();
         let error = document.error.as_ref();
         error.filter(|error| !barred || error.msg() != DocumentError::Conflict.message())
+    }
+
+    /// `text` where the editor says something of the session's document.
+    pub(crate) fn document_words(&self, text: Text) -> Text {
+        match self.documents.current_id() {
+            Some(id) => self.words_of(id, text),
+            None => text,
+        }
+    }
+
+    /// The hint of a tab: where its file is, then what the tab says of it.
+    pub(crate) fn document_hint(&self, document: &Document) -> TextArg {
+        document.title(|error| self.words_of(document.id, error))
+    }
+
+    /// `text`, said of the document `id`: a refusal because its own file changed sends the person
+    /// to the bar while it asks, and not to "Reload from disk". The bar answers no refusal about
+    /// another path. Asked each time it is shown or said, since the bar comes after some refusals
+    /// and goes with its answer.
+    fn words_of(&self, id: DocumentId, text: Text) -> Text {
+        let file = self.documents.follow.files.get(&id);
+        let of_file = file.and_then(|file| file.follow.said());
+        let asks = of_file == Some(DocumentError::Conflict) && self.document_conflict(id).is_some();
+        if asks { to_the_bar(text) } else { text }
     }
 
     /// The bar of the group `side`, when the tab it shows waits for the person's choice.

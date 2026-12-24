@@ -109,15 +109,16 @@ impl Document {
     pub fn draft_bytes(&self) -> usize {
         draft_bytes(&self.draft, self.bom)
     }
-    /// The tab's tooltip: the project-relative path, else the label, then the error.
-    pub fn title(&self) -> TextArg {
+    /// The tab's tooltip: the project-relative path, else the label, then the error in the words
+    /// that `say` gives it.
+    pub fn title(&self, say: impl FnOnce(Text) -> Text) -> TextArg {
         let base = self
             .location
             .as_ref()
             .map(|l| l.names.join("/"))
             .unwrap_or_else(|| self.label.clone());
         match &self.error {
-            Some(error) => named_error(&base, error.clone()).into(),
+            Some(error) => named_error(&base, say(error.clone())).into(),
             None => TextArg::Plain(base),
         }
     }
@@ -626,7 +627,7 @@ mod tests {
         });
         assert_eq!(r.scope(a, Some(1)), Some(Scope::Project));
         assert_eq!(
-            r.get(a).unwrap().title(),
+            r.get(a).unwrap().title(|own| own),
             TextArg::Plain("src/a.txt".into())
         );
         r.set_error(
@@ -637,7 +638,7 @@ mod tests {
         assert!(
             r.get(a)
                 .unwrap()
-                .title()
+                .title(|own| own)
                 .render(Locale::PtBr)
                 .starts_with("src/a.txt — O arquivo ou seu destino mudou no disco.")
         );

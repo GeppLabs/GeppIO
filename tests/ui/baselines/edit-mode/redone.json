@@ -531,6 +531,7 @@
   "state": {
     "destination": null,
     "editing": true,
+    "focus": "edit-redo",
     "open": true,
     "placements": [
       ["host:file-editor:view:main", "main", 0.0, 0.0, 447.0, 480.0]

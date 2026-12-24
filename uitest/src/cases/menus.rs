@@ -22,7 +22,7 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "settings-sections",
-        description: "every page of Settings, the language list and the about dialog",
+        description: "every page of Settings, the language list, the way back and the about dialog",
         launches: &[Launch::PLAIN, super::english(Launch::PLAIN, &[])],
         snapshots: &[
             "appearance",
@@ -75,7 +75,8 @@ pub fn title_bar_menus(s: &mut Session) -> Result<(), Failure> {
 }
 
 /// Settings: the appearance, layout and language page, the language list, the development
-/// and recovery page, and the about dialog from the profile menu.
+/// and recovery page, the way back to its entry, from which Escape closes Settings, and the about
+/// dialog from the profile menu.
 pub fn settings_sections(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["theme"]);
     s.click("rail-settings")?;
@@ -91,6 +92,12 @@ pub fn settings_sections(s: &mut Session) -> Result<(), Failure> {
     s.wait_idle()?;
     s.snapshot("development")?;
     s.click("settings-back")?;
+    s.wait_for("the focus on the entry of the page just left", |st| {
+        st["focus"] == "settings-advanced"
+    })?;
+    s.press("escape")?;
+    s.wait_for("Settings closed", |st| st["focus"] == "rail-settings")?;
+    s.click("rail-settings")?;
     s.wait_idle()?;
     s.click("settings-close")?;
     s.wait_idle()?;

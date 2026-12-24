@@ -37,6 +37,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 - No I/O, process start or waiting in `render`, event handlers or `cx.update`; use the background executor and deliver the result as an event (see the `guarding-performance` skill).
 - Long lists are virtual: render only visible rows.
 - A dialog takes focus when it opens, keeps Tab inside and returns focus to its trigger when it closes.
+- A control that has the focus may leave the screen: a button in a box that closes, a section that gives way to another. Give the focus to the place where the person goes on (the entry of the section just left, the widget just placed). Where none is given, the nearest element around it, or the Workbench, takes it (`geppui::focus::keep`), so Escape and the shortcuts go on working.
 - State that several screens need lives in a shared service or model, not duplicated per screen.
 
 ## Visible changes

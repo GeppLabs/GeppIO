@@ -260,6 +260,7 @@
  "documents.closing_stopped_notice": "Closing stopped. {0} {1}",
  "documents.conflict_changed": "This file changed on disk.",
  "documents.conflict_keep_mine": "Keep mine",
+ "documents.conflict_refused": "The file changed on disk. The draft was kept. Choose a version in the bar above the text.",
  "documents.conflict_use_disk": "Use the disk version",
  "documents.conflict_use_disk_hint": "The changes in this tab will be discarded.",
  "documents.copy_draft": "Copy draft",

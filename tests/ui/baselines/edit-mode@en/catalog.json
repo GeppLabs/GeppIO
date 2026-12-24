@@ -376,6 +376,7 @@
   "state": {
     "destination": null,
     "editing": true,
+    "focus": "save-layout",
     "open": true,
     "placements": [],
     "redo": false,

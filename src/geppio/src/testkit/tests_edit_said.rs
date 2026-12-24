@@ -21,13 +21,11 @@ use crate::workbench::Workbench;
 const TOAST: &str = "toast";
 const HEADING: &str = "heading-host-file-editor-view-main";
 
-/// The file editor's widget is in the main area, in Edit, and the Workbench has the keyboard: the
-/// button that placed the widget left the screen with its box.
+/// The file editor's widget is in the main area, in Edit.
 fn places_a_widget(app: &mut ViewTest<Workbench>) {
     app.click("edit-layout");
     app.click("catalog-tile-host-file-editor");
     app.click("catalog-place-main");
-    app.update(|wb, window, cx| window.focus(&wb.focus.clone(), cx));
 }
 
 #[gpui::test]

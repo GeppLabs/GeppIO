@@ -586,13 +586,7 @@ impl Workbench {
         cx.notify();
     }
 
-    fn splitter_key(
-        &mut self,
-        axis: Axis,
-        e: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn splitter_key(&mut self, axis: Axis, e: &KeyDownEvent, cx: &mut Context<Self>) {
         let k = &e.keystroke;
         let (handled, publish) = self.regions.key(axis, k.key.as_str(), k.modifiers.shift);
         if handled {
@@ -602,8 +596,6 @@ impl Workbench {
             if let Some(p) = publish {
                 self.publish(p, cx);
             }
-            // Enter collapsed the Sidebar: its splitter is gone (`display: none`).
-            self.drop_hidden_splitter_focus(window, cx);
             cx.stop_propagation();
             cx.notify();
         }
@@ -615,15 +607,6 @@ impl Workbench {
     fn sidebar_splitter_shown(&self) -> bool {
         self.regions.mode() == SidebarMode::Docked
             || self.splitter.is_some_and(|d| d.axis == Axis::X)
-    }
-
-    /// A focused element that becomes `display: none` drops focus to the document
-    /// (`<body>`): a hidden Sidebar splitter hands focus to the root. The blur still commits
-    /// a pending keyboard resize (`splitter_blur`).
-    fn drop_hidden_splitter_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.sidebar_splitter_shown() && self.splitter_focus[0].is_focused(window) {
-            window.focus(&self.focus.clone(), cx);
-        }
     }
 
     /// "Escolher widgets" (`begin`): Edit with the catalog on Widgets.
@@ -1460,9 +1443,9 @@ impl Workbench {
                 .track_focus(&self.splitter_focus[0].clone().tab_stop(docked))
                 .cursor_col_resize()
                 .on_hover(cx.listener(|this, h: &bool, _, cx| this.splitter_hover(0, *h, cx)))
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                    this.splitter_key(Axis::X, e, window, cx)
-                }))
+                .on_key_down(
+                    cx.listener(|this, e: &KeyDownEvent, _, cx| this.splitter_key(Axis::X, e, cx)),
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, e: &MouseDownEvent, window, cx| {
@@ -1504,9 +1487,9 @@ impl Workbench {
                 .track_focus(&self.splitter_focus[1].clone().tab_stop(true))
                 .cursor_row_resize()
                 .on_hover(cx.listener(|this, h: &bool, _, cx| this.splitter_hover(1, *h, cx)))
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                    this.splitter_key(Axis::Y, e, window, cx)
-                }))
+                .on_key_down(
+                    cx.listener(|this, e: &KeyDownEvent, _, cx| this.splitter_key(Axis::Y, e, cx)),
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, e: &MouseDownEvent, window, cx| {
@@ -1620,6 +1603,7 @@ impl Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        geppui::focus::keep(&self.focus, window, cx);
         let now = self.automation.frame(cx);
         self.explorer.tree.on_screen.set(false);
         let m = geppui::metrics(window, cx);
@@ -1634,8 +1618,6 @@ impl Render for Workbench {
             self.compositions_cancel_drag(cx);
         }
         self.sync_regions();
-        // Any other path that hid the Sidebar (a shortcut, a narrow window, a drag ending).
-        self.drop_hidden_splitter_focus(window, cx);
         if let Some(request) = self.edit.focus.take() {
             self.apply_edit_focus(request, window, cx);
         }

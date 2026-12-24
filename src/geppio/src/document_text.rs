@@ -179,7 +179,7 @@ impl Workbench {
             active.is_some_and(|d| d.dirty()),
         );
         let title = match active.and_then(|d| d.error.as_ref()) {
-            Some(error) => tr.text(error),
+            Some(error) => tr.text(&self.document_words(error.clone())),
             None => {
                 let name = active.map_or(tr.t(status::NO_FILE), |d| d.name.clone().into());
                 format!("{name} · {}", tr.t(state.label())).into()
@@ -191,9 +191,11 @@ impl Workbench {
     /// The feedback line: an operation, a notice, the error, else the document's state.
     pub(crate) fn document_feedback(&self) -> Text {
         let active = self.documents.current();
+        let notice = self.documents.notice.as_ref();
+        let notice = notice.map(|notice| self.document_words(notice.text.clone()));
         status::feedback_label(
             self.documents.busy,
-            self.documents.notice.as_ref().map(|notice| &notice.text),
+            notice.as_ref(),
             self.document_error(),
             false,
             active.map(|d| FeedbackDocument {

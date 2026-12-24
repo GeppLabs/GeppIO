@@ -289,7 +289,7 @@ impl Workbench {
         vec![match menu {
             Menu::Profile => self.profile_menu(m, t, tr, cx),
             Menu::About => self.about_dialog(m, t, tr, cx),
-            Menu::Settings => self.settings_dialog(m, t, tr, window, cx),
+            Menu::Settings => self.settings_dialog(m, t, tr, cx),
             Menu::Notifications => self.notification_center(m, t, tr, window, cx),
             Menu::Project => self.project_menu(m, t, tr, cx),
             Menu::Rename => self.rename_dialog(m, t, tr, window, cx),
@@ -480,7 +480,6 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         tr: Tr,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let dark = t.brightness == Brightness::Dark;
@@ -664,8 +663,11 @@ impl Workbench {
             div()
                 .child(
                     text_action("settings-back", tr.t(Msg::SettingsBack)).on_click(cx.listener(
-                        |this, _, _, cx| {
+                        |this, _, window, cx| {
                             this.panels.settings_advanced = false;
+                            // Back to the entry of the section just left.
+                            let entry = this.controls.handle("settings-advanced", cx);
+                            window.focus(&entry, cx);
                             cx.notify();
                         },
                     )),
@@ -748,7 +750,6 @@ impl Workbench {
                 )
                 .into_any_element()
         };
-        let _ = window;
         // `autoFocus` on the selected theme.
         let selected_theme = self.controls.handle(
             if geppui::theme(cx).brightness == Brightness::Dark {

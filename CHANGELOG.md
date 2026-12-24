@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.92
+
+- In Settings, "Back to settings" puts the keyboard on the entry of the page you came from, and Escape closes Settings from every page. Before, after a page was opened or left, Escape did nothing until you clicked somewhere.
+- The keyboard goes on working when the button you pressed goes away with its box. In Edit, after a widget was placed from the box that asks where it goes, Escape and undo did nothing until a click. Now that widget, added or moved, has the keyboard: it shows the focus ring, and the arrow keys move it. When what went away is on screen again, it has the keyboard again, unless you went elsewhere meanwhile.
+- Tab now goes to the text fields too: the searches (of a project, in a file, of the widget catalog) and the names that you type. Before, it passed over them, and only the pointer, or a screen that opened on one, put the keyboard there.
+- When saving the active tab is refused because its file changed on disk, and the bar above the text already asks what to do, the message now sends you to that bar. Before, it pointed you to "Reload from disk", which discards your draft.
+- In Edit, a quick drag of a File editor's title moves it. A widget, a composition's card or a bar that you drag over a File editor goes on following the pointer.
+
 ## 0.2.0-beta.91
 
 - The Explorer follows the disk. What another program creates, renames or deletes in a folder that you have unfolded shows there by itself, a moment later. "Refresh tree" is no longer needed for that. A folded folder is looked at when you unfold it: one that you had open before shows for an instant what it had.

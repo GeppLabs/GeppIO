@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::dialogs;
-use geppio_core::document::groups::Side;
+use geppio_core::document::groups::{Side, close_tabs_feedback};
 use geppio_core::document::recovery::editor::MAX_WAIT;
-use geppio_core::document::registry::{DocumentId, named_error};
+use geppio_core::document::registry::{DocumentId, SaveStatus, named_error, save_summary};
 use geppio_platform::watch::What;
 use geppui::Announce;
 use geppui::testing::ViewTest;
@@ -20,13 +20,14 @@ use super::tests_document_follow::{
     writes,
 };
 use super::tests_document_follow_orders::{answer, composes, finishes, hold, hold_answers};
-use super::tests_explorer::{element, open_project};
+use super::tests_document_said::close_all;
+use super::tests_explorer::{element, open_project, row_of};
 use super::tests_explorer_saved::{close_tab, current, replace_outside, save_as};
 use super::tests_rest::assert_at_rest;
 use super::tests_said::{Said, Voice, says, so};
 use crate::document_follow::REST;
 use crate::document_text::test_dialogs;
-use crate::i18n::{Locale, Msg, Preference};
+use crate::i18n::{Locale, Msg, Preference, Text, TextArg};
 use crate::workbench::Workbench;
 
 const BAR: &str = "document-conflict-left";
@@ -84,7 +85,7 @@ fn bar(how: Announce) -> Said {
 
 /// An answer that was refused because the file holds yet another text, and the bar about that one.
 fn refused_again() -> [Said; 2] {
-    let refusal = DocumentError::Conflict.message();
+    let refusal = Msg::DocumentsConflictRefused;
     [so(Announce::Alert, refusal), bar(Announce::Status)]
 }
 
@@ -351,6 +352,12 @@ fn both_groups_show_the_bar_and_it_is_announced_once(cx: &mut TestAppContext) {
     assert!(writes_in(app, Side::Right));
 }
 
+/// How a message about `notes.txt` calls it while another document is on screen.
+fn label(project: &Path) -> String {
+    let folder = project.file_name().expect("its folder").to_string_lossy();
+    format!("{folder}/notes.txt")
+}
+
 /// The group with the focus shows another document: what is said names the file. The person goes on
 /// where they are, until they answer the bar: that is about its own document, and they go on
 /// there.
@@ -360,9 +367,7 @@ fn a_bar_beside_another_document_is_announced(cx: &mut TestAppContext) {
     let (app, project) = opened.parts();
     let mut voice = Voice::of(app);
     asks_beside(app, &project);
-    let folder = project.file_name().expect("its folder").to_string_lossy();
-    let name = format!("{folder}/notes.txt");
-    let named = named_error(&name, Msg::DocumentsConflictChanged);
+    let named = named_error(&label(&project), Msg::DocumentsConflictChanged);
     assert_eq!(voice.said(app), [so(Announce::Alert, named)]);
     let other = tab(app, "README.md");
     stands(app);
@@ -407,6 +412,8 @@ fn another_error_shows_beside_the_bar(cx: &mut TestAppContext) {
     });
     assert!(app.exists(BAR));
     assert_eq!(feedback(app), failed.message());
+    let state = app.read(|wb, _| wb.document_status().1);
+    assert_eq!(state, crate::i18n::t(failed.message()));
 }
 
 /// An answer by keyboard in the group without the focus brings its tab there, and is refused: the
@@ -590,10 +597,14 @@ fn a_third_version_after_keeping_mine_refuses_the_save_and_shows_the_bar_again(
     write(&project, "a third text\n");
     let mut voice = Voice::of(app);
     app.press("ctrl-s");
-    assert_eq!(voice.said(app), refused_again());
+    // The refusal comes before the bar does, and names it once it is there.
+    let refusal = DocumentError::Conflict.message();
+    let said = [so(Announce::Alert, refusal), bar(Announce::Status)];
+    assert_eq!(voice.said(app), said);
+    assert_eq!(feedback(app), Msg::DocumentsConflictRefused);
     assert_eq!(on_disk(&project), "a third text\n");
     assert_eq!(tab(app, "notes.txt"), mine());
-    assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
+    assert_eq!(notice(app), Some(refusal));
     assert!(app.exists(BAR));
     stands(app);
     app.click(KEEP_MINE);
@@ -635,23 +646,129 @@ fn an_answer_older_than_another_confirmed_text_does_nothing(cx: &mut TestAppCont
 }
 
 /// While the bar shows, every save over the file is refused, and a tab that is closed with "Save"
-/// stays: the disk's text is only replaced after a choice.
+/// stays: the disk's text is only replaced after a choice. The refusal sends the person to the
+/// bar.
 #[gpui::test]
 fn saving_without_choosing_is_refused(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     asks(app, &project);
+    let mut voice = Voice::of(app);
+    let refusal = Text::from(Msg::DocumentsConflictRefused);
+    let line = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.document_feedback());
     app.press("ctrl-s");
-    assert_eq!(notice(app), Some(Msg::DocumentsErrorConflict));
+    assert_eq!(line(app), refusal);
+    let state = app.read(|wb, _| wb.document_status().1);
+    assert_eq!(state, crate::i18n::t(Msg::DocumentsConflictRefused));
+    assert_eq!(voice.said(app), [so(Announce::Alert, refusal.clone())]);
     app.click("code-editor-save-all");
+    let failed = save_summary(&[("notes.txt".into(), SaveStatus::Failed)]);
+    let failed = failed.map(|all| Text::with(Msg::DocumentsSaveAllFailure, [all, refusal.clone()]));
+    assert_eq!(Some(line(app)), failed);
+    close_all(app, dialogs::SAVE);
+    let stopped = close_tabs_feedback(0, 1, true, Some(&refusal));
+    assert_eq!(line(app), stopped);
     save_as(app, &project.join("notes.txt"));
     test_dialogs::answer_with(Some(dialogs::SAVE));
     close_tab(app);
     test_dialogs::answer_with(None);
-    assert_eq!(test_dialogs::asked().len(), 1, "only the closing asked");
+    assert_eq!(test_dialogs::asked().len(), 2, "only the closings asked");
     assert_eq!(on_disk(&project), "outside\n");
     assert_eq!(tab(app, "notes.txt"), mine());
     assert!(app.exists(BAR));
+}
+
+/// "Save as" to the file of another tab is refused while the bar asks. The bar has no answer to
+/// that, so nothing sends the person there, not after another change of the tab's own file
+/// either. A save over that file does.
+#[gpui::test]
+fn a_refusal_about_another_file_does_not_name_the_bar(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    app.click(&row_of(app, "README.md"));
+    asks(app, &project);
+    let state = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.document_status().1);
+    let mut voice = Voice::of(app);
+    save_as(app, &project.join("README.md"));
+    let elsewhere = Msg::DocumentsErrorConflict;
+    assert_eq!(voice.said(app), [so(Announce::Alert, elsewhere)]);
+    for text in ["outside\n", "outside again\n"] {
+        writes(app, &project, "notes.txt", text);
+        app.advance(NEXT);
+        assert!(app.exists(BAR), "the bar still asks");
+        assert_eq!(feedback(app), elsewhere, "after {text:?}");
+        assert_eq!(state(app), crate::i18n::t(elsewhere), "after {text:?}");
+    }
+    app.press("ctrl-s");
+    assert_eq!(feedback(app), Msg::DocumentsConflictRefused);
+    assert_eq!(state(app), crate::i18n::t(Msg::DocumentsConflictRefused));
+}
+
+/// What "Save all" says of a refusal names the bar once it has come, and no longer once the person
+/// has answered it.
+#[gpui::test]
+fn what_save_all_says_goes_with_the_bar(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    follow(app, "notes.txt");
+    types(app, "x");
+    write(&project, "outside\n");
+    app.click("code-editor-save-all");
+    assert!(app.exists(BAR), "the refusal looked at the file");
+    let failed = |why: Msg| {
+        let all = save_summary(&[("notes.txt".into(), SaveStatus::Failed)]);
+        all.map(|all| Text::with(Msg::DocumentsSaveAllFailure, [all, why.into()]))
+    };
+    let line = |app: &ViewTest<Workbench>| app.read(|wb, _| Some(wb.document_feedback()));
+    assert_eq!(line(app), failed(Msg::DocumentsConflictRefused));
+    stands(app);
+    app.click(KEEP_MINE);
+    assert_eq!(line(app), failed(Msg::DocumentsErrorConflict));
+}
+
+/// "Save all" stops at another tab, whose file changed too: the bar on screen is not about it.
+#[gpui::test]
+fn what_save_all_says_of_another_tab_does_not_name_the_bar(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let names = ["notes.txt", "README.md"];
+    for name in names {
+        follow(app, name);
+        types(app, "x");
+        writes(app, &project, name, "outside\n");
+        app.advance(NEXT);
+        assert!(app.exists(BAR), "the person is asked about {name}");
+    }
+    app.click("code-editor-save-all");
+    let ends = [SaveStatus::Failed, SaveStatus::Pending];
+    let all = save_summary(&[0, 1].map(|at| (names[at].to_owned(), ends[at])));
+    let why = named_error(&label(&project), Msg::DocumentsErrorConflict);
+    let failed = all.map(|all| Text::with(Msg::DocumentsSaveAllFailure, [all, why]));
+    assert_eq!(app.read(|wb, _| Some(wb.document_feedback())), failed);
+}
+
+/// The hint of a tab says where its file is, then what the tab says of it: the bar while it asks,
+/// though another tab is on screen, and "Reload from disk" without one.
+#[gpui::test]
+fn the_hint_of_a_tab_names_the_bar(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    asks(app, &project);
+    let notes = DocumentId(current(app));
+    let hint = |app: &ViewTest<Workbench>| {
+        app.read(|wb, _| {
+            let document = wb.documents.registry.get(notes).expect("the tab is open");
+            wb.document_hint(document)
+        })
+    };
+    let names = |why: Msg| TextArg::from(named_error("notes.txt", why));
+    assert_eq!(hint(app), names(Msg::DocumentsConflictRefused));
+    follow(app, "README.md");
+    assert_eq!(hint(app), names(Msg::DocumentsConflictRefused));
+    // No bar can show what is no text.
+    writes(app, &project, "notes.txt", "\0");
+    app.advance(NEXT);
+    assert_eq!(hint(app), names(Msg::DocumentsErrorConflict));
 }
 
 /// "Save as" to another file ends the choice: both texts have a file of their own.

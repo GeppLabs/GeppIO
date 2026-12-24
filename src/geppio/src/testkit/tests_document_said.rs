@@ -6,6 +6,7 @@
 use std::slice::from_ref;
 use std::time::Duration;
 
+use geppio_core::document::groups::close_tabs_feedback;
 use geppio_core::document::registry::{DocumentId, SaveStatus, named_error};
 use geppio_core::document::session::DRAFT_REFUSED;
 use geppio_core::document::{DocumentError, SESSION_COUNT, dialogs};
@@ -44,7 +45,7 @@ fn about(name: &str, message: Msg) -> Said {
 }
 
 /// Closes every tab, and answers each question about a draft with `answer`.
-fn close_all(app: &mut ViewTest<Workbench>, answer: usize) {
+pub(super) fn close_all(app: &mut ViewTest<Workbench>, answer: usize) {
     test_dialogs::answer_with(Some(answer));
     app.click("code-editor-tabs");
     app.click("organize-close-all");
@@ -274,26 +275,23 @@ fn the_outcome_of_several_documents_is_said_by_its_refusal(cx: &mut TestAppConte
     let (app, project) = opened.parts();
     follow(app, "notes.txt");
     let mut voice = Voice::of(app);
-    let mut how = |app: &mut ViewTest<Workbench>, after: &[Said]| {
-        let said = voice.said(app);
-        let ((how, words), rest) = said.split_first().expect("the outcome is said");
-        assert_eq!(line(app), *words);
-        assert_eq!(rest, after);
-        *how
-    };
     types(app, "x");
     app.click("code-editor-save-all");
-    assert_eq!(how(app, &[]), Announce::Status);
+    assert_eq!(voice.said(app), [(Announce::Status, line(app))]);
     types(app, "y");
     close_all(app, dialogs::CANCEL);
-    assert_eq!(how(app, &[]), Announce::Status);
-    // The file changed on the disk: neither order writes over it.
+    assert_eq!(voice.said(app), [(Announce::Status, line(app))]);
+    // The file changed on the disk: neither order writes over it. The first one says so before the
+    // bar comes, and its line sends the person to the bar from then on.
     std::fs::write(project.join("notes.txt"), "outside\n").expect("another program's change");
     close_all(app, dialogs::SAVE);
+    let stopped = |why: Msg| words(close_tabs_feedback(0, 1, true, Some(&why.into())));
+    let refused = (Announce::Alert, stopped(DocumentError::Conflict.message()));
     let bar = about("notes.txt", Msg::DocumentsConflictChanged);
-    assert_eq!(how(app, from_ref(&bar)), Announce::Alert);
+    assert_eq!(voice.said(app), [refused, bar]);
+    assert_eq!(line(app), stopped(Msg::DocumentsConflictRefused));
     app.click("code-editor-save-all");
-    assert_eq!(how(app, &[]), Announce::Alert);
+    assert_eq!(voice.said(app), [(Announce::Alert, line(app))]);
 }
 
 /// What does not open is said once, wherever it shows: a file that was just created, by the

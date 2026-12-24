@@ -309,7 +309,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `code-explorer-refused` | a folder that holds a file whose name Windows does not open says in its place that it cannot be listed, and a screen reader is told each time it is asked for; trying again changes nothing while the file is there, and with it gone the folder lists by itself |
 | `code-search` | a project search lists its results and a result opens its file |
 | `title-bar-menus` | the project menu, the applications list, the profile menu and the notification center (also in English) |
-| `settings-sections` | every page of Settings, the language list and the about dialog (also in English) |
+| `settings-sections` | every page of Settings, the language list, the focus on the way back from a page and the about dialog (also in English) |
 | `bars` | a bar created through its form, shown in the rail and the library, archived and restored (the form and the library also in English) |
 | `compositions` | the composition library: presets, a composition saved and its options, a preset's format, its confirmation, the default restored (the presets and the save form also in English) |
 | `presentations-and-pairs` | with the sample widgets: a pair divider moved by keyboard, two widgets swapped, a widget docked (its panel closed and opened) and one floating (the presentation choices and a docked widget also in English) |

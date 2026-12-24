@@ -404,6 +404,7 @@
   "state": {
     "destination": "host:file-editor",
     "editing": true,
+    "focus": "catalog-place-main",
     "open": true,
     "placements": [],
     "redo": false,

@@ -26,6 +26,7 @@ One English term in code; one English and one pt-BR term in the interface.
 | Project search | `search` | Search in project | Busca no projeto |
 | Quick Open | `quick_open` | Open project file | Abrir arquivo do projeto |
 | Project reports | `report` | Project reports | Relatórios do projeto |
+| The question above the text of a file that changed on disk | `conflict` | Bar above the text | Barra acima do texto |
 | Safety copies of unsaved text | `draft_recovery` | Local copies | Cópias locais |
 | Remembered project | `project_memory` | Remember project and saved tabs | Lembrar projeto e abas salvas |
 | Status bar | `status_bar` | Status bar | Barra de status |

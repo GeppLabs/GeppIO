@@ -90,7 +90,7 @@
               "-File",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/cargo-guard.ps1"
             ],
-            "timeout": 15
+            "timeout": 60
           }
         ]
       }
@@ -109,7 +109,7 @@
               "-File",
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/source-guard.ps1"
             ],
-            "timeout": 15
+            "timeout": 60
           }
         ]
       }

@@ -333,7 +333,7 @@ fn a_tab_with_changes_keeps_its_draft_and_is_marked(cx: &mut TestAppContext) {
     assert_eq!(feedback(app), Msg::DocumentsUnsavedChanges);
     // Saving stays refused, whatever changes there next, and the draft goes on.
     app.press("ctrl-s");
-    assert_eq!(feedback(app), Msg::DocumentsErrorConflict);
+    assert_eq!(feedback(app), Msg::DocumentsConflictRefused);
     let (_, reads) = work(app);
     writes(app, &project, "notes.txt", "outside again\n");
     app.advance(NEXT);

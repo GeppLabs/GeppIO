@@ -48,6 +48,8 @@ mod tests_explorer_saved;
 #[cfg(test)]
 mod tests_explorer_work;
 #[cfg(test)]
+mod tests_focus;
+#[cfg(test)]
 mod tests_git;
 #[cfg(test)]
 mod tests_git_fit;

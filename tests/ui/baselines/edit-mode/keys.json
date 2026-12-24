@@ -547,6 +547,7 @@
   "state": {
     "destination": null,
     "editing": true,
+    "focus": "grip-host-file-editor-view-main",
     "open": true,
     "placements": [
       ["host:file-editor:view:main", "main", 0.0, 10.0, 447.0, 490.0]

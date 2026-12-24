@@ -17,4 +17,4 @@ src/geppio/src/presentations_view.rs 1180
 src/geppio/src/recovery_view.rs 838
 src/geppio/src/search_view.rs 1581
 src/geppio/src/terminal_view.rs 1969
-src/geppio/src/workbench.rs 1962
+src/geppio/src/workbench.rs 1950

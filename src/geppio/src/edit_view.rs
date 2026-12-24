@@ -739,12 +739,13 @@ impl Workbench {
             Some(view) => self.session.transfer_view(view, r, None, &surfaces),
             None => self.session.add_widget(&id, r, None, &surfaces),
         };
-        let after = self.frame_rects();
-        self.edit.board.flips = flips_between(&before, &after, now, reduced, None);
+        self.edit.board.flips = flips_between(&before, &self.frame_rects(), now, reduced, None);
         match result {
             Ok(()) => {
                 self.edit.catalog.destination = None;
                 self.edit.catalog.moving = None;
+                // The box goes, with the button that was pressed: the widget has the keyboard.
+                self.edit.focus = self.grip_focus(r, &id);
                 if let Some(view) = &moving {
                     self.edit.board.blocked = None;
                     let message = self.session.message().clone();

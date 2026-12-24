@@ -120,6 +120,7 @@ pub fn edit_mode(s: &mut Session) -> Result<(), Failure> {
         "redo",
         "placements",
         "destination",
+        "focus",
     ]);
     s.click("edit-layout")?;
     let state = s.wait_for("edit mode with the catalog", |st| {
@@ -139,8 +140,9 @@ pub fn edit_mode(s: &mut Session) -> Result<(), Failure> {
     })?;
     s.snapshot("choose-area")?;
     s.click("catalog-place-main")?;
-    s.wait_for("the widget in the draft", |st| {
+    s.wait_for("the widget in the draft, with the keyboard", |st| {
         st["placements"].as_array().is_some_and(|p| !p.is_empty())
+            && (st["focus"].as_str()).is_some_and(|id| id.starts_with("grip-"))
     })?;
     s.snapshot("added")?;
     s.click("edit-undo")?;

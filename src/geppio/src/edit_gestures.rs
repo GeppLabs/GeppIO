@@ -13,13 +13,14 @@ use geppio_core::shell::ShellLayout;
 use geppio_core::workbench::Presence;
 use geppui::{Metrics, Rect, Theme};
 use geppui_board_view::{
-    AreaView, BoardEvent, BoardView, Chrome, DragKind, EdgeScroll, EdgeTrigger, Grip, KeyInput,
-    KeyboardChrome, Overlays, Place, Press, Scene, Shown, WidgetContent,
+    AreaView, BoardEvent, BoardIds, BoardView, Chrome, DragKind, EdgeScroll, EdgeTrigger, Grip,
+    KeyInput, KeyboardChrome, Overlays, Place, Press, Scene, Shown, WidgetContent,
 };
 use gpui::{AnyElement, App, Context, IntoElement, MouseDownEvent, SharedString, Window, div};
 
-use crate::edit::region;
+use crate::edit::{FocusRequest, region};
 use crate::edit_board::SessionModel;
+use crate::edit_view::{self, Frame};
 use crate::i18n::{Msg, Text};
 use crate::labels::{gesture_label, zone_label};
 use crate::widgets;
@@ -152,7 +153,7 @@ impl Workbench {
                 )
             });
         // A single-view widget that is already placed moves: the picture is its frame.
-        let (_, frames, _) = crate::edit_view::scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
         let draft = self.session.draft();
         let source = single
             .then(|| {
@@ -174,6 +175,24 @@ impl Workbench {
             board.press_external(type_id, zones, pos, origin, tile, stands_for, scene, model)
         });
         cx.notify();
+    }
+
+    /// Whether the pointer carries a widget, a composition's card or a bar of the rail. The
+    /// Workbench hears its moves, so what the pointer crosses meanwhile does not keep them.
+    pub(crate) fn dragging(&self) -> bool {
+        self.edit.board.drag.is_some()
+            || self.compositions.drag.is_some()
+            || self.bars.reorder.is_some()
+            || self.bars.restore.is_some()
+    }
+
+    /// The focus for the widget of the type `type_id` that the area `r` shows: on its grip.
+    pub(crate) fn grip_focus(&self, r: Region, type_id: &str) -> Option<FocusRequest> {
+        let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
+        let draft = self.session.draft();
+        let own = |f: &&Frame| f.region == r && draft.type_of(&f.id) == Some(type_id);
+        let grip = BoardIds::sole().grip(&frames.iter().find(own)?.id);
+        Some(FocusRequest::Control(grip.into()))
     }
 
     /// Pointer move during an edit gesture. `pressed`: the left button is still down (a
@@ -485,7 +504,7 @@ impl Workbench {
         let floating = self.edit.board.floating(&scene);
         let mut drawn = Vec::with_capacity(floating.len());
         if !floating.is_empty() {
-            let (_, frames, _) = crate::edit_view::scene(&self.session, &self.ports.surfaces);
+            let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
             for shown in &floating {
                 let fixture = if shown.external {
                     self.session
