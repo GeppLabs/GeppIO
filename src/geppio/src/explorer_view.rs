@@ -11,6 +11,7 @@
 //!   their progress under their folder and stop on Stop, on the window's close and when an
 //!   operation supersedes it ([`crate::explorer_progress`]).
 //! - Collapsing and expanding an already listed folder touch memory only and apply at once.
+//! - A folder that opened is registered in the list of projects in the background ([`opening`]).
 //! - Writes come from the name form ("Criar arquivo", "Criar pasta", "Renomear arquivo").
 //! - The tree is drawn and driven by [`crate::explorer_tree`]: a file row's press, Enter or
 //!   Space opens the file in the editor through the grant ([`Op::OpenFile`],
@@ -22,7 +23,7 @@ use std::path::PathBuf;
 
 use geppio_app_core::questions::{self, DialogOwner};
 use geppio_core::explorer::write::{self, Mutation};
-use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, NodeId, NodeKind};
+use geppio_core::explorer::{DirectoryStore, ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
 use geppio_core::workspace::{self, Project, WorkspaceStatus};
 use geppui::{
@@ -42,6 +43,7 @@ use crate::{i18n::Msg, panels::Menu, workbench::Workbench, workspace_fs::Memory}
 pub(crate) mod disk;
 mod grant;
 mod name_form;
+mod opening;
 
 pub use name_form::NameForm;
 
@@ -99,6 +101,8 @@ pub struct ExplorerUi {
     away: Option<(String, String)>,
     /// The files the application replaced while an operation held the grant, in order.
     replaced: Vec<grant::Replaced>,
+    /// The window's place in the list of projects.
+    project: crate::projects_fs::Window,
     /// An operation (or the folder picker, or the restore consent) is running.
     pub busy: bool,
     /// The current operation's ticket: a result with another ticket is dropped.
@@ -158,6 +162,7 @@ impl ExplorerUi {
             geppui::TextFieldEvent::Changed => this.explorer_form_typed(cx),
         })
         .detach();
+        let project = opening::window_of((profile.clone(), writer.clone()), cx);
         Self {
             session: ExplorerSession::new(),
             held: Some(Held {
@@ -166,6 +171,7 @@ impl ExplorerUi {
             }),
             away: None,
             replaced: Vec::new(),
+            project,
             busy: false,
             ticket: 0,
             has_git: None,
@@ -249,61 +255,6 @@ impl Workbench {
         self.explorer_start(Op::Load, After::Nothing, cx);
         // The remembered documents' periodic check starts with the window.
         self.workspace_schedule_remember(cx);
-    }
-
-    /// "Abrir pasta" in the Explorer (`session.select`).
-    pub(crate) fn open_project_folder(&mut self, cx: &mut Context<Self>) {
-        self.select_project_folder(false, cx);
-    }
-
-    /// The folder picker, then the inspection off the UI thread. From the project popover
-    /// ("Abrir projeto", "Trocar projeto"), a new root closes the popover and shows the
-    /// Explorer in GeppIO Code (`WorkspaceControls.open` → `done`). Cancel keeps the folder.
-    pub(crate) fn select_project_folder(&mut self, from_popover: bool, cx: &mut Context<Self>) {
-        if self.explorer_disabled() || self.explorer.held.is_none() {
-            return;
-        }
-        self.explorer.busy = true;
-        let picked = questions::pick_folder(self.automation.hooks.project.clone(), cx);
-        cx.spawn(async move |this, cx| {
-            let pick = picked.await;
-            let _ = this.update(cx, |this, cx| match pick {
-                // The picker is modal for the window only: Edit may have started meanwhile,
-                // or the window may be closing; the pick is dropped (nothing opens or is
-                // remembered) and a pending close goes on.
-                Some(_) if this.editing() || this.explorer.closing != Closing::Open => {
-                    this.explorer.busy = false;
-                    this.explorer_resume_close(cx);
-                    cx.notify();
-                }
-                Some(path) => {
-                    // A path the Explorer cannot express as text is refused like its names.
-                    let path = path
-                        .to_str()
-                        .map(str::to_owned)
-                        .ok_or(ExplorerError::Unsupported);
-                    let after = if from_popover {
-                        After::Done
-                    } else {
-                        After::Nothing
-                    };
-                    this.explorer_start(Op::Select(path), after, cx);
-                }
-                None => {
-                    this.explorer.busy = false;
-                    if let Some(mut held) = this.explorer.held.take() {
-                        // A canceled picker only clears the message.
-                        let bridge = &mut MemoryBridge(&mut held.store);
-                        this.explorer.update(None, |s| s.select(bridge));
-                        this.explorer.held = Some(held);
-                    }
-                    this.explorer_resume_close(cx);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-        cx.notify();
     }
 
     /// Hands the grant, the memory and a copy of the session to a background operation.
@@ -390,6 +341,7 @@ impl Workbench {
             opened,
             renamed,
             written,
+            registers,
         } = outcome;
         let asked = !matches!(after, After::Unasked);
         self.explorer_listing_end(ticket, &next, asked, cx);
@@ -416,6 +368,7 @@ impl Workbench {
                 self.explorer.has_git = None;
                 self.explorer.busy = false;
                 self.explorer.form = None;
+                self.explorer_project(None, cx);
             }
             if matches!(
                 after,
@@ -448,6 +401,7 @@ impl Workbench {
         self.workspace_status(status, cx);
         self.explorer.held = Some(held);
         self.explorer.busy = false;
+        self.explorer_project(registers, cx);
         if root.is_none() {
             self.explorer.has_git = None;
         } else if let Some(git) = git {

@@ -23,6 +23,9 @@ pub const CHAIN: usize = 64;
 #[derive(Clone, PartialEq, Eq)]
 pub struct Folder {
     path: String,
+    /// The path in the form in which paths are compared ([`paths::compared`]): a list compares
+    /// each of its paths again and again. It is in memory alone, 0.75 MB for the largest list.
+    compared: String,
     chain: String,
     identity: FileId,
 }
@@ -66,6 +69,7 @@ impl Folder {
         }
         Ok(Self {
             path: path.to_owned(),
+            compared: paths::compared(path),
             chain: chain.to_owned(),
             identity: *own,
         })
@@ -75,6 +79,11 @@ impl Folder {
     /// ([`crate::workspace::display_safe`]).
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Whether both have one path, compared without regard to letter case.
+    pub fn same_path(&self, other: &Self) -> bool {
+        self.compared == other.compared
     }
 
     /// The identities of the folders from it up to its drive, joined by `/`.

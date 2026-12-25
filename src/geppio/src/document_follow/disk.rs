@@ -10,7 +10,7 @@ use geppio_fs::path::native as paths;
 use geppio_platform::{NOT_LOCAL, QueryFailed, REPARSE_POINT, Stamp, Status, file_status};
 
 use crate::document_fs::{self, Evidence};
-use crate::host_fs::{HostFs, stat_of, verbatim};
+use crate::host_fs::{self, HostFs, InTheWay, stat_of, verbatim};
 
 /// Content that reading would bring from elsewhere. A link is not that: it is refused when it
 /// is read, as it is by the person's own reload.
@@ -33,24 +33,14 @@ fn status(path: &str) -> Result<Option<Status>, QueryFailed> {
 }
 
 /// What stands between the drive and the file at `path`, if it is not the folders the file was
-/// in: a link, nothing, or something the system does not tell. The folders are asked from the
-/// drive down and no further than that. What a link leads to can be on another machine, which
-/// is not asked anything because of a report.
+/// in ([`host_fs::in_the_way`]): no other machine is asked anything because of a report.
 fn in_the_way(path: &str) -> Option<Seen> {
-    let above = paths::ancestors(path).skip(1);
-    let mut folders: Vec<&str> = above.map(|(folder, _)| folder).collect();
-    folders.reverse();
-    for folder in folders {
-        match status(folder) {
-            Ok(Some(found)) if stat_of(found).kind == StatKind::Link => {
-                return Some(Seen::Different);
-            }
-            Ok(Some(_)) => {}
-            Ok(None) => return Some(Seen::Missing),
-            Err(_) => return Some(Seen::Unknown),
-        }
-    }
-    None
+    let found = host_fs::in_the_way(path, host_fs::status)?;
+    Some(match found {
+        InTheWay::Link => Seen::Different,
+        InTheWay::Nothing => Seen::Missing,
+        InTheWay::Unknown => Seen::Unknown,
+    })
 }
 
 /// Whether nothing is at `path`. No link on the way to it is followed.

@@ -9,7 +9,7 @@ src/geppio/src/catalog.rs 964
 src/geppio/src/compositions_view.rs 2371
 src/geppio/src/document_view.rs 2602
 src/geppio/src/edit_view.rs 1695
-src/geppio/src/explorer_view.rs 972
+src/geppio/src/explorer_view.rs 935
 src/geppio/src/git_fs.rs 1360
 src/geppio/src/git_view.rs 1682
 src/geppio/src/panels.rs 1253

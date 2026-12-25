@@ -7,8 +7,9 @@
 //!   spot ([`message`]).
 //! - The layout saves the user asks for wait for their outcome on the interface's thread, at
 //!   most [`SAVE_BOUND`] ([`run_within`], `crate::layout_store`).
-//! - The remembered project and the copies of drafts are written from threads that already
-//!   run off the interface's and need the outcome: they wait for their job ([`run`]).
+//! - The remembered project, the list of projects and the copies of drafts are written from
+//!   threads that already run off the interface's and need the outcome: they wait for their
+//!   job ([`run`]).
 //! - Closing the window and quitting end the plugins' thread and flush what is queued, waiting
 //!   at most [`EXIT_BOUND`] for both (`geppio_app_core::plugins::Plugins::leave`); the crash
 //!   report waits at most [`CRASH_BOUND`] (`crate::crash`).

@@ -90,9 +90,14 @@ pub fn ancestors(path: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
         .map(|current| (current, (!is_volume(current)).then(|| basename(current))))
 }
 
+/// The form in which two paths are compared, lowercased: for a path that is compared with many.
+pub fn compared(path: &str) -> String {
+    path.to_lowercase()
+}
+
 /// Whether the canonical path equals the path once both are lowercased.
 pub fn same_canonical(canonical: &str, path: &str) -> bool {
-    canonical.to_lowercase() == path.to_lowercase()
+    compared(canonical) == compared(path)
 }
 
 /// Whether `path` lies inside `root` (or is it): it neither climbs out nor changes volume,

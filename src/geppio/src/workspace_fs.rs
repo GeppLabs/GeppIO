@@ -55,6 +55,20 @@ fn raw<D: Disk>(profile: &Profile<D>, forget: bool) -> Result<Option<Observed>, 
     }
 }
 
+/// Whether "Remember project and saved tabs" is on in the file of `profile` as it is now: another
+/// copy of the application may have changed it. A file that is not there has the default, which is
+/// on, and one that cannot be read counts as off. It is asked on the writer's thread, which cannot
+/// wait for a [`Memory`]: whoever holds it may be waiting for the writer.
+pub fn remembered<D: Disk>(profile: &Profile<D>) -> bool {
+    let bytes = match raw(profile, false) {
+        Ok(None) => return true,
+        Ok(Some(observed)) => observed.bytes,
+        Err(Failed) => None,
+    };
+    let record = bytes.and_then(|bytes| workspace::parse(&bytes).ok());
+    record.is_some_and(|record| record.remember)
+}
+
 /// The write of [`Memory::write`], on the writer's thread: the file must still hold what the
 /// last read or write saw, then it is replaced atomically.
 fn write_session<D: Disk>(
@@ -249,6 +263,12 @@ impl<D: Disk> Memory<D> {
         saved
     }
 
+    /// Whether the preference is on in this copy of the application. A file in error counts as off.
+    /// What another copy did since is in the file alone ([`remembered`]).
+    pub fn remembers(&self) -> bool {
+        self.state.record.remember && !self.state.error
+    }
+
     /// `configure`: "Lembrar projeto e abas salvas" writes the open project and documents
     /// (or the empty record) with the new preference; turning it off forgets the missing
     /// files.
@@ -369,6 +389,38 @@ mod tests {
         assert!(!fresh.persist(Some(ROOT), &OpenTabs::default(), false));
         assert_eq!(fresh.state.status().error, Some(METADATA_ERROR));
         assert_eq!(fresh.state.message, Some(workspace::NOT_REMEMBERED.into()));
+    }
+
+    /// What registers a project asks both: another copy of the application may have changed the
+    /// preference since this one read the file, and this one may not have written its own.
+    #[test]
+    fn the_preference_is_the_one_of_this_copy_and_the_one_of_the_file() {
+        let (disk, profile) = memory_profile("workspace");
+        let (file, staging) = files(&profile);
+        let mut memory = Memory::new(Some(profile.clone()), None);
+        memory.load();
+        assert!(memory.remembers() && remembered(&profile), "no file yet");
+        assert!(memory.persist(Some(ROOT), &OpenTabs::default(), false));
+        assert!(memory.remembers() && remembered(&profile));
+        let on = disk.file(&file).unwrap();
+        let mut other = Memory::new(Some(profile.clone()), None);
+        assert!(other.configure(false, None, &OpenTabs::default()));
+        assert!(memory.remembers() && !remembered(&profile));
+        disk.write_file(&file, &on).unwrap();
+        assert!(!other.remembers() && remembered(&profile));
+        // The file cannot be read.
+        let alias = r"C:\Temp\geppio-test-workspace\alias.json";
+        disk.add_hard_link(&file, alias).unwrap();
+        assert!(!remembered(&profile));
+        disk.remove_entry(alias).unwrap();
+        assert!(remembered(&profile));
+        // A write failed, and the file is as it was.
+        disk.add_file(&staging, b"old").unwrap();
+        assert!(!memory.persist(Some(ROOT), &OpenTabs::default(), false));
+        assert_eq!(disk.file(&file).unwrap(), on);
+        assert!(!memory.remembers() && remembered(&profile));
+        disk.write_file(&file, b"damaged").unwrap();
+        assert!(!remembered(&profile));
     }
 
     #[test]

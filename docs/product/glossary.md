@@ -19,6 +19,8 @@ One English term in code; one English and one pt-BR term in the interface.
 | Widget catalog | `catalog` | Widget catalog | Catálogo de widgets |
 | An experience hosted by the shell | `app` | App | Aplicativo |
 | The open folder | `project` | Project | Projeto |
+| The projects GeppIO knows | `projects` | Projects | Projetos |
+| Whether the person trusts a project | `trust` | Trusted · Restricted | Confiável · Restrito |
 | A file opened without a project | `single_file` | Single file | Arquivo avulso |
 | Explorer | `explorer` | Explorer | Explorador |
 | What the Explorer counts, a file or a folder | `node` | Item | Item, itens |

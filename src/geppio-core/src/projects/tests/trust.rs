@@ -58,6 +58,23 @@ fn a_renamed_folder_stays_trusted_and_one_inside_other_folders_does_not() {
     }
 }
 
+/// The host ends a trust by the project's id, and nothing else of the list changes.
+#[test]
+fn a_restricted_project_keeps_all_but_its_trust() {
+    let mut index = sample();
+    let mut expected = index.clone();
+    assert_eq!(index.get(&id(3)).unwrap().recorded_trust(), Trust::Trusted);
+    index.restrict(&id(3));
+    expected.projects[2].trust = Trust::Restricted;
+    assert_eq!(index, expected);
+    for other in [id(3), id(1), id(9)] {
+        index.restrict(&other);
+        assert_eq!(index, expected);
+    }
+    assert_eq!(index.get(&id(1)), Some(&index.projects()[0]));
+    assert_eq!(index.get(&id(9)), None);
+}
+
 /// The drive's letter is a name as any other: the drive and what is in it stay trusted.
 #[test]
 fn a_drive_with_another_letter_ends_no_trust() {

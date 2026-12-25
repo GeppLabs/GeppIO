@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.107
+
+- GeppIO now keeps the list of the projects you open, in the file `projects.json` of its data folder. A folder enters the list when you open it, and also when GeppIO restores the last project. Nothing shows the list yet, and no plugin can read it.
+- Opening a folder does not wait for it. The folder is on screen first, and then GeppIO looks at it once more and writes the list in the background. If another folder has taken its place by then, nothing is written.
+- With "Remember project and saved tabs" off, nothing about a folder that you open is written to the list, except that a project is no longer trusted. It is the same when you turn it off while a folder is still on its way to the list. What the list already has stays there.
+- If the list cannot be read, because the file is damaged, is a link or comes from a newer version, GeppIO keeps the file as it is and tells you in the notifications, once until it is solved. Your folders open and work as before.
+- When two copies of GeppIO run, each one reads the list again before it writes, so it does not undo what the other one wrote. Two cases remain: in a full list (256 projects), a folder that the other copy has open can leave the list, and what both write at the same instant can be lost. Only one of the two can save the project it remembers. The other one says that the local session could not be confirmed, and the folders that it opens from then on are known for that run only.
+- Trust is prepared, and nothing asks for it yet: when a trusted project is found at another path in the same folders, GeppIO first looks at the path it had; inside other folders the trust ends at once. If the same folder is still there, the drive was copied, and the project is no longer trusted. It is the same when there is a link on the way, which GeppIO does not follow, and when that drive fails or does not answer in 15 seconds. A trust that ended does not come back while GeppIO runs, whatever happens to the file. If that could not be saved, GeppIO tells you, once until it is solved, and tries again with each folder that you open.
+- Known limits: a list that cannot be read cannot be repaired inside GeppIO yet, and a project cannot be taken out of the list by hand. When GeppIO closes right after a folder opens, the folder may enter the list only the next time you open it.
+
 ## 0.2.0-beta.106
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and there is still no way to install one.

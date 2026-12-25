@@ -66,6 +66,7 @@ mod panels;
 mod plugins_panel;
 mod prefs;
 mod presentations_view;
+mod projects_fs;
 mod quick_open_view;
 mod rail_frame;
 mod recovery_io;

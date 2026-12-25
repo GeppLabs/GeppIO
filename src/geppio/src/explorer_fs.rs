@@ -36,6 +36,7 @@ use geppio_i18n::Msg;
 use crate::document_fs::Opened;
 use crate::explorer_listing::Listing;
 use crate::host_fs::{HostFs, overlaps_protected, protected_spellings, verbatim};
+use crate::projects_fs::OpenedFolder;
 use crate::workspace_fs::Memory;
 
 /// The remembered project, shared by the Explorer's operations and the coalesced remember
@@ -239,6 +240,8 @@ pub struct Outcome {
     /// A write that was not refused, confirmed or not: the files it changed
     /// ([`crate::git_queue::written_names`]).
     pub written: Option<Vec<String>>,
+    /// The folder that opened now, or was restored: the one to register in the list of projects.
+    pub registers: Option<OpenedFolder>,
 }
 
 /// Whether the selected root holds a `.git` entry (file, folder or link), looked up
@@ -482,6 +485,7 @@ pub fn run(
     let mut persisted = None;
     let mut restoring = None;
     let mut restored = None;
+    let mut registers = None;
     match op {
         Op::Load => memory.load(),
         Op::Select(pick) => {
@@ -503,6 +507,7 @@ pub fn run(
                 memory.load();
                 memory.state.message = None;
                 memory.persist(store.descriptor(), open, false);
+                registers = opened_project(&store, memory);
             }
         }
         Op::Toggle(id, kind) => session.toggle(
@@ -614,6 +619,8 @@ pub fn run(
                 store.revoke();
                 session.replace_with(ExplorerSession::new());
                 session.set_error(Some(workspace::REFUSED.into()));
+            } else {
+                registers = opened_project(&store, memory);
             }
         }
         Op::Persist => {
@@ -645,7 +652,19 @@ pub fn run(
         opened,
         renamed,
         written,
+        registers,
     }
+}
+
+/// The folder that the grant holds, for the list of projects, with the preference as this copy of
+/// the application has it.
+fn opened_project(store: &DirectoryStore, memory: &Memory) -> Option<OpenedFolder> {
+    let (path, chain) = store.descriptor()?;
+    Some(OpenedFolder {
+        path: path.to_owned(),
+        chain: chain.to_owned(),
+        remember: memory.remembers(),
+    })
 }
 
 /// "Cancelar restauração" (or an expired restoration): the grant the reads created is

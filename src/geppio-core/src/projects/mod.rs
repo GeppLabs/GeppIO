@@ -1,7 +1,8 @@
 //! The projects GeppIO knows, in one list the core keeps ([`Index`]): which folder each one
 //! is, who created it, who may see it and whether the person trusts it. Its stored form is
-//! `projects.json` in the data folder ([`codec`], `docs/architecture/data.md`). Nothing in the
-//! application uses the list yet.
+//! `projects.json` in the data folder ([`codec`], `docs/architecture/data.md`). The
+//! application registers in it the folders that the person opens (its `projects_fs`). Nothing
+//! shows the list, gives trust or asks for it yet.
 //!
 //! **A record, never a permission.** An entry holds what was seen when its folder was last
 //! registered. Whoever acts on one (gives a plugin its path, starts a program in it) inspects
@@ -42,7 +43,11 @@
 //! opening its `Proj` can take the undecided `proj` out of the list: no decision is lost, only
 //! the id.
 //!
-//! **What whoever uses the list has to add**, since this module cannot:
+//! **What whoever uses the list has to add**, since this module cannot (the application's
+//! `projects_fs` does the parts on a registration, a copied drive and a restriction for the
+//! folders that the person opens):
+//! - *to register a folder,* only the one that is open is registered: its path is inspected
+//!   again, and nothing is when another folder has taken it meanwhile;
 //! - *to give trust,* the setter takes the [`Inspected`] that the question showed, inspects the
 //!   path again when the person answers, and refuses when either has another chain than the
 //!   entry's: while the question waits the folder can move, and somebody else register it;
@@ -54,8 +59,8 @@
 //! - *a copied drive:* each registration that gives [`Registration::previous`] while the entry is
 //!   still trusted has the path it had looked at before the list is saved; the same identity
 //!   still there is a copy, and the trust ends. It is given once: later the paths are equal, and
-//!   nothing tells the copy any more. A folder that is trusted at another path than its entry's
-//!   is registered, and so looked at, before anything starts;
+//!   nothing tells the copy any more. Until then nothing starts in a folder that is trusted at
+//!   another path than its entry's: [`Project::trusted_at`] does not compare the paths;
 //! - *where the file system does not keep its indexes unique,* which the host has to find out,
 //!   trust lasts while the host holds that folder open, or the person is asked again: another
 //!   drive put in during the run can have the same serial number and give a folder the same
@@ -84,7 +89,6 @@ mod installation;
 use std::fmt;
 
 use geppio_fs::name::units;
-use geppio_fs::path::native as paths;
 
 use crate::explorer::FileId;
 use crate::stored::{FormatError, uuid_v4};
@@ -305,7 +309,7 @@ impl Project {
     /// person opens it, when they do. A folder inside other folders is no longer trusted, and a
     /// moment before the last opening changes nothing.
     fn seen_at(&mut self, folder: Folder, opened_ms: Option<u64>) -> Seen {
-        let moved = !paths::same_canonical(self.folder.path(), folder.path());
+        let moved = !self.folder.same_path(&folder);
         let inside_others = self.folder.above() != folder.above();
         let trust_ended = self.trust == Trust::Trusted && inside_others;
         if trust_ended {
@@ -367,6 +371,11 @@ impl Index {
     /// The projects, in the order they were added.
     pub fn projects(&self) -> &[Project] {
         &self.projects
+    }
+
+    /// The project with this id.
+    pub fn get(&self, id: &ProjectId) -> Option<&Project> {
+        self.projects.iter().find(|project| project.id == *id)
     }
 
     /// The project of the folder with this identity.
@@ -457,6 +466,13 @@ impl Index {
         })
     }
 
+    /// Ends the trust of the project `id`, if the list has it, and changes nothing else of it.
+    pub fn restrict(&mut self, id: &ProjectId) {
+        if let Some(project) = self.projects.iter_mut().find(|project| project.id == *id) {
+            project.trust = Trust::Restricted;
+        }
+    }
+
     /// Whether `plugin` may create one more project, without anything leaving for it.
     fn admit(&self, plugin: &PluginInstallation) -> Result<(), IndexError> {
         let mut named = self.projects.iter().flat_map(Project::installations);
@@ -482,12 +498,12 @@ impl Index {
     }
 
     /// Drops the entries of other folders at the path of `folder`, which is there now, of those
-    /// that may leave. Paths compare without regard to case ([`paths::same_canonical`]).
+    /// that may leave. Paths compare without regard to case ([`Folder::same_path`]).
     fn drop_replaced(&mut self, folder: &Folder, open: &[ProjectId], dropped: &mut Vec<ProjectId>) {
         self.projects.retain(|project| {
             let replaced = project.may_leave(open)
                 && project.folder.identity() != folder.identity()
-                && paths::same_canonical(project.folder.path(), folder.path());
+                && project.folder.same_path(folder);
             if replaced {
                 dropped.push(project.id.clone());
             }

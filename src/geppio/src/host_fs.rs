@@ -190,6 +190,38 @@ pub fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
     Ok(status.map(stat_of))
 }
 
+/// What stands in the way to an object, where the folders above it should be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InTheWay {
+    /// A link. What it leads to can be on another machine, which is not asked anything.
+    Link,
+    /// Nothing.
+    Nothing,
+    /// Something the system does not tell.
+    Unknown,
+}
+
+/// What stands between the drive and what is at `path`, if it is not folders: they are asked by
+/// `status` from the drive down, and no further than the first that is no folder to go through.
+/// The object at `path` itself is not asked.
+pub fn in_the_way(
+    path: &str,
+    status: impl Fn(&str) -> Result<Option<Stat>, ExplorerError>,
+) -> Option<InTheWay> {
+    let above = geppio_fs::path::native::ancestors(path).skip(1);
+    let mut folders: Vec<&str> = above.map(|(folder, _)| folder).collect();
+    folders.reverse();
+    for folder in folders {
+        match status(folder) {
+            Ok(Some(found)) if found.kind == StatKind::Link => return Some(InTheWay::Link),
+            Ok(Some(_)) => {}
+            Ok(None) => return Some(InTheWay::Nothing),
+            Err(_) => return Some(InTheWay::Unknown),
+        }
+    }
+    None
+}
+
 /// What one open of an object reported, as `lstat` shows it (see [`status`]).
 pub fn stat_of(status: geppio_platform::Status) -> Stat {
     let (attributes, identity) = (status.stamp.attributes, status.stamp.identity);

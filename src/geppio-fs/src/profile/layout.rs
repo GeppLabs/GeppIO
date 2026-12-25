@@ -9,9 +9,10 @@ use crate::name::FileName;
 /// [`ProfileFile::WorkspaceSession`] (with its one fixed staging file). Drafts: the copies of
 /// unsaved drafts in three slots, [`ProfileFile::DraftRecovery`] and its rotation's
 /// [`ProfileFile::DraftRecoveryPrevious`] and [`ProfileFile::DraftRecoveryStaging`]. Projects:
-/// the ones GeppIO knows, [`ProfileFile::Projects`], which nothing reads or writes yet; whoever
-/// does keeps it from every plugin. Plugins: the grants the person gave them and their advanced
-/// modes, [`ProfileFile::PluginGrants`], which no plugin can read.
+/// the ones GeppIO knows with the paths of their folders, [`ProfileFile::Projects`], which one
+/// module of the application reads and writes and no plugin can read. Plugins: the grants the
+/// person gave them and their advanced modes, [`ProfileFile::PluginGrants`], which no plugin can
+/// read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProfileFile {
     /// `workbench.json`: the layout and its organization.

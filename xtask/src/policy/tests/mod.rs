@@ -6,6 +6,7 @@ mod layers;
 mod libraries;
 mod lockfiles;
 mod manifests;
+mod projects;
 mod purity;
 mod readable;
 mod records;
