@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use geppio_core::explorer::DirectoryStore;
@@ -12,7 +13,7 @@ use geppio_core::search::{Filters, SEARCH_LIMITS, Status};
 
 use super::tests::{Scratch, grant};
 use super::*;
-use crate::host_fs::asked::{note, noted};
+use crate::host_fs::asked::{Record, note, note_in, noted};
 use crate::host_fs::one_open_each;
 
 fn inventory() -> QuickJob {
@@ -100,46 +101,53 @@ fn both_ways_of_listing_give_the_same_files() {
     assert_eq!(run(true), held);
 }
 
-/// The host, where another program acts before one of the questions that the walk asks.
-struct Raced<'a> {
-    question: usize,
-    asked: usize,
-    act: &'a dyn Fn(),
+/// The host as a test has it, for the walk or for a reader of a search, on whichever thread:
+/// before each question `act` does what another program may, with the name of the file if it is to
+/// be read.
+pub(super) struct Raced<A> {
+    /// No folder answers for its entries or opens its files.
+    pub(super) by_path: bool,
+    /// Where the paths that are asked about are noted.
+    pub(super) record: Option<Record>,
+    pub(super) act: A,
 }
 
-impl Raced<'_> {
-    fn host(&mut self) -> HostScanFs {
-        if self.asked == self.question {
-            (self.act)();
-        }
-        self.asked += 1;
-        HostScanFs
+impl<A: FnMut(Option<&str>)> Raced<A> {
+    fn host<T>(&mut self, file: Option<&str>, run: impl FnOnce(&mut HostScanFs) -> T) -> T {
+        (self.act)(file);
+        note_in(self.record.clone());
+        asked_by_path(self.by_path, || run(&mut HostScanFs))
     }
 }
 
-impl ScanFs for Raced<'_> {
+impl<A: FnMut(Option<&str>)> ScanFs for Raced<A> {
     type Dir = HostDir;
-    type Witness = Witness;
 
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt> {
-        self.host().inspect(path, expect)
+        self.host(None, |host| host.inspect(path, expect))
     }
     fn open_dir(&mut self, path: &str, chain: &str) -> Result<HostDir, Halt> {
-        self.host().open_dir(path, chain)
+        self.host(None, |host| host.open_dir(path, chain))
     }
     fn next_entry(&mut self, dir: &mut HostDir) -> Option<Result<Entry, Halt>> {
-        self.host().next_entry(dir)
+        self.host(None, |host| host.next_entry(dir))
     }
     fn lstat_entry(&mut self, dir: &mut HostDir, path: &str) -> Result<Option<Stat>, Halt> {
-        self.host().lstat_entry(dir, path)
+        self.host(None, |host| host.lstat_entry(dir, path))
     }
+}
+
+impl<A: FnMut(Option<&str>)> ReadFs for Raced<A> {
+    type Witness = Witness;
+
     fn read(
         &mut self,
-        path: &str,
-        chain: &str,
-        control: &mut dyn ReadControl,
-    ) -> Result<(String, Witness), Halt> {
-        self.host().read(path, chain, control)
+        dir: &mut HostDir,
+        file: &Listed<'_>,
+        most: u64,
+        look: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Option<Witness>, Halt> {
+        self.host(Some(file.name), |host| host.read(dir, file, most, look))
     }
 }
 
@@ -170,8 +178,8 @@ impl Turns {
     }
 }
 
-/// Renames a folder that no walk has open: another program of the machine may, for a moment.
-fn renamed(from: &Path, to: &Path) {
+/// Renames a folder that has nothing open in it: another program of the machine may, for a moment.
+pub(super) fn renamed(from: &Path, to: &Path) {
     let start = Instant::now();
     while let Err(error) = std::fs::rename(from, to) {
         assert!(
@@ -202,10 +210,20 @@ fn files(scratch: &Scratch) -> BTreeMap<(String, String), String> {
     found
 }
 
-/// Before each question of the walk, one after the other, another folder with files of the same
-/// names, and one more, takes the place of one. Whatever is found was, or is, a file where its
-/// chain says, with the text of that file: never one of the new folder's under the chain of the old
-/// one, or the other way round.
+/// Whose questions a folder is swapped before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Asks {
+    QuickOpen,
+    /// The walk of a search.
+    Walk,
+    /// Its reader.
+    Reader,
+}
+
+/// Before each question of the walk, or of a reader, one after the other, another folder with files
+/// of the same names, and one more, takes the place of one. Whatever is found was, or is, a file
+/// where its chain says, with the text of that file: never one of the new folder's under the chain
+/// of the old one, or the other way round.
 #[test]
 fn a_folder_swapped_at_any_step_never_mixes_with_the_one_listed() {
     let scratch = Scratch::new("swapped");
@@ -220,8 +238,9 @@ fn a_folder_swapped_at_any_step_never_mixes_with_the_one_listed() {
     outside.write(r"other\c\novo.txt", "valor novo");
     let (store, root) = grant(&scratch);
     let (folder, chain) = root_of(&store, root).unwrap();
-    // How each of the walks ended: with the new folder, without either, with the old one.
-    let mut ends = [0; 3];
+    // For each way of asking, how many swaps were made and how the search ended: with the new folder,
+    // without either, with the old one.
+    let mut ways = BTreeMap::new();
     for (place, other) in [("src", r"other\src"), (r"src\c", r"other\c")] {
         let turns = Turns {
             place: scratch.path(place),
@@ -232,44 +251,59 @@ fn a_folder_swapped_at_any_step_never_mixes_with_the_one_listed() {
         turns.turn_at_rest();
         known.extend(files(&scratch));
         turns.turn_at_rest();
-        for (by_path, search) in [(false, false), (true, false), (false, true)] {
+        for (by_path, asks) in [
+            (false, Asks::QuickOpen),
+            (true, Asks::QuickOpen),
+            (false, Asks::Walk),
+            (false, Asks::Reader),
+            (true, Asks::Reader),
+        ] {
             for question in 0.. {
-                let turned = std::cell::Cell::new(false);
-                let act = || turned.set(turns.turn());
-                let mut fs = Raced {
-                    question,
-                    asked: 0,
-                    act: &act,
-                };
-                let found = asked_by_path(by_path, || {
-                    let root = Some((folder.as_str(), chain.as_str()));
-                    if search {
-                        let clock = Box::new(SystemClock::start());
-                        let filters = Filters::default();
-                        let job = Job::search(1, "valor", false, filters, SEARCH_LIMITS, clock);
-                        let job: SearchJob = job.unwrap();
-                        job.run(&mut fs, root);
-                        let hits = job.batch(0).items.into_iter();
-                        let hits = hits.map(|found| {
-                            let (_, target) = job.target(found.id).unwrap();
-                            let file = (found.file, target.1.clone());
-                            assert_eq!(known.get(&file), Some(&found.snippet));
-                            file
-                        });
-                        hits.collect::<BTreeMap<_, _>>()
-                    } else {
-                        let job = inventory();
-                        job.run(&mut fs, root);
-                        listed(&job)
+                let (asked, turned) = (AtomicUsize::new(0), AtomicBool::new(false));
+                let host = |raced: bool| {
+                    let (asked, turned, turns) = (&asked, &turned, &turns);
+                    let act = move |_: Option<&str>| {
+                        if raced && asked.fetch_add(1, Ordering::SeqCst) == question {
+                            turned.store(turns.turn(), Ordering::SeqCst);
+                        }
+                    };
+                    Raced {
+                        by_path,
+                        record: None,
+                        act,
                     }
-                });
-                let whole = fs.asked <= question;
-                if turned.get() {
+                };
+                let root = Some((folder.as_str(), chain.as_str()));
+                let found: BTreeMap<String, String> = if asks == Asks::QuickOpen {
+                    let job = inventory();
+                    job.run(&mut host(true), root);
+                    listed(&job)
+                } else {
+                    let clock = Box::new(SystemClock::start());
+                    let filters = Filters::default();
+                    let job = Job::search(1, "valor", false, filters, SEARCH_LIMITS, clock);
+                    let job: SearchJob = job.unwrap();
+                    let reader = asks == Asks::Reader;
+                    job.run(&mut host(!reader), vec![host(reader)], root);
+                    let hits = job.batch(0).items.into_iter().map(|found| {
+                        let (_, target) = job.target(found.id).unwrap();
+                        let file = (found.file, target.1.clone());
+                        assert_eq!(known.get(&file), Some(&found.snippet));
+                        file
+                    });
+                    hits.collect()
+                };
+                let whole = asked.into_inner() <= question;
+                let (swaps, ends) = ways.entry((asks, by_path)).or_insert((0, [0_usize; 3]));
+                let turned = turned.into_inner();
+                if turned {
+                    *swaps += 1;
                     turns.turn_at_rest();
                 }
                 for (file, chain) in &found {
                     let file = (file.clone(), chain.clone());
-                    assert!(known.contains_key(&file), "{question} of {place}: {file:?}");
+                    let what = format!("{question} of {asks:?} at {place}: {file:?}");
+                    assert!(known.contains_key(&file), "{what}");
                 }
                 if whole {
                     assert_eq!(found.len(), 5, "the control: nothing happened");
@@ -282,11 +316,17 @@ fn a_folder_swapped_at_any_step_never_mixes_with_the_one_listed() {
                     Some(_) if found.keys().any(|file| file.ends_with("novo.txt")) => 0,
                     Some(_) => 2,
                 };
-                ends[end] += 1;
+                ends[end] += usize::from(turned);
             }
         }
     }
-    assert!(ends.iter().all(|end| *end > 0), "{ends:?}");
+    assert_eq!(ways.len(), 5);
+    for ((asks, by_path), (swaps, [new, neither, old])) in ways {
+        let what = format!("{asks:?}, by path {by_path}: {swaps}, {new} {neither} {old}");
+        assert!(swaps > 0 && neither > 0 && old > 0, "{what}");
+        // A reader opens only what the walk listed.
+        assert!(new > 0 || asks == Asks::Reader, "{what}");
+    }
 }
 
 /// Prints what the walk takes, on a machine at rest: run by itself, by its name, among the tests

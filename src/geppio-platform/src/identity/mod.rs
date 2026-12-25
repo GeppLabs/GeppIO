@@ -82,8 +82,10 @@ pub const DIRECTORY: u32 = 0x10;
 /// `FILE_ATTRIBUTE_REPARSE_POINT`.
 pub const REPARSE_POINT: u32 = 0x400;
 /// A file whose content is not plainly on the volume: a reparse point, or offline
-/// (`OFFLINE`), recall-on-open or recall-on-data-access content. A grant-bound read never
-/// opens one, so no filter driver redirects or recalls it.
+/// (`OFFLINE`), recall-on-open or recall-on-data-access content. A search reads none, and neither
+/// does the opening of what it found: both ask for the status before they read, so no filter driver
+/// redirects or recalls one for them. A listed file that a person opens is read wherever its
+/// content is kept ([`crate::open_read_granted`]).
 pub const NOT_LOCAL: u32 = REPARSE_POINT | 0x1000 | 0x0004_0000 | 0x0040_0000;
 
 /// `IsReparseTagNameSurrogate`: the reparse point names another object.

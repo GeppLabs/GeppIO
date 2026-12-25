@@ -1,17 +1,32 @@
 //! A project in memory for the tests of the walk and of its two jobs. A folder is an object that
 //! holds entries, and another object at the same place is another folder, whatever it holds: so
 //! a test swaps one for another while a walk goes on, before any question it asks
-//! ([`Fake::before`]), and an open folder goes on answering for itself.
+//! ([`Fake::before`]), and an open folder goes on answering for itself. The walk of a search and
+//! its readers each have a [`Share`] of it.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::time::Duration;
 
-use super::super::{Clock, Entry, EntryKind, Halt, ReadControl, ScanFs};
+use super::super::{Clock, Entry, EntryKind, Halt, Listed, ReadFs, ScanFs, SearchJob};
 use crate::explorer::FileId;
 use crate::explorer::listing::{Stat, StatKind};
 use crate::host::Expect;
 use geppio_fs::name::ListedName;
+
+/// Long enough for threads that run, and never waited for by a test that passes.
+pub const LATE: Duration = Duration::from_secs(60);
+
+/// Runs `test` on a thread of its own, so that a search that never ends fails it.
+pub fn in_time(test: impl FnOnce() + Send + 'static) {
+    let (done, ends) = mpsc::channel();
+    std::thread::spawn(move || {
+        test();
+        done.send(())
+    });
+    ends.recv_timeout(LATE).expect("every search ends");
+}
 
 /// The project's folder.
 pub const ROOT: &str = r"C:\p";
@@ -34,8 +49,8 @@ pub struct Fake {
     objects: Vec<Object>,
     /// Paths whose inspection fails (unavailable).
     pub broken: Vec<String>,
-    /// A file that another one replaces after it is read.
-    pub replaced_after_read: Option<String>,
+    /// A file that something changes while it is read.
+    pub changed_while_read: Option<String>,
     /// A folder that is another one only while it is opened to list.
     pub replaced_while_opened: Option<String>,
     /// What is told of the entry at a path instead of what it is.
@@ -44,31 +59,39 @@ pub struct Fake {
     pub by_path: bool,
     /// An entry whose folder fails when it comes to it, and names no other after it.
     pub fails_at: Option<String>,
-    /// The paths read.
+    /// The files whose content was read.
     pub reads: Vec<String>,
-    /// The inspections, each with whether its folder lists meanwhile, and the listings, in order.
+    /// The inspections, each with whether its folder lists meanwhile, the listings and the reads,
+    /// in order.
     pub asked: Vec<String>,
     /// Entries asked about.
     pub stats: usize,
-    /// Every question so far.
+    /// Every question so far, of the walk and of the readers of a search alike.
     pub calls: usize,
     changes: Vec<(usize, Change)>,
     /// What happens before the next inspection is answered.
     before_inspection: Option<Change>,
-    /// Folders open.
-    open: Arc<AtomicUsize>,
+    /// The folders that whoever asks now has open.
+    open: Folders,
 }
 
-/// A folder while it lists.
+/// The paths of folders that are open.
+type Folders = Arc<Mutex<Vec<String>>>;
+
+fn paths(open: &Folders) -> MutexGuard<'_, Vec<String>> {
+    open.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A folder while it lists or its files are read.
 pub struct Open {
     object: usize,
     next: usize,
-    open: Arc<AtomicUsize>,
+    open: Folders,
 }
 
 impl Drop for Open {
     fn drop(&mut self) {
-        self.open.fetch_sub(1, Ordering::SeqCst);
+        paths(&self.open).pop();
     }
 }
 
@@ -85,7 +108,7 @@ impl Fake {
         let mut fake = Self {
             objects: Vec::new(),
             broken: Vec::new(),
-            replaced_after_read: None,
+            changed_while_read: None,
             replaced_while_opened: None,
             told: BTreeMap::new(),
             by_path: false,
@@ -106,15 +129,34 @@ impl Fake {
     pub fn of(paths: &[&str]) -> Self {
         let mut fake = Self::new();
         for path in paths {
-            for (at, _) in path.match_indices('/') {
-                let folder = path[..at].replace('/', "\\");
-                if fake.at(&format!(r"{ROOT}\{folder}")).is_none() {
-                    fake.dir(&folder);
-                }
-            }
+            fake.folders_of(path);
             fake.file(&path.replace('/', "\\"), "valor");
         }
         fake
+    }
+
+    /// Adds the folders of `path`, written with `/`, that are not there.
+    pub fn folders_of(&mut self, path: &str) {
+        for (at, _) in path.match_indices('/') {
+            let folder = path[..at].replace('/', "\\");
+            if self.at(&format!(r"{ROOT}\{folder}")).is_none() {
+                self.dir(&folder);
+            }
+        }
+    }
+
+    /// Puts another folder in the place of the one at `relative`, with the same objects in it.
+    pub fn taken_over(&mut self, relative: &str) {
+        let old = self.folder(relative);
+        self.dir(relative);
+        let new = self.folder(relative);
+        self.objects[new].entries = self.objects[old].entries.clone();
+    }
+
+    /// Takes `name` out of the root. The object stays, wherever it is.
+    pub fn remove(&mut self, name: &str) {
+        let entries = &mut self.objects[0].entries;
+        entries.retain(|(entry, ..)| entry.as_str() != Some(name));
     }
 
     fn object(&mut self, kind: StatKind, content: &[u8]) -> usize {
@@ -255,6 +297,16 @@ impl Fake {
         files
     }
 
+    /// How many folders below the root were opened so far.
+    pub fn listed(&self) -> usize {
+        let opened = self
+            .asked
+            .iter()
+            .filter_map(|asked| asked.strip_prefix("list "));
+        let folders: std::collections::BTreeSet<&str> = opened.collect();
+        folders.iter().filter(|folder| **folder != ROOT).count()
+    }
+
     /// What the file whose chain is `chain` holds, wherever it is by now.
     pub fn text(&self, chain: &str) -> &str {
         let file = FileId::first_of(chain).expect("an identity");
@@ -281,32 +333,23 @@ impl Fake {
         }
         self.changes.append(&mut changes);
     }
-
-    /// Another object with the same content takes the place of the file at `path`.
-    fn replace_file(&mut self, path: &str) {
-        let object = self.at(path).expect("a file");
-        let content = self.objects[object].content.clone();
-        let relative = path[ROOT.len() + 1..].to_owned();
-        self.add(&relative, EntryKind::File, StatKind::File, &content);
-    }
 }
 
 impl ScanFs for Fake {
     type Dir = Open;
-    type Witness = usize;
 
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt> {
         self.call();
         if let Some(mut change) = self.before_inspection.take() {
             change(self);
         }
-        let listing = self.open.load(Ordering::SeqCst) > 0;
-        if listing {
-            let mut asked = self.asked.iter().rev();
-            let listed = asked.find_map(|asked| asked.strip_prefix("list "));
-            assert_eq!(listed, Some(path), "another folder is open");
-        }
-        let meanwhile = if listing { " meanwhile" } else { "" };
+        let meanwhile = match paths(&self.open).last() {
+            Some(open) => {
+                assert_eq!(open, path, "another folder is open");
+                " meanwhile"
+            }
+            None => "",
+        };
         self.asked.push(format!("inspect {path}{meanwhile}"));
         if self.broken.iter().any(|broken| broken == path) {
             return Err(Halt::Skip);
@@ -329,7 +372,7 @@ impl ScanFs for Fake {
         if another || FileId::first_of(chain) != Some(identity(object)) {
             return Err(Halt::Skip);
         }
-        self.open.fetch_add(1, Ordering::SeqCst);
+        paths(&self.open).push(path.to_owned());
         Ok(Open {
             object,
             next: 0,
@@ -363,28 +406,114 @@ impl ScanFs for Fake {
         };
         Ok(object.map(|object| self.stat(object)))
     }
+}
+
+impl ReadFs for Fake {
+    type Witness = usize;
+
+    /// The open folder answers with what has the name by now, wherever the folder is.
+    fn read(
+        &mut self,
+        dir: &mut Open,
+        file: &Listed<'_>,
+        most: u64,
+        look: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Option<usize>, Halt> {
+        self.call();
+        let path = file.path();
+        self.asked.push(format!("read {path}"));
+        let mut entries = self.objects[dir.object].entries.iter();
+        let found = entries.find(|(name, ..)| name.as_str() == Some(file.name));
+        let object = found.ok_or(Halt::Skip)?.2;
+        let there = &self.objects[object];
+        if identity(object) != file.identity
+            || there.kind != StatKind::File
+            || there.content.len() as u64 > most
+        {
+            return Err(Halt::Skip);
+        }
+        self.reads.push(path.clone());
+        if self.changed_while_read.as_ref() == Some(&path) {
+            return Err(Halt::Skip);
+        }
+        let decoded = crate::document::codec::decode(&there.content).map_err(|_| Halt::Skip)?;
+        Ok(look(&decoded.text).then_some(there.content.len()))
+    }
+}
+
+/// The project as the walk of a search or one of its readers has it, on a thread of its own.
+pub struct Share {
+    fake: Arc<Mutex<Fake>>,
+    /// The folders that this one has open.
+    open: Folders,
+}
+
+impl Share {
+    pub fn of(fake: Fake) -> Self {
+        Self {
+            fake: Arc::new(Mutex::new(fake)),
+            open: Arc::default(),
+        }
+    }
+
+    /// The project again. No other share is left, as none is once no thread of a search is.
+    pub fn whole(self) -> Fake {
+        let fake = Arc::into_inner(self.fake).expect("a reader is still there");
+        fake.into_inner().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn another(&self) -> Self {
+        Self {
+            fake: self.fake.clone(),
+            open: Arc::default(),
+        }
+    }
+
+    /// The project, for one question at a time.
+    pub fn fake(&self) -> MutexGuard<'_, Fake> {
+        let mut fake = self.fake.lock().unwrap_or_else(|e| e.into_inner());
+        fake.open = self.open.clone();
+        fake
+    }
+}
+
+impl ScanFs for Share {
+    type Dir = Open;
+
+    fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt> {
+        self.fake().inspect(path, expect)
+    }
+    fn open_dir(&mut self, path: &str, chain: &str) -> Result<Open, Halt> {
+        self.fake().open_dir(path, chain)
+    }
+    fn next_entry(&mut self, dir: &mut Open) -> Option<Result<Entry, Halt>> {
+        self.fake().next_entry(dir)
+    }
+    fn lstat_entry(&mut self, dir: &mut Open, path: &str) -> Result<Option<Stat>, Halt> {
+        self.fake().lstat_entry(dir, path)
+    }
+}
+
+impl ReadFs for Share {
+    type Witness = usize;
 
     fn read(
         &mut self,
-        path: &str,
-        chain: &str,
-        control: &mut dyn ReadControl,
-    ) -> Result<(String, usize), Halt> {
-        self.call();
-        let object = self.at(path).ok_or(Halt::Skip)?;
-        if self.chain(path) != chain {
-            return Err(Halt::Skip);
-        }
-        let bytes = self.objects[object].content.clone();
-        control.check(bytes.len() as u64)?;
-        control.consume(bytes.len() as u64)?;
-        self.reads.push(path.to_owned());
-        if self.replaced_after_read.as_deref() == Some(path) {
-            self.replace_file(path);
-        }
-        let decoded = crate::document::codec::decode(&bytes).map_err(|_| Halt::Skip)?;
-        Ok((decoded.text, bytes.len()))
+        dir: &mut Open,
+        file: &Listed<'_>,
+        most: u64,
+        look: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Option<usize>, Halt> {
+        self.fake().read(dir, file, most, look)
     }
+}
+
+/// Runs a search over the project with `readers` readers.
+pub fn run(fake: &mut Fake, job: &SearchJob<usize>, readers: usize, root: Option<(&str, &str)>) {
+    let mut walk = Share::of(std::mem::replace(fake, Fake::new()));
+    let all = (0..readers).map(|_| walk.another()).collect();
+    job.run(&mut walk, all, root);
+    *fake = walk.whole();
 }
 
 struct FakeClock(Arc<AtomicU64>);

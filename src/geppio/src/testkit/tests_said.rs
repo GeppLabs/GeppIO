@@ -447,6 +447,9 @@ fn quick_open_says_its_answer_once_the_typing_stops(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_search_says_its_end_and_not_its_counts(cx: &mut TestAppContext) {
+    // With more matches than one batch brings, the reader that found them wakes the window, from a
+    // thread that is not the scheduler's. The search still ends before the test goes on.
+    cx.executor().allow_parking();
     let mut opened = open_project(cx);
     let (app, project) = opened.parts();
     // More matches than one batch brings, so that the search still runs after the first.

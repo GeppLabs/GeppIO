@@ -2,8 +2,9 @@
 //! ([`SearchJob`]) and Quick Open's list ([`QuickJob`]).
 //!
 //! The walk is generic over [`ScanFs`], which the host implements with the Explorer's identity
-//! chains and its listing of a folder, and with a guarded, bounded read. A [`Job`] is shared
-//! between the scanning thread and the window.
+//! chains and its listing of a folder. The content search reads beside it, with the host's guarded,
+//! bounded read ([`ReadFs`]): its readers, each on its thread, take the files that the walk
+//! reached ([`readers`]). A [`Job`] is shared between these threads and the window.
 //!
 //! For each folder, in this order:
 //!
@@ -20,12 +21,12 @@
 //!    below the root, with nothing to sort at the end; two folders side by side whose names
 //!    differ only in letter case are the exception ([`Visit::folder`]).
 //!
-//! The project's own folder is inspected once more at the end: without it the scan has failed,
-//! whatever was found.
+//! The project's own folder is inspected once more at the end, when everything was read too
+//! ([`Walked::over`]): without it the scan has failed, whatever was found.
 //!
 //! A folder replaced after that is found by its own first inspection or by the identity that
-//! opens it, and a file by the chain written from what was listed, which its read and its opening
-//! compare.
+//! opens it, and a file by the identity that was listed, which its read compares, and by the chain
+//! written from it, which its opening does.
 //!
 //! What is left out: `.git` in any letter case is never counted, nor are the excluded names when
 //! the entry is a folder. A folder at the limit of depth, a name that is not safe, a link, a
@@ -45,7 +46,9 @@ use geppio_fs::path::native as paths;
 
 mod content;
 mod job;
+mod line;
 mod quick;
+mod readers;
 
 pub use content::{FileTarget, Hit, Page, Push, SearchData, SearchJob, SearchMatch};
 pub use job::{Clock, Job, Progress, Release, Slot, SystemClock};
@@ -74,7 +77,7 @@ pub struct Entry {
 const HELD_FOR: usize = 512;
 
 /// How a step ended early: [`Halt::Skip`] counts the entry as skipped (and fails the scan
-/// at the root); [`Halt::Stop`] ends the scan: a budget, the deadline, a cancel or a
+/// at the root); [`Halt::Stop`] ends the scan: a limit, the deadline, a cancel or a
 /// revocation, whose status the job already holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Halt {
@@ -82,20 +85,10 @@ pub enum Halt {
     Stop,
 }
 
-/// The read control for one file: `check` before reading `size` more
-/// bytes, `consume` after reading.
-pub trait ReadControl {
-    fn check(&mut self, size: u64) -> Result<(), Halt>;
-    fn consume(&mut self, bytes: u64) -> Result<(), Halt>;
-}
-
-/// The host's read-only calls. Every failure is [`Halt::Skip`] unless the read control
-/// stopped the scan.
+/// The host's read-only calls. Every failure is [`Halt::Skip`].
 pub trait ScanFs {
     /// An open directory enumeration; dropping it closes the directory.
     type Dir;
-    /// What a read froze about a file (its identity, stamp, size and digest).
-    type Witness;
     /// The identity chain, target first.
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt>;
     /// The folder at `path`, whose chain was just inspected as `chain`; anything else that is
@@ -111,14 +104,23 @@ pub trait ScanFs {
     /// inspected again: the entry's chain is then one that nothing has, and its own inspection, its
     /// read or its opening refuses it.
     fn lstat_entry(&mut self, dir: &mut Self::Dir, path: &str) -> Result<Option<Stat>, Halt>;
-    /// A bounded read of the file whose chain is `chain`, bracketed
-    /// by identity checks, decoded as UTF-8 text (the BOM removed).
+}
+
+/// The host's read of a file, for one reader of a search.
+pub trait ReadFs: ScanFs {
+    /// What a read froze about a file (its identity, stamp, size and digest).
+    type Witness;
+    /// Reads `file` whole in its open folder: the very file that was listed, still with one name,
+    /// of no more than `most` bytes, with nothing changed by the end of the read. Its content,
+    /// decoded as UTF-8 text (the BOM removed), goes to `look`, which says whether the witness is
+    /// wanted.
     fn read(
         &mut self,
-        path: &str,
-        chain: &str,
-        control: &mut dyn ReadControl,
-    ) -> Result<(String, Self::Witness), Halt>;
+        dir: &mut Self::Dir,
+        file: &Listed<'_>,
+        most: u64,
+        look: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Option<Self::Witness>, Halt>;
 }
 
 /// A folder being walked.
@@ -160,9 +162,16 @@ impl Listed<'_> {
     }
 }
 
-/// What a kind of job does with what the walk reaches, on the scanning thread. What it finds
-/// waits here until the walk gives it to the job, a block at a time.
-pub trait Visit<F: ScanFs> {
+/// What the walk counted until some moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub visited: usize,
+    pub skipped: usize,
+}
+
+/// What a kind of job does with what the walk reaches, on the scanning thread. What it collects
+/// waits here until the walk has it told, a block at a time.
+pub trait Visit {
     /// What the job holds for the window.
     type Data;
 
@@ -173,16 +182,14 @@ pub trait Visit<F: ScanFs> {
     fn folder(&mut self, _folder: &Folder<'_>, _alike: bool) {}
 
     /// The next file.
-    fn file(&mut self, fs: &mut F, file: &Listed<'_>) -> Result<(), Halt>;
+    fn file(&mut self, file: &Listed<'_>);
 
-    /// Whether what waits goes to the job before the next file. It always does before a folder is
-    /// asked about, which may take the disk long, and at the end.
-    fn due(&self) -> bool {
-        true
-    }
+    /// Whether what waits is told now: after a file, or once its folder is `done`. It always is
+    /// before a folder is asked about, which may take the disk long.
+    fn due(&self, done: bool) -> bool;
 
-    /// Gives what waits, under the job's lock.
-    fn give(&mut self, _data: &mut Self::Data) {}
+    /// Tells what waits, and what was counted until now. A failure ends the walk.
+    fn tell(&mut self, job: &Job<Self::Data>, counted: Counted) -> Result<(), Halt>;
 }
 
 /// An entry that the walk goes to once its folder's listing holds: its name, from `start` to
@@ -252,10 +259,10 @@ fn is(kind: EntryKind, stat: Stat) -> bool {
 }
 
 /// A scan under way, on its thread.
-struct Walk<'a, F: ScanFs, V: Visit<F>> {
+struct Walk<'a, F: ScanFs, V: Visit> {
     fs: &'a mut F,
     job: &'a Job<V::Data>,
-    visit: V,
+    visit: &'a mut V,
     visited: usize,
     skipped: usize,
     /// Bytes of the names of the entries visited.
@@ -264,26 +271,22 @@ struct Walk<'a, F: ScanFs, V: Visit<F>> {
     full: bool,
 }
 
-impl<F: ScanFs, V: Visit<F>> Walk<'_, F, V> {
-    /// Gives the job what was counted and found since the last time. A job that was let go
-    /// takes nothing back.
-    fn give(&mut self, state: &mut (Progress, V::Data)) {
-        state.0.visited = self.visited;
-        state.0.skipped = self.skipped;
-        if self.job.current() {
-            self.visit.give(&mut state.1);
+impl<F: ScanFs, V: Visit> Walk<'_, F, V> {
+    fn counted(&self) -> Counted {
+        Counted {
+            visited: self.visited,
+            skipped: self.skipped,
         }
     }
 
-    /// [`Self::give`], with one lock.
-    fn tell(&mut self) {
-        let job = self.job;
-        self.give(&mut job.lock());
+    fn tell(&mut self) -> Result<(), Halt> {
+        let counted = self.counted();
+        self.visit.tell(self.job, counted)
     }
 
     /// Walks `folder` and what is below it.
     fn folder(&mut self, folder: &Folder<'_>) -> Result<(), Halt> {
-        self.tell();
+        self.tell()?;
         self.job.running()?;
         if folder.depth >= self.job.limits.depth {
             self.skipped += 1;
@@ -310,24 +313,19 @@ impl<F: ScanFs, V: Visit<F>> Walk<'_, F, V> {
                 }
                 step => step?,
             }
-            if self.visit.due() {
-                self.tell();
+            if self.visit.due(false) {
+                self.tell()?;
             }
         }
-        if folder.depth == 0 {
-            self.tell();
-            self.holds(folder)?;
+        if self.visit.due(true) {
+            self.tell()?;
         }
         Ok(())
     }
 
     /// `folder`'s path still leads to it, through the folders it was reached by.
     fn holds(&mut self, folder: &Folder<'_>) -> Result<(), Halt> {
-        self.job.running()?;
-        if self.fs.inspect(folder.path, Expect::Directory)? != folder.chain {
-            return Err(Halt::Skip);
-        }
-        self.job.running()
+        holds(self.fs, self.job, folder.path, folder.chain)
     }
 
     /// Lists `folder`, whose path leads to it before, during and after that: it is open for no
@@ -386,12 +384,12 @@ impl<F: ScanFs, V: Visit<F>> Walk<'_, F, V> {
     /// Goes to the entry `name` of `folder`.
     fn child(&mut self, folder: &Folder<'_>, name: &str, identity: FileId) -> Result<(), Halt> {
         let Some(bare) = name.strip_suffix('/') else {
-            let file = Listed {
+            self.visit.file(&Listed {
                 folder,
                 name,
                 identity,
-            };
-            return self.visit.file(self.fs, &file);
+            });
+            return Ok(());
         };
         if self.full {
             return Ok(());
@@ -407,14 +405,41 @@ impl<F: ScanFs, V: Visit<F>> Walk<'_, F, V> {
     }
 }
 
+/// The folder at `path` is the one of `chain`.
+fn holds<F: ScanFs, S>(fs: &mut F, job: &Job<S>, path: &str, chain: &str) -> Result<(), Halt> {
+    job.running()?;
+    if fs.inspect(path, Expect::Directory)? != chain {
+        return Err(Halt::Skip);
+    }
+    job.running()
+}
+
+/// How a walk ended.
+struct Walked {
+    counted: Counted,
+    /// An entry was left out for a limit of the whole project.
+    full: bool,
+    end: Result<(), Halt>,
+}
+
+impl Walked {
+    /// Nothing more is asked below the project's folder, `root`: it is still there, or the scan has
+    /// failed.
+    fn over<F: ScanFs, S>(&mut self, fs: &mut F, job: &Job<S>, root: Option<(&str, &str)>) {
+        if let (Ok(()), Some((path, chain))) = (self.end, root) {
+            self.end = holds(fs, job, path, chain);
+        }
+    }
+}
+
 /// Walks the project of `root`, the path and the chain of a folder just validated (`None` when
-/// it could not be), giving `visit` what it reaches, and ends `job`.
-fn walk<F: ScanFs, V: Visit<F>>(
+/// it could not be), giving `visit` what it reaches.
+fn walk<F: ScanFs, V: Visit>(
     fs: &mut F,
     job: &Job<V::Data>,
-    visit: V,
+    visit: &mut V,
     root: Option<(&str, &str)>,
-) {
+) -> Walked {
     let mut walk = Walk {
         fs,
         job,
@@ -424,7 +449,7 @@ fn walk<F: ScanFs, V: Visit<F>>(
         names: 0,
         full: false,
     };
-    let result = root.ok_or(Halt::Skip).and_then(|(path, chain)| {
+    let end = root.ok_or(Halt::Skip).and_then(|(path, chain)| {
         walk.folder(&Folder {
             path,
             chain,
@@ -434,21 +459,29 @@ fn walk<F: ScanFs, V: Visit<F>>(
             name: "",
         })
     });
-    // The last of what was found and how the scan ended are told together.
-    let mut state = job.lock();
-    walk.give(&mut state);
-    if result.is_ok() {
-        job.deadline(&mut state.0);
+    Walked {
+        counted: walk.counted(),
+        full: walk.full,
+        end,
     }
-    let (status, why) = match result {
-        Ok(()) if walk.full => (Status::Partial, Some(reason::ENTRIES)),
-        Ok(()) if walk.skipped > 0 => (Status::Partial, Some(reason::SKIPPED)),
-        Ok(()) => (Status::Complete, None),
-        Err(Halt::Skip) => (Status::Failed, Some(reason::ROOT)),
-        Err(Halt::Stop) => return,
-    };
-    if job.current() {
-        job.end(&mut state.0, status, why);
+}
+
+impl<S> Job<S> {
+    /// Ends the job as its walk did, once everything was told.
+    fn finish(&self, progress: &mut Progress, walked: &Walked) {
+        if walked.end.is_ok() {
+            self.deadline(progress);
+        }
+        let (status, why) = match walked.end {
+            Ok(()) if walked.full => (Status::Partial, Some(reason::ENTRIES)),
+            Ok(()) if progress.skipped > 0 => (Status::Partial, Some(reason::SKIPPED)),
+            Ok(()) => (Status::Complete, None),
+            Err(Halt::Skip) => (Status::Failed, Some(reason::ROOT)),
+            Err(Halt::Stop) => return,
+        };
+        if self.current() {
+            self.end(progress, status, why);
+        }
     }
 }
 

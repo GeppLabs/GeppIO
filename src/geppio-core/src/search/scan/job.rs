@@ -2,8 +2,9 @@
 //! itself ([`Progress`]), and the one scan of a kind that a window has at a time ([`Slot`]).
 //!
 //! The walk asks [`Job::running`] before every step, for each entry of a project of any size, so
-//! the question takes no lock. The lock is for what the two sides exchange: the walk gives what
-//! it counted and found in blocks ([`super::Visit::due`]), and the window takes it.
+//! the question takes no lock. The lock is for what the two sides exchange: the scan gives what
+//! it counted and found in blocks ([`super::Visit::due`]), in a search by its readers, and the
+//! window takes it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -40,7 +41,7 @@ pub struct Progress {
     pub skipped: usize,
 }
 
-/// A job and what it found, shared by the scanning thread and the window.
+/// A job and what it found, shared by the scan's threads and the window.
 pub struct Job<S> {
     pub id: u64,
     pub limits: SearchLimits,
@@ -96,9 +97,14 @@ impl<S> Job<S> {
         }
     }
 
+    /// Milliseconds since the job started.
+    pub(super) fn now(&self) -> u64 {
+        self.clock.elapsed_ms()
+    }
+
     /// Whether the job's time is over.
     fn late(&self) -> bool {
-        self.clock.elapsed_ms() >= self.limits.deadline_ms
+        self.now() >= self.limits.deadline_ms
     }
 
     /// A running job past its deadline becomes partial.

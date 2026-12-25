@@ -4,6 +4,7 @@
 //! with the focus shows its caret in the active window with motion on, that caret's blink.
 use std::time::Duration;
 
+use geppio_core::search::Status;
 use geppio_core::workspace::WorkspaceStatus;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
@@ -103,6 +104,24 @@ fn a_project_s_record_written_as_it_was_draws_nothing(cx: &mut TestAppContext) {
 fn a_project_s_record_that_says_something_new_is_drawn(cx: &mut TestAppContext) {
     let other = |shown: &mut WorkspaceStatus| shown.notice = Some(Msg::CommonRefresh.into());
     assert_eq!(drawn_by_the_first_look(cx, other), 1);
+}
+
+/// The readers and the walk of a search are gone when it ends, and nothing follows it any more.
+#[gpui::test]
+fn a_search_that_ended_leaves_the_window_at_rest(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    app.click("code-activity-search");
+    app.click("code-search-query");
+    app.type_text("alpha");
+    app.press("enter");
+    app.advance(Duration::from_millis(5));
+    app.read(|wb, _| {
+        assert_eq!(wb.search.status, Status::Complete);
+        assert!(!wb.search.matches.is_empty());
+    });
+    let_the_steps_lapse(app);
+    assert_at_rest(app, &[]);
 }
 
 /// The automation id of the Explorer's row named `name`.

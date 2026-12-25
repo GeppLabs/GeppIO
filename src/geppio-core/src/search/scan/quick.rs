@@ -1,7 +1,7 @@
 //! Quick Open's list of the files that the walk reaches, and what the window asks of it: the
 //! best names for a query ([`Job::quick_page`]) and the file behind one ([`Job::quick_target`]).
 
-use super::{Clock, Folder, Halt, Job, Listed, Release, ScanFs, Visit, walk};
+use super::{Clock, Counted, Folder, Halt, Job, Listed, Progress, Release, ScanFs, Visit, walk};
 use crate::search::inventory::{Block, Inventory};
 use crate::search::quick_open::rank;
 use crate::search::{SearchLimits, Status};
@@ -58,7 +58,11 @@ impl Job<QuickData> {
         if let Some((_, chain)) = root {
             chain.clone_into(&mut self.lock().1.root);
         }
-        walk(fs, self, Collector::default(), root);
+        let mut rows = Collector::default();
+        let mut walked = walk(fs, self, &mut rows, root);
+        rows.give(self, &mut self.lock(), walked.counted);
+        walked.over(fs, self, root);
+        self.finish(&mut self.lock().0, &walked);
     }
 
     /// The inventory, as far as it goes by now, ranked for `query`. The lock is held for a
@@ -92,7 +96,19 @@ impl Job<QuickData> {
 #[derive(Default)]
 struct Collector(Block);
 
-impl<F: ScanFs> Visit<F> for Collector {
+impl Collector {
+    /// Gives the job, locked, what was counted and found since the last time. A job that was let go
+    /// takes nothing back.
+    fn give(&mut self, job: &QuickJob, state: &mut (Progress, QuickData), counted: Counted) {
+        state.0.visited = counted.visited;
+        state.0.skipped = counted.skipped;
+        if job.current() {
+            state.1.list.append(&mut self.0);
+        }
+    }
+}
+
+impl Visit for Collector {
     type Data = QuickData;
 
     fn folder(&mut self, folder: &Folder<'_>, alike: bool) {
@@ -103,16 +119,16 @@ impl<F: ScanFs> Visit<F> for Collector {
         self.0.alike |= alike;
     }
 
-    fn file(&mut self, _: &mut F, file: &Listed<'_>) -> Result<(), Halt> {
+    fn file(&mut self, file: &Listed<'_>) {
         self.0.push(file.name, file.folder.depth + 1, file.identity);
-        Ok(())
     }
 
-    fn due(&self) -> bool {
+    fn due(&self, _done: bool) -> bool {
         self.0.is_full()
     }
 
-    fn give(&mut self, data: &mut QuickData) {
-        data.list.append(&mut self.0);
+    fn tell(&mut self, job: &QuickJob, counted: Counted) -> Result<(), Halt> {
+        self.give(job, &mut job.lock(), counted);
+        Ok(())
     }
 }

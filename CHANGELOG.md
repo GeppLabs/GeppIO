@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.100
+
+- The search in the project reads every file that it visits, up to 1 MB each. Before, it stopped once it had read 32 MB in all, so in a large project most of the files were never looked at. A replacement can be asked for in what it finds in the other files too.
+- Matches show as they are found, also when there are few. Before, a search with fewer than 100 matches showed nothing until it ended.
+- It reads up to four files at a time and asks the disk less about each one. Two searches measured on one computer: 100,000 small files that had just been written took 6 seconds, and a real tree of 56,000 files that the computer had read before took 22.
+- It still stops at 1,000 matches or after 30 seconds and says so. The matches come in the same order.
+- Known limits: a file larger than 1 MB, one that is not text, one that has more than one name on the disk and one that is kept only online are left out and counted, as before. A project with tens of thousands of folders can still reach the 30 seconds, and the first search of a large project, whose files the computer did not read lately, may well do so; it keeps what it found by then. A filter by path does not make the search visit fewer folders.
+- The rest is test tooling: two measures of the search, described in the test guide.
+
 ## 0.2.0-beta.99
 
 - In Settings, the last language of the list can be chosen with the pointer. The list reaches past the edge of Settings; before, a press on an option there closed Settings and chose nothing. The lists of the dialog "Choose presentations" are corrected in the same way.

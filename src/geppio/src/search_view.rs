@@ -34,12 +34,11 @@ use std::time::Duration;
 
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
-use geppio_core::explorer::NodeId;
-use geppio_core::explorer::RootGrant;
+use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::search::replace::{
     self, Binding, Exclusion, Outcome, Preview, PreviewFile, Review, SearchState, Span,
 };
-use geppio_core::search::scan::{Job, Page, SearchData, SearchMatch, Slot, SystemClock};
+use geppio_core::search::scan::{Job, Page, SearchData, SearchMatch, Slot};
 use geppio_core::search::{
     self, Filters, SEARCH_LIMITS, Status, excluded_directories, inside_git, texts, valid_query,
 };
@@ -52,6 +51,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder,
 };
 
+use crate::executor_clock::ExecutorClock;
 use crate::floating::Kind;
 use crate::i18n::Msg;
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
@@ -523,7 +523,7 @@ impl Workbench {
             self.search.match_case,
             self.search.filters.clone(),
             SEARCH_LIMITS,
-            Box::new(SystemClock::start()),
+            Box::new(ExecutorClock::start(cx.background_executor())),
         ) else {
             refused(self);
             return;

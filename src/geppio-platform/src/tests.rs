@@ -89,9 +89,7 @@ impl Scratch {
         target: &str,
     ) -> std::os::windows::io::OwnedHandle {
         use crate::identity::windows::{SHARE_ALL, open_as_itself};
-        use std::os::windows::io::AsRawHandle as _;
         const GENERIC_WRITE: u32 = 0x4000_0000;
-        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
         const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
         let path = crate::wide::WideString::path(&self.path(folder)).expect("a path");
         let made = open_as_itself(&path, GENERIC_WRITE, SHARE_ALL).expect("the folder");
@@ -107,26 +105,57 @@ impl Scratch {
         }
         data.extend(name);
         data.extend([0; 4]);
-        let mut written = 0;
-        // SAFETY: the handle is open for the call, which reads `data`, a live buffer of the size
-        // passed; it has no answer to write but the count, to a live local, and returns when it
-        // is done.
-        let set = unsafe {
-            DeviceIoControl(
-                made.as_raw_handle(),
-                FSCTL_SET_REPARSE_POINT,
-                data.as_ptr().cast(),
-                data.len() as u32,
-                core::ptr::null_mut(),
-                0,
-                &mut written,
-                core::ptr::null_mut(),
-            )
-        };
-        assert_ne!(set, 0, "a junction in the place of {folder}");
+        assert!(
+            set_link(&made, &data),
+            "a junction in the place of {folder}"
+        );
         self.junctions.push(self.root.join(folder));
         made
     }
+
+    /// Makes the file `file`, relative to the scratch folder, a link in its place: it stays the
+    /// same object of the volume. It is a link of the system's Linux programs, which needs no
+    /// right that a symbolic one does and which Windows itself does not know how to follow.
+    pub(crate) fn link_in_place(&self, file: &str) {
+        use crate::identity::windows::{SHARE_ALL, open_as_itself};
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const IO_REPARSE_TAG_LX_SYMLINK: u32 = 0xA000_001D;
+        let path = crate::wide::WideString::path(&self.path(file)).expect("a path");
+        let made = open_as_itself(&path, FILE_WRITE_ATTRIBUTES, SHARE_ALL).expect("the file");
+        // The tag, the length of what follows its first 8 bytes, the version of what follows and
+        // the target.
+        let target = b"elsewhere.txt";
+        let length = u16::try_from(4 + target.len()).expect("a short path");
+        let mut data = IO_REPARSE_TAG_LX_SYMLINK.to_le_bytes().to_vec();
+        data.extend(length.to_le_bytes());
+        data.extend([0, 0, 2, 0, 0, 0]);
+        data.extend(target);
+        assert!(set_link(&made, &data), "a link in the place of {file}");
+    }
+}
+
+/// Makes the open object a link by `data`, a `REPARSE_DATA_BUFFER`; whether it did.
+#[cfg(windows)]
+fn set_link(object: &std::os::windows::io::OwnedHandle, data: &[u8]) -> bool {
+    use std::os::windows::io::AsRawHandle as _;
+    const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+    let mut written = 0;
+    // SAFETY: the handle is open for the call, which reads `data`, a live buffer of the size
+    // passed; it has no answer to write but the count, to a live local, and returns when it
+    // is done.
+    let set = unsafe {
+        DeviceIoControl(
+            object.as_raw_handle(),
+            FSCTL_SET_REPARSE_POINT,
+            data.as_ptr().cast(),
+            data.len() as u32,
+            core::ptr::null_mut(),
+            0,
+            &mut written,
+            core::ptr::null_mut(),
+        )
+    };
+    set != 0
 }
 
 #[cfg(windows)]

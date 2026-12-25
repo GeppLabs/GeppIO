@@ -1,15 +1,16 @@
-//! A folder listed through its own handle ([`list_folder`]): the names of its entries, and the
-//! [`Status`] of each one asked by its name inside that open folder, without opening it.
+//! A folder listed through its own handle ([`list_folder`]): the names of its entries, the
+//! [`Status`] of each one asked by its name inside that open folder, without opening it, and a
+//! file of it opened to read by its name there ([`FolderListing::open_read`]).
 //!
 //! What is guaranteed: the folder is opened as itself, with the listing right alone, and is
 //! the one the caller expects, still a folder: another program can make an empty one a junction
 //! in its place, which keeps its identity, and the folder it is in may go on calling it a
 //! folder. Every other program may rename, move or delete it meanwhile, and the entries stay
-//! that folder's, whatever its path leads to by then. Nothing is followed, read, written or
-//! recalled. A status describes one object and is the one [`crate::file_status`] gives for it:
-//! all of it comes from one question about the entry, or from an open of the entry, never from
-//! the folder's own copy of its values, which can be late
-//! ([`FolderListing::listed_attributes`]).
+//! that folder's, whatever its path leads to by then. Nothing is followed, written or recalled,
+//! and nothing is read but by the caller, through a file it opened here. A status describes one
+//! object and is the one [`crate::file_status`] gives for it: all of it comes from one question
+//! about the entry, or from an open of the entry, never from the folder's own copy of its values,
+//! which can be late ([`FolderListing::listed_attributes`]).
 //!
 //! An entry is opened, as [`crate::file_status`] does and by its path, in these cases: it is a
 //! link, a junction or not plainly on the volume (a cloud placeholder); the system does not
@@ -28,6 +29,8 @@
 mod records;
 #[cfg(windows)]
 mod windows;
+
+use std::fs::File;
 
 use crate::identity::{Identity, QueryFailed, Status};
 use crate::wide::WideString;
@@ -113,6 +116,29 @@ impl FolderListing {
         }
     }
 
+    /// The file `name` of this folder, opened to read, whatever the folder's path leads to by now
+    /// and with no path to resolve: nothing above the folder, and no link, can lead the open to
+    /// another place or another machine. It only reads and shares every right.
+    ///
+    /// `None` when nothing has that name any more, when what has it may not be read or is a folder
+    /// or a junction, and when `name` is not one component. A symbolic link opens as itself, and so
+    /// does a file whose content is kept elsewhere, which this does not bring back. So the caller
+    /// asks the open file what it is ([`crate::handle_status`]) before it reads.
+    ///
+    /// Off Windows it is `None` for every name, as [`list_folder`] refuses every folder.
+    pub fn open_read(&self, name: &str) -> Option<File> {
+        #[cfg(windows)]
+        {
+            let name: Vec<u16> = name.encode_utf16().collect();
+            self.inner.open_read(&name)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = name;
+            None
+        }
+    }
+
     /// For tests and measurements: how many entries were opened to tell their status: one in an
     /// ordinary folder, a few when its first files are being written, and every one where the
     /// volume's answers by name are not the ones an open gives.
@@ -134,5 +160,7 @@ mod tests;
 mod tests_in_place;
 #[cfg(all(test, windows))]
 mod tests_measure;
+#[cfg(all(test, windows))]
+mod tests_read;
 #[cfg(test)]
 mod tests_records;

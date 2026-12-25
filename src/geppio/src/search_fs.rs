@@ -1,12 +1,12 @@
 //! The project search's and Quick Open's operating-system side: the read-only calls of
-//! [`ScanFs`] over the Explorer's grant, the two scans and the two opens. Every function
-//! blocks and runs off the UI thread; paths stay here and in the job, never in the UI.
+//! [`ScanFs`] and [`ReadFs`] over the Explorer's grant, the two scans and the two opens. Every
+//! function blocks and runs off the UI thread; paths stay here and in the job, never in the UI.
 //!
 //! - **Inspect** is the Explorer's `inspectExplorerPath` ([`store::inspect`]): every
 //!   ancestor up to the volume a plain directory, no link or junction, a single-link
 //!   regular file for a file, the canonical spelling equal but for case. The walk inspects the
-//!   folders, before and after each listing and on the way of a long one; the files are inspected
-//!   by their read and by their opening.
+//!   folders, before and after each listing and on the way of a long one, and a reader the folder
+//!   it reads in; the files are inspected by their opening.
 //! - **Enumerate** lists the very folder that was inspected, as the Explorer does
 //!   ([`HostFs`]): opened as itself and checked on its handle, so another folder at its path,
 //!   or a link in its place, is refused before its first name. The names come first, `.git`
@@ -17,16 +17,19 @@
 //!   them: by its name inside the open folder, without opening it, or, where a folder cannot
 //!   answer, by one open of the entry as itself. It decides whether the walk goes to the entry,
 //!   and its identity continues the folder's chain.
-//! - **Read** (`inspectSearchDocument`): the chain again, the size cap and the scan budget,
-//!   a handle whose stamp equals the path's and whose identity is the one the chain froze,
-//!   a read of exactly the inspected size in 64 KiB steps (each step charged to the scan),
-//!   strict decoding ([`codec::decode`]: UTF-8, the BOM removed, no binary controls), then
-//!   the handle's and the path's stamps, the size and the chain again. The witness keeps
-//!   the stamp, the size and the SHA-256 of the bytes.
+//! - **Read**: the file is opened as itself by its name in the open folder, with no path to
+//!   resolve ([`geppio_platform::FolderListing::open_read`]). Before a byte of it is read, the
+//!   open file says that it is the one that was listed, with one name, kept in this computer and
+//!   no larger than a search reads; and it says the same once it was read whole ([`whole`]).
+//!   Where a folder does not list through its handle, the file is opened by its path, which is
+//!   inspected and asked about before and after ([`by_path`]). The decoding is strict
+//!   ([`codec::decode`]: UTF-8, the BOM removed, no binary controls). The witness, only of a file
+//!   with a match, keeps the stamp, the size and the SHA-256 of the bytes.
 //! - **Open** a match or an inventoried file: the root revalidated through the grant, the
 //!   file's chain compared with the one the scan froze, the document read through
 //!   [`document_fs::open`] (its own guarded read), and, for a match, the read compared with
 //!   the scan's witness (stamp, size and digest).
+use std::fs::File;
 use std::io::Read as _;
 
 use geppio_core::digest;
@@ -36,13 +39,12 @@ use geppio_core::explorer::store;
 use geppio_core::explorer::{ExplorerFs as _, FileId, NodeId, RootGrant};
 use geppio_core::host::Expect;
 use geppio_core::search::inside_git;
-use geppio_core::search::scan::{self, Entry, EntryKind, Halt, QuickJob, ReadControl, ScanFs};
-use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
+use geppio_core::search::scan::{self, Entry, EntryKind, Halt, Listed, QuickJob, ReadFs, ScanFs};
 use geppio_fs::path::native as paths;
 use geppio_platform::Stamp;
 
 use crate::document_fs::{self, Opened};
-use crate::host_fs::{HostDir, HostFs, frozen_identity, verbatim};
+use crate::host_fs::{HostDir, HostFs, file_id, verbatim};
 
 /// What a search read froze about a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,10 +60,7 @@ pub type SearchJob = scan::SearchJob<Witness>;
 /// A match's file: its path, frozen chain and witness.
 pub type Target = scan::FileTarget<Witness>;
 
-/// One read step (`64 * 1024`).
-const STEP: usize = 64 * 1024;
-
-/// The host file system for the traversal.
+/// The host file system for the traversal and for each of its readers.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostScanFs;
 
@@ -79,7 +78,6 @@ fn listed_kind(attributes: u32) -> EntryKind {
 
 impl ScanFs for HostScanFs {
     type Dir = HostDir;
-    type Witness = Witness;
 
     fn inspect(&mut self, path: &str, expect: Expect) -> Result<String, Halt> {
         store::inspect(path, expect, &mut HostFs)
@@ -101,14 +99,31 @@ impl ScanFs for HostScanFs {
     fn lstat_entry(&mut self, dir: &mut Self::Dir, path: &str) -> Result<Option<Stat>, Halt> {
         HostFs.lstat_entry(dir, path).map_err(|_| Halt::Skip)
     }
+}
+
+impl ReadFs for HostScanFs {
+    type Witness = Witness;
 
     fn read(
         &mut self,
-        path: &str,
-        chain: &str,
-        control: &mut dyn ReadControl,
-    ) -> Result<(String, Witness), Halt> {
-        read(path, chain, control)
+        dir: &mut HostDir,
+        file: &Listed<'_>,
+        most: u64,
+        look: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Option<Witness>, Halt> {
+        let (bytes, status) = match dir {
+            HostDir::Held(folder) => {
+                let open = folder.open_read(file.name).ok_or(Halt::Skip)?;
+                whole(open, file.identity, most)?
+            }
+            HostDir::Named(..) => by_path(file, most)?,
+        };
+        let decoded = codec::decode(&bytes).map_err(|_| Halt::Skip)?;
+        Ok(look(&decoded.text).then(|| Witness {
+            stamp: status.stamp,
+            size: status.size,
+            digest: digest::sha256(&bytes),
+        }))
     }
 }
 
@@ -117,74 +132,63 @@ pub(crate) fn file_chain(path: &str) -> Result<String, Halt> {
     HostScanFs.inspect(path, Expect::File)
 }
 
-/// `inspect(path, control)` of the documents for one search read.
-fn read(path: &str, chain: &str, control: &mut dyn ReadControl) -> Result<(String, Witness), Halt> {
-    if file_chain(path)? != chain {
-        return Err(Halt::Skip);
-    }
-    let target = verbatim(path).map_err(|_| Halt::Skip)?;
-    let before = geppio_platform::file_stamp(&target).ok_or(Halt::Skip)?;
-    let meta = std::fs::symlink_metadata(&target).map_err(|_| Halt::Skip)?;
-    if !meta.is_file()
-        || meta.len() > DOCUMENT_LIMIT as u64
-        || before.attributes & geppio_platform::NOT_LOCAL != 0
-    {
-        return Err(Halt::Skip);
-    }
-    let size = meta.len();
-    control.check(size)?;
-    let mut file = geppio_platform::open_read(&target, true).map_err(|_| Halt::Skip)?;
-    let initial = geppio_platform::handle_stamp(&file).ok_or(Halt::Skip)?;
-    if initial != before || initial.attributes & geppio_platform::NOT_LOCAL != 0 {
-        return Err(Halt::Skip);
-    }
-    // `authorize`: the open handle is the object the walk inspected, and the path still
-    // names it through the same chain.
-    let frozen = frozen_identity(chain).ok_or(Halt::Skip)?;
-    if !document_fs::same_file(initial.identity, frozen) || file_chain(path)? != chain {
-        return Err(Halt::Skip);
-    }
-    control.check(0)?;
-    let wanted = size as usize;
-    let mut bytes = Vec::with_capacity(wanted);
-    let mut buffer = vec![0u8; STEP.min(wanted.max(1))];
-    while bytes.len() < wanted {
-        control.check((wanted - bytes.len()) as u64)?;
-        let step = STEP.min(wanted - bytes.len());
-        let read = file.read(&mut buffer[..step]).map_err(|_| Halt::Skip)?;
-        control.consume(read as u64)?;
-        if read == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buffer[..read]);
-    }
-    if bytes.len() != wanted {
-        return Err(Halt::Skip);
-    }
-    let decoded = codec::decode(&bytes).map_err(|_| Halt::Skip)?;
-    let after = geppio_platform::handle_stamp(&file).ok_or(Halt::Skip)?;
-    let length = file.metadata().map_err(|_| Halt::Skip)?.len();
-    drop(file);
-    // The path's stamp brackets the last chain check.
-    let first = geppio_platform::file_stamp(&target);
-    let again = file_chain(path)?;
-    let last = geppio_platform::file_stamp(&target);
-    if after != initial
-        || first != Some(after)
-        || last != Some(after)
-        || length != size
-        || again != chain
-    {
-        return Err(Halt::Skip);
-    }
-    Ok((
-        decoded.text,
-        Witness {
-            stamp: after,
-            size,
-            digest: digest::sha256(&bytes),
-        },
-    ))
+/// Goes on where `ok`, and skips the file otherwise.
+fn only(ok: bool) -> Result<(), Halt> {
+    ok.then_some(()).ok_or(Halt::Skip)
+}
+
+/// Whether what `status` describes may be read: the file `listed`, with that one name, kept here
+/// and of no more than `most` bytes.
+fn readable(status: &geppio_platform::Status, listed: FileId, most: u64) -> bool {
+    const ELSEWHERE: u32 = geppio_platform::NOT_LOCAL | geppio_platform::DIRECTORY;
+    let stamp = status.stamp;
+    file_id(stamp.identity) == listed
+        && stamp.identity.links == 1
+        && stamp.attributes & ELSEWHERE == 0
+        && status.size <= most
+}
+
+/// What the open `file` holds, once it says that it is the one `listed`; and its status, which is
+/// the same after the read.
+fn whole(
+    mut file: File,
+    listed: FileId,
+    most: u64,
+) -> Result<(Vec<u8>, geppio_platform::Status), Halt> {
+    let status = geppio_platform::handle_status(&file).ok_or(Halt::Skip)?;
+    only(readable(&status, listed, most))?;
+    let size = usize::try_from(status.size).map_err(|_| Halt::Skip)?;
+    let mut bytes = vec![0; size];
+    file.read_exact(&mut bytes).map_err(|_| Halt::Skip)?;
+    #[cfg(all(test, windows))]
+    tests_reads::meanwhile(tests_reads::Moment::Read);
+    only(geppio_platform::handle_status(&file) == Some(status))?;
+    Ok((bytes, status))
+}
+
+/// [`whole`] for a file that is opened by its path, which leads to it, through the same folders,
+/// before the open, before the read and at the end. What the path says of it is the same all
+/// along, and the last inspection comes between two of those questions. The folders above it are
+/// inspected first, from the drive down, so that no question goes through a link; then the object
+/// itself is asked, so that one that is kept elsewhere is refused before its path is resolved.
+fn by_path(file: &Listed<'_>, most: u64) -> Result<(Vec<u8>, geppio_platform::Status), Halt> {
+    let (path, chain) = (file.path(), file.chain());
+    let target = verbatim(&path).map_err(|_| Halt::Skip)?;
+    let leads = || file_chain(&path).is_ok_and(|now| now == chain);
+    let there = || geppio_platform::file_status(&target).ok().flatten();
+    let folder = HostScanFs.inspect(file.folder.path, Expect::Directory)?;
+    only(folder == file.folder.chain)?;
+    let before = there().ok_or(Halt::Skip)?;
+    only(readable(&before, file.identity, most))?;
+    #[cfg(all(test, windows))]
+    tests_reads::meanwhile(tests_reads::Moment::Asked);
+    only(leads())?;
+    let open = geppio_platform::open_read(&target, true).map_err(|_| Halt::Skip)?;
+    only(leads())?;
+    let (bytes, status) = whole(open, file.identity, most)?;
+    let same = || there() == Some(before);
+    only(status == before && same() && leads() && same())?;
+    Ok((bytes, status))
 }
 
 /// The revalidated root folder and its frozen chain (`directories.folder(job.root)`) through
@@ -199,15 +203,23 @@ pub(crate) fn root_of(grant: &RootGrant, root: NodeId) -> Option<(String, String
     Some((folder, chain.to_owned()))
 }
 
-/// Runs a content search to its end (on a background thread). A job revoked or canceled
-/// before it starts touches nothing.
+/// Runs a content search to its end (on a background thread, with its readers on threads of their
+/// own). A job revoked or canceled before it starts touches nothing.
 pub fn run_search(job: &SearchJob, grant: &RootGrant, root: NodeId) {
     if job.running().is_err() {
         return;
     }
     let folder = root_of(grant, root);
     let folder = folder.as_ref().map(|(p, c)| (p.as_str(), c.as_str()));
-    job.run(&mut HostScanFs, folder);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    job.run(&mut HostScanFs, vec![HostScanFs; readers(threads)], folder);
+}
+
+/// How many files a search reads at a time where the processor does `threads` things at once: as
+/// many as half of them, four at most, and the walk goes on beside them. The rest stays for the
+/// window and for other programs.
+fn readers(threads: usize) -> usize {
+    (threads / 2).clamp(1, 4)
 }
 
 /// Runs a Quick Open inventory to its end (on a background thread). A job revoked before it
@@ -279,6 +291,8 @@ pub fn open_inventoried(
     Ok((opened, names))
 }
 
+#[cfg(all(test, windows))]
+mod tests_reads;
 #[cfg(test)]
 #[cfg(windows)]
 mod tests_walk;
@@ -291,7 +305,6 @@ mod tests {
     use geppio_core::search::scan::{Job, SystemClock};
     use geppio_core::search::{Filters, SEARCH_LIMITS, Status};
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use crate::host_fs::one_open_each;
     use crate::testkit::in_place::in_place;
@@ -607,48 +620,12 @@ mod tests {
     }
 
     #[test]
-    fn cancel_keeps_results_and_revocation_stops() {
-        let scratch = Scratch::new("cancel");
-        for i in 0..40 {
-            scratch.write(&format!("f{i:02}.txt"), "valor\n");
-        }
+    fn a_revoked_search_reads_nothing() {
+        let scratch = Scratch::new("revoked");
+        scratch.write("a.txt", "valor");
         let (store, root) = grant(&scratch);
         let job = Job::search(
             1,
-            "valor",
-            false,
-            Filters::default(),
-            SEARCH_LIMITS,
-            Box::new(SystemClock::start()),
-        )
-        .unwrap();
-        // Cancel while running: whatever was found stays, and the job never resumes.
-        let job = Arc::new(job);
-        let worker = {
-            let job = job.clone();
-            let store = store.clone();
-            std::thread::spawn(move || run_search(&job, &store, root))
-        };
-        while job.progress().visited == 0 && job.progress().status == Status::Running {
-            std::thread::yield_now();
-        }
-        job.cancel();
-        worker.join().unwrap();
-        // What was found before the cancel was pushed when the scan ended.
-        let page = job.batch(0);
-        if page.status == Status::Canceled {
-            assert!(page.found <= 40);
-            assert_eq!(page.reason, Some(geppio_core::search::reason::CANCELED));
-        } else {
-            // The scan finished before the cancel arrived.
-            assert_eq!((page.status, page.found), (Status::Complete, 40));
-        }
-        let kept = job.batch(0).found;
-        assert_eq!(job.batch(0).found, kept);
-
-        // A revoked job reads nothing.
-        let job = Job::search(
-            2,
             "valor",
             false,
             Filters::default(),
@@ -662,6 +639,12 @@ mod tests {
             (job.batch(0).found, job.batch(0).status),
             (0, Status::Running)
         );
+    }
+
+    #[test]
+    fn a_search_reads_half_as_many_files_at_a_time_as_the_processor_does_things() {
+        let chosen = [1, 2, 3, 4, 8, 64].map(readers);
+        assert_eq!(chosen, [1, 1, 1, 2, 4, 4]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! The Windows backend of [`super`]: one folder's handle, asked for its entries in batches and
-//! for each entry's status by name.
+//! The Windows backend of [`super`]: one folder's handle, asked for its entries in batches, for
+//! each entry's status by name, and to open a file of it by name.
 //!
 //! The folder is opened as itself with the listing right only, sharing every right, and
 //! checked on that handle to be the expected folder. Its entries come from
@@ -11,6 +11,11 @@
 //! and every value of the answer describes one object. The function is in the system's native
 //! library (`ntdll`); no other library of the system offers it on every version GeppIO runs on.
 //!
+//! A file is opened by `NtCreateFile`, which starts from the open folder too: only its bare name is
+//! looked up, in that folder, and a link that has the name opens as itself. It asks
+//! for the rights to read the file, to ask about it and to wait on it, creates nothing and shares
+//! every right.
+//!
 //! **What an answer is worth.** The folder's own copy of an entry's values can be late, so no
 //! status comes from it: its attributes and its index only say which entries may be asked about
 //! and which answers to believe. An answer that fails, that is not about the entry the folder
@@ -20,7 +25,10 @@
 //! folder go by opens, unless a write to that entry explains it ([`but_for_writes`]): then the
 //! next ordinary entry is compared.
 use core::ffi::c_void;
-use std::os::windows::io::{AsHandle as _, AsRawHandle as _, BorrowedHandle, OwnedHandle};
+use std::fs::File;
+use std::os::windows::io::{
+    AsHandle as _, AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle,
+};
 
 use super::{ListRefusal, records};
 use crate::answer::Block;
@@ -42,8 +50,8 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-// The compiler writes this import by itself (`raw-dylib`), so no file of the system's
-// development kit has to offer the function.
+// The compiler writes these imports by itself (`raw-dylib`), so no file of the system's
+// development kit has to offer the functions.
 #[link(name = "ntdll", kind = "raw-dylib")]
 unsafe extern "system" {
     fn NtQueryInformationByName(
@@ -52,6 +60,19 @@ unsafe extern "system" {
         information: *mut c_void,
         length: u32,
         class: i32,
+    ) -> i32;
+    fn NtCreateFile(
+        handle: *mut *mut c_void,
+        access: u32,
+        object: *const ObjectAttributes,
+        block: *mut IoStatusBlock,
+        allocation: *const i64,
+        attributes: u32,
+        share: u32,
+        disposition: u32,
+        options: u32,
+        extended: *const c_void,
+        extended_length: u32,
     ) -> i32;
 }
 
@@ -71,7 +92,18 @@ struct ObjectAttributes {
     name: *const UnicodeString,
     attributes: u32,
     security_descriptor: *const c_void,
-    quality_of_service: *const c_void,
+    quality_of_service: *const QualityOfService,
+}
+
+/// `SECURITY_QUALITY_OF_SERVICE`: what a server that answers for an object may do in the name of
+/// the one that opens it.
+#[repr(C)]
+struct QualityOfService {
+    length: u32,
+    impersonation: i32,
+    /// `SECURITY_STATIC_TRACKING` and whether only the enabled rights count, a byte each.
+    tracking: u8,
+    effective_only: u8,
 }
 
 /// `IO_STATUS_BLOCK`: the first field is a status or a pointer.
@@ -107,7 +139,10 @@ const _: () = {
     assert!(size_of::<ObjectAttributes>() == 48);
     assert!(size_of::<IoStatusBlock>() == 16);
 };
-const _: () = assert!(size_of::<FileStatInformation>() == 72);
+const _: () = {
+    assert!(size_of::<FileStatInformation>() == 72);
+    assert!(size_of::<QualityOfService>() == 12);
+};
 
 /// `FILE_INFO_BY_HANDLE_CLASS`: `FileIdBothDirectoryInfo`, which goes on from the last answer,
 /// and `FileIdBothDirectoryRestartInfo`, which starts again.
@@ -125,6 +160,25 @@ const STATUS_SUCCESS: i32 = 0;
 const HOLDS_NAMES: u32 = 0x1000_0000;
 /// The right to wait on an object, which every open by path asks for.
 const SYNCHRONIZE: u32 = 0x0010_0000;
+/// The rights to read a file's content and to ask about it.
+const FILE_READ_DATA: u32 = 0x1;
+const FILE_READ_ATTRIBUTES: u32 = 0x80;
+/// Opens what is there, and creates nothing.
+const FILE_OPEN: u32 = 1;
+/// How a file is opened: it is read from its start to its end, by calls that return when they
+/// are done; no folder opens; a link opens as itself; and what is kept elsewhere stays there.
+const TO_READ: u32 = FILE_SEQUENTIAL_ONLY
+    | FILE_SYNCHRONOUS_IO_NONALERT
+    | FILE_NON_DIRECTORY_FILE
+    | FILE_OPEN_REPARSE_POINT
+    | FILE_OPEN_NO_RECALL;
+const FILE_SEQUENTIAL_ONLY: u32 = 0x4;
+const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x20;
+const FILE_NON_DIRECTORY_FILE: u32 = 0x40;
+const FILE_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+const FILE_OPEN_NO_RECALL: u32 = 0x0040_0000;
+/// `SecurityIdentification`: such a server learns who opens it, and cannot act as that person.
+const IDENTIFICATION: i32 = 1;
 const ERROR_NO_MORE_FILES: u32 = 18;
 /// The bytes of entries asked for at a time: about 500 entries of ordinary names, and more
 /// than one entry with the longest name takes.
@@ -222,41 +276,96 @@ fn entries(folder: BorrowedHandle<'_>, class: i32, batch: &mut Block) -> Result<
     }
 }
 
-/// `FILE_STAT_INFORMATION` of the entry `name` of `folder`, which is not opened; `None` when
-/// the system does not give all of it.
-fn ask(folder: BorrowedHandle<'_>, name: &[u16]) -> Option<FileStatInformation> {
+/// What `run` gives for the description of the object called `name` in `folder`, which is good for
+/// that call. `None` when the name is longer than one can be.
+///
+/// Every pointer in it is null or to a live, aligned value of its documented layout, and `name`
+/// points to the caller's live units and gives their exact size in bytes: whoever reads it looks
+/// for no terminator.
+fn named_in<T>(
+    folder: BorrowedHandle<'_>,
+    name: &[u16],
+    quality: Option<&QualityOfService>,
+    run: impl FnOnce(&ObjectAttributes) -> T,
+) -> Option<T> {
     let length = u16::try_from(size_of_val(name)).ok()?;
     let name = UnicodeString {
         length,
         maximum_length: length,
         buffer: name.as_ptr(),
     };
-    let object = ObjectAttributes {
+    Some(run(&ObjectAttributes {
         length: size_of::<ObjectAttributes>() as u32,
         root: folder.as_raw_handle(),
         name: &name,
         attributes: OBJ_DONT_REPARSE,
         security_descriptor: core::ptr::null(),
-        quality_of_service: core::ptr::null(),
-    };
+        quality_of_service: quality.map_or(core::ptr::null(), core::ptr::from_ref),
+    }))
+}
+
+/// `FILE_STAT_INFORMATION` of the entry `name` of `folder`, which is not opened; `None` when
+/// the system does not give all of it.
+fn ask(folder: BorrowedHandle<'_>, name: &[u16]) -> Option<FileStatInformation> {
     let mut block = IoStatusBlock::default();
     let mut found = FileStatInformation::default();
-    // SAFETY: every structure is a live, aligned local of its documented layout for the call.
-    // `object` holds its own size, the folder's handle, open while it is borrowed, and `name`,
-    // which points to the caller's live units and gives their exact size in bytes: the call
-    // reads no terminator. It writes to `block` and, up to the size passed, to `found`, for
-    // which any bytes are a value; it returns when it is done and keeps no pointer.
-    let status = unsafe {
-        NtQueryInformationByName(
-            &object,
-            &mut block,
-            (&raw mut found).cast(),
-            size_of::<FileStatInformation>() as u32,
-            FILE_STAT_INFORMATION,
-        )
-    };
+    let status = named_in(folder, name, None, |object| {
+        // SAFETY: `object` is whole and live for the call, as `named_in` states, with the
+        // folder's handle, open while it is borrowed. The call writes to `block` and, up to the
+        // size passed, to `found`, live and aligned locals of their documented layouts, for which
+        // any bytes are a value; it returns when it is done and keeps no pointer.
+        unsafe {
+            NtQueryInformationByName(
+                object,
+                &mut block,
+                (&raw mut found).cast(),
+                size_of::<FileStatInformation>() as u32,
+                FILE_STAT_INFORMATION,
+            )
+        }
+    })?;
     let whole = status == STATUS_SUCCESS && block.information == size_of::<FileStatInformation>();
     whole.then_some(found)
+}
+
+/// The file `name` of `folder`, opened to read as itself; `None` when the system does not open it.
+fn open_to_read(folder: BorrowedHandle<'_>, name: &[u16]) -> Option<File> {
+    let quality = QualityOfService {
+        length: size_of::<QualityOfService>() as u32,
+        impersonation: IDENTIFICATION,
+        tracking: 0,
+        effective_only: 0,
+    };
+    let mut block = IoStatusBlock::default();
+    let mut file = core::ptr::null_mut();
+    let status = named_in(folder, name, Some(&quality), |object| {
+        // SAFETY: `object` is whole and live for the call, as `named_in` states, with the
+        // folder's handle, open while it is borrowed. The call writes a handle to `file` and its
+        // answer to `block`, live locals. It has no size to reserve and no extended attributes to
+        // read (null, of no bytes), and, as its options say, returns when it is done.
+        unsafe {
+            NtCreateFile(
+                &mut file,
+                FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                object,
+                &mut block,
+                core::ptr::null(),
+                0,
+                SHARE_ALL,
+                FILE_OPEN,
+                TO_READ,
+                core::ptr::null(),
+                0,
+            )
+        }
+    })?;
+    // Every status that is not a failure comes with a handle.
+    if status < STATUS_SUCCESS || file.is_null() {
+        return None;
+    }
+    // SAFETY: the call succeeded, so this is the open handle that it just gave to this function,
+    // which nothing else owns; the `OwnedHandle` becomes its only owner and closes it once.
+    Some(File::from(unsafe { OwnedHandle::from_raw_handle(file) }))
 }
 
 /// Whether `answer` is `opened` but for its size and its times of writing and of change, which
@@ -388,6 +497,14 @@ impl Listing {
             };
         }
         Ok(opened)
+    }
+
+    /// [`super::FolderListing::open_read`].
+    pub(super) fn open_read(&self, name: &[u16]) -> Option<File> {
+        if !bare(name) {
+            return None;
+        }
+        open_to_read(self.folder.as_handle(), name)
     }
 
     /// The status of the entry last named, which is not opened; `None` when the system does

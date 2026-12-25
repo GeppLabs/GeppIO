@@ -2,17 +2,17 @@
 //! only crate with `unsafe` code or FFI (`cargo run --locked -p xtask -- check policy` refuses
 //! both anywhere else). Without its `engine` feature it depends on no other crate: the system
 //! functions it calls are declared by hand, from their documented signatures, in the module
-//! that calls them, and nothing beyond the operating system's own libraries is linked. One of
-//! those functions is in the native library (`ntdll`): the one that tells by its name what an
-//! entry of an open folder is, without opening it ([`listing`]). With `engine`, the crate also
-//! depends on the WebAssembly runtime (without a compiler), to load the plugin engine's pinned
-//! module.
+//! that calls them, and nothing beyond the operating system's own libraries is linked. Two of
+//! those functions are in the native library (`ntdll`), the only ones that start from an open
+//! folder ([`listing`]): one tells by its name what an entry of it is, without opening it, and
+//! one opens a file of it to read. With `engine`, the crate also depends on the WebAssembly
+//! runtime (without a compiler), to load the plugin engine's pinned module.
 //!
 //! - [`identity`]: the identity, stamp and status of a file system object, by path or by open
 //!   file.
 //! - [`files`]: reads opened as the object itself, for a grant-bound read.
 //! - [`listing`]: a folder listed through its own handle, with the status of each entry asked
-//!   by its name there.
+//!   by its name there, and its files opened to read by their names there.
 //! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
 //!   creations checked against it.
 //! - [`watch`]: a folder watched for changes, whoever makes them, reported as names to look at

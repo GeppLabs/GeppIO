@@ -7,14 +7,14 @@ use std::sync::{Arc, Weak, mpsc};
 use std::time::Duration;
 
 use super::super::*;
-use super::fake::{Dice, Fake, ROOT, clock};
+use super::fake::{Dice, Fake, ROOT, clock, run};
 use crate::explorer::limits;
 use crate::explorer::listing::StatKind;
 use crate::order::compare_names;
 use crate::search::{Filters, SEARCH_LIMITS, SearchLimits};
 
 /// Runs Quick Open's walk over the whole project.
-fn quick(fake: &mut Fake, limits: SearchLimits) -> Arc<QuickJob> {
+pub fn quick(fake: &mut Fake, limits: SearchLimits) -> Arc<QuickJob> {
     let job = Arc::new(Job::quick(1, limits, clock().0));
     let chain = fake.chain(ROOT);
     job.run(fake, Some((ROOT, &chain)));
@@ -22,7 +22,7 @@ fn quick(fake: &mut Fake, limits: SearchLimits) -> Arc<QuickJob> {
 }
 
 /// Every file of the job, in the order of its list, with its chain.
-fn listed(job: &QuickJob) -> Vec<(String, String)> {
+pub fn listed(job: &QuickJob) -> Vec<(String, String)> {
     let state = job.lock();
     let rows = state.1.list.rows().filter(|(.., row)| !row.folder);
     let numbers: Vec<u64> = rows.map(|(number, ..)| number).collect();
@@ -149,7 +149,7 @@ fn search(fake: &mut Fake) -> SearchJob<usize> {
     let job = Job::search(1, "valor", false, filters, SEARCH_LIMITS, clock().0);
     let job: SearchJob<usize> = job.expect("valid");
     let chain = fake.chain(ROOT);
-    job.run(fake, Some((ROOT, &chain)));
+    run(fake, &job, 1, Some((ROOT, &chain)));
     job
 }
 

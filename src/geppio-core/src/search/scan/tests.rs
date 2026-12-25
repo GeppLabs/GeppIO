@@ -9,8 +9,9 @@ use crate::explorer::listing::StatKind;
 use crate::search::{Filters, SEARCH_LIMITS, SearchLimits};
 
 pub(in crate::search) mod fake;
+mod readers;
 mod walk;
-use fake::{Fake, ROOT, clock};
+use fake::{Fake, ROOT, clock, run};
 
 fn search(fake: &mut Fake, query: &str, case: bool, limits: SearchLimits) -> SearchJob<usize> {
     search_with(fake, query, case, Filters::default(), limits)
@@ -25,7 +26,7 @@ fn search_with(
 ) -> SearchJob<usize> {
     let job = Job::search(1, query, case, filters, limits, clock().0).expect("valid");
     let chain = fake.chain(ROOT);
-    job.run(fake, Some((ROOT, &chain)));
+    run(fake, &job, 2, Some((ROOT, &chain)));
     job
 }
 
@@ -221,21 +222,6 @@ fn traversal_budgets_and_reasons() {
     let page = search(&mut f, "val", false, limits).batch(0);
     assert_eq!((page.found, page.skipped, page.files), (1, 1, 1));
 
-    // Scan bytes: the budget stops the scan.
-    let limits = SearchLimits {
-        source_bytes: 8,
-        ..SEARCH_LIMITS
-    };
-    let mut f = Fake::new();
-    f.file("a.txt", "valor");
-    f.file("b.txt", "valor");
-    let page = search(&mut f, "valor", false, limits).batch(0);
-    assert_eq!(
-        (page.found, page.bytes, page.status),
-        (1, 5, Status::Partial)
-    );
-    assert_eq!(page.reason, Some(reason::READ_BUDGET));
-
     // Matches: reaching the limit stops at once.
     let limits = SearchLimits {
         matches: 3,
@@ -283,7 +269,7 @@ fn matches_are_pushed_in_batches_and_taken_in_order() {
     seen.lock().unwrap().0 = Some(job.clone());
     assert_eq!(job.batch(0).found, 0, "nothing is pushed before the scan");
     let chain = f.chain(ROOT);
-    job.run(&mut f, Some((ROOT, &chain)));
+    run(&mut f, &job, 2, Some((ROOT, &chain)));
     // Two whole batches while the scan runs, then the rest with the final status.
     assert_eq!(seen.lock().unwrap().1, [100, 200, 250]);
     seen.lock().unwrap().0 = None;
@@ -322,7 +308,7 @@ fn deadline_cancel_and_revocation() {
         Job::search(1, "valor", false, Filters::default(), SEARCH_LIMITS, clock).unwrap();
     time.store(30_000, Ordering::SeqCst);
     let chain = f.chain(ROOT);
-    job.run(&mut f, Some((ROOT, &chain)));
+    run(&mut f, &job, 2, Some((ROOT, &chain)));
     let page = job.batch(0);
     assert_eq!(
         (page.status, page.reason, page.found),
@@ -339,7 +325,7 @@ fn deadline_cancel_and_revocation() {
     job.cancel();
     let mut f = project();
     let chain = f.chain(ROOT);
-    job.run(&mut f, Some((ROOT, &chain)));
+    run(&mut f, &job, 2, Some((ROOT, &chain)));
     let page = job.batch(0);
     assert_eq!(
         (page.status, page.reason),
@@ -354,7 +340,7 @@ fn deadline_cancel_and_revocation() {
     job.revoke();
     let mut f = project();
     let chain = f.chain(ROOT);
-    job.run(&mut f, Some((ROOT, &chain)));
+    run(&mut f, &job, 2, Some((ROOT, &chain)));
     assert!(!job.current());
     assert!(f.reads.is_empty());
     assert_eq!(job.batch(0).found, 0);
@@ -372,7 +358,7 @@ fn a_root_that_fails_validation_fails_the_scan() {
         clock().0,
     )
     .unwrap();
-    job.run(&mut f, None);
+    run(&mut f, &job, 2, None);
     assert_eq!(job.progress().status, Status::Failed);
     assert_eq!(job.progress().reason, Some(reason::ROOT));
     // A root whose chain changed fails too, and one whose chain names no object.
@@ -387,7 +373,7 @@ fn a_root_that_fails_validation_fails_the_scan() {
             clock().0,
         )
         .unwrap();
-        job.run(&mut f, Some((ROOT, chain)));
+        run(&mut f, &job, 2, Some((ROOT, chain)));
         assert_eq!(job.progress().status, Status::Failed);
         assert_eq!((job.batch(0).visited, f.reads.len()), (0, 0));
     }
@@ -417,9 +403,9 @@ fn a_folder_replaced_only_while_it_is_opened_is_skipped() {
 }
 
 #[test]
-fn a_file_replaced_during_its_read_is_skipped() {
+fn a_file_changed_during_its_read_is_skipped() {
     let mut f = project();
-    f.replaced_after_read = Some(r"C:\p\notas.txt".into());
+    f.changed_while_read = Some(r"C:\p\notas.txt".into());
     let job = search(&mut f, "valor", false, SEARCH_LIMITS);
     let page = job.batch(0);
     assert_eq!((page.found, page.skipped), (9, 1));
@@ -471,7 +457,7 @@ fn one_scanner_per_slot_and_revocation_when_it_goes() {
     // A revoked search lets go of its matches; the window closing revokes the job.
     let mut fake = project();
     let chain = fake.chain(ROOT);
-    second.run(&mut fake, Some((ROOT, &chain)));
+    run(&mut fake, &second, 2, Some((ROOT, &chain)));
     assert_eq!(second.batch(0).found, 12);
     drop(slot);
     assert!(!second.current());

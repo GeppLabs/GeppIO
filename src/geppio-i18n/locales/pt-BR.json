@@ -857,7 +857,6 @@
  "search.query_invalid": "Use até 256 caracteres em uma linha, sem caracteres de controle.",
  "search.reason_canceled": "Busca cancelada. Os resultados já encontrados continuam disponíveis.",
  "search.reason_entries": "A busca atingiu o limite de entradas do projeto.",
- "search.reason_read_budget": "A busca atingiu o orçamento de leitura de arquivos.",
  "search.reason_results": "A busca atingiu o limite de resultados.",
  "search.reason_root": "Não foi possível validar a pasta selecionada.",
  "search.reason_skipped": "Parte do conteúdo foi ignorada por limite, indisponibilidade ou formato não suportado.",

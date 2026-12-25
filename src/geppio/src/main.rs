@@ -37,6 +37,7 @@ mod edit_board;
 mod edit_chrome;
 mod edit_gestures;
 mod edit_view;
+mod executor_clock;
 mod explorer_follow;
 mod explorer_fs;
 mod explorer_listing;

@@ -17,9 +17,7 @@ use geppio_core::explorer::FileId;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::host::Expect;
 use geppio_core::search::quick_open::{DEBOUNCE_MS, LIMITS, POLL_MS};
-use geppio_core::search::scan::{
-    Clock, Entry, EntryKind, Halt, Job, QuickJob, ReadControl, ScanFs,
-};
+use geppio_core::search::scan::{Clock, Entry, EntryKind, Halt, Job, QuickJob, ScanFs};
 use geppio_core::search::{SEARCH_LIMITS, SearchLimits};
 use geppio_fs::name::ListedName;
 use geppui::Announce;
@@ -74,7 +72,6 @@ struct Disk {
 
 impl ScanFs for Disk {
     type Dir = std::vec::IntoIter<(String, EntryKind)>;
-    type Witness = ();
 
     fn inspect(&mut self, path: &str, _: Expect) -> Result<String, Halt> {
         if path != ROOT && !self.met.iter().any(|met| met == path) {
@@ -119,15 +116,6 @@ impl ScanFs for Disk {
             links: 1,
             identity: identity(path),
         }))
-    }
-
-    fn read(
-        &mut self,
-        _: &str,
-        _: &str,
-        _: &mut dyn ReadControl,
-    ) -> Result<(String, Self::Witness), Halt> {
-        Err(Halt::Skip)
     }
 }
 

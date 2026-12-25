@@ -857,7 +857,6 @@
  "search.query_invalid": "Use up to 256 characters on one line, without control characters.",
  "search.reason_canceled": "Search canceled. The results already found remain available.",
  "search.reason_entries": "The search reached the project's entry limit.",
- "search.reason_read_budget": "The search reached its file read budget.",
  "search.reason_results": "The search reached the result limit.",
  "search.reason_root": "Could not validate the selected folder.",
  "search.reason_skipped": "Some content was skipped because of a limit, unavailability or an unsupported format.",

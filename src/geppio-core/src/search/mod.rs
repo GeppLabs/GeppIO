@@ -5,15 +5,15 @@
 //! - [`text`]: literal single-line matching with optional Unicode simple case folding, line
 //!   ends, character columns and the snippet with its highlight;
 //! - [`scan`]: the read-only project traversal over an injected file system ([`scan::ScanFs`]),
-//!   its budgets and reasons, the content search job, the Quick Open inventory and the
-//!   result pages;
+//!   its budgets and reasons, the content search job with its readers ([`scan::ReadFs`]), the
+//!   Quick Open inventory and the result pages;
 //! - `inventory`: the files of a project as Quick Open holds them;
 //! - [`quick_open`]: the Quick Open ranking and its status line;
 //! - [`replace`]: the filtered replacement's limits, span arithmetic, grouping, preview,
 //!   receipts, review state and texts.
 //!
-//! The host implements [`scan::ScanFs`] with the Explorer's identity chains and runs the
-//! traversal off the UI thread; nothing here touches the disk.
+//! The host implements both with the Explorer's identity chains and runs the traversal off the UI
+//! thread; nothing here touches the disk.
 
 mod inventory;
 pub mod quick_open;
@@ -38,8 +38,6 @@ pub struct SearchLimits {
     pub names: usize,
     /// Bytes per file.
     pub file_bytes: u64,
-    /// Bytes read per scan.
-    pub source_bytes: u64,
     /// Matches per scan.
     pub matches: usize,
     /// Snippet length in characters.
@@ -57,7 +55,6 @@ pub const SEARCH_LIMITS: SearchLimits = SearchLimits {
     entries: explorer::TOTAL,
     names: explorer::HELD_BYTES,
     file_bytes: 1024 * 1024,
-    source_bytes: 32 * 1024 * 1024,
     matches: 1000,
     snippet: 240,
     batch: 100,
@@ -75,7 +72,6 @@ impl SearchLimits {
             && ok(self.entries, d.entries)
             && ok(self.names, d.names)
             && ok64(self.file_bytes, d.file_bytes)
-            && ok64(self.source_bytes, d.source_bytes)
             && ok(self.matches, d.matches)
             && ok(self.snippet, d.snippet)
             && ok(self.batch, d.batch)
@@ -143,6 +139,16 @@ impl Filters {
     }
     pub fn valid(&self) -> bool {
         valid_filters(&self.path, &self.extensions)
+    }
+    /// Whether a file right in `folder`, its path below the root with a `/` at its end, or empty at
+    /// the root, can be one that [`Self::includes`]: the filter by path refuses a whole folder.
+    pub fn reaches(&self, folder: &str) -> bool {
+        match self.path.rfind('/') {
+            _ if self.path.is_empty() => true,
+            Some(end) if end + 1 == self.path.len() => folder.starts_with(&self.path),
+            Some(end) => folder == &self.path[..=end],
+            None => folder.is_empty(),
+        }
     }
     /// The path filter is a literal relative file or a folder prefix
     /// ending in `/`; the extensions compare ASCII-case-insensitively after the last dot of
@@ -260,7 +266,6 @@ pub mod reason {
     pub const TIME: Msg = Msg::SearchReasonTime;
     pub const ROOT: Msg = Msg::SearchReasonRoot;
     pub const ENTRIES: Msg = Msg::SearchReasonEntries;
-    pub const READ_BUDGET: Msg = Msg::SearchReasonReadBudget;
     pub const RESULTS: Msg = Msg::SearchReasonResults;
     pub const CANCELED: Msg = Msg::SearchReasonCanceled;
 }

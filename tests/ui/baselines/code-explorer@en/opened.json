@@ -346,7 +346,7 @@
       "states": []
     },
     {
-      "bounds": [1125.0, 778.0, 70.0, 21.0],
+      "bounds": [1119.0, 778.0, 70.0, 21.0],
       "id": "status-language",
       "name": "Document language",
       "role": "combo-box",
