@@ -1,6 +1,7 @@
 //! What another program does while the window is at rest: it writes the file of an open tab, or
-//! changes a folder that the Explorer shows unfolded. The longest that the change holds the
-//! interface's thread in one piece, when the application has it, and when a frame shows it.
+//! changes a folder that the Explorer shows unfolded, or a file of a Git repository. The longest
+//! that the change holds the interface's thread in one piece, when the application has it, and when
+//! a frame shows it. And what a build that writes in a folder that Git ignores costs it.
 //!
 //! No input begins this, so the application's own clock (`stats`' `since_input`) cannot time it:
 //! the runner is the other program, asks one question after the other and times the answers. An
@@ -13,7 +14,7 @@ use std::{
 
 use serde_json::Value;
 
-use super::{Run, drive, explorer, fixtures, shown};
+use super::{Run, drive, explorer, fixtures, machine, shown};
 use crate::{
     Failure,
     cases::{experience_code, id_with},
@@ -32,10 +33,16 @@ const PAUSE: u32 = 100;
 /// times all that the last one took to come, so that no sample has that wait either.
 const SHARE: u32 = 10;
 const LONGEST: Duration = Duration::from_secs(31);
+/// How long a build fills a folder that it just made, and the time between two of its files.
+const FILLS: Duration = Duration::from_secs(8);
+const FILE: Duration = Duration::from_millis(20);
 /// How long the answers are timed after the frame with the change.
 const AFTER: Duration = Duration::from_millis(300);
 /// How long a change may take to be shown.
 const LIMIT: Duration = Duration::from_secs(20);
+/// How long the first listing of the large folder may take: its files were made a moment before, and
+/// the system may be busy with them.
+const LISTED: Duration = Duration::from_secs(120);
 
 /// The changes of the tree that a run measures, to know the worst of them.
 pub const CHANGES: usize = 20;
@@ -151,6 +158,164 @@ fn follow(
     Ok((held, reached))
 }
 
+/// The repository of 1,000 files ([`changed`]), and then a build ([`build`]).
+pub fn git(executable: &Path) -> Result<Run, Failure> {
+    // The folder that Git ignores is one entry more.
+    let entries = fixtures::GIT_SMALL.entries() + 1;
+    let (mut s, mut run) = changed(
+        executable,
+        fixtures::git_built,
+        fixtures::GIT_SMALL,
+        entries,
+    )?;
+    build(&mut s, &mut run)?;
+    fill(&mut s, &mut run)?;
+    s.close()?;
+    Ok(run)
+}
+
+/// The same with 20,000 files, without the builds.
+pub fn git_large(executable: &Path) -> Result<Run, Failure> {
+    let repository = fixtures::GIT_FOLLOWED;
+    let entries = repository.entries();
+    let (s, run) = changed(executable, fixtures::git_followed, repository, entries)?;
+    s.close()?;
+    Ok(run)
+}
+
+/// The project opened with its `entries` in the Explorer, then per sample, at rest, a tracked file
+/// at its root changed or, in turn, put back by the runner: from the end of that write to the end
+/// of the first frame painted after the window had the status that says so. That must be the only
+/// one that begins until the next change, and about the whole project.
+fn changed(
+    executable: &Path,
+    prepare: Prepare,
+    repository: fixtures::Repository,
+    entries: usize,
+) -> Result<(Session, Run), Failure> {
+    let mut run = Run::default();
+    let mut s = shown::repository_in(executable, prepare, repository, &mut run)?;
+    let mut begun = shown::begun(&shown::open_repository(&mut s, &mut run, entries)?);
+    let only = |state: &Value, begun: u64| match shown::begun(state) == begun {
+        true => Ok(()),
+        false => Err(Failure::new(format!(
+            "a change had more than one status follow: {}",
+            state["gitRun"]
+        ))),
+    };
+    let path = file(&s, fixtures::SAVED)?;
+    let text = std::fs::read(&path).map_err(|e| Failure::new(e.to_string()))?;
+    let row = format!(" M {}", fixtures::SAVED);
+    for index in 0..shown::ASIDE + shown::MEASURED {
+        let modified = index % 2 == 0;
+        // No sample has the wait after the last status.
+        let before = shown::git_rested(&mut s)?;
+        // The longest frame counts from this input and has its own.
+        s.press("home")?;
+        thread::sleep(REST);
+        drive::at_rest(&mut s, &mut run, "before the write")?;
+        only(&s.state()?, begun)?;
+        let more: &[u8] = if modified { b"delta\n" } else { b"" };
+        let next = [text.as_slice(), more].concat();
+        let came = |state: &Value| {
+            let changes = state["git"]["changes"].as_array();
+            changes.is_some_and(|all| all.iter().any(|one| one == row.as_str()) == modified)
+        };
+        let write = || std::fs::write(&path, &next);
+        let (held, reached) = follow(&mut s, "the file's letter", write, came)?;
+        let after = s.state()?;
+        let last = &after["gitRun"]["last"];
+        begun += 1;
+        only(&after, begun)?;
+        if shown::applied(&after) != shown::applied(&before) + 1 || last["scope"] != "full" {
+            return Err(Failure::new(format!(
+                "the window did not take one status of the whole project: {}",
+                after["gitRun"]
+            )));
+        }
+        shown::sample(&mut run, index, &reached);
+        if index >= shown::ASIDE {
+            shown::read(&mut run, "held_us", micros(held));
+            shown::read_status(&mut run, last)?;
+        }
+    }
+    shown::git_rested(&mut s)?;
+    thread::sleep(REST);
+    only(&shown::git_at_rest(&mut s)?, begun)?;
+    run.notes.push(format!(
+        "{} changed and put back in turn by the runner, at rest; from the end of the write: \
+         samples to the end of the first frame with its letter, noted_us to the state with it, a \
+         second of which the status waits; held_us: the longest that the application left one \
+         question unanswered until 0.3 s after that frame",
+        fixtures::SAVED
+    ));
+    Ok((s, run))
+}
+
+/// [`BURST`] files written in one go in the folder that Git ignores: how long the runner took, and
+/// the processor time of the application until longer than a status waits after a change. None must
+/// begin, and no frame be drawn.
+fn build(s: &mut Session, run: &mut Run) -> Result<(), Failure> {
+    let folder = file(s, fixtures::BUILT[0])?;
+    let begun = shown::begun(&shown::git_rested(s)?);
+    let drawn = drive::at_rest(s, run, "before the build")?.frames;
+    let used = machine::processor_us(s.process())?;
+    let started = Instant::now();
+    for index in 0..BURST {
+        let made = std::fs::write(folder.join(format!("m{index:05}.o")), "object");
+        made.map_err(|e| Failure::new(format!("the build's file {index}: {e}")))?;
+    }
+    shown::read(run, "build_us", micros(started.elapsed()));
+    thread::sleep(REST * 2);
+    let spent = machine::processor_us(s.process())?.saturating_sub(used);
+    shown::read(run, "build_processor_us", spent);
+    let frames = s.stats()?.frames.saturating_sub(drawn);
+    let after = shown::git_at_rest(s)?;
+    if shown::begun(&after) != begun || frames > 0 {
+        return Err(Failure::new(format!(
+            "a build in an ignored folder had {frames} frames drawn: {}",
+            after["gitRun"]
+        )));
+    }
+    run.notes.push(format!(
+        "build_*: {BURST} files written in one go in a folder that Git ignores, which had no \
+         status begin and no frame drawn: how long the runner took to write them, and the \
+         processor time, of all its threads, that the application had until 3 s after"
+    ));
+    Ok(())
+}
+
+/// A folder that Git ignores is made anew and filled for [`FILLS`]: its coming has a status follow,
+/// and what comes in it until that one knows the folder has one more. No other must begin.
+fn fill(s: &mut Session, run: &mut Run) -> Result<(), Failure> {
+    let folder = file(s, fixtures::BUILT[1])?;
+    let begun = shown::begun(&shown::git_rested(s)?);
+    std::fs::create_dir(&folder).map_err(|e| Failure::new(format!("the build's folder: {e}")))?;
+    let started = Instant::now();
+    let mut files = 0;
+    while started.elapsed() < FILLS {
+        let made = std::fs::write(folder.join(format!("m{files:05}.o")), "object");
+        made.map_err(|e| Failure::new(format!("the build's file {files}: {e}")))?;
+        files += 1;
+        thread::sleep(FILE);
+    }
+    thread::sleep(REST);
+    let after = shown::git_rested(s)?;
+    let statuses = shown::begun(&after) - begun;
+    if !(1..=2).contains(&statuses) {
+        return Err(Failure::new(format!(
+            "a folder that Git ignores, being filled, had {statuses} statuses begin: {}",
+            after["gitRun"]
+        )));
+    }
+    run.notes.push(format!(
+        "a folder that Git ignores, made anew and given {files} files in {} s, had {statuses} \
+         statuses begin",
+        FILLS.as_secs()
+    ));
+    Ok(())
+}
+
 /// How many characters the tab on screen has.
 fn length(state: &Value) -> Option<u64> {
     state["documents"]["textLength"].as_u64()
@@ -257,6 +422,7 @@ fn one_by_one(
     drive::open_folder(&mut s, folders)?;
     let mut rows = 1 + folders + files;
     explorer::click_row(&mut s, "big")?;
+    shown::settled_within(&mut s, "big listed", LISTED, has(rows))?;
     explorer::rows(&mut s, "big listed", rows)?;
     let mut pause = REST;
     for index in 0..shown::ASIDE + samples {

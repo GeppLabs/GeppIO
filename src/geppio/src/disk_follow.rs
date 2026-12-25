@@ -1,15 +1,16 @@
 //! What the window shows of the disk follows it: the files of the open documents
-//! ([`crate::document_follow`]) and the folders of the Explorer's tree
-//! ([`crate::explorer_follow`]). Each of the two says when something of its own is to be looked at,
-//! looks, and takes what it found. Here is what they share: the watches ([`crate::disk_watch`]),
-//! the timer, the window's activation and the end of a frame.
+//! ([`crate::document_follow`]), the folders of the Explorer's tree ([`crate::explorer_follow`])
+//! and what Git says of the project ([`crate::git_queue::following`]). Each of them says when
+//! something of its own is to be looked at, looks, and takes what it found. Here is what they
+//! share: the watches ([`crate::disk_watch`]), the timer, the window's activation and the end of a
+//! frame.
 //!
 //! - What is watched is derived in one place ([`Workbench::disk_follow`]) from the documents'
 //!   evidence and the open project, whatever opened, saved, renamed or closed them.
 //! - At rest there is no timer: one runs while something waits for its time.
-//! - The window's activation has every open file looked at, and every folder that shows where the
-//!   project is not watched; while it is, only the project's own folder and those that could not be
-//!   read. A watch that ended starts again then.
+//! - The window's activation has every open file looked at, and every folder that shows and Git
+//!   asked where the project is not watched; while it is, only the project's own folder and those
+//!   that could not be read. A watch that ended starts again then.
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use geppio_core::explorer::follow::Millis;
 use geppio_platform::watch::Reach;
 use gpui::{Context, Task, Window};
 
-use crate::disk_watch::{File, Folder, Watching};
+use crate::disk_watch::{File, Folder, Told, Watching};
 use crate::explorer_follow::ExplorerFollow;
 use crate::host_fs::frozen_identity;
 use crate::signal::Signal;
@@ -44,18 +45,26 @@ pub(crate) struct DiskFollow {
     armed: Option<(Millis, Task<()>)>,
     /// When the window's activation last had everything looked at.
     looked: Option<Millis>,
+    /// Nobody can see the window: it is minimised.
+    pub(crate) hidden: bool,
     /// The folders of the Explorer's tree. The open documents keep their own
     /// ([`crate::document_follow::DocumentFollow`]).
     pub(crate) tree: ExplorerFollow,
 }
 
 impl Workbench {
-    /// Looks at the disk again each time the window becomes active.
+    /// Looks at the disk again each time the window becomes active, and has what waited for
+    /// somebody to see it go on once the window shows again.
     pub(crate) fn disk_follow_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.disk_look_again(cx);
             }
+        })
+        .detach();
+        cx.observe_window_visibility(window, |this, seen, _, cx| {
+            this.disk.hidden = !seen.is_visible();
+            this.git_drain(cx);
         })
         .detach();
     }
@@ -75,7 +84,7 @@ impl Workbench {
     /// Asked by the frame that is being drawn and `began` at that time of GeppUI's clock: its end
     /// does what waits for it, if anything does.
     pub(crate) fn disk_defer(&self, began: f64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.git_wants_drain() || self.disk_waits(cx) {
+        if self.git_wants_drain(disk_now(cx)) || self.disk_waits(cx) {
             #[cfg(test)]
             self.documents_draw(cx);
             cx.defer_in(window, move |this, _, cx| this.disk_drain(began, cx));
@@ -91,7 +100,7 @@ impl Workbench {
     }
 
     /// Follows the files that the open documents have now and the folders that show, and looks at
-    /// what was held back.
+    /// what was held back. The end of a frame asks for it.
     fn disk_follow(&mut self, cx: &mut Context<Self>) {
         let project = self.explorer.session().root().map(|root| root.id);
         let place = self.explorer.project_place();
@@ -174,8 +183,9 @@ impl Workbench {
         }
     }
 
-    /// A watch named documents or folders: a document is looked at once it is quiet, a folder soon
-    /// after its first notice.
+    /// A watch opened, or named documents, folders or Git: a document is looked at once it is quiet,
+    /// a folder soon after its first notice, and Git is asked a while after it, but at once when
+    /// it waited for the watch.
     fn disk_heard(&mut self, cx: &mut Context<Self>) {
         let now = disk_now(cx);
         for watch in &self.disk.watches {
@@ -183,13 +193,15 @@ impl Workbench {
             for (id, names) in watch.take_changed() {
                 self.disk.tree.hear(id, names, now);
             }
+            self.git.hears(watch.told(), now);
         }
+        self.git_drain_at(now, cx);
         self.disk_look_due(now, cx);
     }
 
-    /// The window became active: every open file is looked at, and every folder that shows where
-    /// the project is not watched; while it is, only the project's own folder and those that could
-    /// not be read. A watch that ended starts again.
+    /// The window became active: every open file is looked at, and every folder that shows and Git
+    /// asked where the project is not watched; while it is, only the project's own folder and
+    /// those that could not be read. A watch that ended starts again.
     fn disk_look_again(&mut self, cx: &mut Context<Self>) {
         let now = disk_now(cx);
         let watched = self.project_watch().is_some_and(|watch| !watch.is_over());
@@ -199,6 +211,9 @@ impl Workbench {
             return;
         }
         disk.looked = Some(now);
+        if !watched {
+            self.git.hears(Told::Something, now);
+        }
         disk.tree.activated(watched, now);
         self.documents.follow.activated(now);
         let watches = disk.watches.len();
@@ -216,11 +231,12 @@ impl Workbench {
         self.disk_arm(now, cx);
     }
 
-    /// One timer, for the first file or folder that is due after `now`; one for later ends with
-    /// it. A timer that ends before that stays, and sets the next one: hints that keep coming do
-    /// not set one each.
-    fn disk_arm(&mut self, now: Millis, cx: &mut Context<Self>) {
+    /// One timer, for the first file, folder or question to Git that is due after `now`; one for
+    /// later ends with it. A timer that ends before that stays, and sets the next one: hints that
+    /// keep coming do not set one each.
+    pub(crate) fn disk_arm(&mut self, now: Millis, cx: &mut Context<Self>) {
         let due = self.documents.follow.due().chain(self.disk.tree.due());
+        let due = due.chain(self.git.due());
         let Some(at) = due.filter(|at| *at > now).min() else {
             return;
         };
@@ -234,7 +250,9 @@ impl Workbench {
             let _ = this.update(cx, |this, cx| {
                 this.disk.armed = None;
                 // The two clocks may differ by a little: what the timer was for is due.
-                this.disk_look_due(disk_now(cx).max(at), cx);
+                let now = disk_now(cx).max(at);
+                this.git_drain_at(now, cx);
+                this.disk_look_due(now, cx);
             });
         });
         self.disk.armed = Some((at, timer));
@@ -277,5 +295,10 @@ pub(crate) fn lasts(time: Millis, cx: &mut gpui::App) {
 impl DiskFollow {
     pub(crate) fn watches(&self) -> &[Watching] {
         &self.watches
+    }
+
+    /// When the timer in flight ends.
+    pub(crate) fn timer(&self) -> Option<Millis> {
+        self.armed.as_ref().map(|(at, _)| *at)
     }
 }

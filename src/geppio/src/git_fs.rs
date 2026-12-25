@@ -81,6 +81,7 @@ use geppio_core::git::format::ObjectFormat;
 use geppio_core::git::history::{self, Changed, Detail, HistoryState, ObjectKind, Page, Summary};
 use geppio_core::git::index::{self, IndexEntry};
 use geppio_core::git::index_entries;
+use geppio_core::git::left_out::LeftOut;
 use geppio_core::git::limits::{
     HISTORY_COMMITS, HISTORY_PAGE, HISTORY_PAGE_BYTES, HISTORY_RETAINED_BYTES, METADATA, OUTPUT,
     TEXT,
@@ -89,7 +90,7 @@ use geppio_core::git::listing;
 use geppio_core::git::names::Names;
 use geppio_core::git::patch;
 use geppio_core::git::sha::{Sha256, hex};
-use geppio_core::git::status::{self as git_status, HISTORY_BASIS, WORKING_BASIS};
+use geppio_core::git::status::{self as git_status, HISTORY_BASIS};
 use geppio_core::git::{
     GitChange, GitComparison, GitError, GitFailure, GitReason, GitSnapshot, GitStatus,
 };
@@ -106,6 +107,7 @@ use crate::host_fs::{HostFs, identity_text, plain_path, stat_of, verbatim};
 mod authority;
 mod base;
 mod bounds;
+mod compare;
 mod known;
 mod objects;
 mod private;
@@ -168,7 +170,7 @@ pub enum Request {
 }
 
 impl Request {
-    fn history(&self) -> bool {
+    pub(crate) fn history(&self) -> bool {
         matches!(
             self,
             Request::History
@@ -193,8 +195,7 @@ impl Request {
 /// A successful result (`GitResult` with `ok: true`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    /// The snapshot, shared with the store. A question about some files alone that changes no
-    /// row gives back the same one.
+    /// The snapshot, shared with the store: the same one while nothing in it is another.
     Status(Arc<GitSnapshot>),
     /// The answer about some files is not enough: a [`Request::Status`] is needed.
     Everything,
@@ -215,6 +216,8 @@ pub struct GitStore {
     issued: u64,
     /// What Git need not be asked again, whatever the project.
     known: Known,
+    /// The folders of the project that Git looks at nothing of ([`Self::left_out`]).
+    left_out: Arc<LeftOut>,
     /// What the last operation spent per phase (kept in the test builds only).
     timing: Phases,
 }
@@ -235,7 +238,7 @@ impl GitStore {
     #[must_use = "freeing it takes a while: not on the interface's thread"]
     pub fn revoke(&mut self) -> impl Send + 'static + use<> {
         self.history = None;
-        self.forget()
+        (self.forget(), std::mem::take(&mut self.left_out))
     }
 
     /// Drops the status snapshot with all that came with it; what is large in it is returned.
@@ -244,11 +247,17 @@ impl GitStore {
         (self.status.take(), self.base.take())
     }
 
-    /// Keeps `status` as the snapshot of the root `id`, shared with who asked for it.
-    fn publish(&mut self, id: NodeId, status: GitStatus) -> Arc<GitSnapshot> {
-        let snapshot = Arc::new(GitSnapshot::new(status));
-        self.status = Some((id, snapshot.clone()));
-        snapshot
+    /// The folders that Git looks at nothing of, the ignored ones and the submodules', as the last
+    /// status that listed the changes of the whole project found them, whatever became of it. The
+    /// same ones are the same set, by its address too.
+    pub(crate) fn left_out(&self) -> Arc<LeftOut> {
+        self.left_out.clone()
+    }
+
+    /// The last whole status found that Git ignores `folders`.
+    #[cfg(test)]
+    pub(crate) fn ignores(&mut self, folders: &[&str]) {
+        self.left_out = Arc::new(LeftOut::of(folders.iter().copied()));
     }
 
     fn issue(&mut self) -> u64 {
@@ -1031,7 +1040,7 @@ fn body(
     )?;
     if let Request::Compare(id) = request {
         run.timing.mark(Phase::Walk);
-        return compare(store, run, &path, id, format);
+        return compare::compare(store, run, &path, id, format);
     }
     if let (Some((_, stage)), Some(change), Some(authority)) = (mutation, selected, authority) {
         // What the write will have Git read, it reads in the private folder first: the same
@@ -1100,6 +1109,10 @@ fn shown(
 ) -> R<Reply> {
     let (head, mut changes, more) = run.whole(store, &seen.tree, seen.config.format())?;
     store.known.keep(seen.tree.answers(path, run.stop())?);
+    let left_out = store.known.left_out();
+    if *store.left_out != left_out {
+        store.left_out = Arc::new(left_out);
+    }
     // An action shows in the list alone, so the files past it are not read.
     let rows = git_status::listed_mut(&mut changes);
     let names = seen.ordinary.then_some(&seen.names);
@@ -1123,56 +1136,14 @@ fn shown(
     };
     let status = store.publish(run.root.id, status);
     run.timing.mark(Phase::Parse);
-    store.authority = Some(Authority { metadata, files });
+    let compared = Authority::still_compared(store.authority.take(), &files);
+    store.authority = Some(Authority {
+        metadata,
+        files,
+        compared,
+    });
     store.base = left.ok();
     Ok(Reply::Status(status))
-}
-
-/// The change `id` of the last status in the project at `path`: its file in `HEAD` and as it is
-/// saved now.
-fn compare(store: &GitStore, run: &Run<'_>, path: &str, id: u64, format: ObjectFormat) -> R<Reply> {
-    let change = store
-        .status
-        .as_ref()
-        .filter(|(r, _)| *r == run.root.id)
-        .and_then(|(_, status)| status.change(id).cloned())
-        .ok_or_else(GitFailure::stale)?;
-    if change.untracked || change.conflict {
-        return Err(GitFailure::unsupported());
-    }
-    let listed = change.previous.as_deref().unwrap_or(&change.name);
-    let tree_rows = run.invoke(
-        &["ls-tree", "-z", "HEAD", "--", listed],
-        OUTPUT,
-        Io::default(),
-    )?;
-    let tree_rows = git_status::decode(&tree_rows)?.to_owned();
-    let tree_rows: Vec<&str> = tree_rows.split('\0').filter(|r| !r.is_empty()).collect();
-    let mut original = Vec::new();
-    if let Some(first) = tree_rows.first() {
-        let (_, oid, _) = listing::tree_blob(first, format).ok_or_else(GitFailure::unsupported)?;
-        if tree_rows.len() != 1 {
-            return Err(GitFailure::unsupported());
-        }
-        original = run.blob(oid, format)?;
-    }
-    let working = join(path, &change.name);
-    let present = exists(&working)?;
-    let modified = if present {
-        bounded_read(&working, TEXT)?
-    } else {
-        Vec::new()
-    };
-    if !present && change.index != 'D' && change.working != 'D' {
-        return Err(GitFailure::stale());
-    }
-    run.check()?;
-    Ok(Reply::Comparison(GitComparison {
-        name: change.name,
-        original: git_status::text(&original)?,
-        modified: git_status::text(&modified)?,
-        basis: WORKING_BASIS,
-    }))
 }
 
 /// What an index write starts from.
@@ -1347,7 +1318,7 @@ fn mutate(store: &mut GitStore, run: &mut Run<'_>, write: Write<'_>) -> R<Reply>
     }
     let fixed = run.metadata_witness(git, false)?;
     if run.metadata_witness(git, true)? != metadata
-        || Some(&run.action_witness(path, &change.name)?) != authority.files.get(&change.id)
+        || !authority.holds(change.id, &run.action_witness(path, &change.name)?)
     {
         return Err(GitFailure::stale());
     }
@@ -1394,7 +1365,7 @@ fn mutate(store: &mut GitStore, run: &mut Run<'_>, write: Write<'_>) -> R<Reply>
     expected.sort_by(|a, b| a.name.cmp(&b.name));
     if actual != expected
         || fixed != run.metadata_witness(git, false)?
-        || Some(&run.action_witness(path, &change.name)?) != authority.files.get(&change.id)
+        || !authority.holds(change.id, &run.action_witness(path, &change.name)?)
         || objects.unchanged().is_err()
     {
         return Err(GitError::Uncertain.into());
@@ -1725,6 +1696,8 @@ mod tests_reads;
 mod tests_scoped;
 #[cfg(test)]
 mod tests_tracked;
+#[cfg(all(test, windows))]
+mod tests_watched;
 #[cfg(test)]
 mod tests_writes;
 
@@ -1734,6 +1707,7 @@ mod tests {
     use super::*;
     use geppio_core::git::config::{RefStorage, RepositoryConfig};
     use geppio_core::git::format::{ObjectEntry, fan_out};
+    use geppio_core::git::status::WORKING_BASIS;
 
     const SHA1: ObjectFormat = ObjectFormat::Sha1;
     const SHA256: ObjectFormat = ObjectFormat::Sha256;

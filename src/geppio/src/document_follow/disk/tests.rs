@@ -256,6 +256,9 @@ fn nothing_is_asked_of_what_a_link_leads_to() {
         note();
         assert!(!gone(&known.path), "nobody knows, {leads}");
         assert_eq!(noted(), down, "{leads}");
+        note();
+        assert!(!is_folder(&known.path), "nobody knows, {leads}");
+        assert_eq!(noted(), down, "{leads}");
         let _ = std::fs::remove_dir(&empty);
     }
     std::fs::remove_dir(&src).expect("the junction");

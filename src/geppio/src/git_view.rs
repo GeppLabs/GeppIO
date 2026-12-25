@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::NodeId;
+use geppio_core::explorer::follow::Millis;
 use geppio_core::git::diff::{self, DiffLine, SideBySide};
 use geppio_core::git::history::{Detail, Page};
 use geppio_core::git::labels;
@@ -38,8 +39,10 @@ use gpui::{
     prelude::FluentBuilder, px, uniform_list,
 };
 
+use crate::disk_follow::disk_now;
 use crate::git_fs::{self, GitStore, Reply, Request, Root};
-use crate::git_queue::{Asking, Hold, Rest};
+use crate::git_queue::following::OPENS;
+use crate::git_queue::{Asking, Following, Hold};
 use crate::git_text;
 use crate::git_trace::{Moment, Runs};
 use crate::i18n::{Msg, Text};
@@ -141,9 +144,11 @@ pub struct GitUi {
     pub(crate) running: bool,
     /// The status that runs.
     pub(crate) asking: Option<Asking>,
-    /// When a status of the whole project may next follow a file's answer.
-    pub(crate) rest: Rest,
-    /// The time, for [`Self::rest`] and [`Self::hold`].
+    /// What was heard of the disk, and when a status may follow by itself for it.
+    pub(crate) following: Following,
+    /// How long the first status of a project waits at most for the watch of its folder.
+    pub(crate) patience: Millis,
+    /// The time, for [`Self::hold`].
     pub(crate) clock: Arc<dyn Fn() -> Instant>,
     /// Staging or unstaging is running (`indexWriting`), and since when.
     writing: bool,
@@ -207,7 +212,9 @@ impl GitUi {
             reading_history: false,
             running: false,
             asking: None,
-            rest: Rest::default(),
+            following: Following::default(),
+            // No thread opens the watch in a view test, which says itself how long.
+            patience: if cfg!(test) { 0 } else { OPENS },
             clock: Arc::new(Instant::now),
             writing: false,
             writing_since: None,
@@ -265,9 +272,10 @@ impl GitUi {
     }
 
     /// Git runs, and the views show it: rows that wait dim and "Atualizar" is disabled. A
-    /// question about some files alone shows nothing, as short as it is.
+    /// question about some files alone shows nothing, as short as it is; nor does a status
+    /// nobody asked for, which ends for whatever is.
     pub(crate) fn occupied(&self) -> bool {
-        self.busy && self.asking != Some(Asking::Files)
+        self.engaged() && self.asking != Some(Asking::Files)
     }
 
     /// Whether the panel says that Git runs, in a line above the rows. A status nobody asked
@@ -283,8 +291,8 @@ impl GitUi {
 
     /// Whether an action or a comparison may start from the snapshot shown: nothing runs, and
     /// nothing is owed that will replace it.
-    fn settled(&self) -> bool {
-        !self.busy && self.owed.is_nothing()
+    pub(crate) fn settled(&self) -> bool {
+        !self.engaged() && self.owed.is_nothing()
     }
 
     pub(crate) fn clear_history(&mut self) {
@@ -427,7 +435,6 @@ impl Workbench {
             && !git.reading_history
         {
             (git.pending_history, git.asked_history) = (true, true);
-            git.stop_following();
         } else if mode == GitMode::Changes {
             git.pending_history = false;
         }
@@ -443,7 +450,7 @@ impl Workbench {
         from_window: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.git.busy {
+        if self.git.engaged() {
             return;
         }
         if self.git.mode == GitMode::Changes {
@@ -503,7 +510,7 @@ impl Workbench {
             return;
         };
         if !history.commits.iter().any(|c| c.id == id)
-            || git.busy
+            || git.engaged()
             || self.editing()
             || git.mode != GitMode::History
         {
@@ -527,9 +534,15 @@ impl Workbench {
         (self.explorer.session().root()?.id == id).then_some(Root { id, path, chain })
     }
 
-    /// `query`: the whole status or some files' rows, a comparison or an index action.
-    pub(crate) fn git_query(&mut self, request: Request, cx: &mut Context<Self>) {
-        if self.git.running || self.editing() || self.git.hold.holds() {
+    /// `query`: the whole status or some files' rows, which runs as `asking`, a comparison or
+    /// an index action.
+    pub(crate) fn git_run(
+        &mut self,
+        request: Request,
+        asking: Option<Asking>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.editing() || self.git.hold.holds() || self.git_waits(&request) {
             return;
         }
         let Some(root) = self.git_root() else {
@@ -538,26 +551,18 @@ impl Workbench {
         let Some(mut store) = self.git.store.take() else {
             return;
         };
+        if request == Request::Status {
+            self.git_begins(cx);
+        }
         let git = &mut self.git;
         let generation = git.generation;
         let snapshot = matches!(request, Request::Status | Request::Paths(_));
         git.running = true;
-        git.asking = match request {
-            Request::Paths(_) => Some(Asking::Files),
-            Request::Status => Some(Asking::Project),
-            _ => None,
-        };
+        git.asking = asking;
         git.writing = matches!(request, Request::Stage(_) | Request::Unstage(_));
-        if request == Request::Status {
-            let now = (git.clock)();
-            git.rest.began(now);
-            git.hold.began(now);
-        }
         git.writing_since = git.writing.then(Instant::now);
         git.busy = true;
         git.interactive = !snapshot;
-        git.error = None;
-        git.code = None;
         git.comparison = None;
         // A status leaves the snapshot shown until its own replaces it.
         if snapshot {
@@ -593,7 +598,11 @@ impl Workbench {
             });
         })
         .detach();
-        cx.notify();
+        // One that nobody asked for shows nothing before its answer.
+        if asking != Some(Asking::Following) {
+            (self.git.error, self.git.code) = (None, None);
+            cx.notify();
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -616,7 +625,6 @@ impl Workbench {
         git.store = Some(store);
         git.running = false;
         let asking = git.asking.take();
-        git.rest.ended((git.clock)());
         git.writing = false;
         git.writing_since = None;
         git.busy = false;
@@ -626,7 +634,7 @@ impl Workbench {
         let whole = request == Request::Status;
         let latest = generation == git.generation || scoped;
         let mut failure = result.as_ref().err().copied();
-        let mut disturbed = git.rest.passes(asking, failure.map(|f| f.kind));
+        let mut disturbed = git.following.passes(asking, failure.map(|f| f.kind));
         let here = git.root == Some(root.id);
         // The status that an index action owes, cut short by files that changed: it starts again
         // below, or the wait for it ends here.
@@ -637,23 +645,17 @@ impl Workbench {
             failure = failure.or(Some(GitFailure::stale()));
         }
         let current = here && (latest || mutation || cut) && !disturbed;
+        git.following.ended(disk_now(cx), current);
         // Not an answer yet: the whole status starts below, in this same update.
         let everything = matches!(result, Ok(Reply::Everything));
-        let answered = matches!(result, Ok(Reply::Status(_)));
-        let mut unchanged = false;
+        let mut unchanged = asking == Some(Asking::Following) && !current;
         let mut gone = None;
         if current {
             match (failure, &result) {
-                (Some(failure), _) => gone = git.failed(&request, failure),
+                (Some(failure), _) => (gone, unchanged) = git.failed(&request, failure),
                 (None, Ok(Reply::Mutated)) => git.index_written(),
                 (None, Ok(reply)) if latest => match reply {
-                    Reply::Status(status) => {
-                        let same = |held: &Arc<GitSnapshot>| Arc::ptr_eq(held, status);
-                        unchanged = scoped && git.status.as_ref().is_some_and(same);
-                        gone = git.status.replace(status.clone());
-                        git.hold.told();
-                        git.asked &= scoped;
-                    }
+                    Reply::Status(status) => (gone, unchanged) = git.answered(status, asking),
                     Reply::Everything => {
                         git.owed.everything();
                         git.runs.asked(true);
@@ -669,23 +671,23 @@ impl Workbench {
         if current && (scoped || whole) && !everything {
             self.git_status_applied(scoped, failure, ran, entered, phases);
         }
+        if current && whole {
+            self.git_leaves_out(failure.map(|f| f.kind), cx);
+        }
         // A snapshot nobody else holds by now is freed off the interface's thread.
         self.explorer.tree.mark(self.git.status.as_ref());
         self.explorer.tree.drop_later((gone, result));
-        if self.git.comparison.is_none() {
-            self.git.trigger = None;
-        } else {
+        if self.git.comparison.is_some() {
             self.git.diff_scroll = gpui::UniformListScrollHandle::new();
             self.git.diff_left = 0.0;
             self.git.diff_drag = None;
+        } else if self.git.following.next.is_none() {
+            self.git.trigger = None;
         }
         // A window close that waited for the index write goes on.
         self.explorer_resume_close(cx);
-        self.git_drain(cx);
-        if scoped && answered {
-            self.git_follow(cx);
-        }
-        // A file saved again with the row it had: nothing is drawn.
+        self.git_next(cx);
+        // The rows are the ones there were, as when a file is saved again: nothing is drawn.
         if !unchanged {
             cx.notify();
         }
@@ -693,8 +695,8 @@ impl Workbench {
 
     /// `historyRead`: one history request; a comparison request is interactive.
     pub(crate) fn git_history_read(&mut self, request: Request, cx: &mut Context<Self>) {
-        let git = &self.git;
-        if git.root.is_none() || git.mode != GitMode::History || git.running || self.editing() {
+        let shown = self.git.root.is_some() && self.git.mode == GitMode::History;
+        if !shown || self.editing() || self.git_waits(&request) {
             return;
         }
         let Some(root) = self.git_root() else {
@@ -711,9 +713,10 @@ impl Workbench {
         git.interactive = matches!(request, Request::HistoryCompare { .. });
         git.history_error = None;
         let cancel = git.cancel.clone();
+        let run = git.runner.clone();
         let asked = request.clone();
         let task = cx.background_executor().spawn(async move {
-            let result = git_fs::run(&mut store, asked, &root, &cancel);
+            let result = run(&mut store, asked, &root, &cancel);
             let diff = match &result {
                 Ok(Reply::Comparison(c)) => Some(diff::side_by_side(
                     &c.original,
@@ -1496,7 +1499,7 @@ impl Workbench {
         let root = self.explorer.session().root().map(|r| r.id)?;
         let status = self.git.status_of(Some(root));
         let tr = crate::i18n::current();
-        let chips = labels::context_chips(self.git.busy, self.git.error.as_ref(), status);
+        let chips = labels::context_chips(self.git.occupied(), self.git.error.as_ref(), status);
         Some(
             titled(
                 div()

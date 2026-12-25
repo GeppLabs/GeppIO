@@ -72,7 +72,10 @@ fn a_project_that_does_not_fit_is_not_asked_about_again(cx: &mut TestAppContext)
         assert_eq!(script.asked().len(), asked);
         assert_eq!(git_run(app).0, applied);
         assert!(says(app, kind));
-        let waits = app.read(|wb, _| (wb.git_wants_drain(), wb.git.owed.is_nothing()));
+        let waits = app.read(|wb, cx| {
+            let now = crate::disk_follow::disk_now(cx);
+            (wb.git_wants_drain(now), wb.git.owed.is_nothing())
+        });
         assert_eq!(waits, (false, true), "nothing is owed");
     }
     app.fire_timers();

@@ -247,7 +247,8 @@ fn git_says_why_what_the_person_asked_for_failed(cx: &mut TestAppContext) {
     let read = Some(so(Announce::Quiet, why));
     assert_eq!(shows(app, "error"), [read.clone(), read]);
     assert_eq!(voice.said(app), [so(Announce::Alert, why)]);
-    // The history: the test's project has no repository.
+    // The history.
+    script.then(Err(GitFailure::new(GitError::NotRepository)));
     app.click("git-window-history");
     let read = Some(so(Announce::Quiet, why));
     assert_eq!(shows(app, "history-error"), [read.clone(), read]);

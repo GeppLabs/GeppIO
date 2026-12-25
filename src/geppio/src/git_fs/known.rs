@@ -13,6 +13,7 @@
 //! The branch and the commit that `HEAD` names, and the rows of a status, are never kept here.
 use geppio_core::git::config::{RefStorage, RepositoryConfig};
 use geppio_core::git::format::ObjectFormat;
+use geppio_core::git::left_out::LeftOut;
 use geppio_core::git::limits::{ANSWERS, OUTPUT};
 use geppio_core::git::version::supported_version;
 use geppio_core::git::{GitError, GitFailure, GitReason, status as git_status};
@@ -57,6 +58,12 @@ impl Known {
             None => false,
         };
         self.answers = answers.into_iter().filter(fits).collect();
+    }
+
+    /// The folders among the answers that Git looks at nothing of.
+    pub(super) fn left_out(&self) -> LeftOut {
+        let ignored = self.answers.iter().filter(|(_, (_, ignored))| *ignored);
+        LeftOut::of(ignored.map(|(name, _)| name.as_str()))
     }
 }
 

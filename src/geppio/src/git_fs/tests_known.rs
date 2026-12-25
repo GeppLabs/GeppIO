@@ -3,6 +3,7 @@
 #![cfg(windows)]
 
 use geppio_core::git::config::{RefStorage, RepositoryConfig};
+use geppio_core::git::left_out::LeftOut;
 
 use super::tests::{Fixture, probe, status_of};
 use super::tests_in_place::{change, metadata, plain};
@@ -272,7 +273,8 @@ fn the_answers_kept_have_a_bound() {
     let most = geppio_core::git::limits::ANSWERS / 1024;
     let answers = |count: usize| -> walk::Answers {
         let name = |n: usize| format!("{n:04}{}", "n".repeat(1020));
-        (0..count).map(|n| (name(n), ([0; 32], false))).collect()
+        let answer = (Some([0; 32]), false);
+        (0..count).map(|n| (name(n), answer)).collect()
     };
     let mut known = Known::default();
     for (given, kept) in [(most + 500, most), (most, most), (3, 3), (0, 0)] {
@@ -283,7 +285,8 @@ fn the_answers_kept_have_a_bound() {
 
 /// An index write starts from nothing that was kept: with a configuration that stands for the
 /// right bytes and says another format, a status refuses the index and Stage does not. The
-/// version, the configuration, the formats and the commit it asked stand afterwards.
+/// version, the configuration, the formats and the commit it asked stand afterwards, and so do the
+/// folders that the last status found left out: the watch of the project goes by them.
 #[test]
 fn a_write_asks_for_everything_again() {
     let Some((fixture, root, mut store)) = asked_once("known-write") else {
@@ -302,9 +305,11 @@ fn a_write_asks_for_everything_again() {
         "the control"
     );
     let stage = Request::Stage(change(&status, "src/main.ts").id);
+    store.ignores(&["target"]);
     let staged = run(&mut store, stage, &root, &cancel);
     assert_eq!(staged, Ok(Reply::Mutated));
     assert_eq!(programs(&mut store), 18);
+    assert_eq!(*store.left_out(), LeftOut::of(["target"]));
     assert_eq!(store.known.version, kept.version);
     assert_eq!(store.known.config, kept.config);
     assert_eq!(store.known.formats, kept.formats);

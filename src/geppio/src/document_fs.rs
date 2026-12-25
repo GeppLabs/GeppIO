@@ -697,20 +697,17 @@ pub(crate) fn run_after_rename(run: impl FnOnce(&str) + 'static) {
 }
 
 /// After the next rename on this thread another program deletes the file at the new name and
-/// writes one with the same bytes there, which the system gives the same creation time: only
-/// the index tells the two apart.
+/// writes one with the same bytes and the same creation time there: only the index tells the two
+/// apart. The system gives a freed name's creation time to the next file by itself, but not on
+/// every volume nor after a while, so the test sets it.
 #[cfg(all(test, windows))]
 pub(crate) fn swap_after_rename() {
     run_after_rename(|path| {
-        let created = || std::fs::metadata(path).and_then(|file| file.created());
-        let (bytes, time) = (std::fs::read(path), created());
+        let file = std::fs::metadata(path).and_then(|file| file.created());
+        let (bytes, created) = (std::fs::read(path), file.expect("the renamed file"));
         std::fs::remove_file(path).expect("the name is free");
         std::fs::write(path, bytes.expect("the renamed file")).expect("another file");
-        assert_eq!(
-            created().ok(),
-            time.ok(),
-            "this volume gives no freed name's creation time, so nothing is proven"
-        );
+        crate::testkit::set_created_at(path.as_ref(), created);
     });
 }
 

@@ -125,7 +125,7 @@ impl Workbench {
         state["git"] = self.trace_git();
         #[cfg(any(test, feature = "automation"))]
         {
-            state["gitRun"] = self.trace_git_runs();
+            state["gitRun"] = self.trace_git_runs(cx);
         }
         // The project search, Quick Open and the floating windows' stack (names only).
         state["projectSearch"] = self.trace_search();

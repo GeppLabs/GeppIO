@@ -247,6 +247,22 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(shown::git_refresh_folders),
     },
     Scenario {
+        name: "t-git-follow",
+        budget_id: UNBUDGETED,
+        covers: "a file changed outside to its letter, 1,000 files; a build in an ignored folder",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(follow::git),
+    },
+    Scenario {
+        name: "t-git-follow-20000",
+        budget_id: UNBUDGETED,
+        covers: "the letter's time at 20,000 files in 40 folders",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(follow::git_large),
+    },
+    Scenario {
         name: "t-git-refresh-100000",
         budget_id: BY_NAME,
         covers: "the same at 100,000 files in 10,000 folders; it takes minutes, most to make them",

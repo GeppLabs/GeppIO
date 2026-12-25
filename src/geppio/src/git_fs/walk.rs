@@ -88,7 +88,8 @@ pub(super) struct Worktree {
     links: Vec<Link>,
     /// The links that Git ignores, by their paths, as they were before it was asked.
     passed: Vec<(String, Meta)>,
-    /// The answers about folders it used ([`Worktree::answers`]).
+    /// The answers about folders it used, and the submodules' it left out
+    /// ([`Worktree::answers`]).
     answers: Answers,
     /// The folders among them that Git was just asked about, as they were before.
     before: Vec<(String, Meta)>,
@@ -100,7 +101,8 @@ impl Worktree {
     /// The answers to keep for the next walk of the project at `root`, once Git's status ran and
     /// a check found all that this one saw as it was. A folder that was a link while Git was
     /// asked got an answer that is not its own, whatever it says, and no check looks at an
-    /// ignored one: one that is not as it was before the question is asked about again.
+    /// ignored one: the answer about one that is not as it was before the question stands for no
+    /// other walk.
     pub(super) fn answers(&mut self, root: &str, stop: Stop<'_>) -> R<Answers> {
         let same = each(&self.before, |(name, before)| {
             stop.check()?;
@@ -108,17 +110,18 @@ impl Worktree {
         })?;
         let mut answers = std::mem::take(&mut self.answers);
         for ((name, _), same) in self.before.iter().zip(same) {
-            if !same {
-                answers.remove(name);
+            if !same && let Some((reach, _)) = answers.get_mut(name) {
+                *reach = None;
             }
         }
         Ok(answers)
     }
 }
 
-/// Whether Git ignores each folder asked about, with the digest of all the rules that reach it
-/// ([`reach`]).
-pub(super) type Answers = HashMap<String, (Digest, bool)>;
+/// Whether Git leaves out each folder asked about, with the digest of all the rules that reach it
+/// ([`reach`]); without one the folder is asked about again. A submodule's is among them without
+/// a question.
+pub(super) type Answers = HashMap<String, (Option<Digest>, bool)>;
 
 /// What decides ignore answers in the whole project: Git's version, the private configuration
 /// and the metadata's own rules.
@@ -333,6 +336,8 @@ struct Listed {
     asked: Vec<Place>,
     /// The names of the index it met ([`Names::held`]).
     taken: Vec<usize>,
+    /// The folders of submodules, which it leaves out.
+    submodules: Vec<String>,
 }
 
 /// What the walk compares the disk with, and what it spent of its budgets.
@@ -463,6 +468,7 @@ impl Walk<'_> {
                 // A submodule's folder is left out, as the fixed status flag does, when Git
                 // takes it for the entry's; any other folder is visited, so a `.git` refuses.
                 if held.submodule && self.alike(held.name, &name) {
+                    listed.submodules.push(name.clone());
                     continue;
                 }
             }
@@ -544,6 +550,11 @@ impl Run<'_> {
                     Seen::Folder(folder, mut listed) => {
                         taken.object(&folder.meta);
                         listed.taken.into_iter().for_each(|place| taken.name(place));
+                        let left = listed
+                            .submodules
+                            .into_iter()
+                            .map(|name| (name, (None, true)));
+                        tree.answers.extend(left);
                         level.append(&mut listed.next);
                         asked.append(&mut listed.asked);
                         tree.folders.push(folder);
@@ -573,7 +584,9 @@ impl Run<'_> {
         tree: &mut Worktree,
     ) -> R<Vec<Place>> {
         let known = |place: &Place| match kept.get(&place.name) {
-            Some((reach, ignored)) if place.kind == Kind::Directory && *reach == place.reach => {
+            Some((Some(reach), ignored))
+                if place.kind == Kind::Directory && *reach == place.reach =>
+            {
                 Some(*ignored)
             }
             _ => None,
@@ -607,7 +620,7 @@ impl Run<'_> {
             let ignored = answer.unwrap_or(asked.is_some_and(|(_, ignored)| ignored));
             let before = asked.map(|(meta, _)| meta);
             if place.kind == Kind::Directory {
-                let answer = (place.reach, ignored);
+                let answer = (Some(place.reach), ignored);
                 tree.answers.insert(place.name.clone(), answer);
                 tree.before
                     .extend(before.map(|meta| (place.name.clone(), meta)));

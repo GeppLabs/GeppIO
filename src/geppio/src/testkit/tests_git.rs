@@ -25,8 +25,8 @@ use crate::git_queue::DiskChange;
 use crate::workbench::Workbench;
 use geppui::list::OVERSCAN;
 
-/// Git's scripted replies, in order, and the requests the window asked of them. The window's
-/// time for Git passes only as the script says ([`Self::pass`]).
+/// Git's scripted replies, in order, and the requests the window asked of them. The time that an
+/// index action waits for its status passes only as the script says ([`Self::pass`]).
 #[derive(Clone, Default)]
 pub(super) struct Script(Arc<Mutex<Scripted>>);
 
@@ -36,22 +36,25 @@ struct Scripted {
     /// The snapshot of the last scripted status.
     last: Option<Arc<GitSnapshot>>,
     asked: Vec<Request>,
-    /// The time since the script was installed, and what each status of the whole project adds.
+    /// The time since the script was installed.
     passed: Duration,
-    whole: Duration,
     /// A stopped operation takes its reply too: Git had ended when it was stopped.
     late: bool,
 }
 
 impl Script {
     /// The script as `app`'s Git: every operation takes its next reply (none left is a
-    /// failure), but for one that was stopped, which ends as Git's does.
+    /// failure), but for one that was stopped, which ends as Git's does. The real Git found no
+    /// repository here as the project opened, which the watch of its folder forgets.
     pub(super) fn install(app: &mut ViewTest<Workbench>) -> Self {
         let script = Self::default();
         let (held, clock, start) = (script.clone(), script.clone(), Instant::now());
         app.update(|wb, _, _| {
             wb.git.runner = Arc::new(move |_, request, _, stop| held.reply(request, stop));
             wb.git.clock = Arc::new(move || start + clock.0.lock().expect("the script").passed);
+            if let Some(watch) = wb.project_watch() {
+                watch.leave_out(Arc::default());
+            }
         });
         script
     }
@@ -61,17 +64,8 @@ impl Script {
         self.0.lock().expect("the script").passed += time;
     }
 
-    /// Each status of the whole project takes `time` from now on, also a stopped one.
-    pub(super) fn whole_takes(&self, time: Duration) {
-        self.0.lock().expect("the script").whole = time;
-    }
-
     fn reply(&self, request: Request, stop: &AtomicBool) -> Result<Reply, GitFailure> {
         let mut script = self.0.lock().expect("the script");
-        if request == Request::Status {
-            let whole = script.whole;
-            script.passed += whole;
-        }
         script.asked.push(request);
         if stop.load(Ordering::SeqCst) && !script.late {
             return Err(GitFailure::stale());
@@ -207,7 +201,7 @@ fn waiting_panels(app: &ViewTest<Workbench>) -> (usize, usize) {
 /// The test-only state of the status queries (`gitRun`), checked to hold numbers only (and
 /// a failure's code and what was asked about): the results the window took and the last one.
 pub(super) fn git_run(app: &ViewTest<Workbench>) -> (u64, serde_json::Value) {
-    let state = app.read(|wb, _| wb.trace_git_runs());
+    let state = app.read(|wb, cx| wb.trace_git_runs(cx));
     let last = state["last"].clone();
     for (key, value) in last.as_object().into_iter().flatten() {
         match key.as_str() {
@@ -520,7 +514,7 @@ fn a_save_outside_the_project_runs_no_status(cx: &mut TestAppContext) {
 }
 
 /// The history shown, which a write of the Explorer renews.
-fn with_history(app: &mut ViewTest<Workbench>) {
+pub(super) fn with_history(app: &mut ViewTest<Workbench>) {
     let page = Page {
         snapshot: 1,
         commits: Vec::new(),

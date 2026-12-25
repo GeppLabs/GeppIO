@@ -14,6 +14,7 @@
 //! - [`owed`], [`names`] and [`merge`]: a status asked about some files alone: what is owed
 //!   to Git, whether the index knows a file by the disk's name for it, which also decides
 //!   whether an action is offered, and the answer put in the place of the files' last rows.
+//! - [`left_out`]: which changes on the disk can change a status, and which folders Git ignores.
 //! - [`listing`]: `ls-files --stage` and `ls-tree` rows, the order of an index's entries, a
 //!   printed object name, the branch and the object Git prints for `HEAD`, `packed-refs` rows
 //!   and the tables `reftable/tables.list` names.
@@ -37,6 +38,7 @@ pub mod history;
 pub mod index;
 pub mod index_entries;
 pub mod labels;
+pub mod left_out;
 pub mod limits;
 pub mod listing;
 pub mod merge;

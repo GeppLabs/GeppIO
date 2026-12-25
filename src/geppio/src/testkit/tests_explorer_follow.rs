@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use geppio_core::explorer::follow::{APART, GATHER, PROVE};
+use geppio_core::explorer::follow::{APART, GATHER, Millis, PROVE};
 use geppio_core::explorer::write::{self, Mutation};
 use geppio_core::explorer::{ExplorerError, NodeId};
 use geppio_platform::watch::What;
@@ -21,6 +21,7 @@ use super::tests_explorer::{
 };
 use super::tests_explorer_saved::replace_outside;
 use super::tests_said::Voice;
+use crate::disk_follow::disk_now;
 use crate::explorer_tree::{ID, INLINE};
 use crate::workbench::Workbench;
 
@@ -30,6 +31,23 @@ pub(super) const GATHERED: Duration = Duration::from_millis(GATHER);
 pub(super) const NEXT: Duration = Duration::from_millis(APART);
 /// The shortest time that a test takes note of.
 pub(super) const MOMENT: Duration = Duration::from_millis(1);
+
+/// `time` goes by, and each timer of the follow that ends meanwhile hears the clock at its own
+/// end, as it does in the application. [`ViewTest::advance`] sets GeppUI's clock to the end of the
+/// whole time first.
+pub(super) fn passes(app: &mut ViewTest<Workbench>, time: Duration) {
+    let now = |app: &ViewTest<Workbench>| app.read(|_, cx| disk_now(cx));
+    let end = now(app) + time.as_millis() as Millis;
+    loop {
+        let start = now(app);
+        let timer = app.read(|wb, _| wb.disk.timer());
+        let next = timer.filter(|at| (start + 1..end).contains(at));
+        app.advance(Duration::from_millis(next.unwrap_or(end) - start));
+        if next.is_none() {
+            break;
+        }
+    }
+}
 
 /// What the tree shows below the project's own row: each entry by its path, and a folder's own
 /// line as the folder's path with `!`.
@@ -217,14 +235,14 @@ fn what_another_program_does_shows_by_itself(cx: &mut TestAppContext) {
     for (at, (change, expected)) in steps.into_iter().enumerate() {
         let (_, changes) = work(app);
         change(app, &project);
-        app.advance(GATHERED - MOMENT);
+        passes(app, GATHERED - MOMENT);
         assert_eq!(rows(app), shown, "step {at} is gathered");
-        app.advance(MOMENT);
+        passes(app, MOMENT);
         assert_eq!(rows(app), expected, "step {at}");
         assert_eq!(work(app).1, changes + 1, "step {at} is one change");
         assert_eq!(voice.said(app), [], "step {at}");
         shown = expected.to_vec();
-        app.advance(NEXT);
+        passes(app, NEXT);
     }
 }
 
@@ -793,22 +811,22 @@ fn a_refusal_that_passes_is_not_shown(cx: &mut TestAppContext) {
     let (before, mut voice) = (rows(app), Voice::of(app));
     let denied = Denied::new(&project.join("src"));
     reports(app, &[(What::Added, r"src\x.rs")]);
-    app.advance(GATHERED);
+    passes(app, GATHERED);
     let (looks, _) = work(app);
-    app.advance(prove - MOMENT);
+    passes(app, prove - MOMENT);
     assert_eq!((rows(app), work(app)), (before.clone(), (looks, 0)));
     drop(denied);
-    app.advance(MOMENT);
+    passes(app, MOMENT);
     assert_eq!((rows(app), work(app)), (before.clone(), (looks + 1, 0)));
 
     let denied = Denied::new(&project.join("src"));
     reports(app, &[(What::Added, r"src\x.rs")]);
-    app.advance(GATHERED);
-    app.advance(prove);
+    passes(app, GATHERED);
+    passes(app, prove);
     let line = "src!".to_owned();
     assert!(rows(app).contains(&line), "{:?}", rows(app));
     assert_eq!(voice.said(app), []);
-    app.advance(prove * 5);
+    passes(app, prove * 5);
     assert_eq!(work(app).0, looks + 3, "it is not looked at again unasked");
     // Whoever gave the folder back did so in another window.
     drop(denied);

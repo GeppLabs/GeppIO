@@ -79,6 +79,9 @@ pub(crate) struct Runs {
     /// The running query's start, and how long it waited for it.
     #[cfg(any(test, feature = "automation"))]
     started: Option<(Instant, Duration)>,
+    /// How many queries began, and how many results the window took.
+    #[cfg(any(test, feature = "automation"))]
+    begun: u64,
     #[cfg(any(test, feature = "automation"))]
     applied: u64,
     #[cfg(any(test, feature = "automation"))]
@@ -138,6 +141,7 @@ impl Runs {
                 .take()
                 .map(|asked| now.saturating_duration_since(asked));
             self.started = Some((now, waited.unwrap_or_default()));
+            self.begun += 1;
         }
     }
 
@@ -221,7 +225,9 @@ impl Workbench {
             "untracked": count(Msg::GitGroupUntracked),
             "changes": changes,
             "mode": match git.mode { GitMode::Changes => "changes", GitMode::History => "history" },
-            "busy": git.busy,
+            // One that nobody asked for shows nothing and ends for whatever is: who drives the
+            // application does not wait for it.
+            "busy": git.engaged(),
             "error": git.code.map(GitError::code),
             "comparison": git.comparison.as_ref().map(|c| c.comparison.name.clone()),
             // The comparison's view: inline under the width breakpoint, and its sideways scroll.
@@ -240,15 +246,18 @@ impl Workbench {
     }
 
     /// The status queries, for the timed runs (the test builds only): whether one is asked
-    /// for and has not started, how many results the window took, and the last one: its
-    /// outcome (`changes`, or the failure's `error` code), whether it was about some files
-    /// alone (`scope`: `paths` or `full`), its wait, run, delivery and application, the run's
-    /// microseconds per phase, the Git programs it started and the files and bytes of its
-    /// private copy. Numbers and fixed words only.
+    /// for and has not started, or is to follow by itself and has not ended (`pending`); whether the
+    /// next one that follows would wait for the rest of the last one (`rests`); how many began and
+    /// how many results the window took; and the last one: its outcome (`changes`, or the failure's
+    /// `error` code), whether it was about some files alone (`scope`: `paths` or `full`), its
+    /// wait, run, delivery and application, the run's microseconds per phase, the Git programs
+    /// it started and the files and bytes of its private copy. Numbers and fixed words only.
     #[cfg(any(test, feature = "automation"))]
-    pub(crate) fn trace_git_runs(&self) -> serde_json::Value {
+    pub(crate) fn trace_git_runs(&self, cx: &gpui::App) -> serde_json::Value {
+        use crate::git_queue::Asking;
         use crate::git_timing::Phase;
         let runs = &self.git.runs;
+        let follows = self.git.asking == Some(Asking::Following) || self.git.follows_at().is_some();
         let us = |d: Duration| u64::try_from(d.as_micros()).unwrap_or(u64::MAX);
         let last = runs.last.map(|last| {
             let phases: serde_json::Map<String, serde_json::Value> = Phase::ALL
@@ -270,7 +279,9 @@ impl Workbench {
             })
         });
         serde_json::json!({
-            "pending": !self.git.owed.is_nothing(),
+            "pending": !self.git.owed.is_nothing() || follows,
+            "rests": self.git.following.rests(crate::disk_follow::disk_now(cx)),
+            "begun": runs.begun,
             "applied": runs.applied,
             "last": last,
         })

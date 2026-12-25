@@ -26,7 +26,9 @@
 //!
 //! **A report is a hint, never an authority.** Its path is a name that any program may have
 //! chosen, checked only to be a path below the folder, and it says what was, not what is. Do not
-//! open it from here: read the object through the authority that already covers the folder. It
+//! read it from here: read the object through the authority that already covers the folder. Even
+//! to ask what is there, go from the drive down and stop at a link: the watched folder can have
+//! been moved, and what a link leads to can be on another machine. It
 //! can name something inside a subfolder that the person may not list, so a reported name that
 //! was not read that way is neither shown nor logged.
 //!

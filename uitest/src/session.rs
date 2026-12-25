@@ -365,8 +365,19 @@ impl Session {
         description: &str,
         until: impl Fn(&Value) -> bool,
     ) -> Result<Value, Failure> {
+        self.wait_within(CONDITION, description, until)
+    }
+
+    /// [`Self::wait_for`], for at most `limit`: what the application does by itself a while after
+    /// its cause may take longer.
+    pub fn wait_within(
+        &mut self,
+        limit: Duration,
+        description: &str,
+        until: impl Fn(&Value) -> bool,
+    ) -> Result<Value, Failure> {
         self.step(format!("wait for {description}"), |s| {
-            let deadline = Instant::now() + CONDITION;
+            let deadline = Instant::now() + limit;
             loop {
                 let state = s.request(json!({"cmd": "state"}), Duration::ZERO)?;
                 if until(&state) {
@@ -375,7 +386,7 @@ impl Session {
                 if Instant::now() >= deadline {
                     return Err(Failure::new(format!(
                         "not reached within {} s",
-                        CONDITION.as_secs()
+                        limit.as_secs()
                     )));
                 }
                 s.idle()?;
@@ -395,6 +406,11 @@ impl Session {
                 .split('/')
                 .fold(p.to_path_buf(), |path, part| path.join(part))
         })
+    }
+
+    /// The application's process.
+    pub(crate) fn process(&self) -> u32 {
+        self.child.id()
     }
 
     /// The project folder on disk, when the launch has one.

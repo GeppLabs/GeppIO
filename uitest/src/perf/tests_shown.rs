@@ -6,8 +6,8 @@ use std::{
 };
 
 use super::fixtures::{
-    self, DOCUMENT_LIMIT, GIT_DEEP, GIT_FOLDERS, GIT_HUGE, GIT_LARGE, GIT_SMALL, GIT_SMALL_SHA256,
-    OPEN_SMALL, OPEN_SMALL_LINES, noise,
+    self, DOCUMENT_LIMIT, GIT_DEEP, GIT_FOLDERS, GIT_FOLLOWED, GIT_HUGE, GIT_LARGE, GIT_SMALL,
+    GIT_SMALL_SHA256, OPEN_SMALL, OPEN_SMALL_LINES, noise,
 };
 use super::tests::{context, scenario};
 use super::{
@@ -37,6 +37,8 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "t-git-refresh-10000",
             "t-git-refresh-deep",
             "t-git-refresh-folders",
+            "t-git-follow",
+            "t-git-follow-20000",
             "t-open-file",
             "t-open-file-1m",
             "t-follow-file",
@@ -315,6 +317,7 @@ fn the_repositories_are_sized_as_the_scenarios_say() {
     assert_eq!((GIT_DEEP.tracked(), GIT_DEEP.entries()), (901, 3));
     let sizes = |r: fixtures::Repository| (r.tracked(), r.entries());
     assert_eq!(sizes(GIT_FOLDERS), (10_501, 5));
+    assert_eq!(sizes(GIT_FOLLOWED), (20_001, 41));
     assert_eq!(sizes(GIT_HUGE), (100_001, 10));
     // About three quarters of the text once compressed: some 10 and 50 MiB of objects.
     let mib = |r: fixtures::Repository| (r.tracked() * r.bytes) as f64 * 0.77 / 1_048_576.0;

@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use geppio_core::git::config::RefStorage;
 use geppio_core::git::format::ObjectFormat;
+use geppio_core::git::left_out::LeftOut;
 
 use super::super::tests::{Fixture, probe, rows, status_of};
 use super::super::tests_in_place::{edit_at, edited, junction, metadata, redirect, restore};
@@ -259,7 +260,10 @@ fn an_answer_is_of_the_folder_that_was_there() {
             before.stamp.change_time += u64::from(name == changed);
         }
         let kept = tree.answers(&root.path, run.stop()).unwrap();
-        ["fora", "nova"].map(|name| kept.get(name).map(|(_, ignored)| *ignored))
+        ["fora", "nova"].map(|name| match kept[name] {
+            (Some(_), ignored) => Some(ignored),
+            (None, _) => None,
+        })
     };
     assert_eq!(kept(""), [Some(true), Some(false)], "the control");
     assert_eq!(kept("fora"), [None, Some(false)]);
@@ -310,7 +314,8 @@ fn an_ignored_link_that_changes_is_noticed() {
 }
 
 /// An ignored folder is no part of the checks: one that changes while Git reads disturbs
-/// nothing, and is asked about again by the next status, once.
+/// nothing, and is asked about again by the next status, once. It is left out all the same: a
+/// program that fills it has nothing told of it.
 #[test]
 fn an_ignored_folder_that_changed_is_asked_about_again() {
     let Some(fixture) = Fixture::new("walk-left") else {
@@ -329,9 +334,9 @@ fn an_ignored_folder_that_changed_is_asked_about_again() {
     let (asked, first) = spent(&mut store, &fixture);
     assert!(edited());
     assert_eq!(asked, FIRST + 1);
-    let mut kept: Vec<_> = store.known.answers.keys().cloned().collect();
-    kept.sort();
-    assert_eq!(kept, ["longe", "nova"]);
+    let kept = |name: &str| store.known.answers[name].0.is_some();
+    assert_eq!(["fora", "longe", "nova"].map(kept), [false, true, true]);
+    assert_eq!(*store.left_out(), LeftOut::of(["fora", "longe"]));
     assert_eq!(spent(&mut store, &fixture), (2, first.clone()));
     assert_eq!(spent(&mut store, &fixture), (1, first));
 }

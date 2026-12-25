@@ -1,6 +1,9 @@
 //! The answer of a status asked about some files alone, put in the place of what the last whole
 //! status said of them, and when it cannot be: Git finds a rename, or a file added without its
-//! content, by comparing several files, and an answer about one of them does not see it.
+//! content, by comparing several files, and an answer about one of them does not see it. And the
+//! tokens of the rows that a whole status says again.
+
+use std::collections::HashMap;
 
 use super::status::{GitChange, fits_a_snapshot};
 
@@ -62,6 +65,22 @@ pub fn merge(
     let mut merged: Vec<GitChange> = others.chain(fresh).collect();
     merged.sort_by(|a, b| (a.untracked, &a.name).cmp(&(b.untracked, &b.name)));
     fits_a_snapshot(&merged).then_some(merged)
+}
+
+/// Each of the `fresh` rows of a whole answer that says of its file what one of the `held` ones
+/// said takes that one's token: who stands on a row stays on it.
+pub fn keep_tokens(held: &[GitChange], fresh: &mut [GitChange]) {
+    fn said(change: &GitChange) -> (&str, Option<&str>, char, char) {
+        let previous = change.previous.as_deref();
+        (&change.name, previous, change.index, change.working)
+    }
+    let held = held.iter().map(|change| (said(change), change.id));
+    let tokens: HashMap<_, _> = held.collect();
+    for change in fresh {
+        if let Some(token) = tokens.get(&said(change)).copied() {
+            change.id = token;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +160,36 @@ mod tests {
             ),
             expected(&[(50, " M Z.txt"), (1, "D  a.txt")])
         );
+    }
+
+    /// A row of a whole answer keeps its token while it says the same of the same file, wherever
+    /// it is among the others; no token is given twice.
+    #[test]
+    fn a_whole_answer_keeps_the_tokens_of_the_rows_it_says_again() {
+        let held = rows(" M b.txt|R  new.txt|old.txt|D  c.txt|?? c.txt|", 1);
+        let mut fresh = rows(
+            " M a.txt| M b.txt|R  new.txt|other.txt|D  c.txt|?? c.txt|?? d.txt|",
+            50,
+        );
+        keep_tokens(&held, &mut fresh);
+        let tokens: Vec<_> = fresh.iter().map(|c| (c.id, c.name.as_str())).collect();
+        // The rows take their numbers in Git's order.
+        let expected = [
+            (50, "a.txt"),
+            (1, "b.txt"),
+            (2, "c.txt"),
+            // Renamed from another file by now.
+            (53, "new.txt"),
+            (4, "c.txt"),
+            (55, "d.txt"),
+        ];
+        assert_eq!(tokens, expected);
+        let mut other = rows("MM b.txt|", 60);
+        keep_tokens(&held, &mut other);
+        assert_eq!(other[0].id, 60, "it says something else");
+        let mut again = rows(" M b.txt|R  new.txt|old.txt|D  c.txt|?? c.txt|", 70);
+        keep_tokens(&held, &mut again);
+        assert_eq!(again, held);
     }
 
     /// The same answer twice gives rows that are equal, but for their actions.

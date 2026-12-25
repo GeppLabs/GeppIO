@@ -61,6 +61,12 @@ pub(crate) fn gone(path: &str) -> bool {
     }
 }
 
+/// Whether a folder is at `path`. No link on the way to it is followed.
+pub(crate) fn is_folder(path: &str) -> bool {
+    let folder = |found| stat_of(found).kind == StatKind::Directory;
+    in_the_way(path).is_none() && status(path).is_ok_and(|found| found.is_some_and(folder))
+}
+
 /// What tells one version of a file from another without its content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Version {

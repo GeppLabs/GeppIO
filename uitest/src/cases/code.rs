@@ -69,7 +69,9 @@ pub(super) fn open_project(s: &mut Session) -> Result<(), Failure> {
         st["git"]["busy"] == Value::Bool(false)
             && (st["git"]["repo"] == Value::Bool(true) || !st["git"]["error"].is_null())
     })?;
-    Ok(())
+    // The Explorer's message about Git is measured in the frame that first shows it, and has its
+    // button in place in the one after: a frame more than a window at rest is asked for.
+    s.wait_idle()
 }
 
 /// The automation id of the element on screen whose id starts with `prefix` and whose name is
@@ -194,6 +196,7 @@ pub fn explorer_refused(s: &mut Session) -> Result<(), Failure> {
     s.click(&folder)?;
     let ended = |st: &Value| st["explorer"]["busy"] == false;
     s.wait_for("the end of the listing", ended)?;
+    s.wait_idle()?;
     s.snapshot("refused")?;
     let again = retry(s)?;
     s.click(&again)?;

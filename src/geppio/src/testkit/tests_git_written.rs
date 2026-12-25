@@ -195,7 +195,10 @@ fn a_close_waits_for_the_index_and_not_for_the_status(cx: &mut TestAppContext) {
     app.update(|_, _, cx| cx.notify());
     app.settle();
     assert_eq!(app.read(|wb, _| wb.explorer.closing), Closing::Saving);
-    assert!(app.read(|wb, _| !wb.git.running && !wb.git_wants_drain()));
+    assert!(app.read(|wb, cx| {
+        let now = crate::disk_follow::disk_now(cx);
+        !wb.git.running && !wb.git_wants_drain(now)
+    }));
     assert_eq!(asked(&script), stage_and(0));
 }
 

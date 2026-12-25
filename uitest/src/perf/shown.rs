@@ -33,6 +33,11 @@ pub const LATE_US: u64 = 50_000;
 const UNNOTED: &str = "this application does not say when it had a result to show (noted_us)";
 /// How long a run waits for a result to show: longer than Git's own deadline of 15 s.
 const LIMIT: Duration = Duration::from_secs(30);
+/// How long it waits for the status that follows a change by itself: that one begins only after ten
+/// times what the last one took.
+const FOLLOWS: Duration = Duration::from_secs(180);
+/// And for the rest after a status, ten times what the longest one takes.
+const RESTS: Duration = Duration::from_secs(160);
 /// How often `stats` is read meanwhile, as the waits for rest read it.
 const POLL: Duration = Duration::from_millis(50);
 
@@ -86,36 +91,92 @@ pub(super) fn settled(
     what: &str,
     until: impl Fn(&Value) -> bool,
 ) -> Result<Value, Failure> {
+    settled_within(s, what, LIMIT, until)
+}
+
+/// The same for at most `limit`.
+pub(super) fn settled_within(
+    s: &mut Session,
+    what: &str,
+    limit: Duration,
+    until: impl Fn(&Value) -> bool,
+) -> Result<Value, Failure> {
     let started = Instant::now();
     loop {
         let state = s.state()?;
         if until(&state) {
             return Ok(state);
         }
-        if started.elapsed() > LIMIT {
+        if started.elapsed() > limit {
             return Err(Failure::new(format!(
                 "{what}: not reached within {} s",
-                LIMIT.as_secs()
+                limit.as_secs()
             )));
         }
         thread::sleep(POLL);
     }
 }
 
+/// Whether Git runs nothing in `state`, and is to be asked nothing: no status is to follow by
+/// itself either.
+fn git_rests(state: &Value) -> bool {
+    state["git"]["busy"] == Value::Bool(false)
+        && !state["gitRun"]["pending"].as_bool().unwrap_or(true)
+}
+
+/// Waits for that: the next status is the one that the next input or change has asked then.
+pub(super) fn git_at_rest(s: &mut Session) -> Result<Value, Failure> {
+    settled_within(s, "Git at rest", FOLLOWS, git_rests)
+}
+
+/// [`git_at_rest`], and no status that follows would wait for the rest of the last one.
+pub(super) fn git_rested(s: &mut Session) -> Result<Value, Failure> {
+    settled_within(s, "the rest after Git's last status", RESTS, |state| {
+        git_rests(state) && !state["gitRun"]["rests"].as_bool().unwrap_or(false)
+    })
+}
+
+/// How many results of Git the window took until `state`.
+pub(super) fn applied(state: &Value) -> u64 {
+    state["gitRun"]["applied"].as_u64().unwrap_or(0)
+}
+
+/// How many statuses began until `state`, with or without a result that the window took.
+pub(super) fn begun(state: &Value) -> u64 {
+    state["gitRun"]["begun"].as_u64().unwrap_or(0)
+}
+
 /// Opens the case's project through "Abrir pasta" and waits until the Explorer lists the
-/// `entries` of its folder and the first Git check of the folder ended ([`settled`]).
-fn open_repository(s: &mut Session, entries: usize) -> Result<Value, Failure> {
+/// `entries` of its folder and the first Git check of the folder ended ([`settled`]), which the
+/// run notes, with how long it waited for the watch of the folder. There must be no other.
+pub(super) fn open_repository(
+    s: &mut Session,
+    run: &mut Run,
+    entries: usize,
+) -> Result<Value, Failure> {
     s.click("explorer-pick")?;
-    settled(s, "the project listed and its first Git check", |st| {
+    let opened = settled(s, "the project listed and its first Git check", |st| {
         !st["project"].is_null()
             && st["explorer"]["busy"] == Value::Bool(false)
             && st["explorer"]["rows"]
                 .as_array()
                 .is_some_and(|r| r.len() == entries + 1)
-            && st["git"]["busy"] == Value::Bool(false)
-            && !st["gitRun"]["pending"].as_bool().unwrap_or(true)
+            && git_rests(st)
             && (st["git"]["repo"] == Value::Bool(true) || !st["git"]["error"].is_null())
-    })
+    })?;
+    // An application from before the count says none.
+    if begun(&opened) > 1 {
+        return Err(Failure::new(format!(
+            "the project was asked about more than once as it opened: {}",
+            opened["gitRun"]
+        )));
+    }
+    run.notes.push(format!(
+        "the first Git check of the project, at its opening, which begins once the watch of its \
+         folder is open (`waitUs`): {}",
+        opened["gitRun"]["last"]
+    ));
+    Ok(opened)
 }
 
 /// Adds `value` to the reading `name` of `run`.
@@ -253,7 +314,7 @@ pub(super) fn about_the_file(last: &Value) -> Result<(), Failure> {
 
 /// The application with its Code experience open, its case's project the generated `repository`
 /// ([`open_repository`] opens it), what that repository holds noted.
-fn repository_in(
+pub(super) fn repository_in(
     executable: &Path,
     prepare: Prepare,
     repository: fixtures::Repository,
@@ -289,7 +350,7 @@ fn repository_in(
 }
 
 /// The numbers of the status `last` (`gitRun.last`), each in its reading.
-fn read_status(run: &mut Run, last: &Value) -> Result<(), Failure> {
+pub(super) fn read_status(run: &mut Run, last: &Value) -> Result<(), Failure> {
     let number = |value: &Value, key: &str| {
         value[key].as_u64().ok_or_else(|| {
             Failure::new(format!(
@@ -313,8 +374,8 @@ fn read_status(run: &mut Run, last: &Value) -> Result<(), Failure> {
 /// started, its private copy. A result that is a snapshot must be about the saved file alone,
 /// and show it modified after one save and no more after the next, so each save changes what
 /// is shown; a refusal as a limit fails the run, and so does an `unsupported` one in the
-/// SHA-256 repository; any other is noted. The window at rest includes the status of the whole
-/// project that may follow.
+/// SHA-256 repository; any other is noted. A sample begins once the status of the whole project
+/// that follows the save before it was answered.
 fn git_save_in(
     executable: &Path,
     prepare: Prepare,
@@ -322,11 +383,7 @@ fn git_save_in(
 ) -> Result<Run, Failure> {
     let mut run = Run::default();
     let mut s = repository_in(executable, prepare, repository, &mut run)?;
-    let opened = open_repository(&mut s, repository.entries())?;
-    run.notes.push(format!(
-        "the first Git check of the project, at its opening: {}",
-        opened["gitRun"]["last"]
-    ));
+    let opened = open_repository(&mut s, &mut run, repository.entries())?;
     // None of these repositories passes a limit. The SHA-256 scenario times what reading that
     // format made possible: a refusal of the format fails it. The state names a failure's kind
     // only, and in this generated repository `unsupported` comes only from the configuration,
@@ -357,13 +414,14 @@ fn git_save_in(
         s.wait_for("the change in the document", |st| {
             st["documents"]["tabs"][0][1] == Value::Bool(true)
         })?;
+        git_at_rest(&mut s)?;
         drive::at_rest(&mut s, &mut run, "before the save")?;
-        let applied = s.state()?["gitRun"]["applied"].as_u64().unwrap_or(0);
+        let before = applied(&s.state()?);
         s.press("ctrl-s")?;
         let reached = shown(&mut s, "git")?;
         let state = s.state()?;
         let git_run = &state["gitRun"];
-        if git_run["applied"].as_u64() != Some(applied + 1) {
+        if applied(&state) != before + 1 {
             return Err(Failure::new(format!(
                 "the save's Git result was not the one the window took: {git_run}"
             )));
@@ -392,9 +450,6 @@ fn git_save_in(
         sample(&mut run, index, &reached);
         if index >= ASIDE {
             read(&mut run, "modified", modified.into());
-            // A status of the whole project follows this answer: its frame dims the Git panel.
-            let followed = state["git"]["busy"] == Value::Bool(true);
-            read(&mut run, "followed", followed.into());
             read_status(&mut run, last)?;
         }
     }
@@ -434,18 +489,15 @@ fn git_refresh_in(
         .ok_or_else(|| Failure::new("the case has no project folder"))?;
     std::fs::write(&changed, b"alpha\nbeta\ndelta\n")
         .map_err(|e| Failure::new(format!("{}: {e}", repository.saved())))?;
-    let opened = open_repository(&mut s, repository.entries())?;
-    run.notes.push(format!(
-        "the first Git check of the project, at its opening: {}",
-        opened["gitRun"]["last"]
-    ));
+    open_repository(&mut s, &mut run, repository.entries())?;
     s.click("code-activity-git")?;
     s.wait_for("the Git panel", |st| st["codeActivity"] == "git")?;
     let row = format!(" M {}", repository.saved());
     let mut refused = Vec::new();
     for index in 0..ASIDE + MEASURED {
+        git_at_rest(&mut s)?;
         drive::at_rest(&mut s, &mut run, "before the refresh")?;
-        let applied = s.state()?["gitRun"]["applied"].as_u64().unwrap_or(0);
+        let before = applied(&s.state()?);
         s.click("git-code-refresh")?;
         let reached = shown(&mut s, "git")?;
         let state = s.state()?;
@@ -453,7 +505,7 @@ fn git_refresh_in(
         let last = &git_run["last"];
         // An application from before `scope` says none, and only had this one.
         let whole = last["scope"].as_str().is_none_or(|scope| scope == "full");
-        if git_run["applied"].as_u64() != Some(applied + 1) || !whole {
+        if applied(&state) != before + 1 || !whole {
             return Err(Failure::new(format!(
                 "the window did not take the one status Refresh asked for: {git_run}"
             )));

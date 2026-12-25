@@ -40,7 +40,7 @@ mod news;
 
 use conflict::Conflict;
 use disk::{Reading, Version};
-pub(crate) use disk::{gone, save_known};
+pub(crate) use disk::{gone, is_folder, save_known};
 use news::Told;
 
 /// One document that follows its file.

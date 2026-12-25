@@ -8,7 +8,7 @@ use geppio_core::git::{GitChange, GitError, GitFailure};
 use geppio_fs::path::native as paths;
 
 use super::walk::{Folder, Rule, Worktree, path_of};
-use super::{R, Run, exists, join, settled};
+use super::{GitStore, R, Run, exists, join, settled};
 use crate::i18n::Msg;
 
 /// Why a change cannot be staged or unstaged: its file, the index or its kind.
@@ -24,6 +24,39 @@ pub(super) const OTHER_SPELLING: Msg = Msg::GitStageOtherSpelling;
 pub(super) struct Authority {
     pub(super) metadata: String,
     pub(super) files: HashMap<u64, String>,
+    /// The witness of each file whose comparison was shown since Git was asked about it
+    /// ([`GitStore::asked`]), as it was then. A status that nobody asked for renews the others
+    /// alone.
+    pub(super) compared: HashMap<u64, String>,
+}
+
+impl Authority {
+    /// Whether the file of the change `id`, whose witness is `now`, is the one that the status
+    /// left and, where one was shown, that the comparison did.
+    pub(super) fn holds(&self, id: u64, now: &str) -> bool {
+        let left = self.files.get(&id).is_some_and(|left| left == now);
+        left && self.compared.get(&id).is_none_or(|shown| shown == now)
+    }
+
+    /// What `last` has of comparisons for the changes that still have a witness in `files`.
+    pub(super) fn still_compared(
+        last: Option<Self>,
+        files: &HashMap<u64, String>,
+    ) -> HashMap<u64, String> {
+        let mut compared = last.map(|last| last.compared).unwrap_or_default();
+        compared.retain(|id, _| files.contains_key(id));
+        compared
+    }
+}
+
+impl GitStore {
+    /// The person or the application has Git asked about the whole project: its answer holds for
+    /// every file, whatever a comparison showed of it.
+    pub(crate) fn asked(&mut self) {
+        if let Some(authority) = self.authority.as_mut() {
+            authority.compared.clear();
+        }
+    }
 }
 
 /// The folders of a walk, by their names from the root.
@@ -49,7 +82,7 @@ impl Run<'_> {
         stage: bool,
     ) -> R<()> {
         if metadata != authority.metadata
-            || Some(&self.action_witness(root, &change.name)?) != authority.files.get(&change.id)
+            || !authority.holds(change.id, &self.action_witness(root, &change.name)?)
         {
             return Err(GitFailure::stale());
         }
@@ -178,5 +211,26 @@ impl Run<'_> {
             }
         }
         Ok(witnesses)
+    }
+}
+
+/// What a view test, whose replies are scripted, says and asks of a comparison.
+#[cfg(test)]
+impl GitStore {
+    /// A comparison showed a file.
+    pub(crate) fn compares(&mut self) {
+        let mut authority = self.authority.take().unwrap_or_else(|| Authority {
+            metadata: String::new(),
+            files: HashMap::new(),
+            compared: HashMap::new(),
+        });
+        authority.compared.insert(1, String::new());
+        self.authority = Some(authority);
+    }
+
+    /// Whether what it showed still holds.
+    pub(crate) fn still_compares(&self) -> bool {
+        let authority = self.authority.as_ref();
+        authority.is_some_and(|authority| !authority.compared.is_empty())
     }
 }

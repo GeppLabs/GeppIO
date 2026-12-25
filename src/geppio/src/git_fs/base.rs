@@ -27,7 +27,7 @@ use super::{Kind, R, Root, Run, Timed, bounded_read, exists, host, inspect, join
 pub(super) const INFO: [&str; 2] = ["info/exclude", "info/attributes"];
 
 /// The metadata that steers Git beside the references' folders.
-const STEERING: [&str; 7] = [
+pub(super) const STEERING: [&str; 7] = [
     "HEAD",
     "index",
     "config",

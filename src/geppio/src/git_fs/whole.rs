@@ -5,10 +5,17 @@
 //! for new files only when its own file is one: that search goes through every folder of the
 //! project, and the rows of the tracked files are the same without it.
 //!
+//! A row that is shown and says the same again keeps its token, and while all is the same so does
+//! the snapshot ([`GitStore::publish`]). So the views stay as they are, with who stands on a row.
+//!
 //! [`Limits::output`]: super::Limits::output
+use std::sync::Arc;
+
+use geppio_core::explorer::NodeId;
 use geppio_core::git::format::ObjectFormat;
+use geppio_core::git::merge::keep_tokens;
 use geppio_core::git::status::{Answer, Keep, parse};
-use geppio_core::git::{GitChange, GitError};
+use geppio_core::git::{GitChange, GitError, GitSnapshot, GitStatus};
 
 use super::refs::Head;
 use super::{GitStore, R, Run, STATUS, Worktree};
@@ -26,6 +33,24 @@ pub(super) struct OneFile<'a> {
     /// Whether it can be a file that the index does not have, the only one with a row that Git
     /// has to look for.
     pub(super) new: bool,
+}
+
+impl GitStore {
+    /// The snapshot of the root `id`, if the last one was its.
+    fn last(&self, id: NodeId) -> Option<&Arc<GitSnapshot>> {
+        let (held, snapshot) = self.status.as_ref()?;
+        (*held == id).then_some(snapshot)
+    }
+
+    /// Keeps `status` as the snapshot of the root `id`, shared with who asked for it: the one
+    /// there is, by its address too, where it says the same.
+    pub(super) fn publish(&mut self, id: NodeId, status: GitStatus) -> Arc<GitSnapshot> {
+        let same = self.last(id).filter(|held| *held.status() == status);
+        let snapshot = same.cloned();
+        let snapshot = snapshot.unwrap_or_else(|| Arc::new(GitSnapshot::new(status)));
+        self.status = Some((id, snapshot.clone()));
+        snapshot
+    }
 }
 
 impl Run<'_> {
@@ -47,7 +72,12 @@ impl Run<'_> {
         };
         let head = self.told(&mut store.known, (answer.oid, answer.branch), format)?;
         self.timing.mark(Phase::Setup);
-        Ok((head, answer.changes, answer.more))
+        let mut changes = answer.changes;
+        if let Some(held) = store.last(self.root.id) {
+            keep_tokens(&held.status().changes, &mut changes);
+        }
+        self.timing.mark(Phase::Parse);
+        Ok((head, changes, answer.more))
     }
 
     /// Every row of `file` in the status of the whole project, as its own name or as a

@@ -162,6 +162,7 @@ impl Run<'_> {
         let authority = store.authority.as_mut().ok_or(NOT_ALONE)?;
         for row in held.changes.iter().filter(|c| asked(c)) {
             authority.files.remove(&row.id);
+            authority.compared.remove(&row.id);
         }
         authority.files.extend(witnesses);
         // The same rows are the same snapshot, by its address too: nobody makes anything again

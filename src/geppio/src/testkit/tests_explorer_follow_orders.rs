@@ -655,7 +655,7 @@ fn at_rest_there_is_no_timer_and_no_frame(cx: &mut TestAppContext) {
                 (What::Modified, "notes.txt"),
                 (What::Modified, "src"),
                 (What::Added, r".git\index.lock"),
-                (What::RenamedTo, ".git"),
+                (What::Modified, ".git"),
             ],
         );
         assert_eq!(app.frames_requested(), frames);

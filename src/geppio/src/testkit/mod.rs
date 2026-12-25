@@ -54,6 +54,8 @@ mod tests_git;
 #[cfg(test)]
 mod tests_git_fit;
 #[cfg(test)]
+mod tests_git_follow;
+#[cfg(test)]
 mod tests_git_held;
 #[cfg(test)]
 mod tests_git_many;
@@ -166,10 +168,16 @@ pub fn temp_folder() -> PathBuf {
 /// of it never depends on two files made in the same step of the clock.
 #[cfg(windows)]
 pub(crate) fn set_created(path: &std::path::Path) {
+    let years_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    set_created_at(path, years_ago);
+}
+
+/// Gives the file at `path` the creation time `created`.
+#[cfg(windows)]
+pub(crate) fn set_created_at(path: &std::path::Path, created: std::time::SystemTime) {
     use std::os::windows::fs::FileTimesExt as _;
     let file = std::fs::File::options().write(true).open(path);
-    let years_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
-    file.and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(years_ago)))
+    file.and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(created)))
         .expect("a creation time for a file of the test");
 }
 

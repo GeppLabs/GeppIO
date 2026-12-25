@@ -36,6 +36,9 @@ pub(super) const FOLDERS: [&str; 6] = [
 pub(super) const ELSEWHERE: [&str; 3] = ["commondir", "gitdir", "shallow"];
 /// What puts other commits in the place of the ones named.
 pub(super) const REPLACES: [&str; 2] = ["info/grafts", "refs/replace"];
+/// What names another object folder.
+pub(super) const ALTERNATES: [&str; 2] =
+    ["objects/info/alternates", "objects/info/http-alternates"];
 
 /// The private folder of an operation and what was read to make it.
 pub(super) struct Private {
@@ -101,8 +104,7 @@ impl Run<'_> {
                 return Err(GitFailure::with(GitError::Unsupported, GitReason::Layout));
             }
         }
-        let alternates = ["objects/info/alternates", "objects/info/http-alternates"];
-        for name in REPLACES.into_iter().chain(alternates) {
+        for name in REPLACES.into_iter().chain(ALTERNATES) {
             if exists(&join(&git, name))? {
                 return Err(GitFailure::with(GitError::Unsupported, GitReason::Metadata));
             }

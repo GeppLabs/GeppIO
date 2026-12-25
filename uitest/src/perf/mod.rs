@@ -10,7 +10,8 @@
 //!   [`explorer`], the Explorer's large project (a folder of 20,000 files listed and
 //!   scrolled, a file created and renamed in it, the memory of the nodes it holds, and a tree
 //!   at the Explorer's ceiling listed, refreshed, unfolded and scrolled); [`follow`], what
-//!   another program does: it writes the file of an open tab, or changes a folder of the tree.
+//!   another program does: it writes the file of an open tab, changes a folder of the tree or a
+//!   file of a repository, or builds in a folder that Git ignores.
 //! - [`drive`]: a timed command between two `stats` readings at rest, and what scenarios
 //!   share.
 //! - [`fixtures`]: the generated projects.

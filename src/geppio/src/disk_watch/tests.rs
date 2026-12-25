@@ -83,7 +83,7 @@ const SRC: NodeId = NodeId(2);
 const UI: NodeId = NodeId(5);
 
 /// The project's folder, `src` and `src\ui`, whose entries show.
-fn folders() -> HashMap<NodeId, String> {
+pub(super) fn folders() -> HashMap<NodeId, String> {
     let shown = [(ROOT, ""), (SRC, "src"), (UI, r"src\ui")];
     shown.map(|(id, path)| (id, path.to_owned())).into()
 }
@@ -213,11 +213,7 @@ fn every_folder_that_shows_is_named_when_the_names_are_not_known() {
 #[test]
 fn what_waits_to_be_taken_wakes_nobody_again() {
     let watching = unopened(&files());
-    let woken = || {
-        let mut wait = watching.shared.signal.wait();
-        let asked = &mut Context::from_waker(Waker::noop());
-        Pin::new(&mut wait).poll(asked).is_ready()
-    };
+    let woken = || woken(&watching);
     watching.show(&folders());
     assert!(!woken());
     watching.opens();
@@ -239,8 +235,15 @@ fn what_waits_to_be_taken_wakes_nobody_again() {
     assert_eq!(heard[&SRC], names(&all), "nothing of it is lost");
 }
 
+/// Whether the interface was woken since the last call.
+pub(super) fn woken(watching: &Watching) -> bool {
+    let mut wait = watching.shared.signal.wait();
+    let asked = &mut Context::from_waker(Waker::noop());
+    Pin::new(&mut wait).poll(asked).is_ready()
+}
+
 /// A folder that nobody opens, for the rules that need no system.
-fn unopened(files: &[File]) -> Watching {
+pub(super) fn unopened(files: &[File]) -> Watching {
     let identity = Identity {
         volume_serial: 1,
         file_index: 2,
@@ -300,23 +303,26 @@ fn a_watch_dropped_while_it_opens_is_not_followed() {
     assert_eq!(shared.lock().heard, BTreeSet::new());
 }
 
-/// A folder that cannot be followed, here one that is not there: the watch is over, and no
-/// document is named, since nothing is known to have changed.
+/// A folder that cannot be followed, here one that is not there: the watch is over, and names
+/// nothing, since nothing is known to have changed. Who waits for it to open is told.
 #[test]
 fn a_refused_watch_is_over_and_names_nothing() {
     let refused = unopened(&files());
+    assert!(refused.is_opening());
     refused.run();
     let start = Instant::now();
-    while !refused.is_over() {
-        assert!(start.elapsed() < BOUND, "it is followed");
+    while !woken(&refused) {
+        assert!(start.elapsed() < BOUND, "nobody is told");
         std::thread::yield_now();
     }
+    assert!(refused.is_over() && !refused.is_opening());
     assert_eq!(refused.take(), BTreeSet::new());
+    assert_eq!(refused.told(), Told::Nothing);
 }
 
 /// The watches of real folders, each on its thread.
 #[cfg(windows)]
-mod real {
+pub(super) mod real {
     use std::path::Path;
     use std::sync::Weak;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -340,8 +346,8 @@ mod real {
     }
 
     /// A project folder with `src\ui\main.rs` and `notes.txt`, followed for both.
-    struct Followed {
-        watching: Watching,
+    pub(in crate::disk_watch) struct Followed {
+        pub(in crate::disk_watch) watching: Watching,
         signal: Arc<Signal>,
         woken: Arc<Woken>,
         project: Profile,
@@ -349,7 +355,7 @@ mod real {
 
     impl Followed {
         /// Follows the folder, and takes what its start names.
-        fn new() -> Self {
+        pub(in crate::disk_watch) fn new() -> Self {
             let project = Profile::create();
             let ui = project.0.join("src").join("ui");
             std::fs::create_dir_all(&ui).expect("a folder of the test");
@@ -357,19 +363,12 @@ mod real {
             std::fs::write(project.0.join("notes.txt"), "alpha\n").expect("another one");
             let path = project.0.to_str().map(str::to_owned);
             let path = path.expect("a Unicode folder");
-            let identity = geppio_platform::file_identity(&path).expect("the folder");
-            let folder = Folder {
-                path,
-                identity,
-                reach: Reach::Subtree,
-            };
             let signal = Arc::new(Signal::default());
             let woken = Arc::new(Woken {
                 times: AtomicUsize::new(0),
                 thread: std::thread::current(),
             });
-            let watching = Watching::new(folder, &files(), signal.clone());
-            watching.run();
+            let watching = Watching::real(&path, &files(), signal.clone());
             let followed = Self {
                 watching,
                 signal,
@@ -381,12 +380,17 @@ mod real {
             followed
         }
 
-        fn folder(&self) -> &Path {
+        pub(in crate::disk_watch) fn folder(&self) -> &Path {
             &self.project.0
         }
 
+        /// How often the interface was woken.
+        pub(in crate::disk_watch) fn times(&self) -> usize {
+            self.woken.times.load(Ordering::SeqCst)
+        }
+
         /// Whether the interface has nothing to take; it is woken by the next thing.
-        fn is_quiet(&self) -> bool {
+        pub(in crate::disk_watch) fn is_quiet(&self) -> bool {
             let waker = Waker::from(self.woken.clone());
             let mut wait = self.signal.wait();
             Pin::new(&mut wait)
@@ -395,7 +399,7 @@ mod real {
         }
 
         /// Waits until the interface is woken, and takes what is there.
-        fn heard(&self) -> BTreeSet<DocumentId> {
+        pub(in crate::disk_watch) fn heard(&self) -> BTreeSet<DocumentId> {
             let start = Instant::now();
             while self.is_quiet() {
                 assert!(start.elapsed() < BOUND, "nothing was heard");
@@ -405,18 +409,16 @@ mod real {
         }
 
         /// Lets go of the folder and waits until its thread ended.
-        fn ends(self) {
-            let thread = Arc::downgrade(&self.watching.shared);
+        pub(in crate::disk_watch) fn ends(self) {
             let Self {
                 watching, project, ..
             } = self;
-            drop(watching);
-            ends(&thread);
+            watching.lets_go();
             drop(project);
         }
     }
 
-    fn write(path: &Path, text: &str) {
+    pub(in crate::disk_watch) fn write(path: &Path, text: &str) {
         std::fs::write(path, text).expect("a file of another program");
     }
 
@@ -425,9 +427,8 @@ mod real {
     #[test]
     fn changes_elsewhere_in_the_project_wake_nothing() {
         let followed = Followed::new();
-        let woken = || followed.woken.times.load(Ordering::SeqCst);
         assert!(followed.is_quiet());
-        let before = woken();
+        let before = followed.times();
         let out = followed.folder().join("out");
         std::fs::create_dir(&out).expect("a folder of another program");
         let ui = followed.folder().join("src").join("ui");
@@ -441,7 +442,7 @@ mod real {
         // The answers come in order: once this one is heard, all of the above was filtered.
         write(&followed.folder().join("notes.txt"), "beta\n");
         assert_eq!(followed.heard(), BTreeSet::from([NOTES]));
-        assert_eq!(woken(), before + 1);
+        assert_eq!(followed.times(), before + 1);
         followed.ends();
     }
 
@@ -482,9 +483,8 @@ mod real {
             heard
         };
         fence("first.txt");
-        let woken = || followed.woken.times.load(Ordering::SeqCst);
         assert!(followed.is_quiet());
-        let before = woken();
+        let before = followed.times();
         for n in 0..1_000 {
             write(&out.join(format!("{n}.o")), "object");
             if n % 10 == 0 {
@@ -495,7 +495,7 @@ mod real {
         assert!(followed.is_quiet(), "nothing of it matters");
         let heard = fence("last.txt");
         assert_eq!(heard, HashMap::from([(UI, names(&[("last.txt", true)]))]));
-        assert_eq!(woken(), before + 1);
+        assert_eq!(followed.times(), before + 1);
         followed.ends();
     }
 
@@ -571,7 +571,7 @@ mod real {
     }
 
     /// Waits until the thread that shares `state` ended.
-    fn ends(state: &Weak<Shared>) {
+    pub(in crate::disk_watch) fn ends(state: &Weak<Shared>) {
         let start = Instant::now();
         while state.upgrade().is_some() {
             assert!(start.elapsed() < BOUND, "the thread still runs");

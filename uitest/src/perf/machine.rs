@@ -12,6 +12,7 @@ use std::{path::Path, time::SystemTime};
 use serde_json::{Map, Value, json};
 
 use super::{fresh, tools};
+use crate::Failure;
 
 /// The machine facts, as one PowerShell command line: statements separated by `;`, single
 /// quotes only, fixed reasons for what fails, the native tool's output read before the
@@ -141,6 +142,20 @@ pub fn machine() -> (Value, Vec<String>) {
             facts(Err(&failure.reason)),
             vec![format!("{}: {}", failure.reason, failure.detail)],
         ),
+    }
+}
+
+/// How long all the threads of the process `id` have run until now, in microseconds. Reading it
+/// costs that process nothing.
+pub fn processor_us(id: u32) -> Result<u64, Failure> {
+    let time = format!("(Get-Process -Id {id}).TotalProcessorTime.Ticks / 10");
+    let asked = format!("$ErrorActionPreference = 'Stop'; @{{ us = {time} }} | ConvertTo-Json");
+    let told = tools::powershell(&asked).map(|told| told["us"].as_f64());
+    match told {
+        Ok(Some(us)) => Ok(us as u64),
+        Ok(None) => Err(Failure::new("the system does not say the processor time")),
+        // The tool's own words stay out of a result.
+        Err(failure) => Err(Failure::new(failure.reason)),
     }
 }
 

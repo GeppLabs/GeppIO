@@ -346,7 +346,7 @@ async fn wait_idle(
                 let state = workbench.app_state(now, window, cx);
                 let mut reasons = super::busy_reasons(workbench.automation.animating, &state);
                 // A Git query deferred until the disk is free starts on the next frame.
-                if workbench.git_wants_drain() {
+                if workbench.git_wants_drain(crate::disk_follow::disk_now(cx)) {
                     reasons.push("git");
                 }
                 reasons

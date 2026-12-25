@@ -1051,7 +1051,7 @@ impl Workbench {
             // `.explorer-git-status`: the session's state for this root and "Atualizar".
             let git = &self.git;
             let status = git.status_of(Some(root.id));
-            let line = git::labels::explorer_line(git.busy, git.error.as_ref(), status);
+            let line = git::labels::explorer_line(git.occupied(), git.error.as_ref(), status);
             let title = git::labels::explorer_title(git.error.as_ref());
             let max = (height * 0.2).min(64.0);
             let refresh = button("explorer-git-refresh")

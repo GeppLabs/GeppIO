@@ -354,9 +354,21 @@ pub const GIT_HUGE: Repository = Repository {
     references: 0,
 };
 
+/// 20,000 files in 40 folders.
+pub const GIT_FOLLOWED: Repository = Repository {
+    folders: 40,
+    files: 500,
+    bytes: 1_000,
+    packed: true,
+    format: SHA1,
+    nested: 0,
+    references: 0,
+};
+
 // Each folder of these repositories holds at most 512 files, so the Explorer's listing stays
 // small; the large repository is packed, as Git leaves one of its size.
 const _: () = assert!(GIT_SMALL.files <= 512 && GIT_LARGE.files <= 512);
+const _: () = assert!(GIT_FOLLOWED.files <= 512);
 const _: () = assert!(!GIT_SMALL.packed && GIT_LARGE.packed);
 
 /// A generated repository: `folders` folders `d0`, `d1`… of `files` files each, of `bytes`
@@ -526,6 +538,25 @@ pub fn git_folders(folder: &Path) -> Result<(), Failure> {
 /// The repository of 100,000 files in 10,000 folders inside one another.
 pub fn git_huge(folder: &Path) -> Result<(), Failure> {
     repository(folder, GIT_HUGE)
+}
+
+/// The repository of 20,000 files in 40 folders.
+pub fn git_followed(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_FOLLOWED)
+}
+
+/// The folders of [`git_built`] that Git ignores: one that a build wrote in, and one that it is
+/// still to make.
+pub const BUILT: [&str; 2] = ["target", "made"];
+
+/// The repository of about 1,000 files, with a folder that Git ignores and a build wrote in.
+pub fn git_built(folder: &Path) -> Result<(), Failure> {
+    repository(folder, GIT_SMALL)?;
+    // Git made one of its own.
+    let exclude = folder.join(".git").join("info").join("exclude");
+    let rules = BUILT.map(|name| format!("/{name}/\n")).concat();
+    std::fs::write(&exclude, rules).map_err(|e| Failure::new(format!("info/exclude: {e}")))?;
+    write(folder, &format!("{}/main.o", BUILT[0]), b"object")
 }
 
 /// The repository of about 1,000 files and 10 MiB of loose objects, in SHA-256.

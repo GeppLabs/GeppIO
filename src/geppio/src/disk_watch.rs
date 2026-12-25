@@ -1,44 +1,57 @@
-//! Hearing that a program may have changed the file of an open document, or what a folder of the
-//! Explorer's tree holds. [`Watching`] follows one folder ([`geppio_platform::watch`]) on a thread
-//! of its own, which sleeps while nothing changes there.
+//! Hearing that a program may have changed the file of an open document, what a folder of the
+//! Explorer's tree holds, or what Git says of the project. [`Watching`] follows one folder
+//! ([`geppio_platform::watch`]) on a thread of its own, which sleeps while nothing changes there.
 //!
 //! - The thread filters **before** it wakes the interface: only a change at an open file, or of
-//!   a folder above one, matters ([`concerned`]), and an entry that came or went in a folder whose
-//!   entries show ([`folders`]). A build that writes thousands of files elsewhere in the project
-//!   wakes nothing here.
+//!   a folder above one, matters ([`concerned`]), an entry that came or went in a folder whose
+//!   entries show ([`folders`]), and the first change that a status may tell since the last one
+//!   began ([`git`]). A build that writes thousands of files in a folder that Git ignores wakes
+//!   nothing here.
 //! - A change is a hint and nothing else: it says which documents' files and which folders are to
-//!   be looked at ([`crate::document_follow`], [`crate::explorer_follow`]). The few names that go
-//!   with a folder are forgotten once it was looked at; none is shown or logged.
+//!   be looked at ([`crate::document_follow`], [`crate::explorer_follow`]), and that Git is to be
+//!   asked ([`crate::git_queue`]). The few names that go with a folder are forgotten once it was
+//!   looked at; none is shown or logged.
 //! - When the names are not known (too much at once), when the watch ends or has just started,
-//!   every document and every folder is to be looked at: what happened before the watch, or
-//!   without it, is found by looking.
+//!   every document and every folder is to be looked at, and Git asked: what happened before the
+//!   watch, or without it, is found by looking.
 //! - A watch that ended, or that this drive refused, is not tried again here: what it was for is
 //!   looked at when the window becomes active, and the watch is started again then.
+//! - A watch that is open, or was refused, says so: the first status of a project waits for that
+//!   ([`crate::git_queue::following`]).
 //! - Nothing waits for the thread's end. A drive that stopped answering would keep whoever
 //!   waits, and the folder is released with the thread.
 //!
 //! While a folder is watched the system refuses to rename the folders above it (not the folder,
 //! nor anything in it). So a file of the project is followed from the project's folder, and only
 //! a file outside it from its own.
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use geppio_core::document::registry::DocumentId;
 use geppio_core::explorer::{Names, NodeId};
+use geppio_core::git::left_out::LeftOut;
 use geppio_platform::watch::{Change, Reach, What};
 use geppio_platform::{Identity, WatchStop, Watched, watch_folder};
 
+use crate::document_follow;
 use crate::host_fs::verbatim;
 use crate::signal::Signal;
 
 mod folders;
+mod git;
 mod paths;
 use folders::Heard;
+use git::Git;
+pub(crate) use git::Told;
 use paths::{Below, Reported};
 
 /// The pause between two answers of a watch: many changes in the folder make few answers.
 const APART: Duration = Duration::from_millis(50);
+
+/// How many paths may be asked about for one answer: what the watch heard waits until they are.
+const ASKED: usize = 1_000;
 
 /// A folder to follow: where it is, which folder it is, and how deep.
 #[derive(Clone, PartialEq)]
@@ -76,6 +89,8 @@ struct State {
     heard: BTreeSet<DocumentId>,
     /// The folders whose entries may have changed, until the interface takes them.
     changed: HashMap<NodeId, Names>,
+    /// What is heard for Git, in the project's folder.
+    git: Option<Git>,
     turn: Turn,
     stop: Option<WatchStop>,
 }
@@ -84,6 +99,8 @@ struct State {
 struct Shared {
     state: Mutex<State>,
     signal: Arc<Signal>,
+    /// The path of the watched folder.
+    root: String,
 }
 
 /// A folder followed for some open documents and for the Explorer's tree, until it is dropped.
@@ -111,13 +128,19 @@ impl Watching {
             shown: Arc::default(),
             heard: BTreeSet::new(),
             changed: HashMap::new(),
+            // The project's is the only one followed with all that is in it.
+            git: (folder.reach == Reach::Subtree).then(Git::default),
             turn: Turn::Opening,
             stop: None,
         };
-        let state = Mutex::new(state);
+        let shared = Shared {
+            state: Mutex::new(state),
+            signal,
+            root: folder.path.clone(),
+        };
         Self {
             folder,
-            shared: Arc::new(Shared { state, signal }),
+            shared: Arc::new(shared),
         }
     }
 
@@ -177,6 +200,34 @@ impl Watching {
         std::mem::take(&mut self.shared.lock().heard)
     }
 
+    /// What was heard for Git since the last status of the whole project began.
+    pub(crate) fn told(&self) -> Told {
+        let state = self.shared.lock();
+        state.git.as_ref().map(|git| git.told).unwrap_or_default()
+    }
+
+    /// A status of the whole project begins: it tells what was heard until now.
+    pub(crate) fn status_begins(&self) {
+        if let Some(git) = self.shared.lock().git.as_mut() {
+            git.told = Told::Nothing;
+        }
+    }
+
+    /// A status told that Git looks at nothing in `folders`: what happens there is not heard for
+    /// it from now on. Returns the last ones, to be freed off the interface's thread: what happened
+    /// in one that is not among the new ones was not heard.
+    pub(crate) fn leave_out(&self, folders: Arc<LeftOut>) -> Arc<LeftOut> {
+        match self.shared.lock().git.as_mut() {
+            Some(git) => std::mem::replace(&mut git.left_out, folders),
+            None => folders,
+        }
+    }
+
+    /// Whether the thread is still opening the folder.
+    pub(crate) fn is_opening(&self) -> bool {
+        self.shared.lock().turn == Turn::Opening
+    }
+
     /// Whether nothing is heard from this folder any more.
     pub(crate) fn is_over(&self) -> bool {
         self.shared.lock().turn == Turn::Over
@@ -203,8 +254,7 @@ impl Shared {
         let open = |path: String| watch_folder(&path, folder.identity, folder.reach, APART).ok();
         let opened = verbatim(&folder.path).ok().and_then(open);
         let Some((mut watch, stop)) = opened else {
-            self.lock().turn = Turn::Over;
-            return;
+            return self.refused();
         };
         if !self.opened(Some(stop)) {
             return;
@@ -235,39 +285,64 @@ impl Shared {
         true
     }
 
-    /// Names the documents and the folders that `changes` concern.
+    /// The folder cannot be followed: who waits for its watch goes on without one.
+    fn refused(&self) {
+        self.lock().turn = Turn::Over;
+        self.signal.notify();
+    }
+
+    /// Names the documents and the folders that `changes` concern, and says whether Git's status
+    /// may tell one of them.
     fn hear<'a>(&self, changes: impl Iterator<Item = Change<'a>>) {
         // Compared outside the lock: the interface never waits for a long answer.
-        let (places, shown) = {
+        let (places, shown, left_out) = {
             let state = self.lock();
-            (state.places.clone(), state.shown.clone())
+            let left_out = state.git.as_ref().map(|git| git.left_out.clone());
+            (state.places.clone(), state.shown.clone(), left_out)
         };
         let (mut documents, mut entries) = (BTreeSet::new(), Heard::of(&shown));
+        // These changes alone: a status that begins meanwhile tells what was told before them.
+        let mut told = Told::Nothing;
+        let left = Cell::new(ASKED);
         for change in changes {
             documents.extend(concerned(&change, &places));
             entries.hear(&change);
+            if let Some(left_out) = &left_out {
+                told = told.or(&change, left_out, |path| self.is_folder(path, &left));
+            }
         }
-        let folders = entries.folders();
-        self.name(self.lock(), documents, folders);
+        self.name(self.lock(), documents, entries.folders(), told);
     }
 
-    /// Names every document and every folder that is followed; `turn` is where the thread is from
-    /// now on.
+    /// Whether a folder is at `path`, below the watched one. The folders on the way are asked about
+    /// first, from the drive down, for the watched one can have been moved and a link be at its old
+    /// place. Of the paths that may be asked about it takes its own from `left`; without enough of
+    /// them nothing is asked, and the change counts.
+    fn is_folder(&self, path: &str, left: &Cell<usize>) -> bool {
+        let path = format!(r"{}\{path}", self.root.trim_end_matches('\\'));
+        let after = left.get().checked_sub(path.split('\\').count());
+        left.set(after.unwrap_or_default());
+        after.is_some() && document_follow::is_folder(&path)
+    }
+
+    /// Names every document and every folder that is followed, and Git; `turn` is where the thread
+    /// is from now on.
     fn name_all(&self, mut state: MutexGuard<'_, State>, turn: Turn) {
         state.turn = turn;
         let documents = state.places.iter().map(|place| place.document).collect();
         let shown = state.shown.iter();
         let folders = shown.map(|one| (one.folder, Names::default())).collect();
-        self.name(state, documents, folders);
+        self.name(state, documents, folders, Told::Something);
     }
 
-    /// Adds `documents` and `folders` to what the interface takes, and wakes it only when one of
-    /// them does not wait there already.
+    /// Adds `documents`, `folders` and what was `told` for Git to what the interface takes, and
+    /// wakes it only when one of them does not wait there already.
     fn name(
         &self,
         mut state: MutexGuard<'_, State>,
         documents: BTreeSet<DocumentId>,
         folders: HashMap<NodeId, Names>,
+        told: Told,
     ) {
         let waiting = |state: &State| state.heard.len() + state.changed.len();
         let before = waiting(&state);
@@ -275,7 +350,11 @@ impl Shared {
         for (id, names) in folders {
             state.changed.entry(id).or_default().extend(names);
         }
-        let more = waiting(&state) > before;
+        let mut more = waiting(&state) > before;
+        if let Some(git) = state.git.as_mut().filter(|git| told > git.told) {
+            git.told = told;
+            more = true;
+        }
         drop(state);
         if more {
             self.signal.notify();
@@ -318,6 +397,11 @@ impl Watching {
         assert!(self.shared.opened(None));
     }
 
+    /// The folder cannot be followed, as its thread says it.
+    pub(crate) fn refuses(&self) {
+        self.shared.refused();
+    }
+
     /// The watch reports `changes`, as its thread hears them.
     pub(crate) fn hears(&self, changes: &[(What, &str)]) {
         let change = |&(what, path): &(What, _)| Change { what, path };
@@ -331,6 +415,28 @@ impl Watching {
 
     pub(crate) fn ends(&self) {
         assert!(!self.shared.goes_on(Watched::Ended));
+    }
+}
+
+#[cfg(all(test, windows))]
+impl Watching {
+    /// Follows the real folder at `path` with all that is in it, for `files`, on its thread.
+    pub(crate) fn real(path: &str, files: &[File], signal: Arc<Signal>) -> Self {
+        let folder = Folder {
+            path: path.to_owned(),
+            identity: geppio_platform::file_identity(path).expect("the folder"),
+            reach: Reach::Subtree,
+        };
+        let watching = Self::new(folder, files, signal);
+        watching.run();
+        watching
+    }
+
+    /// Lets go of the folder and waits until its thread ended.
+    pub(crate) fn lets_go(self) {
+        let thread = Arc::downgrade(&self.shared);
+        drop(self);
+        tests::real::ends(&thread);
     }
 }
 

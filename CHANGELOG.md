@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.96
+
+- What Git says of the project follows the disk. When another program changes a file, commits, stages or switches to another branch, the letters in the Explorer, the Git panel and the branch in the status bar show it by themselves, a little over a second later. "Refresh Git" is no longer needed for that.
+- Nothing closes when that happens, and the keyboard stays where it is. The check shows nothing while it runs, waits while Edit is on or a file is being opened or saved, and gives way to whatever you ask for: a comparison, a stage or "Refresh Git" no longer waits for one that GeppIO started by itself. An open comparison stays, and the check waits until you close it. The history that is open stays as it is; when the branch has another commit by then, asking it for more says that the history changed, as before.
+- The row of the Git panel that the keyboard is on stays under it after any check, as long as it says the same of its file. Before, each check of the whole project took the keyboard away from it.
+- What a program writes in a folder that Git ignores, such as what a build puts out, or in a submodule, starts no check, once a check knows that folder. While a program goes on changing other files, GeppIO checks the project for about a tenth of the time at most, so in a large project the letters come later. While a program changes files faster than a check can end, the letters stay as they were; once it is done they can take half a minute, or longer in a large project. Nothing is checked while nothing changes, nor while the window is minimised.
+- When a project was too large for Git to check, a `.gitignore` that another program writes has GeppIO check it again. Before, only one saved in GeppIO did.
+- Known limits: a file that Git ignores by its own name, in a folder that it does not ignore, starts a check like any other file. On a drive that says it cannot report changes, GeppIO checks when you come back to the window.
+- The rest is test tooling: two application cases go on with what another program does, and there are timed runs of it, described in the test guide.
+
 ## 0.2.0-beta.95
 
 - A name can hold a character that is not seen and turns the direction of the text after it: `photo`, U+202E and `gpj.exe` would be read as `photoexe.jpg`. GeppIO shows such a character as the mark � in the names and texts that come from outside: files, folders, projects, branches and authors, paths, the results of a search and the preview of a replacement, a commit's subject and message, a project's reports, the names of layouts and bars, and what stands inside a message, a question or a tooltip. The rest of the text keeps its order. A screen reader is given the mark in these names too; as the text of a field or of the editor it still gets the character itself. In 0.2.0-beta.94 such a character turned the text there; before that version it did nothing. The editor, the text fields and the consents already showed the mark, the comparison shows the character's number in a box, and the terminal leaves it out.
