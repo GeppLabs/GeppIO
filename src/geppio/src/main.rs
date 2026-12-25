@@ -59,6 +59,7 @@ mod i18n;
 mod identity;
 mod keymap;
 mod labels;
+mod layers;
 mod layout_store;
 mod maximize_view;
 mod options;

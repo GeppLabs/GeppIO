@@ -216,7 +216,7 @@ fn rect(element: &Value) -> Option<[f64; 4]> {
     Some([at(0)?, at(1)?, at(2)?, at(3)?])
 }
 
-/// The elements of `tree` whose id starts with `prefix`, in paint order.
+/// The elements of `tree` whose id starts with `prefix`, in the answer's order.
 fn elements_with<'a>(tree: &'a Value, prefix: &'a str) -> impl Iterator<Item = &'a Value> {
     tree["elements"]
         .as_array()

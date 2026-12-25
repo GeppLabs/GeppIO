@@ -4,13 +4,15 @@
 //! its grants file, record types that hold no value type of the JSON library, libraries that
 //! name no product and hold all their code in their own folders, Rust files that these checks
 //! read as the compiler does, messages of the interface said through the library's one way,
-//! and the absence of cargo configuration directories. The libraries' files are GeppUI's,
-//! beside the repository ([`crate::sibling`]).
+//! paint priorities set only by the library's layer stack, and the absence of cargo
+//! configuration directories. The libraries' files are GeppUI's, beside the repository
+//! ([`crate::sibling`]).
 
 mod containment;
 mod directions;
 mod engine;
 mod host;
+mod layers;
 mod libraries;
 mod lockfiles;
 mod manifests;
@@ -131,6 +133,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_terminal_modules(path, text));
         violations.extend(sources::check_model_disk(path, text));
         violations.extend(sources::check_messages(path, text));
+        violations.extend(layers::check_paint_priorities(path, text));
         violations.extend(containment::check_source(path, text));
         violations.extend(purity::check_pure(path, text));
         violations.extend(host::check_host(path, text));

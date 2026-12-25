@@ -38,7 +38,7 @@ pub fn build(tree: &Value, state: &Value, fields: &[&str]) -> Value {
         selected.insert((*path).to_owned(), field(state, path).clone());
     }
     let mut state = Value::Object(selected);
-    // Random record ids (new bars, saved compositions) become `<uuid-n>` in paint order, before
+    // Random record ids (new bars, saved compositions) are `<uuid-n>` in the tree's order, before
     // the elements are sorted by id.
     let mut seen = Vec::new();
     elements
@@ -123,7 +123,7 @@ fn number_uuids(value: &mut Value, seen: &mut Vec<String>) {
 
 /// The Git panel's ids end with the number of a change, of a commit or of a commit's file, which
 /// grows with each answer of Git. Such an id's `<change-n>`, `<commit-n>` or `<file-n>` counts
-/// them in paint order instead, so a recorded result does not depend on how many times Git was
+/// them in the tree's order instead, so a recorded result does not depend on how many times Git was
 /// asked before; the rows of one change, and its actions, have the same.
 fn number_git(elements: &mut [Value]) {
     let mut seen: Vec<(&str, String)> = Vec::new();

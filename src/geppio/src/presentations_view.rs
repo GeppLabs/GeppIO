@@ -1155,14 +1155,8 @@ impl Workbench {
                 gpui::CursorStyle::ResizeColumn
             };
             out.push(
-                gpui::deferred(
-                    div()
-                        .automation_id("panel-drag-cover")
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .size_full()
-                        .occlude()
+                crate::layers::cover("panel-drag-cover", |cover| {
+                    cover
                         .cursor(cursor)
                         .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
                             let m = this.metrics;
@@ -1177,9 +1171,8 @@ impl Workbench {
                                 let pos = (m.css(e.position.x), m.css(e.position.y));
                                 this.panel_up(pos, cx);
                             }),
-                        ),
-                )
-                .with_priority(5)
+                        )
+                })
                 .into_any_element(),
             );
         }

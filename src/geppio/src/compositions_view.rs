@@ -1924,7 +1924,7 @@ impl Workbench {
                 .bounds()
                 .map_or(139.0, |b| (m.css(b.size.width) - 18.0) / 3.0);
             out.push(
-                gpui::deferred(
+                crate::layers::drag_picture(
                     div()
                         .absolute()
                         .left(m.px(x))
@@ -1962,7 +1962,6 @@ impl Workbench {
                                 .child(display_name(item, tr)),
                         ),
                 )
-                .with_priority(3)
                 .into_any_element(),
             );
         }

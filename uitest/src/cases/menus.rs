@@ -22,7 +22,7 @@ pub const CASES: &[Case] = &[
     },
     Case {
         name: "settings-sections",
-        description: "every page of Settings, the language list, the way back and the about dialog",
+        description: "every page of Settings, the language list and a choice in it, the way back and the about dialog",
         launches: &[Launch::PLAIN, super::english(Launch::PLAIN, &[])],
         snapshots: &[
             "appearance",
@@ -76,7 +76,8 @@ pub fn title_bar_menus(s: &mut Session) -> Result<(), Failure> {
 
 /// Settings: the appearance, layout and language page, the language list, the development
 /// and recovery page, the way back to its entry, from which Escape closes Settings, and the about
-/// dialog from the profile menu.
+/// dialog from the profile menu. At the end the last language of the list, which is past the
+/// edge of Settings, is chosen: the list closes and Settings stays.
 pub fn settings_sections(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["theme"]);
     s.click("rail-settings")?;
@@ -108,7 +109,46 @@ pub fn settings_sections(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("about")?;
     s.click("about-done")?;
     s.wait_idle()?;
-    s.snapshot("closed")
+    s.snapshot("closed")?;
+    s.click("rail-settings")?;
+    s.wait_idle()?;
+    s.click("settings-language")?;
+    s.wait_idle()?;
+    let (panel, option) = ("settings", "settings-language-option-en");
+    let tree = s.tree()?;
+    if middle_of(&tree, option) <= bottom_of(&tree, panel) {
+        return Err(Failure::new(
+            "the option is no longer past the edge of Settings",
+        ));
+    }
+    s.click(option)?;
+    s.wait_idle()?;
+    let tree = s.tree()?;
+    let name = element(&tree, panel).and_then(|settings| settings["name"].as_str());
+    if name != Some("Settings") || element(&tree, option).is_some() {
+        return Err(Failure::new(format!(
+            "English was not chosen in Settings: {name:?}"
+        )));
+    }
+    Ok(())
+}
+
+/// The element `id` of a `tree` answer.
+fn element<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
+    let elements = tree["elements"].as_array()?;
+    elements.iter().find(|element| element["id"] == id)
+}
+
+fn middle_of(tree: &Value, id: &str) -> f64 {
+    element(tree, id).map_or(0.0, |e| number(e, 1) + number(e, 3) / 2.0)
+}
+
+fn bottom_of(tree: &Value, id: &str) -> f64 {
+    element(tree, id).map_or(f64::MAX, |e| number(e, 1) + number(e, 3))
+}
+
+fn number(element: &Value, at: usize) -> f64 {
+    element["bounds"][at].as_f64().unwrap_or(0.0)
 }
 
 fn active_bar_is_custom(state: &Value) -> bool {

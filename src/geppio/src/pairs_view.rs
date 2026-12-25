@@ -770,7 +770,7 @@ impl Workbench {
                 .map(|ty| crate::i18n::current().arg(&ty.title))
                 .unwrap_or_default();
             out.push(
-                gpui::deferred(
+                crate::layers::swap_label(
                     div()
                         .absolute()
                         .left(m.px(d.pos.0 + 14.0))
@@ -790,7 +790,6 @@ impl Workbench {
                         .child(geppui::icon("move", m).size(18.0).color(t.text))
                         .child(title),
                 )
-                .with_priority(6)
                 .into_any_element(),
             );
         }
@@ -807,14 +806,8 @@ impl Workbench {
         };
         if let Some(cursor) = cursor {
             out.push(
-                gpui::deferred(
-                    div()
-                        .automation_id("pairs-drag-cover")
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .size_full()
-                        .occlude()
+                crate::layers::cover("pairs-drag-cover", |cover| {
+                    cover
                         .cursor(cursor)
                         .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
                             let m = this.metrics;
@@ -833,9 +826,8 @@ impl Workbench {
                                     this.swap_up(pos, cx);
                                 }
                             }),
-                        ),
-                )
-                .with_priority(5)
+                        )
+                })
                 .into_any_element(),
             );
         }

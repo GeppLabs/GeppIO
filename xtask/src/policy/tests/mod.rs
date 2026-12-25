@@ -2,6 +2,7 @@ mod containment;
 mod directions;
 mod engine;
 mod host;
+mod layers;
 mod libraries;
 mod lockfiles;
 mod manifests;

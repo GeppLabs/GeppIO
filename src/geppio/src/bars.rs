@@ -1087,7 +1087,7 @@ impl Workbench {
         }
         if let Some(drag) = self.bars.restore.as_ref().filter(|d| d.started) {
             out.push(
-                gpui::deferred(
+                crate::layers::drag_label(
                     div()
                         .absolute()
                         .left(m.px(drag.pos.0 + 14.0))
@@ -1110,7 +1110,6 @@ impl Workbench {
                         ])
                         .child(drag.label.clone()),
                 )
-                .with_priority(4)
                 .into_any_element(),
             );
         }

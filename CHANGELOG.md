@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.99
+
+- In Settings, the last language of the list can be chosen with the pointer. The list reaches past the edge of Settings; before, a press on an option there closed Settings and chose nothing. The lists of the dialog "Choose presentations" are corrected in the same way.
+- With a dialog open, Tab and Shift+Tab stay among its controls also when the focus was behind it: the first press goes into the dialog. Before, it went on among the controls behind. The editor, its find box and the terminal keep Tab for themselves, also there.
+- What GeppIO draws above everything in its window has one order now, which GeppUI keeps: notices, menus, dialogs with the messages under their fields, open lists, and, while they are dragged, the picture of a layout, the label of a bar from its library, the cover that keeps the pointer and the label of a widget that changes places. What opens in a dialog, such as the list of a choice, is above that dialog and under another one that opens later.
+- The rest is repository tooling: GeppIO builds with GeppUI 0.1.6, and `xtask check policy` refuses a paint priority set outside that order.
+
 ## 0.2.0-beta.98
 
 - What the application shows does not change, and every stored file is read and written as before. No window shows an area of a plugin yet, and nothing in the application runs plugins.

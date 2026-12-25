@@ -64,6 +64,8 @@ mod tests_git_running;
 #[cfg(test)]
 mod tests_git_written;
 #[cfg(test)]
+mod tests_layers;
+#[cfg(test)]
 mod tests_own_order;
 #[cfg(test)]
 mod tests_quick_open;

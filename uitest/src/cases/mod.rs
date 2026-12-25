@@ -86,7 +86,7 @@ pub fn list() -> Vec<String> {
         .collect()
 }
 
-/// The first automation id on screen that starts with `prefix`, in paint order.
+/// The first automation id on screen that starts with `prefix`, in the order of the `tree` answer.
 fn first_id(tree: &serde_json::Value, prefix: &str) -> Option<String> {
     tree["elements"]
         .as_array()?

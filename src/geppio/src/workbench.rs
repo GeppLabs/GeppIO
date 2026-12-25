@@ -2031,14 +2031,8 @@ impl Render for Workbench {
         layers.extend(edit_top);
 
         if let Some(drag) = self.splitter.filter(|_| self.regions.resizing.is_some()) {
-            let cover =
-                div()
-                    .automation_id("splitter-drag-cover")
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .size_full()
-                    .occlude()
+            let cover = crate::layers::cover("splitter-drag-cover", |cover| {
+                let cover = cover
                     .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
                         this.on_mouse_move(e, m, cx)
                     }))
@@ -2046,15 +2040,13 @@ impl Render for Workbench {
                         MouseButton::Left,
                         cx.listener(|this, _: &MouseUpEvent, _, cx| this.on_mouse_up(cx)),
                     );
-            layers.push(
-                gpui::deferred(if drag.axis == Axis::X {
+                if drag.axis == Axis::X {
                     cover.cursor_col_resize()
                 } else {
                     cover.cursor_row_resize()
-                })
-                .with_priority(5)
-                .into_any_element(),
-            );
+                }
+            });
+            layers.push(cover.into_any_element());
         }
         if let Some(cover) = self.floating_drag_cover(cx) {
             layers.push(cover);
@@ -2080,9 +2072,9 @@ impl Render for Workbench {
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "tab" && !e.keystroke.modifiers.control {
                     if e.keystroke.modifiers.shift {
-                        window.focus_prev(cx);
+                        geppui::layers::focus_previous(window, cx);
                     } else {
-                        window.focus_next(cx);
+                        geppui::layers::focus_next(window, cx);
                     }
                     return;
                 }

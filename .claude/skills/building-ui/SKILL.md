@@ -13,6 +13,8 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 - Colours, spacing and motion come from theme tokens and `Metrics`. No literal colours or pixel constants in screens.
 - Sizes are logical pixels through `Metrics`, so the interface scale and device-pixel snapping keep working.
 - Motion is interruptible and honours reduced motion.
+- What goes above a window's content is a layer of its one stack: a GeppUI popover, dialog or list by itself, anything else in `geppui::layers::layer` with a band. GeppIO's own bands, for what follows the pointer while something is dragged and for the cover that keeps the pointer, are in `src/geppio/src/layers.rs`. The framework's `deferred`, `with_priority` and `defer_draw` are for the code of `geppui::layers` alone: `xtask check` refuses them everywhere else, in that file too.
+- A child of full height fills its parent only when the parent has a height of its own. In a row whose height comes from its content, leave a bar's height out, and it stretches with the row.
 
 ## Every interactive element has
 
@@ -36,7 +38,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 
 - No I/O, process start or waiting in `render`, event handlers or `cx.update`; use the background executor and deliver the result as an event (see the `guarding-performance` skill).
 - Long lists are virtual: render only visible rows.
-- A dialog takes focus when it opens, keeps Tab inside and returns focus to its trigger when it closes.
+- A dialog takes focus when it opens, keeps Tab inside, also from a focus that was behind it (`geppui::layers::focus_next` and `focus_previous`, which the Workbench calls on Tab), and returns focus to its trigger when it closes.
 - A control that has the focus may leave the screen: a button in a box that closes, a section that gives way to another. Give the focus to the place where the person goes on (the entry of the section just left, the widget just placed). Where none is given, the nearest element around it, or the Workbench, takes it (`geppui::focus::keep`), so Escape and the shortcuts go on working.
 - State that several screens need lives in a shared service or model, not duplicated per screen.
 

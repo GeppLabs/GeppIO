@@ -10,9 +10,9 @@
 //! its `src/`, nor a library's folder, nor anything under them is a symbolic link.
 //!
 //! The libraries' own rules run on GeppUI's files in the other checks: the crate directions,
-//! the manifests, `unsafe`, the product's names and no code from outside a library's folder in
-//! `check policy`, the pt-BR catalog texts in `check i18n`, the size limit and its allowances
-//! in `check size`. Their paths start with [`SOURCES`].
+//! the manifests, `unsafe`, the paint priorities, the product's names and no code from outside a
+//! library's folder in `check policy`, the pt-BR catalog texts in `check i18n`, the size limit
+//! and its allowances in `check size`. Their paths start with [`SOURCES`].
 
 use std::collections::BTreeSet;
 

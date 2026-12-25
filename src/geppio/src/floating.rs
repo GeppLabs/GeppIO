@@ -364,32 +364,28 @@ impl Workbench {
     /// (a pointer capture).
     pub(crate) fn floating_drag_cover(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.floating.dragging()?;
-        let cover = div()
-            .automation_id("floating-window-drag-cover")
-            .absolute()
-            .left_0()
-            .top_0()
-            .size_full()
-            .occlude()
-            .cursor_grabbing()
-            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
-                let m = this.metrics;
-                let pressed = e.pressed_button == Some(MouseButton::Left);
-                this.floating_move((m.css(e.position.x), m.css(e.position.y)), pressed, cx);
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
-                    this.floating_up(cx);
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
-                    this.floating_up(cx);
-                }),
-            );
-        Some(gpui::deferred(cover).with_priority(5).into_any_element())
+        let cover = crate::layers::cover("floating-window-drag-cover", |cover| {
+            cover
+                .cursor_grabbing()
+                .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
+                    let m = this.metrics;
+                    let pressed = e.pressed_button == Some(MouseButton::Left);
+                    this.floating_move((m.css(e.position.x), m.css(e.position.y)), pressed, cx);
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
+                        this.floating_up(cx);
+                    }),
+                )
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
+                        this.floating_up(cx);
+                    }),
+                )
+        });
+        Some(cover.into_any_element())
     }
 
     /// Keys inside a window: Escape restores a keyboard move, cancels a drag or closes;
