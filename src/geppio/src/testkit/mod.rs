@@ -13,6 +13,8 @@
 pub(crate) mod in_place;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_app_core;
 #[cfg(all(test, windows))]
 mod tests_document_conflict;
 #[cfg(all(test, windows))]

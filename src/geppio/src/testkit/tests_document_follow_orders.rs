@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::DocumentId;
 use geppio_platform::watch::{Reach, What};
@@ -18,7 +19,6 @@ use super::tests_document_follow::{
 use super::tests_explorer::{open_project, row_of};
 use super::tests_explorer_saved::{close_tab, current, rename_to, save_as};
 use super::tests_rest::assert_at_rest;
-use crate::document_text::test_dialogs;
 use crate::i18n::Msg;
 use crate::workbench::Workbench;
 

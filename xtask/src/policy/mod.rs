@@ -20,12 +20,12 @@ mod purity;
 mod readable;
 mod records;
 mod sources;
+mod test_support;
 
 pub use engine::{ENGINE_MODULE_MANIFEST, ENGINE_MODULE_MEMBERS};
-pub use manifests::{
-    UI_FRAMEWORK_CRATES, check_lines, check_workspace_features, framework_release,
-};
+pub use manifests::{UI_FRAMEWORK_CRATES, check_lines, framework_release};
 pub use sources::SOURCE_FOLDERS;
+pub use test_support::check_workspace_features;
 
 use crate::metadata::Metadata;
 use crate::report::Violation;

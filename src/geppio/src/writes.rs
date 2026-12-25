@@ -20,8 +20,7 @@ use std::time::Duration;
 use geppio_fs::{
     Disk, Failure, Failures, FsError, Profile, ProfileFile, ProfileFolder, WriteKey, Writer,
 };
-
-use crate::i18n::Msg;
+use geppio_i18n::Msg;
 
 /// How long closing the window or quitting waits for queued writes. Past it the process ends
 /// anyway: each file then holds its old or its new content, and a staging file a write left

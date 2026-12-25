@@ -4,9 +4,10 @@
 //! Geometry comes from `geppio_core::shell`; the animated tracks from [`Regions`].
 use std::{collections::HashMap, time::Duration};
 
+use geppio_app_core::place::{abs, rect};
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    Accessible, AnchorHandle, Announcer, AutomationId, Metrics, Rect, TextField, Transition,
+    Accessible, AnchorHandle, Announcer, AutomationId, Metrics, TextField, Transition,
     anchor_probe, button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
@@ -158,43 +159,6 @@ fn regions_width(_s: &ShellLayout) -> f64 {
 /// The normal line height of Segoe UI.
 fn normal_line(size: f32) -> f32 {
     (size * 1.33).round()
-}
-
-pub(crate) fn abs(m: Metrics, r: shell_rect::R) -> Div {
-    let p = m.place(r.into());
-    div()
-        .absolute()
-        .left(p.left)
-        .top(p.top)
-        .w(p.width)
-        .h(p.height)
-}
-
-/// `geppio_core` rectangles (f64) as GeppUI rectangles (f32).
-pub(crate) mod shell_rect {
-    #[derive(Clone, Copy)]
-    pub struct R(pub geppui::Rect);
-    impl From<geppio_core::Rect> for R {
-        fn from(r: geppio_core::Rect) -> Self {
-            R(geppui::Rect::new(
-                r.x as f32, r.y as f32, r.w as f32, r.h as f32,
-            ))
-        }
-    }
-    impl From<geppui::Rect> for R {
-        fn from(r: geppui::Rect) -> Self {
-            R(r)
-        }
-    }
-    impl From<R> for geppui::Rect {
-        fn from(r: R) -> Self {
-            r.0
-        }
-    }
-}
-
-fn rect(x: f64, y: f64, w: f64, h: f64) -> shell_rect::R {
-    shell_rect::R(Rect::new(x as f32, y as f32, w as f32, h as f32))
 }
 
 impl Workbench {
@@ -1563,7 +1527,7 @@ impl Workbench {
             "status-terminal",
             Some(terminal_title),
         );
-        abs(m, s.status.into())
+        abs(m, s.status)
             .id("status-bar")
             .accessible(gpui::Role::ContentInfo, i18n::t(Msg::WorkbenchStatusBar))
             .bg(t.status_surface)
@@ -1754,7 +1718,7 @@ impl Render for Workbench {
 
         // Workspace surface: its 22px top-left corner on the region colour is the concave join.
         layers.push(
-            abs(m, s.workspace.into())
+            abs(m, s.workspace)
                 .bg(t.workspace)
                 .rounded_tl(m.px(shell::WORKSPACE_RADIUS as f32))
                 .into_any_element(),
@@ -1818,7 +1782,7 @@ impl Render for Workbench {
         if s.bottom_clip.h > 0.0 {
             let tray = s.bottom_surface;
             layers.push(
-                abs(m, s.bottom_clip.into())
+                abs(m, s.bottom_clip)
                     .overflow_hidden()
                     .child(
                         div()
@@ -1906,7 +1870,7 @@ impl Render for Workbench {
         // Peek backdrop: tint only (owner decision; GPUI has no backdrop blur).
         if frame.backdrop > 0.0 {
             layers.push(
-                abs(m, s.backdrop.into())
+                abs(m, s.backdrop)
                     .rounded_tl(m.px((shell::WORKSPACE_RADIUS - 1.0) as f32))
                     .bg(t.peek_backdrop.opacity(frame.backdrop as f32))
                     .into_any_element(),
@@ -1914,7 +1878,7 @@ impl Render for Workbench {
         }
         // Workspace outline: 1px on top and left following the same arc, 70% opacity.
         layers.push(
-            abs(m, s.workspace.into())
+            abs(m, s.workspace)
                 .rounded_tl(m.px(shell::WORKSPACE_RADIUS as f32))
                 .border_t(m.border(1.0))
                 .border_l(m.border(1.0))
@@ -1925,7 +1889,7 @@ impl Render for Workbench {
         if s.sidebar_clip.w > 0.0 {
             let height = s.sidebar_clip.h as f32;
             layers.push(
-                abs(m, s.sidebar_clip.into())
+                abs(m, s.sidebar_clip)
                     .id("sidebar-docked")
                     .tab_group()
                     .tab_index(-1)

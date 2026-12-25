@@ -56,11 +56,8 @@ mod git_timing;
 mod git_trace;
 mod git_view;
 mod host_fs;
-mod i18n;
-mod identity;
 mod keymap;
 mod labels;
-mod layers;
 mod layout_store;
 mod maximize_view;
 mod options;
@@ -81,7 +78,6 @@ mod samples;
 mod search_fs;
 mod search_results;
 mod search_view;
-mod signal;
 mod terminal_ed;
 mod terminal_session;
 mod terminal_view;
@@ -104,6 +100,9 @@ use gpui::{
     App, AppContext, AssetSource, Bounds, SharedString, TitlebarOptions, WindowBounds,
     WindowOptions, point, px, size,
 };
+
+// Seen by every module below under these names.
+use geppio_app_core::{identity, layers, signal, text as i18n};
 
 use crate::{options::Options, prefs::Prefs, workbench::Workbench};
 

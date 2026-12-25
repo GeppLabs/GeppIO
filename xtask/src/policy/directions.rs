@@ -54,10 +54,21 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        APP_CORE,
+        &[
+            "geppui",
+            "geppio-core",
+            "geppio-i18n",
+            "geppio-platform",
+            "gpui",
+        ],
+    ),
+    (
         "geppio",
         &[
             "geppui",
             "geppui-board-view",
+            APP_CORE,
             "geppio-i18n",
             "geppio-platform",
             "geppio-fs",
@@ -90,6 +101,9 @@ pub const ENGINE: &str = "geppio-plugin-engine";
 /// the engine's runtime and what that reaches (its `engine` feature, the pinned module's
 /// loader), and depends on `std` alone without it.
 const PLATFORM: &str = "geppio-platform";
+/// What the parts of the interface share: it never depends on the application or on a crate of
+/// one part.
+const APP_CORE: &str = "geppio-app-core";
 /// The crates that reach no other package: the pure layout engine.
 const LEAVES: [&str; 1] = ["geppui-board"];
 /// The crates that never reach the UI framework: the model's and the plugin engine's.

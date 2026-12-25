@@ -9,6 +9,7 @@
 //! - the About dialog.
 //!
 //! Only one of them is open at a time.
+use geppio_app_core::ui::{as_button, chip};
 use geppio_core::workbench::active_placements;
 use geppio_core::workbench::names::widget_count;
 use geppio_core::workbench::notifications::{
@@ -109,69 +110,7 @@ fn divider(m: geppui::Metrics, t: geppui::Theme) -> Div {
         .bg(t.border)
 }
 
-/// `.workspace-search`: GeppUI's 36px input frame with a 16px magnifier and the field.
-pub fn search_box(field: &Entity<TextField>) -> geppui::InputFrame {
-    geppui::input_frame(field).icon("magnifying-glass")
-}
-
 impl Workbench {
-    /// A filter chip (`[data-notification-filter]`).
-    pub(crate) fn chip(
-        &self,
-        id: impl Into<SharedString>,
-        label: SharedString,
-        count: Option<(usize, bool)>,
-        pressed: bool,
-        m: geppui::Metrics,
-        cx: &mut gpui::App,
-    ) -> geppui::Pressable {
-        let t = geppui::theme(cx);
-        geppui::pressable(id)
-            .name(label.clone())
-            .toggled(Some(pressed))
-            .flex()
-            .items_center()
-            .gap(m.px(3.0))
-            .px(m.px(7.0))
-            .py(m.px(5.0))
-            .rounded(m.px(6.0))
-            .text_size(m.px(11.0))
-            .line_height(m.px(16.0))
-            .text_color(t.text_muted)
-            .when(pressed, |el| el.text_color(t.text).bg(t.input))
-            .child(label)
-            .when_some(count, |el, (n, accent)| {
-                el.child(
-                    div()
-                        .when(accent, |d| d.text_color(t.accent))
-                        .when(!accent, |d| d.text_size(m.px(10.0)).opacity(0.75))
-                        .child(n.to_string()),
-                )
-            })
-    }
-
-    /// A panel control built from a div: a button for assistive technology, a tab stop with
-    /// the focus ring, clicked by Enter or Space.
-    fn as_button(
-        &self,
-        el: gpui::Stateful<Div>,
-        id: &str,
-        label: SharedString,
-        t: geppui::Theme,
-        cx: &mut App,
-    ) -> gpui::Stateful<Div> {
-        let handle = self.controls.handle(id, cx);
-        let ring = t.ring;
-        el.accessible(gpui::Role::Button, label)
-            .track_focus(&handle)
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
-    }
-
     pub(crate) fn project_name(&self) -> SharedString {
         if self.prefs.project_name.is_empty() {
             crate::i18n::t(Msg::ProjectDefaultName)
@@ -231,10 +170,7 @@ impl Workbench {
 
     pub(crate) fn set_language(&mut self, preference: Preference, cx: &mut Context<Self>) {
         self.prefs.locale = preference.as_str().into();
-        let system = cx
-            .try_global::<I18n>()
-            .map(|i| i.system)
-            .unwrap_or_default();
+        let system = crate::i18n::choice(cx).system;
         crate::i18n::install(cx, I18n { preference, system });
         let _ = self.store_prefs();
         cx.notify();
@@ -426,7 +362,8 @@ impl Workbench {
                 cx.listener(|this, _, window, cx| this.set_menu(None, None, Some(window), cx)),
             )
             .child(tr.t(Msg::AboutDone));
-        let done = self.as_button(done, "about-done", tr.t(Msg::AboutDone), t, cx);
+        let focus = self.controls.handle("about-done", cx);
+        let done = as_button(done, &focus, tr.t(Msg::AboutDone), t);
         dialog("about", tr.t(Msg::AboutTitle))
             .on_dismiss(self.close_handler(cx))
             .child(
@@ -555,16 +492,15 @@ impl Workbench {
                     "settings-theme-dark"
                 };
                 let pressed = light == !dark;
-                self.as_button(
+                as_button(
                     card.expect("theme card"),
-                    id,
+                    &self.controls.handle(id, cx),
                     tr.t(if light {
                         Msg::SettingsThemeLight
                     } else {
                         Msg::SettingsThemeDark
                     }),
                     t,
-                    cx,
                 )
                 .accessible_role(gpui::Role::RadioButton)
                 .accessible_toggled(pressed.into())
@@ -895,7 +831,7 @@ impl Workbench {
                             .flex()
                             .gap(m.px(4.0))
                             .child(
-                                self.chip(
+                                chip(
                                     "notification-filter-all",
                                     tr.t(Msg::CommonAll),
                                     None,
@@ -911,7 +847,7 @@ impl Workbench {
                                 )),
                             )
                             .child(
-                                self.chip(
+                                chip(
                                     "notification-filter-unread",
                                     tr.t(Msg::NotificationsFilterUnread),
                                     Some((unread_count, true)),

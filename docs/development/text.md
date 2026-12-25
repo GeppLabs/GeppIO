@@ -23,7 +23,7 @@ When the model compares or sorts, it compares data (enums, ids), never display t
 
 ## Showing text
 
-The application renders at the edge, with the current language, through `src/geppio/src/i18n.rs`:
+The application renders at the edge, with the current language, through `src/geppio-app-core/src/text.rs` (`crate::i18n` in the application):
 
 | Call | Gives |
 | --- | --- |
@@ -51,7 +51,7 @@ Both languages split a count into one form for exactly 1 and another for every o
 
 Libraries (`geppui-*`, GeppUI's, built from `../GeppUI`) hold no fixed user-facing text. Their texts come from the caller, with English defaults:
 
-- `geppui::Labels` holds every text GeppUI shows on its own: a dialog's close button, the message of a required field left empty, a spacing guide's measure and the code editor's texts (`EditorLabels`: its find widget's labels, tooltips, toggle glyphs and match count, and the read-only notice). The application installs them in its language with `Labels::install` whenever the language changes (`i18n::labels`); primitives read them when they draw;
+- `geppui::Labels` holds every text GeppUI shows on its own: a dialog's close button, the message of a required field left empty, a spacing guide's measure and the code editor's texts (`EditorLabels`: its find widget's labels, tooltips, toggle glyphs and match count, and the read-only notice). The application installs them in its language with `i18n::install` whenever the language changes; primitives read them when they draw;
 - a text passed to one element wins: `Dialog::close_label` names one dialog's close button, and the validation bubble shows the message the caller passes.
 
 `check i18n` refuses a pt-BR text of the catalogs anywhere in a library's Rust files (comments and tests included), a non-ASCII literal in their code and an allowlist entry for a library file; `check policy` refuses the product's names there (taken from the root manifest's `repository` URL). Both read GeppUI's files at the recorded commit (`../GeppUI/src/`).

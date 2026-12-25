@@ -1,8 +1,7 @@
-//! The document session's texts at the edge, in the current language: the native message
-//! boxes ([`ask`]), the status bar's document items and state, the editor without
-//! documents, the local copies' buttons and name, and the documents' automation state.
+//! The document session's texts at the edge, in the current language: the status bar's
+//! document items and state, the editor without documents, the local copies' buttons and
+//! name, and the documents' automation state.
 use geppio_core::document::DOCUMENT_LANGUAGES;
-use geppio_core::document::dialogs::MessageBox;
 use geppio_core::document::eol::document_eol;
 use geppio_core::document::groups::{self, Side};
 use geppio_core::document::recovery::controls;
@@ -10,53 +9,12 @@ use geppio_core::document::registry::{Document, DocumentId, named_error};
 use geppio_core::document::status::{self, CursorPosition, DocumentState, FeedbackDocument};
 use geppui::{Accessible, Metrics, Theme, own_order, titled};
 use gpui::{
-    AnyElement, AsyncApp, Context, Div, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _,
 };
 
-use crate::i18n::{Msg, Text, Tr};
+use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
-
-/// The window that owns a native dialog, captured on the UI thread when the action starts
-/// ([`geppio_platform::active_window`]); `None` shows the dialog unowned.
-pub(crate) type DialogOwner = Option<geppio_platform::Window>;
-
-/// The message of `dialog` and its detail, as the system's message box shows them.
-pub(crate) fn said(dialog: &MessageBox, tr: Tr) -> [SharedString; 2] {
-    [tr.text(&dialog.message), tr.arg(&dialog.detail)]
-}
-
-/// A native message box on a thread of its own, its texts rendered in the current language
-/// first; Escape and failures answer its cancel. View tests never open one
-/// ([`test_dialogs`]).
-pub(crate) async fn ask(cx: &mut AsyncApp, owner: DialogOwner, dialog: MessageBox) -> usize {
-    #[cfg(test)]
-    if let Some(answer) = test_dialogs::answer(&dialog) {
-        return answer;
-    }
-    let cancel = dialog.cancel;
-    let tr = crate::i18n::current();
-    let title = tr.t(dialog.title);
-    let [message, detail] = said(&dialog, tr);
-    let buttons: Vec<SharedString> = dialog.buttons.iter().map(|b| tr.t(*b)).collect();
-    let (default, warning) = (dialog.default, dialog.warning);
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let spawned = std::thread::Builder::new()
-        .name("geppio-document-dialog".into())
-        .spawn(move || {
-            let labels: Vec<&str> = buttons.iter().map(|b| b.as_ref()).collect();
-            let answer = geppio_platform::choose(
-                owner, &title, &message, &detail, &labels, default, warning,
-            );
-            let _ = sender.send(answer.unwrap_or(cancel));
-        });
-    if spawned.is_err() {
-        return cancel;
-    }
-    cx.background_executor()
-        .spawn(async move { receiver.recv().unwrap_or(cancel) })
-        .await
-}
 
 /// The name of a local copy whose document's name is not a valid file name.
 pub(crate) fn copy_name() -> String {
@@ -294,39 +252,6 @@ impl Workbench {
                 "eol": active.map(|d| tr.t(document_eol(&d.draft).label())),
                 "language": active.map(|d| tr.t(d.language().label())),
             },
-        })
-    }
-}
-
-/// The message boxes of view tests: each one is recorded and answered on the spot with the
-/// answer the test chose (its cancel unless one was chosen), never shown. One test runs on
-/// one thread, so the record is per thread.
-#[cfg(test)]
-pub(crate) mod test_dialogs {
-    use std::cell::RefCell;
-
-    use geppio_core::document::dialogs::MessageBox;
-    use geppio_i18n::Msg;
-
-    thread_local! {
-        static STATE: RefCell<(Vec<Msg>, Option<usize>)> = const { RefCell::new((Vec::new(), None)) };
-    }
-
-    /// Answers the next dialogs with `answer` (a button index), or with their cancel.
-    pub(crate) fn answer_with(answer: Option<usize>) {
-        STATE.with(|state| state.borrow_mut().1 = answer);
-    }
-
-    /// The titles of the dialogs asked since the last call.
-    pub(crate) fn asked() -> Vec<Msg> {
-        STATE.with(|state| std::mem::take(&mut state.borrow_mut().0))
-    }
-
-    pub(super) fn answer(dialog: &MessageBox) -> Option<usize> {
-        STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            state.0.push(dialog.title);
-            Some(state.1.unwrap_or(dialog.cancel))
         })
     }
 }

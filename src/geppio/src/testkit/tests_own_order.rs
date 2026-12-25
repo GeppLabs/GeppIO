@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use geppio_app_core::questions::said;
 use geppio_core::document::dialogs::{overwrite, unsaved};
 use geppio_core::git::GitComparison;
 use geppio_core::git::history::{Detail, File, Page, Summary};
@@ -21,7 +22,6 @@ use super::Profile;
 use super::tests_explorer::{element, options, row_of};
 use super::tests_git::{Script, alone, open_git_window, refresh, snapshot};
 use super::turned::Turned;
-use crate::document_text::said;
 use crate::floating::Kind;
 use crate::git_fs::{Reply, Request};
 use crate::i18n::{Msg, Text};

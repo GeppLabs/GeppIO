@@ -1,0 +1,29 @@
+[package]
+name = "geppio-app-core"
+description = "What the parts of GeppIO's interface share."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+geppui.workspace = true
+geppio-core.workspace = true
+geppio-i18n.workspace = true
+geppio-platform.workspace = true
+gpui.workspace = true
+
+[dev-dependencies]
+geppui = { workspace = true, features = ["test-support", "automation"] }
+gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# A language of its own for each thread and scripted answers to the questions, for the tests of
+# the crates that use this one: only in their dev-dependencies. The application's `automation`
+# feature leaves it off: a thread of that build gets the window's language, as in the application.
+test-support = []
+
+[lints]
+workspace = true

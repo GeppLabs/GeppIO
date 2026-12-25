@@ -241,7 +241,8 @@ impl Workbench {
             let mut canceled = false;
             for (index, name) in questions {
                 let answer =
-                    crate::document_view::ask(cx, owner, workspace::changed_dialog(&name)).await;
+                    geppio_app_core::questions::ask(cx, owner, workspace::changed_dialog(&name))
+                        .await;
                 match Changed::from_button(answer) {
                     Changed::Current => {}
                     Changed::Skip => skipped.push(index),

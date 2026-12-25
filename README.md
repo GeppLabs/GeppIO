@@ -49,6 +49,7 @@ cargo deny --locked check -W unmaintained
 | `sdk` | The declaration file for plugin authors, generated from the plugin contract. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
+| `src/geppio-app-core` | What the parts of the application's interface share: texts, questions, layers, small controls. |
 | `src/geppio` | The desktop application. |
 | `xtask` | The repository checks, and `bless`, which rewrites the model's recorded results. |
 | `uitest` | The runner of the application cases (`geppio-uitest`). |

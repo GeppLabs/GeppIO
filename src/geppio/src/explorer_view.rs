@@ -20,6 +20,7 @@
 //!   the window closes, and restored only after the native consent.
 use std::path::PathBuf;
 
+use geppio_app_core::questions::{self, DialogOwner};
 use geppio_core::explorer::write::{self, Mutation};
 use geppio_core::explorer::{DirectoryStore, ExplorerError, ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
@@ -36,8 +37,7 @@ use gpui::{
 use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
 use crate::explorer_tree::ExplorerTree;
 use crate::git_queue::DiskChange;
-use crate::i18n::Msg;
-use crate::{document_text::DialogOwner, panels::Menu, workbench::Workbench, workspace_fs::Memory};
+use crate::{i18n::Msg, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
 pub(crate) mod disk;
 mod grant;
@@ -264,7 +264,7 @@ impl Workbench {
             return;
         }
         self.explorer.busy = true;
-        let picked = crate::automation::pick_folder(self.automation.project.clone(), cx);
+        let picked = questions::pick_folder(self.automation.hooks.project.clone(), cx);
         cx.spawn(async move |this, cx| {
             let pick = picked.await;
             let _ = this.update(cx, |this, cx| match pick {
@@ -840,7 +840,7 @@ impl Workbench {
         let owner = geppio_platform::active_window();
         cx.spawn(async move |this, cx| {
             let dialog = geppio_core::document::recovery::controls::profile_dialog();
-            crate::document_view::ask(cx, owner, dialog).await;
+            questions::ask(cx, owner, dialog).await;
             let _ = this.update(cx, |this, cx| {
                 this.explorer.closing = Closing::Done;
                 this.explorer_close_window(cx);

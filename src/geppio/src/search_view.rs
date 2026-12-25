@@ -1101,7 +1101,7 @@ impl Workbench {
         // The transaction is held from here: every exit ends it. A test profile may hold it
         // for a moment first (the flows' file "in flight"); the checks below come after.
         let hold = this
-            .update(cx, |this, _| this.automation.replace_hold)
+            .update(cx, |this, _| this.automation.hooks.replace_hold)
             .ok()?;
         if let Some(hold) = hold {
             cx.background_executor().timer(hold).await;

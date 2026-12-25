@@ -6,6 +6,7 @@
 use std::slice::from_ref;
 use std::time::Duration;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::groups::close_tabs_feedback;
 use geppio_core::document::registry::{DocumentId, SaveStatus, named_error};
 use geppio_core::document::session::DRAFT_REFUSED;
@@ -20,7 +21,6 @@ use super::tests_explorer::{open_project, row_of};
 use super::tests_explorer_saved::{close_tab, current};
 use super::tests_said::{Said, Voice, says, so};
 use crate::document_follow::REST;
-use crate::document_text::test_dialogs;
 use crate::i18n::{Msg, Text};
 use crate::said::{Notice, SAID_AFTER};
 use crate::workbench::Workbench;

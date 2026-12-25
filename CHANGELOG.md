@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.101
+
+- Nothing visible changes. What several parts of the interface use, their texts in the current language, the message boxes that ask something, the dialog that picks the project's folder, the layers above everything during a drag, small controls and a few helpers, goes into a crate of its own, `geppio-app-core`. The parts to come use it without knowing the window.
+
 ## 0.2.0-beta.100
 
 - The search in the project reads every file that it visits, up to 1 MB each. Before, it stopped once it had read 32 MB in all, so in a large project most of the files were never looked at. A replacement can be asked for in what it finds in the other files too.

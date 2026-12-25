@@ -33,14 +33,18 @@ impl Preference {
     }
 }
 
-/// The app-wide language choice.
+/// The app-wide language choice: [`install`] sets it and [`choice`] says it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct I18n {
     pub preference: Preference,
     pub system: Locale,
 }
 
-impl Global for I18n {}
+/// The choice as the application's global. Its type is this module's, so [`install`] is the only
+/// way to change it, with the mirror and GeppUI's texts.
+struct Installed(I18n);
+
+impl Global for Installed {}
 
 impl I18n {
     pub fn locale(&self) -> Locale {
@@ -93,7 +97,14 @@ impl Tr {
 
 /// The translator for the current language.
 pub fn tr(cx: &App) -> Tr {
-    Tr(cx.try_global::<I18n>().map_or(Locale::PtBr, I18n::locale))
+    let installed = cx.try_global::<Installed>();
+    Tr(installed.map_or(Locale::PtBr, |choice| choice.0.locale()))
+}
+
+/// The language choice installed last; the default before the first.
+pub fn choice(cx: &App) -> I18n {
+    cx.try_global::<Installed>()
+        .map_or_else(I18n::default, |choice| choice.0)
 }
 
 /// The language of the one window, mirrored for render helpers that have no `App`: `1` for
@@ -101,35 +112,35 @@ pub fn tr(cx: &App) -> Tr {
 /// on a thread of its own gets the window's language in the application (its automation
 /// build included) but pt-BR in the unit tests.
 mod mirror {
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     use std::sync::atomic::{AtomicU8, Ordering};
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     static CURRENT: AtomicU8 = AtomicU8::new(0);
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     thread_local! {
         /// In the tests, the mirror belongs to the thread: each test's application runs on
         /// its own test thread, and tests open windows in either language side by side.
         static CURRENT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     pub(super) fn get() -> u8 {
         CURRENT.load(Ordering::Relaxed)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn get() -> u8 {
         CURRENT.get()
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     pub(super) fn set(value: u8) {
         CURRENT.store(value, Ordering::Relaxed);
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn set(value: u8) {
         CURRENT.set(value);
     }
@@ -139,14 +150,14 @@ mod mirror {
 /// the libraries their texts in that language.
 pub fn install(cx: &mut App, i18n: I18n) {
     preset(i18n.locale());
-    cx.set_global(i18n);
+    cx.set_global(Installed(i18n));
     labels(Tr(i18n.locale())).install(cx);
 }
 
 /// GeppUI's own texts in `tr`'s language: a dialog's close button, a framed text input's
 /// clear button, the message of a required field left empty, a spacing guide's measure and
 /// the code editor's texts.
-pub fn labels(tr: Tr) -> geppui::Labels {
+fn labels(tr: Tr) -> geppui::Labels {
     geppui::Labels {
         close: tr.t(Msg::CommonClose),
         clear: tr.t(Msg::CommonClear),
@@ -194,7 +205,8 @@ pub fn current() -> Tr {
     })
 }
 
-/// Sets the language before the application exists, so that early messages use it.
+/// Sets the language before the application exists, so that early messages use it. Once it exists,
+/// [`install`] does: this alone would leave the choice and GeppUI's texts in the old one.
 pub fn preset(locale: Locale) {
     mirror::set(u8::from(locale == Locale::En));
 }

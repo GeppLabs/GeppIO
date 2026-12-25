@@ -21,17 +21,17 @@ const COVER: Band = Band::new(120);
 const SWAP_LABEL: Band = Band::new(130);
 
 /// `picture` at the pointer.
-pub(crate) fn drag_picture(picture: impl IntoElement) -> Layer {
+pub fn drag_picture(picture: impl IntoElement) -> Layer {
     layer("drag-picture", DRAG_PICTURE, picture)
 }
 
 /// `label` at the pointer.
-pub(crate) fn drag_label(label: impl IntoElement) -> Layer {
+pub fn drag_label(label: impl IntoElement) -> Layer {
     layer("drag-label", DRAG_LABEL, label)
 }
 
 /// `label` at the pointer, above the [`cover`] of the same gesture.
-pub(crate) fn swap_label(label: impl IntoElement) -> Layer {
+pub fn swap_label(label: impl IntoElement) -> Layer {
     layer("swap-label", SWAP_LABEL, label)
 }
 
@@ -40,7 +40,7 @@ pub(crate) fn swap_label(label: impl IntoElement) -> Layer {
 /// its automation id and names its layer.
 ///
 /// It does not keep the keyboard, and Escape is not its: the root ends the gesture.
-pub(crate) fn cover(id: &'static str, hears: impl FnOnce(Stateful<Div>) -> Stateful<Div>) -> Layer {
+pub fn cover(id: &'static str, hears: impl FnOnce(Stateful<Div>) -> Stateful<Div>) -> Layer {
     let over = div().automation_id(id).absolute().inset_0().occlude();
     layer(id, COVER, hears(over))
 }

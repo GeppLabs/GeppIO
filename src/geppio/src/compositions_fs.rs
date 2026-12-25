@@ -9,8 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use geppio_core::workbench::portable::{PortableLayout, parse_portable_text};
-
-use crate::i18n::Msg;
+use geppio_i18n::Msg;
 
 /// The spelling the system receives for `path`: the verbatim form of a drive path
 /// ([`crate::host_fs::verbatim`]) or of a network path (`\\?\UNC\server\share\…`); `None` for

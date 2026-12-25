@@ -1760,7 +1760,7 @@ impl Workbench {
                                 this.pending_text_focus = Some(search_field2.clone());
                                 cx.notify();
                             }))
-                            .child(crate::panels::search_box(&search_field)),
+                            .child(geppio_app_core::ui::search_box(&search_field)),
                     ),
             )
             .when(search.is_empty(), |el| {

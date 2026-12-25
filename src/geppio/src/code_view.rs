@@ -166,7 +166,7 @@ impl Workbench {
     ) -> AnyElement {
         let content = self.document_card(rect.w - 2.0, false, m, t, window, cx);
         let name = crate::i18n::tr(cx).t(Msg::CodeEditorRegion);
-        crate::workbench::abs(m, rect.into())
+        geppio_app_core::place::abs(m, rect)
             .child(
                 card(m, t)
                     .id("code-editor")

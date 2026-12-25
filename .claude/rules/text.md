@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/geppio-i18n/**"
-  - "src/geppio/src/i18n.rs"
+  - "src/geppio-app-core/src/text.rs"
 ---
 
 # Text catalogs

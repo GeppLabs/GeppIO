@@ -2,12 +2,12 @@
 //! Ctrl+W, which closes the current tab and never the window.
 use std::time::Duration;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::dialogs;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use crate::app_host::SWITCH_DEFER_MS;
-use crate::document_text::test_dialogs;
 use crate::workbench::Workbench;
 
 /// The stored percentage and the scale the interface is drawn at.

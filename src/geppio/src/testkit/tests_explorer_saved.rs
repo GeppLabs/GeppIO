@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::registry::{Scope, named_error};
 use geppio_core::explorer::ExplorerError;
 use geppui::Announce;
@@ -19,7 +20,6 @@ use super::tests_explorer::{agree, focus_tree, id_of, open_project, row_of, verb
 use super::tests_explorer_listing::{pause, resume};
 use super::tests_git::{Script, alone, refresh};
 use super::tests_said::{Voice, so};
-use crate::document_text::test_dialogs;
 use crate::git_fs::Request;
 use crate::i18n::{Msg, Text};
 use crate::said::Notice;

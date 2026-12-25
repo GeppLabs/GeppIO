@@ -59,6 +59,21 @@ fn a_member_missing_from_the_table_fails() {
     );
 }
 
+/// What the parts of the interface share depends on what its row names, and never on the application.
+#[test]
+fn the_shared_crate_depends_only_on_what_its_row_names() {
+    for other in ["geppio", "geppio-plugin-host"] {
+        let metadata = metadata(
+            &[("geppio-app-core", &["gpui", other])],
+            &["geppio-app-core"],
+            &[],
+        );
+        let found = messages(&check_declared(&metadata));
+        assert_eq!(found.len(), 1, "{other}: {found:#?}");
+        assert!(found[0].contains(&format!("`{other}`")), "{found:#?}");
+    }
+}
+
 /// The libraries come from GeppUI beside the repository: their declared dependencies are
 /// checked like a member's, under their own manifests' paths.
 #[test]

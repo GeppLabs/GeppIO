@@ -26,6 +26,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use geppio_app_core::questions::ask;
 use geppio_core::document::draft::{Candidate, ModelStep};
 use geppio_core::document::eol::{editor_text, model_endings};
 use geppio_core::document::groups::{
@@ -58,7 +59,6 @@ use gpui::{
 };
 
 use crate::document_fs::{self, Destination, Evidence, Opened};
-pub(crate) use crate::document_text::ask;
 use crate::i18n::{Msg, Text};
 use crate::panels::Menu;
 use crate::recovery_view::{CloseRetire, RecoveryUi, resolved_drafts};
@@ -240,7 +240,7 @@ struct SaveJob {
     protected: Vec<PathBuf>,
     /// The paths other documents hold (lower case): a Save As may not take them.
     reserved: Vec<String>,
-    owner: crate::document_text::DialogOwner,
+    owner: geppio_app_core::questions::DialogOwner,
 }
 
 /// A picked path as the plain drive spelling the document side uses.
@@ -447,7 +447,7 @@ struct Release {
     then: Option<DocumentId>,
     name: String,
     path: Option<String>,
-    owner: crate::document_text::DialogOwner,
+    owner: geppio_app_core::questions::DialogOwner,
     captured: Captured,
     resolved: Vec<Draft>,
 }

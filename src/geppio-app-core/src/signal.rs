@@ -1,6 +1,6 @@
-//! A wake-up for a task of the UI thread, set by a thread of its own: the terminal's session
-//! threads and the project search's scan, with its readers, push through one, and the UI's task
-//! awaits it instead of polling.
+//! A wake-up from any thread for one task, which awaits it instead of polling: how a thread of its
+//! own says to the interface that it has something. It draws nothing and names no part, so the
+//! modules that touch the disk use it too.
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};

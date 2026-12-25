@@ -10,6 +10,7 @@ members = [
     "src/geppio-plugin-host",
     "src/geppio-plugin-engine",
     "src/geppio-core",
+    "src/geppio-app-core",
     "src/geppio",
     "xtask",
     "uitest",
@@ -18,7 +19,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.100"
+version = "0.2.0-beta.101"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -46,6 +47,7 @@ geppui-board = { path = "../GeppUI/src/geppui-board" }
 geppui = { path = "../GeppUI/src/geppui" }
 geppui-board-view = { path = "../GeppUI/src/geppui-board-view" }
 geppio-core = { path = "src/geppio-core" }
+geppio-app-core = { path = "src/geppio-app-core" }
 geppio-format = { path = "src/geppio-format" }
 geppio-plugin-api = { path = "src/geppio-plugin-api" }
 geppio-plugin-host = { path = "src/geppio-plugin-host" }

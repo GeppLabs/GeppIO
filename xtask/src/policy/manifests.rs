@@ -4,6 +4,9 @@
 //! libraries from GeppUI beside it, each from its one path) and the UI framework's crates at
 //! one published release.
 
+use super::test_support::{
+    check_shared_test_support, check_test_only_features, check_workspace_features,
+};
 use crate::manifest::{self, Entry, Manifest};
 use crate::report::Violation;
 
@@ -35,9 +38,6 @@ const UITEST_ENTRIES: [(&str, &str); 1] = [("inherits", "\"dev\"")];
 /// shipped profile must never have them and the development profile keeps cargo's default)
 /// nor reach a setting through a dotted key (`package.<name>.…`, `build-override.…`).
 const PLAIN_PROFILES: [&str; 2] = ["profile.dev", "profile.release"];
-/// Member features that may enable test support (the UI framework's or GeppUI's, the model's
-/// sample widgets): the test-only builds. A shipped build enables none of them.
-const TEST_ONLY_FEATURES: [&str; 3] = ["test-support", "automation", "samples"];
 const MEMBER_TABLES: &[&str] = &[
     "package",
     "lib",
@@ -391,6 +391,7 @@ pub fn check_member(path: &str, text: &str) -> Vec<Violation> {
         }
     }
     violations.extend(check_test_only_features(path, &manifest));
+    violations.extend(check_shared_test_support(path, &manifest));
     // A `workspace` key would take the crate's inherited settings and dependencies from
     // another workspace's root than the one above it.
     let redirects = manifest
@@ -440,102 +441,4 @@ fn takes_workspace_dependency(entry: &Entry, optional: bool) -> bool {
             || (optional && key == "optional" && value == "true")
     });
     workspace && others_allowed
-}
-
-/// The entries of a root manifest's `[workspace.dependencies]` that turn on a test-only feature
-/// (by the last segment of its name, [`TEST_ONLY_FEATURES`]): every crate that takes the
-/// dependency from the workspace would have it, shipped builds included. Used for this
-/// workspace's root manifest and GeppUI's.
-pub fn check_workspace_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
-    let mut violations = Vec::new();
-    let entries = manifest
-        .tables
-        .iter()
-        .filter(|table| !table.array && table.name == "workspace.dependencies")
-        .flat_map(|table| &table.entries);
-    for entry in entries {
-        let features = manifest::inline_table(&entry.value)
-            .into_iter()
-            .flatten()
-            .filter(|(key, _)| key == "features")
-            .filter_map(|(_, value)| manifest::string_array(&value))
-            .flatten();
-        for feature in features {
-            let name = feature.rsplit('/').next().unwrap_or(&feature);
-            if TEST_ONLY_FEATURES.contains(&name) {
-                violations.push(Violation::at(
-                    path,
-                    entry.line,
-                    format!(
-                        "`{}` turns on `{feature}` for every crate that takes it from the \
-                         workspace, shipped builds included: test support is turned on only by \
-                         a crate's `test-support`, `automation` or `samples` feature or in its \
-                         `[dev-dependencies]`",
-                        entry.key
-                    ),
-                ));
-            }
-        }
-    }
-    violations
-}
-
-/// Test support stays in test-only builds: only the `test-support`, `automation` and `samples`
-/// features may enable one of those features of a dependency, `default` enables none, and a
-/// normal dependency never asks for them.
-fn check_test_only_features(path: &str, manifest: &Manifest) -> Vec<Violation> {
-    let test_only = |feature: &str| {
-        let name = feature.rsplit('/').next().unwrap_or(feature);
-        TEST_ONLY_FEATURES.contains(&name)
-    };
-    let mut violations = Vec::new();
-    for entry in manifest
-        .table("features")
-        .map(|table| table.entries.as_slice())
-        .unwrap_or_default()
-    {
-        let Some(enabled) = manifest::string_array(&entry.value) else {
-            violations.push(Violation::at(
-                path,
-                entry.line,
-                format!("feature `{}` must be a list of strings", entry.key),
-            ));
-            continue;
-        };
-        let key = entry.key.as_str();
-        let reaches = enabled.iter().any(|feature| test_only(feature));
-        if reaches && !TEST_ONLY_FEATURES.contains(&key) {
-            violations.push(Violation::at(
-                path,
-                entry.line,
-                format!(
-                    "feature `{key}` enables test support; only `test-support`, `automation` and `samples` may, and `default` never does"
-                ),
-            ));
-        }
-    }
-    for entry in manifest
-        .table("dependencies")
-        .map(|table| table.entries.as_slice())
-        .unwrap_or_default()
-    {
-        let asks = manifest::inline_table(&entry.value)
-            .into_iter()
-            .flatten()
-            .filter(|(key, _)| key == "features")
-            .filter_map(|(_, value)| manifest::string_array(&value))
-            .flatten()
-            .any(|feature| test_only(&feature));
-        if asks {
-            violations.push(Violation::at(
-                path,
-                entry.line,
-                format!(
-                    "`{}` enables test support in `[dependencies]`; use `[dev-dependencies]` or the `automation` feature",
-                    entry.key
-                ),
-            ));
-        }
-    }
-    violations
 }

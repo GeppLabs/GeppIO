@@ -10,6 +10,7 @@
 //! `EditSession::save_bar`.
 use std::collections::HashMap;
 
+use geppio_app_core::ui::search_box;
 use geppio_core::layout::Region;
 use geppio_core::workbench::model::limits;
 use geppio_core::workbench::names::widget_count;
@@ -30,7 +31,6 @@ use gpui::{
 use crate::i18n::{Msg, Tr};
 use crate::identity::kebab;
 pub use crate::identity::uuid;
-use crate::panels::search_box;
 use crate::workbench::Workbench;
 
 /// The 13 icons of the bar form (`PICKER_ICONS`).

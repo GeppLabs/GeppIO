@@ -2,6 +2,7 @@
 //! that protects, how long the tab says it, and what a refusal about something else leaves alone.
 use std::path::Path;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::DocumentError;
 use geppio_core::document::dialogs;
 use geppio_core::document::registry::DocumentId;
@@ -16,7 +17,6 @@ use super::tests_document_follow_orders::hold;
 use super::tests_explorer::{open_project, row_of};
 use super::tests_explorer_saved::{close_tab, current, replace_outside, save_as};
 use super::{Profile, run_command};
-use crate::document_text::test_dialogs;
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
 

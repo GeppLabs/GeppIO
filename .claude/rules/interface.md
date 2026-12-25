@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/geppio/src/**"
+  - "src/geppio-app-core/src/**"
 ---
 
 # Application and interface code

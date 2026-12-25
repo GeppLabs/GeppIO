@@ -560,3 +560,48 @@ fn only_test_only_features_enable_test_support() {
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("`c` enables test support in `[dependencies]`"));
 }
+
+/// A run of the whole workspace hides both: another member's tests turn the feature on.
+#[test]
+fn a_crate_that_uses_the_shared_one_has_its_test_support_in_its_tests_alone() {
+    let shared = "geppio-app-core.workspace = true\n";
+    let member = |tests: &str| {
+        MEMBER.replace(
+            "b.workspace = true\n",
+            &format!("b.workspace = true\n{shared}"),
+        ) + tests
+    };
+    let supported = "[dev-dependencies]\ngeppio-app-core = { workspace = true, features = \
+                     [\"test-support\"] }\n";
+    assert_eq!(
+        messages(&check_member("src/a/Cargo.toml", &member(supported))),
+        Vec::<String>::new()
+    );
+    for without in ["", "[dev-dependencies]\ngeppio-app-core.workspace = true\n"] {
+        let found = messages(&check_member("src/a/Cargo.toml", &member(without)));
+        assert_eq!(found.len(), 1, "{without:?}: {found:#?}");
+        assert!(found[0].contains("has it in `[dev-dependencies]` too"));
+    }
+    for key in ["automation", "samples", "test-support"] {
+        for reached in [
+            "geppio-app-core/test-support",
+            "geppio-app-core?/test-support",
+        ] {
+            let features = format!("{supported}[features]\n{key} = [\"{reached}\"]\n");
+            let found = messages(&check_member("src/a/Cargo.toml", &member(&features)));
+            assert_eq!(found.len(), 1, "{key}, {reached}: {found:#?}");
+            assert!(found[0].contains("which only `[dev-dependencies]` may"));
+        }
+    }
+    // One of its own features would do it under another name.
+    let own = MEMBER.replace(
+        "name = \"a\"\nversion",
+        "name = \"geppio-app-core\"\nversion",
+    );
+    assert_ne!(own, MEMBER);
+    let by_itself =
+        format!("{own}[features]\ntest-support = []\nautomation = [\"test-support\"]\n");
+    let found = messages(&check_member("src/geppio-app-core/Cargo.toml", &by_itself));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].contains("feature `automation` turns on the test support"));
+}

@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::DocumentError;
 use geppio_core::document::dialogs;
 use geppio_core::document::groups::{Side, close_tabs_feedback};
@@ -26,7 +27,6 @@ use super::tests_explorer_saved::{close_tab, current, replace_outside, save_as};
 use super::tests_rest::assert_at_rest;
 use super::tests_said::{Said, Voice, says, so};
 use crate::document_follow::REST;
-use crate::document_text::test_dialogs;
 use crate::i18n::{Locale, Msg, Preference, Text, TextArg};
 use crate::workbench::Workbench;
 

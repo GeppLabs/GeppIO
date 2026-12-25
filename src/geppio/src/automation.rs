@@ -1,9 +1,10 @@
 //! Deterministic hooks for visual comparisons, enabled only by `GEPPIO_TEST_*`:
 //! a frozen clock inside a motion (`state@fraction`), scripted input scenarios and a
 //! per-frame JSON-lines trace written inside the validated test profile.
-use std::{fs::File, future::Future, io::Write as _, path::PathBuf, time::Duration};
+use std::{fs::File, io::Write as _, time::Duration};
 
-use gpui::{App, Context, PathPromptOptions};
+use geppio_app_core::hooks::Hooks;
+use gpui::{App, Context};
 
 use crate::{
     options::{Freeze, Options, Script},
@@ -96,11 +97,8 @@ pub struct Automation {
     /// Frames the Workbench rendered, for the automation channel's report of a frame that
     /// did not come.
     pub renders: u64,
-    /// The folder "Abrir pasta" opens without asking (`GEPPIO_TEST_PROJECT`).
-    pub project: Option<PathBuf>,
-    /// How long each replaced file holds its transaction before its checks (test profiles
-    /// only).
-    pub replace_hold: Option<std::time::Duration>,
+    /// What a test sets that a feature reads.
+    pub hooks: Hooks,
     pub trace: Option<Trace>,
     /// The frames the window painted, for the automation channel's `stats` and its timed
     /// commands (test builds only).
@@ -116,8 +114,10 @@ impl Automation {
             reduced_override: options.reduced_motion,
             animating: false,
             renders: 0,
-            project: options.project.clone(),
-            replace_hold: options.replace_hold.map(std::time::Duration::from_millis),
+            hooks: Hooks {
+                project: options.project.clone(),
+                replace_hold: options.replace_hold.map(std::time::Duration::from_millis),
+            },
             trace: options
                 .trace
                 .as_ref()
@@ -256,33 +256,6 @@ impl Automation {
             }
         })
         .detach();
-    }
-}
-
-/// The folder "Abrir pasta" opens: the test project (`GEPPIO_TEST_PROJECT`) when there is
-/// one, else the one picked in the system's folder dialog, which keeps its own title; its
-/// confirm button reads "Abrir pasta" in the current language.
-pub fn pick_folder(
-    test: Option<PathBuf>,
-    cx: &mut App,
-) -> impl Future<Output = Option<PathBuf>> + 'static {
-    let dialog = test.is_none().then(|| {
-        let prompt = crate::i18n::tr(cx).t(crate::i18n::Msg::ExplorerOpenFolder);
-        cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(prompt),
-        })
-    });
-    async move {
-        match dialog {
-            None => test,
-            Some(dialog) => match dialog.await {
-                Ok(Ok(Some(paths))) if paths.len() == 1 => paths.into_iter().next(),
-                _ => None,
-            },
-        }
     }
 }
 

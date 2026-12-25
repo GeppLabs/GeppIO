@@ -7,6 +7,7 @@
 //! names inside the same open project ([`Inside`]). The person's reload is the only way to that:
 //! nothing takes a text from another folder by itself. A file outside the open project keeps its
 //! folders.
+use geppio_app_core::questions::ask;
 use geppio_core::document::codec::{Decoded, DocumentError};
 use geppio_core::document::dialogs;
 use geppio_core::document::registry::DocumentId;
@@ -16,7 +17,6 @@ use gpui::Context;
 
 use crate::document_follow::gone;
 use crate::document_fs::{self, Evidence};
-use crate::document_text::ask;
 use crate::search_fs::root_of;
 use crate::workbench::Workbench;
 

@@ -31,11 +31,11 @@ use geppio_core::workspace::{
     self, Missing, OpenTabs, Project, WorkspaceRecord, WorkspaceStatus, restored_layout,
 };
 use geppio_fs::path::native as paths;
+use geppio_i18n::Msg;
 
 use crate::document_fs::Opened;
 use crate::explorer_listing::Listing;
 use crate::host_fs::{HostFs, overlaps_protected, protected_spellings, verbatim};
-use crate::i18n::Msg;
 use crate::workspace_fs::Memory;
 
 /// The remembered project, shared by the Explorer's operations and the coalesced remember

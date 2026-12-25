@@ -62,8 +62,9 @@ const MODEL_MAY_NAME: [&str; 10] = [
 /// The modules of the path authority the model may reach only in part ([`MODEL_MAY_NAME`]).
 const PARTLY_NAMED: [&str; 1] = ["path"];
 
-/// The application's sources, which draw its messages.
-const INTERFACE_SOURCES: &str = "src/geppio/src/";
+/// The sources that draw the application's messages: its own and what the parts of its interface
+/// share.
+const INTERFACE_SOURCES: [&str; 2] = ["src/geppio/src/", "src/geppio-app-core/src/"];
 /// The roles of a message. Alone they say nothing: `geppui::Announce` gives the role, the name
 /// and the setting together.
 const MESSAGE_ROLES: [&str; 2] = ["Status", "Alert"];
@@ -247,12 +248,13 @@ pub fn check_terminal_modules(path: &str, source: &str) -> Vec<Violation> {
     violations
 }
 
-/// A message's role or its setting given by hand in the application's sources, outside its tests
+/// A message's role or its setting given by hand in the interface's sources
+/// ([`INTERFACE_SOURCES`]), outside its tests
 /// (`testkit/` and the files that `check size` knows by their name): either alone is not said
 /// ([`MESSAGE_ROLES`], [`MESSAGE_SETTING`]).
 pub fn check_messages(path: &str, source: &str) -> Vec<Violation> {
     let test = path.contains("/testkit/") || !crate::size::is_measured(path);
-    if !path.starts_with(INTERFACE_SOURCES) || test {
+    if !INTERFACE_SOURCES.iter().any(|at| path.starts_with(at)) || test {
         return Vec::new();
     }
     let code = rust_source::strip(source);

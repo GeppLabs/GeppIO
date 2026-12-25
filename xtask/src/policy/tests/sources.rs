@@ -155,7 +155,9 @@ fn a_message_of_the_interface_goes_through_the_library() {
     let by_hand = "fn f() {\n    div().accessible_role(gpui::Role::Status);\n    \
                    div().accessible(Role::Alert, name);\n    \
                    div().accessible_live(Live::Polite);\n}\n";
+    let shared = check_messages("src/geppio-app-core/src/ui.rs", by_hand);
     let found = messages(&check_messages("src/geppio/src/view.rs", by_hand));
+    assert_eq!(messages(&shared).len(), found.len());
     let said = "a message goes through `geppui::Announce`";
     assert_eq!(
         found,

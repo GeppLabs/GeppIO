@@ -21,6 +21,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use geppio_app_core::questions::ask;
 use geppio_core::document::recovery::coordinator::{
     Captured, DraftRecovery, LiveDocument, Reconcile, RestoreTarget, Route, Step, expired,
 };
@@ -39,10 +40,9 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 
-use crate::document_text::{ask, copy_name, recovery_button};
+use crate::document_text::{copy_name, recovery_button};
 use crate::draft_fs::Io;
-use crate::panels::Menu;
-use crate::workbench::Workbench;
+use crate::{panels::Menu, workbench::Workbench};
 
 /// One unit of the serial queue.
 enum Job {

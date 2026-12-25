@@ -3,6 +3,7 @@
 //! the person asks for it.
 use std::path::{Path, PathBuf};
 
+use geppio_app_core::questions::test_dialogs;
 use geppio_core::document::DocumentError;
 use geppio_platform::watch::What;
 use geppui::testing::ViewTest;
@@ -14,7 +15,6 @@ use super::tests_document_follow::{
 use super::tests_explorer::{open_project, row_of};
 use super::tests_explorer_saved::change_and_save;
 use super::{Profile, run_command};
-use crate::document_text::test_dialogs;
 use crate::i18n::Msg;
 use crate::workbench::Workbench;
 

@@ -1,6 +1,8 @@
 //! Identities: fresh random ids for new records, and the automation id form of a model id.
 
-/// A random-enough identity for new bars (`bar:<uuid>`).
+/// An identity for a new record, random enough to be its own (a bar is `bar:<uuid>`). It comes
+/// from the clock and the hasher's seed: never for what somebody must not guess, which is
+/// `geppio_platform::random`.
 pub fn uuid() -> String {
     use std::hash::{BuildHasher, Hasher};
     let nanos = std::time::SystemTime::now()
@@ -25,7 +27,7 @@ pub fn uuid() -> String {
 
 /// A model id (a bar, view or widget type id) as words of an automation id
 /// ([`geppui::automation::id_part`]): `bar:1f0c-…` becomes `bar-1f0c-…`.
-pub(crate) fn kebab(id: &str) -> String {
+pub fn kebab(id: &str) -> String {
     geppui::automation::id_part(id)
 }
 

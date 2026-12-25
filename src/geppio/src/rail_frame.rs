@@ -99,7 +99,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Div {
         let (buttons, column_h, scroll) = column;
-        crate::workbench::abs(m, rail.into())
+        geppio_app_core::place::abs(m, rail)
             .bg(t.region)
             .child(
                 div()
