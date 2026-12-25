@@ -24,6 +24,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use geppio_core::git::left_out::Answer;
 use geppio_core::git::limits::{NAMES, OUTPUT, TEXT};
 use geppio_core::git::listing::Tracked;
 use geppio_core::git::names::{Names, fold};
@@ -118,10 +119,10 @@ impl Worktree {
     }
 }
 
-/// Whether Git leaves out each folder asked about, with the digest of all the rules that reach it
+/// What the walk did with each folder asked about, with the digest of all the rules that reach it
 /// ([`reach`]); without one the folder is asked about again. A submodule's is among them without
 /// a question.
-pub(super) type Answers = HashMap<String, (Option<Digest>, bool)>;
+pub(super) type Answers = HashMap<String, (Option<Digest>, Answer)>;
 
 /// What decides ignore answers in the whole project: Git's version, the private configuration
 /// and the metadata's own rules.
@@ -553,7 +554,7 @@ impl Run<'_> {
                         let left = listed
                             .submodules
                             .into_iter()
-                            .map(|name| (name, (None, true)));
+                            .map(|name| (name, (None, Answer::Submodule)));
                         tree.answers.extend(left);
                         level.append(&mut listed.next);
                         asked.append(&mut listed.asked);
@@ -584,10 +585,10 @@ impl Run<'_> {
         tree: &mut Worktree,
     ) -> R<Vec<Place>> {
         let known = |place: &Place| match kept.get(&place.name) {
-            Some((Some(reach), ignored))
+            Some((Some(reach), answer))
                 if place.kind == Kind::Directory && *reach == place.reach =>
             {
-                Some(*ignored)
+                Some(*answer != Answer::Looks)
             }
             _ => None,
         };
@@ -620,8 +621,12 @@ impl Run<'_> {
             let ignored = answer.unwrap_or(asked.is_some_and(|(_, ignored)| ignored));
             let before = asked.map(|(meta, _)| meta);
             if place.kind == Kind::Directory {
-                let answer = (Some(place.reach), ignored);
-                tree.answers.insert(place.name.clone(), answer);
+                let answer = match ignored {
+                    true => Answer::Ignores,
+                    false => Answer::Looks,
+                };
+                tree.answers
+                    .insert(place.name.clone(), (Some(place.reach), answer));
                 tree.before
                     .extend(before.map(|meta| (place.name.clone(), meta)));
             } else if ignored {

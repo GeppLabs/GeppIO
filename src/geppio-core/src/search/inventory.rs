@@ -5,6 +5,10 @@
 //! deep it is: the path of a file and its identity chain are read off the folders before it when
 //! something asks for them.
 //!
+//! What is in the folders that Git ignores comes after everything else, from one row on
+//! ([`Inventory::ignored_from`]). The rows of the folders above such a folder come once more before
+//! its own.
+//!
 //! The rows lie in blocks. A clone of the list shares them, so a ranking reads the list as it was
 //! while the walk goes on adding to it, and neither waits for the other.
 
@@ -36,6 +40,8 @@ pub struct Block {
     files: usize,
     /// See [`Inventory::in_order`].
     pub alike: bool,
+    /// The row from which on Git ignores what there is.
+    ignored: Option<usize>,
 }
 
 impl Block {
@@ -53,6 +59,11 @@ impl Block {
         });
     }
 
+    /// Git ignores what the rows from the next one on say.
+    pub fn ignored_from_here(&mut self) {
+        self.ignored.get_or_insert(self.rows.len());
+    }
+
     /// Whether it takes no more rows.
     pub fn is_full(&self) -> bool {
         self.rows.len() >= BLOCK
@@ -63,6 +74,7 @@ impl Block {
         self.rows.clear();
         self.files = 0;
         self.alike = false;
+        self.ignored = None;
     }
 }
 
@@ -72,6 +84,7 @@ pub struct Inventory {
     blocks: Vec<Arc<Block>>,
     files: usize,
     alike: bool,
+    ignored: Option<u64>,
 }
 
 impl Inventory {
@@ -80,8 +93,14 @@ impl Inventory {
         self.files
     }
 
-    /// Whether the files are in the order of the lists a person reads ([`crate::order`]). They
-    /// are not where two folders side by side have names that differ only in letter case.
+    /// The number of the row from which on Git ignores what the list holds, if there is one.
+    pub fn ignored_from(&self) -> Option<u64> {
+        self.ignored
+    }
+
+    /// Whether the files are in the order of the lists a person reads ([`crate::order`]), the
+    /// ignored ones among themselves. They are not where two folders side by side have names that
+    /// differ only in letter case.
     pub fn in_order(&self) -> bool {
         !self.alike
     }
@@ -93,6 +112,10 @@ impl Inventory {
         }
         self.files += part.files;
         self.alike |= part.alike;
+        if let (None, Some(at)) = (self.ignored, part.ignored) {
+            let before: usize = self.blocks.iter().map(|block| block.rows.len()).sum();
+            self.ignored = Some((before + at) as u64);
+        }
         match self.blocks.last_mut().filter(|last| !last.is_full()) {
             Some(last) => {
                 // A clone that shares the block keeps it as it is.

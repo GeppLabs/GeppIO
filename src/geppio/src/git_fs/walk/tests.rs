@@ -709,7 +709,7 @@ fn what_the_walk_left_out_is_looked_for() {
     let (root, cancel) = (fixture.root(), AtomicBool::new(false));
     let mut run = probe(&root, &cancel);
     let tracked = entries(&["pasta/um.txt"]);
-    let kept = Answers::from([("pasta".to_owned(), (Some([0; 32]), true))]);
+    let kept = Answers::from([("pasta".to_owned(), (Some([0; 32]), Answer::Ignores))]);
     let mut walked = |names: &Names| {
         run.nodes = 0;
         let index = (&tracked[..], names);

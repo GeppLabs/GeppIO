@@ -9,6 +9,7 @@ use crate::explorer::listing::StatKind;
 use crate::search::{Filters, SEARCH_LIMITS, SearchLimits};
 
 pub(in crate::search) mod fake;
+pub(in crate::search) mod ignored;
 mod readers;
 mod walk;
 use fake::{Fake, ROOT, clock, run};

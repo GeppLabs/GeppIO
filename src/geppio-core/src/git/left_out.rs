@@ -11,7 +11,10 @@
 //!   in it counts.
 //! - Where two folders differ in the case of ASCII letters alone, which a folder has to be made to
 //!   allow, both are taken for the one that Git ignores.
-use std::collections::HashSet;
+//!
+//! It says of each of those folders whether Git ignores it or it is a submodule's: the search and
+//! Quick Open go to the ignored ones after everything else ([`LeftOut::ignores`]).
+use std::collections::HashMap;
 
 /// The files of the metadata that a status reads.
 const READ: [&str; 6] = [
@@ -37,13 +40,24 @@ const REFUSED: [&str; 6] = [
     r"objects\info\http-alternates",
 ];
 
+/// What a status does with a folder that it comes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// It looks at what is in it.
+    Looks,
+    /// Git ignores it.
+    Ignores,
+    /// It is a submodule's: the person works there, and the status leaves it out.
+    Submodule,
+}
+
 /// The folders of the project where Git looks at nothing, as the last status of all of it found
 /// them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LeftOut {
     /// Their names from the project's folder, in one letter case and joined by `\`, as the
-    /// system reports what changed.
-    folders: HashSet<String>,
+    /// system reports what changed; and whether Git ignores each, which is no submodule's then.
+    folders: HashMap<String, bool>,
     /// How many parts the longest path among them has. No longer one is looked for: a reported
     /// name can have thousands.
     parts: usize,
@@ -52,11 +66,21 @@ pub struct LeftOut {
 }
 
 impl LeftOut {
-    /// The folders `names`, from the project's folder and joined by `/`.
+    /// The folders `names` that Git ignores, from the project's folder and joined by `/`.
     pub fn of<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
-        let folded = |name: &str| name.to_ascii_lowercase().replace('/', r"\");
-        let folders: HashSet<String> = names.into_iter().map(folded).collect();
-        let parts = folders.iter().map(|name| name.split('\\').count());
+        Self::answered(names.into_iter().map(|name| (name, Answer::Ignores)))
+    }
+
+    /// The ones of `answers` where the status looked at nothing, named like that.
+    pub fn answered<'a>(answers: impl IntoIterator<Item = (&'a str, Answer)>) -> Self {
+        let mut folders = HashMap::new();
+        for (name, answer) in answers {
+            if answer != Answer::Looks {
+                // Of two that differ in the case of letters alone, one that is ignored counts.
+                *folders.entry(folded(name)).or_default() |= answer == Answer::Ignores;
+            }
+        }
+        let parts = folders.keys().map(|name| name.split('\\').count());
         Self {
             parts: parts.max().unwrap_or(0),
             folders,
@@ -74,7 +98,14 @@ impl LeftOut {
 
     /// Whether `others` has each of them.
     pub fn within(&self, others: &Self) -> bool {
-        others.all || (!self.all && self.folders.is_subset(&others.folders))
+        let mut folders = self.folders.keys();
+        others.all || (!self.all && folders.all(|name| others.folders.contains_key(name)))
+    }
+
+    /// Whether Git ignores the folder `name` itself, from the project's folder and joined by `/`.
+    /// One inside it is not asked about, and a submodule's is not ignored.
+    pub fn ignores(&self, name: &str) -> bool {
+        !self.folders.is_empty() && self.folders.get(&folded(name)) == Some(&true)
     }
 
     /// Whether a status can say something else after a change at `path`, from the project's
@@ -96,7 +127,7 @@ impl LeftOut {
                     false => start == 0 && read(&path[end + 1..], inside),
                 };
             }
-            if above < self.parts && self.folders.contains(&path[..end]) {
+            if above < self.parts && self.folders.contains_key(&path[..end]) {
                 // What came under the name of the folder can be a file by now.
                 return itself && !inside;
             }
@@ -104,6 +135,11 @@ impl LeftOut {
         }
         true
     }
+}
+
+/// `name`, from the project's folder and joined by `/`, as [`LeftOut`] keeps it.
+fn folded(name: &str) -> String {
+    name.to_ascii_lowercase().replace('/', r"\")
 }
 
 /// [`LeftOut::tells`] of `name`, from the metadata folder.
@@ -136,6 +172,59 @@ mod tests {
     /// A project where Git ignores `target`, `node_modules` in one folder, and `Saída`.
     fn project() -> LeftOut {
         LeftOut::of(["target", "web/node_modules", "web/Saída"])
+    }
+
+    /// The folders that Git ignores and no others: not one above or inside them, not a submodule's,
+    /// which is left out all the same, and not one that the status looked at.
+    #[test]
+    fn a_submodule_is_left_out_and_not_ignored() {
+        let left_out = LeftOut::answered([
+            ("target", Answer::Ignores),
+            ("web/node_modules", Answer::Ignores),
+            ("vendor/lib", Answer::Submodule),
+            ("src", Answer::Looks),
+        ]);
+        for name in ["target", "TARGET", "web/node_modules"] {
+            assert!(left_out.ignores(name), "{name}");
+        }
+        for name in ["web", "target/debug", "vendor/lib", "vendor", "src", ""] {
+            assert!(!left_out.ignores(name), "{name}");
+        }
+        for (path, counts) in [
+            (r"vendor\lib\a.c", false),
+            (r"target\a.o", false),
+            (r"src\a.c", true),
+        ] {
+            assert_eq!(left_out.tells(path, true), counts, "{path}");
+        }
+        assert!(left_out.within(&left_out) && !left_out.within(&LeftOut::of(["target"])));
+        // Two names for one: either of them is enough, whichever comes last.
+        let (ignored, other) = (("Lib", Answer::Ignores), ("lib", Answer::Submodule));
+        for both in [[ignored, other], [other, ignored]] {
+            assert!(LeftOut::answered(both).ignores("LIB"), "{both:?}");
+        }
+        assert!(!LeftOut::all().ignores("target") && !LeftOut::default().ignores(""));
+    }
+
+    /// Run by itself, on the optimised build: what the search and Quick Open ask of a large set.
+    #[test]
+    #[ignore = "a measurement: prints numbers"]
+    fn measure_a_set_of_ten_thousand() {
+        let names: Vec<String> = (0..10_000)
+            .map(|at| format!("packages/component{at:05}/target"))
+            .collect();
+        let start = std::time::Instant::now();
+        let left_out = LeftOut::of(names.iter().map(String::as_str));
+        let made = start.elapsed();
+        let found = names.iter().filter(|name| left_out.ignores(name)).count();
+        let asked = start.elapsed() - made;
+        assert_eq!(found, names.len());
+        let places = left_out.folders.capacity() * size_of::<(String, bool)>();
+        let letters: usize = left_out.folders.keys().map(String::capacity).sum();
+        println!(
+            "{found} names: made in {made:?}, each asked about in {asked:?}, {places} bytes of \
+             places, {letters} of letters"
+        );
     }
 
     /// Whether what happens at `path` counts: when it comes or goes, and when it changes inside.

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::Halt;
+use crate::git::left_out::LeftOut;
 use crate::search::{Msg, SearchLimits, Status, reason};
 
 /// Milliseconds since the job started.
@@ -45,6 +46,8 @@ pub struct Progress {
 pub struct Job<S> {
     pub id: u64,
     pub limits: SearchLimits,
+    /// The folders that the walk goes to after everything else.
+    pub(super) last: Arc<LeftOut>,
     state: Mutex<(Progress, S)>,
     revoked: AtomicBool,
     /// Whether the status is a final one: changed with it, under the lock ([`Self::end`]).
@@ -57,6 +60,7 @@ impl<S> Job<S> {
         Self {
             id,
             limits,
+            last: Arc::default(),
             state: Mutex::new((
                 Progress {
                     status: Status::Running,
@@ -70,6 +74,13 @@ impl<S> Job<S> {
             ended: AtomicBool::new(false),
             clock,
         }
+    }
+
+    /// The same job, going to the folders that Git ignores after everything else. `folders` are
+    /// the ones that are known when it starts: it asks for no others.
+    pub fn ignored_last(mut self, folders: Arc<LeftOut>) -> Self {
+        self.last = folders;
+        self
     }
 
     /// The progress and the data, locked.

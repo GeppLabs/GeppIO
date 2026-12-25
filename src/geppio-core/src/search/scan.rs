@@ -21,6 +21,13 @@
 //!    below the root, with nothing to sort at the end; two folders side by side whose names
 //!    differ only in letter case are the exception ([`Visit::folder`]).
 //!
+//! The folders that Git ignores, as far as the job knows them ([`Job::ignored_last`]), are left for
+//! the end: each is only kept when the walk comes to it, and goes through the same steps once
+//! everything else did, in the order in which they were met. So their files come after all the
+//! others, in the same order among themselves, and what the walk may count goes to the others first.
+//! One that the job was asked for by its path ([`Visit::asked_for`]) keeps its place, and so does
+//! one that is met when as many as may wait do ([`kept`](super::SearchLimits::kept)).
+//!
 //! The project's own folder is inspected once more at the end, when everything was read too
 //! ([`Walked::over`]): without it the scan has failed, whatever was found.
 //!
@@ -138,6 +145,41 @@ pub struct Folder<'a> {
     pub name: &'a str,
 }
 
+/// A folder kept for later.
+struct Kept {
+    path: String,
+    chain: String,
+    identity: FileId,
+    depth: usize,
+    prefix: String,
+    /// Where the folder's own name starts in `prefix`.
+    name: usize,
+}
+
+impl Kept {
+    fn of(folder: &Folder<'_>) -> Self {
+        Self {
+            path: folder.path.to_owned(),
+            chain: folder.chain.to_owned(),
+            identity: folder.identity,
+            depth: folder.depth,
+            prefix: folder.prefix.to_owned(),
+            name: folder.prefix.len() - folder.name.len(),
+        }
+    }
+
+    fn folder(&self) -> Folder<'_> {
+        Folder {
+            path: &self.path,
+            chain: &self.chain,
+            identity: self.identity,
+            depth: self.depth,
+            prefix: &self.prefix,
+            name: &self.prefix[self.name..],
+        }
+    }
+}
+
 /// A file as its folder lists it.
 #[derive(Clone, Copy, Debug)]
 pub struct Listed<'a> {
@@ -180,6 +222,16 @@ pub trait Visit {
     /// only in letter case: the files of the one come before those of the other, which is not the
     /// order of their paths.
     fn folder(&mut self, _folder: &Folder<'_>, _alike: bool) {}
+
+    /// Whether the job was asked for `folder`, or for something in it, by its path: it keeps its
+    /// place then, although Git ignores it.
+    fn asked_for(&self, _folder: &Folder<'_>) -> bool {
+        false
+    }
+
+    /// `folder` comes next, out of its place: Git ignores it, and everything else was reached. The
+    /// folders above it were, some time before.
+    fn ignored(&mut self, _folder: &Folder<'_>) {}
 
     /// The next file.
     fn file(&mut self, file: &Listed<'_>);
@@ -269,6 +321,8 @@ struct Walk<'a, F: ScanFs, V: Visit> {
     names: usize,
     /// An entry was left out for a limit of the whole project.
     full: bool,
+    /// The ignored folders met until now; none once their turn came.
+    ignored: Option<Vec<Kept>>,
 }
 
 impl<F: ScanFs, V: Visit> Walk<'_, F, V> {
@@ -306,19 +360,38 @@ impl<F: ScanFs, V: Visit> Walk<'_, F, V> {
         self.visit.folder(folder, listing.alike());
         for child in &listing.children {
             self.job.running()?;
-            match self.child(folder, listing.name(child), child.identity) {
-                Err(Halt::Skip) => {
-                    self.job.running()?;
-                    self.skipped += 1;
-                }
-                step => step?,
-            }
+            let step = self.child(folder, listing.name(child), child.identity);
+            self.went(step)?;
             if self.visit.due(false) {
                 self.tell()?;
             }
         }
         if self.visit.due(true) {
             self.tell()?;
+        }
+        Ok(())
+    }
+
+    /// A step to an entry ended: one that is refused counts as skipped.
+    fn went(&mut self, step: Result<(), Halt>) -> Result<(), Halt> {
+        if step == Err(Halt::Skip) {
+            self.job.running()?;
+            self.skipped += 1;
+            return Ok(());
+        }
+        step
+    }
+
+    /// Walks the ignored folders, everything else having been walked.
+    fn ignored(&mut self) -> Result<(), Halt> {
+        for kept in self.ignored.take().unwrap_or_default() {
+            if self.full {
+                break;
+            }
+            let folder = kept.folder();
+            self.visit.ignored(&folder);
+            let step = self.folder(&folder);
+            self.went(step)?;
         }
         Ok(())
     }
@@ -394,14 +467,23 @@ impl<F: ScanFs, V: Visit> Walk<'_, F, V> {
         if self.full {
             return Ok(());
         }
-        self.folder(&Folder {
+        let below = Folder {
             path: &paths::join(folder.path, bare),
             chain: &format!("{identity}/{}", folder.chain),
             identity,
             depth: folder.depth + 1,
             prefix: &format!("{}{name}", folder.prefix),
             name,
-        })
+        };
+        if let Some(ignored) = &mut self.ignored
+            && ignored.len() < self.job.limits.kept
+            && self.job.last.ignores(below.prefix.trim_end_matches('/'))
+            && !self.visit.asked_for(&below)
+        {
+            ignored.push(Kept::of(&below));
+            return Ok(());
+        }
+        self.folder(&below)
     }
 }
 
@@ -448,6 +530,7 @@ fn walk<F: ScanFs, V: Visit>(
         skipped: 0,
         names: 0,
         full: false,
+        ignored: Some(Vec::new()),
     };
     let end = root.ok_or(Halt::Skip).and_then(|(path, chain)| {
         walk.folder(&Folder {
@@ -457,7 +540,8 @@ fn walk<F: ScanFs, V: Visit>(
             depth: 0,
             prefix: "",
             name: "",
-        })
+        })?;
+        walk.ignored()
     });
     Walked {
         counted: walk.counted(),

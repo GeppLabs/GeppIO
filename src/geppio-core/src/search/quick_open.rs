@@ -29,20 +29,23 @@ pub const INVALID: Msg = Msg::QuickOpenInvalid;
 
 /// Basename prefix, then basename substring, then relative-path substring; ties in the
 /// order of user-visible lists ([`crate::order`]: case-insensitive first, then exact). The
-/// query is literal and folds case like content search; accents are kept. At most
-/// [`RESULTS`] files, each with its number, and whether more matched.
+/// query is literal and folds case like content search; accents are kept. What Git ignores comes
+/// after all of that, the same three in the same order: many files of a build would take the place
+/// of the ones a person works on. At most [`RESULTS`] files, each with its number, and whether more
+/// matched.
 pub(super) fn rank(list: &Inventory, query: &str) -> (Vec<(u64, String)>, bool) {
-    best_of(list.rows(), list.in_order(), query)
+    let order = (list.in_order(), list.ignored_from());
+    best_of(list.rows(), order, query)
 }
 
 /// [`rank`] of `rows`. Rows whose files are in that order need no sort: the first ones found of
 /// each of the three are its best, and nothing after can change the answer once the first of the
 /// three has [`RESULTS`] and one more file matched. Otherwise every row is read, what is kept of
 /// each is sorted as it grows, and a path is copied only if it comes before the last of the best
-/// so far.
+/// so far. In any order, no ignored row changes the answer once more than [`RESULTS`] others match.
 fn best_of<'a>(
     rows: impl Iterator<Item = (u64, &'a str, &'a Row)>,
-    in_order: bool,
+    (in_order, ignored_from): (bool, Option<u64>),
     query: &str,
 ) -> (Vec<(u64, String)>, bool) {
     let Some(matcher) = Matcher::new(query, false) else {
@@ -51,9 +54,15 @@ fn best_of<'a>(
     // A name holds no `/`: without one, what is in a path is in its folders' part or in the name.
     let across = query.contains('/');
     let mut folders = Folders::default();
-    let mut best: [Vec<(u64, String)>; 3] = Default::default();
-    let mut matched = 0;
+    // The three of the files that Git does not ignore, and the three of those that it does.
+    let mut best: [Vec<(u64, String)>; 6] = Default::default();
+    // How many files matched, and how many of them Git does not ignore.
+    let (mut matched, mut own) = (0, 0);
     for (number, name, row) in rows {
+        let ignored = ignored_from.is_some_and(|from| number >= from);
+        if ignored && own > RESULTS {
+            break;
+        }
         let within = folders.back_to(row.depth);
         if row.folder {
             folders.enter(name, within, &matcher);
@@ -66,7 +75,8 @@ fn best_of<'a>(
             None => continue,
         };
         matched += 1;
-        let kept = &mut best[rank];
+        own += usize::from(!ignored);
+        let kept = &mut best[rank + if ignored { 3 } else { 0 }];
         if !in_order || kept.len() < RESULTS {
             let path = folders.path_of(name);
             // From the first sort on, the last of the best is in its place.
@@ -169,16 +179,23 @@ mod tests {
 
     use super::*;
     use crate::explorer::FileId;
+    use crate::git::left_out::LeftOut;
     use crate::order::folded;
     use crate::search::inventory::Block;
     use crate::search::scan::tests::fake::{Dice, Fake, ROOT, clock};
+    use crate::search::scan::tests::ignored::{ignoring, is_in, some_folders};
     use crate::search::scan::{Job, QuickJob};
 
-    /// The files of a project as the walk lists them.
+    /// The files of a project as the walk lists them, with nothing ignored.
     fn listed(files: &[&str]) -> Inventory {
+        listed_with(files, &[])
+    }
+
+    /// The same where Git ignores the folders `ignored`.
+    fn listed_with(files: &[&str], ignored: &[&str]) -> Inventory {
         let mut fake = Fake::of(files);
         let root = fake.chain(ROOT);
-        let job: QuickJob = Job::quick(1, SEARCH_LIMITS, clock().0);
+        let job: QuickJob = Job::quick(1, SEARCH_LIMITS, clock().0).ignored_last(ignoring(ignored));
         job.run(&mut fake, Some((ROOT, &root)));
         job.lock().1.list.clone()
     }
@@ -189,12 +206,13 @@ mod tests {
         (items.into_iter().map(|(_, file)| file).collect(), truncated)
     }
 
-    /// The same by the rule and nothing else: every file that matches, sorted.
-    fn by_the_rule(files: &[&str], query: &str) -> (Vec<String>, bool) {
+    /// The same by the rule and nothing else: every file that matches, sorted, the ones in the
+    /// folders of `left_out` after all the others.
+    fn by_the_rule(files: &[&str], left_out: &LeftOut, query: &str) -> (Vec<String>, bool) {
         let Some(matcher) = Matcher::new(query, false) else {
             return (Vec::new(), false);
         };
-        let mut hits: Vec<(u8, Cow<'_, str>, &str)> = Vec::new();
+        let mut hits: Vec<(bool, u8, Cow<'_, str>, &str)> = Vec::new();
         for &name in files {
             let basename = name.rsplit('/').next().unwrap_or(name);
             let rank = match matcher.find_at(basename, 0) {
@@ -203,7 +221,7 @@ mod tests {
                 None if matcher.is_match(name) => 2,
                 None => continue,
             };
-            hits.push((rank, folded(name), name));
+            hits.push((is_in(left_out, name), rank, folded(name), name));
         }
         hits.sort();
         let truncated = hits.len() > RESULTS;
@@ -244,18 +262,44 @@ mod tests {
         assert_eq!(ranked(&files, "a\nb").0, Vec::<String>::new());
     }
 
+    /// A file that Git ignores comes after every other one that matches, however well its name does,
+    /// and the ignored ones have the same order among themselves.
+    #[test]
+    fn an_ignored_file_comes_after_every_other_match() {
+        let files = [
+            "app/main.config.ts",
+            "config/readme.md",
+            "out-of-tree/config.js",
+            "target/a/config.js",
+            "target/b/my.config.js",
+            "target/config/x.js",
+        ];
+        let list = listed_with(&files, &["target", "out-of-tree"]);
+        let names = |query: &str| -> Vec<String> {
+            let (items, _) = rank(&list, query);
+            items.into_iter().map(|(_, file)| file).collect()
+        };
+        assert_eq!(names("config"), files);
+        assert_eq!(names("my."), ["target/b/my.config.js"]);
+    }
+
     /// The pass over the list answers as the rule does, name by name, for projects and queries
     /// that look random: in the order of the list or not, cut at the limit or not, inside a name,
-    /// a folder's name or across them.
+    /// a folder's name or across them, with ignored folders in half of the projects.
     #[test]
     fn the_ranking_is_the_rule_over_any_project() {
         let mut dice = Dice(3);
         // [in order, cut]: how many queries of each kind were compared.
         let mut compared = [[0; 2]; 2];
-        for _ in 0..24 {
+        let mut last = [0; 2];
+        for round in 0..48 {
             let paths = dice.paths(900);
             let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-            let list = listed(&paths);
+            let ignored = match round % 2 {
+                0 => Vec::new(),
+                _ => some_folders(&mut dice, &paths, 4),
+            };
+            let (list, left_out) = (listed_with(&paths, &ignored), ignoring(&ignored));
             let part = |dice: &mut Dice| {
                 let path: Vec<char> = dice.pick(&paths).chars().collect();
                 let from = dice.next(path.len());
@@ -271,10 +315,14 @@ mod tests {
             for query in queries {
                 let (items, truncated) = rank(&list, &query);
                 let items: Vec<String> = items.into_iter().map(|(_, file)| file).collect();
-                assert_eq!((items, truncated), by_the_rule(&paths, &query), "{query:?}");
+                let among = items.iter().any(|file| is_in(&left_out, file));
+                let expected = by_the_rule(&paths, &left_out, &query);
+                assert_eq!((items, truncated), expected, "{query:?}, {ignored:?}");
                 compared[usize::from(list.in_order())][usize::from(truncated)] += 1;
+                last[usize::from(truncated)] += usize::from(among);
             }
         }
+        assert!(last.iter().all(|kind| *kind > 5), "{last:?}");
         assert!(
             compared.iter().flatten().all(|kind| *kind > 20),
             "{compared:?}"
@@ -283,12 +331,15 @@ mod tests {
 
     /// Two hundred names that begin with the query and one more file that matches are enough: the
     /// rest of the list is not looked at. While one of them is wanting, or the list is in no order,
-    /// all of it is.
+    /// all of it is; but not what Git ignores, once so many others match.
     #[test]
     fn the_ranking_ends_as_soon_as_its_answer_is_known() {
-        let list = |alike| {
+        let list = |alike, ignored_from| {
             let mut part = Block::default();
             for file in 0..5000_u64 {
+                if file == ignored_from {
+                    part.ignored_from_here();
+                }
                 let identity = FileId {
                     volume: 7,
                     index: file + 1,
@@ -305,15 +356,19 @@ mod tests {
         let read = |list: &Inventory, query: &str| {
             let mut read = 0;
             let rows = list.rows().inspect(|_| read += 1);
-            let (items, truncated) = best_of(rows, list.in_order(), query);
+            let (items, truncated) = best_of(rows, (list.in_order(), list.ignored_from()), query);
             (read, items.len(), truncated)
         };
         // One file of two begins with it: the 201st that matches is the 401st.
-        assert_eq!(read(&list(false), "f"), (401, 200, true));
-        assert_eq!(read(&list(true), "f"), (5000, 200, true));
+        assert_eq!(read(&list(false, 5000), "f"), (401, 200, true));
+        assert_eq!(read(&list(true, 5000), "f"), (5000, 200, true));
         // Many names have it, none at its beginning; and fifty begin with it.
-        assert_eq!(read(&list(false), "0"), (5000, 200, true));
-        assert_eq!(read(&list(false), "f00"), (5000, 50, false));
+        assert_eq!(read(&list(false, 5000), "0"), (5000, 200, true));
+        assert_eq!(read(&list(false, 5000), "f00"), (5000, 50, false));
+        // More than two hundred that are not ignored have it, in order or not; and then too few.
+        assert_eq!(read(&list(false, 1000), "0"), (1001, 200, true));
+        assert_eq!(read(&list(true, 1000), "0"), (1001, 200, true));
+        assert_eq!(read(&list(false, 100), "0"), (5000, 200, true));
     }
 
     #[test]

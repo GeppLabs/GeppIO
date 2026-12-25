@@ -62,8 +62,8 @@ impl Known {
 
     /// The folders among the answers that Git looks at nothing of.
     pub(super) fn left_out(&self) -> LeftOut {
-        let ignored = self.answers.iter().filter(|(_, (_, ignored))| *ignored);
-        LeftOut::of(ignored.map(|(name, _)| name.as_str()))
+        let answers = self.answers.iter();
+        LeftOut::answered(answers.map(|(name, (_, answer))| (name.as_str(), *answer)))
     }
 }
 

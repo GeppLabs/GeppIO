@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.102
+
+- The search in the project and "Open project file" go to the folders that Git ignores, such as the output of a build, after everything else. They are still searched and offered, and what is found in them comes at the end of the list. Before, they came in the order of their names, so a large one could use up the 30 seconds or the 1,000 matches of a search before it reached your own files.
+- In "Open project file" a file in an ignored folder comes after every other match, even if its name fits better.
+- Known limits: GeppIO learns which folders are ignored from the check of the project that it makes for the branch in the status bar, and a search does not wait for that check. So the first search after a project opens can have another order than the next, and without a repository, or while Git has not been able to check the project, the order is as before. A single ignored file keeps its place, and so does a submodule. In the search an ignored folder also keeps its place when the filter by path asks for it or for something in it.
+- The rest is test tooling: two measures described in the test guide.
+
 ## 0.2.0-beta.101
 
 - Nothing visible changes. What several parts of the interface use, their texts in the current language, the message boxes that ask something, the dialog that picks the project's folder, the layers above everything during a drag, small controls and a few helpers, goes into a crate of its own, `geppio-app-core`. The parts to come use it without knowing the window.

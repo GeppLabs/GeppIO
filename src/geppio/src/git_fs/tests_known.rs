@@ -3,7 +3,7 @@
 #![cfg(windows)]
 
 use geppio_core::git::config::{RefStorage, RepositoryConfig};
-use geppio_core::git::left_out::LeftOut;
+use geppio_core::git::left_out::{Answer, LeftOut};
 
 use super::tests::{Fixture, probe, status_of};
 use super::tests_in_place::{change, metadata, plain};
@@ -273,7 +273,7 @@ fn the_answers_kept_have_a_bound() {
     let most = geppio_core::git::limits::ANSWERS / 1024;
     let answers = |count: usize| -> walk::Answers {
         let name = |n: usize| format!("{n:04}{}", "n".repeat(1020));
-        let answer = (Some([0; 32]), false);
+        let answer = (Some([0; 32]), Answer::Looks);
         (0..count).map(|n| (name(n), answer)).collect()
     };
     let mut known = Known::default();

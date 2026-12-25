@@ -224,6 +224,25 @@ fn the_ignored_folders_are_the_last_status_s() {
     followed.ends();
 }
 
+/// A folder where Git follows a file is not ignored, whatever the rules say of it; the ones beside
+/// that file are.
+#[test]
+fn a_folder_with_a_tracked_file_is_not_ignored() {
+    let (format, storage) = (ObjectFormat::Sha1, RefStorage::Files);
+    let Some(mut followed) = Followed::new("tracked", format, storage) else {
+        return;
+    };
+    assert!(followed.store.left_out().ignores("target"), "the control");
+    followed.after(|fixture| {
+        fixture.write("target/kept/a.txt", "um\n");
+        fixture.git(&["add", "-f", "target/kept/a.txt"], b"");
+    });
+    let left_out = followed.store.left_out();
+    let ignored = ["target", "target/kept", "target/fences"].map(|name| left_out.ignores(name));
+    assert_eq!(ignored, [false, false, true]);
+    followed.ends();
+}
+
 /// A status looks at nothing in a submodule's folder, so what happens there is not told; the folder
 /// itself is.
 #[test]
@@ -236,6 +255,9 @@ fn what_happens_in_a_submodule_is_not_told() {
         submodule(fixture, "modulo");
         fixture.write("modulo/a.txt", "um\n");
     });
+    // The person works there, so the search does not leave it for the end.
+    let left_out = followed.store.left_out();
+    assert!(left_out.ignores("target") && !left_out.ignores("modulo"));
     for (file, text) in [("modulo/a.txt", "dois\n"), ("modulo/dentro/b.txt", "um\n")] {
         let heard = followed.after(|fixture| fixture.write(file, text));
         assert_eq!(heard, NOTHING, "{file}");

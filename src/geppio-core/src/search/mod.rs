@@ -36,6 +36,11 @@ pub struct SearchLimits {
     pub entries: usize,
     /// Bytes of the names of those entries, which the Explorer never holds more of.
     pub names: usize,
+    /// Folders that Git ignores and that wait for the end of the walk ([`scan::Job::ignored_last`]);
+    /// one more is walked in its place. A status names some 10,000 whose paths take a hundred bytes
+    /// each, and up to 200,000 with short ones ([`crate::git::limits::ANSWERS`]). So this many has
+    /// room for all of an ordinary project, and keeps what waits to some ten megabytes.
+    pub kept: usize,
     /// Bytes per file.
     pub file_bytes: u64,
     /// Matches per scan.
@@ -54,6 +59,7 @@ pub const SEARCH_LIMITS: SearchLimits = SearchLimits {
     depth: explorer::DEPTH,
     entries: explorer::TOTAL,
     names: explorer::HELD_BYTES,
+    kept: 16 * 1024,
     file_bytes: 1024 * 1024,
     matches: 1000,
     snippet: 240,
@@ -71,6 +77,7 @@ impl SearchLimits {
             && ok(self.depth, d.depth)
             && ok(self.entries, d.entries)
             && ok(self.names, d.names)
+            && ok(self.kept, d.kept)
             && ok64(self.file_bytes, d.file_bytes)
             && ok(self.matches, d.matches)
             && ok(self.snippet, d.snippet)
@@ -149,6 +156,11 @@ impl Filters {
             Some(end) => folder == &self.path[..=end],
             None => folder.is_empty(),
         }
+    }
+    /// Whether the filter by path names `folder`, a path like that and not the root's: it asks for
+    /// the folder or for something in it.
+    pub fn names(&self, folder: &str) -> bool {
+        self.path.starts_with(folder)
     }
     /// The path filter is a literal relative file or a folder prefix
     /// ending in `/`; the extensions compare ASCII-case-insensitively after the last dot of

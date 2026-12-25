@@ -214,7 +214,7 @@ fn an_answer_about_a_folder_is_none_about_a_link() {
     let mut store = GitStore::new();
     status_of(&mut store, &root);
     // The answers of folders that the rules of this project do not ignore.
-    let ignored = (store.known.answers["nova"].0, true);
+    let ignored = (store.known.answers["nova"].0, Answer::Ignores);
     let visited = |store: &GitStore| store.base.as_ref().unwrap().visited.contains("nova");
     assert!(visited(&store), "the control");
     let mut plant = |name: &str| store.known.answers.insert(name.to_owned(), ignored);
@@ -261,7 +261,7 @@ fn an_answer_is_of_the_folder_that_was_there() {
         }
         let kept = tree.answers(&root.path, run.stop()).unwrap();
         ["fora", "nova"].map(|name| match kept[name] {
-            (Some(_), ignored) => Some(ignored),
+            (Some(_), answer) => Some(answer == Answer::Ignores),
             (None, _) => None,
         })
     };

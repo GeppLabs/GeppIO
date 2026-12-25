@@ -318,7 +318,8 @@ impl Workbench {
             git.clear_history();
             git.hold = Hold::default();
             git.generation += 1;
-            git.following = Following::default();
+            let following = std::mem::take(&mut git.following);
+            self.explorer.tree.drop_later(following.left_out);
             git.owed = Owed::default();
             if root.is_some() {
                 git.owed.everything();

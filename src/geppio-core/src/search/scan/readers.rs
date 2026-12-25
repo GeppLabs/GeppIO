@@ -10,7 +10,9 @@
 use std::sync::Arc;
 
 use super::line::Line;
-use super::{Counted, FileTarget, Folder, Halt, Listed, ReadFs, SearchData, SearchJob, Visit};
+use super::{
+    Counted, FileTarget, Folder, Halt, Kept, Listed, ReadFs, SearchData, SearchJob, Visit,
+};
 use crate::explorer::FileId;
 use crate::host::Expect;
 use crate::search::text::{Matcher, Occurrences, Position};
@@ -25,13 +27,7 @@ pub const HOLD_MS: u64 = 50;
 
 /// Files of one folder, for one reader.
 pub struct Block {
-    path: String,
-    chain: String,
-    identity: FileId,
-    depth: usize,
-    prefix: String,
-    /// Where the folder's own name starts in `prefix`.
-    name: usize,
+    folder: Kept,
     files: Vec<(String, FileId)>,
     /// What the walk had counted when it gave the block.
     counted: Counted,
@@ -41,25 +37,9 @@ impl Block {
     /// A block for files of `folder`.
     fn of(folder: &Folder<'_>) -> Self {
         Self {
-            path: folder.path.to_owned(),
-            chain: folder.chain.to_owned(),
-            identity: folder.identity,
-            depth: folder.depth,
-            prefix: folder.prefix.to_owned(),
-            name: folder.prefix.len() - folder.name.len(),
+            folder: Kept::of(folder),
             files: Vec::new(),
             counted: Counted::default(),
-        }
-    }
-
-    fn folder(&self) -> Folder<'_> {
-        Folder {
-            path: &self.path,
-            chain: &self.chain,
-            identity: self.identity,
-            depth: self.depth,
-            prefix: &self.prefix,
-            name: &self.prefix[self.name..],
         }
     }
 }
@@ -109,6 +89,11 @@ impl<'a, W> Blocks<'a, W> {
 
 impl<W> Visit for Blocks<'_, W> {
     type Data = SearchData<W>;
+
+    /// The person wants what is there: the rest of the project does not come before it.
+    fn asked_for(&self, folder: &Folder<'_>) -> bool {
+        self.filters.names(folder.prefix)
+    }
 
     fn file(&mut self, file: &Listed<'_>) {
         let folder = file.folder;
@@ -179,7 +164,7 @@ impl<F: ReadFs> Reader<'_, F> {
     /// Reads the files of `block`, until the job ends or the block has all the matches that a
     /// search gives; and how many it has.
     fn block(&mut self, block: &Block) -> (Found<F::Witness>, usize) {
-        let folder = block.folder();
+        let folder = block.folder.folder();
         let mut found = Found {
             counted: block.counted,
             files: Vec::with_capacity(block.files.len()),

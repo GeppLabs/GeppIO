@@ -292,6 +292,8 @@ pub fn open_inventoried(
 }
 
 #[cfg(all(test, windows))]
+mod tests_ignored;
+#[cfg(all(test, windows))]
 mod tests_reads;
 #[cfg(test)]
 #[cfg(windows)]

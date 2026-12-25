@@ -46,6 +46,29 @@ fn list(files: usize, each: usize) -> Inventory {
     list
 }
 
+/// The row from which on Git ignores what there is, is the first one that was given as such, in
+/// whichever part and block it lies; a clone made before knows of none.
+#[test]
+fn the_ignored_part_begins_at_one_row() {
+    let mut list = list(3 * BLOCK, 50);
+    let (before, rows) = (list.clone(), list.rows().count() as u64);
+    let mut part = Block::default();
+    part.push("a.txt", 1, id(1));
+    for _ in 0..2 {
+        part.ignored_from_here();
+        part.push("target/", 1, id(2));
+        part.push("b.txt", 2, id(3));
+    }
+    list.append(&mut part);
+    part.push("out/", 1, id(4));
+    part.ignored_from_here();
+    list.append(&mut part);
+    assert_eq!(
+        (before.ignored_from(), list.ignored_from()),
+        (None, Some(rows + 1))
+    );
+}
+
 /// The bytes that `list` holds.
 fn held(list: &Inventory) -> usize {
     let blocks = list.blocks.iter().map(|block| {
@@ -181,6 +204,14 @@ fn measure_the_list_at_the_ceiling() {
     for query in ["generated", "ts", "nothing at all"] {
         time(&format!("`{query}`, in no order"), &|| {
             rank(&alike, query).0.len()
+        });
+    }
+    // The same list, with the second half of it in folders that Git ignores.
+    let mut halves = full.clone();
+    halves.ignored = Some(full.rows().count() as u64 / 2);
+    for query in ["generated", "ts", "nothing at all"] {
+        time(&format!("`{query}`, half of it ignored"), &|| {
+            rank(&halves, query).0.len()
         });
     }
     let last = full.rows().count() as u64 - 1;

@@ -325,6 +325,8 @@ fn a_text_typed_while_a_file_opens_has_its_list(cx: &mut TestAppContext) {
     app.click("code-quick-open");
     app.type_text("no");
     app.advance(DEBOUNCE);
+    // Which of the two is done first, the walk or the first pass over it, is chance.
+    app.advance(POLL);
     assert_eq!(rows(app), ["notes.txt"]);
     std::fs::remove_file(project.join("notes.txt")).expect("another program's deletion");
     hold(app, Work::Open);

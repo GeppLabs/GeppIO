@@ -129,11 +129,8 @@ impl Workbench {
             return None;
         }
         q.next_job += 1;
-        let job = Arc::new(Job::quick(
-            q.next_job,
-            LIMITS,
-            Box::new(SystemClock::start()),
-        ));
+        let job = Job::quick(q.next_job, LIMITS, Box::new(SystemClock::start()));
+        let job = self.git.following.ignored_last(job);
         q.scanner.begin(job.clone());
         q.job_root = Some(root);
         let scan = job.clone();

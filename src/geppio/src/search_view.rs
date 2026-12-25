@@ -295,12 +295,12 @@ impl SearchUi {
     }
 
     /// `invalidate()`: older batches and opens apply nothing, and the running job is
-    /// revoked (`release`).
-    fn invalidate(&mut self) -> u64 {
+    /// revoked (`release`). `tree` drops it off this thread: it may hold an old set of folders.
+    fn invalidate(&mut self, tree: &crate::explorer_tree::ExplorerTree) -> u64 {
         self.generation += 1;
         self.follow = None;
         self.waiting = false;
-        self.scanner.revoke();
+        tree.drop_later(self.scanner.let_go().inspect(|job| job.revoke_all()));
         self.job_root = None;
         if let Some(live) = self.apply_live.take() {
             live.store(false, Ordering::SeqCst);
@@ -479,7 +479,7 @@ impl Workbench {
         }
         self.say_news(cx);
         let s = &mut self.search;
-        s.invalidate();
+        s.invalidate(&self.explorer.tree);
         s.idle();
         s.status = Status::Starting;
         s.submitted = s.query.clone();
@@ -529,8 +529,8 @@ impl Workbench {
             return;
         };
         let signal = Arc::new(Signal::default());
-        let pushed = signal.clone();
-        let job = Arc::new(job.pushing(Arc::new(move || pushed.notify())));
+        let (pushed, following) = (signal.clone(), &self.git.following);
+        let job = following.ignored_last(job.pushing(Arc::new(move || pushed.notify())));
         // A Cancel pressed while the start waited cancels the new job before it reads.
         if self.search.status == Status::Canceling {
             job.cancel();
@@ -639,7 +639,7 @@ impl Workbench {
         }
         let s = &mut self.search;
         let had_page = s.page.is_some();
-        s.invalidate();
+        s.invalidate(&self.explorer.tree);
         s.idle();
         s.root = root;
         if mutated && had_page {
@@ -652,7 +652,7 @@ impl Workbench {
     /// says why.
     fn search_expired(&mut self, feedback: Msg) {
         let s = &mut self.search;
-        s.invalidate();
+        s.invalidate(&self.explorer.tree);
         s.idle();
         s.feedback = Some(Notice::shown(feedback));
     }
@@ -661,7 +661,7 @@ impl Workbench {
     /// (their scans stop at the next check) and nothing starts again.
     pub(crate) fn project_jobs_revoke(&mut self, cx: &mut Context<Self>) {
         // The results go with their job: nothing shown may point at a revoked scan.
-        self.search.invalidate();
+        self.search.invalidate(&self.explorer.tree);
         self.search.idle();
         self.quick_open_revoke(cx);
         cx.notify();

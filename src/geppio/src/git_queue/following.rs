@@ -23,6 +23,7 @@ use geppio_core::explorer::follow::Millis;
 use geppio_core::git::GitError;
 use geppio_core::git::left_out::LeftOut;
 use geppio_core::git::limits::TIMEOUT_MS;
+use geppio_core::search::scan::Job;
 use gpui::Context;
 
 use super::{AGAIN, Asking};
@@ -67,11 +68,26 @@ pub(crate) struct Following {
     in_vain: u32,
     /// Something of the project could not be read, and no status was complete since.
     unread: bool,
+    /// The folders of the project that Git looks at nothing of, as the last status that was
+    /// answered left them ([`Self::ignored_last`]).
+    pub(super) left_out: Arc<LeftOut>,
     /// The person's question that waits for the status that runs to end.
     pub(crate) next: Option<Request>,
 }
 
 impl Following {
+    /// `job`, a search or the list of Quick Open that starts, going to the folders that Git ignores
+    /// after everything else. They are the ones known by now, also while the next status runs, and
+    /// none before the first was answered: nothing is asked for it, and nothing waits.
+    pub(crate) fn ignored_last<S>(&self, job: Job<S>) -> Arc<Job<S>> {
+        Arc::new(job.ignored_last(self.left_out.clone()))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ignores(&self, folder: &str) -> bool {
+        self.left_out.ignores(folder)
+    }
+
     /// Something changed that a status may tell.
     pub(crate) fn hear(&mut self, now: Millis) {
         self.heard.get_or_insert(now);
@@ -214,14 +230,20 @@ impl Workbench {
     }
 
     /// A status of the whole project was answered, or ended with `failure`: the watch of the
-    /// project's folder goes by what Git ignores now, or did when it last said it.
+    /// project's folder, and the next search, go by what Git ignores now, or did when it last said
+    /// it.
     pub(crate) fn git_leaves_out(&mut self, failure: Option<GitError>, cx: &gpui::App) {
-        let Some(watch) = self.project_watch() else {
-            return;
-        };
         let folders = match (failure, self.git.store.as_ref()) {
             (Some(GitError::NotRepository), _) => Arc::new(LeftOut::all()),
             (_, store) => store.map(GitStore::left_out).unwrap_or_default(),
+        };
+        let known = &mut self.git.following.left_out;
+        if !Arc::ptr_eq(known, &folders) {
+            let last = std::mem::replace(known, folders.clone());
+            self.explorer.tree.drop_later(last);
+        }
+        let Some(watch) = self.project_watch() else {
+            return;
         };
         let last = watch.leave_out(folders.clone());
         // Heard once more after a failure: rules that came while it ran lift the hold it set.

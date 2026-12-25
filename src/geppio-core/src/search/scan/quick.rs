@@ -2,6 +2,7 @@
 //! best names for a query ([`Job::quick_page`]) and the file behind one ([`Job::quick_target`]).
 
 use super::{Clock, Counted, Folder, Halt, Job, Listed, Progress, Release, ScanFs, Visit, walk};
+use crate::explorer::FileId;
 use crate::search::inventory::{Block, Inventory};
 use crate::search::quick_open::rank;
 use crate::search::{SearchLimits, Status};
@@ -117,6 +118,21 @@ impl Visit for Collector {
             self.0.push(folder.name, folder.depth, folder.identity);
         }
         self.0.alike |= alike;
+    }
+
+    /// The path and the chain of a file are read off the rows of the folders before it, so the ones
+    /// above `folder` are written again.
+    fn ignored(&mut self, folder: &Folder<'_>) {
+        self.0.ignored_from_here();
+        let above = folder.chain.split('/').skip(1).take(folder.depth - 1);
+        let above: Vec<Option<FileId>> = above.map(FileId::first_of).collect();
+        let names = folder.prefix.split_inclusive('/');
+        for (depth, (name, identity)) in (1..).zip(names.zip(above.into_iter().rev())) {
+            // The chain is written identities, so each is read back. A file with another chain
+            // than its own is refused when it opens.
+            let identity = identity.unwrap_or(FileId::UNTOLD);
+            self.0.push(name, depth, identity);
+        }
     }
 
     fn file(&mut self, file: &Listed<'_>) {
