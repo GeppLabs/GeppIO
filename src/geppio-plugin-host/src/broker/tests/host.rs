@@ -384,6 +384,7 @@ fn an_uninstall_or_an_update_ends_the_running_instance() {
         None,
         "no plugin to start"
     );
+    assert_eq!(w.broker.ends(w.store).count(), 0, "nothing is kept of it");
 }
 
 pub(super) fn signed(id: &str, n: u8) -> crate::identity::Installation {

@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -181,7 +182,8 @@ fn a_budget_of_a_later_minor_says_what_it_counts_and_since_when() {
     let text = render();
     let said = above(&text, "type Budget = ");
     let later: Vec<&Budget> = Budget::ALL.iter().filter(|b| b.since() > 0).collect();
-    assert_eq!(said.matches("@since").count(), later.len(), "{said}");
+    let minors: BTreeSet<u16> = later.iter().map(|budget| budget.since()).collect();
+    assert_eq!(said.matches("@since").count(), minors.len(), "{said}");
     for budget in later {
         assert!(said.contains(&alloc::format!("{}: what ", budget.name())));
         assert!(said.contains(&since(budget.since())), "{said}");
@@ -208,7 +210,9 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
          1,048,576 bytes (uiValues); one that is refused sets nothing"
     ));
     assert!(before("on(surface: string,").contains("a widget, a panel or a status item"));
-    assert!(before("render(surface: string,").contains("closed, \"unavailable\""));
+    let render = before("render(surface: string,");
+    assert!(render.contains("closed, \"unavailable\""));
+    assert!(render.contains("at most 1,048,576 bytes (uiTrees)"));
     for refused in ["focus(surface: string,", "show(surface: string)"] {
         let when =
             "handles activate, select, change or submit, less than 2,000 ms after the person";

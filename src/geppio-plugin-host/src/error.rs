@@ -55,6 +55,13 @@ pub enum HostError {
     TooLarge,
     /// An update between two installations.
     OtherInstallation,
+    /// The plugin's text tables were not given yet: no surface of it opens before them.
+    NoTexts,
+    /// The host closed the surface, and the interface has not answered yet that it is closed, or has
+    /// not been told that the plugin it had it from was uninstalled.
+    Closing,
+    /// It belongs to an earlier edition of the plugin, which was updated since.
+    Outdated,
     /// The grants file holds something its version does not allow.
     Invalid(Invalid),
     /// The grants file could not be read as its format. A `Malformed` description is a cut,
@@ -120,6 +127,9 @@ impl fmt::Display for HostError {
             HostError::Exhausted => "every id was given",
             HostError::TooLarge => "the code is larger than a bundle may be",
             HostError::OtherInstallation => "another installation",
+            HostError::NoTexts => "the plugin's text tables were not given",
+            HostError::Closing => "the interface has not answered that the surface closed",
+            HostError::Outdated => "of an earlier edition of the plugin",
             HostError::Invalid(_) => "the grants file is invalid",
             HostError::Format(error) => return write!(f, "the grants file: {}", error.message()),
             HostError::Disk(error) => return write!(f, "the grants file: {error}"),

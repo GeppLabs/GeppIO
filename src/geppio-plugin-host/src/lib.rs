@@ -15,7 +15,8 @@
 //! - [`broker`]: the one door: `Broker::dispatch` (private to the crate) reads what an
 //!   instance sends with its own channel and acts on it only through the authorization; calls
 //!   between plugins with host-computed chains, events, revocation, the lifecycle and budgets
-//!   of instances, timers, and the host's API.
+//!   of instances, timers, what plugins draw in their surfaces and what the person does there,
+//!   and the host's API.
 //! - [`grants_file`]: the stored grants, `plugin-grants.json` in the data folder, read
 //!   strictly and written through the writer and the atomic file ([`GrantsFile`]).
 //! - [`data_file`]: plugins' own data, one file per installation in the data folder's

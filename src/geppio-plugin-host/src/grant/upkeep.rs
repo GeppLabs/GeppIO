@@ -84,6 +84,10 @@ impl GrantStore {
     /// time in the future back to `now`.
     pub fn expire(&mut self, now: Time) -> Vec<Ended> {
         self.clamp_times(now);
+        // The host asks at each tick, and nearly always there is none.
+        if !self.grants.iter().any(|grant| grant.expired(now)) {
+            return Vec::new();
+        }
         self.remove_where(|grant| grant.expired(now), EndReason::Expired, now)
     }
 

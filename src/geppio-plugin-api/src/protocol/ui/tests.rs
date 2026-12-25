@@ -19,8 +19,8 @@ use crate::id::{Name, SurfaceName};
 use crate::level::ApiLevel;
 use crate::limits;
 use crate::protocol::{
-    Channel, Event, InvalidReason, METHODS, Method, MethodCall, MethodSpec, RESERVED_METHODS,
-    Received, ReplyError, RequestId, ToGuest, ToHost,
+    Channel, Event, InvalidReason, METHODS, Method, MethodCall, MethodSpec, Opened,
+    RESERVED_METHODS, Received, ReplyError, RequestId, ToGuest, ToHost,
 };
 use crate::view::{Data, NodeKey, Target, Tree};
 
@@ -283,13 +283,12 @@ fn an_interface_method_above_the_level_is_refused() {
 /// What a tree may hold goes by the level of its plugin, however the request came to be read.
 #[test]
 fn a_tree_is_read_at_the_level_of_its_plugin() {
-    let params = json!({"surface": "agents", "tree": {"kind": "divider"}});
-    let params = params.as_object().unwrap();
-    assert!(super::render(params, ApiLevel::CURRENT).is_ok());
-    let refused = super::render(params, ApiLevel::parse("1.0").unwrap()).unwrap_err();
+    let tree = json!({"kind": "divider"});
+    assert!(super::tree(&tree, ApiLevel::CURRENT).is_ok());
+    let (error, problem) = super::tree(&tree, ApiLevel::parse("1.0").unwrap()).unwrap_err();
     let at = ReplyError::invalid_at(Pointer::root().key("tree").key("kind"));
-    assert_eq!(refused.error, at);
-    assert_eq!(refused.problem, Some(ViewProblem::NotInApi { since: 1 }));
+    assert_eq!(error, at);
+    assert_eq!(problem, Some(ViewProblem::NotInApi { since: 1 }));
 }
 
 /// The member a method does not have, then those it requires, then each in its order.
@@ -433,6 +432,58 @@ fn a_bad_tree_answers_invalid_and_names_its_node() {
     // The instance goes on: the next tree is read by the same channel.
     let good = render(&column(button(json!({"text": "send"}))));
     assert!(matches!(good, Received::Frame(_)), "{good:?}");
+}
+
+/// A `ui.render` opens with its tree unread: what is wrong in the tree is found as it is read, and
+/// what is wrong beside it at once.
+#[test]
+fn a_tree_is_left_unread_until_it_is_asked_for() {
+    let open = |params: &Value| {
+        let frame = request(1, "ui.render", params);
+        let opened = Channel::new(ApiLevel::CURRENT).open(frame.as_bytes());
+        (opened.unwrap(), read(ApiLevel::CURRENT, &frame))
+    };
+    let drawn: Value = serde_json::from_str(TREE).unwrap();
+    let (opened, whole) = open(&json!({"surface": "agents", "tree": drawn}));
+    let Opened::Render(render) = opened else {
+        panic!("{opened:?}");
+    };
+    let id = RequestId::new(1).unwrap();
+    assert_eq!((render.id(), render.surface()), (id, &agents()));
+    assert_eq!(render.tree(), Ok(tree()));
+    let shown = format!("{render:?}");
+    assert!(
+        shown.contains("agents") && !shown.contains("secret"),
+        "{shown}"
+    );
+    let call = MethodCall::UiRender {
+        surface: agents(),
+        tree: Box::new(tree()),
+    };
+    let Received::Frame(frame) = whole else {
+        panic!("{whole:?}");
+    };
+    assert_eq!(frame.into_frame(), ToHost::Request { id, call });
+
+    let (opened, whole) = open(&json!({"surface": "agents", "tree": {"kind": "canvas"}}));
+    let Opened::Render(render) = opened else {
+        panic!("{opened:?}");
+    };
+    let place = Pointer::root().key("tree").key("kind");
+    let fault = (ReplyError::invalid_at(place), Some(ViewProblem::Reserved));
+    assert_eq!(render.tree(), Err(fault.clone()));
+    assert_eq!(refused(whole), fault);
+
+    for params in [
+        json!({"tree": drawn}),
+        json!({"surface": "agents"}),
+        json!({"surface": "Agents", "tree": null}),
+        json!({"surface": "agents", "tree": drawn, "more": 1}),
+    ] {
+        let (opened, whole) = open(&params);
+        assert!(matches!(whole, Received::Refused { .. }), "{params}");
+        assert_eq!(opened, Opened::Read(whole), "{params}");
+    }
 }
 
 #[test]

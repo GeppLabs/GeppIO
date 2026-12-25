@@ -1,9 +1,10 @@
 //! The host's tick ([`Broker::tick`]), driven by the caller's clock: calls past their
-//! deadline, grants unused past their span, instances that did not start in time, idle
-//! instances, timers due (after the idle ones were suspended, so a timer starts a new
-//! instance), the emits since the last tick, what the plugins' data store keeps waiting, and a
-//! save of the grants when they changed or, with a growing delay, when a queued save failed in
-//! a way that may pass.
+//! deadline, grants unused past their span, what the interface did not open in time and the surfaces
+//! that only a grant for once allowed, instances that did not start in time, idle instances, timers
+//! due (after the idle ones were suspended, so a timer starts a new instance), plugins with a
+//! surface in view and no instance, the emits since the last tick, what the plugins' data store
+//! keeps waiting, and a save of the grants when they changed or, with a growing delay, when a
+//! queued save failed in a way that may pass.
 
 use geppio_fs::Disk;
 use geppio_plugin_api::Capability;
@@ -12,26 +13,27 @@ use geppio_plugin_api::protocol::StartReason;
 use super::Broker;
 use super::EndCause;
 use super::host::Saved;
-use super::instance::InstanceId;
+use super::instance::{Instance, InstanceId};
 use super::registry::Run;
 use crate::grant::{Ended, Subject};
-use crate::time::{Now, SECOND};
+use crate::time::{Monotonic, Now, SECOND};
 
 /// How long an instance with no pending work lives before it is suspended, unless it may stay
 /// alive.
 pub const IDLE_MS: u64 = 30 * SECOND;
 
 /// The share of bytes that may wait for one installation, in its instance's outbox (frames,
-/// call inputs and replies, encoded) and its event queues together: a call that would pass it
-/// is answered `unavailable`, an event is dropped and counted, and while more waits than this
-/// the instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure).
+/// call inputs and replies, encoded) and its event queues together: a call that would pass it is
+/// answered `unavailable`, an event is dropped and counted, and while more waits than this the
+/// instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure). What
+/// the person did in its surfaces waits in a share of its own ([`ACTS_BYTES`](super::ACTS_BYTES)).
 /// What waits in the outbox counts [`ITEM_BYTES`](super::ITEM_BYTES) each beside its text. One
 /// caller toward one provider ([`CALLER_BYTES`](super::CALLER_BYTES)) and one provider's events
 /// ([`PROVIDER_BYTES`](super::PROVIDER_BYTES)) each take at most a quarter of it.
 ///
-/// What was asked within the share is still answered past it: at most 13.3 MB can wait, the
-/// share, the last answer it allowed and those of the calls in flight, each of the largest, and
-/// refusals up to [`OWED_ANSWERS`]; a test adds it up.
+/// What was asked within the share is still answered past it: at most 13.6 MB can wait, the
+/// share, the last answer it allowed and those of the calls in flight, each of the largest,
+/// refusals up to [`OWED_ANSWERS`], and what the person did; a test adds it up.
 pub const QUEUED_BYTES: usize = 4 * 1_048_576;
 
 /// The most answers to its own requests that may wait for an instance, refusals included: a
@@ -55,9 +57,15 @@ impl<D: Disk> Broker<D> {
         if !ended.is_empty() {
             self.recheck(now, &ended);
         }
+        self.surfaces.expire(now.monotonic);
+        // Any other change of what a plugin may have looked at them as it was made.
+        if self.grants.take_spent() {
+            self.recheck_surfaces(now);
+        }
         self.unstarted(now);
         self.suspend_idle(now);
         self.fire_timers(now);
+        self.wake_wanted(now);
         self.fan_out(now);
         self.storage.flush(now.monotonic);
         self.save(false, now)
@@ -72,6 +80,20 @@ impl<D: Disk> Broker<D> {
             .and_then(|id| self.instances.get(&id))
             .map_or(0, |instance| instance.outbox.bytes());
         outbox.saturating_add(self.events.bytes(installation))
+    }
+
+    /// The bytes of what the person did that waits for `installation`, whether or not an instance
+    /// runs, for the tests (see [`ACTS_BYTES`](super::ACTS_BYTES)).
+    #[cfg(test)]
+    pub(super) fn acts_bytes(&self, installation: crate::identity::InstallationId) -> usize {
+        let running = self.registry.get(installation).and_then(|p| p.instance);
+        let running = running.and_then(|id| self.instances.get(&id));
+        let waits = running.map_or(0, |instance| instance.outbox.acts_bytes());
+        let left = self.surfaces.left(installation).iter();
+        waits
+            + left
+                .map(|act| super::waiting::cost(act.bytes()))
+                .sum::<usize>()
     }
 
     /// Ends every instance that has not sent `started` by its deadline
@@ -138,17 +160,31 @@ impl<D: Disk> Broker<D> {
         }
     }
 
+    /// From when on `instance` is suspended as idle, if nothing comes before: `None` while it may
+    /// stay alive, a surface of its plugin is in view, or it has work other than calls whose callers
+    /// stopped waiting, which keep it until their deadlines.
+    fn sleeps_at(&self, instance: &Instance) -> Option<Monotonic> {
+        let of = instance.installation.id();
+        let given_up = instance.orphans.values().map(|orphan| orphan.deadline);
+        let last = given_up.max().unwrap_or(Monotonic::ORIGIN);
+        let at = instance.active.after(IDLE_MS).max(last);
+        let stays = instance.persistent
+            || instance.busy(at)
+            || self.events.waiting(of)
+            || self.surfaces.shown(of).next().is_some();
+        (!stays).then_some(at)
+    }
+
     /// Suspends every instance with no pending work for [`IDLE_MS`] that may not stay alive.
     fn suspend_idle(&mut self, now: Now) {
+        let due = |instance: &Instance| {
+            self.sleeps_at(instance)
+                .is_some_and(|at| at <= now.monotonic)
+        };
         let idle: Vec<InstanceId> = self
             .instances
             .iter()
-            .filter(|(_, instance)| {
-                !instance.persistent
-                    && !instance.busy(now.monotonic)
-                    && !self.events.waiting(instance.installation.id())
-                    && now.monotonic.since(instance.active) >= IDLE_MS
-            })
+            .filter(|(_, instance)| due(instance))
             .map(|(id, _)| *id)
             .collect();
         for id in idle {

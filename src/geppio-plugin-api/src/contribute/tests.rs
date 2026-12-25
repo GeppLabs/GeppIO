@@ -646,6 +646,28 @@ fn what_the_host_shows_ends_at_its_limit() {
     }
 }
 
+/// The rule a title and a status text keep, asked of a text that stands in their place later:
+/// the value a status item shows.
+#[test]
+fn a_label_keeps_the_same_rule_wherever_it_comes_from() {
+    let longest = "a".repeat(limits::NAME_UNITS);
+    for good in ["Idle", "3 agents running", &longest] {
+        assert_eq!(check_label(good), Ok(()), "{good:?}");
+    }
+    let text = |problem| Err(ManifestProblem::Text(problem));
+    let longer = "a".repeat(limits::NAME_UNITS + 1);
+    for (bad, refused) in [
+        ("", text(TextProblem::Empty)),
+        (&longer, text(TextProblem::TooLong)),
+        ("two\nlines", text(TextProblem::Character)),
+        ("\u{201c}Idle\u{201d}", text(TextProblem::Character)),
+        (" Idle", text(TextProblem::Edge)),
+        ("geppIO needs you", Err(ManifestProblem::Reserved)),
+    ] {
+        assert_eq!(check_label(bad), refused, "{bad:?}");
+    }
+}
+
 #[test]
 fn a_key_no_table_has_is_named_by_its_place() {
     for (key, path) in [

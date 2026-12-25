@@ -1,7 +1,7 @@
 //! What the host sends an instance: what waits in its outbox ([`Outbox`](super::waiting::Outbox),
 //! which says the order), taken one at a time by the runtime's driver, then the events queued for
-//! it, those of each endpoint it consumes in turn. A call, a timer's event and an endpoint event
-//! are each authorized again as they are taken.
+//! it, those of each endpoint it consumes in turn. A call, a timer's event, what happened in a
+//! surface and an endpoint event are each authorized again as they are taken.
 //!
 //! **A frame's slice** (a call's caller and the caller's chain, an endpoint event's provider and
 //! the provider's chain, or for a reply, the chain of the request it answers) opens when the
@@ -34,6 +34,7 @@ impl<D: Disk> Broker<D> {
         }
         loop {
             let current = self.instances.get_mut(&instance)?;
+            current.trees = 0;
             let started = current.channel.started();
             let Some(item) = current.outbox.take_next(started) else {
                 break;
@@ -55,9 +56,15 @@ impl<D: Disk> Broker<D> {
                         .is_ok()
                     {
                         if let Some(current) = self.instances.get_mut(&instance) {
-                            current.begin(Chain::new(), Handling::Timer);
+                            current.begin(Chain::new(), Handling::Timer, None);
                         }
                         return Some(ToGuest::Event(Event::Timer { name }).encode().into_bytes());
+                    }
+                    continue;
+                }
+                Waiting::Happened(happened) => {
+                    if let Some(frame) = self.deliver_happened(instance, *happened, now) {
+                        return Some(frame.encode().into_bytes());
                     }
                     continue;
                 }
@@ -80,7 +87,7 @@ impl<D: Disk> Broker<D> {
         }
         let (event, chain, provider) = self.next_event(instance, now)?;
         let current = self.instances.get_mut(&instance)?;
-        current.begin(chain, Handling::Event { provider });
+        current.begin(chain, Handling::Event { provider }, None);
         current.active = now.monotonic;
         Some(ToGuest::Event(event).encode().into_bytes())
     }
@@ -88,7 +95,7 @@ impl<D: Disk> Broker<D> {
     /// Whether `instance` has a frame it could take now, its time share aside: a frame waiting
     /// in its outbox it may take (before it started, only its `init` and replies), or, once it
     /// started, an event queued for it. A waiting item the broker drops as it is taken (a timer
-    /// the policy now refuses) counts, once.
+    /// the policy now refuses, an act on a node that is gone) counts, once.
     pub(crate) fn has_work(&self, instance: InstanceId) -> bool {
         let Some(current) = self.instances.get(&instance) else {
             return false;
@@ -118,7 +125,7 @@ impl<D: Disk> Broker<D> {
         };
         let kind = inbound.kind;
         let caller = inbound.from;
-        current.begin(inbound.chain.clone(), Handling::Call { caller });
+        current.begin(inbound.chain.clone(), Handling::Call { caller }, None);
         current.active = now.monotonic;
         current.serving.insert(id, inbound);
         Some(ToGuest::Call(Call {

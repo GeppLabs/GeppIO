@@ -35,7 +35,7 @@ use crate::id::SurfaceName;
 use crate::limits;
 use crate::manifest::at;
 use crate::table::{TextKey, Texts};
-use crate::text::{LocalText, Locale, reserved_name};
+use crate::text::{LocalText, Locale, check, reserved_name};
 
 /// The texts of one contribution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,7 +89,19 @@ pub(crate) fn shown(
     Ok(out)
 }
 
-/// A text among the host's own labels: as short as a name, and never naming the host.
+/// Whether `text` may stand among the host's own labels, as a title and a status text do: a display
+/// text as short as a name that never names the host. The value that takes the place of a status
+/// text ([`StatusItem::bind`](super::StatusItem::bind)) keeps the same rule, asked each time the
+/// plugin sets it.
+pub fn check_label(text: &str) -> Result<(), ManifestProblem> {
+    check(text, limits::NAME_UNITS).map_err(ManifestProblem::Text)?;
+    if reserved_name(text) {
+        return Err(ManifestProblem::Reserved);
+    }
+    Ok(())
+}
+
+/// The text of `key` as a label ([`check_label`]).
 fn label(
     entry: &Entry<'_>,
     member: &str,
@@ -97,8 +109,8 @@ fn label(
     texts: &Texts,
 ) -> Result<LocalText, ApiError> {
     let label = line(entry, member, key, texts, limits::NAME_UNITS)?;
-    if let Some((locale, _)) = label.texts().find(|(_, text)| reserved_name(text)) {
-        return Err(in_table(locale, key, ManifestProblem::Reserved));
+    for (locale, text) in label.texts() {
+        check_label(text).map_err(|problem| in_table(locale, key, problem))?;
     }
     Ok(label)
 }

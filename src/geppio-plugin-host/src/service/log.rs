@@ -1,8 +1,10 @@
-//! A plugin's own log: the lines it sent, per installation, in a ring of [`LINES`]. A line is
-//! the plugin's text, never the host's: it is kept as written for structured storage
-//! ([`LogRecord::raw`]) and shown to a person only escaped ([`LogRecord::escaped`]). Lines are
-//! one way and never a request: past their drop limit (a burst of 100, then 20 a second) they
-//! are dropped and counted, never a failure.
+//! A plugin's own log: the lines it sent, per installation, in a ring of [`LINES`], and among
+//! them the host's word on a tree or a value of the status item that it refused (`ui.render`,
+//! `ui.values`: the place and a fixed name). A line is kept as written for structured storage
+//! ([`LogRecord::raw`]) and shown to a person only escaped ([`LogRecord::escaped`]). A plugin can
+//! write a line that reads like the host's, so none is ever taken as the host's. Lines are one way
+//! and never a request: past their drop limit (a burst of 100, then 20 a second) they are dropped
+//! and counted, never a failure.
 
 use std::collections::{BTreeMap, VecDeque};
 

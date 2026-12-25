@@ -4,21 +4,22 @@
 //! time of day frozen through a pump, the wall clock jumping, plugin code only in a pump, and
 //! every handle stopped when the host is dropped.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use geppio_plugin_api::budget::DEFAULTS;
-use geppio_plugin_api::protocol::{Event, StartReason, ToGuest};
+use geppio_plugin_api::protocol::{Event, StartReason, ToGuest, UiEvent, UiHappened};
 use serde_json::json;
 
+use super::desk::{Desk, click, draw, focus, item, names, show, surface, typed};
 use super::lab::*;
 use super::*;
 use crate::broker::Measure;
-use crate::broker::{EndCause, Run, START_MS};
+use crate::broker::{EndCause, Placement, Run, START_MS};
 use crate::plugin_host::{PUMP_TURNS, PluginHost, Pumped};
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
 use crate::testing::{self, Counted, ManualClock, MemoryRuntime};
-use crate::time::{DAY, Monotonic};
+use crate::time::{Clock, DAY, Monotonic};
 
 fn failures(lab: &Lab, installation: InstallationId) -> usize {
     lab.host
@@ -131,6 +132,172 @@ fn the_host_charges_what_it_measured_and_the_share_belongs_to_the_installation()
             .any(|f| matches!(f, ToGuest::Init(_)))
     );
     assert_eq!(failures(&lab, reader), 0);
+}
+
+/// A clock on which every look at the monotonic time takes a millisecond.
+#[derive(Clone, Default)]
+struct Looked(Rc<Cell<u64>>);
+
+impl Clock for Looked {
+    fn monotonic_us(&self) -> u64 {
+        self.0.set(self.0.get() + 1_000);
+        self.0.get()
+    }
+
+    fn wall_ms(&self) -> u64 {
+        now().wall.millis()
+    }
+
+    fn thread_us(&self) -> Option<u64> {
+        None
+    }
+}
+
+/// A delivery costs its plugin all that passes from when the host begins to make its frame until
+/// it acted on what the plugin sent. Only what the pump looks at before that is nobody's: on a
+/// clock where each look takes 1 ms, two of the six of each delivery. A start costs what the host
+/// measured of it.
+#[test]
+fn a_delivery_is_charged_from_its_frame_to_what_came_of_it() {
+    const ANSWERS: u64 = 50;
+    const DELIVERIES: u64 = 1 + ANSWERS;
+    let w = world(false);
+    let reader = w.reader;
+    let clock = Looked::default();
+    let mut host = PluginHost::new(w.broker, MemoryRuntime::new(), Box::new(clock.clone()));
+    host.runtime().script(READER, || {
+        on_start(
+            |guest| {
+                for _ in 0..ANSWERS {
+                    guest.request(read("n"));
+                }
+            },
+            |_, _| {},
+        )
+    });
+    let begins = host.now();
+    host.broker_mut()
+        .activate(reader, StartReason::Demand, begins);
+    assert_eq!(host.pump(PUMP_MS), Pumped::Done);
+    let ends = host.now();
+    let took = ends.monotonic.since(begins.monotonic);
+    let charged = host.broker().computed_us(reader, ends) / 1_000;
+    assert_eq!(charged, 1 + DELIVERIES * 4, "of {took} ms");
+    // The host's own: as the pump begins and ends, and around the start.
+    assert_eq!(took - charged, DELIVERIES * 2 + 12, "of {took} ms");
+}
+
+/// What a surface costs in deliveries to its plugin, each of which runs plugin code: none while
+/// nothing happens in it, two for a click that the plugin answers with a tree (the click and the
+/// answer to `ui.render`), and one for all the changes of a field that came while the plugin had
+/// used up its time.
+#[test]
+fn a_surface_costs_the_deliveries_of_what_happens_in_it() {
+    let desk = Desk::new();
+    let (agents, screen) = (desk.agents, desk.file());
+    let clock = ManualClock::new(now());
+    clock.track_processor();
+    let runtime = Counted::new(MemoryRuntime::with_clock(clock.clone()));
+    let events: Rc<RefCell<Vec<UiHappened>>> = Rc::default();
+    let told = Rc::clone(&events);
+    runtime.inner().script(super::desk::AGENTS, move || {
+        let told = Rc::clone(&told);
+        testing::starting(move |frame, guest| {
+            if let ToGuest::Event(Event::Ui(event)) = frame {
+                told.borrow_mut().push(event.what.clone());
+                if event.what == click("send") {
+                    guest.request(draw("agents", ""));
+                } else if event.what == item() {
+                    guest.wait(1_900);
+                }
+            }
+        })
+    });
+    let counts = runtime.counts();
+    let mut host = PluginHost::new(desk.broker, runtime, clock.boxed());
+    let mut number = 0;
+    let mut does = |host: &mut PluginHost<_, _>, name: &str, what: UiHappened| {
+        number += 1;
+        let act = screen.act(&what, number, 0);
+        let event = UiEvent {
+            surface: surface(name),
+            what,
+            dropped: 0,
+        };
+        host.control().happened(agents, event, act);
+    };
+    let runs = |host: &mut PluginHost<_, _>| {
+        let before = counts.runs();
+        host.tick();
+        drain(host);
+        counts.runs() - before
+    };
+    let panel = surface("agents");
+    let placed = host.control().place(agents, &panel, Placement::Shown);
+    assert_eq!(placed, Ok(()));
+    assert_eq!(
+        runs(&mut host),
+        3,
+        "its start, `init` and that it is in view"
+    );
+
+    for _ in 0..60 {
+        clock.pass(1_000, 0);
+        assert_eq!(runs(&mut host), 0, "nothing happened");
+    }
+    does(&mut host, "agents", click("send"));
+    assert_eq!(runs(&mut host), 2, "the click, and the answer to its tree");
+
+    // Eight events of 1.9 s use up its share of a minute.
+    for _ in 0..8 {
+        does(&mut host, "status", item());
+        assert_eq!(runs(&mut host), 1);
+    }
+    events.borrow_mut().clear();
+    for n in 1..=100 {
+        does(&mut host, "agents", typed(&"x".repeat(n)));
+        assert_eq!(runs(&mut host), 0, "throttled");
+    }
+    clock.pass(60_000, 0);
+    assert_eq!(runs(&mut host), 1, "the last of a hundred changes");
+    assert_eq!(*events.borrow(), [typed(&"x".repeat(100))]);
+}
+
+/// The way of the application, through the host's API alone: a click on the status item of a
+/// plugin that sleeps, whose panel is not open.
+#[test]
+fn a_click_on_the_status_item_opens_a_panel_through_the_pump() {
+    let desk = Desk::new();
+    let agents = desk.agents;
+    let act = desk.file().act(&item(), 1, 0);
+    let clock = ManualClock::new(now());
+    let mut host = PluginHost::new(desk.broker, MemoryRuntime::new(), clock.boxed());
+    host.runtime().script(super::desk::AGENTS, || {
+        testing::starting(|frame, guest| {
+            if let ToGuest::Event(Event::Ui(event)) = frame
+                && event.what == item()
+            {
+                for call in [show("agents"), draw("agents", ""), focus("agents", "draft")] {
+                    guest.request(call);
+                }
+            }
+        })
+    });
+    let event = UiEvent {
+        surface: surface("status"),
+        what: item(),
+        dropped: 0,
+    };
+    host.control().happened(agents, event, act);
+    assert!(host.control().interface_changes().is_empty(), "no pump yet");
+    drain(&mut host);
+    let changes = host.control().interface_changes();
+    assert_eq!(names(&changes), ["show agents"]);
+    let panel = surface("agents");
+    let placed = host.control().place(agents, &panel, Placement::Shown);
+    assert_eq!(placed, Ok(()));
+    let changes = host.control().interface_changes();
+    assert_eq!(names(&changes), ["tree agents", "focus agents draft"]);
 }
 
 #[test]

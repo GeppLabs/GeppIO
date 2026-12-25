@@ -14,8 +14,11 @@ use serde_json::json;
 use super::caps::{caller, get, sized};
 use super::lab::{at, keep, line, on_start, read, reply_to, timer, timer_events};
 use super::*;
+use crate::broker::acts::Happened;
 use crate::broker::waiting::{Waiting, cost};
-use crate::broker::{EndCause, ITEM_BYTES, OWED_ANSWERS, PROVIDER_CALLS, QUEUED_BYTES, Run};
+use crate::broker::{
+    ACTS_BYTES, EndCause, ITEM_BYTES, OWED_ANSWERS, PROVIDER_CALLS, QUEUED_BYTES, Run,
+};
 
 /// One request in 17 ms is within the rate, 60 a second.
 const WITHIN_RATE_MS: u64 = 17;
@@ -334,7 +337,8 @@ fn an_answer_waits_in_the_room_it_counts() {
 
 /// The most that can wait for an installation, as `QUEUED_BYTES` tells it: the share, the last
 /// answer that share allowed and those of the calls in flight, each of the longest, a refusal of
-/// the longest place for every answer that may wait, and what the host sends of its own.
+/// the longest place for every answer that may wait, what the person did, the last of it a text that
+/// had its place, and what the host sends of its own.
 #[test]
 fn what_can_wait_at_most_adds_up() {
     let frame = |outcome: &str| {
@@ -351,9 +355,15 @@ fn what_can_wait_at_most_adds_up() {
     let cancel = cost(ToGuest::Cancel(last).encode().len());
     let [calls, timers] =
         [DEFAULTS.pending_calls(), DEFAULTS.timers()].map(|n| usize::try_from(n).unwrap());
-    let own = PROVIDER_CALLS * cancel + timers * cost(limits::NAME_BYTES);
-    let most = QUEUED_BYTES + (1 + calls) * answer + OWED_ANSWERS * refusal + own;
-    assert!((13_200_000..13_300_000).contains(&most), "{most}");
+    // One `visible` for each surface: what the person did has a share of its own.
+    let shown = cost(size_of::<Happened>() + limits::NAME_BYTES);
+    let own = PROVIDER_CALLS * cancel
+        + timers * cost(limits::NAME_BYTES)
+        + (limits::WIDGETS + limits::PANELS) * shown;
+    let answers = (1 + calls) * answer + OWED_ANSWERS * refusal;
+    let acts = ACTS_BYTES + 3 * limits::TEXT_DATA_UNITS;
+    let most = QUEUED_BYTES + answers + acts + own;
+    assert!((13_400_000..13_600_000).contains(&most), "{most}");
 }
 
 /// A script that asks a thousand times for each answer it takes, through the host's pump: the

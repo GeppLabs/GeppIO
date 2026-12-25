@@ -11,24 +11,27 @@ use geppio_plugin_api::{ApiError, ApiLevel, Tree, limits};
 /// Trees held at once: one takes its share of the private bytes they add.
 const HELD: usize = 32;
 
-/// The view file of `node` with these children.
-fn file(node: &str, children: &[String]) -> String {
+/// The node of these `members` with these children.
+pub(super) fn node(members: &str, children: &[String]) -> String {
     let children = children.join(",");
-    format!(
-        r#"{{"kind":"geppio-plugin-view","version":1,"view":{{{node},"children":[{children}]}}}}"#
-    )
+    format!(r#"{{{members},"children":[{children}]}}"#)
 }
 
-/// Trees at the limits, and one as large as a long list of a plugin's.
-fn files() -> [(&'static str, String); 3] {
-    let column = r#""kind":"column""#;
-    let divider = String::from(r#"{"kind":"divider"}"#);
-    let crowd = vec![divider; limits::TREE_NODES - 1];
-    // Texts with every argument, each a string of its own, as many as a file holds: close to the
-    // most memory that a file can ask for.
+/// The view file of the node of these `members` with these children.
+fn file(members: &str, children: &[String]) -> String {
+    let view = node(members, children);
+    format!(r#"{{"kind":"geppio-plugin-view","version":1,"view":{view}}}"#)
+}
+
+/// As many texts as `bytes` hold, each with every argument, a string of its own: close to the most
+/// memory that a tree of this length asks for.
+pub(super) fn with_arguments(bytes: usize) -> Vec<String> {
     let text = r#"{"kind":"text","text":{"text":"a","args":["0","1","2","3","4","5","6","7"]}}"#;
-    let texts = vec![text.to_owned(); limits::VIEW_BYTES / (text.len() + 1) - 1];
-    // Five nodes a row.
+    vec![text.to_owned(); bytes / (text.len() + 1)]
+}
+
+/// The members of a long list, and its 200 rows of five nodes each.
+pub(super) fn long_list() -> (&'static str, Vec<String>) {
     let row = |index: usize| {
         let parts = [
             r#"{"kind":"text","text":{"data":"Fix the build"}}"#,
@@ -41,7 +44,17 @@ fn files() -> [(&'static str, String); 3] {
         )
     };
     let list = r#""kind":"list","key":"chats","label":{"text":"chats"}"#;
-    let rows: Vec<String> = (0..200).map(row).collect();
+    (list, (0..200).map(row).collect())
+}
+
+/// Trees at the limits, and one as large as a long list of a plugin's.
+fn files() -> [(&'static str, String); 3] {
+    let column = r#""kind":"column""#;
+    let divider = String::from(r#"{"kind":"divider"}"#);
+    let crowd = vec![divider; limits::TREE_NODES - 1];
+    // The members of the file and of its column fit in the hundred bytes left.
+    let texts = with_arguments(limits::VIEW_BYTES - 100);
+    let (list, rows) = long_list();
     [
         ("the most nodes", file(column, &crowd)),
         ("texts with every argument", file(column, &texts)),
@@ -59,7 +72,7 @@ fn nested_maps() -> String {
     file(r#""kind":"column""#, &children)
 }
 
-fn private_bytes() -> u64 {
+pub(super) fn private_bytes() -> u64 {
     geppio_platform::process_memory().map_or(0, |memory| memory.private_bytes)
 }
 
@@ -85,6 +98,8 @@ fn peak(work: impl FnOnce()) -> u64 {
 #[ignore = "a measurement: prints numbers"]
 fn measure_the_largest_trees() {
     on_host_thread(|| {
+        // Every shape stays until the last was measured: what one gave back, the next would take.
+        let mut kept = Vec::new();
         for (name, file) in files() {
             let read = || Tree::parse_file(file.as_bytes(), ApiLevel::CURRENT).expect("it reads");
             let nodes = read().nodes().count();
@@ -108,6 +123,7 @@ fn measure_the_largest_trees() {
                 times[HELD / 2],
                 times[HELD - 1]
             );
+            kept.push(held);
         }
         let file = nested_maps();
         let read = || Tree::parse_file(file.as_bytes(), ApiLevel::CURRENT);

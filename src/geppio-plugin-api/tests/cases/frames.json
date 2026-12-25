@@ -698,6 +698,10 @@
       "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"uiValues\"}}"
     },
     {
+      "name": "budget-exceeded-by-the-trees-of-the-interface",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"uiTrees\"}}"
+    },
+    {
       "name": "invalid-params",
       "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"params\",\"field\":\"/key\"}}"
     },

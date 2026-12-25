@@ -3,8 +3,9 @@
 //! it changes with the host build, [`PROTOCOL`](crate::PROTOCOL)); what authors rely on is the
 //! `geppio` global the prelude builds on it ([`dts`](crate::dts)).
 //!
-//! Every frame from an instance passes [`Channel::receive`]: there is no typed shortcut into
-//! the broker, since only the channel builds the [`GuestFrame`] a [`Received::Frame`] holds.
+//! Every frame from an instance passes its [`Channel`]: there is no typed shortcut into the
+//! broker, since only the channel builds the [`GuestFrame`] a [`Received::Frame`] holds, and the
+//! [`Render`] whose tree the broker reads once it may be drawn.
 //! A frame the shipped prelude would never send ends the instance
 //! ([`FrameProblem`](crate::FrameProblem)); a well-formed request the plugin's level does not
 //! allow is refused with a reply ([`Received::Refused`]). Guest frames carry no identity,
@@ -36,7 +37,7 @@ mod value;
 
 use alloc::vec::Vec;
 
-pub use channel::{Admission, Channel, GuestFrame, Received};
+pub use channel::{Admission, Channel, GuestFrame, Opened, Received, Render};
 pub use method::{Authority, METHODS, Method, MethodCall, MethodSpec, Param, RESERVED_METHODS};
 pub use reply::{
     DenyReason, ErrorCode, Failure, GuestError, HostFailure, InvalidReason, ReplyError,

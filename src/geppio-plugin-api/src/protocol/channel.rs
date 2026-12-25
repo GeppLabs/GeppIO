@@ -17,12 +17,16 @@
 //!    issued, a cancel names a request sent, `started` or `startFailed` once, before any reply,
 //!    nothing after `startFailed`;
 //! 7. a request's method, known at the plugin's level (`invalid`/`method`);
-//! 8. its params, exactly the method's record (`invalid`/`params` and the member; for a tree,
-//!    the place in it);
+//! 8. its params, exactly the method's record (`invalid`/`params` and the member);
 //! 9. each plugin value within [`limits::VALUE_DEPTH`] levels (`invalid`/`params`);
 //! 10. each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]
 //!     (`budgetExceeded`/`messageSize`);
 //! 11. a reply's value, as the host encodes it, within [`limits::VALUE_BYTES`].
+//!
+//! **The tree of a `ui.render` comes after all of it** (`invalid`/`params`, at its place in the
+//! tree): [`Channel::open`] leaves it unread ([`Render`]) for the broker, which reads it once the
+//! surface may be drawn, so a tree nobody may draw costs its frame and no more.
+//! [`Channel::receive`] reads it at once, for a test's host.
 //!
 //! The host never relies on the prelude's own checks: everything is enforced on the frame.
 //!
@@ -31,23 +35,28 @@
 //! a request over the rate is answered `budgetExceeded`/`rate` even when this channel refused
 //! it, so a refusal never tells more than the rate already did (design §4.4).
 
+use alloc::boxed::Box;
 use alloc::string::String;
+use core::fmt;
 
+use geppio_format::Document;
 use serde_json::{Map, Value};
 
 use super::decode::json;
 use super::fields::{exactly, id, member, object, string, text};
-use super::method::{self, Method, Refusal};
+use super::method::{self, Asked, Method, MethodCall};
 use super::reply::{GuestError, InvalidReason, ReplyError};
-use super::{CallId, FRAME_LIMITS, LogLevel, RequestId, ToHost, frame_problem};
+use super::{CallId, FRAME_LIMITS, LogLevel, RequestId, ToHost, frame_problem, ui};
 use crate::error::{FrameProblem, ViewProblem};
+use crate::id::SurfaceName;
 use crate::level::ApiLevel;
 use crate::limits;
+use crate::view::Tree;
 
 /// Whether a frame of a length may be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admission {
-    /// Read it with [`Channel::receive`].
+    /// Read it with [`Channel::open`].
     Accepted,
     /// Not read: the prelude rejects the request with `budgetExceeded`/`messageSize`.
     TooLarge,
@@ -82,7 +91,7 @@ pub enum Received {
         /// The error to reply with.
         error: ReplyError,
         /// For a tree, what is wrong at the place the error names. The reply does not say it: it
-        /// is to go to the plugin's own log, for its author, and the broker drops it until then.
+        /// goes to the plugin's own log, for its author.
         problem: Option<ViewProblem>,
     },
     /// A provider's reply whose value is larger, as the host encodes it, than
@@ -100,6 +109,69 @@ pub enum Received {
     },
 }
 
+/// What a frame from an instance is, the tree of a `ui.render` not read yet.
+#[derive(Debug, PartialEq)]
+pub enum Opened {
+    /// Any other frame, read whole.
+    Read(Received),
+    /// A `ui.render` whose members are its method's.
+    Render(Render),
+}
+
+/// A `ui.render` whose tree is not read yet: the broker decides about the request first.
+#[derive(PartialEq)]
+pub struct Render {
+    id: RequestId,
+    surface: SurfaceName,
+    /// The whole frame, which holds the tree.
+    frame: Document,
+    level: ApiLevel,
+}
+
+impl Render {
+    /// The request's id.
+    pub fn id(&self) -> RequestId {
+        self.id
+    }
+
+    /// The surface to draw in, a name of its grammar: whether the plugin has it is the broker's
+    /// to say.
+    pub fn surface(&self) -> &SurfaceName {
+        &self.surface
+    }
+
+    /// Reads the tree, at the channel's level. The error is what the plugin is answered and, for
+    /// its author, what is wrong at the place the answer names ([`Received::Refused`]).
+    pub fn tree(&self) -> Result<Tree, (ReplyError, Option<ViewProblem>)> {
+        let tree = self.frame.value().pointer("/params/tree");
+        ui::tree(tree.unwrap_or(&Value::Null), self.level)
+    }
+
+    fn read(self) -> Received {
+        let id = self.id;
+        match self.tree() {
+            Ok(tree) => {
+                let call = MethodCall::UiRender {
+                    surface: self.surface,
+                    tree: Box::new(tree),
+                };
+                Received::Frame(GuestFrame(ToHost::Request { id, call }))
+            }
+            Err((error, problem)) => Received::Refused { id, error, problem },
+        }
+    }
+}
+
+/// Without what the plugin drew.
+impl fmt::Debug for Render {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Render")
+            .field("id", &self.id)
+            .field("surface", &self.surface)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Start {
     Waiting,
@@ -110,7 +182,7 @@ enum Start {
 /// The reader of one instance's frames: its level, the last request id it received, the last
 /// call id the host issued, whether its module started, and whether it ended. Not `Clone`: one
 /// instance has one sequence. After any [`FrameProblem`] the channel is dead: every later
-/// [`Channel::receive`] is [`FrameProblem::Order`] and [`Channel::next_call_id`] is `None`.
+/// [`Channel::open`] is [`FrameProblem::Order`] and [`Channel::next_call_id`] is `None`.
 #[derive(Debug)]
 pub struct Channel {
     level: ApiLevel,
@@ -167,20 +239,28 @@ impl Channel {
         Some(next)
     }
 
-    /// Reads one frame the instance sent. `Err` ends the instance: nothing in the frame takes
-    /// effect, and the channel is dead.
+    /// Reads one frame the instance sent, the tree of a `ui.render` included. `Err` ends the
+    /// instance: nothing in the frame takes effect, and the channel is dead.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Received, FrameProblem> {
+        Ok(match self.open(bytes)? {
+            Opened::Read(received) => received,
+            Opened::Render(render) => render.read(),
+        })
+    }
+
+    /// [`Channel::receive`], but for the tree of a `ui.render`, which is left unread.
+    pub fn open(&mut self, bytes: &[u8]) -> Result<Opened, FrameProblem> {
         if self.dead {
             return Err(FrameProblem::Order);
         }
-        let received = self.read(bytes);
-        if received.is_err() {
+        let opened = self.read(bytes);
+        if opened.is_err() {
             self.dead = true;
         }
-        received
+        opened
     }
 
-    fn read(&mut self, bytes: &[u8]) -> Result<Received, FrameProblem> {
+    fn read(&mut self, bytes: &[u8]) -> Result<Opened, FrameProblem> {
         if self.start == Start::Failed {
             return Err(FrameProblem::Order);
         }
@@ -200,10 +280,26 @@ impl Channel {
             .get("type")
             .and_then(Value::as_str)
             .ok_or(FrameProblem::Shape)?;
-        let accepted = |frame: ToHost| Ok(Received::Frame(GuestFrame(frame)));
+        let accepted = |frame: ToHost| Ok(Opened::Read(Received::Frame(GuestFrame(frame))));
         match kind {
-            "request" => self.request(frame),
-            "reply" => self.reply(frame),
+            "request" => {
+                let (id, asked) = self.request(frame)?;
+                match asked {
+                    Ok(Asked::Call(call)) => accepted(ToHost::Request { id, call }),
+                    Ok(Asked::Render(surface)) => Ok(Opened::Render(Render {
+                        id,
+                        surface,
+                        frame: document,
+                        level: self.level,
+                    })),
+                    Err(error) => Ok(Opened::Read(Received::Refused {
+                        id,
+                        error,
+                        problem: None,
+                    })),
+                }
+            }
+            "reply" => self.reply(frame).map(Opened::Read),
             "cancel" => {
                 exactly(frame, &["type", "id"], &[])?;
                 let id = id(member(frame, "id")?)?;
@@ -242,7 +338,11 @@ impl Channel {
         Ok(())
     }
 
-    fn request(&mut self, frame: &Map<String, Value>) -> Result<Received, FrameProblem> {
+    /// A request's id, which counts whatever becomes of it, and what it asks.
+    fn request(
+        &mut self,
+        frame: &Map<String, Value>,
+    ) -> Result<(RequestId, Result<Asked, ReplyError>), FrameProblem> {
         exactly(frame, &["type", "id", "method", "params"], &[])?;
         let id = id(member(frame, "id")?)?;
         let name = string(member(frame, "method")?)?;
@@ -251,22 +351,14 @@ impl Channel {
             return Err(FrameProblem::Sequence);
         }
         self.last_request = id;
-        let id = RequestId(id);
-        let Some(method) = Method::lookup(name, self.level) else {
-            let error = ReplyError::Invalid {
+        let asked = match Method::lookup(name, self.level) {
+            Some(method) => method::read(method, params, self.level),
+            None => Err(ReplyError::Invalid {
                 reason: InvalidReason::Method,
                 field: None,
-            };
-            return Ok(Received::Refused {
-                id,
-                error,
-                problem: None,
-            });
+            }),
         };
-        Ok(match method::read(method, params, self.level) {
-            Ok(call) => Received::Frame(GuestFrame(ToHost::Request { id, call })),
-            Err(Refusal { error, problem }) => Received::Refused { id, error, problem },
-        })
+        Ok((RequestId(id), asked))
     }
 
     fn reply(&mut self, frame: &Map<String, Value>) -> Result<Received, FrameProblem> {

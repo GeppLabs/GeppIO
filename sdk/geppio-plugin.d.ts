@@ -9,8 +9,8 @@ declare global {
     type ErrorCode = "denied" | "revoked" | "budgetExceeded" | "invalid" | "unavailable" | "timeout" | "cancelled" | "failed";
     type DenyReason = "notDeclared" | "noGrant" | "tier" | "trust" | "policy" | "chain";
     type InvalidReason = "method" | "params";
-    /** uiValues: what ui.values holds for the plugin, its fields and their bytes (enforced by the host). @since 1.1 */
-    type Budget = "rate" | "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues";
+    /** uiValues: what ui.values holds for the plugin, its fields and their bytes. uiTrees: what the latest trees of all its surfaces take, and those of one delivery, each as the request that brought it (enforced by the host). @since 1.1 */
+    type Budget = "rate" | "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues" | "uiTrees";
     type Failure = "storage";
     type CallKind = "command" | "service";
     type StartReason = "startup" | "demand";
@@ -69,7 +69,7 @@ declare global {
       interface SubmitEvent { readonly event: "submit"; readonly surface: string; readonly list?: string; readonly row?: string; readonly key: string; readonly value: string; readonly dropped: number; }
       /** The surface came into view, or left it (enforced by the host). */
       interface VisibleEvent { readonly event: "visible"; readonly surface: string; readonly shown: boolean; readonly dropped: number; }
-      /** dropped: how many events of this surface were lost before this one, because more than 16 waited (enforced by the host). */
+      /** dropped: how many events of this surface were lost since the last one that was told, because more than 16 waited, or because what waited in all surfaces of the plugin left no room; some may have happened after this one (enforced by the host). */
       type Event = ActivateEvent | SelectEvent | ChangeEvent | SubmitEvent | VisibleEvent;
     }
     interface Instance {
@@ -109,15 +109,15 @@ declare global {
         on(source: Source, handler: (payload: Json, info: EventInfo) => void | Promise<void>): void;
       };
       readonly ui: {
-        /** Tree: the whole of what the surface shows, at most 4,096 nodes in 16 levels, the request at most 262,144 bytes. A fault in it is refused at its node: field is /tree/children/3/label. While the surface is closed, "unavailable", unless the plugin just asked to show it. Accepted is not drawn: of several, the latest one is (enforced by the host). @since 1.1 */
+        /** Tree: the whole of what the surface shows, at most 4,096 nodes in 16 levels, the request at most 262,144 bytes. The latest trees of all surfaces, as their requests, take at most 1,048,576 bytes (uiTrees), and so do those asked for in one delivery. A fault in it is refused at its node: field is /tree/children/3/label, and what is wrong there is in the plugin's log. While the surface is closed, "unavailable", unless the plugin just asked to show it; right after an update too, and a visible event comes once it can be drawn. Accepted is not drawn: of several, the latest one is (enforced by the host). @since 1.1 */
         render(surface: string, tree: Ui.Node): Promise<void>;
-        /** Values: 1 to 64 fields, each a text of at most 4,096 UTF-16 units, true or false, or null, which removes it; the other fields of the source stay. A field is a letter a to z, then such letters, digits and single hyphens, at most 32 in all, and does not end in a hyphen. A text that the status item shows keeps the rules of its own, one line of at most 40 units. The request is at most 262,144 bytes (messageSize), and the plugin's values at most 1,024 fields and 1,048,576 bytes (uiValues); one that is refused sets nothing (enforced by the host). @since 1.1 */
+        /** Values: 1 to 64 fields, each a text of at most 4,096 UTF-16 units, true or false, or null, which removes it; the other fields of the source stay. A field is a letter a to z, then such letters, digits and single hyphens, at most 32 in all, and does not end in a hyphen; name them in the code and not after data, and remove one that nothing shows any more. A text that the status item shows keeps the rules of its own, one line of at most 40 units, and what is wrong with it is in the plugin's log. The request is at most 262,144 bytes (messageSize), and the plugin's values at most 1,024 fields and 1,048,576 bytes (uiValues); one that is refused sets nothing (enforced by the host). @since 1.1 */
         values(source: string, values: { [field: string]: string | boolean | null }): Promise<void>;
         /** Only while the plugin handles activate, select, change or submit, less than 2,000 ms after the person did it; otherwise "unavailable". Accepted does not say that the focus moved (enforced by the host). @since 1.1 */
         focus(surface: string, target: Ui.Target): Promise<void>;
         /** Only while the plugin handles activate, select, change or submit, less than 2,000 ms after the person did it; one surface for each act, otherwise "unavailable". A closed one opens where the host chooses, and takes a tree and a focus at once (enforced by the host). @since 1.1 */
         show(surface: string): Promise<void>;
-        /** surface: a widget, a panel or a status item of the manifest, one handler for each: a later one takes its place. Render again at every visible event with shown true, and set the values again in each run: what an earlier run drew and set may still show (enforced by the host). @since 1.1 */
+        /** surface: a widget, a panel or a status item of the manifest, one handler for each: a later one takes its place. Render again, and set the values again, at every visible event with shown true: what an earlier run drew and set may still show, or may be gone (enforced by the host). @since 1.1 */
         on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;
       };
       /** Stops waiting for a pending request; it rejects with "cancelled" (enforced by the host). One that already went out may have been done. */

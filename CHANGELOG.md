@@ -2,6 +2,18 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.98
+
+- What the application shows does not change, and every stored file is read and written as before. No window shows an area of a plugin yet, and nothing in the application runs plugins.
+- GeppIO now has the part that stands between a plugin and the areas it is to draw in: a widget, a panel, an item of the status bar. It holds the latest that the plugin drew there and hands on what a person does, so neither waits for the other.
+- What a person does in an area reaches the plugin in the order it happened. At most 16 acts wait for each area; past that the oldest goes, and the plugin is told how many it missed. They wait in room of their own, so nothing that other plugins send makes a click be lost, and a text that the person goes on typing comes whole though that room is full.
+- A plugin can move the focus or bring one of its areas into view only as the answer to something the person did there less than two seconds before, and one act brings one area into view.
+- An area opens only while the person allows the plugin that kind of area, and closes as soon as that ends, as the item of the status bar does. What the plugin drew stays while it sleeps, and goes when the plugin is stopped, paused, disabled, suspended, updated or uninstalled.
+- After an update nothing that a person did on the version before reaches the new one.
+- A plugin that fails while an area of it is in view starts again by itself, after a second and then after ten; the third failure suspends it. One that the computer was too slow for starts again after ten seconds, and is not suspended for that.
+- All that a plugin draws in its areas has a limit together, and no more than that is read at one time; a drawing that may not be shown is not read.
+- The time GeppIO takes to make what it hands a plugin, and to read and carry out what the plugin sends, counts in that plugin's share of time, and each message but a log line is read once instead of twice.
+
 ## 0.2.0-beta.97
 
 - "Open project file" lists the whole project, up to 300,000 items. Before, it looked at 4,096 items at most, and at 512 in one folder, and listed only a part of a larger project. What it leaves out is as before, among others the folders that the search leaves out, such as `node_modules`, links, files with more than one name on the disk, and what the system gives no access to.

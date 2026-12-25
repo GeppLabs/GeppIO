@@ -17,7 +17,9 @@
 //!   to the instance and never handed back), at most [`MAX_TURN_FRAMES`] frames other than log
 //!   lines and [`TURN_BYTES`] in all. Log lines past [`TURN_LOG_LINES`] are dropped and
 //!   counted there, never a failure, up to [`TURN_DROPPED_LOGS`] more (each still costs the
-//!   host a look at it; the shipped prelude drops them itself). A turn that passes a bound is a
+//!   host a look at it; the shipped prelude drops them itself). A frame that does not start as
+//!   the prelude writes a log line is not looked into here: it counts as another frame, and only
+//!   the host's strict reader parses it. A turn that passes a bound is a
 //!   flood: [`Frames::push`] says so, so the runtime can end the turn, and the host ends the
 //!   instance (a failure) without reading any of its frames. So no runtime can hand the host an
 //!   unbounded turn;
@@ -30,6 +32,8 @@
 //!   and delivery, the same through one pump;
 //! - a runtime that panics is a trap for the instance it was running: the host discards that
 //!   handle and goes on.
+
+use std::fmt;
 
 use geppio_format::{ShapeLimits, parse_with};
 use geppio_plugin_api::{Budgets, Manifest, limits};
@@ -64,7 +68,7 @@ pub enum Bound {
 
 /// The frames of one turn, bounded (see the module documentation). Only [`Frames::push`] adds
 /// one.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Frames {
     frames: Vec<Vec<u8>>,
     bytes: usize,
@@ -72,14 +76,37 @@ pub struct Frames {
     logs: usize,
     dropped_logs: u64,
     flooded: bool,
+    /// How many were parsed here, for the tests.
+    #[cfg(test)]
+    parsed: usize,
 }
 
-/// Whether `frame` is a log line: a JSON object whose `type` is `log`. Anything else counts
-/// toward the turn's bound and is read by the host's strict reader.
-fn is_log(frame: &[u8]) -> bool {
+impl fmt::Debug for Frames {
+    /// Counts only: a frame may hold what the person wrote.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Frames")
+            .field("frames", &self.frames.len())
+            .field("bytes", &self.bytes)
+            .field("dropped_logs", &self.dropped_logs)
+            .field("flooded", &self.flooded)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How the prelude writes a log line: its `type` first.
+const LOG_START: &[u8] = br#"{"type":"log""#;
+
+/// Whether `frame` is a log line: it starts as one, and is a JSON object whose `type` is `log`.
+/// Anything else counts toward the turn's bound and is read by the host's strict reader. `parsed`
+/// is called for each frame that is parsed to know.
+fn is_log(frame: &[u8], parsed: impl FnOnce()) -> bool {
+    if !frame.starts_with(LOG_START) {
+        return false;
+    }
     let Ok(text) = std::str::from_utf8(frame) else {
         return false;
     };
+    parsed();
     let shape = ShapeLimits {
         bytes: limits::FRAME_BYTES,
         depth: limits::FRAME_DEPTH,
@@ -105,7 +132,12 @@ impl Frames {
         if frame.len() > limits::FRAME_BYTES {
             return Err(Bound::Frame);
         }
-        let log = is_log(&frame);
+        let log = is_log(&frame, || {
+            #[cfg(test)]
+            {
+                self.parsed += 1;
+            }
+        });
         if log && self.logs >= TURN_LOG_LINES {
             if self.dropped_logs >= TURN_DROPPED_LOGS {
                 self.flooded = true;
@@ -288,6 +320,38 @@ mod tests {
             assert_eq!(frames.push(br#"{"type":"log""#.to_vec()), Ok(()));
         }
         assert_eq!(frames.len(), TURN_LOG_LINES * 2, "counted as other frames");
+    }
+
+    /// Only a frame that starts as the prelude writes a log line is parsed here: any other is
+    /// parsed once, by the reader that acts on it. A log line spelled another way counts as
+    /// another frame, whose bound is the stricter of the two.
+    #[test]
+    fn an_ordinary_frame_is_parsed_once() {
+        let mut frames = Frames::new();
+        let spaced: &[u8] = br#"{ "type":"log","level":"info","message":"x"}"#;
+        let ordinary = [other(1), br#"{"type":"started"}"#.to_vec(), spaced.to_vec()];
+        for frame in ordinary {
+            assert_eq!(frames.push(frame), Ok(()));
+        }
+        assert_eq!((frames.parsed, frames.others, frames.logs), (0, 3, 0));
+        assert_eq!(frames.push(log()), Ok(()));
+        assert_eq!((frames.parsed, frames.others, frames.logs), (1, 3, 1));
+        // One that only starts as a log line is looked into, and is none.
+        let twice: &[u8] = br#"{"type":"log","type":"request"}"#;
+        assert_eq!(frames.push(twice.to_vec()), Ok(()));
+        assert_eq!((frames.parsed, frames.others, frames.logs), (2, 4, 1));
+    }
+
+    /// A frame may hold what the person wrote: a turn that is written out, in a log or in an
+    /// error, says only how much there is.
+    #[test]
+    fn a_turn_is_written_out_without_its_frames() {
+        let mut frames = Frames::new();
+        assert_eq!(frames.push(other(1)), Ok(()));
+        let turn = Turn::new(frames, TurnEnd::Settled { used_us: 7 });
+        let counts = "Frames { frames: 1, bytes: 25, dropped_logs: 0, flooded: false, .. }";
+        let written = format!("Turn {{ frames: {counts}, end: Settled {{ used_us: 7 }} }}");
+        assert_eq!(format!("{turn:?}"), written);
     }
 
     #[test]

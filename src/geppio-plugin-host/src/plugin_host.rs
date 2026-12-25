@@ -18,14 +18,17 @@
 //! next pump as a new message on its thread and never loops on one. Instances take turns: each
 //! round, and each pump, begins after the instance served last, so one with endless work keeps
 //! no other waiting. No turn begins after the deadline, so a pump ends at most one turn's
-//! budget past it. The time of day every instance sees is read once per pump and frozen
+//! budget past it, and what the broker then takes to act on that turn's frames. The time of day
+//! every instance sees is read once per pump and frozen
 //! through it, so the time of day tells no plugin how long the others' turns took between its
 //! own; the broker schedules by the monotonic clock as it is at each step.
 //!
 //! **The host measures each start and turn** on the monotonic clock and the thread's processor
 //! time, and hands the broker that measure with the turn: the broker charges the larger of it
 //! and what the runtime reported to the installation's time share, and tells a time breach the
-//! plugin computed from one the machine caused (`broker/turns.rs`).
+//! plugin computed from one the machine caused (`broker/turns.rs`). What the broker takes to make
+//! the frame, and then to read the turn's frames and act on them, it measures too and charges to
+//! the same share: a plugin pays for the work it gives the host.
 //!
 //! A runtime that panics in `start`, `deliver` or `stop` is a trap for the instance it was
 //! running: that handle is discarded, the instance ends (a failure), and the host goes on.
@@ -40,12 +43,16 @@
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use geppio_fs::Disk;
-use geppio_plugin_api::Manifest;
+use geppio_plugin_api::protocol::UiEvent;
+use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
 
 use crate::authority::{Policy, Trust};
-use crate::broker::{Broker, DataChoice, Give, InstanceId, Measure, Saved};
+use crate::broker::{
+    Act, Broker, DataChoice, Edition, Give, InstanceId, InterfaceChange, Measure, Placement, Saved,
+};
 use crate::error::HostError;
 use crate::grant::Subject;
 use crate::identity::{Installation, InstallationId};
@@ -224,6 +231,7 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
                         break 'rounds;
                     }
                     let now = self.moment(wall);
+                    let since = self.monotonic_us;
                     if !self.bound.contains_key(&id) {
                         // A start is computation too: it waits for the time share.
                         if self.broker.throttled(id, now) {
@@ -244,7 +252,7 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
                     *used += 1;
                     progressed = true;
                     self.last_served = Some(id);
-                    if !self.deliver(id, &frame, wall) {
+                    if !self.deliver(id, &frame, since, wall) {
                         break;
                     }
                 }
@@ -278,9 +286,11 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
         })
     }
 
-    /// Delivers `frame` to `id`'s handle and hands its turn to the broker with the host's
-    /// measure of it; whether the instance goes on. A panic of the runtime is a trap.
-    fn deliver(&mut self, id: InstanceId, frame: &[u8], wall: Time) -> bool {
+    /// Delivers `frame`, which the broker was asked for at `since` (in µs), to `id`'s handle and
+    /// hands its turn to the broker with the host's measure of it; whether the instance goes on.
+    /// Its plugin is charged for all that passes from `since` until the broker acted on the turn.
+    /// A panic of the runtime is a trap.
+    fn deliver(&mut self, id: InstanceId, frame: &[u8], since: u64, wall: Time) -> bool {
         let start = self.mark();
         let Some(handle) = self.bound.get_mut(&id) else {
             return false;
@@ -296,7 +306,16 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
             };
         let measure = self.measure(start);
         let now = self.moment(wall);
-        if self.broker.turn(id, turn, measure, now) {
+        let installation = self.broker.installation_of(id);
+        let goes_on = self.broker.turn(id, turn, measure, now);
+        if let Some(installation) = installation {
+            let now = self.moment(wall);
+            // The broker charged the turn itself.
+            let took = self.monotonic_us.saturating_sub(since);
+            let took = took.saturating_sub(measure.elapsed_us);
+            self.broker.charge_installation(installation, took, now);
+        }
+        if goes_on {
             return true;
         }
         if let Some(handle) = self.bound.remove(&id) {
@@ -490,5 +509,41 @@ impl<D: Disk> Control<'_, D> {
     /// [`Broker::data_problems`].
     pub fn data_problems(&mut self) -> Vec<crate::StoreProblem> {
         self.broker.data_problems()
+    }
+
+    /// [`Broker::set_texts`].
+    pub fn set_texts(
+        &mut self,
+        installation: InstallationId,
+        edition: Edition,
+        texts: Arc<Texts>,
+    ) -> Result<(), HostError> {
+        self.broker.set_texts(installation, edition, texts)
+    }
+
+    /// [`Broker::set_locale`].
+    pub fn set_locale(&mut self, locale: Locale) {
+        self.broker.set_locale(locale);
+    }
+
+    /// [`Broker::place`].
+    pub fn place(
+        &mut self,
+        installation: InstallationId,
+        surface: &SurfaceName,
+        placement: Placement,
+    ) -> Result<(), HostError> {
+        self.broker
+            .place(installation, surface, placement, self.now)
+    }
+
+    /// [`Broker::happened`].
+    pub fn happened(&mut self, installation: InstallationId, event: UiEvent, act: Act) {
+        self.broker.happened(installation, event, act, self.now);
+    }
+
+    /// [`Broker::interface_changes`].
+    pub fn interface_changes(&mut self) -> Vec<InterfaceChange> {
+        self.broker.interface_changes(self.now)
     }
 }

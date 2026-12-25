@@ -32,7 +32,10 @@ use crate::identity::Installation;
 /// permit was made for another request and is refused. Data is kept by the whole
 /// installation (publisher, plugin id and installation id), so an installation id given to
 /// another plugin reaches nothing of the first.
-fn caller_of(permit: &Permit, capability: Capability) -> Result<Installation, ReplyError> {
+pub(crate) fn caller_of(
+    permit: &Permit,
+    capability: Capability,
+) -> Result<Installation, ReplyError> {
     match permit.need() {
         Need::Capability { capability: c, .. } if *c == capability => Ok(permit.caller().clone()),
         _ => Err(ReplyError::Denied(DenyReason::NotDeclared)),

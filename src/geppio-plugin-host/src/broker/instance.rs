@@ -16,7 +16,9 @@
 //! **A delivery's slice** ([`Slice`]): from the moment a frame is taken until the next frame is
 //! taken for that instance, everything the instance sends carries what that frame carries: a
 //! call's caller and the caller's chain, an endpoint event's provider and the provider's chain,
-//! or, for a reply, the chain of the request it answers, with what that request was handling.
+//! or, for a reply, the chain of the request it answers, with what that request was handling. An
+//! act of the person carries no chain but its gesture ([`Gesture`]), and so do the answers to what
+//! the instance asks while it handles it.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -25,6 +27,7 @@ use geppio_plugin_api::{
     Budgets, CallKind, Channel, EndpointKey, EndpointVersion, Json, Name, PluginRef,
 };
 
+use super::acts::{Gesture, Happened};
 use super::chain::Chain;
 use super::rate::Bucket;
 use super::waiting::{Outbox, Waiting};
@@ -60,14 +63,19 @@ pub enum Handling {
     },
     /// One of its own timers.
     Timer,
+    /// What happened in one of its surfaces, or on its status item: the person did it, or the
+    /// surface came into view or left it.
+    Interface,
 }
 
-/// What a delivery carries until the next delivery to the same instance: its chain and what
-/// it handles (see the module documentation).
+/// What a delivery carries until the next delivery to the same instance: its chain, what it
+/// handles and the act of the person it comes from (see the module documentation).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Slice {
     pub(crate) chain: Chain,
     pub(crate) origin: Option<Handling>,
+    /// Never told from `origin`: a surface that comes into view is no act.
+    pub(crate) gesture: Option<Gesture>,
 }
 
 /// A call the instance took whose caller stopped waiting, until the instance answers it or
@@ -96,6 +104,14 @@ pub const SHARE_SECONDS: u64 = 60;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct InstanceId(pub(super) u64);
+
+impl InstanceId {
+    /// Its number, for the interface to tell the runs of a plugin apart: from 1, and larger than
+    /// that of every instance before it.
+    pub fn number(self) -> u64 {
+        self.0
+    }
+}
 
 /// A call between two instances, as the broker follows it from the moment it is accepted,
 /// before the provider's channel gives it an id. Never seen by a plugin.
@@ -170,6 +186,8 @@ pub(crate) struct Instance {
     /// What the frame it is handling carries, from that frame's delivery until the next one.
     pub(crate) slice: Option<Slice>,
     pub(crate) rate: Bucket,
+    /// The bytes of the trees read since it last took a frame.
+    pub(crate) trees: usize,
     /// Its effective budgets, as its `init` told it.
     pub(crate) budgets: Budgets,
     /// Whether it may stay alive while idle (`background.persistent`), as at its start.
@@ -200,6 +218,7 @@ impl Instance {
             orphans: BTreeMap::new(),
             slice: None,
             rate: Bucket::requests(now),
+            trees: 0,
             budgets,
             persistent,
             start_by: now.after(START_MS),
@@ -233,11 +252,13 @@ impl Instance {
     }
 
     /// It takes something that begins: a call, an event or a timer's event, which `origin`
-    /// brought along `chain`.
-    pub(crate) fn begin(&mut self, chain: Chain, origin: Handling) {
+    /// brought along `chain`, or something that happened in a surface, with the `gesture` of an
+    /// act of the person.
+    pub(crate) fn begin(&mut self, chain: Chain, origin: Handling, gesture: Option<Gesture>) {
         self.slice = Some(Slice {
             chain,
             origin: Some(origin),
+            gesture,
         });
     }
 
@@ -246,6 +267,14 @@ impl Instance {
         Slice {
             chain: super::chain::of(self),
             origin: self.slice.as_ref().and_then(|slice| slice.origin),
+            gesture: self.slice.as_ref().and_then(|slice| slice.gesture),
+        }
+    }
+
+    /// Queues what its surfaces hold for it as it starts, in that order.
+    pub(crate) fn queue_first(&mut self, first: Vec<Happened>) {
+        for happened in first {
+            self.outbox.push(Waiting::Happened(Box::new(happened)));
         }
     }
 
@@ -324,6 +353,7 @@ impl Instance {
     /// other work and started again when one fires.
     pub(crate) fn busy(&self, now: Monotonic) -> bool {
         self.owed()
+            || self.outbox.has_happened()
             || !self.requests.is_empty()
             || !self.serving.is_empty()
             || self.orphans.values().any(|orphan| now < orphan.deadline)

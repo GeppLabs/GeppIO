@@ -412,6 +412,7 @@ impl<D: Disk> Broker<D> {
             self.end_call(caller, request, Err(ReplyError::Revoked));
         }
         self.recheck_subscriptions(now);
+        self.recheck_surfaces(now);
         self.recheck_budgets(now, ended);
     }
 

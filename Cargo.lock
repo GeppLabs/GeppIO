@@ -1737,7 +1737,7 @@ dependencies = [
 
 [[package]]
 name = "geppio"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "alacritty_terminal",
  "geppio-core",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-core"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-core",
  "geppio-format",
@@ -1769,7 +1769,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-format"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "serde",
  "serde_json",
@@ -1777,28 +1777,28 @@ dependencies = [
 
 [[package]]
 name = "geppio-fs"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-platform",
 ]
 
 [[package]]
 name = "geppio-i18n"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "geppio-platform"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "wasmtime",
 ]
 
 [[package]]
 name = "geppio-plugin-api"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-format",
  "serde",
@@ -1807,7 +1807,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-plugin-engine"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-fs",
  "geppio-platform",
@@ -1818,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-plugin-host"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-format",
  "geppio-fs",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "geppio-uitest"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "serde_json",
 ]
@@ -6700,7 +6700,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.0-beta.97"
+version = "0.2.0-beta.98"
 dependencies = [
  "geppio-core",
  "geppio-plugin-api",

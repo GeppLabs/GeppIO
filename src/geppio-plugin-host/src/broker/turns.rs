@@ -5,10 +5,12 @@
 //! **The time a turn costs** is the larger of what the runtime reported and what the host
 //! measured on the monotonic clock around it, in µs, never rounded up per turn (so many short
 //! turns, which other plugins can cause, cost what they took); a start (compiling, setting up
-//! the engine and the prelude) costs what the host measured. Both are charged to the
-//! installation's time share ([`SHARE_SECONDS`](super::SHARE_SECONDS)), so a new instance
-//! starts with what the ended ones computed, and past the share its deliveries and its next
-//! start wait.
+//! the engine and the prelude) costs what the host measured. What the host takes to make the frame,
+//! and then to read the turn's frames and act on them, costs its plugin too, whether or not the
+//! turn ended it; it is no part of the delivery's own budget. All are charged to the installation's
+//! time share
+//! ([`SHARE_SECONDS`](super::SHARE_SECONDS)), so a new instance starts with what the ended ones
+//! computed, and past the share its deliveries and its next start wait.
 //!
 //! **A time breach is a failure only when the plugin computed.** The deadline of a delivery is
 //! real time, so a busy machine or a sleep can pass it while the plugin's code waited for the
@@ -115,10 +117,19 @@ impl<D: Disk> Broker<D> {
 
     /// Charges `used_us` to `instance`'s installation's time share at `now`.
     fn charge(&mut self, instance: InstanceId, used_us: u64, now: Now) {
-        let Some(current) = self.instances.get(&instance) else {
-            return;
-        };
-        if let Some(plugin) = self.registry.get_mut(current.installation.id()) {
+        if let Some(installation) = self.installation_of(instance) {
+            self.charge_installation(installation, used_us, now);
+        }
+    }
+
+    /// Charges `used_us` to `installation`'s time share at `now`.
+    pub(crate) fn charge_installation(
+        &mut self,
+        installation: InstallationId,
+        used_us: u64,
+        now: Now,
+    ) {
+        if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.share.charge(used_us, now.monotonic);
         }
     }

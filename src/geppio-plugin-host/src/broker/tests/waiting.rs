@@ -1,8 +1,12 @@
 //! The queue of what waits for one instance: the order its items leave in, and that each gives
 //! back what it counted, whichever way it leaves.
 
+use geppio_plugin_api::SurfaceName;
+
+use super::desk::*;
 use super::*;
 use crate::broker::ITEM_BYTES;
+use crate::broker::acts::Happened;
 use crate::broker::instance::{Slice, Ticket};
 use crate::broker::waiting::{Outbox, Waiting};
 
@@ -38,8 +42,39 @@ fn taken(outbox: &mut Outbox, started: bool) -> Vec<String> {
             Waiting::Cancel(_) => "cancel".to_owned(),
             Waiting::Call { ticket, .. } => format!("call {}", ticket.0),
             Waiting::Timer(name) => format!("timer {}", name.as_str()),
+            Waiting::Happened(happened) => format!("{:?}", happened.what.kind()),
         })
         .collect()
+}
+
+/// That the surface `agents` came into view.
+fn shown() -> Waiting {
+    let agents = SurfaceName::parse("agents").unwrap();
+    Waiting::Happened(Box::new(Happened::visible(&agents, true)))
+}
+
+/// That the person clicked there.
+fn clicked() -> Waiting {
+    let (what, file) = (click("send"), Desk::new().file());
+    let act = file.act(&what, 1, 0);
+    let agents = surface("agents");
+    Waiting::Happened(Box::new(Happened::act(agents, what, &act, now().monotonic)))
+}
+
+/// What the person did counts in a share of its own, and all else in the other: each gives back what
+/// it counted where it did.
+#[test]
+fn an_act_and_all_else_count_apart() {
+    let mut outbox = Outbox::default();
+    let [one, two] = [clicked(), shown()].map(|item| item.cost());
+    let places = [clicked(), shown(), clicked()].map(|item| outbox.push(item));
+    let counts = |outbox: &Outbox| (outbox.acts_bytes(), outbox.bytes());
+    assert_eq!(counts(&outbox), (2 * one, two));
+    let left = [(one, two), (one, 0), (0, 0)];
+    for (place, left) in places.into_iter().zip(left) {
+        outbox.drop_at(place);
+        assert_eq!(counts(&outbox), left);
+    }
 }
 
 #[test]
@@ -93,6 +128,7 @@ fn what_waits_leaves_in_the_order_it_came() {
         Waiting::Cancel(Vec::new()),
         answer(2, 0),
         timer("tock"),
+        shown(),
         call(2, 0),
         answer(3, 0),
     ] {
@@ -107,6 +143,7 @@ fn what_waits_leaves_in_the_order_it_came() {
             "cancel",
             "answer 2",
             "timer tock",
+            "Visible",
             "call 2",
             "answer 3"
         ]
@@ -119,6 +156,7 @@ fn before_it_started_an_instance_takes_its_init_and_its_answers() {
     for item in [
         call(1, 0),
         timer("tick"),
+        shown(),
         Waiting::Init(Vec::new()),
         answer(1, 0),
     ] {
@@ -126,7 +164,8 @@ fn before_it_started_an_instance_takes_its_init_and_its_answers() {
     }
     assert_eq!(taken(&mut outbox, false), ["init", "answer 1"]);
     assert!(!outbox.has_next(false) && outbox.has_next(true));
-    assert_eq!(taken(&mut outbox, true), ["call 1", "timer tick"]);
+    let rest = ["call 1", "timer tick", "Visible"];
+    assert_eq!(taken(&mut outbox, true), rest);
 }
 
 #[test]

@@ -34,6 +34,8 @@ pub enum Budget {
     /// What `ui.values` holds for a plugin: the fields that have a value, and their bytes with
     /// the names of their sources and fields. One request too large is [`Budget::MessageSize`].
     UiValues,
+    /// The latest trees of all of a plugin's surfaces, each as the request that brought it.
+    UiTrees,
 }
 
 impl Budget {
@@ -46,6 +48,7 @@ impl Budget {
         Budget::PendingRequests,
         Budget::PendingCalls,
         Budget::UiValues,
+        Budget::UiTrees,
     ];
 
     /// Its name in a reply.
@@ -58,13 +61,14 @@ impl Budget {
             Budget::PendingRequests => "pendingRequests",
             Budget::PendingCalls => "pendingCalls",
             Budget::UiValues => "uiValues",
+            Budget::UiTrees => "uiTrees",
         }
     }
 
     /// The minor that introduced it.
     pub fn since(self) -> u16 {
         match self {
-            Budget::UiValues => 1,
+            Budget::UiValues | Budget::UiTrees => 1,
             _ => 0,
         }
     }

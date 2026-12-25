@@ -1,7 +1,7 @@
 //! What a plugin asks for in its areas (`ui.render`, `ui.values`, `ui.focus`, `ui.show`) and what
 //! happened there (the event source `ui`): the types, the table of the events, and the strict
-//! reading and writing of both. The reading, the declaration file and the tests go by the table,
-//! and the broker is to once it sends an event.
+//! reading and writing of both. The reading, the declaration file, the tests and what the broker
+//! sends go by the table.
 //!
 //! **A request** takes effect in the order the plugin sent it, and its `null` answer says that it
 //! was accepted, not that it was drawn. A tree is the whole content of its surface: of several
@@ -14,13 +14,12 @@
 //! the first acts on the second.
 //!
 //! What comes later (the pointer and the keyboard over a drawn area, a list's rows kept by the
-//! host) is one more row of [`UI_EVENTS`] and one more variant of [`UiHappened`]. The broker is to
-//! send it only to a plugin whose level has it: writing an event asks for no level. Its names are
-//! kept in [`RESERVED_EVENTS`] and [`RESERVED_MEMBERS`].
+//! host) is one more row of [`UI_EVENTS`] and one more variant of [`UiHappened`]. The broker sends
+//! it only to a plugin whose level has it: writing an event asks for no level. Its names are kept
+//! in [`RESERVED_EVENTS`] and [`RESERVED_MEMBERS`].
 
 mod fit;
 
-use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec;
@@ -32,10 +31,10 @@ pub use fit::UiSeen;
 
 use super::encode::Object;
 use super::fields::{boolean, exactly, integer, member, string};
-use super::method::{MethodCall, Refusal};
+use super::method::MethodCall;
 use super::reply::ReplyError;
 use crate::bind::FieldName;
-use crate::error::{ApiError, FrameProblem, Pointer};
+use crate::error::{ApiError, FrameProblem, Pointer, ViewProblem};
 use crate::id::{Name, SurfaceName};
 use crate::level::ApiLevel;
 use crate::limits;
@@ -65,8 +64,9 @@ pub struct UiEvent {
     pub surface: SurfaceName,
     /// What happened.
     pub what: UiHappened,
-    /// The events of this surface lost before this one because too many waited, 0 to 2^53 - 1.
-    /// One that no longer had its node is not counted: nothing was lost with it.
+    /// The events of this surface that were lost since its last one was told, 0 to 2^53 - 1: more
+    /// waited than may, or they did not reach the host. Some may have happened after this one. One
+    /// that no longer had its node is not counted: nothing was lost with it.
     pub dropped: u64,
 }
 
@@ -160,10 +160,10 @@ pub struct UiEventSpec {
     pub members: &'static [UiMember],
     /// The kinds of node that give it.
     pub from: &'static [Kind],
-    /// Whether the person did it: `ui.focus` and `ui.show` are to be accepted while the plugin
-    /// handles it, less than [`limits::UI_ACT_MS`] after the person did it. The frame does not say
-    /// so, and a plugin decides nothing with it. A value that a tree or `ui.values` sets is nothing
-    /// the person did, and gives no event.
+    /// Whether the person did it: `ui.focus` and `ui.show` are accepted while the plugin handles
+    /// it, less than [`limits::UI_ACT_MS`] after the person did it. The frame does not say so, and
+    /// a plugin decides nothing with it. A value that a tree or `ui.values` sets is nothing the
+    /// person did, and gives no event.
     pub by_person: bool,
     /// Whether it says how something is now, so only the latest one matters.
     pub latest: bool,
@@ -349,23 +349,18 @@ pub(super) fn surface(params: &Map<String, Value>) -> Result<SurfaceName, ReplyE
     param(params, "surface", |text| SurfaceName::parse(text).ok())
 }
 
-/// `ui.render`. A fault in the tree is answered with the pointer to its node, in the params, so
-/// the plugin goes on. One deep enough for its frame to pass [`limits::FRAME_DEPTH`] never comes
-/// here: the channel cannot read such a frame, and it ends the instance.
-pub(super) fn render(params: &Map<String, Value>, level: ApiLevel) -> Result<MethodCall, Refusal> {
-    let surface = surface(params)?;
-    let tree = params.get("tree").unwrap_or(&Value::Null);
-    match Tree::read(tree, level, &Pointer::root().key("tree")) {
-        Ok(tree) => Ok(MethodCall::UiRender {
-            surface,
-            tree: Box::new(tree),
-        }),
-        Err(ApiError::View { path, problem }) => Err(Refusal {
-            error: ReplyError::invalid_at(path),
-            problem: Some(problem),
-        }),
-        Err(_) => Err(ReplyError::invalid_params("tree").into()),
-    }
+/// The tree of a `ui.render`. A fault in it is answered with the pointer to its node, in the
+/// params, so the plugin goes on. One deep enough for its frame to pass [`limits::FRAME_DEPTH`]
+/// never comes here: the channel cannot read such a frame, and it ends the instance.
+pub(super) fn tree(
+    tree: &Value,
+    level: ApiLevel,
+) -> Result<Tree, (ReplyError, Option<ViewProblem>)> {
+    let read = Tree::read(tree, level, &Pointer::root().key("tree"));
+    read.map_err(|error| match error {
+        ApiError::View { path, problem } => (ReplyError::invalid_at(path), Some(problem)),
+        _ => (ReplyError::invalid_params("tree"), None),
+    })
 }
 
 /// `ui.values`. A name outside its grammar is refused at `/values` and not named; the value of

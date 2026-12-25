@@ -23,9 +23,11 @@
 //!
 //! Each run counts the states worth reaching and holds a minimum of each.
 
+mod interface;
 mod model;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use geppio_plugin_api::protocol::{
     CallId, Event, MethodCall, ReplyError, RequestId, StartReason, ToGuest, ToHost,
@@ -46,6 +48,19 @@ use crate::time::DAY;
 use model::{Chains, Made, allowed, chain_refuses, need_of, without_grant};
 
 const THIRD: &str = "acme.third";
+
+/// Does the `steps` steps of the generated run `seed`, `one` for each. When one of them fails it says
+/// where that was, for whoever follows that run alone.
+fn follow(seed: u64, steps: usize, mut one: impl FnMut(&mut Lcg)) {
+    let mut rng = Lcg(seed);
+    for step in 0..steps {
+        let done = catch_unwind(AssertUnwindSafe(|| one(&mut rng)));
+        assert!(
+            done.is_ok(),
+            "the run of the seed {seed}, at its step {step}"
+        );
+    }
+}
 
 /// What an instance asked, by request id.
 #[derive(Clone, Debug)]
@@ -297,7 +312,10 @@ impl Run {
                 match item {
                     Waiting::Answer { .. } => answers += 1,
                     Waiting::Call { ticket, .. } => assert!(calls.insert(*ticket)),
-                    Waiting::Init(_) | Waiting::Cancel(_) | Waiting::Timer(_) => {}
+                    Waiting::Init(_)
+                    | Waiting::Cancel(_)
+                    | Waiting::Timer(_)
+                    | Waiting::Happened(_) => {}
                 }
             }
             assert_eq!(instance.outbox.bytes(), bytes, "{id:?}");
@@ -571,7 +589,7 @@ impl Run {
                 self.seen.timers += 1;
             }
             ToGuest::Event(Event::Ui(event)) => {
-                panic!("the broker holds no surface yet, so nothing happens on one: {event:?}")
+                panic!("nobody opened a surface or did anything here: {event:?}")
             }
             ToGuest::Event(Event::Endpoint {
                 provider,
@@ -781,15 +799,12 @@ impl Run {
 fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
     let mut total = Seen::default();
     for seed in 0..64u64 {
-        let mut rng = Lcg(seed);
         let mut run = Run::new();
-        for _ in 0..800 {
-            match rng.below(10) {
-                0..=2 => run.change(&mut rng),
-                3 => run.wake(&mut rng),
-                _ => run.deliver(&mut rng),
-            }
-        }
+        follow(seed, 800, |rng| match rng.below(10) {
+            0..=2 => run.change(rng),
+            3 => run.wake(rng),
+            _ => run.deliver(rng),
+        });
         let seen = run.seen;
         // Every sequence reaches the common states.
         assert!(

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use geppio_plugin_api::{Manifest, PluginRef};
+use geppio_plugin_api::{Manifest, PluginRef, Texts};
 
 use super::instance::{InstanceId, Share};
 use crate::error::HostError;
@@ -26,16 +26,27 @@ pub enum Run {
     Suspended,
 }
 
+/// An installed plugin as it is until its next update, whatever version its manifest names: each
+/// installation and each update gives another one, and none comes back. What the interface says of
+/// a plugin's files is about one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Edition(u64);
+
 /// An installed plugin.
 #[derive(Debug)]
 pub(crate) struct Plugin {
     pub(crate) installation: Installation,
+    pub(crate) edition: Edition,
     pub(crate) manifest: Manifest,
     /// Its entry file's bytes, read once by the host.
     pub(crate) code: Arc<[u8]>,
+    /// Its text tables, once the application gave them for this manifest.
+    pub(crate) texts: Option<Arc<Texts>>,
     pub(crate) run: Run,
     /// When it failed lately, the oldest first.
     pub(crate) failures: VecDeque<Monotonic>,
+    /// When an instance of it last ended because the machine was slow.
+    pub(crate) slow: Option<Monotonic>,
     /// Its running instance.
     pub(crate) instance: Option<InstanceId>,
     /// The computation of its instances in the time share's window.
@@ -46,9 +57,17 @@ pub(crate) struct Plugin {
 #[derive(Debug, Default)]
 pub(crate) struct Registry {
     plugins: BTreeMap<InstallationId, Plugin>,
+    /// How many editions were given.
+    editions: u64,
 }
 
 impl Registry {
+    /// An edition that no plugin had before.
+    pub(crate) fn next_edition(&mut self) -> Edition {
+        self.editions = self.editions.saturating_add(1);
+        Edition(self.editions)
+    }
+
     /// Adds a plugin; refused when its installation id, or its publisher and id, is taken, or
     /// the manifest is another plugin's.
     pub(crate) fn install(
@@ -67,10 +86,13 @@ impl Registry {
         }
         let plugin = Plugin {
             installation: installation.clone(),
+            edition: self.next_edition(),
             manifest,
             code,
+            texts: None,
             run: Run::Enabled,
             failures: VecDeque::new(),
+            slow: None,
             instance: None,
             share: Share::default(),
         };

@@ -14,6 +14,8 @@ mod data;
 mod deputy;
 mod hogs;
 mod measure;
+mod measure_areas;
+mod measure_drawing;
 mod misbehaving;
 mod pace;
 mod refusals;

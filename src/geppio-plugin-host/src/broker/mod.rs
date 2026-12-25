@@ -6,7 +6,8 @@
 //! the caller from the instance the broker created (never from the frame), and for a request
 //! checks, in the order the design fixes: the rate budget; the channel's own refusals; the
 //! effective authority ([`authorize`](crate::authority::authorize)); for a call, the chain;
-//! the other budgets; whether the target is available. Only then does a service act, on the
+//! the other budgets; whether the target is available; and last what a tree holds, which is
+//! not read before. Only then does a service act, on the
 //! [`Permit`](crate::authority::Permit) the authorization gave. What the host sends an
 //! instance waits in its outbox, encoded, until the runtime's driver takes it.
 //!
@@ -15,7 +16,8 @@
 //! methods are private to the crate, so neither a runtime nor the code that embeds the host
 //! can hand the broker a frame as another instance's, or out of its turn. Instances start,
 //! wait and end as `lifecycle.rs` says; the host's tick ([`Broker::tick`]) fires timers, hands
-//! emits to their consumers and suspends idle instances.
+//! emits to their consumers and suspends idle instances. What a plugin draws and what the person
+//! does there passes through `interface.rs`.
 //!
 //! The host's own API (installing, granting, revoking, advanced mode, the policy) is
 //! [`host`]'s; no frame reaches it. Every change it makes is checked against the calls and
@@ -25,21 +27,26 @@
 //! clocks ([`Now`]): the monotonic one for everything scheduled, the wall clock for grants and
 //! the times shown to the person.
 
+mod acts;
 mod calls;
 mod chain;
 mod dispatch;
 mod encoded;
 mod events;
+mod held;
 pub mod host;
 mod instance;
+mod interface;
 mod lifecycle;
 mod outbox;
 pub(crate) mod rate;
 mod registry;
 mod sharing;
+mod surfaces;
 mod tick;
 mod timers;
 mod turns;
+mod values;
 mod waiting;
 
 #[cfg(test)]
@@ -51,18 +58,21 @@ use std::time::Duration;
 use geppio_fs::Disk;
 use geppio_plugin_api::{FrameProblem, Locale, PluginRef, PluginText};
 
+pub use acts::Act;
 pub use calls::{CALLER_BYTES, PROVIDER_CALLS};
 pub use chain::MAX_CHAIN;
 pub use events::{PENDING_EMITS, PROVIDER_BYTES, QUEUE};
+pub use held::InterfaceChange;
 pub use host::{DataChoice, Give, Saved};
 pub use instance::{Handling, InstanceId, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
-pub use lifecycle::{FAILURE_SPAN, FAILURES};
+pub use lifecycle::{FAILURE_SPAN, FAILURES, RESTART_WAITS_MS};
 pub use rate::{LOG_BURST, LOG_PER_SECOND};
-pub use registry::Run;
+pub use registry::{Edition, Run};
+pub use surfaces::Placement;
 pub use tick::{IDLE_MS, OWED_ANSWERS, QUEUED_BYTES};
 pub use turns::COMPUTED_PERCENT;
 pub(crate) use turns::Measure;
-pub use waiting::ITEM_BYTES;
+pub use waiting::{ACTS_BYTES, ITEM_BYTES};
 
 use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
@@ -73,6 +83,7 @@ use crate::time::{Monotonic, Now};
 use events::Events;
 use instance::Instance;
 use registry::Registry;
+use surfaces::Surfaces;
 
 /// The most ended instances [`Broker::ends`] keeps per installation.
 pub const ENDS_KEPT: usize = 16;
@@ -234,6 +245,7 @@ pub struct Broker<D: Disk> {
     locale: Locale,
     save_bound: Duration,
     events: Events,
+    surfaces: Surfaces,
     storage: Storage,
     timers: Timers,
     logs: Logs,
@@ -265,6 +277,7 @@ impl<D: Disk> Broker<D> {
             locale: setup.locale,
             save_bound: setup.save_bound,
             events: Events::default(),
+            surfaces: Surfaces::default(),
             storage: Storage::new(setup.data),
             timers: Timers::default(),
             logs: Logs::default(),

@@ -1,13 +1,20 @@
 //! What waits for an instance ([`Outbox`]), in the order it came, and what each item counts: from
 //! its arrival until it leaves, whichever way it leaves, by what it is, so what is given back is
-//! what was counted. Until the instance started, calls and timers' events stay, and it takes
-//! what its start may wait for: its `init` and its answers.
+//! what was counted. Until the instance started, calls, timers' events and what happened in its
+//! surfaces stay, and it takes what its start may wait for: its `init` and its answers.
+//!
+//! **What happened in its surfaces** ([`Happened`]) waits among the rest, in the order it
+//! happened. At most [`UI_ACTS`](limits::UI_ACTS) acts of the person wait in one surface, and one
+//! more drops the oldest of them ([`Outbox::act`]); a `visible` says how things are now, so one
+//! waits for each surface, and it is never dropped ([`Outbox::tell`]). The acts have a share of
+//! bytes of their own ([`ACTS_BYTES`]): what other plugins send this one is never in their way.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use geppio_plugin_api::Name;
 use geppio_plugin_api::protocol::RequestId;
+use geppio_plugin_api::{Name, SurfaceName, limits};
 
+use super::acts::Happened;
 use super::instance::{Slice, Ticket};
 
 /// What an item that waits for an instance counts beside its text: its place in the queue and
@@ -17,6 +24,13 @@ use super::instance::{Slice, Ticket};
 /// other plugins, by their calls and their events, make it longer, and
 /// [`OWED_ANSWERS`](super::OWED_ANSWERS) bounds the copies.
 pub const ITEM_BYTES: usize = 256;
+
+/// The bytes of what the person did in all of a plugin's surfaces that may wait for it, each act
+/// with its [`ITEM_BYTES`]; one more is lost and counted. It holds as many as may wait in one
+/// surface, each with the longest text there is, and nothing but acts counts in it. Only the last
+/// act goes past it, when it took the place of the one before: by no more than the longest text
+/// ([`limits::TEXT_DATA_UNITS`], of at most three bytes each).
+pub const ACTS_BYTES: usize = 262_144;
 
 /// What an item with a text of `bytes` counts while it waits.
 pub(super) fn cost(bytes: usize) -> usize {
@@ -41,13 +55,19 @@ pub(crate) enum Waiting {
     Call { ticket: Ticket, input: usize },
     /// A timer that fired, authorized again when the instance takes it.
     Timer(Name),
+    /// Something that happened in one of its surfaces, authorized as the instance takes it. It
+    /// has a place of its own, or each item would be as large as it.
+    Happened(Box<Happened>),
 }
 
 impl Waiting {
     /// Whether it gives the instance something to begin, which one that has not started
     /// cannot take. (A `cancel` tells of a call it took, so none waits before it started.)
     fn begins(&self) -> bool {
-        matches!(self, Waiting::Call { .. } | Waiting::Timer(_))
+        matches!(
+            self,
+            Waiting::Call { .. } | Waiting::Timer(_) | Waiting::Happened(_)
+        )
     }
 
     /// What it counts: its text and [`ITEM_BYTES`].
@@ -57,6 +77,7 @@ impl Waiting {
             Waiting::Answer { bytes, .. } => bytes.len(),
             Waiting::Call { input, .. } => *input,
             Waiting::Timer(name) => name.as_str().len(),
+            Waiting::Happened(happened) => happened.bytes(),
         })
     }
 }
@@ -69,7 +90,11 @@ pub(crate) struct Outbox {
     next: u64,
     /// Where each answer is, refusals included.
     answers: BTreeMap<RequestId, u64>,
-    /// What the items count together.
+    /// Where what happened in its surfaces is.
+    happened: BTreeSet<u64>,
+    /// What the acts of the person count together.
+    acts: usize,
+    /// What the other items count together.
     bytes: usize,
 }
 
@@ -78,12 +103,32 @@ impl Outbox {
     pub(crate) fn push(&mut self, item: Waiting) -> u64 {
         let place = self.next;
         self.next = self.next.saturating_add(1);
-        self.bytes = self.bytes.saturating_add(item.cost());
-        if let Waiting::Answer { request, .. } = &item {
-            self.answers.insert(*request, place);
+        self.put(place, item);
+        place
+    }
+
+    /// Adds `item` at `place`, where nothing is.
+    fn put(&mut self, place: u64, item: Waiting) {
+        let share = self.share_of(&item);
+        *share = share.saturating_add(item.cost());
+        match &item {
+            Waiting::Answer { request, .. } => {
+                self.answers.insert(*request, place);
+            }
+            Waiting::Happened(_) => {
+                self.happened.insert(place);
+            }
+            _ => {}
         }
         self.items.insert(place, item);
-        place
+    }
+
+    /// Where `item` counts: with the acts of the person, or with everything else.
+    fn share_of(&mut self, item: &Waiting) -> &mut usize {
+        match item {
+            Waiting::Happened(happened) if happened.did.is_some() => &mut self.acts,
+            _ => &mut self.bytes,
+        }
     }
 
     /// Takes the next item of an instance that has, or has not, `started` (see the module
@@ -109,7 +154,9 @@ impl Outbox {
         if let Waiting::Answer { request, .. } = &item {
             self.answers.remove(request);
         }
-        self.bytes = self.bytes.saturating_sub(item.cost());
+        self.happened.remove(&place);
+        let share = self.share_of(&item);
+        *share = share.saturating_sub(item.cost());
         Some(item)
     }
 
@@ -137,14 +184,126 @@ impl Outbox {
         self.answers.len()
     }
 
-    /// What the items count together: the text of each and [`ITEM_BYTES`].
+    /// What the items count together, the acts of the person aside: the text of each and
+    /// [`ITEM_BYTES`].
     pub(crate) fn bytes(&self) -> usize {
         self.bytes
+    }
+
+    /// What the acts of the person count together, for the tests.
+    #[cfg(test)]
+    pub(crate) fn acts_bytes(&self) -> usize {
+        self.acts
     }
 
     /// The items, in the order they came.
     #[cfg(test)]
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Waiting> {
         self.items.values()
+    }
+}
+
+// ---- What happened in its surfaces --------------------------------------------------------
+
+impl Outbox {
+    /// The person did something: it waits after everything else, or in the place of the last
+    /// thing that happened when it says all that one said ([`UiHappened::replaces`]); not of one
+    /// further back, or the text it holds would jump over the click that came between. Past
+    /// [`limits::UI_ACTS`] of them in its surface the oldest there leaves. How many were lost: one
+    /// that finds no room among the acts ([`ACTS_BYTES`]) is lost itself, and nothing leaves for it.
+    /// One that takes another's place needs none, or the plugin would keep a text that is not what
+    /// the person wrote in the end.
+    ///
+    /// [`UiHappened::replaces`]: geppio_plugin_api::protocol::UiHappened::replaces
+    pub(crate) fn act(&mut self, act: Happened) -> u64 {
+        let same = self.happened.last().copied().filter(|last| {
+            let last = self.happened_at(*last);
+            last.is_some_and(|last| last.surface == act.surface && act.what.replaces(&last.what))
+        });
+        let acts: Vec<u64> = self.acts_in(&act.surface).collect();
+        let act = Waiting::Happened(Box::new(act));
+        if let Some(place) = same {
+            self.drop_at(place);
+            self.put(place, act);
+            return 0;
+        }
+        let full = acts.len() >= limits::UI_ACTS;
+        let oldest = acts.first().copied().filter(|_| full);
+        let freed = oldest.and_then(|place| self.items.get(&place));
+        let others = self.acts.saturating_sub(freed.map_or(0, Waiting::cost));
+        if others.saturating_add(act.cost()) > ACTS_BYTES {
+            return 1;
+        }
+        if let Some(place) = oldest {
+            self.drop_at(place);
+        }
+        self.push(act);
+        u64::from(oldest.is_some())
+    }
+
+    /// `surface` came into view, or left it: told as it is now, after everything else, in place of
+    /// what still waited to be told of it.
+    pub(crate) fn tell(&mut self, surface: &SurfaceName, shown: bool) {
+        if let Some(place) = self.told_at(surface) {
+            self.drop_at(place);
+        }
+        let told = Happened::visible(surface, shown);
+        self.push(Waiting::Happened(Box::new(told)));
+    }
+
+    /// `surface` is in view, as before: told once more, unless the first time still waits.
+    pub(crate) fn tell_again(&mut self, surface: &SurfaceName) {
+        if self.told_at(surface).is_none() {
+            self.tell(surface, true);
+        }
+    }
+
+    /// Where the `visible` of `surface` is, if it waits.
+    fn told_at(&self, surface: &SurfaceName) -> Option<u64> {
+        let mut places = self.happened.iter().copied();
+        places.find(|place| {
+            let told = self.happened_at(*place);
+            told.is_some_and(|told| told.did.is_none() && told.surface == *surface)
+        })
+    }
+
+    /// `surface` closed: what the person did there leaves, and nothing is lost with it.
+    pub(crate) fn forget_acts(&mut self, surface: &SurfaceName) {
+        let acts: Vec<u64> = self.acts_in(surface).collect();
+        for place in acts {
+            self.drop_at(place);
+        }
+    }
+
+    /// Whether something that happened in its surfaces waits.
+    pub(crate) fn has_happened(&self) -> bool {
+        !self.happened.is_empty()
+    }
+
+    /// What the person did that still waits, the oldest first: the instance ended.
+    pub(crate) fn into_acts(mut self) -> Vec<Happened> {
+        let places = std::mem::take(&mut self.happened);
+        let items = places.iter().filter_map(|place| self.items.remove(place));
+        let happened = items.filter_map(|item| match item {
+            Waiting::Happened(happened) => Some(*happened),
+            _ => None,
+        });
+        happened.filter(|one| one.did.is_some()).collect()
+    }
+
+    /// The places of what the person did in `surface`, the oldest first.
+    fn acts_in(&self, surface: &SurfaceName) -> impl Iterator<Item = u64> {
+        let places = self.happened.iter().copied();
+        places.filter(move |place| {
+            let one = self.happened_at(*place);
+            one.is_some_and(|one| one.act_in(surface))
+        })
+    }
+
+    fn happened_at(&self, place: u64) -> Option<&Happened> {
+        match self.items.get(&place) {
+            Some(Waiting::Happened(happened)) => Some(happened),
+            _ => None,
+        }
     }
 }

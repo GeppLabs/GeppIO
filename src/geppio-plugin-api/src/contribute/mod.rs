@@ -54,8 +54,8 @@ pub use read::{
     RESERVED_IN_PANEL, RESERVED_IN_STATUS_ITEM, RESERVED_IN_WIDGET, RESERVED_MEMBERS,
     RESERVED_PLACES,
 };
-pub use shown::Shown;
 pub(crate) use shown::shown;
+pub use shown::{Shown, check_label};
 
 /// Where the catalog lists a widget. Not `#[non_exhaustive]`: the host names every category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

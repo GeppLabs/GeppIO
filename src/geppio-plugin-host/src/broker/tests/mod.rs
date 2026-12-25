@@ -2,13 +2,17 @@
 //! frames a plugin would send (encoded as the prelude does) and reading the frames the broker
 //! hands them. Every time comes from the test.
 
+mod acts;
+mod allowed;
 mod budgets;
 mod calls;
 mod caps;
 mod chains;
 mod data;
+mod desk;
 mod dispatch;
 mod events;
+mod gestures;
 mod given_up;
 mod host;
 mod lab;
@@ -19,6 +23,7 @@ mod owed;
 mod pump;
 mod sequences;
 mod starting;
+mod surfaces;
 mod timers;
 mod waiting;
 
@@ -143,13 +148,16 @@ impl Guest {
         self.request_at(broker, call, now())
     }
 
+    /// The next frame waiting for the instance at `at`: what it sends from here on, until it takes
+    /// another, it sends while handling this one.
+    pub(super) fn next<D: Disk>(&self, broker: &mut Broker<D>, at: Now) -> Option<ToGuest> {
+        let bytes = broker.next_frame(self.id, at)?;
+        Some(ToGuest::decode(&bytes).unwrap())
+    }
+
     /// Every frame waiting for the instance, each delivery's turn ended after it.
     pub(super) fn frames<D: Disk>(&self, broker: &mut Broker<D>) -> Vec<ToGuest> {
-        let mut frames = Vec::new();
-        while let Some(bytes) = broker.next_frame(self.id, now()) {
-            frames.push(ToGuest::decode(&bytes).unwrap());
-        }
-        frames
+        std::iter::from_fn(|| self.next(broker, now())).collect()
     }
 
     /// The one reply waiting, to `id`.

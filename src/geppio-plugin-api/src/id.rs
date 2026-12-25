@@ -236,9 +236,9 @@ impl Serialize for Name {
 /// The name a plugin gives one of its widgets, panels or status items: one segment, 1 to 32
 /// bytes, that starts with none of [`RESERVED_ID_PREFIXES`].
 ///
-/// It is local to its plugin and names nothing alone: the host is to hold it beside the
-/// plugin's identity and never join the two into one text, so that it cannot be taken for a
-/// surface of the host or of another plugin.
+/// It is local to its plugin and names nothing alone: the host holds it beside the plugin's
+/// identity and never joins the two into one text, so that it cannot be taken for a surface of
+/// the host or of another plugin.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SurfaceName(String);
 

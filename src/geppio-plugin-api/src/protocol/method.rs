@@ -15,7 +15,7 @@ use super::value::{Json, depth};
 use crate::budget::Budget;
 use crate::capability::Capability;
 use crate::endpoint::CallKind;
-use crate::error::{Pointer, ViewProblem};
+use crate::error::Pointer;
 use crate::id::{Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName};
 use crate::level::{ApiLevel, EndpointVersion, available};
 use crate::limits;
@@ -408,32 +408,23 @@ impl MethodCall {
     }
 }
 
-/// Why a request is refused before any effect.
-#[derive(Debug)]
-pub(crate) struct Refusal {
-    /// What the plugin is answered.
-    pub(crate) error: ReplyError,
-    /// For a tree, what is wrong at the place the answer names.
-    pub(crate) problem: Option<ViewProblem>,
-}
-
-impl From<ReplyError> for Refusal {
-    fn from(error: ReplyError) -> Refusal {
-        Refusal {
-            error,
-            problem: None,
-        }
-    }
+/// What a request asks, its params read.
+pub(crate) enum Asked {
+    /// A call of a method.
+    Call(MethodCall),
+    /// A `ui.render` of this surface, whose tree is not read yet.
+    Render(SurfaceName),
 }
 
 /// The params of `method` at `level`, read strictly: no member the method's record does not
 /// define at that level (an unknown one is not named back), each member of its type, grammar
-/// and range; then each plugin value within its depth, then within its size.
+/// and range; then each plugin value within its depth, then within its size. A tree is left
+/// unread.
 pub(crate) fn read(
     method: Method,
     params: &Map<String, Value>,
     level: ApiLevel,
-) -> Result<MethodCall, Refusal> {
+) -> Result<Asked, ReplyError> {
     members(method.spec(), params, level)?;
     let p = Params(params);
     let call = match method {
@@ -442,7 +433,7 @@ pub(crate) fn read(
             let key = p.key()?;
             let value = p.get("value");
             if value.is_none_or(Value::is_null) {
-                return Err(ReplyError::invalid_params("value").into());
+                return Err(ReplyError::invalid_params("value"));
             }
             MethodCall::StorageSet {
                 key,
@@ -487,7 +478,7 @@ pub(crate) fn read(
                 payload: p.value("payload")?,
             }
         }
-        Method::UiRender => ui::render(params, level)?,
+        Method::UiRender => return Ok(Asked::Render(ui::surface(params)?)),
         Method::UiValues => ui::values(params)?,
         Method::UiFocus => ui::focus(params)?,
         Method::UiShow => MethodCall::UiShow {
@@ -495,7 +486,7 @@ pub(crate) fn read(
         },
     };
     sizes(&call)?;
-    Ok(call)
+    Ok(Asked::Call(call))
 }
 
 /// The members a request has: none the method's record does not define at `level`, and every

@@ -167,15 +167,18 @@ pub const CALL_TIMEOUT_MS: RangeInclusive<u64> = 1..=5_000;
 /// source has, and the frame's size bounds it before this when the texts are long.
 pub const UI_VALUES: RangeInclusive<usize> = 1..=64;
 /// The fields a plugin holds a value for, in all its sources: as many as the keys of its data.
-/// Past it, or past [`UI_VALUES_BYTES`], the host is to answer `uiValues`.
+/// Past it, or past [`UI_VALUES_BYTES`], the host answers `uiValues`.
 pub const UI_VALUES_HELD: usize = 1_024;
 /// A plugin's values with the names of their sources and fields, in bytes: 1 MiB, as its data.
 pub const UI_VALUES_BYTES: usize = 1_048_576;
-/// `ui.focus` and `ui.show`: how long after the person did something they are to be accepted, in
-/// ms.
+/// The latest trees of all of a plugin's surfaces, in the bytes of the requests that brought
+/// them: four of the largest. Past it the host answers `uiTrees`, as it does once it read as much
+/// in one delivery. A tree takes up to 17 times as much memory as its request
+/// (`measure_the_largest_trees`), so all of them about 18 MB.
+pub const UI_TREES_BYTES: usize = 1_048_576;
+/// `ui.focus` and `ui.show`: how long after the person did something they are accepted, in ms.
 pub const UI_ACT_MS: u64 = 2_000;
-/// What the person did in one surface and its plugin has not taken: one more is to drop the
-/// oldest.
+/// What the person did in one surface and its plugin has not taken: one more drops the oldest.
 pub const UI_ACTS: usize = 16;
 /// `storage.set`: the largest value, as the host encodes it, in bytes.
 pub const STORAGE_VALUE_BYTES: usize = 65_536;

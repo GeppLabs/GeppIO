@@ -2,15 +2,15 @@
 //! once and written through the writer.
 //!
 //! **Reading.** An installation's file is read when its first instance of the host's run
-//! starts ([`DataStore::load`]), on the thread that runs the host (possibly inside a pump, when
-//! a call starts its provider; outside the time share), at most [`FORMAT`](super::FORMAT)'s
-//! size; from then on its values are in memory for the run, also after an uninstall that keeps
-//! them, so a plugin's requests never reach the disk. A file the reader refuses stays
-//! unreadable for the run (the plugin's storage answers `failed`, the file is kept as it is
-//! and never written over, and a later start reports no new problem). A read the system
-//! failed is tried again at a later start, one second after the failure is seen, then twice as
-//! long each time up to a minute, so starts a caller causes cannot make the host read again
-//! and again.
+//! starts ([`DataStore::load`]), on the thread that runs the host (inside a pump when a call
+//! starts its provider: the read is then charged to the caller, as all that acting on its frames
+//! takes, and at any other start to nobody), at most [`FORMAT`](super::FORMAT)'s size; from then on
+//! its values are in memory for the run, also after an uninstall that keeps them, so a plugin's
+//! requests never reach the disk. A file the reader refuses stays unreadable for the run (the
+//! plugin's storage answers `failed`, the file is kept as it is and never written over, and a later
+//! start reports no new problem). A read the system failed is tried again at a later start, one
+//! second after the failure is seen, then twice as long each time up to a minute, so starts a caller
+//! causes cannot make the host read again and again.
 //!
 //! **Writing.** A change only marks the installation's values. At the host's tick
 //! ([`DataStore::flush`]) a file whose values changed is handed to the writer, at most once

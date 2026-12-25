@@ -11,17 +11,24 @@
 //!   answer to a call of its own), breaks a budget only the runtime holds (memory, the
 //!   computation of one delivery, a trap), floods its turn or asks for much more than it takes
 //!   ([`EndCause::Owed`]) ends, and that is one of its plugin's failures. A refused request
-//!   (`rate`, `pendingRequests`, `pendingCalls`, `messageSize`, `storage`, `timers`) only
-//!   refuses that request and is recorded in the activity log: it does not count, so no plugin
-//!   can get another suspended by driving it into refusals. Three failures within ten minutes
-//!   suspend the plugin ([`Run::Suspended`]) until the person resumes it, as Pause does: its
-//!   queued events are dropped and its timers cleared. How an instance ended keeps what it was
-//!   handling ([`Handling`](super::Handling)).
+//!   (`rate`, `pendingRequests`, `pendingCalls`, `messageSize`, `storage`, `timers`, `uiValues`,
+//!   `uiTrees`) only refuses that request and is recorded in the activity log: it does not
+//!   count, so no plugin can get another suspended by driving it into refusals. Three failures
+//!   within ten minutes suspend the plugin ([`Run::Suspended`]) until the person resumes it, as
+//!   Pause does: its queued events are dropped and its timers cleared. How an instance ended
+//!   keeps what it was handling ([`Handling`](super::Handling)).
 //! - **Idle:** an instance with no pending work for 30 s is suspended quietly unless it may
 //!   stay alive (`background.persistent`); its own timers are not pending work, and a call
 //!   whose caller stopped waiting is only until its deadline. The next event (a timer
 //!   included) starts a new one, with its data and timers intact. An instance whose raised
 //!   budgets or persistence are taken away ends the same way.
+//! - **Surfaces:** an instance with a surface in view is not idle. What a plugin drew and set stays
+//!   while it sleeps, and what the person did that an instance ended without taking waits for the
+//!   next; a new instance is told of both before anything else, and the tick starts one while a
+//!   surface is in view, a while after a failure or a slow end ([`RESTART_WAITS_MS`]). The third
+//!   failure, Stop,
+//!   Pause and Disable clear all of it, and after Stop only the person starts the plugin because of
+//!   its surfaces.
 //! - **The person's controls:** Stop ends the running instance and clears its timers; Pause
 //!   and Disable also keep the plugin from starting until it is resumed or enabled.
 
@@ -38,12 +45,18 @@ use super::{Broker, ENDS_KEPT, EndCause, InstanceEnd};
 use crate::authority::{Conditions, Need, Permit, Question, authorize, decide};
 use crate::error::HostError;
 use crate::identity::InstallationId;
-use crate::time::{MINUTE, Now};
+use crate::time::{MINUTE, Now, SECOND};
 
 /// How many failures suspend a plugin, within [`FAILURE_SPAN`].
 pub const FAILURES: usize = 3;
 /// The span within which [`FAILURES`] failures suspend a plugin: ten minutes.
 pub const FAILURE_SPAN: u64 = 10 * MINUTE;
+/// How long the tick waits, after the first failure that counts and after the second, before it
+/// starts a plugin again because a surface of it is in view: a trouble of some seconds (the disk,
+/// another plugin) is over by then, and does not suspend it. After an end that was the machine's
+/// ([`EndCause::Slow`]), no failure, it waits as after the second, for each start of a plugin makes a
+/// busy machine busier. An act of the person starts it at once.
+pub const RESTART_WAITS_MS: [u64; FAILURES - 1] = [SECOND, 10 * SECOND];
 
 impl<D: Disk> Broker<D> {
     /// Starts an instance of `installation` when it may run, or answers its running one;
@@ -91,7 +104,7 @@ impl<D: Disk> Broker<D> {
         let owner = plugin.installation.clone();
         let id = InstanceId(next);
         let channel = Channel::new(manifest.level());
-        let instance = Instance::new(
+        let mut instance = Instance::new(
             plugin.installation.clone(),
             channel,
             ToGuest::Init(init),
@@ -99,6 +112,7 @@ impl<D: Disk> Broker<D> {
             persistent,
             now.monotonic,
         );
+        instance.queue_first(self.surfaces.first(installation));
         self.instances.insert(id, instance);
         if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.instance = Some(id);
@@ -165,12 +179,13 @@ impl<D: Disk> Broker<D> {
 
     /// Whether `installation` may use `capability` now (decided, nothing spent): `Some` with
     /// the budget its scope raises to, when it has one.
-    fn may_use(
+    pub(super) fn may_use(
         &self,
         installation: InstallationId,
         capability: Capability,
         now: Now,
     ) -> Option<Option<u64>> {
+        self.worked();
         let plugin = self.registry.get(installation)?;
         let need = Need::Capability {
             capability,
@@ -221,16 +236,20 @@ impl<D: Disk> Broker<D> {
     }
 
     /// Ends `instance` for `cause`: its callers are answered `unavailable`, its own calls are
-    /// withdrawn from their providers; a cause that is a failure counts as one.
+    /// withdrawn from their providers, and what the person did that it did not take waits for the
+    /// next one; a cause that is a failure counts as one.
     pub(super) fn end(&mut self, id: InstanceId, cause: EndCause, now: Now) {
         let Some(instance) = self.instances.remove(&id) else {
             return;
         };
         let installation = instance.installation.id();
-        if let Some(plugin) = self.registry.get_mut(installation)
-            && plugin.instance == Some(id)
-        {
-            plugin.instance = None;
+        if let Some(plugin) = self.registry.get_mut(installation) {
+            if plugin.instance == Some(id) {
+                plugin.instance = None;
+            }
+            if cause == EndCause::Slow {
+                plugin.slow = Some(now.monotonic);
+            }
         }
         for outbound in instance.requests.values() {
             self.withdraw(outbound.provider, outbound.ticket);
@@ -256,6 +275,8 @@ impl<D: Disk> Broker<D> {
             cause,
             handling: instance.slice.as_ref().and_then(|slice| slice.origin),
         });
+        self.surfaces
+            .ended(installation, instance.outbox.into_acts());
         if failure {
             self.failed(installation, now);
         }
@@ -285,6 +306,7 @@ impl<D: Disk> Broker<D> {
         if let Some(running) = running {
             self.end(running, EndCause::Suspended, now);
         }
+        self.surfaces.clear(installation);
     }
 
     /// Whether `installation` may run, and how.
@@ -317,6 +339,8 @@ impl<D: Disk> Broker<D> {
             .ok_or(HostError::Unknown)?;
         plugin.run = Run::Enabled;
         plugin.failures.clear();
+        plugin.slow = None;
+        self.surfaces.resume(installation);
         Ok(())
     }
 
@@ -347,6 +371,8 @@ impl<D: Disk> Broker<D> {
             self.end(running, cause, now);
         }
         self.timers.forget(&owner);
+        self.surfaces.clear(installation);
+        self.surfaces.rest(installation);
         Ok(())
     }
 }

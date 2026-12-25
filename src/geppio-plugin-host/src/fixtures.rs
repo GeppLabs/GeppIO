@@ -4,8 +4,8 @@
 use geppio_format::Plain;
 use geppio_plugin_api::scope::ScopeKind;
 use geppio_plugin_api::{
-    EndpointKey, EndpointKind, EndpointVersion, Manifest, Name, PluginId, PluginRef, Publisher,
-    Scope, manifest,
+    ApiLevel, EndpointKey, EndpointKind, EndpointVersion, Manifest, Name, PluginId, PluginRef,
+    Publisher, Scope, Texts, Tree, manifest,
 };
 use serde_json::{Value, json};
 
@@ -74,6 +74,92 @@ pub fn sharing_interface(
     })
     .to_string();
     manifest::parse(text.as_bytes()).unwrap()
+}
+
+/// The manifest of `id` at 1.1 with these widgets, these panels and the status item `status`,
+/// which shows the value `agents.state`, whose texts are [`texts`]'s, and with these exposures and
+/// consumptions.
+pub fn drawing(
+    id: &str,
+    surfaces: (&[&str], &[&str]),
+    exposes: Value,
+    consumes: Value,
+) -> Manifest {
+    drawing_with(id, surfaces, "status", (exposes, consumes))
+}
+
+/// As [`drawing`], the status item named `item`.
+pub fn drawing_with(
+    id: &str,
+    (widgets, panels): (&[&str], &[&str]),
+    item: &str,
+    (exposes, consumes): (Value, Value),
+) -> Manifest {
+    let widgets = widgets.iter().map(|name| {
+        json!({
+            "name": name, "title": "agents.title", "category": "development",
+            "sizes": {
+                "min": {"width": 320, "height": 240},
+                "default": {"width": 480, "height": 640},
+            },
+            "regions": ["main"],
+        })
+    });
+    let panels = panels.iter().map(
+        |name| json!({"name": name, "title": "agents.title", "icon": "list", "place": "activity"}),
+    );
+    let text = json!({
+        "kind": "geppio-plugin", "version": 1, "api": "1.1", "id": id,
+        "name": {"en": "Sample"}, "pluginVersion": "1.0.0", "entry": "main.js",
+        "activation": "onDemand",
+        "capabilities": [
+            declaration("ui.widget", "Shows a conversation."),
+            declaration("ui.panel", "Lists the conversations."),
+            declaration("status.item", "Tells what is running."),
+        ],
+        "exposes": exposes, "consumes": consumes, "texts": {"en": "texts/en.json"},
+        "contributes": {
+            "widgets": widgets.collect::<Vec<_>>(),
+            "panels": panels.collect::<Vec<_>>(),
+            "statusItems": [{
+                "name": item, "title": "agents.title", "icon": "bell", "bind": "agents.state",
+            }],
+        },
+    })
+    .to_string();
+    manifest::parse(text.as_bytes()).unwrap()
+}
+
+/// The text tables of [`drawing`]'s plugins.
+pub fn texts() -> Texts {
+    let en = json!({
+        "kind": "geppio-plugin-texts", "version": 1,
+        "texts": {"agents.title": "Agents", "agents.send": "Send"},
+    });
+    Texts::parse(en.to_string().as_bytes(), None).unwrap()
+}
+
+/// The tree whose root is `view`, at this build's level.
+pub fn tree(view: Value) -> Tree {
+    let file = json!({"kind": "geppio-plugin-view", "version": 1, "view": view});
+    Tree::parse_file(file.to_string().as_bytes(), ApiLevel::CURRENT).unwrap()
+}
+
+/// What the tests draw: `note`, the text field `draft` of the revision `revision`, the button
+/// `send`, off while the value `agents.busy` is on, and the list `chats` whose row `c1` has the
+/// button `pin`.
+pub fn board(note: &str, revision: u64) -> Value {
+    let label = json!({"text": "agents.send"});
+    json!({"kind": "column", "children": [
+        {"kind": "text", "text": {"data": note}},
+        {"kind": "textField", "key": "draft", "label": label, "revision": revision},
+        {"kind": "button", "key": "send", "label": label, "disabled": {"bind": "agents.busy"}},
+        {"kind": "list", "key": "chats", "label": label, "children": [
+            {"kind": "listItem", "key": "c1", "name": {"data": "One"}, "children": [
+                {"kind": "button", "key": "pin", "label": label},
+            ]},
+        ]},
+    ]})
 }
 
 /// A declaration of a capability without a scope.

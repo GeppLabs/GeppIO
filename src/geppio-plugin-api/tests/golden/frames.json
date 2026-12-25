@@ -132,6 +132,12 @@
       }
     },
     {
+      "case": "budget-exceeded-by-the-trees-of-the-interface",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"budgetExceeded\",\"budget\":\"uiTrees\"}}"
+      }
+    },
+    {
       "case": "invalid-params",
       "result": {
         "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"invalid\",\"reason\":\"params\",\"field\":\"/key\"}}"

@@ -16,10 +16,13 @@ declare global {
   namespace Geppio {
     type Json = null | boolean | number | string | Json[] | { [key: string]: Json };";
 
-/// Above the union of the budgets: what the one of a later minor counts. The others are in
+/// Above the union of the budgets: what those of a later minor count. The others are in
 /// `docs/architecture/plugin-api.md`, "Protocol".
 pub const BUDGET: &str = "    /** uiValues: what ui.values holds for the plugin, its fields and \
-                          their bytes (enforced by the host). @since 1.1 */";
+                          their bytes. uiTrees: what the latest trees of all its surfaces \
+                          take, and those of one delivery, each as the request that brought \
+                          it (enforced by the host). \
+                          @since 1.1 */";
 
 /// After the unions, up to the budgets.
 pub const INTERFACES: &str = "    interface PluginRef { readonly publisher: string; readonly id: string }
@@ -54,8 +57,8 @@ pub const ENDPOINTS_LOCAL: &[&str] = &[
 /// `ui`'s local member, after its methods.
 pub const UI_LOCAL: &[&str] = &[
     "/** surface: a widget, a panel or a status item of the manifest, one handler for each: a later \
-     one takes its place. Render again at every visible event with shown true, and set the \
-     values again in each run: what an earlier run drew and set may still show (enforced by \
+     one takes its place. Render again, and set the values again, at every visible event with \
+     shown true: what an earlier run drew and set may still show, or may be gone (enforced by \
      the host). @since 1.1 */",
     "on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;",
 ];

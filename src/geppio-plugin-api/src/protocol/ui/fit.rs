@@ -12,7 +12,7 @@ use crate::bind::Binding;
 use crate::view::{Kind, Node, NodeKey, Tree};
 
 /// What an event was about when it happened, as the person saw it: the kind of its node, and the
-/// revision of what the node held. The host is to keep it beside the event; no frame has it.
+/// revision of what the node held. The host keeps it beside the event; no frame has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSeen {
     kind: Kind,
@@ -55,19 +55,22 @@ impl UiHappened {
         let Some(target) = self.target() else {
             return true;
         };
-        let (Some(seen), Some(node)) = (seen, latest.find(target)) else {
+        let off = |node: &Node| node.disabled().is_some_and(|flag| flag.is_on(&set));
+        let node = match self {
+            UiHappened::Activate { .. } | UiHappened::Submit { .. } => {
+                let shown = latest.find_shown(target, &set);
+                shown.filter(|node| !off(node))
+            }
+            _ => latest.find(target),
+        };
+        let (Some(seen), Some(node)) = (seen, node) else {
             return false;
         };
         let held = seen.revision == node.revision();
         let use_for_it = match self {
             UiHappened::Select { value, .. } => held && offers(node, value),
             UiHappened::Change { .. } => held,
-            UiHappened::Activate { .. } | UiHappened::Submit { .. } => {
-                let off = |node: &Node| node.disabled().is_some_and(|flag| flag.is_on(&set));
-                let shown = latest.find_shown(target, &set);
-                shown.is_some_and(|node| !off(node))
-            }
-            UiHappened::Visible { .. } => true,
+            _ => true,
         };
         use_for_it && seen.kind == node.kind()
     }

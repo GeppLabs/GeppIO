@@ -99,6 +99,7 @@ impl<D: Disk> Broker<D> {
             .install(installation.clone(), manifest, Arc::from(code))?;
         self.known
             .insert(installation.id(), installation.plugin().clone());
+        self.surfaces.renewed(installation.id());
         let ended = match self.registry.get(installation.id()) {
             Some(plugin) => self
                 .grants
@@ -111,7 +112,8 @@ impl<D: Disk> Broker<D> {
 
     /// Updates the installed plugin `installation` to `after` (the same installation id; the
     /// publisher may differ) with `manifest` ([`GrantStore::update`](crate::GrantStore::update)).
-    /// Its running instance ends, its queued events and timers are dropped; when the plugin's
+    /// Its running instance ends, its queued events and timers are dropped, what it drew and set
+    /// is cleared, and its text tables have to be given again; when the plugin's
     /// identity changed (another publisher), its log is forgotten too, and its own data, kept
     /// under the earlier identity, is left as it is (no installation finds it any more).
     pub fn update(
@@ -144,16 +146,21 @@ impl<D: Disk> Broker<D> {
         }
         self.events.forget(installation);
         self.timers.forget(&before);
+        self.surfaces.clear(installation);
+        self.surfaces.renewed(installation);
         // Its data stays where it is kept: another plugin never finds it, and only an uninstall
         // the person asked to remove it removes it.
         if before.plugin() != after.plugin() {
             self.logs.forget(&before);
             self.known.insert(installation, after.plugin().clone());
         }
+        let edition = self.registry.next_edition();
         if let Some(plugin) = self.registry.get_mut(installation) {
+            plugin.edition = edition;
             plugin.installation = after;
             plugin.manifest = manifest;
             plugin.code = Arc::from(code);
+            plugin.texts = None;
             plugin.instance = None;
         }
         self.recheck(now, &ended);
@@ -162,7 +169,8 @@ impl<D: Disk> Broker<D> {
 
     /// Uninstalls `installation`: its instance ends, every grant it holds or provides ends,
     /// with its advanced mode ([`GrantStore::uninstall`](crate::GrantStore::uninstall)); its
-    /// log, timers and events are dropped, and its own data is kept or removed as `data` says.
+    /// log, timers, events and the list of its ended instances are dropped, and its own data is
+    /// kept or removed as `data` says.
     pub fn uninstall(
         &mut self,
         installation: InstallationId,
@@ -183,11 +191,13 @@ impl<D: Disk> Broker<D> {
             .ok_or(HostError::Unknown)?;
         let ended = self.grants.uninstall(&plugin.installation, now.wall);
         self.events.forget(installation);
+        self.surfaces.forget(installation);
         self.timers.forget(&plugin.installation);
         if data == DataChoice::Remove {
             self.storage.forget(&plugin.installation);
         }
         self.logs.forget(&plugin.installation);
+        self.ends.remove(&installation);
         self.recheck(now, &ended);
         Ok(self.save(true, now))
     }

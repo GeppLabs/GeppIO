@@ -187,22 +187,27 @@ fn doc(spec: &MethodSpec) -> Option<String> {
         Method::EndpointsEmit => Some(format!("Payload: at most {value}.")),
         Method::UiRender => Some(format!(
             "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
-             at most {} bytes. A fault in it is refused at its node: field is \
-             /tree/children/3/label. While the surface is closed, \"unavailable\", unless the \
-             plugin just asked to show it. Accepted is not drawn: of several, the latest one is \
-             (enforced by the host).",
+             at most {} bytes. The latest trees of all surfaces, as their requests, take at most \
+             {} bytes ({}), and so do those asked for in one delivery. A fault in it is refused at its node: field is \
+             /tree/children/3/label, and what is wrong there is in the plugin's log. While the \
+             surface is closed, \"unavailable\", unless the plugin just asked to show it; right \
+             after an update too, and a visible event comes once it can be drawn. Accepted is \
+             not drawn: of several, the latest one is (enforced by the host).",
             grouped(limits::TREE_NODES as u64),
             limits::TREE_DEPTH,
             grouped(limits::FRAME_BYTES as u64),
+            grouped(limits::UI_TREES_BYTES as u64),
+            Budget::UiTrees.name(),
         )),
         Method::UiValues => Some(format!(
             "Values: {} to {} fields, each a text of at most {} UTF-16 units, true or false, or \
              null, which removes it; the other fields of the source stay. A field is a letter a to \
              z, then such letters, digits and single hyphens, at most {} in all, and does not end \
-             in a hyphen. A text that the status item shows keeps the rules of its own, one line \
-             of at most {} units. The request is at most {} bytes ({}), and the plugin's values at \
-             most {} fields and {} bytes ({}); one that is refused sets nothing (enforced by the \
-             host).",
+             in a hyphen; name them in the code and not after data, and remove one that nothing \
+             shows any more. A text that the status item shows keeps the rules of its own, one \
+             line of at most {} units, and what is wrong with it is in the plugin's log. The \
+             request is at most {} bytes ({}), and the plugin's values at most {} fields and {} \
+             bytes ({}); one that is refused sets nothing (enforced by the host).",
             limits::UI_VALUES.start(),
             limits::UI_VALUES.end(),
             grouped(limits::TEXT_DATA_UNITS as u64),

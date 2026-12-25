@@ -29,8 +29,9 @@ pub(super) fn events(line: &mut impl FnMut(&str), first: u16) {
         line(&format!("      {}", interface(spec)));
     }
     line(&format!(
-        "      /** dropped: how many events of this surface were lost before this one, because more \
-         than {} waited (enforced by the host). */",
+        "      /** dropped: how many events of this surface were lost since the last one that was \
+         told, because more than {} waited, or because what waited in all surfaces of the plugin \
+         left no room; some may have happened after this one (enforced by the host). */",
         limits::UI_ACTS
     ));
     let names: Vec<String> = UI_EVENTS.iter().map(name).collect();

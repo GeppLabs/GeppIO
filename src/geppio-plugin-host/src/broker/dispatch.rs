@@ -3,7 +3,7 @@
 
 use geppio_fs::Disk;
 use geppio_plugin_api::protocol::{
-    Failure, GuestError, LogLevel, MethodCall, Received, ReplyError, RequestId, ToHost,
+    Failure, GuestError, LogLevel, MethodCall, Opened, Received, ReplyError, RequestId, ToHost,
 };
 use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText};
 
@@ -72,13 +72,21 @@ impl<D: Disk> Broker<D> {
             .instances
             .get_mut(&instance)
             .ok_or(HostError::Unknown)?;
-        let received = current.channel.receive(bytes);
-        match received {
+        let received = match current.channel.open(bytes) {
             Err(problem) => {
                 self.end(instance, EndCause::Frame(problem), now);
-                Ok(Dispatched::Ended)
+                return Ok(Dispatched::Ended);
             }
-            Ok(Received::Refused { id, error, .. }) => {
+            Ok(Opened::Render(render)) => {
+                let bytes = bytes.len();
+                return Ok(self.asks(instance, render.id(), now, |broker| {
+                    Some(broker.ui_render(instance, &render, bytes, now))
+                }));
+            }
+            Ok(Opened::Read(received)) => received,
+        };
+        match received {
+            Received::Refused { id, error, .. } => {
                 let error = if self.within_rate(instance, now) {
                     error
                 } else {
@@ -88,7 +96,7 @@ impl<D: Disk> Broker<D> {
                 self.reply(instance, id, Err(error));
                 Ok(self.asked(instance, now))
             }
-            Ok(Received::ReplyTooLarge { id }) => {
+            Received::ReplyTooLarge { id } => {
                 self.served(
                     instance,
                     id,
@@ -96,7 +104,7 @@ impl<D: Disk> Broker<D> {
                 );
                 Ok(Dispatched::Read)
             }
-            Ok(Received::Frame(frame)) => Ok(self.frame(instance, frame.into_frame(), now)),
+            Received::Frame(frame) => Ok(self.frame(instance, frame.into_frame(), now)),
         }
     }
 
@@ -118,27 +126,43 @@ impl<D: Disk> Broker<D> {
             .is_some_and(|current| current.rate.take(now.monotonic))
     }
 
+    /// The request `id` of `instance`: `act` does what it asks and gives the answer, or none when
+    /// that comes later. The rate comes first; then an instance with more waiting for it than its
+    /// share asks nothing more until it took some.
+    fn asks(
+        &mut self,
+        instance: InstanceId,
+        id: RequestId,
+        now: Now,
+        act: impl FnOnce(&mut Self) -> Option<Result<Json, ReplyError>>,
+    ) -> Dispatched {
+        let refused = if !self.within_rate(instance, now) {
+            Some(Budget::Rate)
+        } else if self.over_queued(instance) {
+            Some(Budget::MessageSize)
+        } else {
+            None
+        };
+        let outcome = match refused {
+            None => act(self),
+            Some(budget) => {
+                let error = ReplyError::BudgetExceeded(budget);
+                self.decided(instance, About::Request, verdict_of(&error), now);
+                Some(Err(error))
+            }
+        };
+        if let Some(outcome) = outcome {
+            self.reply(instance, id, outcome);
+        }
+        self.asked(instance, now)
+    }
+
     fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Now) -> Dispatched {
         match frame {
             ToHost::Request { id, call } => {
-                // The rate first; then an instance with more waiting for it than its share
-                // asks nothing more until it took some.
-                let refused = if !self.within_rate(instance, now) {
-                    Some(Budget::Rate)
-                } else if self.over_queued(instance) {
-                    Some(Budget::MessageSize)
-                } else {
-                    None
-                };
-                match refused {
-                    None => self.request(instance, id, call, now),
-                    Some(budget) => {
-                        let error = ReplyError::BudgetExceeded(budget);
-                        self.decided(instance, About::Request, verdict_of(&error), now);
-                        self.reply(instance, id, Err(error));
-                    }
-                }
-                return self.asked(instance, now);
+                return self.asks(instance, id, now, |broker| {
+                    broker.request(instance, id, call, now)
+                });
             }
             ToHost::Reply { id, outcome } => {
                 let outcome = outcome.map_err(|error| match error {
@@ -162,14 +186,15 @@ impl<D: Disk> Broker<D> {
 
     /// One request within the rate. Every method of the API is here, and none gives, changes
     /// or confirms a grant or a mode: the host's own methods are not reachable from a frame.
-    fn request(&mut self, instance: InstanceId, id: RequestId, call: MethodCall, now: Now) {
-        let Some(caller) = self
-            .instances
-            .get(&instance)
-            .map(|i| i.installation.clone())
-        else {
-            return;
-        };
+    /// `None` when its answer comes later.
+    fn request(
+        &mut self,
+        instance: InstanceId,
+        id: RequestId,
+        call: MethodCall,
+        now: Now,
+    ) -> Option<Result<Json, ReplyError>> {
+        let caller = self.instances.get(&instance)?.installation.clone();
         let outcome = match call {
             MethodCall::StorageGet { key } => {
                 let (need, about) = need_of(Capability::Storage);
@@ -222,11 +247,8 @@ impl<D: Disk> Broker<D> {
                     input,
                     timeout_ms,
                 };
-                match self.call(instance, id, outgoing, now) {
-                    Some(outcome) => outcome,
-                    // Accepted: the provider's answer, a timeout or a revocation replies later.
-                    None => return,
-                }
+                // Once accepted, the provider's answer, a timeout or a revocation replies later.
+                return self.call(instance, id, outgoing, now);
             }
             MethodCall::EndpointsEmit {
                 name,
@@ -240,21 +262,17 @@ impl<D: Disk> Broker<D> {
                 };
                 self.emit(instance, key, payload, now)
             }
-            MethodCall::UiRender { .. }
-            | MethodCall::UiValues { .. }
-            | MethodCall::UiFocus { .. }
-            | MethodCall::UiShow { .. } => self.interface(instance, now),
+            // Its channel leaves the tree of every one unread, so none comes here.
+            MethodCall::UiRender { .. } => Err(ReplyError::Unavailable),
+            MethodCall::UiValues { source, values } => {
+                self.ui_values(instance, &source, values, now)
+            }
+            MethodCall::UiFocus { surface, target } => {
+                self.ui_focus(instance, surface, target, now)
+            }
+            MethodCall::UiShow { surface } => self.ui_show(instance, surface, now),
         };
-        self.reply(instance, id, outcome);
-    }
-
-    /// A request of the interface. The broker holds no surface: after the authority, which is
-    /// decided and recorded as for any request, each is answered `unavailable`.
-    fn interface(&mut self, instance: InstanceId, now: Now) -> Result<Json, ReplyError> {
-        let (need, about) = need_of(Capability::Surface);
-        let absent = Err(ReplyError::Unavailable);
-        self.gate(instance, need, about, now, |_| absent)
-            .and(Err(ReplyError::Unavailable))
+        Some(outcome)
     }
 
     /// Answers `instance`'s request `id`.
@@ -352,7 +370,13 @@ impl<D: Disk> Broker<D> {
     /// A log line: one way, never counted in the rate. The plugin's text is kept as it wrote
     /// it in its log (shown only escaped). Under a policy that refuses `log` it is dropped,
     /// and that refusal recorded.
-    fn log_line(&mut self, instance: InstanceId, level: LogLevel, text: PluginText, now: Now) {
+    pub(super) fn log_line(
+        &mut self,
+        instance: InstanceId,
+        level: LogLevel,
+        text: PluginText,
+        now: Now,
+    ) {
         match self.permit(instance, &capability(Capability::Log), now, |_| Ok(())) {
             Ok(permit) => {
                 let _ = self.logs.append(permit, level, text, now);

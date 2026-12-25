@@ -13,6 +13,8 @@ use super::host::{keep, kept, signed};
 use super::*;
 use crate::HostError;
 use crate::identity::Installation;
+use crate::plugin_host::PluginHost;
+use crate::testing::{ManualClock, MemoryRuntime};
 use crate::{DataStore, StoreError, StoreProblem, Usage};
 
 #[test]
@@ -70,10 +72,15 @@ fn an_uninstall_keeps_the_data_unless_the_person_asks_and_only_the_same_plugin_f
     assert_eq!(kept(&mut other, &mut w.broker, "mine"), json!(null));
 }
 
-/// A store that fails what it is told to fail, and reports what it holds as preloaded.
+/// What a [`Scripted`] store with a clock takes to keep a value.
+const PUT_MS: u64 = 150;
+
+/// A store that fails what it is told to fail, takes [`PUT_MS`] on a clock for each value it
+/// keeps, and reports what it holds as preloaded.
 #[derive(Debug, Default)]
 struct Scripted {
     values: BTreeMap<(Installation, String), Json>,
+    clock: Option<ManualClock>,
     usage: Option<Usage>,
     fail_reads: bool,
     fail_writes: bool,
@@ -97,6 +104,9 @@ impl DataStore for Scripted {
     }
 
     fn put(&mut self, owner: &Installation, key: &str, value: Json) -> Result<(), StoreError> {
+        if let Some(clock) = &self.clock {
+            clock.pass(PUT_MS, PUT_MS);
+        }
         if self.fail_writes {
             self.problems.push(StoreProblem {
                 installation: owner.id(),
@@ -148,6 +158,48 @@ fn set(key: &str, value: serde_json::Value) -> MethodCall {
     MethodCall::StorageSet {
         key: skey(key),
         value: json(value),
+    }
+}
+
+/// What the host takes to act on a turn's frames is the installation's that sent them: a turn
+/// that computes nothing uses the whole time share when acting on it takes that long, and its
+/// deliveries then wait. It is no part of its delivery's budget (2,000 ms), which it passes many
+/// times over here, so it is never a failure. A turn whose last frame ends the instance costs the
+/// same: the next one starts with it.
+#[test]
+fn reading_a_plugins_frames_costs_its_share() {
+    let share_ms = geppio_plugin_api::budget::DEFAULTS.share_ms();
+    for ends in [false, true] {
+        let clock = ManualClock::new(now());
+        let w = with_store(Scripted {
+            clock: Some(clock.clone()),
+            ..Scripted::default()
+        });
+        let reader = w.reader;
+        let mut host = PluginHost::new(w.broker, MemoryRuntime::new(), clock.boxed());
+        host.runtime().script(READER, move || {
+            super::lab::on_start(
+                move |guest| {
+                    for n in 0..share_ms / PUT_MS {
+                        guest.request(super::lab::keep(&format!("k{n}"), json!(n)));
+                    }
+                    if ends {
+                        guest.raw("{}");
+                    }
+                },
+                |_, _| {},
+            )
+        });
+        let demand = StartReason::Demand;
+        let id = host.broker_mut().activate(reader, demand, now()).unwrap();
+        host.pump(60_000);
+        let after = clock.now();
+        assert_eq!(after, now().after(share_ms), "the store took that long");
+        assert_eq!(host.broker().computed_us(reader, after), share_ms * 1_000);
+        let runs = (!ends).then_some(id);
+        assert_eq!(host.broker().instance_of(reader), runs);
+        let next = host.broker_mut().activate(reader, demand, after).unwrap();
+        assert!(host.broker().throttled(next, after), "it ended: {ends}");
     }
 }
 

@@ -67,6 +67,8 @@ pub struct GrantStore {
     policy: Policy,
     next: u64,
     revision: u64,
+    /// Whether a grant for once was spent since [`GrantStore::take_spent`].
+    spent: bool,
 }
 
 /// What the manifests hold now for a grant's subject: what the person sees of it.
@@ -419,6 +421,7 @@ impl GrantStore {
         }
         if grant.lifetime == Lifetime::Once {
             self.grants.remove(index);
+            self.spent = true;
             return Ok(());
         }
         grant.used = now;
@@ -428,6 +431,11 @@ impl GrantStore {
             self.changed();
         }
         Ok(())
+    }
+
+    /// Whether a grant for once was spent since the last call: what it alone allowed is over.
+    pub(crate) fn take_spent(&mut self) -> bool {
+        std::mem::take(&mut self.spent)
     }
 
     /// Removes every grant `remove` picks, records why in each holder's log and returns them.
