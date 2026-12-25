@@ -22,6 +22,7 @@ mod invariants;
 mod layout;
 mod presentations;
 mod projection;
+mod projects;
 mod recovery;
 mod registry;
 mod session;

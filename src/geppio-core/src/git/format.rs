@@ -4,6 +4,7 @@
 //! of the other length refuses, and every object the history reads is hashed with its digest.
 
 use super::sha::{Sha1, Sha256, hex};
+use crate::stored::lower_hex;
 
 /// The object format (`extensions.objectformat`; SHA-1 when the configuration names none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -24,14 +25,6 @@ pub enum ObjectEntry {
     Unread,
     /// Anything else, with what names objects elsewhere or in another format.
     Refuse,
-}
-
-/// `value` is exactly `len` lowercase hex digits.
-fn lower_hex(value: &str, len: usize) -> bool {
-    value.len() == len
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 impl ObjectFormat {

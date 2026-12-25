@@ -11,6 +11,9 @@ use crate::digest::sha256_hex;
 use crate::stored::{self, Format};
 use geppio_fs::name::recorded;
 
+/// Whether a text is the form of a copy's key and version, and of a run: a random UUID.
+pub use crate::stored::uuid_v4 as document_token;
+
 use super::RecoveryChoice;
 use crate::document::{DOCUMENT_LIMIT, SESSION_BYTES, SESSION_COUNT};
 
@@ -52,18 +55,6 @@ pub const FILE_LIMIT: usize = geppio_fs::limits::DRAFT_RECOVERY;
 const _: () = assert!(FILE_LIMIT == SESSION_BYTES + HEADER_LIMIT + 4);
 /// Bytes a byte-order mark costs a record.
 const BOM_COST: usize = 3;
-
-/// A lowercase UUID version 4 with the RFC 4122 variant.
-pub fn document_token(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 36
-        && bytes.iter().enumerate().all(|(at, &b)| match at {
-            8 | 13 | 18 | 23 => b == b'-',
-            14 => b == b'4',
-            19 => matches!(b, b'8' | b'9' | b'a' | b'b'),
-            _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
-        })
-}
 
 /// One stored copy (`StoredDraft`): a random key that survives the copy's updates, a random
 /// version per content, the name, the mark and the exact text.
@@ -271,16 +262,6 @@ mod tests {
             bom: false,
             text: text.to_owned(),
         }
-    }
-
-    #[test]
-    fn tokens_are_lowercase_v4_uuids() {
-        assert!(document_token("0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0"));
-        assert!(document_token(&token(7)));
-        assert!(!document_token("0F1E2D3C-4B5A-4978-8796-A5B4C3D2E1F0"));
-        assert!(!document_token("0f1e2d3c-4b5a-3978-8796-a5b4c3d2e1f0"));
-        assert!(!document_token("0f1e2d3c-4b5a-4978-c796-a5b4c3d2e1f0"));
-        assert!(!document_token("0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f"));
     }
 
     #[test]

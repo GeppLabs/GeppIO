@@ -1,0 +1,525 @@
+{
+  "shared": {
+    "file": "{\"kind\":\"geppio-projects\",\"version\":1,\"projects\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"My app\",\"folders\":[{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}],\"creator\":{\"app\":\"geppio-code\"},\"visibility\":\"core\",\"trust\":\"restricted\",\"created\":1766275200000,\"opened\":1766275200009},{\"id\":\"00000000-0000-4000-8000-000000000002\",\"folders\":[{\"path\":\"D:\\\\site\",\"chain\":\"9:12:12000/9:5:1000\"}],\"creator\":{\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"}},\"visibility\":\"creator\",\"trust\":\"restricted\",\"created\":1766275200001}]}"
+  },
+  "limits": [{"name": "limits"}],
+  "files": [
+    {"name": "empty", "text": "{\"kind\":\"geppio-projects\",\"version\":1,\"projects\":[]}"},
+    {"name": "two-projects", "replace": []},
+    {
+      "name": "trusted-and-shared-by-choice",
+      "replace": [
+        ["\"trust\":\"restricted\"", "\"trust\":\"trusted\""],
+        [
+          "\"visibility\":\"core\"",
+          "\"visibility\":{\"plugins\":[{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"},{\"publisher\":\"key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"id\":\"acme.agents\",\"installation\":\"00000000000000000000000000000002\"}]}"
+        ]
+      ]
+    },
+    {"name": "shared-with-all", "replace": [["\"visibility\":\"core\"", "\"visibility\":\"all\""]]},
+    {
+      "name": "a-plugin-project-seen-by-the-core",
+      "replace": [["\"visibility\":\"creator\"", "\"visibility\":\"core\""]]
+    },
+    {
+      "name": "a-publisher-key",
+      "replace": [
+        [
+          "{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"}",
+          "{\"publisher\":\"key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"id\":\"acme.agents\",\"installation\":\"00000000000000000000000000000002\"}"
+        ]
+      ]
+    },
+    {
+      "name": "a-drive",
+      "replace": [
+        [
+          "{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}",
+          "{\"path\":\"C:\\\\\",\"chain\":\"7:5:1000\"}"
+        ]
+      ]
+    },
+    {
+      "name": "a-drive-with-no-index-above-a-folder",
+      "replace": [["9:12:12000/9:5:1000", "9:12:12000/9:0:0"]]
+    },
+    {"name": "without-a-name", "replace": [["\"name\":\"My app\",", ""]]},
+    {"name": "never-opened", "replace": [[",\"opened\":1766275200009", ""]]},
+    {
+      "name": "a-name-no-folder-can-have",
+      "replace": [["\"name\":\"My app\"", "\"name\":\"<a> | \\\"b\\\" /\""]]
+    },
+    {
+      "name": "members-in-another-order",
+      "replace": [
+        [
+          "\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"My app\"",
+          "\"name\":\"My app\",\"id\":\"00000000-0000-4000-8000-000000000001\""
+        ]
+      ]
+    },
+    {"name": "spaces", "replace": [["\"projects\":[", "\"projects\" : [\n  "]]},
+    {"name": "not-json", "text": "{\"kind\":\"geppio-projects\""},
+    {"name": "a-list", "text": "[]"},
+    {"name": "a-repeated-key", "replace": [["\"version\":1", "\"version\":1,\"version\":1"]]},
+    {
+      "name": "nested-too-deeply",
+      "replace": [
+        [
+          "\"name\":\"My app\"",
+          "\"name\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+        ]
+      ]
+    },
+    {"name": "another-kind", "replace": [["geppio-projects", "geppio-workspace-session"]]},
+    {"name": "a-newer-version", "replace": [["\"version\":1", "\"version\":2"]]},
+    {"name": "an-unknown-member", "replace": [["\"version\":1", "\"version\":1,\"later\":true"]]},
+    {"name": "a-missing-member", "replace": [[",\"created\":1766275200001", ""]]},
+    {"name": "a-null", "replace": [["\"name\":\"My app\"", "\"name\":null"]]},
+    {"name": "an-unknown-app", "replace": [["geppio-code", "workbench"]]},
+    {
+      "name": "an-id-in-uppercase",
+      "replace": [["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-00000000000A"]]
+    },
+    {
+      "name": "two-projects-with-one-id",
+      "replace": [["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000001"]]
+    },
+    {"name": "an-empty-name", "replace": [["\"name\":\"My app\"", "\"name\":\"\""]]},
+    {
+      "name": "a-control-character-in-a-name",
+      "replace": [["\"name\":\"My app\"", "\"name\":\"a\\u0007\""]]
+    },
+    {
+      "name": "no-folder",
+      "replace": [
+        [
+          "\"folders\":[{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}]",
+          "\"folders\":[]"
+        ]
+      ]
+    },
+    {
+      "name": "two-folders",
+      "replace": [
+        [
+          "{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}",
+          "{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"},{\"path\":\"C:\\\\work\\\\other\",\"chain\":\"7:13:13000/7:6:1000/7:5:1000\"}"
+        ]
+      ]
+    },
+    {
+      "name": "a-path-to-another-computer",
+      "replace": [["\"D:\\\\site\"", "\"\\\\\\\\server\\\\site\""]]
+    },
+    {"name": "a-path-to-a-stream", "replace": [["\"D:\\\\site\"", "\"D:\\\\site:text\""]]},
+    {"name": "a-path-that-climbs", "replace": [["\"D:\\\\site\"", "\"D:\\\\a\\\\..\\\\site\""]]},
+    {"name": "a-chain-shorter-than-the-path", "replace": [["9:12:12000/9:5:1000", "9:12:12000"]]},
+    {"name": "a-chain-with-a-leading-zero", "replace": [["9:12:12000", "09:12:12000"]]},
+    {"name": "a-folder-with-no-index", "replace": [["9:12:12000", "9:0:12000"]]},
+    {
+      "name": "a-folder-with-the-index-of-none",
+      "replace": [["9:12:12000", "9:18446744073709551615:12000"]]
+    },
+    {"name": "a-folder-above-with-no-index", "replace": [["7:6:1000", "7:0:1000"]]},
+    {
+      "name": "a-drive-with-no-index",
+      "replace": [
+        [
+          "{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}",
+          "{\"path\":\"C:\\\\\",\"chain\":\"7:0:0\"}"
+        ]
+      ]
+    },
+    {"name": "a-volume-with-no-number", "replace": [["9:12:12000/9:5:1000", "0:12:12000/0:5:1000"]]},
+    {"name": "a-chain-of-two-volumes", "replace": [["9:12:12000", "8:12:12000"]]},
+    {"name": "one-folder-at-two-paths", "replace": [["9:12:12000/9:5:1000", "7:11:11000/7:5:1000"]]},
+    {
+      "name": "a-publisher-of-no-form",
+      "replace": [["\"publisher\":\"local\"", "\"publisher\":\"official\""]]
+    },
+    {
+      "name": "one-installation-id-with-two-plugins",
+      "replace": [
+        [
+          "\"visibility\":\"core\"",
+          "\"visibility\":{\"plugins\":[{\"publisher\":\"local\",\"id\":\"acme.other\",\"installation\":\"00000000000000000000000000000001\"}]}"
+        ]
+      ]
+    },
+    {
+      "name": "seen-by-a-creator-that-is-no-plugin",
+      "replace": [["\"visibility\":\"core\"", "\"visibility\":\"creator\""]]
+    },
+    {
+      "name": "shared-with-nobody",
+      "replace": [["\"visibility\":\"core\"", "\"visibility\":{\"plugins\":[]}"]]
+    },
+    {
+      "name": "shared-twice-with-one",
+      "replace": [
+        [
+          "\"visibility\":\"core\"",
+          "\"visibility\":{\"plugins\":[{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"},{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"}]}"
+        ]
+      ]
+    },
+    {
+      "name": "created-too-late",
+      "replace": [["\"created\":1766275200000,", "\"created\":9007199254740992,"]]
+    },
+    {
+      "name": "opened-too-late",
+      "replace": [["\"opened\":1766275200009", "\"opened\":9007199254740992"]]
+    }
+  ],
+  "registrations": [
+    {
+      "name": "one-folder-again-and-again",
+      "start": null,
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 1,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 2,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200005
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 4,
+          "now": 1766275200004
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 5,
+          "now": 1766275200009,
+          "plugin": {
+            "publisher": "local",
+            "id": "acme.notes",
+            "installation": "00000000000000000000000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "renamed-then-moved",
+      "start": null,
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 1,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\work\\web",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 2,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\Work\\Web",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\kept\\2026\\web",
+          "chain": "7:11:11000/7:31:1/7:30:1/7:5:1000",
+          "id": 4,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-trusted-project-and-the-folder-above-are-renamed",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "steps": [
+        {
+          "path": "C:\\work\\web",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\office\\web",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 4,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-trusted-shared-project-moves",
+      "start": {
+        "replace": [
+          ["\"trust\":\"restricted\"", "\"trust\":\"trusted\""],
+          [
+            "\"visibility\":\"core\"",
+            "\"visibility\":{\"plugins\":[{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"},{\"publisher\":\"key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"id\":\"acme.agents\",\"installation\":\"00000000000000000000000000000002\"}]}"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "path": "C:\\kept\\app",
+          "chain": "7:11:11000/7:30:1/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "the-folder-above-a-trusted-project-moves",
+      "start": {
+        "replace": [
+          ["\"trust\":\"restricted\"", "\"trust\":\"trusted\""],
+          [
+            "{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}",
+            "{\"path\":\"C:\\\\one\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:8:1/7:5:1000\"}"
+          ]
+        ]
+      },
+      "steps": [
+        {
+          "path": "C:\\two\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:9:1/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "the-drive-of-a-trusted-project-has-another-letter",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "steps": [
+        {
+          "path": "E:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-folder-replaced",
+      "start": null,
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 1,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\Work\\App",
+          "chain": "7:21:21000/7:6:1000/7:5:1000",
+          "id": 2,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-named-folder-replaced",
+      "start": {"replace": []},
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:21:21000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-replaced-folder-that-is-open",
+      "start": {"replace": [["\"name\":\"My app\",", ""]]},
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:21:21000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000,
+          "open": [1]
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:31:31000/7:6:1000/7:5:1000",
+          "id": 4,
+          "now": 1766275200000,
+          "open": [2]
+        }
+      ]
+    },
+    {
+      "name": "a-trusted-folder-replaced-and-back",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:21:21000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 4,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "by-a-plugin",
+      "start": null,
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 1,
+          "now": 1766275200000,
+          "plugin": {
+            "publisher": "key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "id": "acme.agents",
+            "installation": "00000000000000000000000000000002"
+          }
+        },
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:11:11000/7:6:1000/7:5:1000",
+          "id": 2,
+          "now": 1766275200000
+        }
+      ]
+    },
+    {
+      "name": "a-plugin-at-the-path-of-another-project",
+      "start": {"replace": [["\"name\":\"My app\",", ""]]},
+      "steps": [
+        {
+          "path": "C:\\work\\app",
+          "chain": "7:21:21000/7:6:1000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000,
+          "plugin": {
+            "publisher": "key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "id": "acme.agents",
+            "installation": "00000000000000000000000000000002"
+          }
+        },
+        {
+          "path": "D:\\site",
+          "chain": "7:11:11000/7:5:1000",
+          "id": 4,
+          "now": 1766275200000,
+          "plugin": {
+            "publisher": "key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "id": "acme.agents",
+            "installation": "00000000000000000000000000000002"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a-plugin-finds-a-trusted-project-moved",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "steps": [
+        {
+          "path": "C:\\kept\\app",
+          "chain": "7:11:11000/7:30:1/7:5:1000",
+          "id": 3,
+          "now": 1766275200050,
+          "plugin": {
+            "publisher": "key:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "id": "acme.agents",
+            "installation": "00000000000000000000000000000002"
+          }
+        }
+      ]
+    },
+    {
+      "name": "refused-folders",
+      "start": {"replace": []},
+      "steps": [
+        {"path": "\\\\server\\app", "chain": "7:21:21000/7:5:1000", "id": 3, "now": 1766275200000},
+        {"path": "C:\\new:text", "chain": "7:21:21000/7:5:1000", "id": 3, "now": 1766275200000},
+        {"path": "E:\\new", "chain": "3:0:0/3:5:0", "id": 3, "now": 1766275200000},
+        {"path": "E:\\new", "chain": "3:8:0/4:5:0", "id": 3, "now": 1766275200000},
+        {"path": "C:\\new", "chain": "7:21:21000/7:5:1000", "id": 2, "now": 1766275200000},
+        {
+          "path": "C:\\new",
+          "chain": "7:21:21000/7:5:1000",
+          "id": 3,
+          "now": 1766275200000,
+          "plugin": {
+            "publisher": "local",
+            "id": "acme.other",
+            "installation": "00000000000000000000000000000001"
+          }
+        },
+        {"path": "F:\\", "chain": "0:5:0", "id": 3, "now": 1766275200000},
+        {"path": "E:\\", "chain": "3:0:0", "id": 3, "now": 1766275200000},
+        {"path": "E:\\", "chain": "3:5:0", "id": 3, "now": 1766275200000},
+        {"path": "E:\\new", "chain": "3:8:0/3:0:0", "id": 4, "now": 1766275200000}
+      ]
+    }
+  ],
+  "trust": [
+    {
+      "name": "the-same-folder",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\work\\app",
+      "chain": "7:11:11000/7:6:1000/7:5:1000"
+    },
+    {
+      "name": "other-names",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\office\\web",
+      "chain": "7:11:11000/7:6:1000/7:5:1000"
+    },
+    {
+      "name": "not-trusted",
+      "start": {"replace": []},
+      "path": "C:\\work\\app",
+      "chain": "7:11:11000/7:6:1000/7:5:1000"
+    },
+    {
+      "name": "moved-and-not-registered-since",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\kept\\app",
+      "chain": "7:11:11000/7:30:1/7:5:1000"
+    },
+    {
+      "name": "another-folder-above-at-the-same-path",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\work\\app",
+      "chain": "7:11:11000/7:30:1/7:5:1000"
+    },
+    {
+      "name": "another-folder-at-the-path",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\work\\app",
+      "chain": "7:21:21000/7:6:1000/7:5:1000"
+    },
+    {
+      "name": "the-folder-above",
+      "start": {"replace": [["\"trust\":\"restricted\"", "\"trust\":\"trusted\""]]},
+      "path": "C:\\work",
+      "chain": "7:6:1000/7:5:1000"
+    }
+  ]
+}

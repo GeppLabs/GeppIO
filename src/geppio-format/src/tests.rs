@@ -247,9 +247,64 @@ fn the_values_of_a_document_are_counted() {
         check_shape_with("[1,2,3,4,5,6]", FRAME),
         Err(FormatError::TooManyValues)
     );
-    // A file counts no values.
+    // A file's own limits count no values.
     let many = format!("[{}0]", "0,".repeat(10_000));
     assert_eq!(check_shape_with(&many, OPEN), Ok(()));
+}
+
+#[test]
+fn a_file_may_have_a_limit_of_values() {
+    // The object, its kind, its version, the list and what the list holds.
+    let with = |names: usize| {
+        let names = vec![r#""a""#; names].join(",");
+        format!(r#"{{"kind":"geppio-sample","version":1,"names":[{names}]}}"#)
+    };
+    let read = |names, values| read_value_within(&with(names), &SAMPLE, values).map(drop);
+    assert_eq!(read(3, 7), Ok(()));
+    assert_eq!(read(4, 7), Err(FormatError::TooManyValues));
+    assert_eq!(read_value(&with(4), &SAMPLE).map(drop), Ok(()));
+    // The size and the envelope are the format's all the same.
+    assert_eq!(read(100, usize::MAX), Err(FormatError::TooLarge));
+    let other = with(3).replacen("geppio-sample", "geppio-other", 1);
+    let read = read_value_within(&other, &SAMPLE, 7).map(drop);
+    assert_eq!(read, Err(FormatError::WrongKind));
+}
+
+#[test]
+fn hexadecimal_digits_are_in_lowercase_and_counted() {
+    assert!(lower_hex("0123456789abcdef", 16) && lower_hex("", 0));
+    for (text, digits) in [
+        ("0a", 1),
+        ("0a", 3),
+        ("0A", 2),
+        ("0g", 2),
+        ("\u{e9}", 2),
+        ("0 ", 2),
+    ] {
+        assert!(!lower_hex(text, digits), "{text:?} as {digits}");
+    }
+}
+
+#[test]
+fn a_random_uuid_has_one_spelling() {
+    for text in [
+        "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0",
+        "0f1e2d3c-4b5a-4978-b796-a5b4c3d2e1f0",
+    ] {
+        assert!(uuid_v4(text), "{text}");
+    }
+    for text in [
+        "",
+        "0F1E2D3C-4B5A-4978-8796-A5B4C3D2E1F0",
+        "0f1e2d3c-4b5a-3978-8796-a5b4c3d2e1f0",
+        "0f1e2d3c-4b5a-4978-c796-a5b4c3d2e1f0",
+        "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f",
+        "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f00",
+        "0f1e2d3c04b5a-4978-8796-a5b4c3d2e1f0",
+        "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1fg",
+    ] {
+        assert!(!uuid_v4(text), "{text}");
+    }
 }
 
 #[test]

@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.103
+
+- What the application shows does not change, and every stored file is read and written as before.
+- GeppIO's model now has a list of the projects it knows and the format of its file, `projects.json`: which folder each project is, the name you give it, who created it, which plugins may see it, whether you trust it, when it entered the list and when you last opened it. Nothing uses the list yet, no screen asks about trust, and nothing reads or writes the file. The next points say how the list will work.
+- A project is its folder, not the folder's path. Renamed or moved on its drive it stays the same project, and another folder in its place is a new one, not trusted. The trust you give stays when only names change, the folder's own or those of the folders above it, and ends when the folder is moved into another one.
+- The list has at most 256 projects. When you open another folder, one that you opened before, decided nothing about and do not have open can leave: the one whose path the new folder has or, in a full list, the one opened longest ago. If none can leave, the new folder opens and is not listed. A plugin never takes a project out, and plugins create at most 128.
+- Known limits: a folder on a drive that does not tell its folders apart, such a drive itself, and a folder with a very long or very deep path open and are not listed. On FAT and exFAT drives, such as many USB sticks, a folder can come back as a new project and, rarely, a new folder can pass for a deleted one, trust included. A folder and its copy on a copied disk count as one project.
+- The rest is tests, a limit of values for stored files that only this format uses, two small checks that moved to the crate that reads stored files, and the documentation, where the order of the folders in the remembered project's file is corrected.
+
 ## 0.2.0-beta.102
 
 - The search in the project and "Open project file" go to the folders that Git ignores, such as the output of a build, after everything else. They are still searched and offered, and what is found in them comes at the end of the list. Before, they came in the order of their names, so a large one could use up the 30 seconds or the 1,000 matches of a search before it reached your own files.

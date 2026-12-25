@@ -23,6 +23,9 @@ pub const DRAFT_RECOVERY_HEADER: usize = 16 * KIB;
 pub const DRAFT_COPIES: usize = 8 * DOCUMENT;
 /// `draft-recovery`: its 4-byte header length, the header and the copies.
 pub const DRAFT_RECOVERY: usize = 4 + DRAFT_RECOVERY_HEADER + DRAFT_COPIES;
+/// `projects.json`: the projects GeppIO knows. Its owner (`geppio-core`) bounds each project so
+/// that the largest file it can write fits.
+pub const PROJECTS: usize = 4 * MIB;
 /// A plugin's manifest, `geppio-plugin.json`, a byte-order mark included. The plugin contract
 /// (`geppio-plugin-api`) holds the same limit; the first crate that sees both checks they agree.
 pub const PLUGIN_MANIFEST: usize = 64 * KIB;
@@ -54,6 +57,7 @@ mod tests {
         assert_eq!(DOCUMENT, 1_048_576);
         assert_eq!(DRAFT_RECOVERY_HEADER, 16_384);
         assert_eq!(DRAFT_RECOVERY, 8 * 1_048_576 + 16_384 + 4);
+        assert_eq!(PROJECTS, 4_194_304);
         assert_eq!(PLUGIN_MANIFEST, 65_536);
         assert_eq!(PLUGIN_TEXTS, 65_536);
         assert_eq!(PLUGIN_VIEW, 262_144);

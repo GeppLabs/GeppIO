@@ -8,9 +8,10 @@ use crate::name::FileName;
 /// Documents: [`ProfileFile::Workbench`], [`ProfileFile::Preferences`] and
 /// [`ProfileFile::WorkspaceSession`] (with its one fixed staging file). Drafts: the copies of
 /// unsaved drafts in three slots, [`ProfileFile::DraftRecovery`] and its rotation's
-/// [`ProfileFile::DraftRecoveryPrevious`] and [`ProfileFile::DraftRecoveryStaging`]. Plugins:
-/// the grants the person gave them and their advanced modes, [`ProfileFile::PluginGrants`],
-/// which no plugin can read.
+/// [`ProfileFile::DraftRecoveryPrevious`] and [`ProfileFile::DraftRecoveryStaging`]. Projects:
+/// the ones GeppIO knows, [`ProfileFile::Projects`], which nothing reads or writes yet; whoever
+/// does keeps it from every plugin. Plugins: the grants the person gave them and their advanced
+/// modes, [`ProfileFile::PluginGrants`], which no plugin can read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProfileFile {
     /// `workbench.json`: the layout and its organization.
@@ -28,13 +29,15 @@ pub enum ProfileFile {
     DraftRecoveryPrevious,
     /// `draft-recovery.tmp`: the staging slot of a rotation.
     DraftRecoveryStaging,
+    /// `projects.json`: the projects GeppIO knows, with their folders' paths (`geppio-core`).
+    Projects,
     /// `plugin-grants.json`: the grants the person gave plugins and the plugins whose
     /// advanced mode is on (`geppio-plugin-host`).
     PluginGrants,
 }
 
 impl ProfileFile {
-    pub const ALL: [ProfileFile; 8] = [
+    pub const ALL: [ProfileFile; 9] = [
         ProfileFile::Workbench,
         ProfileFile::Preferences,
         ProfileFile::WorkspaceSession,
@@ -42,6 +45,7 @@ impl ProfileFile {
         ProfileFile::DraftRecovery,
         ProfileFile::DraftRecoveryPrevious,
         ProfileFile::DraftRecoveryStaging,
+        ProfileFile::Projects,
         ProfileFile::PluginGrants,
     ];
 
@@ -55,6 +59,7 @@ impl ProfileFile {
             ProfileFile::DraftRecovery => "draft-recovery",
             ProfileFile::DraftRecoveryPrevious => "draft-recovery.previous",
             ProfileFile::DraftRecoveryStaging => "draft-recovery.tmp",
+            ProfileFile::Projects => "projects.json",
             ProfileFile::PluginGrants => "plugin-grants.json",
         }
     }

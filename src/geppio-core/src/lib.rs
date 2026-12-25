@@ -13,6 +13,8 @@
 //!   rules are the path authority's (`geppio_fs::name`, `geppio_fs::path::native`).
 //! - [`terminal`]: the first-party terminal's session contract, budgets, launch configuration
 //!   and keyboard encoding.
+//! - [`projects`]: the projects GeppIO knows (`projects.json`): which folder each one is, who
+//!   created it, who may see it and whether it is trusted.
 //! - [`workspace`]: the remembered project file (`workspace-session.json`): format,
 //!   validation, serialization and the status the project popover shows.
 //!
@@ -37,6 +39,7 @@ pub mod host;
 pub mod layout;
 /// The order of names in user-visible lists.
 pub mod order;
+pub mod projects;
 /// Project search and Quick Open: budgets, matching, the traversal over an injected file
 /// system, the jobs, the ranking and the texts.
 pub mod search;

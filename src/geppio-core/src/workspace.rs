@@ -20,7 +20,7 @@ use crate::document::dialogs::MessageBox;
 use crate::document::groups::{
     Side, StatedArrangement, TabArrangement, map_tab_arrangement, valid_tab_arrangement,
 };
-use crate::stored::{self, Format};
+use crate::stored::{self, Format, lower_hex};
 use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
 
@@ -353,7 +353,7 @@ impl WorkspaceRecord {
             let Some(names) = remembered_names(path, &tab.path) else {
                 continue;
             };
-            let Some(hash) = tab.hash.as_ref().filter(|h| lowercase_hex(h)) else {
+            let Some(hash) = tab.hash.as_ref().filter(|h| lower_hex(h, 64)) else {
                 continue;
             };
             slots[index] = Some(files.len());
@@ -505,10 +505,6 @@ pub fn utf16_of_chars(text: &str, chars: u64) -> usize {
         .take(usize::try_from(chars).unwrap_or(usize::MAX))
         .map(char::len_utf16)
         .sum()
-}
-
-fn lowercase_hex(hash: &str) -> bool {
-    hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
 }
 
 /// Keeping the open and the missing remembered files would exceed [`FILES`].
@@ -698,7 +694,7 @@ fn remembered(file: FileV1) -> Option<RememberedFile> {
             .names
             .iter()
             .all(|name| names::shown(name).is_ok() && !names::is_git(name))
-        || !lowercase_hex(&file.hash)
+        || !lower_hex(&file.hash, 64)
         || file
             .language
             .as_deref()

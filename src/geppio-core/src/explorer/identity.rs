@@ -3,8 +3,8 @@
 //!
 //! In memory it is three numbers. In a chain it is the text `volume:index:creation`, in
 //! decimal, and a chain joins those texts with `/`, the object first and the volume root last.
-//! A chain is stored (the remembered project) and compared as text, so an identity has one
-//! text only: [`FileId::parse`] refuses every other spelling of the same numbers.
+//! A chain is stored (with the remembered project and the list of projects) and compared as
+//! text, so an identity has one text only: [`FileId::parse`] refuses every other spelling of the same numbers.
 
 use std::fmt::{self, Write as _};
 

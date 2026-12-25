@@ -334,6 +334,8 @@ fn the_layout_names_are_file_names() {
         ))
     );
     assert_eq!(ProfileFile::Workbench.staging(), Ok(Staging::Unique));
+    assert_eq!(ProfileFile::Projects.staging(), Ok(Staging::Unique));
+    assert_eq!(ProfileFile::Projects.name(), "projects.json");
     assert_eq!(ProfileFile::PluginGrants.staging(), Ok(Staging::Unique));
     assert_eq!(ProfileFile::PluginGrants.name(), "plugin-grants.json");
 }

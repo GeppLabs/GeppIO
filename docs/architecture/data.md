@@ -9,6 +9,7 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `workbench.json` | `geppio-workbench` | 1 | the data folder | 64 KiB |
 | `preferences.json` | `geppio-preferences` | 1 | the data folder | 64 KiB |
 | `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
+| `projects.json` | `geppio-projects` | 1 | the data folder (written by nothing yet) | 4 MiB |
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
 | `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written by nothing yet) | 3 MiB |
 | `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written by nothing yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
@@ -25,7 +26,7 @@ The plugin manifest, its text tables and its views are the plugin contract's fil
 Every file, or the header of a binary file, is one JSON object in UTF-8 with the fields `kind`, the name of its format, and `version`, an integer; a writer puts them first. A reader (the crate `geppio-format`, which the model names `stored`) checks, in order:
 
 1. the size, against the format's limit;
-2. the syntax: one JSON value, no object repeating a key (`"a"` and `"\u0061"` are the same key), at most 64 levels of arrays and objects. The value read is built by the same walk of the text that checks it, so every key is an ordinary key: none has a meaning of its own in the JSON library, and nothing deeper than the limit is ever parsed;
+2. the syntax: one JSON value, no object repeating a key (`"a"` and `"\u0061"` are the same key), at most 64 levels of arrays and objects and, for a format that has such a limit ([the projects](#the-projects)), at most its number of values. The value read is built by the same walk of the text that checks it, so every key is an ordinary key: none has a meaning of its own in the JSON library, and nothing deeper than the limit is ever parsed;
 3. the envelope: another `kind` is "another kind of file"; a `version` other than the one this build reads, or none, is "unsupported version";
 4. the record of that version: a missing field, a field it does not know, a value of another type, or a value in another form than the one the record writes (an array for an object) is "malformed".
 
@@ -116,7 +117,7 @@ Preferences are read leniently within their version: a field this version does n
 
 ```json
 {"kind":"geppio-workspace-session","version":1,"remember":true,
- "project":{"path":"C:\\Projetos\\app","chain":"7:2:2000/7:1:1000"},
+ "project":{"path":"C:\\Projetos\\app","chain":"7:3:3000/7:2:2000/7:1:1000"},
  "files":[{"names":["src","a.ts"],"hash":"0123…cdef","dirty":false,"language":"typescript",
            "selection":{"start":4,"end":12,"top":120,"left":0}}],
  "active":0,
@@ -126,13 +127,54 @@ Preferences are read leniently within their version: a field this version does n
 | Field | Holds |
 | --- | --- |
 | `remember` | the preference to remember the project |
-| `project` | `null`, or `path` (an absolute, normalized drive path of at most 8,192 UTF-16 units, no control characters) and `chain` (the identities of the folders from the drive to the project: 1 to 65,536 characters among digits, `:`, `/` and `-`) |
+| `project` | `null`, or `path` (an absolute, normalized drive path of at most 8,192 UTF-16 units, no control characters) and `chain` (the identities of the folders, the project's own first and the drive's last, joined by `/`: 1 to 65,536 characters among digits, `:`, `/` and `-`) |
 | `files[]` | at most 8: `names` (1 to 32 names below the project, each one a name the Explorer shows as it exists (`geppio_fs::name::shown`), none `.git`), `hash` (lowercase SHA-256 of the confirmed bytes), `dirty`, `language` (`plain-text`, `json`, `typescript`, `javascript`, `markdown`, `css`, `html` or `null`), `selection` |
 | `files[].selection` | `start` and `end`: the primary selection's anchor and head as offsets in characters (Unicode scalar values) from the start of the text, at most 1,048,576; `top` and `left`: the scroll in whole pixels, at most 10,000,000 |
 | `active` | the index of the active file, or `null` |
 | `arrangement` | optional, only with a project: the editor groups over file indices: `split`, `active` (0 or 1), `sides` (two lists of distinct indices, every file in one), `selected` (each group's selected index among its tabs, `null` for an empty group) and `pinned` |
 
 Without the preference or a project nothing else is remembered; no two files have the same case-folded names. A folder's identity is the volume's 32-bit serial number and the object's 64-bit file index; the 128-bit identity the system also offers may come in a later version ([security](security.md)).
+
+## The projects
+
+`projects.json` holds the projects GeppIO knows, in the order they were added (`src/geppio-core/src/projects/`): which folder each one is, who created it, who may see it and whether the person trusts it. Nothing in the application reads or writes it yet.
+
+```json
+{"kind":"geppio-projects","version":1,"projects":[
+ {"id":"3f0c2b9e-7a41-4d8b-9c55-0e6a1f2d8b77","name":"Shop",
+  "folders":[{"path":"C:\\Projetos\\app","chain":"7:3:3000/7:2:2000/7:1:1000"}],
+  "creator":{"app":"geppio-code"},"visibility":"core","trust":"restricted",
+  "created":1766275200000,"opened":1766361600000}]}
+```
+
+| Field | Holds |
+| --- | --- |
+| `projects[]` | at most 256; no two with one `id` or one folder |
+| `id` | a random UUID (version 4, lowercase), given when the project enters the list, never changed and never made from the folder; a project that leaves the list takes it along |
+| `name` | the name the person gave it, as written: 1 to 255 UTF-16 units, without the characters U+0000 to U+001F and U+007F. The controls from U+0080 to U+009F and the marks of a text's direction are accepted, so a view makes the name safe to display. Left out until they give one, and the project is then called by its folder's name (a drive's is `C:`) |
+| `folders[]` | exactly one in this version: `path` (an absolute, normalized drive path of at most 1,024 UTF-16 units, each folder of it with a name the Explorer shows as it exists (`geppio_fs::name::shown`)) and `chain` (one identity for each folder of the path, the project's own first and the drive's last, at most 64, joined by `/`; each is `volume:index:creation`, three numbers of 64 bits in decimal, without leading zeros; all of one volume, which has a serial number; the project's own folder, also when it is a drive, and each folder between it and its drive with an index, which 0 and 18446744073709551615 are not) |
+| `creator` | `{"app":"geppio-code"}`, or `{"plugin":…}` with an installation: `publisher` (`local`, or `key:` and 64 hexadecimal digits), `id` (3 to 64 lowercase letters, digits, `.` and `-`) and `installation` (32 hexadecimal digits), the digits in lowercase. The form of `id` is looser than the [plugin contract](plugin-api.md)'s, which the model does not know: every id of the contract has it. One `installation` with two plugins is refused, in the whole file |
+| `visibility` | who sees it besides the core: `core` (nobody), `creator` (the plugin installation that created it; refused when an app did), `all` (every plugin), or `{"plugins":[…]}` (1 to 16 installations, each once, and no other) |
+| `trust` | `restricted` or `trusted` |
+| `created` | when it entered the list, in milliseconds since 1970-01-01 UTC, at most 2^53 − 1 |
+| `opened` | when the person last opened its folder, as `created`; left out while they never did. A plugin that registers the folder does not move it, and a clock set back does not either |
+
+The file holds at most 24,000 values, counted as the common rules count them. The largest list, every project at every bound, has 20,740 and is 2.8 MiB (a test builds it).
+
+A project is known by its folder's own identity, the first of the chain, never by its path: a folder moved or renamed on its drive is the same project. A folder that is not in the list is a new project, restricted, also at the path of a listed one; a listed folder that is renamed into the path of another keeps what the person decided about it. The trust the person gave stays while the folders above the project's are the same ones, whatever their names; opened inside others, the project is restricted again.
+
+An entry is a record of what was seen and never a permission: whoever uses one inspects the folder again and compares, the whole chain where trust counts.
+
+The person's own folders leave the list only when the person opens another one, and only those they decided nothing about and do not have open: the one whose path another folder has now, or, with 256 listed, the one opened longest ago. When none may leave, the folder opens, works and is not listed. A plugin's registration takes nothing out, and plugins create at most 128 of the 256; a file with more is read.
+
+What an identity cannot do:
+
+- A folder on a drive that does not tell its folders apart (no serial number, no index), such a drive itself, and a folder past the bounds above (a path of more than 1,024 units, more than 64 levels) open and work, and are not listed.
+- A copy of a whole disk repeats the identities, so a folder and its copy there are one project, trust included.
+- FAT and exFAT make a folder's index from its place, and that of ReFS is not promised to be unique. There a folder may come back as a new, restricted project, and a new folder may, rarely, have the identity of a deleted one, trust included. Before trust lets anything run, the host has to know whether the file system keeps its indexes unique; where it does not, trust lasts for the run only, or the person is asked again.
+- Paths are compared without regard to letter case. Where a folder tells letter cases apart, opening its `Proj` can take the undecided `proj` out of the list: no decision is lost, only the id.
+
+The file holds absolute paths and the moments of their opening, which are personal data. No error of its reader holds a piece of it. That no plugin reads it and no log holds a piece of it is a duty of the code that will read and write it, as is keeping a restriction that could not be saved.
 
 ## Draft recovery
 

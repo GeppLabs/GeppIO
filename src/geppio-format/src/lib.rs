@@ -8,7 +8,8 @@
 //! 1. the size, against the format's limit ([`FormatError::TooLarge`]);
 //! 2. the syntax, that no object repeats a key ([`FormatError::DuplicateKey`]; keys are
 //!    compared after their escapes are decoded) and that containers nest at most
-//!    [`MAX_DEPTH`] levels ([`FormatError::TooDeep`]);
+//!    [`MAX_DEPTH`] levels ([`FormatError::TooDeep`]); and, for a format whose reader gives a
+//!    limit ([`read_value_within`]), the number of values ([`FormatError::TooManyValues`]);
 //! 3. the envelope: another `kind` is [`FormatError::WrongKind`], a `version` this build does
 //!    not read (or none) is [`FormatError::UnsupportedVersion`];
 //! 4. the typed record of that version: a missing, unknown or mistyped field is
@@ -21,6 +22,8 @@
 //! strictly ([`read`]); a [`LenientFormat`] takes what its record knows ([`read_lenient`]):
 //! the kind of reading belongs to the format's definition, so a strict format cannot be read
 //! leniently by mistake.
+//!
+//! The forms that texts of more than one format have are here too ([`lower_hex`], [`uuid_v4`]).
 //!
 //! A writer serializes the typed record: fields in the order the record declares them, no
 //! whitespace, so writing what was read gives the same bytes ([`write`]).
@@ -57,6 +60,7 @@
 extern crate alloc;
 
 mod document;
+mod forms;
 mod plain;
 mod shape;
 mod write;
@@ -71,6 +75,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use document::{Document, FileDocument};
+pub use forms::{lower_hex, uuid_v4};
 pub use plain::Plain;
 pub use shape::{ShapeLimits, check_shape_with, parse_with};
 pub use write::write;
@@ -133,7 +138,8 @@ pub enum FormatError {
     DuplicateKey,
     /// Arrays and objects nest deeper than the limit ([`MAX_DEPTH`] for a file).
     TooDeep,
-    /// More values than the limit (never for a file: a file's limits count none).
+    /// More values than the limit, which a file has only when its reader gives one
+    /// ([`read_value_within`]).
     TooManyValues,
     /// Not a file of this format (`kind` is another or missing).
     WrongKind,
@@ -215,7 +221,22 @@ fn envelope(document: &Document, kind: &str, version: u32) -> Result<(), FormatE
 /// Steps 1 to 3: the size, the syntax, a JSON object and the envelope of a strict format. The
 /// document read, for [`read_record`] or a reader's own checks before it.
 pub fn read_value(text: &str, format: &Format) -> Result<FileDocument, FormatError> {
-    let document = parse_with(text, ShapeLimits::file(format.max_bytes))?;
+    read_value_within(text, format, usize::MAX)
+}
+
+/// [`read_value`] of a file that holds at most `values` values, counted as [`ShapeLimits`] counts
+/// them. For a format whose valid files hold few values for their size, so that one made of
+/// nothing but values is refused before all of them are built.
+pub fn read_value_within(
+    text: &str,
+    format: &Format,
+    values: usize,
+) -> Result<FileDocument, FormatError> {
+    let limits = ShapeLimits {
+        values,
+        ..ShapeLimits::file(format.max_bytes)
+    };
+    let document = parse_with(text, limits)?;
     envelope(&document, format.kind, format.version)?;
     Ok(FileDocument::new(document, *format))
 }

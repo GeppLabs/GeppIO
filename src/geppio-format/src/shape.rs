@@ -38,7 +38,8 @@ pub struct ShapeLimits {
 
 impl ShapeLimits {
     /// The limits of a stored or exchanged file of at most `max_bytes`: [`MAX_DEPTH`] levels,
-    /// values bounded by the size alone.
+    /// values bounded by the size alone, unless its reader bounds them too
+    /// ([`read_value_within`](crate::read_value_within)).
     pub const fn file(max_bytes: usize) -> ShapeLimits {
         ShapeLimits {
             bytes: max_bytes,
