@@ -66,6 +66,8 @@ mod tests_git_written;
 #[cfg(test)]
 mod tests_own_order;
 #[cfg(test)]
+mod tests_quick_open;
+#[cfg(test)]
 mod tests_rest;
 #[cfg(test)]
 mod tests_said;

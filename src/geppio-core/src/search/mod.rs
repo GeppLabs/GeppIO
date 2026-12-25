@@ -7,6 +7,7 @@
 //! - [`scan`]: the read-only project traversal over an injected file system ([`scan::ScanFs`]),
 //!   its budgets and reasons, the content search job, the Quick Open inventory and the
 //!   result pages;
+//! - `inventory`: the files of a project as Quick Open holds them;
 //! - [`quick_open`]: the Quick Open ranking and its status line;
 //! - [`replace`]: the filtered replacement's limits, span arithmetic, grouping, preview,
 //!   receipts, review state and texts.
@@ -14,6 +15,7 @@
 //! The host implements [`scan::ScanFs`] with the Explorer's identity chains and runs the
 //! traversal off the UI thread; nothing here touches the disk.
 
+mod inventory;
 pub mod quick_open;
 pub mod replace;
 pub mod scan;
@@ -21,17 +23,19 @@ pub mod text;
 
 use geppio_i18n::{Msg, Text, TextArg};
 
+use crate::explorer::limits as explorer;
+
 /// `SEARCH_LIMITS`: the search budgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchLimits {
     /// Query length in characters.
     pub query: usize,
-    /// Folder levels below the root.
+    /// Folder levels below the root, as deep as the Explorer lists.
     pub depth: usize,
-    /// Non-excluded children read per folder.
-    pub children: usize,
-    /// Entries visited per scan.
+    /// Entries visited per scan, as many as the Explorer holds.
     pub entries: usize,
+    /// Bytes of the names of those entries, which the Explorer never holds more of.
+    pub names: usize,
     /// Bytes per file.
     pub file_bytes: u64,
     /// Bytes read per scan.
@@ -49,9 +53,9 @@ pub struct SearchLimits {
 
 pub const SEARCH_LIMITS: SearchLimits = SearchLimits {
     query: 256,
-    depth: 32,
-    children: 512,
-    entries: 4096,
+    depth: explorer::DEPTH,
+    entries: explorer::TOTAL,
+    names: explorer::HELD_BYTES,
     file_bytes: 1024 * 1024,
     source_bytes: 32 * 1024 * 1024,
     matches: 1000,
@@ -68,8 +72,8 @@ impl SearchLimits {
         let ok64 = |v: u64, max: u64| (1..=max).contains(&v);
         (ok(self.query, d.query)
             && ok(self.depth, d.depth)
-            && ok(self.children, d.children)
             && ok(self.entries, d.entries)
+            && ok(self.names, d.names)
             && ok64(self.file_bytes, d.file_bytes)
             && ok64(self.source_bytes, d.source_bytes)
             && ok(self.matches, d.matches)

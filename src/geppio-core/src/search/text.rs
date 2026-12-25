@@ -10,6 +10,8 @@
 //! - The snippet is at most 240 characters of the match's line, centred on the match; the
 //!   highlight offsets are characters within it.
 
+use std::borrow::Cow;
+
 use super::{SEARCH_LIMITS, valid_query};
 
 /// One occurrence (`SearchMatch` without its id and file).
@@ -57,7 +59,8 @@ impl Matcher {
 
 /// The occurrences of `query` in `text` in order.
 pub fn search_text<'t>(text: &'t str, query: &str, match_case: bool) -> Occurrences<'t> {
-    Occurrences::new(text, Matcher::new(query, match_case), SEARCH_LIMITS.snippet)
+    let matcher = Matcher::new(query, match_case).map(Cow::Owned);
+    Occurrences::new(text, matcher, SEARCH_LIMITS.snippet)
 }
 
 /// Where the next line break starts and ends (`/\r\n|[\r\n]/`).
@@ -75,7 +78,7 @@ fn find_break(text: &str, from: usize) -> Option<(usize, usize)> {
 /// worth of characters (the character offsets are counted incrementally).
 pub struct Occurrences<'t> {
     text: &'t str,
-    matcher: Option<Matcher>,
+    matcher: Option<Cow<'t, Matcher>>,
     snippet: usize,
     /// Next search position (bytes).
     from: usize,
@@ -90,11 +93,11 @@ pub struct Occurrences<'t> {
 
 impl<'t> Occurrences<'t> {
     /// The occurrences of an already compiled query, with snippets of `snippet` characters.
-    pub fn with(text: &'t str, matcher: Matcher, snippet: usize) -> Self {
-        Self::new(text, Some(matcher), snippet)
+    pub fn with(text: &'t str, matcher: &'t Matcher, snippet: usize) -> Self {
+        Self::new(text, Some(Cow::Borrowed(matcher)), snippet)
     }
 
-    fn new(text: &'t str, matcher: Option<Matcher>, snippet: usize) -> Self {
+    fn new(text: &'t str, matcher: Option<Cow<'t, Matcher>>, snippet: usize) -> Self {
         Self {
             text,
             matcher,

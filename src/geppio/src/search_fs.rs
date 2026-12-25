@@ -4,15 +4,19 @@
 //!
 //! - **Inspect** is the Explorer's `inspectExplorerPath` ([`store::inspect`]): every
 //!   ancestor up to the volume a plain directory, no link or junction, a single-link
-//!   regular file for a file, the canonical spelling equal but for case. The walker compares
-//!   each chain with the one it froze (a child's chain must continue its folder's).
+//!   regular file for a file, the canonical spelling equal but for case. The walk inspects the
+//!   folders, before and after each listing and on the way of a long one; the files are inspected
+//!   by their read and by their opening.
 //! - **Enumerate** lists the very folder that was inspected, as the Explorer does
 //!   ([`HostFs`]): opened as itself and checked on its handle, so another folder at its path,
-//!   or a link in its place, is refused before its first name. No entry is followed or asked
-//!   about, `.git` included: a symbolic link, a junction or any other reparse point is
-//!   [`EntryKind::Other`] (skipped and counted), by what the folder keeps of it, which can be
-//!   late. Such a kind only chooses whether an entry is inspected and as what; the inspection
-//!   decides.
+//!   or a link in its place, is refused before its first name. The names come first, `.git`
+//!   included, with no question about any: a symbolic link, a junction or any other reparse
+//!   point is [`EntryKind::Other`] (skipped and counted), by what the folder keeps of it, which
+//!   can be late. Such a kind only chooses whether an entry is asked about.
+//! - **Status** is what the entry is, its links and its identity, as the Explorer's listing asks
+//!   them: by its name inside the open folder, without opening it, or, where a folder cannot
+//!   answer, by one open of the entry as itself. It decides whether the walk goes to the entry,
+//!   and its identity continues the folder's chain.
 //! - **Read** (`inspectSearchDocument`): the chain again, the size cap and the scan budget,
 //!   a handle whose stamp equals the path's and whose identity is the one the chain froze,
 //!   a read of exactly the inspected size in 64 KiB steps (each step charged to the scan),
@@ -27,6 +31,7 @@ use std::io::Read as _;
 
 use geppio_core::digest;
 use geppio_core::document::{DocumentError, codec};
+use geppio_core::explorer::listing::Stat;
 use geppio_core::explorer::store;
 use geppio_core::explorer::{ExplorerFs as _, FileId, NodeId, RootGrant};
 use geppio_core::host::Expect;
@@ -91,6 +96,10 @@ impl ScanFs for HostScanFs {
         let name = HostFs.next_entry(dir)?.map_err(|_| Halt::Skip);
         let kind = listed_kind(dir.listed_attributes());
         Some(name.map(|name| Entry { name, kind }))
+    }
+
+    fn lstat_entry(&mut self, dir: &mut Self::Dir, path: &str) -> Result<Option<Stat>, Halt> {
+        HostFs.lstat_entry(dir, path).map_err(|_| Halt::Skip)
     }
 
     fn read(
@@ -197,11 +206,8 @@ pub fn run_search(job: &SearchJob, grant: &RootGrant, root: NodeId) {
         return;
     }
     let folder = root_of(grant, root);
-    scan::run(
-        &mut HostScanFs,
-        job,
-        folder.as_ref().map(|(p, c)| (p.as_str(), c.as_str())),
-    );
+    let folder = folder.as_ref().map(|(p, c)| (p.as_str(), c.as_str()));
+    job.run(&mut HostScanFs, folder);
 }
 
 /// Runs a Quick Open inventory to its end (on a background thread). A job revoked before it
@@ -211,11 +217,8 @@ pub fn run_inventory(job: &QuickJob, grant: &RootGrant, root: NodeId) {
         return;
     }
     let folder = root_of(grant, root);
-    scan::run(
-        &mut HostScanFs,
-        job,
-        folder.as_ref().map(|(p, c)| (p.as_str(), c.as_str())),
-    );
+    let folder = folder.as_ref().map(|(p, c)| (p.as_str(), c.as_str()));
+    job.run(&mut HostScanFs, folder);
 }
 
 /// Why an open was refused.
@@ -278,6 +281,10 @@ pub fn open_inventoried(
 
 #[cfg(test)]
 #[cfg(windows)]
+mod tests_walk;
+
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     use geppio_core::explorer::DirectoryStore;
@@ -291,14 +298,14 @@ mod tests {
 
     /// Disposable folders under the canonical temp folder; links made inside are unlinked
     /// (never followed) before the folder is removed.
-    struct Scratch {
-        root: PathBuf,
+    pub(super) struct Scratch {
+        pub(super) root: PathBuf,
         links: Vec<PathBuf>,
     }
 
     impl Scratch {
         /// A fresh folder; a setup failure fails the test.
-        fn new(tag: &str) -> Self {
+        pub(super) fn new(tag: &str) -> Self {
             let temp = std::fs::canonicalize(std::env::temp_dir()).expect("temp folder");
             let unique = format!(
                 "geppio-search-{tag}-{}-{}",
@@ -316,19 +323,19 @@ mod tests {
                 links: Vec::new(),
             }
         }
-        fn path(&self, relative: &str) -> PathBuf {
+        pub(super) fn path(&self, relative: &str) -> PathBuf {
             self.root.join(relative)
         }
-        fn text(&self) -> String {
+        pub(super) fn text(&self) -> String {
             self.root.to_str().expect("unicode temp path").to_owned()
         }
-        fn write(&self, relative: &str, text: &str) {
+        pub(super) fn write(&self, relative: &str, text: &str) {
             let path = self.path(relative);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
         /// `mklink /J` or `mklink /H`, recorded for removal.
-        fn mklink(&mut self, flag: &str, link: &str, target: &str) -> bool {
+        pub(super) fn mklink(&mut self, flag: &str, link: &str, target: &str) -> bool {
             let (link, target) = (self.path(link), self.path(target));
             let made = std::process::Command::new("cmd")
                 .args(["/c", "mklink", flag])
@@ -371,7 +378,7 @@ mod tests {
     }
 
     /// The root-only copy of that grant, as the Explorer hands it to search and Quick Open.
-    fn grant(scratch: &Scratch) -> (RootGrant, NodeId) {
+    pub(super) fn grant(scratch: &Scratch) -> (RootGrant, NodeId) {
         let (store, root) = select(scratch);
         (store.root_grant(), root)
     }

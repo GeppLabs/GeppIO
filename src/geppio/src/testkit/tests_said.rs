@@ -361,7 +361,7 @@ fn the_explorer_s_line_about_git_is_only_read(cx: &mut TestAppContext) {
 }
 
 /// The frames the window draws in `time` of its own accord.
-fn drawn(app: &mut ViewTest<Workbench>, time: Duration) -> u64 {
+pub(super) fn drawn(app: &mut ViewTest<Workbench>, time: Duration) -> u64 {
     let before = app.read(|wb, _| wb.automation.renders);
     app.elapse(time);
     app.read(|wb, _| wb.automation.renders) - before

@@ -1,12 +1,11 @@
 //! Quick Open's pure parts: the ranking, the limits and the dialog's texts.
 
-use std::borrow::Cow;
-
 use geppio_i18n::{Msg, Text};
 
+use super::inventory::{Inventory, Row};
 use super::text::Matcher;
-use super::{Status, valid_query};
-use crate::order::folded;
+use super::{SEARCH_LIMITS, SearchLimits, Status};
+use crate::order::compare_names;
 
 /// `QUICK_OPEN_LIMITS.results`: names per reply.
 pub const RESULTS: usize = 200;
@@ -14,6 +13,13 @@ pub const RESULTS: usize = 200;
 pub const DEBOUNCE_MS: u64 = 150;
 /// A running inventory is read again after this long.
 pub const POLL_MS: u64 = 100;
+/// The walk's limits: those of the search, but for the time. Nothing of a file is read, and a walk
+/// of as many entries as the Explorer holds takes longer than a person waits for a search; what
+/// is listed shows meanwhile.
+pub const LIMITS: SearchLimits = SearchLimits {
+    deadline_ms: 120_000,
+    ..SEARCH_LIMITS
+};
 
 pub const LABEL: Msg = Msg::QuickOpenCommand;
 pub const TITLE: Msg = Msg::QuickOpenTitle;
@@ -24,35 +30,102 @@ pub const INVALID: Msg = Msg::QuickOpenInvalid;
 /// Basename prefix, then basename substring, then relative-path substring; ties in the
 /// order of user-visible lists ([`crate::order`]: case-insensitive first, then exact). The
 /// query is literal and folds case like content search; accents are kept. At most
-/// [`RESULTS`] items, and whether more matched.
-pub fn rank<'a, T>(items: &'a [T], file: impl Fn(&T) -> &str, query: &str) -> (Vec<&'a T>, bool) {
-    if !valid_query(query) {
-        return (Vec::new(), false);
-    }
+/// [`RESULTS`] files, each with its number, and whether more matched.
+pub(super) fn rank(list: &Inventory, query: &str) -> (Vec<(u64, String)>, bool) {
+    best_of(list.rows(), list.in_order(), query)
+}
+
+/// [`rank`] of `rows`. Rows whose files are in that order need no sort: the first ones found of
+/// each of the three are its best, and nothing after can change the answer once the first of the
+/// three has [`RESULTS`] and one more file matched. Otherwise every row is read, what is kept of
+/// each is sorted as it grows, and a path is copied only if it comes before the last of the best
+/// so far.
+fn best_of<'a>(
+    rows: impl Iterator<Item = (u64, &'a str, &'a Row)>,
+    in_order: bool,
+    query: &str,
+) -> (Vec<(u64, String)>, bool) {
     let Some(matcher) = Matcher::new(query, false) else {
         return (Vec::new(), false);
     };
-    let mut hits: Vec<(u8, Cow<'_, str>, &str, &T)> = Vec::new();
-    for item in items {
-        let name = file(item);
-        let basename = name.rsplit('/').next().unwrap_or(name);
-        let rank = match matcher.find_at(basename, 0) {
+    // A name holds no `/`: without one, what is in a path is in its folders' part or in the name.
+    let across = query.contains('/');
+    let mut folders = Folders::default();
+    let mut best: [Vec<(u64, String)>; 3] = Default::default();
+    let mut matched = 0;
+    for (number, name, row) in rows {
+        let within = folders.back_to(row.depth);
+        if row.folder {
+            folders.enter(name, within, &matcher);
+            continue;
+        }
+        let rank = match matcher.find_at(name, 0) {
             Some((0, _)) => 0,
             Some(_) => 1,
-            None if matcher.is_match(name) => 2,
+            None if within || across && matcher.is_match(folders.path_of(name)) => 2,
             None => continue,
         };
-        hits.push((rank, folded(name), name, item));
+        matched += 1;
+        let kept = &mut best[rank];
+        if !in_order || kept.len() < RESULTS {
+            let path = folders.path_of(name);
+            // From the first sort on, the last of the best is in its place.
+            let last = kept.get(RESULTS - 1);
+            if last.is_none_or(|(_, last)| compare_names(path, last).is_lt()) {
+                kept.push((number, path.to_owned()));
+                if !in_order && kept.len().is_multiple_of(RESULTS) {
+                    keep_first(kept);
+                }
+            }
+        }
+        if in_order && best[0].len() == RESULTS && matched > RESULTS {
+            break;
+        }
     }
-    hits.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
-    let truncated = hits.len() > RESULTS;
-    (
-        hits.into_iter()
-            .take(RESULTS)
-            .map(|(.., item)| item)
-            .collect(),
-        truncated,
-    )
+    if !in_order {
+        best.iter_mut().for_each(keep_first);
+    }
+    let items = best.into_iter().flatten().take(RESULTS).collect();
+    (items, matched > RESULTS)
+}
+
+/// Leaves the first [`RESULTS`] of `files` in the order of user-visible lists.
+fn keep_first(files: &mut Vec<(u64, String)>) {
+    files.sort_by(|(_, a), (_, b)| compare_names(a, b));
+    files.truncate(RESULTS);
+}
+
+/// The folders that a pass over the rows of a list is in.
+#[derive(Default)]
+struct Folders {
+    /// The path of the last one entered; that of each folder above it is its beginning.
+    path: String,
+    /// Where the path of each ends, and whether the query is in it.
+    above: Vec<(usize, bool)>,
+}
+
+impl Folders {
+    /// Leaves the folders that a row of `depth` is not in: whether the query is in the path of
+    /// the one it is in.
+    fn back_to(&mut self, depth: u16) -> bool {
+        self.above.truncate(usize::from(depth.saturating_sub(1)));
+        self.above.last().is_some_and(|(_, within)| *within)
+    }
+
+    /// Enters the folder `name`, the query being `within` the path of the one that holds it.
+    fn enter(&mut self, name: &str, within: bool, matcher: &Matcher) {
+        let path = self.path_of(name);
+        let entered = (path.len(), within || matcher.is_match(path));
+        self.above.push(entered);
+    }
+
+    /// The path of `name` in the folder.
+    fn path_of(&mut self, name: &str) -> &str {
+        let end = self.above.last().map_or(0, |(end, _)| *end);
+        self.path.truncate(end);
+        self.path.push_str(name);
+        &self.path
+    }
 }
 
 /// The number of files, with the singular for exactly one.
@@ -92,14 +165,50 @@ pub fn status_line(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::borrow::Cow;
 
+    use super::*;
+    use crate::explorer::FileId;
+    use crate::order::folded;
+    use crate::search::inventory::Block;
+    use crate::search::scan::tests::fake::{Dice, Fake, ROOT, clock};
+    use crate::search::scan::{Job, QuickJob};
+
+    /// The files of a project as the walk lists them.
+    fn listed(files: &[&str]) -> Inventory {
+        let mut fake = Fake::of(files);
+        let root = fake.chain(ROOT);
+        let job: QuickJob = Job::quick(1, SEARCH_LIMITS, clock().0);
+        job.run(&mut fake, Some((ROOT, &root)));
+        job.lock().1.list.clone()
+    }
+
+    /// Its best names for `query`.
     fn ranked(files: &[&str], query: &str) -> (Vec<String>, bool) {
-        let (items, truncated) = rank(files, |f| f, query);
-        (
-            items.into_iter().map(|f| (*f).to_owned()).collect(),
-            truncated,
-        )
+        let (items, truncated) = rank(&listed(files), query);
+        (items.into_iter().map(|(_, file)| file).collect(), truncated)
+    }
+
+    /// The same by the rule and nothing else: every file that matches, sorted.
+    fn by_the_rule(files: &[&str], query: &str) -> (Vec<String>, bool) {
+        let Some(matcher) = Matcher::new(query, false) else {
+            return (Vec::new(), false);
+        };
+        let mut hits: Vec<(u8, Cow<'_, str>, &str)> = Vec::new();
+        for &name in files {
+            let basename = name.rsplit('/').next().unwrap_or(name);
+            let rank = match matcher.find_at(basename, 0) {
+                Some((0, _)) => 0,
+                Some(_) => 1,
+                None if matcher.is_match(name) => 2,
+                None => continue,
+            };
+            hits.push((rank, folded(name), name));
+        }
+        hits.sort();
+        let truncated = hits.len() > RESULTS;
+        let first = hits.into_iter().take(RESULTS);
+        (first.map(|(.., name)| name.to_owned()).collect(), truncated)
     }
 
     #[test]
@@ -133,6 +242,78 @@ mod tests {
         // Invalid queries match nothing.
         assert_eq!(ranked(&files, "").0, Vec::<String>::new());
         assert_eq!(ranked(&files, "a\nb").0, Vec::<String>::new());
+    }
+
+    /// The pass over the list answers as the rule does, name by name, for projects and queries
+    /// that look random: in the order of the list or not, cut at the limit or not, inside a name,
+    /// a folder's name or across them.
+    #[test]
+    fn the_ranking_is_the_rule_over_any_project() {
+        let mut dice = Dice(3);
+        // [in order, cut]: how many queries of each kind were compared.
+        let mut compared = [[0; 2]; 2];
+        for _ in 0..24 {
+            let paths = dice.paths(900);
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let list = listed(&paths);
+            let part = |dice: &mut Dice| {
+                let path: Vec<char> = dice.pick(&paths).chars().collect();
+                let from = dice.next(path.len());
+                let to = from + 1 + dice.next((path.len() - from).min(3));
+                let part: String = path[from..to].iter().collect();
+                match dice.next(3) {
+                    0 => part.to_uppercase(),
+                    _ => part,
+                }
+            };
+            let mut queries: Vec<String> = (0..16).map(|_| part(&mut dice)).collect();
+            queries.extend(["a", "", "/", "a\n", "nothing"].map(str::to_owned));
+            for query in queries {
+                let (items, truncated) = rank(&list, &query);
+                let items: Vec<String> = items.into_iter().map(|(_, file)| file).collect();
+                assert_eq!((items, truncated), by_the_rule(&paths, &query), "{query:?}");
+                compared[usize::from(list.in_order())][usize::from(truncated)] += 1;
+            }
+        }
+        assert!(
+            compared.iter().flatten().all(|kind| *kind > 20),
+            "{compared:?}"
+        );
+    }
+
+    /// Two hundred names that begin with the query and one more file that matches are enough: the
+    /// rest of the list is not looked at. While one of them is wanting, or the list is in no order,
+    /// all of it is.
+    #[test]
+    fn the_ranking_ends_as_soon_as_its_answer_is_known() {
+        let list = |alike| {
+            let mut part = Block::default();
+            for file in 0..5000_u64 {
+                let identity = FileId {
+                    volume: 7,
+                    index: file + 1,
+                    created: 1000,
+                };
+                let first = if file.is_multiple_of(2) { "f" } else { "g" };
+                part.push(&format!("{first}{file:04}"), 1, identity);
+            }
+            part.alike = alike;
+            let mut list = Inventory::default();
+            list.append(&mut part);
+            list
+        };
+        let read = |list: &Inventory, query: &str| {
+            let mut read = 0;
+            let rows = list.rows().inspect(|_| read += 1);
+            let (items, truncated) = best_of(rows, list.in_order(), query);
+            (read, items.len(), truncated)
+        };
+        // One file of two begins with it: the 201st that matches is the 401st.
+        assert_eq!(read(&list(false), "f"), (401, 200, true));
+        assert_eq!(read(&list(true), "f"), (5000, 200, true));
+        // Many names have it, none at its beginning; and fifty begin with it.
+        assert_eq!(read(&list(false), "0"), (5000, 200, true));
+        assert_eq!(read(&list(false), "f00"), (5000, 50, false));
     }
 
     #[test]

@@ -81,7 +81,8 @@ pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static 
     ) {
         reasons.push("search");
     }
-    // Quick Open's answer is said a moment after the last key: the screen's record changes then.
+    // Quick Open's list comes from another thread, and its answer is said a moment after the last
+    // key: the screen's record changes then.
     if state["quickOpen"]["settling"] == serde_json::Value::Bool(true) {
         reasons.push("quick-open");
     }

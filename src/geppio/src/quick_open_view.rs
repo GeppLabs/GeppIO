@@ -5,10 +5,10 @@
 //!   interactive work are idle. Ctrl+P is ignored when repeated, with Shift, Alt or Meta,
 //!   while a menu, popover or dialog is open, and while the focus is in the terminal, the
 //!   editor, a text field, a checkbox or a floating window.
-//! - **Inventory** ([`search_fs::run_inventory`]): one per open dialog, started 150 ms
-//!   after the first valid term; later terms rank the same inventory (read from memory,
-//!   again every 100 ms while it runs). Names and identity chains only: no source byte is
-//!   read. Closing the dialog revokes it; a changed root or an Explorer write closes it.
+//! - **Inventory** ([`inventory`]): one per open dialog, started 150 ms after the first valid
+//!   term; later terms rank the same inventory, off the interface's thread, and again every
+//!   100 ms while it runs. Names and identities only: no source byte is read. Closing the
+//!   dialog revokes it; a changed root or an Explorer write closes it.
 //! - **Keyboard**: the field has the initial focus; Enter opens the first result,
 //!   ArrowDown moves into the list, ArrowUp/Down move between rows and ArrowUp on the first
 //!   row returns to the field; Escape closes, except while a file opens. Closing returns the
@@ -16,26 +16,25 @@
 //! - **Opening a file** ([`search_fs::open_inventoried`], then
 //!   [`Workbench::document_adopt_found`]): the root, the file's chain before and after the
 //!   read; an open tab of the same file keeps its model and undo history.
-use std::sync::Arc;
-use std::time::Duration;
-
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
 use geppio_core::explorer::NodeId;
 use geppio_core::search::quick_open::{self, DEBOUNCE_MS, FIELD, LIST, POLL_MS, TITLE};
-use geppio_core::search::scan::{Job, QuickData, QuickPage, Slot, SystemClock};
+use geppio_core::search::scan::{QuickData, QuickPage, Slot};
 use geppio_core::search::{SEARCH_LIMITS, Status, valid_query};
 use geppui::{Accessible, Announce, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Task, Window, div, prelude::FluentBuilder,
+    Window, div, prelude::FluentBuilder,
 };
 
 use crate::i18n::{self, Text};
 use crate::said::{Notice, Saying};
 use crate::search_fs::{self, OpenFailure};
 use crate::workbench::Workbench;
+
+pub(crate) mod inventory;
 
 /// The dialog's session (`QuickOpenSession`).
 pub struct QuickOpenUi {
@@ -54,8 +53,7 @@ pub struct QuickOpenUi {
     /// A fetch waits for the previous inventory task to return (one scanner per window).
     pending: bool,
     next_job: u64,
-    generation: u64,
-    timer: Option<Task<()>>,
+    pub(crate) asked: inventory::Asked,
     saying: Saying,
     /// Where the focus returns when the dialog closes.
     opener: Option<FocusHandle>,
@@ -94,8 +92,7 @@ impl QuickOpenUi {
             job_root: None,
             pending: false,
             next_job: 0,
-            generation: 0,
-            timer: None,
+            asked: inventory::Asked::default(),
             saying: Saying::Over,
             opener: None,
             scroll: ScrollHandle::new(),
@@ -103,13 +100,11 @@ impl QuickOpenUi {
     }
 
     /// `reset()`: older replies apply nothing and the inventory is revoked.
-    fn reset(&mut self) {
-        self.generation += 1;
-        self.timer = None;
+    fn reset(&mut self, cx: &gpui::App) {
+        self.asked.end();
         self.saying = Saying::Over;
         self.pending = false;
-        self.scanner.revoke();
-        self.job_root = None;
+        self.let_go(cx);
     }
 
     /// The status line: the prompt, a search that runs, its answer, or what was refused.
@@ -130,13 +125,29 @@ impl QuickOpenUi {
         self.error.is_some() || ended
     }
 
-    /// Whether something still waits for time to pass: a search to start or go on, or the
-    /// typing to stop.
+    /// Whether a pass over the names is to return, or the typing to stop.
+    fn settling(&self) -> bool {
+        self.asked.ranking() || matches!(self.saying, Saying::Typing(_))
+    }
+
+    /// [`Self::settling`], or whether the inventory goes on.
     #[cfg(test)]
     pub(crate) fn waits(&self) -> bool {
         let page = self.page.as_ref();
-        matches!(self.saying, Saying::Typing(_))
-            || page.is_some_and(|page| page.status == Status::Running)
+        self.settling() || page.is_some_and(|page| page.status == Status::Running)
+    }
+
+    /// Takes `job`, which the test walks, as the inventory of the open dialog.
+    #[cfg(test)]
+    pub(crate) fn lists(&mut self, job: std::sync::Arc<geppio_core::search::scan::QuickJob>) {
+        assert!(self.scanner.begin(job), "an inventory goes on");
+        self.job_root = self.root;
+    }
+
+    /// The inventory of the open dialog.
+    #[cfg(test)]
+    pub(crate) fn inventory(&self) -> Option<std::sync::Arc<geppio_core::search::scan::QuickJob>> {
+        self.scanner.current()
     }
 
     /// `closed`.
@@ -218,7 +229,7 @@ impl Workbench {
         if !q.visible || q.opening {
             return;
         }
-        q.reset();
+        q.reset(cx);
         q.closed(cx);
         let target = q
             .opener
@@ -240,7 +251,7 @@ impl Workbench {
             return;
         }
         let valid = valid_query(&query);
-        q.timer = None;
+        q.asked.end();
         q.page = None;
         q.error = (!query.is_empty() && !valid).then(|| quick_open::INVALID.into());
         q.query = query;
@@ -262,84 +273,6 @@ impl Workbench {
             let line = q.line();
             self.say(Announce::Status, &line, cx);
         }
-    }
-
-    fn quick_open_schedule(&mut self, ms: u64, cx: &mut Context<Self>) {
-        let generation = self.quick_open.generation;
-        self.quick_open.timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(ms))
-                .await;
-            let _ = this.update(cx, |this, cx| this.quick_open_fetch(generation, cx));
-        }));
-    }
-
-    /// `fetch()`: starts the dialog's inventory once, then ranks it for the current term.
-    fn quick_open_fetch(&mut self, generation: u64, cx: &mut Context<Self>) {
-        let locked = self.editing();
-        let q = &self.quick_open;
-        if generation != q.generation
-            || q.root.is_none()
-            || !valid_query(&q.query)
-            || !q.visible
-            || q.opening
-            || locked
-        {
-            return;
-        }
-        let job = match q.scanner.current() {
-            Some(job) => job,
-            None => {
-                // One scanner per window: a revoked inventory still returning comes first.
-                if q.scanner.scanning() {
-                    self.quick_open.pending = true;
-                    return;
-                }
-                let Some(Some((root, store))) = self.explorer.terminal_grant() else {
-                    // The Explorer holds the grant for a moment: try again.
-                    self.quick_open_schedule(POLL_MS, cx);
-                    return;
-                };
-                if Some(root) != self.quick_open.root {
-                    return;
-                }
-                let q = &mut self.quick_open;
-                q.next_job += 1;
-                let job = Arc::new(Job::quick(
-                    q.next_job,
-                    SEARCH_LIMITS,
-                    Box::new(SystemClock::start()),
-                ));
-                q.scanner.begin(job.clone());
-                q.job_root = Some(root);
-                let scan = job.clone();
-                let task = cx
-                    .background_executor()
-                    .spawn(async move { search_fs::run_inventory(&scan, &store, root) });
-                cx.spawn(async move |this, cx| {
-                    task.await;
-                    let _ = this.update(cx, |this, cx| {
-                        let q = &mut this.quick_open;
-                        q.scanner.finished();
-                        if std::mem::take(&mut q.pending) {
-                            let generation = q.generation;
-                            this.quick_open_fetch(generation, cx);
-                        }
-                    });
-                })
-                .detach();
-                job
-            }
-        };
-        let page = job.quick_page(&self.quick_open.query);
-        let running = page.status == Status::Running;
-        self.quick_open.page = Some(page);
-        self.quick_open.error = None;
-        if running {
-            self.quick_open_schedule(POLL_MS, cx);
-        }
-        self.quick_open_say(cx);
-        cx.notify();
     }
 
     /// Enter in the field: the first result.
@@ -365,7 +298,7 @@ impl Workbench {
         if !listed || !q.visible || busy || q.opening || locked {
             return;
         }
-        let Some(target) = q.scanner.current().and_then(|job| job.quick_target(id)) else {
+        let Some(job) = q.scanner.current() else {
             return;
         };
         let Some(Some((root, store))) = self.explorer.terminal_grant() else {
@@ -381,17 +314,23 @@ impl Workbench {
             self.quick_open.error = Some(stale);
             return;
         }
-        let generation = q.generation;
+        // The list stays the one that the file was chosen from.
+        self.quick_open.asked.end();
+        let question = self.quick_open.asked.question();
         self.quick_open.opening = true;
-        self.quick_open.timer = None;
+        #[cfg(test)]
+        let starts = (self.quick_open.asked).starts(inventory::Work::Open, cx);
         self.document_begin(cx);
         let task = cx.background_executor().spawn(async move {
+            #[cfg(test)]
+            starts.await;
+            let target = job.quick_target(id).ok_or(OpenFailure::Stale)?;
             search_fs::open_inventoried(&store, root, &target.file, &target.chain)
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.quick_open_opened(generation, root, result, cx)
+                this.quick_open_opened(question, root, result, cx)
             });
         })
         .detach();
@@ -400,18 +339,18 @@ impl Workbench {
 
     fn quick_open_opened(
         &mut self,
-        generation: u64,
+        question: u64,
         root: NodeId,
         result: Result<search_fs::Found, OpenFailure>,
         cx: &mut Context<Self>,
     ) {
         self.quick_open.opening = false;
-        let current = generation == self.quick_open.generation;
+        let current = question == self.quick_open.asked.question();
         let error = match result {
             Err(OpenFailure::Expired) => {
                 let q = &mut self.quick_open;
                 if current {
-                    q.reset();
+                    q.reset(cx);
                     q.page = None;
                 }
                 Some(DocumentError::Stale.message())
@@ -428,7 +367,7 @@ impl Workbench {
         };
         self.document_end(cx);
         if !self.quick_open.visible {
-            self.quick_open.reset();
+            self.quick_open.reset(cx);
             cx.notify();
             return;
         }
@@ -440,18 +379,19 @@ impl Workbench {
             Some(message) => {
                 self.documents.notice = Some(Notice::refused(message));
                 self.quick_open.error = Some(message.into());
-                if self
-                    .quick_open
-                    .page
-                    .as_ref()
-                    .is_some_and(|p| p.status == Status::Running)
-                {
+                let q = &self.quick_open;
+                let typed = q.field.read(cx).text().to_owned();
+                let page = q.page.as_ref();
+                if typed != q.query {
+                    // Typed while the file opened: the list is for it.
+                    self.quick_open_query(typed, cx);
+                } else if page.is_some_and(|p| p.status == Status::Running) {
                     self.quick_open_schedule(POLL_MS, cx);
                 }
             }
             None => {
                 let q = &mut self.quick_open;
-                q.reset();
+                q.reset(cx);
                 q.closed(cx);
                 q.opener = None;
                 if let Some(editor) = self.documents.active_editor() {
@@ -469,7 +409,7 @@ impl Workbench {
         if root == q.root && !mutated {
             return;
         }
-        q.reset();
+        q.reset(cx);
         if !q.opening {
             q.closed(cx);
         }
@@ -480,7 +420,7 @@ impl Workbench {
     /// The window is closing: the dialog closes and its inventory is revoked.
     pub(crate) fn quick_open_revoke(&mut self, cx: &mut Context<Self>) {
         let q = &mut self.quick_open;
-        q.reset();
+        q.reset(cx);
         if !q.opening {
             q.closed(cx);
         }
@@ -746,7 +686,7 @@ impl Workbench {
             "items": page.map(|p| p.items.iter().map(|(_, f)| f.clone()).collect::<Vec<_>>()),
             "focus": focus,
             "inventory": q.scanner.current().is_some(),
-            "settling": matches!(q.saying, Saying::Typing(_)),
+            "settling": q.settling(),
         })
     }
 }

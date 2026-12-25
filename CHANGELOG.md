@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.97
+
+- "Open project file" lists the whole project, up to 300,000 items. Before, it looked at 4,096 items at most, and at 512 in one folder, and listed only a part of a larger project. What it leaves out is as before, among others the folders that the search leaves out, such as `node_modules`, links, files with more than one name on the disk, and what the system gives no access to.
+- Typing in it does not wait for the names to be compared, however many files the project has, and what it shows is for the last text typed. While a file opens the list stays as it is, and a text typed meanwhile has its own if that file does not open.
+- The search in the project looks at the same files, and a replacement can be asked for in what it finds there. It still reads 32 MB of them at most and stops after 30 seconds, so in a large project it takes longer than before and can stop before the last file; it says so, as before.
+- The results of the search now come in the order of the files' paths. On most disks that is nearly the order they had, but a name with `_` comes before one with a letter there, and a file `src.txt` before what is in the folder `src`.
+- "Open project file" now has up to 2 minutes to list a project, instead of 30 seconds, and shows what it has found meanwhile. At the pace measured on one computer that is enough for 300,000 items. When it stops early it says "Partial listing", with what it found until then.
+- Known limits: the list is made again each time "Open project file" opens. A project past 300,000 items is listed in part, and folders 32 levels down are not entered. While the project is being listed the dialog does not say how many files it has found, also with names in the list, and a screen reader hears the number at the end.
+- The rest is test tooling, described in the test guide: four measures of the list and of the walk, and the application cases wait until the list for the last text is made.
+
 ## 0.2.0-beta.96
 
 - What Git says of the project follows the disk. When another program changes a file, commits, stages or switches to another branch, the letters in the Explorer, the Git panel and the branch in the status bar show it by themselves, a little over a second later. "Refresh Git" is no longer needed for that.
