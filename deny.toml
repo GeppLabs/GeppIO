@@ -48,9 +48,8 @@ wildcards = "deny"
 allow-wildcard-paths = true
 
 [sources]
-# crates.io plus the single approved git repository of the UI framework (pinned by full
-# commit in Cargo.toml). No other git source, no [patch].
+# crates.io only: no git source, no [patch].
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/zed-industries/zed"]
+allow-git = []

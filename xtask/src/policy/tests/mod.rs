@@ -89,6 +89,9 @@ fn missing_files_are_violations() {
             "src/geppio-plugin-engine/module/guest/src/lib.rs: the engine module's root must \
              refuse every target but WebAssembly with `#[cfg(not(target_arch = \"wasm32\"))]` \
              and `compile_error!(\"the engine's module is built for WebAssembly only\");`",
+            "src/geppio/src/main.rs: `main` must call `guard_time_zone_places` before it names \
+             `gpui_platform`: the framework's time library may otherwise open a file another \
+             account chose",
             "src/geppio/src/channel/protocol.rs: file not found",
             "src/geppio-core/src/workbench/samples.rs: file not found",
         ]

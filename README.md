@@ -24,7 +24,7 @@ Then:
 cargo run --locked -p geppio
 ```
 
-The first build downloads the dependencies, including about 1.2 GB of source for the UI framework.
+The first build downloads the dependencies.
 
 Checks:
 

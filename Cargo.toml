@@ -18,20 +18,20 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.93"
+version = "0.2.0-beta.94"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-rust-version = "1.98"
+rust-version = "1.100"
 repository = "https://github.com/GeppLabs/GeppIO"
 
 # Every direct dependency is individually approved by the owner (AGENTS.md, "Security and
 # dependencies"). Registry dependencies are pinned to an exact version.
-# The UI framework is one adoption unit: gpui and gpui_platform at upstream release v1.30.2,
-# pinned by full commit; no branch or tag refs, no [patch], no forks.
+# The UI framework is one adoption unit: gpui and gpui_platform at one published release from
+# their own repository, the same one GeppUI uses; no git source, no [patch], no forks.
 [workspace.dependencies]
-gpui = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "610ea4b8de1c6e887f03563f067278002f41256e" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 # `float_roundtrip`: a number read back is the number written (the stored files' geometry
 # survives a write and a read bit for bit). It adds no dependency.

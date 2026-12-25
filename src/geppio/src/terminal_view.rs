@@ -58,9 +58,9 @@ use gpui::{
     FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement,
-    StrikethroughStyle, Style, Styled, Subscription, Task, TextAlign, TextRun, UTF16Selection,
-    UnderlineStyle, Window, div, fill, outline, point, prelude::FluentBuilder, px, relative, size,
+    Point, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, StrikethroughStyle,
+    Style, Styled, Subscription, Task, TextRun, UTF16Selection, UnderlineStyle, Window, div, fill,
+    outline, point, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::i18n::Msg;
@@ -68,6 +68,10 @@ use crate::said::Notice;
 use crate::terminal_ed::TerminalHandler;
 use crate::terminal_session::{Process, Queued, Signal};
 use crate::workbench::Workbench;
+
+mod cells;
+
+use cells::Shaped;
 
 /// The font family (`Consolas, monospace`) and size.
 const FONT_FAMILY: &str = "Consolas";
@@ -1197,7 +1201,7 @@ pub struct Painted {
     background: Hsla,
     quads: Vec<(Bounds<Pixels>, Hsla)>,
     corner: Pixels,
-    lines: Vec<(Point<Pixels>, ShapedLine)>,
+    lines: Vec<Shaped>,
     selection: Vec<Bounds<Pixels>>,
     selection_color: Hsla,
     /// An outlined cursor, or a bar or underline painted over the text.
@@ -1380,7 +1384,7 @@ impl Element for TerminalGrid {
 
         let mut quads: Vec<(Bounds<Pixels>, Hsla)> = Vec::new();
         let mut selection: Vec<Bounds<Pixels>> = Vec::new();
-        let mut lines: Vec<(Point<Pixels>, ShapedLine)> = Vec::new();
+        let mut lines: Vec<Shaped> = Vec::new();
         let mut current_row = -1i32;
         let mut batch: Option<Cells> = None;
         let mut bg_run: Option<(usize, usize, u32)> = None;
@@ -1407,7 +1411,7 @@ impl Element for TerminalGrid {
                     ));
                 }
             };
-        let shape = |cells: Cells, row: usize, lines: &mut Vec<(Point<Pixels>, ShapedLine)>| {
+        let shape = |cells: Cells, row: usize, lines: &mut Vec<Shaped>| {
             // Trailing blanks draw nothing unless they are decorated.
             let decorated = cells
                 .runs
@@ -1432,13 +1436,9 @@ impl Element for TerminalGrid {
                 left -= run.len;
                 true
             });
-            let shaped = text_system.shape_line(
-                SharedString::from(text.to_owned()),
-                font_size,
-                &runs,
-                Some(cell_width),
-            );
-            lines.push((point(x_of(cells.col), y_of(row)), shaped));
+            let layout = text_system.layout_line(text, font_size, &runs, Some(cell_width));
+            let origin = point(x_of(cells.col), y_of(row));
+            lines.push(Shaped::new(origin, layout, &runs));
         };
         for indexed in content.display_iter {
             let row = indexed.point.line.0 + offset;
@@ -1508,15 +1508,7 @@ impl Element for TerminalGrid {
                 (false, _) => flush_sel(&mut sel_run, row, &mut selection),
             }
             // Text.
-            let hidden = flags.contains(Flags::HIDDEN);
-            let mut ch = if hidden { ' ' } else { cell.c };
-            if ch == '\t' || ch.is_control() {
-                ch = ' ';
-            }
-            let mut text = ch.to_string();
-            if let Some(extra) = cell.zerowidth().filter(|_| !hidden) {
-                text.extend(extra.iter());
-            }
+            let (text, alone) = cells::drawn(cell);
             let font = Font {
                 weight: if bold {
                     FontWeight::BOLD
@@ -1552,8 +1544,7 @@ impl Element for TerminalGrid {
                 underline,
                 strikethrough,
             };
-            // A wide character is a batch of its own, so the next cells keep their columns.
-            let continues = !wide && batch.as_ref().is_some_and(|b| b.col + b.width == col);
+            let continues = !alone && batch.as_ref().is_some_and(|b| b.col + b.width == col);
             if !continues {
                 if let Some(cells) = batch.take() {
                     shape(cells, row, &mut lines);
@@ -1572,7 +1563,7 @@ impl Element for TerminalGrid {
                 Some(last) if same_style(last, &run) => last.len += run.len,
                 _ => b.runs.push(run),
             }
-            if wide {
+            if alone {
                 shape(batch.take().expect("batch"), row, &mut lines);
             }
         }
@@ -1629,13 +1620,9 @@ impl Element for TerminalGrid {
                 }),
                 strikethrough: None,
             };
-            let shaped = text_system.shape_line(
-                SharedString::from(marked.to_owned()),
-                font_size,
-                &[run],
-                Some(cell_width),
-            );
-            lines.push((origin, shaped));
+            let runs = [run];
+            let layout = text_system.layout_line(marked, font_size, &runs, Some(cell_width));
+            lines.push(Shaped::new(origin, layout, &runs));
         }
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         let track_hitbox = slider.map(|(rect, _)| {
@@ -1700,8 +1687,8 @@ impl Element for TerminalGrid {
             for (quad, color) in &p.quads {
                 window.paint_quad(fill(*quad, *color));
             }
-            for (origin, line) in &p.lines {
-                let _ = line.paint(*origin, p.line_height, TextAlign::Left, None, window, cx);
+            for line in &p.lines {
+                line.paint(p.line_height, window, cx);
             }
             for quad in &p.selection {
                 window.paint_quad(fill(*quad, p.selection_color));
@@ -1805,7 +1792,7 @@ fn resolve_launch(witness: Option<RootGrant>, root: Option<NodeId>) -> Option<La
         model::shell_candidates(program_files.as_deref(), system_root.as_deref())
             .into_iter()
             .find(|(_, path)| std::path::Path::new(path).is_file())?;
-    let vars = std::env::vars_os()
+    let vars = geppio_platform::environment::inherited()
         .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
     let environment = model::environment(vars);
     let home = || {
@@ -2261,6 +2248,24 @@ fn classic_hbar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The shell gets the person's own variables, not the ones the application gave itself.
+    #[cfg(windows)]
+    #[test]
+    fn the_shell_does_not_inherit_what_the_application_added() {
+        let places = ["ANDROID_ROOT", "ANDROID_DATA"];
+        let own = places.map(|name| std::env::var_os(name).is_some());
+        geppio_platform::environment::guard_time_zone_places();
+        let launch = resolve_launch(None, None).expect("a shell");
+        let given = |wanted: &str| {
+            launch
+                .environment
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(wanted))
+        };
+        assert!(given("Path"));
+        assert_eq!(places.map(given), own);
+    }
 
     #[test]
     fn the_palette_follows_the_ansi_table() {

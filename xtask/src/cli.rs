@@ -61,7 +61,7 @@ Commands:
   check            run every check below
   check geppui     ../GeppUI is GeppUI's repository at the commit xtask/geppui-commit.txt
                    records, without uncommitted changes, with this workspace's UI framework
-                   commit; the root manifest takes the libraries from it
+                   release; the root manifest takes the libraries from it
   check policy     crate directions, manifests, lockfile sources, unsafe and FFI location
                    (the libraries' files are GeppUI's, in ../GeppUI)
   check repo       required files, licence, changelog, Markdown links, symbolic links,

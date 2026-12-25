@@ -6,7 +6,7 @@
 //! its own, whose `HEAD` is the commit [`RECORD`] holds, which has no uncommitted change and
 //! no file Git is told not to compare (assume-unchanged or skip-worktree): a build reads only
 //! a recorded commit. Its root manifest names GeppUI's repository, pins the UI framework at
-//! this workspace's commit and turns on no test-only feature for the libraries, and neither
+//! this workspace's release and turns on no test-only feature for the libraries, and neither
 //! its `src/`, nor a library's folder, nor anything under them is a symbolic link.
 //!
 //! The libraries' own rules run on GeppUI's files in the other checks: the crate directions,
@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use crate::manifest::{self, Manifest};
-use crate::policy::{UI_FRAMEWORK_CRATES, UI_FRAMEWORK_REPOSITORY};
+use crate::policy::{UI_FRAMEWORK_CRATES, framework_release};
 use crate::report::{Violation, ascii};
 use crate::tree::{Entry, Kind};
 
@@ -288,7 +288,7 @@ fn check_root_libraries(root_manifest: &str) -> Vec<Violation> {
 }
 
 /// GeppUI's root manifest names GeppUI's repository, pins the UI framework at `pin`, this
-/// workspace's commit (not compared when this workspace has none: `check policy` says why),
+/// workspace's release (not compared when this workspace has none: `check policy` says why),
 /// and turns on no test-only feature in its `[workspace.dependencies]`, which every library
 /// would take into this workspace's shipped build.
 fn check_geppui_manifest(text: &str, pin: Option<&str>) -> Vec<Violation> {
@@ -321,27 +321,17 @@ fn check_geppui_manifest(text: &str, pin: Option<&str>) -> Vec<Violation> {
         .unwrap_or_default();
     for name in UI_FRAMEWORK_CRATES {
         let entry = entries.iter().find(|entry| entry.key == name);
-        let fields = entry.and_then(|entry| manifest::inline_table(&entry.value));
-        let field = |key: &str| {
-            fields
-                .iter()
-                .flatten()
-                .find(|(field, _)| field == key)
-                .and_then(|(_, value)| manifest::string(value))
-        };
-        let message = match (entry, field("git"), field("rev")) {
+        let message = match (entry, entry.and_then(framework_release)) {
             // GeppUI's libraries need only the first framework crate.
-            (None, ..) if name != UI_FRAMEWORK_CRATES[0] => continue,
-            (Some(_), Some(url), Some(rev)) if url == UI_FRAMEWORK_REPOSITORY && rev == pin => {
-                continue;
-            }
-            (Some(_), Some(url), Some(rev)) if url == UI_FRAMEWORK_REPOSITORY => format!(
-                "`{name}` is at `rev` {rev}, this workspace pins {pin}: GeppUI and GeppIO move \
-                 to a UI framework release together"
+            (None, _) if name != UI_FRAMEWORK_CRATES[0] => continue,
+            (Some(_), Some(release)) if release == pin => continue,
+            (Some(_), Some(release)) => format!(
+                "`{name}` is at {release}, this workspace pins {pin}: GeppUI and GeppIO move to \
+                 a UI framework release together"
             ),
             _ => format!(
-                "`{name}` must come from {UI_FRAMEWORK_REPOSITORY} at this workspace's `rev` \
-                 {pin}"
+                "`{name}` must be pinned at this workspace's release, from the registry: \
+                 `{name} = \"={pin}\"`"
             ),
         };
         let violation = match entry {

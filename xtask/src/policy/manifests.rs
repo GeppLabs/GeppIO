@@ -1,7 +1,8 @@
 //! Manifest rules: the allowed tables, members taking every dependency from the workspace,
-//! exact registry pins, path dependencies inside the repository (the root manifest may also
-//! take the component libraries from GeppUI beside it, each from its one path) and the single
-//! pinned git source of the UI framework.
+//! exact registry pins, each dependency under its own name, no git source and no other registry,
+//! path dependencies inside the repository (the root manifest may also take the component
+//! libraries from GeppUI beside it, each from its one path) and the UI framework's crates at
+//! one published release.
 
 use crate::manifest::{self, Entry, Manifest};
 use crate::report::Violation;
@@ -50,8 +51,12 @@ const MEMBER_ARRAY_TABLES: &[&str] = &["bin"];
 const MEMBER_DEPENDENCY_TABLES: &[&str] =
     &["dependencies", "dev-dependencies", "build-dependencies"];
 
-/// The one git repository a dependency may come from, and the crates taken from it.
-pub const UI_FRAMEWORK_REPOSITORY: &str = "https://github.com/zed-industries/zed";
+/// The keys a dependency written as an inline table may have, beside `git`, which has a message
+/// of its own, as `package` does. Any other could take the package from a second place
+/// (`registry`, `registry-index`) or leave it out unseen (`optional`).
+const DEPENDENCY_KEYS: [&str; 5] = ["version", "path", "features", "default-features", "package"];
+
+/// The UI framework's crates: one adoption unit, always at one published release.
 pub const UI_FRAMEWORK_CRATES: [&str; 2] = ["gpui", "gpui_platform"];
 
 /// The lines of a manifest these checks cannot read.
@@ -104,12 +109,11 @@ pub(super) fn check_shape(
     violations
 }
 
-/// The root manifest. Returns its violations and the UI framework's pinned commit when the
-/// two framework crates agree on one.
+/// The root manifest. Returns its violations and the UI framework's release when its two
+/// crates are pinned at one.
 pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
     let manifest = Manifest::parse(text);
     let mut violations = check_shape(path, &manifest, ROOT_TABLES, &[]);
-    let mut revisions: Vec<(String, String)> = Vec::new();
     let entries = manifest
         .table("workspace.dependencies")
         .map(|table| table.entries.as_slice())
@@ -117,17 +121,12 @@ pub fn check_root(path: &str, text: &str) -> (Vec<Violation>, Option<String>) {
     for entry in entries {
         match manifest::string(&entry.value) {
             Some(version) => check_version(path, entry, &version, &mut violations),
-            None => check_table_dependency(
-                path,
-                "",
-                &crate::sibling::LIBRARIES,
-                entry,
-                &mut revisions,
-                &mut violations,
-            ),
+            None => {
+                check_table_dependency(path, "", &crate::sibling::LIBRARIES, entry, &mut violations)
+            }
         }
     }
-    let pin = framework_pin(path, &revisions, &mut violations);
+    let pin = framework_pin(path, entries, &mut violations);
     violations.extend(check_workspace_features(path, &manifest));
     if let Some(table) = manifest.table(UITEST_PROFILE) {
         let exact = table.entries.len() == UITEST_ENTRIES.len()
@@ -205,15 +204,14 @@ pub(super) fn check_version(
     }
 }
 
-/// A dependency written as an inline table: git, path or registry. `base` is the manifest's
-/// folder relative to the repository root; `outside` lists the only dependencies that may
-/// leave the repository, each by its name and its one path.
+/// A dependency written as an inline table: path or registry. `base` is the manifest's folder
+/// relative to the repository root; `outside` lists the only dependencies that may leave the
+/// repository, each by its name and its one path.
 pub(super) fn check_table_dependency(
     path: &str,
     base: &str,
     outside: &[(&str, &str)],
     entry: &Entry,
-    revisions: &mut Vec<(String, String)>,
     violations: &mut Vec<Violation>,
 ) {
     let name = entry.key.as_str();
@@ -231,38 +229,43 @@ pub(super) fn check_table_dependency(
             .find(|(field, _)| field == key)
             .and_then(|(_, value)| manifest::string(value))
     };
-    if let Some(url) = field("git") {
-        let mut problems = Vec::new();
-        if !UI_FRAMEWORK_CRATES.contains(&name) {
-            problems.push("only the UI framework crates may come from git".to_owned());
-        }
-        if url != UI_FRAMEWORK_REPOSITORY {
-            problems.push(format!(
-                "git source `{url}` is not {UI_FRAMEWORK_REPOSITORY}"
-            ));
-        }
-        if fields
-            .iter()
-            .any(|(key, _)| key == "branch" || key == "tag")
-        {
-            problems.push("pin by `rev` only, never by branch or tag".to_owned());
-        }
-        match field("rev") {
-            Some(rev) if is_full_commit(&rev) => {
-                if UI_FRAMEWORK_CRATES.contains(&name) {
-                    revisions.push((name.to_owned(), rev));
-                }
-            }
-            _ => problems.push("`rev` must be a full 40-character commit".to_owned()),
-        }
-        for problem in problems {
+    let has = |key: &str| fields.iter().any(|(field, _)| field == key);
+    if has("package") {
+        violations.push(Violation::at(
+            path,
+            entry.line,
+            format!(
+                "`{name}` stands for another package (`package`): a dependency has its own \
+                 name, which is the one that was reviewed"
+            ),
+        ));
+    }
+    if has("git") {
+        violations.push(Violation::at(
+            path,
+            entry.line,
+            format!(
+                "`{name}` comes from a git repository: take a published version from the \
+                 registry"
+            ),
+        ));
+        return;
+    }
+    for (key, _) in &fields {
+        // A key in quotes makes its line unreadable, which is told already.
+        let quoted = key.starts_with(['"', '\'']);
+        if !quoted && !DEPENDENCY_KEYS.contains(&key.as_str()) {
             violations.push(Violation::at(
                 path,
                 entry.line,
-                format!("`{name}`: {problem}"),
+                format!(
+                    "`{name}` has `{key}`: a dependency is named by its version or its path, \
+                     with its features"
+                ),
             ));
         }
-    } else if let Some(target) = field("path") {
+    }
+    if let Some(target) = field("path") {
         let allowed = outside
             .iter()
             .any(|(library, folder)| *library == name && *folder == target);
@@ -297,27 +300,28 @@ pub(super) fn check_table_dependency(
     }
 }
 
-fn framework_pin(
-    path: &str,
-    revisions: &[(String, String)],
-    violations: &mut Vec<Violation>,
-) -> Option<String> {
-    let mut pins: Vec<&str> = Vec::new();
+/// The release that the UI framework's crates are pinned at in `entries`.
+fn framework_pin(path: &str, entries: &[Entry], violations: &mut Vec<Violation>) -> Option<String> {
+    let mut pins: Vec<String> = Vec::new();
     for name in UI_FRAMEWORK_CRATES {
-        match revisions.iter().find(|(crate_name, _)| crate_name == name) {
-            Some((_, rev)) => pins.push(rev),
-            None => violations.push(Violation::new(
-                path,
-                format!("`{name}` must come from {UI_FRAMEWORK_REPOSITORY} at a pinned `rev`"),
-            )),
+        let entry = entries.iter().find(|entry| entry.key == name);
+        if let Some(release) = entry.and_then(framework_release) {
+            pins.push(release);
+            continue;
         }
+        let message =
+            format!("`{name}` must be pinned at a published release from the registry (`=x.y.z`)");
+        violations.push(match entry {
+            Some(entry) => Violation::at(path, entry.line, message),
+            None => Violation::new(path, message),
+        });
     }
     match pins.as_slice() {
-        [first, second] if first == second => Some((*first).to_owned()),
+        [first, second] if first == second => Some(first.clone()),
         [_, _] => {
             violations.push(Violation::new(
                 path,
-                "`gpui` and `gpui_platform` must share one `rev`",
+                "`gpui` and `gpui_platform` must be pinned at one release",
             ));
             None
         }
@@ -325,11 +329,25 @@ fn framework_pin(
     }
 }
 
-pub fn is_full_commit(rev: &str) -> bool {
-    rev.len() == 40
-        && rev
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+/// The release that `entry`, a crate of the UI framework, is pinned at: three numbers, from the
+/// registry and under the crate's own name.
+pub fn framework_release(entry: &Entry) -> Option<String> {
+    let version = match manifest::string(&entry.value) {
+        Some(version) => version,
+        None => {
+            let fields = manifest::inline_table(&entry.value)?;
+            let known = ["version", "features", "default-features"];
+            if !fields.iter().all(|(key, _)| known.contains(&key.as_str())) {
+                return None;
+            }
+            let (_, version) = fields.iter().find(|(key, _)| key == "version")?;
+            manifest::string(version)?
+        }
+    };
+    let release = version.strip_prefix('=')?;
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let parts: Vec<&str> = release.split('.').collect();
+    (parts.len() == 3 && parts.into_iter().all(number)).then(|| release.to_owned())
 }
 
 /// Whether `target`, a path from the folder `base`, never climbs above the folder `base` itself

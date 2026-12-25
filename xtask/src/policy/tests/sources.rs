@@ -63,6 +63,26 @@ fn the_engine_module_compiles_for_webassembly_only() {
     assert_eq!(check_engine_module_guard(&[]).len(), 1, "a missing root");
 }
 
+/// In `main` the guard comes before the framework, whose time library could look first.
+#[test]
+fn main_settles_the_time_zone_places_before_the_framework_starts() {
+    let main = |body: &str| {
+        let text = format!("fn main() {{\n{body}}}\n");
+        check_time_zone_guard(&[("src/geppio/src/main.rs".to_owned(), text)])
+    };
+    let guard = "    geppio_platform::environment::guard_time_zone_places();\n";
+    let start = "    gpui_platform::application().run(open);\n";
+    assert!(main(&format!("{guard}{start}")).is_empty());
+    for refused in [
+        start.to_owned(),
+        format!("{start}{guard}"),
+        format!("    // {}{start}", guard.trim_start()),
+        guard.to_owned(),
+    ] {
+        assert_eq!(main(&refused).len(), 1, "{refused}");
+    }
+}
+
 #[test]
 fn lowering_the_unsafe_lint_outside_the_platform_crate_fails() {
     let source = "#![allow(unsafe_code)]\n#[allow(dead_code, unsafe_code)]\nfn a() {}\n\

@@ -1651,8 +1651,8 @@ impl Render for Workbench {
         let catalog_track = self.edit.catalog_track.sample(now);
         self.settle_edit(now, cx);
         self.chevron.sample(now);
-        for i in 0..2 {
-            self.splitter_hover[i].sample(now);
+        for hover in &mut self.splitter_hover {
+            hover.sample(now);
         }
         let rail_scrolling = self.rail_autoscroll(cx);
         self.panels_focus(window, cx);

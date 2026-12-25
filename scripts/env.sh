@@ -29,6 +29,9 @@ export CARGO_NET_GIT_FETCH_WITH_CLI=true
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 export CARGO_INCREMENTAL=0
 export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
+# Without these two, the UI framework's build compiles the shaders of its own package, with the
+# compiler of the Windows SDK.
+unset GPUI_SHADERS_DIR GPUI_FXC_PATH
 _geppio_host="$(rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
 if [ "$_geppio_host" != "x86_64-pc-windows-msvc" ]; then
   echo "scripts/env.sh: expected the x86_64-pc-windows-msvc toolchain, found '${_geppio_host:-none}'." >&2

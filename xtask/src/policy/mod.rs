@@ -21,7 +21,7 @@ mod sources;
 
 pub use engine::{ENGINE_MODULE_MANIFEST, ENGINE_MODULE_MEMBERS};
 pub use manifests::{
-    UI_FRAMEWORK_CRATES, UI_FRAMEWORK_REPOSITORY, check_lines, check_workspace_features,
+    UI_FRAMEWORK_CRATES, check_lines, check_workspace_features, framework_release,
 };
 pub use sources::SOURCE_FOLDERS;
 
@@ -53,7 +53,7 @@ pub struct Inputs<'a> {
     pub rust_sources: &'a [(String, String)],
 }
 
-/// The UI framework's commit the root manifest pins, when its two crates agree on one.
+/// The UI framework's release, when its two crates are pinned at one in the root manifest.
 pub fn framework_pin(root_manifest: &str) -> Option<String> {
     manifests::check_root(ROOT_MANIFEST, root_manifest).1
 }
@@ -138,6 +138,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
     }
     violations.extend(purity::check_roots(inputs.rust_sources));
     violations.extend(sources::check_engine_module_guard(inputs.rust_sources));
+    violations.extend(sources::check_time_zone_guard(inputs.rust_sources));
     violations.extend(purity::check_build_scripts(
         inputs.entries,
         inputs.member_manifests,

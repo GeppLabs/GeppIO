@@ -1,11 +1,11 @@
 use super::super::manifests::*;
 use super::messages;
 
-const PIN: &str = "0123456789abcdef0123456789abcdef01234567";
-const OTHER_PIN: &str = "fedcba9876543210fedcba9876543210fedcba98";
+const PIN: &str = "1.2.3";
+const OTHER_PIN: &str = "1.2.4";
 
-fn framework(name: &str, rev: &str) -> String {
-    format!("{name} = {{ git = \"{UI_FRAMEWORK_REPOSITORY}\", rev = \"{rev}\" }}\n")
+fn framework(name: &str, release: &str) -> String {
+    format!("{name} = \"={release}\"\n")
 }
 
 /// A root manifest whose dependency table holds both framework crates and `dependencies`.
@@ -126,36 +126,121 @@ fn the_root_takes_only_the_libraries_from_geppui_beside_it() {
 }
 
 #[test]
-fn git_dependencies_are_only_the_pinned_framework() {
-    let text = format!(
-        "[workspace.dependencies]\n{}gpui_platform = {{ git = \"https://example.org/fork\", rev = \
-         \"{PIN}\" }}\nother = {{ git = \"{UI_FRAMEWORK_REPOSITORY}\", rev = \"{PIN}\" }}\n",
-        framework("gpui", "abc123"),
+fn nothing_comes_from_a_git_repository() {
+    let text = root(
+        "tool = { git = \"https://example.org/tool\", rev = \"0123456\" }\n\
+         both = { git = \"https://example.org/both\", version = \"=1.0.0\" }\n",
+        "",
     );
-    let (violations, pin) = check_root("Cargo.toml", &text);
-    let found = messages(&violations);
-    assert_eq!(pin, None);
-    assert_eq!(found.len(), 4, "{found:#?}");
-    assert!(found[0].contains("`gpui`: `rev` must be a full 40-character commit"));
-    assert!(found[1].contains("git source `https://example.org/fork` is not"));
-    assert!(found[2].contains("`other`: only the UI framework crates may come from git"));
-    assert!(found[3].contains("`gpui` must come from"));
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &text).0),
+        [(13, "tool"), (14, "both")].map(|(line, name)| format!(
+            "Cargo.toml: line {line}: `{name}` comes from a git repository: take a published \
+             version from the registry"
+        ))
+    );
 }
 
+/// Another registry is another source, whatever name the manifest gives it, and no other key
+/// passes unseen.
 #[test]
-fn branch_pins_and_split_revisions_fail() {
-    let text = format!(
-        "[workspace.dependencies]\ngpui = {{ git = \"{UI_FRAMEWORK_REPOSITORY}\", branch = \"main\", \
-         rev = \"{PIN}\" }}\n{}",
-        framework("gpui_platform", OTHER_PIN),
+fn a_dependency_is_named_by_its_version_or_its_path() {
+    let text = root(
+        "one = { version = \"=1.0.0\", registry = \"other\" }\n\
+         two = { version = \"=1.0.0\", registry-index = \"https://example.org/index\" }\n\
+         three = { path = \"src/three\", registry = \"other\", optional = true }\n",
+        "",
     );
-    let (violations, pin) = check_root("Cargo.toml", &text);
-    let found = messages(&violations);
+    let refused = |line: usize, name: &str, key: &str| {
+        format!(
+            "Cargo.toml: line {line}: `{name}` has `{key}`: a dependency is named by its version \
+             or its path, with its features"
+        )
+    };
+    assert_eq!(
+        messages(&check_root("Cargo.toml", &text).0),
+        [
+            refused(13, "one", "registry"),
+            refused(14, "two", "registry-index"),
+            refused(15, "three", "registry"),
+            refused(15, "three", "optional"),
+        ]
+    );
+}
+
+/// The two crates of the framework are at one release: three numbers, from the registry, under
+/// their own names.
+#[test]
+fn the_framework_is_at_one_published_release() {
+    let with = |gpui: &str| {
+        let text = format!(
+            "[workspace.dependencies]\n{gpui}\n{}",
+            framework("gpui_platform", PIN)
+        );
+        let (violations, pin) = check_root("Cargo.toml", &text);
+        (messages(&violations), pin)
+    };
+    for allowed in [
+        "gpui = \"=1.2.3\"",
+        "gpui = { version = \"=1.2.3\", default-features = false, features = [\"x\"] }",
+    ] {
+        assert_eq!(with(allowed), (Vec::new(), Some(PIN.to_owned())));
+    }
+    let unpinned = "Cargo.toml: line 2: `gpui` must be pinned at a published release from the \
+                    registry (`=x.y.z`)";
+    for refused in [
+        "gpui = \"=1.2.3-pre.1\"",
+        "gpui = \"=1.2\"",
+        "gpui = \"=1.2.3.4\"",
+        "gpui = \"=1.2.*\"",
+        "gpui = \"1.2.3\"",
+        "gpui = { version = \"1.2.3\" }",
+        "gpui = { features = [\"x\"] }",
+        "gpui = { git = \"https://example.org/gpui\", version = \"=1.2.3\" }",
+        "gpui = { path = \"src/gpui\", version = \"=1.2.3\" }",
+        "gpui = { package = \"gpui-fork\", version = \"=1.2.3\" }",
+        "gpui = { registry = \"other\", version = \"=1.2.3\" }",
+    ] {
+        let (found, pin) = with(refused);
+        assert_eq!(
+            found.last().map(String::as_str),
+            Some(unpinned),
+            "{refused}"
+        );
+        assert_eq!(pin, None, "{refused}");
+    }
+    let (found, pin) = with("");
+    assert_eq!(
+        found,
+        ["Cargo.toml: `gpui` must be pinned at a published release from the registry (`=x.y.z`)"]
+    );
     assert_eq!(pin, None);
+    let (found, pin) = with(&framework("gpui", OTHER_PIN));
+    assert_eq!(
+        found,
+        ["Cargo.toml: `gpui` and `gpui_platform` must be pinned at one release"]
+    );
+    assert_eq!(pin, None);
+}
+
+/// A dependency under another name would pass every rule that goes by the names.
+#[test]
+fn a_dependency_has_its_own_name() {
+    let text = root(
+        "regex = { package = \"other\", version = \"=1.0.0\" }\n\
+         a = { package = \"b\", path = \"src/b\" }\n",
+        "",
+    );
+    let found = messages(&check_root("Cargo.toml", &text).0);
     assert_eq!(found.len(), 2, "{found:#?}");
-    assert!(found[0].contains("pin by `rev` only"));
-    assert!(found[1].contains("must share one `rev`"));
-    assert!(!is_full_commit(&PIN.to_uppercase()));
+    assert!(
+        found[0].starts_with("Cargo.toml: line 13: `regex` stands for another package (`package`)"),
+        "{found:#?}"
+    );
+    assert!(
+        found[1].starts_with("Cargo.toml: line 14: `a` stands for another package"),
+        "{found:#?}"
+    );
 }
 
 const MEMBER: &str = "[package]\nname = \"a\"\nversion.workspace = true\n\n[[bin]]\nname = \"a\"\n\
@@ -263,8 +348,8 @@ fn the_workspace_turns_on_no_test_only_feature() {
         "{found:#?}"
     );
     let framework = root("", "").replace(
-        &format!("rev = \"{PIN}\" }}\ngpui_platform"),
-        &format!("rev = \"{PIN}\", features = [\"test-support\"] }}\ngpui_platform"),
+        &framework("gpui", PIN),
+        &format!("gpui = {{ version = \"={PIN}\", features = [\"test-support\"] }}\n"),
     );
     let found = messages(&check_root("Cargo.toml", &framework).0);
     assert_eq!(found.len(), 1, "{found:#?}");

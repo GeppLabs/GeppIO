@@ -1,8 +1,9 @@
 //! Rules over Rust sources and the tree: `unsafe` and FFI only in the platform crate, the
 //! terminal emulator crate's process and event-loop modules never named, the model naming
 //! only the size limits and file names of the path authority, the interface's messages said
-//! through the library's one way, and no cargo configuration directory. The pure crates' rules
-//! are in `purity`, the record types' in `records`.
+//! through the library's one way, what `main` settles before the UI framework starts, and no
+//! cargo configuration directory. The pure crates' rules are in `purity`, the record types' in
+//! `records`.
 
 use crate::report::Violation;
 use crate::rust_source::{self, find_word, is_identifier_char, line_of};
@@ -68,6 +69,11 @@ const INTERFACE_SOURCES: &str = "src/geppio/src/";
 const MESSAGE_ROLES: [&str; 2] = ["Status", "Alert"];
 /// The method that gives an element the setting alone.
 const MESSAGE_SETTING: &str = "accessible_live";
+
+/// The application's start, and the two names [`check_time_zone_guard`] looks for in it.
+const APPLICATION_MAIN: &str = "src/geppio/src/main.rs";
+const TIME_ZONE_GUARD: &str = "guard_time_zone_places";
+const FRAMEWORK_PLATFORM: &str = "gpui_platform";
 
 /// `unsafe`, `extern "ABI"`, `#[link...]`, `no_mangle`, `export_name`, `global_asm` and a lint
 /// attribute that allows, warns or expects `unsafe_code`, outside the platform crate (and the
@@ -185,6 +191,34 @@ pub fn check_engine_module_guard(sources: &[(String, String)]) -> Vec<Violation>
         format!(
             "the engine module's root must refuse every target but WebAssembly with `{}` and `{}`",
             ENGINE_MODULE_GUARD[0], ENGINE_MODULE_GUARD[1]
+        ),
+    )]
+}
+
+/// The application's `main` settles where the UI framework's time library looks for files
+/// (`geppio_platform::environment`) before it starts the framework. No test looks at the
+/// environment of the started program, so none would miss the call.
+pub fn check_time_zone_guard(sources: &[(String, String)]) -> Vec<Violation> {
+    let guarded = sources
+        .iter()
+        .find(|(path, _)| path == APPLICATION_MAIN)
+        .is_some_and(|(_, text)| {
+            let code = rust_source::strip(text);
+            let tokens = tokens(&code);
+            let first = |wanted: &str| tokens.iter().position(|(_, token)| *token == wanted);
+            match (first(TIME_ZONE_GUARD), first(FRAMEWORK_PLATFORM)) {
+                (Some(guard), Some(start)) => guard < start,
+                _ => false,
+            }
+        });
+    if guarded {
+        return Vec::new();
+    }
+    vec![Violation::new(
+        APPLICATION_MAIN,
+        format!(
+            "`main` must call `{TIME_ZONE_GUARD}` before it names `{FRAMEWORK_PLATFORM}`: the \
+             framework's time library may otherwise open a file another account chose"
         ),
     )]
 }

@@ -7,26 +7,27 @@
       "machine": "an 8-core desktop, Windows 11",
       "t5": {
         "taken": {
-          "date": "2026-12-09",
-          "version": "0.2.0-beta.51",
-          "commit": "be2b8fac978d069a8290727ba52c03eaede629402cf0bdf06ad6d45635637c7f",
+          "date": "2026-12-25",
+          "version": "0.2.0-beta.92",
+          "commit": "bdeaf7220cdf5143becdae1341f79f2f2674ef505011b46e8ae8d37f6e12d4fa with the change of framework of 0.2.0-beta.94 (Issue 63) in a copy",
           "build": "perf",
-          "value": "the median of 3 full runs of scripts/uitest.sh perf, one launch per state in each"
+          "value": "the median of 3 runs of the runner's perf t5-memory-empty t5-memory-documents t5-memory-explorer t7-rest t7-rest-motion t7-rest-code, one launch per state in each, in turns with the same version without the change"
         },
         "conditions": {
-          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "ui_framework_version": "0.3.0",
           "window": "1280x800",
           "scale": 1.0,
           "reduced_motion": true,
           "language": "pt-BR",
           "theme": "light",
           "windows_build": "10.0.26200",
-          "note": "The optimised test build carries the automation channel and its element record, and its UI framework compiles its shaders when it starts; a different framework revision, graphics adapter, graphics driver or Windows build makes a measurement not comparable. The graphics adapter and driver were not recorded with this baseline: it is taken again when the runner records them."
+          "load_percent": "8 to 58 at the start and end of the runs",
+          "note": "The optimised test build carries the automation channel and its element record, and its UI framework brings its shaders compiled; a different framework version, graphics adapter, graphics driver or Windows build makes a measurement not comparable. The graphics adapter and driver were not recorded with this baseline: it is taken again when the runner records them."
         },
         "private_bytes": {
-          "t5-memory-empty": 89886720,
-          "t5-memory-documents": 119898112,
-          "documents-less-empty": 30011392
+          "t5-memory-empty": 87719936,
+          "t5-memory-documents": 120238080,
+          "documents-less-empty": 32518144
         }
       },
       "git-save": {
@@ -1426,49 +1427,49 @@
       },
       "t5-explorer": {
         "taken": {
-          "date": "2026-12-24",
-          "version": "0.2.0-beta.83",
-          "commit": "0a3e5b681cb17135c8cc5e6310468eb12836536de6f2a514d348f625cbe16b32 with the change of 0.2.0-beta.83 in the worktree",
+          "date": "2026-12-25",
+          "version": "0.2.0-beta.92",
+          "commit": "bdeaf7220cdf5143becdae1341f79f2f2674ef505011b46e8ae8d37f6e12d4fa with the change of framework of 0.2.0-beta.94 (Issue 63) in a copy",
           "build": "perf",
-          "value": "the median of 3 runs of scripts/uitest.sh perf t2-explorer-folder t5-memory-explorer t-explorer-ceiling, one launch with the empty project and one with the memory project in each"
+          "value": "the median of 3 runs, those of the entry t5, one launch with the empty project and one with the memory project in each"
         },
         "conditions": {
-          "ui_framework_revision": "610ea4b8de1c6e887f03563f067278002f41256e",
+          "ui_framework_version": "0.3.0",
           "window": "1280x800",
           "scale": 1.0,
           "reduced_motion": true,
           "language": "pt-BR",
           "theme": "light",
           "windows_build": "10.0.26200",
-          "load_percent": "11 to 42 at the start and end of the runs",
+          "load_percent": "8 to 58 at the start and end of the runs",
           "note": "Private bytes at rest in GeppIO Code. The project is a folder of the system's temp folder; a node's bytes do not depend on how deep it is."
         },
         "t5-memory-explorer": {
           "private_bytes_empty": [
-            90595328,
-            91910144,
-            90996736
+            91426816,
+            92712960,
+            92016640
           ],
           "private_bytes_one": [
-            96100352,
-            97808384,
-            96149504
+            99311616,
+            99467264,
+            98623488
           ],
           "private_bytes_all": [
-            105119744,
-            106553344,
-            105054208
+            106627072,
+            104869888,
+            107683840
           ],
           "nodes_one": 25003,
           "nodes_all": 99997,
           "median_private_bytes": {
-            "empty": 90996736,
-            "one": 96149504,
-            "all": 105119744
+            "empty": 92016640,
+            "one": 99311616,
+            "all": 106627072
           },
           "bytes_per_node": {
-            "one": 206,
-            "all": 141
+            "one": 292,
+            "all": 146
           },
           "fixture": "an empty project; four folders of 24,998 empty files, one open, then all four"
         }

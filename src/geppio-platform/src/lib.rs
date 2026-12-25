@@ -20,6 +20,9 @@
 //! - [`dialogs`]: modal task dialogs and the window that owns them.
 //! - [`system`]: the display language, the reduced-motion setting, local time and the
 //!   current thread's stack limit.
+//! - [`environment`]: the variables the process adds to its own environment, so that the UI
+//!   framework's time library opens no file another account chose, and what a program it
+//!   starts inherits.
 //! - [`process`]: child processes with explicit handles and environment; whether they end
 //!   with their owner is the caller's explicit choice.
 //! - [`pty`]: the terminal's pseudoconsole and its shell.
@@ -55,6 +58,7 @@ pub mod clock;
 pub mod dialogs;
 pub mod digest;
 pub mod engine;
+pub mod environment;
 pub mod files;
 pub mod identity;
 pub mod listing;

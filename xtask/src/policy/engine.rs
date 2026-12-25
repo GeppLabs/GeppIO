@@ -47,18 +47,10 @@ pub fn check_root(text: &str) -> Vec<Violation> {
         .table("workspace.dependencies")
         .map(|table| table.entries.as_slice())
         .unwrap_or_default();
-    let mut revisions = Vec::new();
     for entry in entries {
         match manifest::string(&entry.value) {
             Some(version) => check_version(path, entry, &version, &mut violations),
-            None => check_table_dependency(
-                path,
-                ENGINE_MODULE_FOLDER,
-                &[],
-                entry,
-                &mut revisions,
-                &mut violations,
-            ),
+            None => check_table_dependency(path, ENGINE_MODULE_FOLDER, &[], entry, &mut violations),
         }
     }
     violations

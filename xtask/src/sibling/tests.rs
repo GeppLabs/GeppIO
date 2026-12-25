@@ -2,15 +2,15 @@ use super::*;
 
 const COMMIT: &str = "b677ac17f01bc52330757a5b32422a7744b2d9263bf5abcf3a56e36698a7dc67";
 const OTHER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-const PIN: &str = "0123456789abcdef0123456789abcdef01234567";
-const OTHER_PIN: &str = "fedcba9876543210fedcba9876543210fedcba98";
+const PIN: &str = "1.2.3";
+const OTHER_PIN: &str = "1.2.4";
 
 fn record(commit: &str) -> String {
     format!("# The GeppUI commit.\n# Another comment.\n{commit}\n")
 }
 
-fn framework(name: &str, rev: &str) -> String {
-    format!("{name} = {{ git = \"{UI_FRAMEWORK_REPOSITORY}\", rev = \"{rev}\" }}\n")
+fn framework(name: &str, release: &str) -> String {
+    format!("{name} = \"={release}\"\n")
 }
 
 /// This workspace's root manifest: the framework at `PIN` and the libraries from `folders`.
@@ -31,7 +31,7 @@ fn clean_root() -> String {
     root_manifest(LIBRARIES.map(|(_, folder)| folder))
 }
 
-/// GeppUI's root manifest: its repository and the framework's first crate at `rev`.
+/// GeppUI's root manifest: its repository and the lines of its dependencies.
 fn geppui_manifest(repository: &str, dependencies: &str) -> String {
     format!(
         "[workspace]\nmembers = [\"src/geppui\"]\n\n[workspace.package]\nversion = \"0.1.0\"\n\
@@ -98,7 +98,7 @@ impl Case {
 #[test]
 fn geppui_at_the_recorded_commit_passes() {
     assert_eq!(Case::clean().run(), Vec::<String>::new());
-    // The second framework crate may be there too, at the same commit.
+    // The second framework crate may be there too, at the same release.
     let both = Case {
         geppui: Some(geppui_manifest(
             REPOSITORY,
@@ -216,7 +216,7 @@ fn uncommitted_changes_fail() {
 }
 
 #[test]
-fn a_different_framework_commit_fails() {
+fn a_different_framework_release_fails() {
     let case = Case {
         geppui: Some(geppui_manifest(REPOSITORY, &framework("gpui", OTHER_PIN))),
         ..Case::clean()
@@ -224,8 +224,8 @@ fn a_different_framework_commit_fails() {
     assert_eq!(
         case.run(),
         vec![format!(
-            "../GeppUI/Cargo.toml: line 9: `gpui` is at `rev` {OTHER_PIN}, this workspace pins \
-             {PIN}: GeppUI and GeppIO move to a UI framework release together"
+            "../GeppUI/Cargo.toml: line 9: `gpui` is at {OTHER_PIN}, this workspace pins {PIN}: \
+             GeppUI and GeppIO move to a UI framework release together"
         )]
     );
     let platform = Case {
@@ -242,13 +242,13 @@ fn a_different_framework_commit_fails() {
     let found = platform.run();
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
-        found[0].contains("line 10: `gpui_platform` is at `rev`"),
+        found[0].contains("line 10: `gpui_platform` is at 1.2.4, this workspace pins"),
         "{found:#?}"
     );
 }
 
 #[test]
-fn the_framework_must_come_from_its_repository_in_geppui() {
+fn geppui_takes_the_framework_from_the_registry() {
     let missing = Case {
         geppui: Some(geppui_manifest(REPOSITORY, "")),
         ..Case::clean()
@@ -256,21 +256,21 @@ fn the_framework_must_come_from_its_repository_in_geppui() {
     assert_eq!(
         missing.run(),
         vec![format!(
-            "../GeppUI/Cargo.toml: `gpui` must come from {UI_FRAMEWORK_REPOSITORY} at this \
-             workspace's `rev` {PIN}"
+            "../GeppUI/Cargo.toml: `gpui` must be pinned at this workspace's release, from the \
+             registry: `gpui = \"={PIN}\"`"
         )]
     );
     let fork = Case {
         geppui: Some(geppui_manifest(
             REPOSITORY,
-            &format!("gpui = {{ git = \"https://example.org/fork\", rev = \"{PIN}\" }}\n"),
+            &format!("gpui = {{ package = \"gpui-fork\", version = \"={PIN}\" }}\n"),
         )),
         ..Case::clean()
     };
     let found = fork.run();
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
-        found[0].contains("line 9: `gpui` must come from"),
+        found[0].contains("line 9: `gpui` must be pinned at this workspace's release"),
         "{found:#?}"
     );
     // Without a pin of its own in this workspace (`check policy` says why), nothing is compared.
@@ -443,9 +443,8 @@ fn geppui_turns_on_no_test_only_feature_for_its_libraries() {
         geppui: Some(geppui_manifest(
             REPOSITORY,
             &format!(
-                "gpui = {{ git = \"{UI_FRAMEWORK_REPOSITORY}\", rev = \"{PIN}\", features = \
-                 [\"test-support\"] }}\ngeppui = {{ path = \"src/geppui\", features = \
-                 [\"automation\"] }}\n"
+                "gpui = {{ version = \"={PIN}\", features = [\"test-support\"] }}\n\
+                 geppui = {{ path = \"src/geppui\", features = [\"automation\"] }}\n"
             ),
         )),
         ..Case::clean()

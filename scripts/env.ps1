@@ -29,6 +29,9 @@ $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
 if (-not $env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '4' }
 $env:CARGO_INCREMENTAL = '0'
 if (-not $env:RUST_TEST_THREADS) { $env:RUST_TEST_THREADS = '2' }
+# Without these two, the UI framework's build compiles the shaders of its own package, with the
+# compiler of the Windows SDK.
+Remove-Item Env:GPUI_SHADERS_DIR, Env:GPUI_FXC_PATH -ErrorAction SilentlyContinue
 $geppioHost = ''
 if (Get-Command rustc -ErrorAction SilentlyContinue) {
     $geppioHost = ((rustc -vV) | Where-Object { $_ -like 'host: *' }) -replace '^host: ', ''

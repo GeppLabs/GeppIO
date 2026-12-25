@@ -2,6 +2,20 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.94
+
+- GeppIO draws its window with a newer version of its UI framework, the published 0.3.0. The screens stay as they were, but for these details.
+- Hebrew and Arabic words are drawn from the right to the left, as they are read, and several in a row stand in that order too, with the numbers and the signs between them. Before, all letters stood from the left to the right. In the editor and in a text field the caret, a press and what is chosen follow the letters. The terminal draws each of these letters in its own column, in the order in which it was written: the cursor stands on its letter and the rest of the line in its columns, which they did not after such a word before. Arabic letters are no longer joined there. Not right yet with such words: in a search result the colour behind what was found can be missing, and in Git's comparison a word of which only a part changed has its letters out of order, and a number after such a word can have its digits in two places.
+- Some characters turn the direction of the text after them without being seen. They did nothing before; with this version of the framework they work. The editor and a text field show such a character as a mark, �, and the terminal leaves it out, so that it turns nothing there. In the names of files, in the search results, in Git's lists and in messages they turn the text for now.
+- When the mouse wheel turns before a tooltip came, the tooltip does not come any more over what has scrolled.
+- A search result that starts with a tab starts further to the left, and a name that is cut to fit is never cut inside an emoji.
+- Text of several lines copied in GeppIO reaches other programs with the line breaks of Windows. A window closed by its button, by Alt+F4 or from the taskbar leaves the screen when the writes to the disk have ended, after 2 seconds at most; before, it left first.
+- At 200 % of the display's scale, and at 150 % with the interface at 125 %, the round picture of the profile had a thin grey line at four places of its edge; the ones at the top and at the left are gone.
+- It opens sooner: on one computer the window was on screen 0.25 s after the start, and with the framework of before 0.34 s (medians of 12 launches). In timed runs of the test build a frame takes less time while a widget is dragged, and a typical one while a project of some 4,000 entries scrolls in the Explorer. A folder of 20,000 files, typing, opening a file and the memory in use show no clear difference. The program is 0.9 MB larger, 26 MB in all.
+- Every package of another project that GeppIO is built from comes from the crates.io registry now, and none from a git repository. The first build of a clone no longer fetches six git repositories, about half a gigabyte on the disk of one computer; the packages that came in their place are 17 MB to download.
+- While a screen reader is connected, the framework writes down the time of every frame and may look for time zone files at the root of the disk, where another account of the computer could have put one. GeppIO keeps it from looking there, unless a variable the person set sends it.
+- The rest is repository tooling: the checks refuse any git source, any registry but crates.io, a second copy of the framework and a version that differs from the one GeppUI takes. Building GeppIO needs Rust 1.100.0 now; before, 1.98.1.
+
 ## 0.2.0-beta.93
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.

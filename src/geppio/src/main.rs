@@ -139,6 +139,8 @@ fn main() {
     // The start of the application, for the channel's `stats` (automation builds only).
     #[cfg(feature = "automation")]
     channel::paint::started();
+    // Before the framework's time library can look for its files.
+    geppio_platform::environment::guard_time_zone_places();
     let options = Options::from_env(
         |key| std::env::var(key).ok(),
         &std::env::temp_dir(),
@@ -203,24 +205,28 @@ fn main() {
             #[cfg(feature = "automation")]
             let channel_profile = channel::profile_for(&options);
             let options = options.clone();
-            let opened = cx.open_window(window, move |window, cx| {
+            let opening = cx.open_window(window, move |window, cx| {
                 cx.new(|cx| Workbench::new(&options, window, cx))
             });
-            match opened {
-                Ok(_window) => {
-                    #[cfg(feature = "automation")]
-                    if let Some(profile) = channel_profile {
-                        channel::start(profile, _window, cx);
+            cx.spawn(async move |cx| {
+                let opened = opening.await;
+                cx.update(|cx| match opened {
+                    Ok(_window) => {
+                        #[cfg(feature = "automation")]
+                        if let Some(profile) = channel_profile {
+                            channel::start(profile, _window, cx);
+                        }
+                        cx.activate(true);
+                        if crash_test {
+                            crash::test_panic();
+                        }
                     }
-                    cx.activate(true);
-                    if crash_test {
-                        crash::test_panic();
+                    Err(error) => {
+                        crash::window_failed(&error.to_string());
+                        cx.quit();
                     }
-                }
-                Err(error) => {
-                    crash::window_failed(&error.to_string());
-                    cx.quit();
-                }
-            }
+                });
+            })
+            .detach();
         });
 }

@@ -1,25 +1,24 @@
 use super::super::lockfiles::*;
-use super::super::manifests::UI_FRAMEWORK_REPOSITORY;
 use super::messages;
 
-const PIN: &str = "0123456789abcdef0123456789abcdef01234567";
-const OTHER_PIN: &str = "fedcba9876543210fedcba9876543210fedcba98";
+const PIN: &str = "1.2.3";
 
 fn package(name: &str, source: &str) -> String {
     format!("[[package]]\nname = \"{name}\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n\n")
 }
 
-fn framework_source(rev: &str) -> String {
-    format!("git+{UI_FRAMEWORK_REPOSITORY}?rev={rev}#{rev}")
+/// A crate of the UI framework at `release`, from the registry.
+fn framework(name: &str, release: &str) -> String {
+    package(name, REGISTRY_SOURCE).replace("1.0.0", release)
 }
 
 #[test]
-fn registry_and_allowed_git_sources_pass() {
+fn packages_of_the_registry_and_of_the_repository_pass() {
     let text = format!(
         "version = 4\n\n[[package]]\nname = \"member\"\nversion = \"0.1.0\"\n\n{}{}{}",
         package("serde", REGISTRY_SOURCE),
-        package("gpui", &framework_source(PIN)),
-        package("other", &format!("git+{}?rev=1#1", GIT_SOURCES[1])),
+        framework("gpui", PIN),
+        framework("gpui_platform", PIN),
     );
     assert!(check_lockfile("Cargo.lock", &text, Some(PIN)).is_empty());
 }
@@ -30,42 +29,93 @@ fn other_registries_and_repositories_fail() {
         "{}{}{}{}",
         package("a", "sparse+https://index.crates.io/"),
         package("b", "registry+https://example.org/index"),
-        package(
-            "c",
-            &format!("git+https://example.org/fork?rev={PIN}#{PIN}")
-        ),
+        package("c", "git+https://example.org/fork?rev=0123456#0123456"),
         "[[package]]\nname = \"d\"\nsource = unquoted\n",
     );
-    let found = messages(&check_lockfile("Cargo.lock", &text, Some(PIN)));
-    assert_eq!(
-        found,
-        vec![
-            "Cargo.lock: line 4: source `sparse+https://index.crates.io/` is not allowed",
-            "Cargo.lock: line 9: source `registry+https://example.org/index` is not allowed",
-            "Cargo.lock: line 14: git source `https://example.org/fork` is not in the allowed list",
-            "Cargo.lock: line 18: unreadable `source`",
-        ]
-    );
+    let refused = |line: usize, source: &str| {
+        format!(
+            "Cargo.lock: line {line}: source `{source}` is not allowed: every package comes \
+             from the crates.io registry"
+        )
+    };
+    // With no release to compare, the sources are checked as before.
+    for pin in [Some(PIN), None] {
+        assert_eq!(
+            messages(&check_lockfile("Cargo.lock", &text, pin)),
+            [
+                refused(4, "sparse+https://index.crates.io/"),
+                refused(9, "registry+https://example.org/index"),
+                refused(14, "git+https://example.org/fork?rev=0123456#0123456"),
+                "Cargo.lock: line 18: unreadable `source`".to_owned(),
+            ]
+        );
+    }
 }
 
+/// Cargo reads more spellings than it writes. In one of those a source would pass unseen, so a
+/// line of any other form fails.
 #[test]
-fn the_framework_source_carries_exactly_the_pinned_commit() {
-    let moved = package("gpui", &framework_source(OTHER_PIN));
-    let found = messages(&check_lockfile("Cargo.lock", &moved, Some(PIN)));
-    assert_eq!(found.len(), 1);
-    assert!(found[0].contains("is not at the pinned commit"));
-
-    let mixed = package(
-        "gpui",
-        &format!("git+{UI_FRAMEWORK_REPOSITORY}?rev={PIN}#{OTHER_PIN}"),
+fn a_line_cargo_does_not_write_fails() {
+    let clean = format!(
+        "# A comment.\nversion = 4\n\n{}[[package]]\nname = \"b\"\nversion = \"1.0.0\"\n\
+         checksum = \"0123\"\ndependencies = [\n \"a\",\n \"c 1.0.0\",\n]\n",
+        package("a", REGISTRY_SOURCE),
     );
-    assert_eq!(check_lockfile("Cargo.lock", &mixed, Some(PIN)).len(), 1);
+    assert!(check_lockfile("Cargo.lock", &clean, Some(PIN)).is_empty());
+    let lines = clean.lines().count();
+    for refused in [
+        "source=\"git+https://example.org/fork#0123456\"",
+        " source = \"git+https://example.org/fork#0123456\"",
+        "source  = \"git+https://example.org/fork#0123456\"",
+        "\"source\" = \"git+https://example.org/fork#0123456\"",
+        "'source' = 'git+https://example.org/fork#0123456'",
+        "package = [{ name = \"a\", version = \"1.0.0\" }]",
+        "package.source = \"git+https://example.org/fork#0123456\"",
+        "[[ package ]]",
+        "[package]",
+        "[[patch.unused]]",
+        "[metadata]",
+        "replace = \"a 1.0.0\"",
+        "dependencies = [\"a\"]",
+        " \"a\", source = \"git+https://example.org/fork#0123456\",",
+        "name = 'a'",
+        "name = \"a\" # comment",
+        "version = 3",
+    ] {
+        let text = format!("{clean}{refused}\n");
+        assert_eq!(
+            messages(&check_lockfile("Cargo.lock", &text, Some(PIN))),
+            [format!(
+                "Cargo.lock: line {}: `{refused}` is not a line cargo writes in a lockfile: the \
+                 rules read only its own layout",
+                lines + 1
+            )]
+        );
+    }
+}
 
-    let branch = package(
-        "gpui",
-        &format!("git+{UI_FRAMEWORK_REPOSITORY}?branch=main#{PIN}"),
+/// A second release of the framework in a lockfile is a second copy of it in the program.
+#[test]
+fn a_lockfile_has_one_copy_of_the_framework() {
+    let text = format!(
+        "{}{}{}",
+        framework("gpui", PIN),
+        framework("gpui", "1.2.4"),
+        framework("gpui_platform", "1.1.0"),
     );
-    assert_eq!(check_lockfile("Cargo.lock", &branch, Some(PIN)).len(), 1);
+    let second = |line: usize, name: &str, release: &str| {
+        format!(
+            "Cargo.lock: line {line}: `{name}` is at {release}, the root manifest pins 1.2.3: a \
+             program has one copy of the UI framework"
+        )
+    };
+    assert_eq!(
+        messages(&check_lockfile("Cargo.lock", &text, Some(PIN))),
+        [
+            second(6, "gpui", "1.2.4"),
+            second(11, "gpui_platform", "1.1.0")
+        ]
+    );
 }
 
 /// The application's lockfile holds no crate that compiles WebAssembly to machine code; the
