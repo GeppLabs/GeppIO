@@ -19,11 +19,11 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.104"
+version = "0.2.0-beta.105"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-rust-version = "1.100"
+rust-version = "1.101"
 repository = "https://github.com/GeppLabs/GeppIO"
 
 # Every direct dependency is individually approved by the owner (AGENTS.md, "Security and

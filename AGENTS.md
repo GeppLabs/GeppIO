@@ -27,7 +27,7 @@ GeppIO describes itself in its own terms. Do not name, compare with or credit ot
 
 Keep secrets outside the workspace and logs. Use disposable profiles and ignored `.local/` diagnostics. The application uses only its own data folder (`%APPDATA%\GeppLabs\GeppIO`). Preserve sandbox, grant and approval boundaries. Expanding native or plugin permissions, accounts, telemetry, persistent services or external integrations requires separate scope and threat review.
 
-Prefer project-owned components. Obtain individual owner approval before adopting a new external library, tool or CI action. Review provenance, license, alternatives, cost and supply chain first. Existing dependencies retain their approved scope. The UI framework (GPUI) is pinned to one upstream release; upgrades go from one stable release to another, each in its own Issue.
+Prefer project-owned components. Obtain individual owner approval before adopting a new external library, tool or CI action. Review provenance, license, alternatives, cost and supply chain first. Existing dependencies retain their approved scope. The UI framework (GPUI) is pinned to one upstream release; upgrades go from one stable release to another, each in its own Issue. Rust follows its newest stable version, never a beta or nightly one: GeppUI and GeppIO take each new version in a small delivery of its own, with every test, and need no approval for it.
 
 ## Work and delivery
 

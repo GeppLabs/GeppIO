@@ -21,9 +21,11 @@
 //!   runs; it compares neither the patch release nor the compiler's Spectre settings. That the
 //!   artefact is this exact release's output, with [`config`] and its Spectre mitigations on,
 //!   rests on the pin and on the reproduction that rebuilds it from its sources.
-//! - One input of the module is not rebuilt from source: the C library's object code
+//! - Two inputs of the module are not rebuilt from source: the C library's object code
 //!   (`libc.a`, built for WebAssembly only) that comes inside the JavaScript engine's binding
-//!   crate, pinned by that crate's checksum in the module's lockfile.
+//!   crate, pinned by that crate's checksum in the module's lockfile; and Rust's standard
+//!   library for WebAssembly, which comes compiled with the toolchain that
+//!   `rust-toolchain.toml` names.
 //! - It says nothing about the correctness of the precompiler or of the runtime (a fault in
 //!   the code they generate or run): the pinned releases, the reproduction and the dependency
 //!   advisory check cover those. Nor about the engine's own code, whose faults stay inside the
@@ -32,7 +34,7 @@
 /// The SHA-256 of the one precompiled engine module this build trusts, in lowercase
 /// hexadecimal. `scripts/engine.sh write` prints it for a new module. Changing it changes the
 /// machine code the application runs: it is a change at the native-code boundary.
-pub const MODULE_SHA256: &str = "a6fe98aab029aeae69ef27417c61396ce3039b3103ffde786cc4741068872b47";
+pub const MODULE_SHA256: &str = "7cf9547475a03cd8695aa5663d0db793af0d5f3afa6ef16ac163b93a717ed518";
 
 /// The target the module is precompiled for and loaded on: x86-64 Windows, with no processor
 /// feature beyond the target's baseline (none of the build machine's).

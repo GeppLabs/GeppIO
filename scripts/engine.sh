@@ -3,7 +3,8 @@
 # compiled to WebAssembly with the pinned C compiler, then precompiled with the application's
 # engine configuration. The application embeds the result, src/geppio-plugin-engine/module/
 # engine.cwasm, pinned by its SHA-256 in src/geppio-platform/src/engine/mod.rs. Only a change to
-# the engine module needs this script; building and testing the application never does.
+# the engine module or a new version of Rust needs this script; building and testing the
+# application never does.
 #
 #   scripts/engine.sh sdk     fetches the pinned C compiler (the WASI SDK, release 33) into
 #                             $GEPPIO_WASI_SDK, by default ../toolchains/wasi-sdk-33 beside the
@@ -93,6 +94,15 @@ fetch_sdk() {
 load_env() {
   # shellcheck source=env.sh
   source "$root/scripts/env.sh"
+  # The module holds the standard library of the compiler that builds it, and another `rustc` first
+  # in PATH would build another module without a word.
+  local wanted found
+  wanted="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml" | tr -d '\r')"
+  found="$(rustc -V 2>/dev/null | cut -d' ' -f2)"
+  if [ -z "$wanted" ] || [ "$found" != "$wanted" ]; then
+    echo "scripts/engine.sh: rustc is ${found:-missing}, and rust-toolchain.toml names ${wanted:-no version}." >&2
+    exit 1
+  fi
 }
 
 # The environment variables that could swap the compiler, the linker, a wrapper around them,

@@ -16,7 +16,7 @@ version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-rust-version = "1.100"
+rust-version = "1.101"
 
 [workspace.dependencies]
 # The JavaScript engine, compiled into the module only. Its `std` feature alone.

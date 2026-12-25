@@ -28,10 +28,10 @@ Run one cargo command at a time, and do not build while the application is runni
 
 ## The plugin engine's module
 
-Building, testing and running the application never builds the plugin engine's module: the repository holds it precompiled (`src/geppio-plugin-engine/module/engine.cwasm`), pinned by its SHA-256 in `src/geppio-platform/src/engine/mod.rs`. Only a change to the module (its sources under `src/geppio-plugin-engine/module/`, its lockfile, the WebAssembly runtime's release or the engine configuration in `geppio_platform::engine::config`) needs it rebuilt, with `scripts/engine.sh` from Git Bash:
+Building, testing and running the application never builds the plugin engine's module: the repository holds it precompiled (`src/geppio-plugin-engine/module/engine.cwasm`), pinned by its SHA-256 in `src/geppio-platform/src/engine/mod.rs`. Only a change to the module (its sources under `src/geppio-plugin-engine/module/`, its lockfile, the WebAssembly runtime's release or the engine configuration in `geppio_platform::engine::config`) or a new version of Rust needs it rebuilt, with `scripts/engine.sh` from Git Bash:
 
 ```sh
-rustup target add wasm32-unknown-unknown   # once
+rustup target add wasm32-unknown-unknown   # once for each version of Rust
 bash scripts/engine.sh sdk     # once: the pinned C compiler, into ../toolchains/wasi-sdk-33 (or $GEPPIO_WASI_SDK)
 bash scripts/engine.sh write   # rebuild the module and the artefact; prints the SHA-256 to pin
 bash scripts/engine.sh check   # what the checks run: rebuild and compare byte for byte with the pin

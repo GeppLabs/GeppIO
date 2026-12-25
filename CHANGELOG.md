@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.105
+
+- Nothing visible changes. GeppIO, its interface library and the engine that runs plugins are built with Rust 1.101.0, the newest stable version; before, with 1.100.0. The engine's module was built again with it, so its recorded hash is a new one.
+- From now on GeppIO follows the stable versions of Rust, each in a delivery of its own with every test.
+- The rest is one conversion in the code that nothing used, taken out because the new version's checks refuse it, and GeppUI 0.1.7, whose components are those of 0.1.6.
+
 ## 0.2.0-beta.104
 
 - While a notice shows at the bottom of the window, GeppIO no longer draws the whole window all the time. Before, it did so at the screen's rate for the 3.2 seconds of each notice, such as the one that Edit shows when it opens or after a widget is moved. Now the window is drawn when the notice comes and when it leaves, and between them only if something else changes.

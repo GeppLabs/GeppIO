@@ -94,13 +94,6 @@ impl AsRef<str> for FileName {
     }
 }
 
-impl TryFrom<&str> for FileName {
-    type Error = NameError;
-    fn try_from(name: &str) -> Result<Self, NameError> {
-        Self::new(name)
-    }
-}
-
 /// Whether `name` is a valid [`FileName`], and why not.
 pub fn check(name: &str) -> Result<(), NameError> {
     whole(name, Reach::Reserved)
