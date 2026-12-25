@@ -9,8 +9,9 @@
 //!   most [`SAVE_BOUND`] ([`run_within`], `crate::layout_store`).
 //! - The remembered project and the copies of drafts are written from threads that already
 //!   run off the interface's and need the outcome: they wait for their job ([`run`]).
-//! - Closing the window and quitting flush what is queued, waiting at most [`EXIT_BOUND`]; the
-//!   crash report waits at most [`CRASH_BOUND`] (`crate::crash`).
+//! - Closing the window and quitting end the plugins' thread and flush what is queued, waiting
+//!   at most [`EXIT_BOUND`] for both (`geppio_app_core::plugins::Plugins::leave`); the crash
+//!   report waits at most [`CRASH_BOUND`] (`crate::crash`).
 //!
 //! This module holds no window code, so the file modules may use it; the window's side (the
 //! failures shown as messages, the flush when the window closes) is `crate::writes_ui`.
@@ -22,9 +23,9 @@ use geppio_fs::{
 };
 use geppio_i18n::Msg;
 
-/// How long closing the window or quitting waits for queued writes. Past it the process ends
-/// anyway: each file then holds its old or its new content, and a staging file a write left
-/// is removed by the next start.
+/// How long closing the window or quitting waits for the plugins' thread (at most half of it)
+/// and then for queued writes. Past it the process ends anyway: each file then holds its old or
+/// its new content, and a staging file a write left is removed by the next start.
 pub const EXIT_BOUND: Duration = Duration::from_secs(2);
 
 /// How long the crash report waits for queued writes before it is written.
@@ -132,7 +133,9 @@ pub fn run_within<D: Disk, T: Send + 'static>(
 /// (`data_problems`).
 pub fn message(failure: &Failure) -> Option<Msg> {
     match (&failure.key, failure.error) {
-        (WriteKey::InFolder(ProfileFolder::PluginData, _), _) => None,
+        // The plugin host tells these itself (`geppio_app_core::plugins::Report`).
+        (WriteKey::InFolder(ProfileFolder::PluginData, _), _)
+        | (WriteKey::File(ProfileFile::PluginGrants), _) => None,
         (WriteKey::File(ProfileFile::Preferences), _) => Some(Msg::SettingsPreferenceSessionOnly),
         (_, FsError::Changed) => Some(Msg::EditSaveConflict),
         _ => Some(Msg::EditSaveFailed),
@@ -175,5 +178,13 @@ mod tests {
             }),
             None
         );
+    }
+
+    #[test]
+    fn a_failed_save_of_the_grants_shows_no_editor_message() {
+        for error in [FsError::Io, FsError::Changed, FsError::Unconfirmed] {
+            let key = ProfileFile::PluginGrants.into();
+            assert_eq!(message(&Failure { key, error }), None);
+        }
     }
 }

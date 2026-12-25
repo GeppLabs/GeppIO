@@ -200,6 +200,7 @@ fn a_call_from_another_plugin_carries_no_gesture() {
         installation: notes,
         surface: surface("conversation"),
         act: 20,
+        left_ms: UI_ACT_MS,
     };
     assert_eq!(desk.changes(now()), [shown]);
 }
@@ -263,6 +264,7 @@ fn a_gesture_lasts_through_its_answers_and_expires() {
         surface: surface("agents"),
         target: node("draft"),
         act: 1,
+        left_ms: 1,
     };
     assert_eq!(desk.changes(last), [focused]);
     let late = at(UI_ACT_MS);
@@ -318,6 +320,7 @@ fn the_answer_to_a_focus_does_not_depend_on_acts_elsewhere() {
         surface: surface("agents"),
         target: node("send"),
         act: 1,
+        left_ms: UI_ACT_MS,
     };
     assert_eq!(desk.changes(now()), [focused]);
 }
@@ -467,6 +470,7 @@ fn one_act_brings_one_surface_into_view() {
         installation: desk.agents,
         surface: surface("agents"),
         act: 2,
+        left_ms: UI_ACT_MS,
     };
     assert_eq!(desk.changes(now()), [last], "only the last one asked for");
     // One that the interface did not take in time is over.

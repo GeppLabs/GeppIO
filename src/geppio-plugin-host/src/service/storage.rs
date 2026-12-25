@@ -100,6 +100,9 @@ pub trait DataStore: std::fmt::Debug {
     /// Hands what changed to be kept, at the host's tick at `now`; its failures come back
     /// through [`DataStore::problems`].
     fn flush(&mut self, now: Monotonic);
+    /// When [`DataStore::flush`] next has something to hand over, read at `now`; `None` when
+    /// nothing waits. A thread that drives the host sleeps until then.
+    fn next_due(&self, now: Monotonic) -> Option<Monotonic>;
     /// Hands everything not kept yet over at once, whatever the delays: the host is going
     /// away.
     fn flush_all(&mut self);
@@ -186,6 +189,10 @@ impl DataStore for MemoryStore {
     }
 
     fn flush(&mut self, _now: Monotonic) {}
+
+    fn next_due(&self, _now: Monotonic) -> Option<Monotonic> {
+        None
+    }
 
     fn flush_all(&mut self) {}
 
@@ -327,6 +334,11 @@ impl Storage {
     /// Hands what changed to be kept, at the host's tick.
     pub(crate) fn flush(&mut self, now: Monotonic) {
         self.store.flush(now);
+    }
+
+    /// When [`Storage::flush`] next has something to hand over ([`DataStore::next_due`]).
+    pub(crate) fn next_due(&self, now: Monotonic) -> Option<Monotonic> {
+        self.store.next_due(now)
     }
 
     /// Hands everything not kept yet over at once, as the host is dropped.

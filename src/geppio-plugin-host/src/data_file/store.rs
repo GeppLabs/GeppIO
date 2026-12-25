@@ -15,12 +15,14 @@
 //! **Writing.** A change only marks the installation's values. At the host's tick
 //! ([`DataStore::flush`]) a file whose values changed is handed to the writer, at most once
 //! every [`HANDOVER_MS`] (every [`LARGE_HANDOVER_MS`] while its data is above [`LARGE_BYTES`]),
-//! counted on the monotonic clock from its last hand-over: the first change after a quiet
-//! period goes at the next tick, later ones wait, and only then are the values encoded and read
-//! back by the reader (so no file it would refuse is written). So a plugin that changes its
+//! counted on the monotonic clock from its last hand-over, or from when it was last found to hold
+//! the values already: the first change after a quiet period goes at the next tick, later ones
+//! wait, and only then are the values encoded and read back by the reader (so no file it would
+//! refuse is written). A value set to what it was is no change. So a plugin that changes its
 //! data at every tick costs the host one encoding and one write per interval, and a crash can
-//! lose the changes of its last interval; a normal exit loses nothing: as the host is dropped,
-//! every file with changes not on disk is handed over at once ([`DataStore::flush_all`]).
+//! lose the changes of its last interval; a normal exit loses only what the disk then refuses: as
+//! the host is dropped, every file with changes not on disk, one whose last write failed with
+//! them, is handed over at once ([`DataStore::flush_all`]), and no other is looked at.
 //!
 //! Each file has one job at a time in the writer's queue (a newer one replaces it while it
 //! waits). The store remembers what the newest job handed over will leave in the file, until
@@ -31,8 +33,9 @@
 //! that is gone is written again, and another content is never written over. A write that
 //! failed in a way that may pass is handed over again at a later tick, one second after the
 //! failure is seen, then twice as long each time up to a minute (the grants file's rule);
-//! every failure reaches the host with the installation it concerns. Meanwhile the values in
-//! memory are the plugin's data. Without a writer (a test's data folder, written from any
+//! every failure reaches the host with the installation it concerns, and calls its [`Wake`]
+//! once it is recorded, so a host asleep sees it. Meanwhile the values in memory are the
+//! plugin's data. Without a writer (a test's data folder, written from any
 //! thread), the job runs at once.
 //!
 //! **Removing.** [`DataStore::forget`] (the person removed the data as they uninstalled the
@@ -41,7 +44,8 @@
 //! jobs: a job handed over before it does nothing once it is asked (a write already running
 //! finishes, and the removal then follows it), and a job handed over after it removes the file
 //! first if the removal has not run yet, so a write that replaced a waiting removal still
-//! removes the file.
+//! removes the file. The removal has a place of its own in the writer's queue: under the file's own
+//! key it would take that of a write waiting there, before the save of the grants it goes after.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -57,6 +61,7 @@ use crate::broker::Backoff;
 use crate::identity::Installation;
 use crate::service::{DataFault, DataStore, StoreError, StoreProblem, Usage};
 use crate::time::{Monotonic, SECOND};
+use crate::wake::Wake;
 
 /// The shortest time between two hand-overs of a file to the writer, in ms.
 pub const HANDOVER_MS: u64 = 5 * SECOND;
@@ -81,6 +86,11 @@ pub struct DataFiles<D: Disk = RealDisk> {
     writer: Option<Writer<D>>,
     files: BTreeMap<Installation, File>,
     problems: Arc<Mutex<Vec<StoreProblem>>>,
+    /// Called once a write failed.
+    wake: Wake,
+    /// How many times values were encoded, for the tests that hold what that costs.
+    #[cfg(test)]
+    pub(super) encoded: u64,
 }
 
 impl<D: Disk> std::fmt::Debug for DataFiles<D> {
@@ -98,7 +108,8 @@ struct File {
     state: State,
     /// The values changed since they were last handed over.
     dirty: bool,
-    /// When they were last handed over: the next hand-over waits its interval from then.
+    /// When they were last handed over, or found to be on the disk already: the next hand-over
+    /// waits its interval from then.
     handed_at: Option<Monotonic>,
     /// What the jobs know of the file, shared with them.
     shared: Arc<Mutex<Shared>>,
@@ -106,6 +117,41 @@ struct File {
     write_backoff: Backoff,
     /// The delays of a read tried again after the system failed it, once one failed.
     read_backoff: Option<Backoff>,
+}
+
+impl File {
+    /// When its values may be handed over again, counted from the last time: at once when they
+    /// never were.
+    fn ready_at(&self, values: &Values, now: Monotonic) -> Monotonic {
+        let interval = if values.bytes > LARGE_BYTES {
+            LARGE_HANDOVER_MS
+        } else {
+            HANDOVER_MS
+        };
+        self.handed_at.map_or(now, |at| at.after(interval))
+    }
+
+    /// When the tick next has something to hand over: changed values once they may go, or a
+    /// write that failed once its delay is over too (without one yet, the tick sets it).
+    fn next_due(&self, now: Monotonic) -> Option<Monotonic> {
+        let State::Kept(values) = &self.state else {
+            return None;
+        };
+        let ready = self.ready_at(values, now);
+        if self.dirty {
+            return Some(ready);
+        }
+        let delayed = self.write_backoff.next_at().unwrap_or(ready);
+        lock(&self.shared).retry.then(|| ready.max(delayed))
+    }
+
+    /// Whether the end of the host has anything to do for it: values that changed, or a write that
+    /// failed. Every other file holds them, or will once the writer did what it has, and to find
+    /// that out by its bytes would encode the data of every plugin.
+    fn waits(&self) -> bool {
+        let failed = lock(&self.shared).failed;
+        matches!(self.state, State::Kept(_)) && (self.dirty || failed)
+    }
 }
 
 #[derive(Debug)]
@@ -133,6 +179,8 @@ struct Shared {
     generation: u64,
     /// The generation whose removal of the file is still to do.
     removal: Option<u64>,
+    /// The last job failed.
+    failed: bool,
     /// The last job failed in a way that may pass.
     retry: bool,
     /// The bytes a write may have left in the file without confirming them: until a job
@@ -198,7 +246,15 @@ impl<D: Disk> DataFiles<D> {
             writer,
             files: BTreeMap::new(),
             problems: Arc::default(),
+            wake: Wake::default(),
+            #[cfg(test)]
+            encoded: 0,
         }
+    }
+
+    /// The same store, calling `wake` when a write failed.
+    pub fn waking(self, wake: Wake) -> DataFiles<D> {
+        DataFiles { wake, ..self }
     }
 
     /// `owner`'s file, as this store holds it.
@@ -241,7 +297,8 @@ impl<D: Disk> DataFiles<D> {
         }
     }
 
-    /// Runs `job` for `owner`'s file on the writer's thread, or at once without a writer.
+    /// Runs `job` for `owner`'s file on the writer's thread, in the place `name` has in its queue,
+    /// or at once without a writer.
     fn submit(
         &self,
         owner: &Installation,
@@ -263,14 +320,11 @@ impl<D: Disk> DataFiles<D> {
         }
     }
 
-    /// Hands `owner`'s values over to be written, unless the file holds them or will; whether
-    /// it did.
-    fn hand_over(&mut self, owner: &Installation) -> bool {
-        let Some((name, job)) = self.prepare(owner) else {
-            return false;
-        };
-        self.submit(owner, &name, job);
-        true
+    /// Hands `owner`'s values over to be written, unless the file holds them or will.
+    fn hand_over(&mut self, owner: &Installation) {
+        if let Some((name, job)) = self.prepare(owner) {
+            self.submit(owner, &name, job);
+        }
     }
 
     /// The job that writes `owner`'s values, unless the file holds them or will.
@@ -280,6 +334,10 @@ impl<D: Disk> DataFiles<D> {
         let State::Kept(values) = &file.state else {
             return None;
         };
+        #[cfg(test)]
+        {
+            self.encoded += 1;
+        }
         let bytes = match encode(owner, values) {
             Ok(text) => text.into_bytes(),
             Err(_) => {
@@ -299,6 +357,7 @@ impl<D: Disk> DataFiles<D> {
                 // On disk already, no job pending: a retry that waited has nothing to do.
                 if shared.handed.is_none() {
                     shared.retry = false;
+                    shared.failed = false;
                 }
                 return None;
             }
@@ -306,6 +365,7 @@ impl<D: Disk> DataFiles<D> {
         };
         let (shared, problems) = (Arc::clone(&file.shared), Arc::clone(&self.problems));
         let (name, who) = (file.name.clone(), owner.clone());
+        let wake = self.wake.clone();
         let job = move |profile: &Profile<D>| {
             let outcome = if lock(&shared).generation == generation {
                 removal(profile, &name, &shared, generation)
@@ -314,7 +374,7 @@ impl<D: Disk> DataFiles<D> {
                 // A removal was asked after it was handed over.
                 Ok(())
             };
-            finish(&shared, &problems, &who, id, outcome)
+            finish(&shared, &problems, &who, id, outcome, &wake)
         };
         Some((file.name.clone(), Box::new(job)))
     }
@@ -402,6 +462,9 @@ impl<D: Disk> DataStore for DataFiles<D> {
     }
 
     fn put(&mut self, owner: &Installation, key: &str, value: Json) -> Result<(), StoreError> {
+        if self.kept(owner)?.values.get(key) == Some(&value) {
+            return Ok(());
+        }
         let values = self.kept_mut(owner)?;
         let added = size(key, &value);
         let old = values.values.insert(key.to_owned(), value);
@@ -413,6 +476,9 @@ impl<D: Disk> DataStore for DataFiles<D> {
     }
 
     fn remove(&mut self, owner: &Installation, key: &str) -> Result<(), StoreError> {
+        if !self.kept(owner)?.values.contains_key(key) {
+            return Ok(());
+        }
         let values = self.kept_mut(owner)?;
         if let Some(old) = values.values.remove(key) {
             values.bytes = values.bytes.saturating_sub(size(key, &old));
@@ -433,7 +499,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
     }
 
     fn forget(&mut self, owner: &Installation) -> Result<(), StoreError> {
-        let problems = Arc::clone(&self.problems);
+        let (problems, wake) = (Arc::clone(&self.problems), self.wake.clone());
         let file = self.file(owner)?;
         file.state = State::Kept(Values::default());
         file.dirty = false;
@@ -442,16 +508,18 @@ impl<D: Disk> DataStore for DataFiles<D> {
             shared.generation += 1;
             shared.removal = Some(shared.generation);
             shared.retry = false;
+            shared.failed = false;
             shared.hand(None)
         };
         let shared = Arc::clone(&file.shared);
         let (name, who) = (file.name.clone(), owner.clone());
         let job = move |profile: &Profile<D>| {
             let outcome = removal(profile, &name, &shared, generation);
-            finish(&shared, &problems, &who, id, outcome)
+            finish(&shared, &problems, &who, id, outcome, &wake)
         };
-        let name = file.name.clone();
-        self.submit(owner, &name, job);
+        let place = FileName::new(&format!("{}.removed-{generation}", file.name.as_str()));
+        let place = place.unwrap_or_else(|_| file.name.clone());
+        self.submit(owner, &place, job);
         Ok(())
     }
 
@@ -468,12 +536,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
             if !file.dirty && !retry {
                 continue;
             }
-            let interval = if values.bytes > LARGE_BYTES {
-                LARGE_HANDOVER_MS
-            } else {
-                HANDOVER_MS
-            };
-            if file.handed_at.is_some_and(|at| now.since(at) < interval) {
+            if now < file.ready_at(values, now) {
                 continue;
             }
             if file.dirty || file.write_backoff.due(now) {
@@ -481,23 +544,31 @@ impl<D: Disk> DataStore for DataFiles<D> {
             }
         }
         for owner in due {
-            if self.hand_over(&owner)
-                && let Some(file) = self.files.get_mut(&owner)
-            {
+            self.hand_over(&owner);
+            // Also when the file holds the values already: finding that out encodes them all, and
+            // is what the interval is for.
+            if let Some(file) = self.files.get_mut(&owner) {
                 file.handed_at = Some(now);
             }
         }
+    }
+
+    fn next_due(&self, now: Monotonic) -> Option<Monotonic> {
+        self.files
+            .values()
+            .filter_map(|file| file.next_due(now))
+            .min()
     }
 
     fn flush_all(&mut self) {
         let kept: Vec<Installation> = self
             .files
             .iter()
-            .filter(|(_, file)| matches!(file.state, State::Kept(_)))
+            .filter(|(_, file)| file.waits())
             .map(|(owner, _)| owner.clone())
             .collect();
         for owner in kept {
-            let _ = self.hand_over(&owner);
+            self.hand_over(&owner);
         }
     }
 
@@ -512,13 +583,15 @@ fn may_pass(error: FsError) -> bool {
 }
 
 /// The end of job `id`: it no longer stands for what the file will hold, and its failure is
-/// reported (and marks the file to be written again when it may pass).
+/// reported (and marks the file to be written again when it may pass); then the host is woken. One
+/// that ends after a newer one, as a removal may, says nothing of what is left to write.
 fn finish(
     shared: &Mutex<Shared>,
     problems: &Mutex<Vec<StoreProblem>>,
     owner: &Installation,
     id: u64,
     outcome: Result<(), FsError>,
+    wake: &Wake,
 ) -> Result<(), FsError> {
     {
         let mut shared = lock(shared);
@@ -529,10 +602,14 @@ fn finish(
         {
             shared.handed = None;
         }
-        shared.retry = outcome.err().is_some_and(may_pass);
+        if shared.jobs == id {
+            shared.failed = outcome.is_err();
+            shared.retry = outcome.err().is_some_and(may_pass);
+        }
     }
     if outcome.is_err() {
         report(problems, owner, StoreError::Write);
+        wake.call();
     }
     outcome
 }

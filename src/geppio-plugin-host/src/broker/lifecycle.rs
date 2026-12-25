@@ -75,7 +75,7 @@ impl<D: Disk> Broker<D> {
             return None;
         }
         self.worked();
-        let next = self.next_instance.checked_add(1)?;
+        let id = InstanceId(self.registry.numbers.instance()?);
         let (budgets, persistent) = self.starting(installation, now);
         let plugin = self.registry.get(installation)?;
         let manifest = &plugin.manifest;
@@ -100,9 +100,7 @@ impl<D: Disk> Broker<D> {
                 })
                 .collect(),
         };
-        self.next_instance = next;
         let owner = plugin.installation.clone();
-        let id = InstanceId(next);
         let channel = Channel::new(manifest.level());
         let mut instance = Instance::new(
             plugin.installation.clone(),

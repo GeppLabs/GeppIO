@@ -21,7 +21,8 @@
 //! reach the disk, from either thread) is also reported through [`Problems`]. A queued save
 //! that failed on the writer's thread in a way that may pass by itself (a failure of the
 //! system, an outcome that could not be confirmed) marks the file to be saved again
-//! ([`GrantsFile::needs_retry`]): the broker writes it once more, with a delay that grows.
+//! ([`GrantsFile::needs_retry`]): the broker writes it once more, with a delay that grows. Every
+//! failure there also calls the host's [`Wake`], once it is recorded, so a host asleep sees it.
 //! One that cannot pass by itself (another program's content in the file, a refusal of the
 //! system, a file never read) is not tried again until the next change.
 
@@ -37,6 +38,7 @@ use crate::error::HostError;
 use crate::grant::GrantStore;
 use crate::identity::Installation;
 use crate::time::Time;
+use crate::wake::Wake;
 
 /// The file of the layout.
 const FILE: ProfileFile = ProfileFile::PluginGrants;
@@ -50,6 +52,8 @@ pub struct GrantsFile<D: Disk = RealDisk> {
     problems: Problems,
     /// A queued save failed in a way that may pass: it is to be written again.
     retry: Arc<AtomicBool>,
+    /// Called on the writer's thread once a queued save failed.
+    wake: Wake,
 }
 
 /// What the writes expect of the file, shared with the jobs on the writer's thread.
@@ -59,6 +63,16 @@ struct Seen {
     expect: Option<Expect>,
     /// The bytes last confirmed in the file (read, or written and read back).
     confirmed: Option<Vec<u8>>,
+    /// How many saves were asked: each takes the next number.
+    asked: u64,
+    /// The number of the save that confirmed them; none when a read did.
+    landed: u64,
+}
+
+/// A save that was asked: its number and what it writes.
+struct Save {
+    no: u64,
+    bytes: Vec<u8>,
 }
 
 fn lock(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
@@ -75,7 +89,13 @@ impl<D: Disk> GrantsFile<D> {
             seen: Arc::default(),
             problems: Problems::default(),
             retry: Arc::default(),
+            wake: Wake::default(),
         }
+    }
+
+    /// The same file, calling `wake` when a queued save failed.
+    pub fn waking(self, wake: Wake) -> GrantsFile<D> {
+        GrantsFile { wake, ..self }
     }
 
     /// Whether a queued save failed, in a way that may pass by itself, since the last save
@@ -91,9 +111,10 @@ impl<D: Disk> GrantsFile<D> {
 
     /// Reads the file at `now`: the store it holds, or an empty one when there is none. Its
     /// times later than `now` are brought back to `now`, and only what concerns `installed`,
-    /// the installations the host has, is kept ([`GrantStore::retain_installed`]): grants and
-    /// advanced modes never come back with a plugin installed again. On an error the file is
-    /// kept as it is and [`GrantsFile::save`] refuses to write until a later load reads it.
+    /// the plugins that were installed before the start, is kept
+    /// ([`GrantStore::retain_installed`]): grants and advanced modes never come back with a
+    /// plugin installed again. On an error the file is kept as it is and [`GrantsFile::save`]
+    /// refuses to write until a later load reads it.
     pub fn load(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
         let loaded = self.read_file(installed, now);
         if let Err(error) = &loaded {
@@ -102,9 +123,33 @@ impl<D: Disk> GrantsFile<D> {
         loaded
     }
 
+    /// Whether a load read the file, or found none: one that was not is never written over.
+    pub(crate) fn was_read(&self) -> bool {
+        lock(&self.seen).expect.is_some()
+    }
+
+    /// Whether the file is known to hold what `store` keeps until revoked, and nothing else: from
+    /// its last read or confirmed write. One that was never read is not, nor is one while a save
+    /// asked since is out, or failed: that one may have written, or yet write, something else.
+    pub(crate) fn holds(&self, store: &GrantStore) -> bool {
+        let bytes = |store: &GrantStore| encode(store).ok().map(String::into_bytes);
+        let seen = lock(&self.seen);
+        if seen.landed != seen.asked {
+            return false;
+        }
+        match seen.expect {
+            None => false,
+            Some(Expect::Absent) => bytes(store) == bytes(&GrantStore::new()),
+            Some(_) => bytes(store) == seen.confirmed,
+        }
+    }
+
     fn read_file(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
         let mut seen = lock(&self.seen);
-        *seen = Seen::default();
+        *seen = Seen {
+            asked: seen.asked,
+            ..Seen::default()
+        };
         match self.profile.read(FILE, FORMAT.max_bytes) {
             Ok(None) => {
                 seen.expect = Some(Expect::Absent);
@@ -131,25 +176,27 @@ impl<D: Disk> GrantsFile<D> {
     }
 
     fn queue(&self, store: &GrantStore) -> Result<(), HostError> {
-        let bytes = self.checked(store)?;
+        let save = self.checked(store)?;
         let seen = Arc::clone(&self.seen);
         let Some(writer) = &self.writer else {
-            let written = self.in_place(move |profile: &Profile<D>| write(profile, &seen, &bytes));
+            let written = self.in_place(move |profile: &Profile<D>| write(profile, &seen, &save));
             if written.is_ok() {
                 self.retry.store(false, Ordering::Release);
             }
             return written;
         };
-        // On the writer's thread a failure is reported here and through the writer's own, and
-        // marks the file to be saved again.
+        // On the writer's thread a failure is reported here and through the writer's own,
+        // marks the file to be saved again, and then wakes the host.
         let (problems, retry) = (self.problems.clone(), Arc::clone(&self.retry));
+        let wake = self.wake.clone();
         let job = move |profile: &Profile<D>| {
-            let written = write(profile, &seen, &bytes);
+            let written = write(profile, &seen, &save);
             match written {
                 Ok(()) => retry.store(false, Ordering::Release),
                 Err(error) => {
                     retry.store(may_pass(error), Ordering::Release);
                     problems.push(FileProblem::NotSaved(HostError::Disk(error)));
+                    wake.call();
                 }
             }
             written
@@ -171,9 +218,9 @@ impl<D: Disk> GrantsFile<D> {
     }
 
     fn wait(&self, store: &GrantStore, bound: Duration) -> Result<(), HostError> {
-        let bytes = self.checked(store)?;
+        let save = self.checked(store)?;
         let seen = Arc::clone(&self.seen);
-        let job = move |profile: &Profile<D>| write(profile, &seen, &bytes);
+        let job = move |profile: &Profile<D>| write(profile, &seen, &save);
         let written = match &self.writer {
             Some(writer) => match writer.run_within(FILE, bound, job) {
                 Ok(written) => written.map_err(HostError::Disk),
@@ -187,14 +234,19 @@ impl<D: Disk> GrantsFile<D> {
         written
     }
 
-    /// The bytes of `store`, once its own reader reads them and the file was read.
-    fn checked(&self, store: &GrantStore) -> Result<Vec<u8>, HostError> {
+    /// The next save, of `store`, once its own reader reads its bytes and the file was read.
+    fn checked(&self, store: &GrantStore) -> Result<Save, HostError> {
         let bytes = encode(store)?.into_bytes();
         read(&bytes)?;
-        if lock(&self.seen).expect.is_none() {
+        let mut seen = lock(&self.seen);
+        if seen.expect.is_none() {
             return Err(HostError::NotLoaded);
         }
-        Ok(bytes)
+        seen.asked += 1;
+        Ok(Save {
+            no: seen.asked,
+            bytes,
+        })
     }
 
     /// Runs a write without a writer: only through a profile written from any thread.
@@ -226,16 +278,16 @@ fn may_pass(error: FsError) -> bool {
 }
 
 /// The write, on the writer's thread: over the file last read or written.
-fn write<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, bytes: &[u8]) -> Result<(), FsError> {
+fn write<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, save: &Save) -> Result<(), FsError> {
     let Some(expect) = lock(seen).expect else {
         return Err(FsError::Refused);
     };
-    match profile.write(FILE, bytes, &expect, FORMAT.max_bytes) {
+    match profile.write(FILE, &save.bytes, &expect, FORMAT.max_bytes) {
         Ok(witness) => {
-            confirm(seen, witness, bytes);
+            confirm(seen, witness, save);
             Ok(())
         }
-        Err(FsError::Changed | FsError::Unconfirmed) => again(profile, seen, bytes),
+        Err(FsError::Changed | FsError::Unconfirmed) => again(profile, seen, save),
         Err(error) => Err(error),
     }
 }
@@ -244,11 +296,11 @@ fn write<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, bytes: &[u8]) -> Res
 /// decides. The new bytes are there: done. This store's last content is there under another
 /// witness: written over once more. Nothing is there: written where none is. Anything else is
 /// another program's: kept, and the write fails.
-fn again<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, bytes: &[u8]) -> Result<(), FsError> {
+fn again<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, save: &Save) -> Result<(), FsError> {
     let expect = match profile.read(FILE, FORMAT.max_bytes)? {
         None => Expect::Absent,
-        Some(found) if found.bytes == bytes => {
-            confirm(seen, found.witness, bytes);
+        Some(found) if found.bytes == save.bytes => {
+            confirm(seen, found.witness, save);
             return Ok(());
         }
         Some(found) if lock(seen).confirmed.as_deref() == Some(found.bytes.as_slice()) => {
@@ -256,13 +308,14 @@ fn again<D: Disk>(profile: &Profile<D>, seen: &Mutex<Seen>, bytes: &[u8]) -> Res
         }
         Some(_) => return Err(FsError::Changed),
     };
-    let witness = profile.write(FILE, bytes, &expect, FORMAT.max_bytes)?;
-    confirm(seen, witness, bytes);
+    let witness = profile.write(FILE, &save.bytes, &expect, FORMAT.max_bytes)?;
+    confirm(seen, witness, save);
     Ok(())
 }
 
-fn confirm(seen: &Mutex<Seen>, witness: Witness, bytes: &[u8]) {
+fn confirm(seen: &Mutex<Seen>, witness: Witness, save: &Save) {
     let mut seen = lock(seen);
     seen.expect = Some(Expect::Unchanged(witness));
-    seen.confirmed = Some(bytes.to_vec());
+    seen.confirmed = Some(save.bytes.clone());
+    seen.landed = save.no;
 }

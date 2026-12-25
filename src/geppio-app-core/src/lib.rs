@@ -13,6 +13,8 @@ pub mod layers;
 pub mod notifications;
 /// Elements placed by the shell's geometry.
 pub mod place;
+/// The plugins' thread, and how the interface talks to it.
+pub mod plugins;
 /// Questions in the system's own windows: a message box, and the dialog that picks a folder.
 pub mod questions;
 /// A wake-up for a task, from any thread.

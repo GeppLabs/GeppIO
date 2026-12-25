@@ -57,6 +57,8 @@ pub struct Workbench {
     pub(crate) profile: Option<geppio_fs::Profile>,
     /// The writer every write to the data folder runs on, with its failures.
     pub(crate) writes: Option<crate::writes::Writes>,
+    /// The plugins' thread. Idle: nothing installs a plugin yet, so nothing starts it.
+    pub(crate) plugins: geppio_app_core::plugins::Plugins,
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
@@ -264,6 +266,7 @@ impl Workbench {
             controls: geppui::focus::Registry::of(window),
             profile: options.profile.clone(),
             writes: options.writes.clone(),
+            plugins: Default::default(),
             prefs,
             regions,
             menu: None,
@@ -423,8 +426,7 @@ impl Workbench {
             }
             Err(_) => {
                 // The confirmed chrome comes back.
-                self.last_chrome = self.confirmed_chrome();
-                self.regions.sync(&self.last_chrome);
+                self.sync_presentation_chrome();
                 self.toasts.show(self.session.message(), geppui::now(cx));
             }
         }
@@ -442,9 +444,8 @@ impl Workbench {
     /// The regions follow the confirmed chrome of the current experience now (its Sidebar
     /// may differ from the other experience's).
     pub(crate) fn sync_presentation_chrome(&mut self) {
-        let confirmed = self.confirmed_chrome();
-        self.regions.sync(&confirmed);
-        self.last_chrome = confirmed;
+        self.last_chrome = self.confirmed_chrome();
+        self.regions.sync(&self.last_chrome);
     }
 
     /// `revealSidebar`: a collapsed Sidebar opens as a peek at once, with no hover delay.

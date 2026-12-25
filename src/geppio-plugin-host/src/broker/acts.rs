@@ -60,6 +60,16 @@ impl Gesture {
     pub(crate) fn live(self, now: Monotonic) -> bool {
         now < self.until
     }
+
+    /// For how long it still counts, in ms.
+    pub(super) fn left(self, now: Monotonic) -> u64 {
+        self.until.since(now)
+    }
+
+    /// From when on it does not count any more.
+    pub(super) fn ends_at(self) -> Monotonic {
+        self.until
+    }
 }
 
 /// What the broker keeps of an act beside its event.

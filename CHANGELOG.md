@@ -2,6 +2,20 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.106
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and there is still no way to install one.
+- GeppIO now has the thread its plugins will run on, apart from the one that draws the window. The window leaves a message there and goes on; the answer comes later. So no plugin, however long it works, can hold the window. The next points say how it works once a plugin runs.
+- While no plugin has anything to do that thread sleeps without a timer. A message wakes it, the next moment a plugin waits for, or a write that failed. Without a plugin there is no thread.
+- Stopping, pausing, disabling or uninstalling a plugin comes before anything else that waits for that thread, and has places of its own when much waits.
+- A plugin that is installed starts with no permission, also when the same one was there before and closing came in the middle of its removal, or the file with the permissions could not be read or written then.
+- Plugins start only after what they left to be saved before is on the disk. When the disk needs more than 5 seconds for it, none starts, so none runs with a permission that was taken back.
+- What plugins draw is handed to the window once it took what came before, and always the latest, so a plugin that draws without end makes no queue. No window draws it yet.
+- What a person does in a plugin's area counts from the moment they did it, also when GeppIO passes it on late.
+- When GeppIO closes, the plugins end first, so that what they keep is saved, and then what still waits to be written is written; both within the two seconds the closing already had. A change to permissions that could not be saved before is tried once more then.
+- When a plugin keeps again a value that it keeps already, GeppIO no longer goes through all its data to find that nothing changed.
+- An error of the part that runs the plugins ends the plugins and not the application. It leaves a report in the diagnostics folder, at most four in a run, beside those of the application and never in their place, and shows no message about an unexpected error.
+
 ## 0.2.0-beta.105
 
 - Nothing visible changes. GeppIO, its interface library and the engine that runs plugins are built with Rust 1.101.0, the newest stable version; before, with 1.100.0. The engine's module was built again with it, so its recorded hash is a new one.

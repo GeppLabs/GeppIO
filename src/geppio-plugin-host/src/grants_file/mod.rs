@@ -383,6 +383,6 @@ fn text_record(text: &LocalText) -> TextRecord {
 }
 
 #[cfg(test)]
-mod disk_tests;
+pub(crate) mod disk_tests;
 #[cfg(test)]
 mod tests;

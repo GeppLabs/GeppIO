@@ -79,6 +79,10 @@ pub(super) struct Current {
 }
 
 impl GrantStore {
+    /// The revision of every store as it was made or read, before anything changed it: what the
+    /// grants file holds of it.
+    pub(crate) const AS_READ: u64 = 0;
+
     /// An empty store: no grant, every advanced mode off.
     pub fn new() -> GrantStore {
         GrantStore::default()
@@ -436,6 +440,11 @@ impl GrantStore {
     /// Whether a grant for once was spent since the last call: what it alone allowed is over.
     pub(crate) fn take_spent(&mut self) -> bool {
         std::mem::take(&mut self.spent)
+    }
+
+    /// The same, without taking it.
+    pub(crate) fn has_spent(&self) -> bool {
+        self.spent
     }
 
     /// Removes every grant `remove` picks, records why in each holder's log and returns them.

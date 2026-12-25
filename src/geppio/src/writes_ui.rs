@@ -1,6 +1,7 @@
 //! The window's side of the writer ([`crate::writes`]): the failures shown as messages as they
-//! come back, the flush when the window closes or the application quits, and the
-//! Workbench's preference saves.
+//! come back, the end of the plugins' thread and the flush when the window closes or the
+//! application quits, and the Workbench's preference saves.
+use geppio_app_core::plugins::Plugins;
 use geppio_fs::{FsError, Writer};
 use gpui::Context;
 
@@ -8,31 +9,35 @@ use crate::i18n::Text;
 use crate::workbench::Workbench;
 use crate::writes::{EXIT_BOUND, writer};
 
-/// Flushes the writes when the window `window` closes and when the application quits, waiting
-/// at most [`EXIT_BOUND`] each time, before the process ends.
-pub fn flush_on_exit(writer: Option<Writer>, window: gpui::WindowId, cx: &mut gpui::App) {
-    let Some(writer) = writer else {
-        return;
-    };
-    let closing = writer.clone();
+/// Ends the plugins' thread, then flushes the writes, when the window `window` closes and when
+/// the application quits, waiting at most [`EXIT_BOUND`] each time for both, before the process
+/// ends. Without a data folder there is nothing to flush, and the thread is ended all the same.
+pub fn flush_on_exit(
+    writer: Option<Writer>,
+    plugins: Plugins,
+    window: gpui::WindowId,
+    cx: &mut gpui::App,
+) {
+    let closing = (writer.clone(), plugins.clone());
     cx.on_window_closed(move |_, id| {
         if id == window {
-            closing.flush(EXIT_BOUND);
+            closing.1.leave(closing.0.as_ref(), EXIT_BOUND);
         }
     })
     .detach();
     cx.on_app_quit(move |_| {
-        writer.flush(EXIT_BOUND);
+        plugins.leave(writer.as_ref(), EXIT_BOUND);
         async {}
     })
     .detach();
 }
 
 impl Workbench {
-    /// Shows the writer's failures as they come back and flushes the writes when this window
-    /// closes or the application quits.
+    /// Shows the writer's failures as they come back; ends the plugins' thread and flushes the
+    /// writes when this window closes or the application quits.
     pub(crate) fn serve_writes(&mut self, window: gpui::WindowId, cx: &mut Context<Self>) {
-        flush_on_exit(writer(&self.writes).cloned(), window, cx);
+        let writer = writer(&self.writes).cloned();
+        flush_on_exit(writer, self.plugins.clone(), window, cx);
         self.watch_write_failures(cx);
     }
 
@@ -43,8 +48,8 @@ impl Workbench {
         self.store_prefs().is_ok()
     }
     /// Shows each failed background write, as it comes back from the writer, as the message
-    /// the same write showed when it ran on the spot (none for plugins' own data, which the
-    /// plugin host reports itself).
+    /// the same write showed when it ran on the spot (none for plugins' grants and own data,
+    /// which the plugin host reports itself).
     pub(crate) fn watch_write_failures(&mut self, cx: &mut Context<Self>) {
         let Some(failures) = self.writes.as_ref().map(|writes| writes.failures.clone()) else {
             return;

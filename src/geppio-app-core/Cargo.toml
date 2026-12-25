@@ -11,11 +11,21 @@ repository.workspace = true
 [dependencies]
 geppui.workspace = true
 geppio-core.workspace = true
+# The data folder and its writer, which the plugins' thread hands the host.
+geppio-fs.workspace = true
 geppio-i18n.workspace = true
 geppio-platform.workspace = true
+# The manifest and the texts of a plugin, and what the person does in what it shows.
+geppio-plugin-api.workspace = true
+# The host the plugins' thread drives. The engine is not here: whoever starts the thread hands it
+# the runtime.
+geppio-plugin-host.workspace = true
 gpui.workspace = true
 
 [dev-dependencies]
+# The in-memory disk, scripted plugins and a clock set by hand.
+geppio-fs = { workspace = true, features = ["test-support"] }
+geppio-plugin-host = { workspace = true, features = ["test-support"] }
 geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
 

@@ -26,7 +26,9 @@
 //!   [`PluginHost`], the broker and a runtime driven together, the only code that moves frames
 //!   between them and the only one that runs plugin code, in its bounded pump; with the
 //!   `test-support` feature, `testing` holds an in-memory runtime of scripted plugins and a
-//!   clock set by hand.
+//!   clock set by hand. [`PluginHost::next_due`] says when the host next has something to do,
+//!   and [`Wake`] is what a write that failed calls: with both, the thread that drives the host
+//!   sleeps while nothing happens.
 //! - [`time`]: the two clocks the caller injects ([`Clock`]): the monotonic one everything
 //!   scheduled counts on, and the wall clock of grant expiry and the time of day.
 //!
@@ -50,7 +52,9 @@ mod service;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod time;
+mod wake;
 
+pub use broker::Due;
 pub use data_file::DataFiles;
 pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
@@ -60,6 +64,7 @@ pub use plugin_host::{Control, PER_ROUND, PUMP_TURNS, PluginHost, Pumped};
 pub use runtime::{Bound, Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};
 pub use service::{DataFault, DataStore, LogRecord, MemoryStore, StoreError, StoreProblem, Usage};
 pub use time::{Clock, Monotonic, Now, Time};
+pub use wake::Wake;
 
 #[cfg(test)]
 mod fixtures;

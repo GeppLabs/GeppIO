@@ -304,6 +304,8 @@ fn setup(grants: GrantStore) -> Setup<MemoryDisk> {
         locale: Locale::En,
         save_bound: Duration::from_secs(30),
         data: Box::new(MemoryStore::new()),
+        numbers: Arc::default(),
+        known: Vec::new(),
     }
 }
 

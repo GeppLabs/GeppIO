@@ -7,7 +7,7 @@
 //! had before, so that the plugin's own data (keyed by that id) comes back. Its grants and its
 //! advanced mode never come back: an uninstall ends them
 //! ([`GrantStore::uninstall`](crate::GrantStore::uninstall)), and a load keeps only what
-//! concerns the installations the host has
+//! concerns the plugins that were installed before the start
 //! ([`GrantStore::retain_installed`](crate::GrantStore::retain_installed)), so what an
 //! interrupted uninstall left is dropped at the next start. A plugin installed again,
 //! including one loaded from a folder with the id of an uninstalled one, therefore starts with

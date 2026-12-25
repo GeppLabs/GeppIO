@@ -30,7 +30,8 @@ pub enum Saved {
     Written,
     /// Queued on the writer; a failure comes back through the file's problems.
     Queued,
-    /// Nothing to write: what the file holds did not change.
+    /// Nothing to write. In answer to a plugin installed anew, updated or uninstalled, or to its
+    /// advanced mode turned off: the file holds the grants as they are now.
     Unchanged,
     /// No grants file: kept for this run only.
     Memory,
@@ -85,6 +86,17 @@ impl<D: Disk> Broker<D> {
         code: Vec<u8>,
         now: Now,
     ) -> Result<Saved, HostError> {
+        self.add(installation, manifest, code, now)?;
+        Ok(self.save(false, now))
+    }
+
+    fn add(
+        &mut self,
+        installation: Installation,
+        manifest: Manifest,
+        code: Vec<u8>,
+        now: Now,
+    ) -> Result<(), HostError> {
         if code.len() > limits::BUNDLE_BYTES {
             return Err(HostError::TooLarge);
         }
@@ -99,6 +111,7 @@ impl<D: Disk> Broker<D> {
             .install(installation.clone(), manifest, Arc::from(code))?;
         self.known
             .insert(installation.id(), installation.plugin().clone());
+        self.absent.remove(&installation.id());
         self.surfaces.renewed(installation.id());
         let ended = match self.registry.get(installation.id()) {
             Some(plugin) => self
@@ -107,7 +120,36 @@ impl<D: Disk> Broker<D> {
             None => Vec::new(),
         };
         self.recheck(now, &ended);
-        Ok(self.save(false, now))
+        Ok(())
+    }
+
+    /// Once the plugins a host starts with are installed: takes out of the grants file what its
+    /// load left out, waited for, and says whether it is gone, as [`Broker::install_new`] does.
+    pub fn settle(&mut self, now: Now) -> Saved {
+        if self.file.as_ref().is_some_and(|file| !file.was_read()) {
+            return Saved::NotSaved(HostError::NotLoaded);
+        }
+        let saved = self.save(true, now);
+        self.off_the_disk(saved)
+    }
+
+    /// Installs a plugin the person installs while the host runs, as [`Broker::install`] does the
+    /// ones it starts with; and it starts with no grant and its advanced mode off, whatever the
+    /// store still holds of it. The answer says whether the file holds nothing of it either: until
+    /// it does ([`Saved::Written`], [`Saved::Unchanged`]), the plugin is to be new at the next
+    /// start too.
+    pub fn install_new(
+        &mut self,
+        installation: Installation,
+        manifest: Manifest,
+        code: Vec<u8>,
+        now: Now,
+    ) -> Result<Saved, HostError> {
+        self.add(installation.clone(), manifest, code, now)?;
+        let ended = self.grants.uninstall(&installation, now.wall);
+        self.recheck(now, &ended);
+        let saved = self.save(true, now);
+        Ok(self.off_the_disk(saved))
     }
 
     /// Updates the installed plugin `installation` to `after` (the same installation id; the
@@ -164,42 +206,53 @@ impl<D: Disk> Broker<D> {
             plugin.instance = None;
         }
         self.recheck(now, &ended);
-        Ok(self.save(!ended.is_empty(), now))
+        let saved = self.save(!ended.is_empty(), now);
+        Ok(self.off_the_disk(saved))
     }
 
     /// Uninstalls `installation`: its instance ends, every grant it holds or provides ends,
     /// with its advanced mode ([`GrantStore::uninstall`](crate::GrantStore::uninstall)); its
     /// log, timers, events and the list of its ended instances are dropped, and its own data is
-    /// kept or removed as `data` says.
+    /// kept or removed as `data` says. One that was installed before and is not here now, since its
+    /// files cannot be read, is uninstalled the same way. The removal of its data is queued after
+    /// the save of the grants without it, so a process that ends in between leaves data nobody
+    /// finds, and no grant. When the disk refuses that save, the file still holds its grants: the
+    /// next start takes them out, since the plugin is not among those it knows.
     pub fn uninstall(
         &mut self,
         installation: InstallationId,
         data: DataChoice,
         now: Now,
     ) -> Result<Saved, HostError> {
-        let instance = self
-            .registry
-            .get(installation)
-            .ok_or(HostError::Unknown)?
-            .instance;
+        let instance = self.instance_of(installation);
         if let Some(running) = instance {
             self.end(running, EndCause::Replaced, now);
         }
-        let plugin = self
-            .registry
-            .remove(installation)
-            .ok_or(HostError::Unknown)?;
-        let ended = self.grants.uninstall(&plugin.installation, now.wall);
+        let here = self.registry.remove(installation);
+        let owner = match here {
+            Some(plugin) => plugin.installation,
+            None => self
+                .absent
+                .remove(&installation)
+                .ok_or(HostError::Unknown)?,
+        };
+        let ended = self.grants.uninstall(&owner, now.wall);
         self.events.forget(installation);
         self.surfaces.forget(installation);
-        self.timers.forget(&plugin.installation);
-        if data == DataChoice::Remove {
-            self.storage.forget(&plugin.installation);
-        }
-        self.logs.forget(&plugin.installation);
+        self.timers.forget(&owner);
+        self.logs.forget(&owner);
         self.ends.remove(&installation);
         self.recheck(now, &ended);
-        Ok(self.save(true, now))
+        let saved = self.save(true, now);
+        let saved = self.off_the_disk(saved);
+        if data == DataChoice::Remove {
+            if matches!(saved, Saved::NotSaved(_)) {
+                // Not at the next tick: the writer works in order, and the grants go first.
+                let _ = self.save(false, now);
+            }
+            self.storage.forget(&owner);
+        }
+        Ok(saved)
     }
 
     /// Gives `holder` the grant the person chose; refused, with nothing changed, for anything
@@ -309,7 +362,8 @@ impl<D: Disk> Broker<D> {
         let installation = self.installation(installation)?;
         let ended = self.grants.set_advanced(&installation, on, now.wall)?;
         self.recheck(now, &ended);
-        Ok(self.save(!on, now))
+        let saved = self.save(!on, now);
+        Ok(if on { saved } else { self.off_the_disk(saved) })
     }
 
     /// Sets the hosting app's policy: what it now forbids stops counting at once.

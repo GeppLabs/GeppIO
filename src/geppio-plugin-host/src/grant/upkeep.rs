@@ -100,7 +100,7 @@ impl GrantStore {
         )
     }
 
-    /// Keeps only what concerns `installed`, the installations the host has now: a grant
+    /// Keeps only what concerns `installed`, the plugins installed before the start: a grant
     /// whose holder or provider is not one of them ends, an advanced mode of one that is not
     /// is forgotten, and so is its activity. A plugin installed again therefore starts with no
     /// grant and its mode off, whatever id its installation has.

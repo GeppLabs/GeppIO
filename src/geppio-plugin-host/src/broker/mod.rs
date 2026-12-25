@@ -31,6 +31,7 @@ mod acts;
 mod calls;
 mod chain;
 mod dispatch;
+mod due;
 mod encoded;
 mod events;
 mod held;
@@ -38,6 +39,7 @@ pub mod host;
 mod instance;
 mod interface;
 mod lifecycle;
+mod mark;
 mod outbox;
 pub(crate) mod rate;
 mod registry;
@@ -53,6 +55,7 @@ mod waiting;
 mod tests;
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 use std::time::Duration;
 
 use geppio_fs::Disk;
@@ -61,13 +64,15 @@ use geppio_plugin_api::{FrameProblem, Locale, PluginRef, PluginText};
 pub use acts::Act;
 pub use calls::{CALLER_BYTES, PROVIDER_CALLS};
 pub use chain::MAX_CHAIN;
+pub use due::{Due, EXPIRY_CHECK_MS};
 pub use events::{PENDING_EMITS, PROVIDER_BYTES, QUEUE};
 pub use held::InterfaceChange;
 pub use host::{DataChoice, Give, Saved};
 pub use instance::{Handling, InstanceId, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
 pub use lifecycle::{FAILURE_SPAN, FAILURES, RESTART_WAITS_MS};
+pub use mark::PluginMark;
 pub use rate::{LOG_BURST, LOG_PER_SECOND};
-pub use registry::{Edition, Run};
+pub use registry::{Edition, Numbers, Run};
 pub use surfaces::Placement;
 pub use tick::{IDLE_MS, OWED_ANSWERS, QUEUED_BYTES};
 pub use turns::COMPUTED_PERCENT;
@@ -77,7 +82,7 @@ pub use waiting::{ACTS_BYTES, ITEM_BYTES};
 use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
 use crate::grants_file::GrantsFile;
-use crate::identity::InstallationId;
+use crate::identity::{Installation, InstallationId};
 use crate::service::{DataStore, LogRecord, Logs, Storage, StoreProblem, Timers};
 use crate::time::{Monotonic, Now};
 use events::Events;
@@ -129,6 +134,11 @@ impl Backoff {
             }
         }
     }
+
+    /// When the next attempt is due, once the failure was seen.
+    pub(crate) fn next_at(&self) -> Option<Monotonic> {
+        self.next
+    }
 }
 
 /// What the broker starts from.
@@ -144,10 +154,17 @@ pub struct Setup<D: Disk> {
     pub trust: Trust,
     /// The interface's language, told to each instance.
     pub locale: Locale,
-    /// How long a save the person asked for waits for the disk.
+    /// How long a save the person asked for waits for the disk; zero: it is queued.
     pub save_bound: Duration,
     /// Where plugins' own data is kept ([`MemoryStore`](crate::MemoryStore) for the run only).
     pub data: Box<dyn DataStore>,
+    /// Where the numbers of its editions and instances come from: the ones of the host before it,
+    /// in a process that had one.
+    pub numbers: Arc<Numbers>,
+    /// The plugins that were installed before: each keeps its installation id, so no other is
+    /// installed under it, and one that is not installed here (its files cannot be read) can still
+    /// be uninstalled.
+    pub known: Vec<Installation>,
 }
 
 /// What a frame did to its instance.
@@ -234,12 +251,18 @@ pub struct Broker<D: Disk> {
     registry: Registry,
     /// Every installation id this broker was given, with the plugin it was given for.
     known: BTreeMap<InstallationId, PluginRef>,
+    /// Those that were installed before this broker and are not in it.
+    absent: BTreeMap<InstallationId, Installation>,
     instances: BTreeMap<InstanceId, Instance>,
-    next_instance: u64,
     next_ticket: u64,
     grants: GrantStore,
     file: Option<GrantsFile<D>>,
-    saved: u64,
+    /// The revision of the grants last written, or handed over to be; `None` once a save that was
+    /// waited for failed, which takes the place of one handed over before.
+    saved: Option<u64>,
+    /// The revision whose save was refused before it was handed over: only another change, or
+    /// a save the person waits for, is worth a new attempt.
+    refused: Option<u64>,
     policy: Policy,
     trust: Trust,
     locale: Locale,
@@ -262,16 +285,19 @@ impl<D: Disk> Broker<D> {
     pub fn new(setup: Setup<D>) -> Broker<D> {
         let mut grants = setup.grants;
         grants.set_policy(setup.policy.clone());
-        let saved = grants.revision();
+        let known = setup.known.iter();
         Broker {
-            registry: Registry::default(),
-            known: BTreeMap::new(),
+            registry: Registry::new(setup.numbers),
+            known: known.map(|of| (of.id(), of.plugin().clone())).collect(),
+            absent: setup.known.into_iter().map(|of| (of.id(), of)).collect(),
             instances: BTreeMap::new(),
-            next_instance: 0,
             next_ticket: 0,
             grants,
             file: setup.file,
-            saved,
+            // What the load itself left out, as the grants of a plugin no longer installed, the
+            // file still holds: the first save writes it without them.
+            saved: Some(GrantStore::AS_READ),
+            refused: None,
             policy: setup.policy,
             trust: setup.trust,
             locale: setup.locale,
@@ -347,19 +373,66 @@ impl<D: Disk> Broker<D> {
         }
     }
 
+    /// Whether the grants changed since the last save, and a save of them was not refused.
+    fn unsaved(&self) -> bool {
+        let revision = self.grants.revision();
+        self.saved != Some(revision) && self.refused != Some(revision)
+    }
+
     /// Writes the grants when they changed since the last save, waited for when `waited`;
     /// or, when nothing changed but a queued save failed in a way that may pass, once its
     /// delay is over: 1 s after the failure is seen, then twice as long each time, at most a
-    /// minute.
+    /// minute. A save refused before it was handed over (the file was never read) is not
+    /// tried again until the grants change; one the person waited for that failed goes again,
+    /// queued, at the next tick.
     fn save(&mut self, waited: bool, now: Now) -> Saved {
-        let retry = self.file.as_ref().is_some_and(GrantsFile::needs_retry);
+        let retry = self.retries();
         if !retry {
             self.backoff = Backoff::default();
         }
-        if self.grants.revision() == self.saved && (!retry || !self.backoff.due(now.monotonic)) {
+        let revision = self.grants.revision();
+        let changed = self.unsaved() || (waited && self.saved != Some(revision));
+        if !changed && (!retry || !self.backoff.due(now.monotonic)) {
             return Saved::Unchanged;
         }
+        self.write(waited)
+    }
+
+    /// What became on disk of a change that leaves a plugin with less, whose own save gave `saved`.
+    /// That nothing had to be written is an answer only while the file holds the grants as they
+    /// are: one that was never read, or whose last save is still out or failed, may hold what was
+    /// taken away, and the next start would read it.
+    fn off_the_disk(&mut self, saved: Saved) -> Saved {
+        let holds = |file: &GrantsFile<D>| file.holds(&self.grants);
+        if saved == Saved::Unchanged && !self.file.as_ref().is_none_or(holds) {
+            return self.write(true);
+        }
+        saved
+    }
+
+    /// Whether a queued save of the grants failed in a way that may pass, and waits.
+    fn retries(&self) -> bool {
+        self.file.as_ref().is_some_and(GrantsFile::needs_retry)
+    }
+
+    /// The host is about to go: what of the grants is not on disk is queued now, whatever delay a
+    /// save that failed waits for, and from here on no change waits for the disk. Nothing else of
+    /// a tick is done. Whoever ends the host flushes the writer after.
+    pub(crate) fn leave(&mut self) -> Saved {
+        self.save_bound = Duration::ZERO;
+        if self.unsaved() || self.retries() {
+            self.write(false)
+        } else {
+            Saved::Unchanged
+        }
+    }
+
+    /// Writes the grants as they are, waited for when `waited` and the setup gives a wait.
+    fn write(&mut self, waited: bool) -> Saved {
+        let waited = waited && !self.save_bound.is_zero();
+        let revision = self.grants.revision();
         let Some(file) = &self.file else {
+            self.saved = Some(revision);
             return Saved::Memory;
         };
         let outcome = if waited {
@@ -370,10 +443,17 @@ impl<D: Disk> Broker<D> {
         };
         match outcome {
             Ok(saved) => {
-                self.saved = self.grants.revision();
+                self.saved = Some(revision);
                 saved
             }
-            Err(error) => Saved::NotSaved(error),
+            Err(error) => {
+                if waited {
+                    self.saved = None;
+                } else {
+                    self.refused = Some(revision);
+                }
+                Saved::NotSaved(error)
+            }
         }
     }
 }

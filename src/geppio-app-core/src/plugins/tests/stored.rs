@@ -1,0 +1,86 @@
+//! What a start reads and what the next save writes: the grants of every plugin that was
+//! installed, or nothing over a file that cannot be read.
+
+use geppio_plugin_api::{EndpointKey, EndpointKind, EndpointVersion, Name};
+use geppio_plugin_host::broker::{Give, Saved};
+use geppio_plugin_host::grants_file::FileProblem;
+use geppio_plugin_host::{GrantStore, GrantsFile, HostError, Lifetime};
+
+use super::super::cycle::Cycle;
+use super::cycle;
+use super::*;
+
+/// The reader and the store it consumes.
+pub(super) fn both() -> Vec<Installed> {
+    vec![plugin(READER, 1, false), plugin(STORE, 2, false)]
+}
+
+/// A host over `folder` with both, driven by the test.
+pub(super) fn opened(folder: &Folder) -> Cycle<MemoryRuntime, MemoryDisk> {
+    cycle::opened(folder.with(both()))
+}
+
+/// The person lets the reader use the store, and turns the store's advanced mode on.
+pub(super) fn granted(folder: &Folder) {
+    let mut cycle = opened(folder);
+    let edge = Give::Edge {
+        provider: id(2),
+        key: EndpointKey {
+            kind: EndpointKind::Service,
+            name: Name::parse_endpoint("store.get").unwrap(),
+            version: EndpointVersion::new(1).unwrap(),
+        },
+        lifetime: Lifetime::UntilRevoked,
+    };
+    let mut control = cycle.host().control();
+    assert_eq!(control.give(id(1), edge), Ok(Saved::Queued));
+    assert_eq!(control.set_advanced(id(2), true), Ok(Saved::Queued));
+    drop(cycle);
+    folder.settle();
+}
+
+/// The grants on the disk, for both plugins.
+pub(super) fn on_disk(folder: &Folder) -> GrantStore {
+    let all: Vec<_> = both().into_iter().map(|p| p.installation).collect();
+    let file = GrantsFile::new(folder.profile.clone(), None);
+    file.load(&all, now().wall).unwrap()
+}
+
+#[test]
+fn grants_are_loaded_only_with_the_installed_list() {
+    let folder = Folder::new("all");
+    granted(&folder);
+    // A new start, and a save of something else: what the load left out would now be gone.
+    let mut cycle = opened(&folder);
+    let saved = cycle.host().control().set_advanced(id(1), true);
+    assert_eq!(saved, Ok(Saved::Queued));
+    drop(cycle);
+    folder.settle();
+    let store = on_disk(&folder);
+    assert_eq!(store.grants().count(), 1, "the edge is still there");
+    for plugin in both() {
+        assert!(store.advanced(&plugin.installation));
+    }
+}
+
+#[test]
+fn an_unreadable_grants_file_is_kept_and_reported() {
+    let folder = Folder::new("unreadable");
+    let broken = b"{\"kind\":";
+    folder.disk.add_file(&folder.grants_file(), broken).unwrap();
+    let plugins = Plugins::default();
+    started(&plugins, folder.with(both()), |_| {});
+    let report = until(&plugins, |report| !report.grant_problems.is_empty());
+    let problem = &report.grant_problems[0];
+    assert!(matches!(problem.problem, FileProblem::Unreadable(_)));
+    assert_eq!((report.grant_problems.len(), problem.times), (1, 1));
+    // The plugins run all the same, without a grant, and the file stays as it was.
+    let shown = asked(&plugins, Message::Show(id(1)));
+    assert!(matches!(shown, Answer::Shown(_)));
+    assert!(plugins.leave(Some(&folder.writer), PATIENCE));
+    let kept = folder.disk.file(&folder.grants_file()).unwrap();
+    assert_eq!(kept, broken);
+    let file = GrantsFile::new(folder.profile.clone(), None);
+    let read = file.load(&[], now().wall);
+    assert!(matches!(read, Err(HostError::Format(_))), "{read:?}");
+}

@@ -62,7 +62,7 @@ fn a_member_missing_from_the_table_fails() {
 /// What the parts of the interface share depends on what its row names, and never on the application.
 #[test]
 fn the_shared_crate_depends_only_on_what_its_row_names() {
-    for other in ["geppio", "geppio-plugin-host"] {
+    for other in ["geppio", "geppio-plugin-engine"] {
         let metadata = metadata(
             &[("geppio-app-core", &["gpui", other])],
             &["geppio-app-core"],

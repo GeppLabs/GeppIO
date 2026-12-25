@@ -14,8 +14,8 @@
 //! it queues runs at the next pump, and a handle it ends is stopped there. A pump is bounded:
 //! it returns once the monotonic clock passed its deadline, and gives each plugin at most
 //! [`PUMP_TURNS`] turns (a start counts as one), at most [`PER_ROUND`] in a row, leaving what
-//! remains for the next pump ([`Pumped::More`]); the code that embeds the host schedules the
-//! next pump as a new message on its thread and never loops on one. Instances take turns: each
+//! remains for the next pump ([`Pumped::More`]); the code that embeds the host reads the
+//! messages that came before it pumps again, and never loops on a pump. Instances take turns: each
 //! round, and each pump, begins after the instance served last, so one with endless work keeps
 //! no other waiting. No turn begins after the deadline, so a pump ends at most one turn's
 //! budget past it, and what the broker then takes to act on that turn's frames. The time of day
@@ -51,7 +51,8 @@ use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
 
 use crate::authority::{Policy, Trust};
 use crate::broker::{
-    Act, Broker, DataChoice, Edition, Give, InstanceId, InterfaceChange, Measure, Placement, Saved,
+    Act, Broker, DataChoice, Due, Edition, Give, InstanceId, InterfaceChange, Measure, Placement,
+    Saved,
 };
 use crate::error::HostError;
 use crate::grant::Subject;
@@ -64,8 +65,8 @@ pub const PUMP_TURNS: usize = 64;
 /// The deliveries one instance gets in a row before the next instance's turn.
 pub const PER_ROUND: usize = 16;
 
-/// How a pump ended. The code that embeds the host schedules the next pump as a new message
-/// on the plugins' thread, after the messages already waiting there; it never loops on a pump.
+/// How a pump ended. The code that embeds the host reads the messages that came before it pumps
+/// again, and never loops on a pump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pumped {
     /// Nothing that could run now is left.
@@ -194,6 +195,18 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
     pub fn tick(&mut self) -> Saved {
         let now = self.now();
         self.broker.tick(now)
+    }
+
+    /// When the host has something to do again if nothing reaches it before: the thread that
+    /// drives it sleeps until then instead of asking. A message, or a write that failed
+    /// ([`Wake`](crate::Wake)), may make it earlier.
+    pub fn next_due(&mut self) -> Due {
+        let now = self.now();
+        // The handle of an instance the broker ended is stopped by the next pump.
+        if self.bound.keys().any(|id| !self.broker.is_live(*id)) {
+            return Due::Now;
+        }
+        self.broker.next_due(now)
     }
 
     /// Runs what waits for the instances until nothing does, `budget_ms` passed on the
@@ -408,6 +421,18 @@ impl<D: Disk> Deref for Control<'_, D> {
 }
 
 impl<D: Disk> Control<'_, D> {
+    /// The host is about to go: queues what of the grants is not on disk, whatever delay a save
+    /// that failed waits for, and from here on no change waits for the disk. Whoever ends the
+    /// host flushes the writer after.
+    pub fn leave(&mut self) -> Saved {
+        self.broker.leave()
+    }
+
+    /// [`Broker::settle`].
+    pub fn settle(&mut self) -> Saved {
+        self.broker.settle(self.now)
+    }
+
     /// [`Broker::install`].
     pub fn install(
         &mut self,
@@ -416,6 +441,17 @@ impl<D: Disk> Control<'_, D> {
         code: Vec<u8>,
     ) -> Result<Saved, HostError> {
         self.broker.install(installation, manifest, code, self.now)
+    }
+
+    /// [`Broker::install_new`].
+    pub fn install_new(
+        &mut self,
+        installation: Installation,
+        manifest: Manifest,
+        code: Vec<u8>,
+    ) -> Result<Saved, HostError> {
+        self.broker
+            .install_new(installation, manifest, code, self.now)
     }
 
     /// [`Broker::update`].

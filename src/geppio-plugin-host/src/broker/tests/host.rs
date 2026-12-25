@@ -21,15 +21,25 @@ fn folder(tag: &str) -> String {
     format!(r"C:\Temp\geppio-test-{tag}")
 }
 
-fn path(tag: &str) -> String {
+pub(super) fn path(tag: &str) -> String {
     format!(r"{}\plugin-grants.json", folder(tag))
 }
 
 /// A disk with a data folder, its writer and its grants file, holding `bytes` if given.
-fn on_disk(
+pub(super) fn on_disk(
     tag: &str,
     bytes: Option<&[u8]>,
 ) -> (MemoryDisk, Writer<MemoryDisk>, GrantsFile<MemoryDisk>) {
+    let (disk, writer, profile) = data_folder(tag, bytes);
+    let file = GrantsFile::new(profile, Some(writer.clone()));
+    (disk, writer, file)
+}
+
+/// A disk with a data folder and its writer, its grants file holding `bytes` if given.
+pub(super) fn data_folder(
+    tag: &str,
+    bytes: Option<&[u8]>,
+) -> (MemoryDisk, Writer<MemoryDisk>, Profile<MemoryDisk>) {
     let disk = MemoryDisk::new();
     disk.add_folders(&folder(tag)).unwrap();
     disk.add_folders(APP_DATA).unwrap();
@@ -45,11 +55,10 @@ fn on_disk(
     .unwrap();
     let profile = Profile::new(disk.clone(), location).unwrap();
     let (writer, _failures) = Writer::start(profile.clone()).unwrap();
-    let file = GrantsFile::new(profile, Some(writer.clone()));
-    (disk, writer, file)
+    (disk, writer, profile)
 }
 
-fn installed() -> Vec<crate::identity::Installation> {
+pub(super) fn installed() -> Vec<crate::identity::Installation> {
     vec![
         installation(READER, 1),
         installation(STORE, 2),
@@ -57,7 +66,7 @@ fn installed() -> Vec<crate::identity::Installation> {
     ]
 }
 
-fn edges_on_disk(disk: &MemoryDisk, tag: &str) -> usize {
+pub(super) fn edges_on_disk(disk: &MemoryDisk, tag: &str) -> usize {
     let bytes = disk.file(&path(tag)).unwrap();
     let store = decode(&bytes, now().wall).unwrap();
     store.grants().count()
@@ -522,7 +531,7 @@ fn each_installation_keeps_its_own_ends_and_instance_ids_are_never_given_twice()
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 21);
-    w.broker.next_instance = u64::MAX;
+    w.broker.registry.numbers.give_every_instance();
     assert_eq!(
         w.broker.activate(
             w.other,

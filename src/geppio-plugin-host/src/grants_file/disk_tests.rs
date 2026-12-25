@@ -3,6 +3,7 @@
 //! and its writes run through the writer.
 
 use std::path::Path;
+use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use geppio_fs::disk::memory::{MemoryDisk, Step};
@@ -45,12 +46,22 @@ fn grants(disk: &MemoryDisk, tag: &str) -> GrantsFile<MemoryDisk> {
     )
 }
 
+/// Holds the thread of `writer` until what this gives is told, or dropped.
+pub(crate) fn held(writer: &Writer<MemoryDisk>) -> Sender<()> {
+    let (release, held) = channel::<()>();
+    assert!(writer.submit(ProfileFile::Preferences, move |_| {
+        let _ = held.recv();
+        Ok(())
+    }));
+    release
+}
+
 /// The moment of every load: when the sample's grants were given.
 fn now() -> Time {
     Time::from_millis(1_765_000_000_000)
 }
 
-/// The installations the host has: the sample's two.
+/// The plugins installed before the start: the sample's two.
 fn installed() -> Vec<crate::identity::Installation> {
     vec![installation(READER, 1), installation(STORE, 2)]
 }
@@ -250,6 +261,42 @@ fn writes_run_on_the_writer_and_a_failure_comes_back_through_it() {
     assert_eq!(disk.file(&file(tag)).unwrap(), b"{}");
 }
 
+/// What a file is known to hold is what was read of it, or written and read back.
+#[test]
+fn a_file_is_known_to_hold_what_its_bytes_say_and_nothing_else() {
+    let tag = "holds";
+    let disk = disk(tag);
+    let file_ = grants(&disk, tag);
+    assert!(!file_.holds(&GrantStore::new()), "it was not read");
+    file_.load(&installed(), now()).unwrap();
+    assert!(file_.holds(&GrantStore::new()), "no file: no grant");
+    assert!(!file_.holds(&smaller()));
+    file_.save(&smaller()).unwrap();
+    assert!(file_.holds(&smaller()));
+    assert!(!file_.holds(&sample()));
+}
+
+/// The bytes reach the file but their read-back fails, and so does the read that would tell: what
+/// the file held before is no longer known to be there.
+#[test]
+fn a_file_is_not_known_to_hold_what_it_held_before_a_save_that_failed() {
+    let tag = "landed";
+    let disk = disk(tag);
+    let file_ = grants(&disk, tag);
+    file_.load(&installed(), now()).unwrap();
+    file_.save(&smaller()).unwrap();
+    assert!(file_.holds(&smaller()));
+    disk.revive();
+    disk.fail(Step::Read, 1);
+    disk.fail(Step::Read, 2);
+    file_.save(&sample()).unwrap_err();
+    let written = disk.file(&file(tag)).unwrap();
+    assert_eq!(written, encode(&sample()).unwrap().into_bytes());
+    assert!(!file_.holds(&smaller()));
+    file_.save(&sample()).unwrap();
+    assert!(file_.holds(&sample()));
+}
+
 /// A store its own reader would refuse (here: one installation id naming two plugins, which
 /// the store cannot tell) is never written.
 #[test]
@@ -269,8 +316,8 @@ fn a_store_the_reader_would_refuse_is_not_written() {
     assert!(!disk.exists(&file(tag)));
 }
 
-/// A load keeps only what concerns the installations the host has: a plugin installed again
-/// starts with nothing, whatever an interrupted uninstall left in the file.
+/// A load keeps only what concerns the plugins installed before the start: a plugin installed
+/// again starts with nothing, whatever an interrupted uninstall left in the file.
 #[test]
 fn a_load_drops_what_concerns_installations_no_longer_there() {
     let tag = "leftovers";

@@ -92,6 +92,11 @@ impl Events {
         self.emits.drain(..).collect()
     }
 
+    /// Whether an emit waits for the tick.
+    pub(crate) fn has_emits(&self) -> bool {
+        !self.emits.is_empty()
+    }
+
     /// The bytes of the payloads waiting for `consumer`.
     pub(crate) fn bytes(&self, consumer: InstallationId) -> usize {
         self.bytes.get(&consumer).copied().unwrap_or(0)

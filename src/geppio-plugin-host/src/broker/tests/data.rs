@@ -137,6 +137,10 @@ impl DataStore for Scripted {
 
     fn flush(&mut self, _now: crate::time::Monotonic) {}
 
+    fn next_due(&self, _now: crate::time::Monotonic) -> Option<crate::time::Monotonic> {
+        None
+    }
+
     fn flush_all(&mut self) {}
 
     fn problems(&mut self) -> Vec<StoreProblem> {

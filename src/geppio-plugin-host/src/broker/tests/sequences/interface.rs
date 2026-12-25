@@ -1081,6 +1081,11 @@ impl Run {
         self.now.monotonic < self.did(number).until
     }
 
+    /// For how long the act `number` still counts, in ms.
+    fn act_left(&self, number: u64) -> u64 {
+        self.did(number).until.since(self.now.monotonic)
+    }
+
     /// The interface answers for the surfaces it heard were closed.
     fn answers(&mut self) {
         for (place, told) in self.closing.clone() {
@@ -1176,7 +1181,9 @@ impl Run {
                 installation,
                 surface,
                 act,
+                left_ms,
             } => {
+                assert_eq!(left_ms, self.act_left(act), "until its end");
                 assert!(self.counts(act));
                 let asked = self.asked.get_mut(&installation).expect("it asked");
                 assert_eq!((&asked.surface, asked.act), (&surface, act), "the last");
@@ -1220,7 +1227,9 @@ impl Run {
                 surface,
                 target,
                 act,
+                left_ms,
             } => {
+                assert_eq!(left_ms, self.act_left(act), "until its end");
                 let place = (installation, surface.clone());
                 assert_eq!(self.open.get(&place), Some(&true), "in view");
                 assert!(self.screens[&place].tree.find(&target).is_some());

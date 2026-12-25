@@ -163,7 +163,7 @@ impl<D: Disk> Broker<D> {
     /// From when on `instance` is suspended as idle, if nothing comes before: `None` while it may
     /// stay alive, a surface of its plugin is in view, or it has work other than calls whose callers
     /// stopped waiting, which keep it until their deadlines.
-    fn sleeps_at(&self, instance: &Instance) -> Option<Monotonic> {
+    pub(super) fn sleeps_at(&self, instance: &Instance) -> Option<Monotonic> {
         let of = instance.installation.id();
         let given_up = instance.orphans.values().map(|orphan| orphan.deadline);
         let last = given_up.max().unwrap_or(Monotonic::ORIGIN);

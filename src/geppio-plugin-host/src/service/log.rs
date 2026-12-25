@@ -56,6 +56,8 @@ struct Lines {
     records: VecDeque<LogRecord>,
     limit: Bucket,
     dropped: u64,
+    /// The lines ever kept: `records` forgets the oldest.
+    kept: u64,
 }
 
 /// Every installation's log.
@@ -78,6 +80,7 @@ impl Logs {
             records: VecDeque::new(),
             limit: Bucket::logs(now.monotonic),
             dropped: 0,
+            kept: 0,
         });
         if !lines.limit.take(now.monotonic) {
             lines.dropped = lines.dropped.saturating_add(1);
@@ -86,6 +89,7 @@ impl Logs {
         if lines.records.len() >= LINES {
             lines.records.pop_front();
         }
+        lines.kept = lines.kept.saturating_add(1);
         lines.records.push_back(LogRecord {
             at: now.wall,
             level,
@@ -108,6 +112,7 @@ impl Logs {
                 records: VecDeque::new(),
                 limit: Bucket::logs(Monotonic::ORIGIN),
                 dropped: n,
+                kept: 0,
             },
         );
     }
@@ -117,6 +122,13 @@ impl Logs {
         self.lines
             .get(installation)
             .map_or(0, |lines| lines.dropped)
+    }
+
+    /// How many lines of `installation` were kept or dropped so far: it moves with every one.
+    pub(crate) fn count(&self, installation: &Installation) -> u64 {
+        self.lines
+            .get(installation)
+            .map_or(0, |lines| lines.kept.saturating_add(lines.dropped))
     }
 
     /// `installation`'s lines, the oldest first.

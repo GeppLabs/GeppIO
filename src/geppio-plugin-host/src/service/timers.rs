@@ -97,6 +97,12 @@ impl Timers {
             .collect()
     }
 
+    /// When the first of `installation`'s timers is due.
+    pub(crate) fn first(&self, installation: &Installation) -> Option<Monotonic> {
+        let table = self.tables.get(installation)?;
+        table.values().map(|timer| timer.due).min()
+    }
+
     /// The timer `name` fired at `now`: one that repeats is due again after its period, never
     /// sooner than the minimum interval from now; any other is gone.
     pub(crate) fn fired(&mut self, installation: &Installation, name: &Name, now: Monotonic) {

@@ -398,6 +398,25 @@ impl Share {
             .fold(0u64, |sum, (_, us)| sum.saturating_add(*us))
     }
 
+    /// When less than `share_us` of what is recorded will be left in the window, for one that
+    /// holds as much or more at `now`: the end of the second the last of the excess leaves it
+    /// in. `None` when time alone never brings it there.
+    pub(crate) fn frees_at(&self, share_us: u64, now: Monotonic) -> Option<Monotonic> {
+        let mut left = self.used(now);
+        let second = now.millis() / SECOND;
+        for (at, us) in &self.seconds {
+            if second.saturating_sub(*at) >= SHARE_SECONDS {
+                continue;
+            }
+            left = left.saturating_sub(*us);
+            if left < share_us {
+                let gone = at.saturating_add(SHARE_SECONDS).saturating_mul(SECOND);
+                return Some(Monotonic::from_millis(gone));
+            }
+        }
+        None
+    }
+
     /// Forgets the seconds that left the window by `second`.
     fn forget(&mut self, second: u64) {
         while self

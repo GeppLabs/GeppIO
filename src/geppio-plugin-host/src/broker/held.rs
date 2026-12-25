@@ -65,6 +65,8 @@ pub enum InterfaceChange {
         surface: SurfaceName,
         /// The act it answers ([`Act::number`](super::Act::number)).
         act: u64,
+        /// For how long it may still be followed, in ms, as it is handed over.
+        left_ms: u64,
     },
     /// This is now the whole of what an open surface shows.
     Tree {
@@ -103,6 +105,8 @@ pub enum InterfaceChange {
         target: Target,
         /// The act it answers.
         act: u64,
+        /// As for `Show`.
+        left_ms: u64,
     },
 }
 
@@ -271,6 +275,13 @@ impl Own {
         self.focus = self.focus.take().filter(|focus| focus.gesture.live(now));
     }
 
+    /// When [`Own::expire`] next drops something, if it holds anything that ends.
+    pub(super) fn expires_at(&self) -> Option<Monotonic> {
+        let asked = self.asked.iter().map(|asked| asked.gesture);
+        let focus = self.focus.iter().map(|focus| focus.gesture);
+        asked.chain(focus).map(Gesture::ends_at).min()
+    }
+
     /// Closes `surface` and forgets what it holds. Whether it was in view.
     pub(super) fn close(&mut self, surface: &SurfaceName) -> bool {
         self.left.retain(|act| act.surface != *surface);
@@ -316,6 +327,7 @@ impl Own {
                 installation: of,
                 surface: asked.surface.clone(),
                 act: asked.gesture.act,
+                left_ms: asked.gesture.left(now),
             });
         }
         for (surface, open) in &mut self.open {
@@ -351,6 +363,7 @@ impl Own {
                         surface: focus.surface,
                         target: focus.target,
                         act: focus.gesture.act,
+                        left_ms: focus.gesture.left(now),
                     });
                 }
             }

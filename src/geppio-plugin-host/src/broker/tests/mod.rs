@@ -11,6 +11,10 @@ mod chains;
 mod data;
 mod desk;
 mod dispatch;
+mod due;
+mod due_runs;
+mod due_saves;
+mod due_surfaces;
 mod events;
 mod gestures;
 mod given_up;
@@ -21,12 +25,14 @@ mod only;
 mod order;
 mod owed;
 mod pump;
+mod restarts;
 mod sequences;
 mod starting;
 mod surfaces;
 mod timers;
 mod waiting;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use geppio_fs::Disk;
@@ -62,6 +68,8 @@ pub(super) fn setup<D: Disk>(policy: Policy) -> Setup<D> {
         locale: Locale::En,
         save_bound: Duration::from_secs(30),
         data: Box::new(crate::MemoryStore::new()),
+        numbers: Arc::default(),
+        known: Vec::new(),
     }
 }
 

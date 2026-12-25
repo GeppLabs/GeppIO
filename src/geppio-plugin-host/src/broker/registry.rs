@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use geppio_plugin_api::{Manifest, PluginRef, Texts};
 
@@ -32,6 +33,35 @@ pub enum Run {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Edition(u64);
 
+/// The numbers that name an [`Edition`] and an instance: none is given twice by the hosts that
+/// share them. One host after another in the same process shares them, or what the interface
+/// still holds of the first would name something of the second.
+#[derive(Debug, Default)]
+pub struct Numbers {
+    editions: AtomicU64,
+    instances: AtomicU64,
+}
+
+impl Numbers {
+    /// The next number of `count`; `None` once every one was given.
+    fn next(count: &AtomicU64) -> Option<u64> {
+        let more = |given: u64| given.checked_add(1);
+        let given = count.try_update(Ordering::Relaxed, Ordering::Relaxed, more);
+        given.ok().and_then(more)
+    }
+
+    /// The number of a new instance; `None` once every one was given.
+    pub(super) fn instance(&self) -> Option<u64> {
+        Numbers::next(&self.instances)
+    }
+
+    /// Gives every number of an instance.
+    #[cfg(test)]
+    pub(super) fn give_every_instance(&self) {
+        self.instances.store(u64::MAX, Ordering::Relaxed);
+    }
+}
+
 /// An installed plugin.
 #[derive(Debug)]
 pub(crate) struct Plugin {
@@ -57,15 +87,22 @@ pub(crate) struct Plugin {
 #[derive(Debug, Default)]
 pub(crate) struct Registry {
     plugins: BTreeMap<InstallationId, Plugin>,
-    /// How many editions were given.
-    editions: u64,
+    pub(super) numbers: Arc<Numbers>,
 }
 
 impl Registry {
+    /// Without a plugin yet, taking its numbers from `numbers`.
+    pub(crate) fn new(numbers: Arc<Numbers>) -> Registry {
+        Registry {
+            plugins: BTreeMap::new(),
+            numbers,
+        }
+    }
+
     /// An edition that no plugin had before.
-    pub(crate) fn next_edition(&mut self) -> Edition {
-        self.editions = self.editions.saturating_add(1);
-        Edition(self.editions)
+    pub(crate) fn next_edition(&self) -> Edition {
+        // One for each installation and each update: they do not run out.
+        Edition(Numbers::next(&self.numbers.editions).unwrap_or(u64::MAX))
     }
 
     /// Adds a plugin; refused when its installation id, or its publisher and id, is taken, or

@@ -125,6 +125,11 @@ impl Surfaces {
         }
     }
 
+    /// When [`Surfaces::expire`] next has something to drop.
+    pub(crate) fn next_due(&self) -> Option<Monotonic> {
+        self.of.values().filter_map(Own::expires_at).min()
+    }
+
     /// Takes everything the plugins and the host changed since the last call: `edition` tells which
     /// one of its plugin an installation is now, and the values wait while surfaces are not
     /// `allowed`.

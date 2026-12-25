@@ -5,6 +5,8 @@
 //! written only on the writer's thread; a write that may pass is tried again later.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use geppio_fs::disk::memory::{MemoryDisk, Step};
@@ -16,6 +18,7 @@ use super::*;
 use crate::fixtures::{READER, STORE, installation};
 use crate::service::{DataStore, StoreError, StoreProblem};
 use crate::time::Monotonic;
+use crate::wake::Wake;
 
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 
@@ -109,10 +112,10 @@ fn nothing_is_written_when_nothing_changed() {
     store.flush(at(1));
     assert!(!disk.exists(&path(tag, &owner)));
     store.put(&owner, "n", value(json!(1))).unwrap();
-    store.flush(at(2));
+    store.flush(at(1 + HANDOVER_MS));
     assert!(disk.exists(&path(tag, &owner)));
     let replaced = disk.count(Step::Replace);
-    for tick in 3..10 {
+    for tick in 10..17 {
         store.flush(at(tick * 1_000));
     }
     // The same value set again changes nothing either.
@@ -416,6 +419,32 @@ fn a_key_deleted_while_its_write_waits_stays_deleted() {
     );
 }
 
+/// The person removed the plugin with its data and installed it again: what it keeps now takes the
+/// place, before the removal, of a write that waited, and fails there.
+#[test]
+fn a_removal_that_ends_after_a_newer_write_does_not_hide_that_it_failed() {
+    let tag = "hidden";
+    let disk = disk(tag);
+    let owner = reader();
+    let (mut files, writer) = written(&disk, tag);
+    files.load(&owner, at(0)).unwrap();
+    files.put(&owner, "old", value(json!(1))).unwrap();
+    let release = hold(&writer);
+    files.flush(at(0));
+    files.forget(&owner).unwrap();
+    files.put(&owner, "new", value(json!(2))).unwrap();
+    files.flush(at(HANDOVER_MS));
+    disk.revive();
+    disk.fail(Step::Write, 1);
+    drop(release);
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert!(!disk.exists(&path(tag, &owner)));
+    assert!(files.retry_pending(&owner));
+    files.flush_all();
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    assert_eq!(reread(&disk, tag, &owner), Ok(vec!["new".to_owned()]));
+}
+
 #[test]
 fn a_write_handed_over_before_a_removal_never_undoes_it() {
     // The write of the old values was handed over; the person then removed the data, and the
@@ -476,6 +505,92 @@ fn a_plugin_changing_its_data_at_every_tick_is_written_once_per_interval() {
             Some(value(json!(59)))
         );
     }
+}
+
+/// Finding out that nothing changed encodes everything there is, outside the plugin's share of
+/// time: it is done once per interval too, and not at all for a value set to what it was.
+#[test]
+fn values_that_end_as_they_were_are_encoded_once_per_interval() {
+    let tag = "passes";
+    let owner = reader();
+    let mut files = store(&disk(tag), tag);
+    files.load(&owner, at(0)).unwrap();
+    let bulk = value(json!("x".repeat(60_000)));
+    for key in ["a", "b", "c"] {
+        files.put(&owner, key, bulk.clone()).unwrap();
+    }
+    files.flush(at(0));
+    assert_eq!(files.encoded, 1);
+    // Sixteen timers of a second, for a minute.
+    let ticks = || (0..960_u64).map(|tick| tick * 62);
+    for passed in ticks() {
+        files.put(&owner, "a", bulk.clone()).unwrap();
+        files.remove(&owner, "none").unwrap();
+        assert_eq!(files.next_due(at(passed)), None, "nothing changed");
+        files.flush(at(passed));
+    }
+    assert_eq!(files.encoded, 1);
+    let from = 2 * LARGE_HANDOVER_MS;
+    for passed in ticks() {
+        files.put(&owner, "a", value(json!(passed))).unwrap();
+        files.put(&owner, "a", bulk.clone()).unwrap();
+        files.flush(at(from + passed));
+    }
+    assert_eq!(files.encoded, 1 + 60_000 / LARGE_HANDOVER_MS);
+}
+
+/// What the file holds already the exit does not look at: it has a second for every plugin.
+#[test]
+fn the_hosts_exit_encodes_only_what_is_not_on_the_disk() {
+    let tag = "exit-looks";
+    let memory = disk(tag);
+    let mut files = store(&memory, tag);
+    let owners: Vec<_> = (1..=4).map(|n| installation(READER, n)).collect();
+    for owner in &owners {
+        files.load(owner, at(0)).unwrap();
+        files.put(owner, "n", value(json!(1))).unwrap();
+    }
+    files.flush(at(0));
+    let before = files.encoded;
+    files.flush_all();
+    assert_eq!(files.encoded, before, "all of it is on the disk");
+    // One changed; the write of another was refused, which nothing tries again before the exit.
+    files.put(&owners[0], "n", value(json!(2))).unwrap();
+    files.put(&owners[1], "n", value(json!(2))).unwrap();
+    files.flush(at(HANDOVER_MS));
+    memory.revive();
+    memory.fail(Step::Replace, 1);
+    files.put(&owners[1], "n", value(json!(3))).unwrap();
+    files.flush(at(2 * HANDOVER_MS));
+    assert!(!files.retry_pending(&owners[1]), "it cannot pass by itself");
+    files.put(&owners[0], "n", value(json!(3))).unwrap();
+    let before = files.encoded;
+    files.flush_all();
+    assert_eq!(files.encoded, before + 2);
+    for (owner, last) in owners.iter().zip([3, 3, 1, 1]) {
+        let kept = reread_value(&memory, tag, owner, "n");
+        assert_eq!(kept, Some(value(json!(last))));
+    }
+}
+
+/// What the writer has already the exit does not encode either.
+#[test]
+fn the_hosts_exit_leaves_what_the_writer_already_has() {
+    let tag = "exit-has";
+    let memory = disk(tag);
+    let owner = reader();
+    let (mut files, writer) = written(&memory, tag);
+    files.load(&owner, at(0)).unwrap();
+    files.put(&owner, "n", value(json!(1))).unwrap();
+    let release = hold(&writer);
+    files.flush(at(0));
+    let before = files.encoded;
+    files.flush_all();
+    assert_eq!(files.encoded, before);
+    drop(release);
+    assert!(writer.flush(Duration::from_secs(30)).complete);
+    let kept = reread_value(&memory, tag, &owner, "n");
+    assert_eq!(kept, Some(value(json!(1))));
 }
 
 /// What a new store over `disk` reads for `owner` under `key`.
@@ -634,4 +749,50 @@ fn a_retry_with_nothing_left_to_write_is_dropped() {
     files.flush(at(HANDOVER_MS));
     assert!(!files.retry_pending(&owner), "nothing to write again");
     assert_eq!(reread_value(&disk, tag, &owner, "n"), Some(value(json!(1))));
+}
+
+#[test]
+fn what_waits_says_when_it_goes_and_a_failure_wakes_the_host() {
+    let tag = "due";
+    let disk = disk(tag);
+    let owner = reader();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let mut files = store(&disk, tag).waking(Wake::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    files.load(&owner, at(0)).unwrap();
+    assert_eq!(files.next_due(at(0)), None, "nothing changed");
+    // The first change after a quiet period goes at once, the next one waits its interval.
+    files.put(&owner, "n", value(json!(1))).unwrap();
+    assert_eq!(files.next_due(at(100)), Some(at(100)));
+    files.flush(at(100));
+    assert_eq!(files.next_due(at(100)), None);
+    files.put(&owner, "n", value(json!(2))).unwrap();
+    let second = 100 + HANDOVER_MS;
+    assert_eq!(files.next_due(at(200)), Some(at(second)));
+    files.flush(at(second - 1));
+    assert_eq!(
+        files.next_due(at(second)),
+        Some(at(second)),
+        "still waiting"
+    );
+    // Its write fails: the host is woken, and sees when it goes again.
+    disk.revive();
+    disk.fail(Step::Write, 1);
+    files.flush(at(second));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let ready = second + HANDOVER_MS;
+    assert_eq!(files.next_due(at(second)), Some(at(ready)));
+    files.flush(at(ready));
+    let again = ready + crate::broker::RETRY_FIRST_MS;
+    assert_eq!(
+        files.next_due(at(ready)),
+        Some(at(again)),
+        "after its delay"
+    );
+    files.flush(at(again));
+    assert_eq!(files.next_due(at(again)), None);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(reread_value(&disk, tag, &owner, "n"), Some(value(json!(2))));
 }
