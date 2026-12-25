@@ -169,8 +169,7 @@ impl Workbench {
         let after = self.frame_rects();
         self.edit.board.flips = flips_between(&before, &after, now, reduced, None);
         if !done {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
         }
     }
 
@@ -200,8 +199,7 @@ impl Workbench {
             self.edit.board.entering = Some(Entering::new(now, 380.0, entering, easing));
         }
         if !done {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
         }
     }
 
@@ -314,8 +312,7 @@ impl Workbench {
             ok
         });
         if ok {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
             if self.edit.catalog.slot.as_deref() == Some(slot) || self.edit.catalog.slot.is_some() {
                 self.choose_slot(None, cx);
             }
@@ -345,14 +342,12 @@ impl Workbench {
                 .search
                 .update(cx, |field, cx| field.set_text("", cx));
             self.edit.set_catalog(true, now, reduced);
-            self.edit.toast(&Text::new(Msg::EditStarted), now);
+            self.toasts.show(&Text::new(Msg::EditStarted), now);
         } else if self.session.recovery() {
             // Edit stays closed: the recovery message keeps showing (`begin` returns).
-            let message = self.session.message().clone();
-            self.edit.toast_again(&message, now);
+            self.toasts.show_again(self.session.message(), now);
         } else {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
         }
         cx.notify();
     }
@@ -422,23 +417,20 @@ impl Workbench {
             "save" => {
                 let surfaces = self.ports.surfaces;
                 let _ = self.session.save(&surfaces, &mut self.store.waited());
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
+                self.toasts.show(self.session.message(), now);
             }
             "conclude" => {
                 let (surfaces, store) = (self.ports.surfaces, &mut self.store.waited());
                 if self.session.conclude(&surfaces, store).is_ok() {
                     self.leave_edit(now, reduced);
                 }
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
+                self.toasts.show(self.session.message(), now);
             }
             "cancel" => {
                 self.session.cancel();
                 self.apply_local_state(cx);
                 self.leave_edit(now, reduced);
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
+                self.toasts.show(self.session.message(), now);
             }
             _ => {}
         }
@@ -746,8 +738,7 @@ impl Workbench {
                 self.edit.focus = self.grip_focus(r, &id);
                 if let Some(view) = &moving {
                     self.edit.board.blocked = None;
-                    let message = self.session.message().clone();
-                    self.edit.toast(&message, now);
+                    self.toasts.show(self.session.message(), now);
                     // The Sidebar scrolls to the moved frame.
                     if r == Region::Sidebar
                         && let Some(f) = scene(&self.session, &self.ports.surfaces)
@@ -765,8 +756,7 @@ impl Workbench {
                 if let Some(view) = moving {
                     self.edit.board.blocked = Some(view);
                 }
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
+                self.toasts.show(self.session.message(), now);
             }
         }
         cx.notify();
@@ -867,7 +857,7 @@ impl Workbench {
                         }
                         Some(t) => {
                             let now = geppui::now(cx);
-                            this.edit.toast(&Text::new(t.unavailable), now);
+                            this.toasts.show(&Text::new(t.unavailable), now);
                         }
                         None => {}
                     }
@@ -1725,7 +1715,7 @@ impl Workbench {
             top.push(dialog);
         }
         top.extend(overlays.over);
-        top.extend(self.edit_toast(now));
+        top.extend(self.toast_layer(now, cx));
         (below_header, top)
     }
 }

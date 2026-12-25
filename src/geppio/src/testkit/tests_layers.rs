@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use gpui::{Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
 
+use geppio_app_core::toasts::TOAST_MS;
 use geppio_core::workbench::model::UserBar;
 use geppui::testing::ViewTest;
 
-use crate::edit::EditUi;
 use crate::panels::Menu;
 use crate::workbench::Workbench;
 
@@ -74,7 +74,7 @@ fn a_bar_dragged_from_its_library_shows_above_it(cx: &mut TestAppContext) {
         cx.notify();
     });
     // What Edit says of it is a layer too, for some seconds.
-    app.advance(Duration::from_millis(EditUi::TOAST_MS as u64));
+    app.advance(Duration::from_millis(TOAST_MS as u64));
     app.click("saved-bars");
     assert_eq!(layers(&mut app), ["bars-library"]);
     still(&mut app, "bars-library");

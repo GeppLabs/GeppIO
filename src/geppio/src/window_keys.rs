@@ -62,7 +62,7 @@ impl Workbench {
         geppui::appearance_mut(cx).zoom = self.base_zoom * self.prefs.zoom_factor();
         if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         cx.notify();
     }

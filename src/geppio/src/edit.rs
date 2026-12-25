@@ -1,7 +1,7 @@
 //! Edit-mode UI state around `geppio_core::workbench::EditSession`. The GeppUI Board
 //! component (`geppui_board_view`, [`EditUi::board`]) owns every gesture's state (pointer
 //! and keyboard, the lift, the picture, flights, FLIP, the format slot under a drag); this
-//! module adds the catalog column, the bar a drag hovers and transaction toasts ([`toast`]). The
+//! module adds the catalog column and the bar a drag hovers. The
 //! core owns geometry, transactions and history.
 use std::collections::HashMap;
 
@@ -11,9 +11,7 @@ use geppui_board_view::{self as board_view, BoardIds, BoardMotion, BoardView};
 use gpui::{Entity, ScrollHandle, SharedString};
 
 use crate::catalog::{Area, CatalogState};
-use crate::i18n::{Msg, Text};
-
-mod toast;
+use crate::i18n::Msg;
 
 pub fn area(region: Region) -> Area {
     match region {
@@ -56,9 +54,6 @@ pub struct EditUi {
     /// The board: every widget gesture (pointer and keyboard), the flight, FLIP, entering
     /// frames, the selected and the refused frame, the Sidebar's insertion line.
     pub board: BoardView<Region>,
-    /// The transaction message and since when; `None` once it was cleared.
-    pub toast: Option<(Option<Text>, f64)>,
-    news: toast::News,
     /// Layout bounds of each catalog tile.
     pub tile_anchors: HashMap<SharedString, AnchorHandle>,
     pub grid_scroll: ScrollHandle,
@@ -108,8 +103,6 @@ impl EditUi {
             search,
             search_focused: false,
             board: BoardView::new(BoardIds::sole(), Region::ALL).with_editing(false),
-            toast: None,
-            news: Default::default(),
             tile_anchors: HashMap::new(),
             grid_scroll: ScrollHandle::new(),
             category_scroll: ScrollHandle::new(),
@@ -129,7 +122,7 @@ impl EditUi {
 
 impl EditUi {
     /// Whether a gesture (pointer or keyboard) or the rejection shake is running
-    /// (`feedbackActive`).
+    /// (`feedbackActive`): the toast's message is hidden meanwhile.
     pub fn feedback_active(&self, now: f64) -> bool {
         self.gesture_running() || self.shake.as_ref().is_some_and(|(_, at)| now - at < 280.0)
     }
@@ -163,10 +156,6 @@ impl EditUi {
             || self.shake.is_some()
             || self.slot_motion.is_some()
             || self.dwell.as_ref().is_some_and(|(_, at)| at.is_finite())
-            || self
-                .toast
-                .as_ref()
-                .is_some_and(|(m, at)| m.is_some() && now - at < Self::TOAST_MS)
     }
 }
 

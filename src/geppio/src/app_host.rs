@@ -149,8 +149,8 @@ impl Workbench {
         match apps::experience_transition(self.apps.experience, requested, || blocked) {
             ExperienceTransition::Unsupported => false,
             ExperienceTransition::Blocked => {
-                self.edit
-                    .toast(&crate::i18n::Text::new(CHANGE_REFUSED), geppui::now(cx));
+                self.toasts
+                    .show(&crate::i18n::Text::new(CHANGE_REFUSED), geppui::now(cx));
                 cx.notify();
                 false
             }
@@ -266,7 +266,7 @@ impl Workbench {
         self.prefs.pinned_apps = Some(next);
         if !self.save_prefs(cx) {
             let message = crate::i18n::Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         cx.notify();
     }

@@ -327,7 +327,7 @@ pub(super) fn locate(target: &str, window: &gpui::Window) -> Result<Bounds<Pixel
     }
 }
 
-/// Replies once two consecutive frames found the window idle ([`super::busy_reasons`]):
+/// Replies once two consecutive frames found the window idle ([`super::busy`]):
 /// each round draws a frame and waits until it is drawn, so the wait follows the frames and
 /// never sleeps.
 async fn wait_idle(
@@ -341,16 +341,7 @@ async fn wait_idle(
         next_frame(window, true, cx).await?;
         frames += 1;
         let reasons = window
-            .update(cx, |workbench, window, cx| {
-                let now = geppui::now(cx);
-                let state = workbench.app_state(now, window, cx);
-                let mut reasons = super::busy_reasons(workbench.automation.animating, &state);
-                // A Git query deferred until the disk is free starts on the next frame.
-                if workbench.git_wants_drain(crate::disk_follow::disk_now(cx)) {
-                    reasons.push("git");
-                }
-                reasons
-            })
+            .update(cx, super::busy)
             .map_err(|_| fail("the window is closed"))?;
         quiet = if reasons.is_empty() { quiet + 1 } else { 0 };
         if quiet >= QUIET_FRAMES {

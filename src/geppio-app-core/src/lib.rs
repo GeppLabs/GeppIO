@@ -9,6 +9,8 @@ pub mod hooks;
 pub mod identity;
 /// What is drawn above everything in the window during a drag.
 pub mod layers;
+/// The notifications of the session, from GeppIO and from plugins: the list behind the bell.
+pub mod notifications;
 /// Elements placed by the shell's geometry.
 pub mod place;
 /// Questions in the system's own windows: a message box, and the dialog that picks a folder.
@@ -17,5 +19,7 @@ pub mod questions;
 pub mod signal;
 /// The interface's texts in the current language.
 pub mod text;
+/// The messages of the window's toast, and the timer that ends them.
+pub mod toasts;
 /// Small controls that a part needs beside GeppUI's.
 pub mod ui;

@@ -50,6 +50,8 @@ pub struct Workbench {
     pub(crate) focus: FocusHandle,
     /// What says the window's messages ([`crate::said`]).
     pub(crate) voice: Announcer,
+    /// The messages of the window's toast ([`crate::toast_view`]).
+    pub(crate) toasts: geppio_app_core::toasts::Toasts,
     /// The window's focus handles by control id (`geppui::focus`).
     pub(crate) controls: geppui::focus::Registry,
     pub(crate) profile: Option<geppio_fs::Profile>,
@@ -258,6 +260,7 @@ impl Workbench {
         let mut this = Self {
             focus,
             voice: Announcer::new("said"),
+            toasts: Default::default(),
             controls: geppui::focus::Registry::of(window),
             profile: options.profile.clone(),
             writes: options.writes.clone(),
@@ -369,7 +372,7 @@ impl Workbench {
         self.prefs.project_name = local.project_name;
         if !self.save_prefs(cx) {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -415,17 +418,14 @@ impl Workbench {
             Ok(()) => {
                 self.last_chrome = self.confirmed_chrome();
                 if !editing {
-                    let message = self.session.message().clone();
-                    self.edit.toast(&message, geppui::now(cx));
+                    self.toasts.show(self.session.message(), geppui::now(cx));
                 }
             }
             Err(_) => {
                 // The confirmed chrome comes back.
-                let confirmed = self.confirmed_chrome();
-                self.regions.sync(&confirmed);
-                self.last_chrome = confirmed;
-                let message = self.session.message().clone();
-                self.edit.toast(&message, geppui::now(cx));
+                self.last_chrome = self.confirmed_chrome();
+                self.regions.sync(&self.last_chrome);
+                self.toasts.show(self.session.message(), geppui::now(cx));
             }
         }
         cx.notify();
@@ -594,7 +594,7 @@ impl Workbench {
         geppui::appearance_mut(cx).set_theme(next);
         if !self.save_prefs(cx) {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         self.record_local(cx);
         cx.notify();
@@ -991,7 +991,7 @@ impl Workbench {
                     .map(|notice| div().occlude().child(notice)),
             );
         let editing = self.editing();
-        let unread = self.unread_notifications();
+        let unread = self.panels.notifications.unread();
         let right = div()
             .flex()
             .flex_1()
@@ -1635,7 +1635,8 @@ impl Render for Workbench {
             || self.chevron.animating(now)
             || self.splitter_hover.iter().any(|h| h.animating(now))
             || self.edit.animating(now)
-            || self.compositions.animating(now);
+            || self.compositions.animating(now)
+            || self.bars.flips.values().any(|slide| slide.animating(now));
         if animating && !geppui::appearance(cx).clock.frozen() {
             window.request_animation_frame();
         }

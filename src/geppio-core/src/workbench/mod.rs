@@ -11,7 +11,6 @@ pub mod history;
 pub mod maximize;
 pub mod model;
 pub mod names;
-pub mod notifications;
 pub mod portable;
 pub mod portable_compositions;
 pub mod presentations;

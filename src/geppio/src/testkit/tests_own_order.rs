@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use geppio_app_core::notifications::{Level, Notification};
 use geppio_app_core::questions::said;
 use geppio_core::document::dialogs::{overwrite, unsaved};
 use geppio_core::git::GitComparison;
@@ -13,7 +14,6 @@ use geppio_core::git::history::{Detail, File, Page, Summary};
 use geppio_core::git::status::WORKING_BASIS;
 use geppio_core::layout::Region;
 use geppio_core::workbench::model::{Composition, CompositionMode, UserBar};
-use geppio_core::workbench::notifications::Notification;
 use geppui::editor::words::reorders;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
@@ -367,14 +367,14 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
     let mut walk = Walk::start(cx);
     walk.app.update(|wb, _, cx| {
         wb.prefs.project_name = PROJECT.into();
-        wb.panels.notifications = vec![Notification {
-            id: "test".into(),
-            title: Msg::CommonNotes,
-            message: Text::with(Msg::CommonDeleteConfirmTitle, [PHOTO]),
-            detail: Some("What \u{202e}failed".into()),
-            at: 0.0,
-            read: false,
-        }];
+        let text = Text::with(Msg::CommonDeleteConfirmTitle, [PHOTO]);
+        let item = Notification::own("test", Level::Info, Msg::CommonNotes, text, 0.0);
+        let list = &mut wb.panels.notifications;
+        list.post(item.detailed("What \u{202e}failed"));
+        // A plugin's name and words are its own, as they are written.
+        let (name, words) = ("Ag\u{202e}enda", "Can\u{202e}not");
+        let theirs = Notification::of_plugin("p", name, "test", Level::Info, words, 0.0);
+        list.post(theirs);
         cx.notify();
     });
     let name = walk.name("project-chip");
@@ -393,8 +393,16 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
     walk.app.click("bell");
     walk.app.settle();
     let drawn = walk.turned.take();
-    assert!(drawn.contains("What \u{fffd}failed"), "{drawn:?}");
+    let plugin = "Ag\u{fffd}enda";
+    for text in ["What \u{fffd}failed", plugin, "Can\u{fffd}not"] {
+        assert!(drawn.contains(text), "{text:?}: {drawn:?}");
+    }
     assert!(!drawn.iter().any(|text| text.contains(reorders)));
+    walk.keeps_its_order("the notifications");
+    for id in ["notification-2", "notification-dismiss-2"] {
+        let name = walk.name(id);
+        assert!(name.contains(plugin), "{id}: {name:?}");
+    }
 }
 
 /// A library shows the mark, and what is looked for in it is the true name.

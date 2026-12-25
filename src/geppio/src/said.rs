@@ -138,7 +138,7 @@ impl Workbench {
         let search = search.feedback.as_mut().and_then(Notice::news);
         let line = line.and_then(Notice::news);
         let line = line.map(|(how, text)| (how, self.document_words(text)));
-        let edit = self.edit.news(geppui::now(cx));
+        let edit = (self.toasts).news(self.edit.feedback_active(geppui::now(cx)));
         let edit = edit.map(|text| text.map(|text| (Announce::Status, text)));
         let news = [line, tab, error, write, search, git, terminal];
         for (how, text) in news.into_iter().chain(edit).flatten() {

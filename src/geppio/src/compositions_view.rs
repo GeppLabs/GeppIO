@@ -378,7 +378,7 @@ impl Workbench {
     /// The transaction's latest message (`tx.message`) in the current language: the last one
     /// shown, nothing once it was cleared, else the session's.
     pub(crate) fn latest_message(&self, tr: Tr) -> SharedString {
-        match &self.edit.toast {
+        match self.toasts.latest() {
             Some((Some(message), _)) => tr.text(message),
             Some((None, _)) => SharedString::default(),
             None => tr.text(self.session.message()),
@@ -386,7 +386,7 @@ impl Workbench {
     }
 
     fn library_message(&mut self, message: impl Into<Text>, cx: &mut Context<Self>) {
-        self.edit.toast(&message.into(), geppui::now(cx));
+        self.toasts.show(&message.into(), geppui::now(cx));
         cx.notify();
     }
 
@@ -655,7 +655,7 @@ impl Workbench {
         let deps = portable_dependencies(self.session.draft(), self.session.registry(), &item);
         if deps.iter().any(|d| d.candidates.len() > 1) {
             // `tx.setMessage('')` before the mapping opens.
-            self.edit.clear_toast(geppui::now(cx));
+            self.toasts.clear(geppui::now(cx));
             self.compositions.mapping = Some(Mapping {
                 item,
                 stamp,
@@ -784,7 +784,7 @@ impl Workbench {
                     opened_at: now,
                 });
                 // `tx.setMessage('')` as the preview opens.
-                self.edit.clear_toast(now);
+                self.toasts.clear(now);
                 self.compositions
                     .import_name
                     .update(cx, |f, cx| f.set_text(&name, cx));

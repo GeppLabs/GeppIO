@@ -4,6 +4,7 @@
 use std::slice::from_ref;
 use std::time::Duration;
 
+use geppio_app_core::toasts::TOAST_MS;
 use geppio_core::layout::Region;
 use geppio_core::workbench::model::limits::COMPOSITIONS;
 use geppio_core::workbench::model::{Composition, CompositionMode};
@@ -14,7 +15,6 @@ use gpui::{TestAppContext, px, size};
 
 use super::tests_said::{Voice, says, so};
 use crate::compositions_view::{ImportPreview, Mapping};
-use crate::edit::EditUi;
 use crate::i18n::Msg;
 use crate::workbench::Workbench;
 
@@ -43,7 +43,7 @@ fn the_toast_is_said_each_time_and_only_read_where_it_shows(cx: &mut TestAppCont
     let again = |app: &mut ViewTest<Workbench>| {
         app.update(|wb, _, cx| {
             let now = geppui::now(cx);
-            wb.edit.toast(&Msg::EditStarted.into(), now);
+            wb.toasts.show(&Msg::EditStarted.into(), now);
             cx.notify();
         });
         app.settle();
@@ -51,7 +51,7 @@ fn the_toast_is_said_each_time_and_only_read_where_it_shows(cx: &mut TestAppCont
     // While it shows the same message is the same one; once it has gone it is another.
     again(app);
     assert_eq!(voice.said(app), []);
-    app.advance(Duration::from_millis(EditUi::TOAST_MS as u64));
+    app.advance(Duration::from_millis(TOAST_MS as u64));
     assert!(!app.exists(TOAST));
     assert_eq!(voice.said(app), []);
     again(app);
@@ -64,7 +64,7 @@ fn the_end_of_a_gesture_is_said_each_time(cx: &mut TestAppContext) {
     let mut app = super::open(cx);
     let app = &mut app;
     places_a_widget(app);
-    app.advance(Duration::from_millis(EditUi::TOAST_MS as u64));
+    app.advance(Duration::from_millis(TOAST_MS as u64));
     let mut voice = Voice::of(app);
     let canceled = so(Announce::Status, Msg::EditGestureCancelled);
     for time in 1..=2 {
@@ -83,7 +83,7 @@ fn the_end_of_a_gesture_is_said_each_time(cx: &mut TestAppContext) {
         let copied = Msg::DocumentsDraftCopied;
         app.update(|wb, _, cx| {
             let now = geppui::now(cx);
-            wb.edit.toast(&copied.into(), now);
+            wb.toasts.show(&copied.into(), now);
             cx.notify();
         });
         app.settle();
@@ -109,7 +109,7 @@ fn a_warning_that_stays_is_said_when_it_comes(cx: &mut TestAppContext) {
     let mut app = super::open(cx);
     let app = &mut app;
     places_a_widget(app);
-    app.advance(Duration::from_millis(EditUi::TOAST_MS as u64));
+    app.advance(Duration::from_millis(TOAST_MS as u64));
     let mut voice = Voice::of(app);
     let (width, height) = super::SIZE;
     let small = so(Announce::Status, Msg::EditRegionTooSmall);
@@ -119,7 +119,7 @@ fn a_warning_that_stays_is_said_when_it_comes(cx: &mut TestAppContext) {
         app.settle();
         assert!(app.read(|wb, _| wb.geometry_warning()));
         assert_eq!(voice.said(app), from_ref(&small));
-        app.advance(Duration::from_millis(EditUi::TOAST_MS as u64));
+        app.advance(Duration::from_millis(TOAST_MS as u64));
         assert!(app.exists(TOAST), "it stays");
         assert_eq!(voice.said(app), []);
         app.cx().simulate_resize(size(px(width), px(height)));

@@ -224,7 +224,7 @@ impl Workbench {
                     if !geppui::appearance(cx).reduced_motion {
                         self.edit.shake = Some((id.clone().into(), now));
                     }
-                    self.edit.toast(&Text::new(Msg::EditNoAreaWithSpace), now);
+                    self.toasts.show(&Text::new(Msg::EditNoAreaWithSpace), now);
                 }
                 _ => {}
             }
@@ -317,23 +317,20 @@ impl Workbench {
                 // A short click on the grip opens the catalog's move mode (`select`).
                 (BoardEvent::Clicked { id }, _) => self.select_for_move(id, cx),
                 (BoardEvent::Dropped { .. }, _) => {
-                    let message = self.session.message().clone();
-                    self.edit.toast(&message, now);
+                    self.toasts.show(self.session.message(), now);
                     if self.edit.catalog.slot.is_some() {
                         self.choose_slot(None, cx);
                     }
                 }
                 (BoardEvent::Refused { .. }, kind) if ended.slot => {
-                    let message = self.session.message().clone();
-                    self.edit.toast(&message, now);
+                    self.toasts.show(self.session.message(), now);
                     if *kind == DragKind::Move {
                         let why = Text::new(Msg::EditDestinationIncompatible);
-                        self.edit.toast_again(&why, now);
+                        self.toasts.show_again(&why, now);
                     }
                 }
                 _ if ended.lifted => {
-                    let message = self.session.message().clone();
-                    self.edit.toast_again(&message, now);
+                    self.toasts.show_again(self.session.message(), now);
                 }
                 _ => {}
             }
@@ -354,12 +351,10 @@ impl Workbench {
         for e in &events {
             if let BoardEvent::Cancelled { .. } = e {
                 if drag == Some(true) {
-                    if let Some((Some(message), _)) = self.edit.toast.clone() {
-                        self.edit.rearm(&message, now);
-                    }
+                    self.toasts.rearm(now);
                 } else {
                     let canceled = Text::new(Msg::EditGestureCancelled);
-                    self.edit.toast_again(&canceled, now);
+                    self.toasts.show_again(&canceled, now);
                 }
             }
         }
@@ -368,7 +363,7 @@ impl Workbench {
     }
 
     /// A key of a frame's focused grip: keyboard move and resize. Returns whether the board
-    /// took it; nothing is drawn when the key changed nothing.
+    /// took it; nothing is drawn when the key changed nothing and hid no message.
     pub(crate) fn board_key(
         &mut self,
         press: &Press,
@@ -378,15 +373,23 @@ impl Workbench {
         if matches!(input, KeyInput::Step { .. }) && self.edit.board.keys_on().is_none() {
             self.settle_splitter_keyboard(cx);
         }
+        let held = self.edit.board.keys_on().is_some();
         let taken = self.with_board(cx, |board, scene, model| {
             board.key(press, input, scene, model)
         });
         let Some(events) = taken else {
             return false;
         };
-        if !events.is_empty() {
-            self.keys_ended(&events, geppui::now(cx));
-            cx.notify();
+        let now = geppui::now(cx);
+        self.keys_ended(&events, now);
+        // A gesture that was given up or changed nothing ends without an event, and the message
+        // that it hid shows again.
+        let released = held && self.edit.board.keys_on().is_none();
+        if !events.is_empty() || (released && self.toasts.lives(now)) {
+            // A grip that loses the focus ends its gesture while the window is drawn, and what is
+            // asked for then gives no frame: it is asked for after that.
+            let this = cx.entity();
+            cx.defer(move |cx| this.update(cx, |_, cx| cx.notify()));
         }
         true
     }
@@ -397,12 +400,11 @@ impl Workbench {
         for e in events {
             match e {
                 BoardEvent::Committed { .. } | BoardEvent::Transferred { .. } => {
-                    let message = self.session.message().clone();
-                    self.edit.toast_again(&message, now);
+                    self.toasts.show_again(self.session.message(), now);
                 }
                 BoardEvent::Cancelled { .. } => {
                     let canceled = Text::new(Msg::EditGestureCancelled);
-                    self.edit.toast_again(&canceled, now);
+                    self.toasts.show_again(&canceled, now);
                 }
                 _ => {}
             }

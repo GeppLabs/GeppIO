@@ -70,6 +70,8 @@ mod tests_ignored_last;
 #[cfg(test)]
 mod tests_layers;
 #[cfg(test)]
+mod tests_notifications;
+#[cfg(test)]
 mod tests_own_order;
 #[cfg(test)]
 mod tests_quick_open;
@@ -77,6 +79,8 @@ mod tests_quick_open;
 mod tests_rest;
 #[cfg(test)]
 mod tests_said;
+#[cfg(test)]
+mod tests_toast;
 #[cfg(test)]
 mod turned;
 

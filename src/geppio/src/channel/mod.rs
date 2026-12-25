@@ -31,10 +31,12 @@ mod timing;
 
 use std::path::PathBuf;
 
+use gpui::{Context, Window};
+
 #[cfg(feature = "automation")]
 pub use serve::start;
 
-use crate::options::Options;
+use crate::{options::Options, workbench::Workbench};
 
 /// The test profile the channel serves, when it may start: the launch asked for it
 /// (`GEPPIO_TEST_AUTOMATION=1`) and a validated test profile is in use. `None` otherwise.
@@ -56,6 +58,27 @@ fn live_name(live: gpui::accesskit::Live) -> &'static str {
         gpui::accesskit::Live::Polite => "polite",
         gpui::accesskit::Live::Assertive => "assertive",
     }
+}
+
+/// Why `workbench` is not idle now: the [`busy_reasons`] of its last frame and its state, and what
+/// only a later time or frame ends.
+pub(crate) fn busy(
+    workbench: &mut Workbench,
+    window: &mut Window,
+    cx: &mut Context<Workbench>,
+) -> Vec<&'static str> {
+    let now = geppui::now(cx);
+    let state = workbench.app_state(now, window, cx);
+    let mut reasons = busy_reasons(workbench.automation.animating, &state);
+    // A Git query deferred until the disk is free starts on the next frame.
+    if workbench.git_wants_drain(crate::disk_follow::disk_now(cx)) {
+        reasons.push("git");
+    }
+    // The toast's message, also while a gesture hides it, asks for no frame: its timer ends it.
+    if workbench.toasts.lives(now) {
+        reasons.push("toast");
+    }
+    reasons
 }
 
 /// Why the window is not idle: `motion` while the Workbench asks for animation frames, then

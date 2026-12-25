@@ -233,7 +233,7 @@ impl Workbench {
             }
             None => (false, Msg::BarsLimitReached.into()),
         };
-        self.edit.toast(&message, geppui::now(cx));
+        self.toasts.show(&message, geppui::now(cx));
         cx.notify();
         ok
     }
@@ -429,8 +429,7 @@ impl Workbench {
         if ok {
             self.bars.form = None;
             if !editing {
-                let message = self.session.message().clone();
-                self.edit.toast(&message, now);
+                self.toasts.show(self.session.message(), now);
             }
         } else if let Some(form) = self.bars.form.as_mut() {
             form.failed = true;

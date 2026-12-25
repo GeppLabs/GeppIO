@@ -55,7 +55,7 @@ impl Workbench {
                     continue;
                 };
                 let shown = this.update(cx, |this, cx| {
-                    this.edit.toast(&Text::new(message), geppui::now(cx));
+                    this.toasts.show(&Text::new(message), geppui::now(cx));
                     cx.notify();
                 });
                 if shown.is_err() {

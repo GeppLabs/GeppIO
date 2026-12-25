@@ -80,8 +80,9 @@ impl Workbench {
         state["notificationTitles"] = serde_json::json!(
             self.panels
                 .notifications
+                .items()
                 .iter()
-                .map(|n| [crate::i18n::t(n.title), crate::i18n::text(&n.message)])
+                .map(|n| [&n.title, &n.message].map(|text| crate::i18n::current().arg(text)))
                 .collect::<Vec<_>>()
         );
         state["theme"] = serde_json::json!(format!("{:?}", geppui::appearance(cx).theme_name()));
@@ -222,7 +223,7 @@ impl Workbench {
             "blocked": self.edit.board.blocked,
             "removing": self.removing,
             "focused": focused,
-            "toast": self.edit.toast_text(now).map(crate::i18n::text),
+            "toast": self.toasts.text(now, self.edit.feedback_active(now)).map(crate::i18n::text),
             "activeBar": self.session.draft().organization.active_bar,
             "undo": self.session.can_undo(),
             "redo": self.session.can_redo(),

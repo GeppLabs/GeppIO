@@ -285,7 +285,7 @@ impl Workbench {
         if !editing && !cancel && d.delta != 0.0 {
             let message = self.session.message().clone();
             if saved || message != before {
-                self.edit.toast(&message, now);
+                self.toasts.show(&message, now);
             }
         }
         cx.notify();
@@ -370,7 +370,7 @@ impl Workbench {
         });
         self.store = store;
         if let Some(message) = message {
-            self.edit.toast(&message, now);
+            self.toasts.show(&message, now);
         }
         cx.notify();
     }

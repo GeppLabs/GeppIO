@@ -520,12 +520,10 @@ impl Workbench {
         self.edit.board.flips = crate::edit::flips_between(&before, &after, now, reduced, None);
         self.edit.panel.commit_motion = ok;
         if !ok {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
         }
         if ok && !self.editing() {
-            let message = self.session.message().clone();
-            self.edit.toast(&message, now);
+            self.toasts.show(self.session.message(), now);
         }
         if ok && patch.presentation.is_some() {
             self.panels_reset();

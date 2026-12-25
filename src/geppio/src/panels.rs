@@ -9,12 +9,10 @@
 //! - the About dialog.
 //!
 //! Only one of them is open at a time.
+use geppio_app_core::notifications::{Action, Notification, Notifications};
 use geppio_app_core::ui::{as_button, chip};
 use geppio_core::workbench::active_placements;
 use geppio_core::workbench::names::widget_count;
-use geppio_core::workbench::notifications::{
-    Notification, NotificationAction, reduce_notifications, unread,
-};
 use geppui::{
     Accessible, AnchorHandle, AutomationId, Brightness, DialogButtonKind, TextField, checkbox,
     css_weight, dialog, dialog_button, icon, menu_item, own_order, popover, popover_heading,
@@ -54,7 +52,8 @@ pub struct Panels {
     /// Focus returns to the panel's trigger at the next render.
     pub return_focus: bool,
     pub settings_advanced: bool,
-    pub notifications: Vec<Notification>,
+    /// The list behind the bell.
+    pub notifications: Notifications,
     pub unread_only: bool,
     pub bell_anchor: AnchorHandle,
     pub plugins_anchor: AnchorHandle,
@@ -81,7 +80,7 @@ impl Panels {
         Self {
             return_focus: false,
             settings_advanced: false,
-            notifications: Vec::new(),
+            notifications: Notifications::default(),
             unread_only: false,
             bell_anchor: AnchorHandle::default(),
             plugins_anchor: AnchorHandle::default(),
@@ -202,13 +201,9 @@ impl Workbench {
         cx.notify();
     }
 
-    fn notification_action(&mut self, action: NotificationAction, cx: &mut Context<Self>) {
-        self.panels.notifications = reduce_notifications(&self.panels.notifications, &action);
+    fn notification_action(&mut self, action: Action, cx: &mut Context<Self>) {
+        self.panels.notifications.act(action);
         cx.notify();
-    }
-
-    pub(crate) fn unread_notifications(&self) -> usize {
-        unread(&self.panels.notifications)
     }
 
     pub(crate) fn overlays(
@@ -721,15 +716,14 @@ impl Workbench {
             cx,
         )
         .into_any_element();
-        let items = &self.panels.notifications;
-        let unread_count = unread(items);
+        let items = self.panels.notifications.items();
+        let unread_count = self.panels.notifications.unread();
         let unread_only = self.panels.unread_only;
         let visible: Vec<&Notification> =
             items.iter().filter(|i| !unread_only || !i.read).collect();
         let entries = visible.iter().enumerate().map(|(i, item)| {
-            let id = item.id.clone();
-            let dismiss = item.id.clone();
-            let title = tr.t(item.title);
+            let number = item.number;
+            let title = tr.arg(&item.title);
             let time = format_time(item.at, tr.0 == crate::i18n::Locale::En);
             div()
                 .flex()
@@ -739,7 +733,7 @@ impl Workbench {
                     el.border_b(m.border(1.0)).border_color(t.border)
                 })
                 .child(
-                    geppui::pressable(format!("notification-{id}"))
+                    geppui::pressable(format!("notification-{number}"))
                         .name(tr.f(Msg::NotificationsMarkReadNamed, &[&title]))
                         .relative()
                         .flex_1()
@@ -747,7 +741,7 @@ impl Workbench {
                         .pl(m.px(14.0))
                         .rounded(m.px(5.0))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.notification_action(NotificationAction::Read(Some(id.clone())), cx)
+                            this.notification_action(Action::Read(number), cx)
                         }))
                         .when(!item.read, |el| {
                             el.child(
@@ -765,7 +759,7 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .font_weight(css_weight(600.0))
-                                .child(title),
+                                .child(title.clone()),
                         )
                         .child(
                             div()
@@ -774,7 +768,7 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .text_color(t.text_muted)
-                                .child(tr.text(&item.message)),
+                                .child(tr.arg(&item.message)),
                         )
                         .when_some(item.detail.clone(), |el, d| {
                             el.child(
@@ -794,16 +788,13 @@ impl Workbench {
                 .child(
                     div().mt(m.px(-7.0)).child(
                         geppui::icon_button(
-                            SharedString::from(format!("notification-dismiss-{dismiss}")),
+                            SharedString::from(format!("notification-dismiss-{number}")),
                             "x-mark",
                         )
-                        .label(tr.f(Msg::NotificationsDismissNamed, &[&tr.t(item.title)]))
+                        .label(tr.f(Msg::NotificationsDismissNamed, &[&title]))
                         .color(t.text_muted)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.notification_action(
-                                NotificationAction::Dismiss(dismiss.clone()),
-                                cx,
-                            )
+                            this.notification_action(Action::Dismiss(number), cx)
                         })),
                     ),
                 )
@@ -869,7 +860,7 @@ impl Workbench {
                             .icon("check")
                             .disabled(unread_count == 0)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.notification_action(NotificationAction::Read(None), cx)
+                                this.notification_action(Action::ReadAll, cx)
                             })),
                     ),
             )
@@ -898,7 +889,7 @@ impl Workbench {
                         text_action("notifications-clear", tr.t(Msg::NotificationsClear))
                             .disabled(items.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.notification_action(NotificationAction::Clear, cx)
+                                this.notification_action(Action::Clear, cx)
                             })),
                     ),
             )
@@ -921,7 +912,7 @@ impl Workbench {
         let demo = |this: &mut Self, message: Msg, cx: &mut Context<Self>| {
             this.menu = None;
             this.panels.return_focus = true;
-            this.edit.toast(&message.into(), geppui::now(cx));
+            this.toasts.show(&message.into(), geppui::now(cx));
             cx.notify();
         };
         let (section, mut items) = self.project_section(m, t, cx);
@@ -1231,7 +1222,7 @@ impl Workbench {
         self.prefs.snap_center = on;
         if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         self.record_local(cx);
         cx.notify();
@@ -1243,7 +1234,7 @@ impl Workbench {
         self.prefs.horizontal_expansion = on;
         if self.store_prefs().is_err() {
             let message = Text::new(Msg::SettingsPreferenceSessionOnly);
-            self.edit.toast(&message, geppui::now(cx));
+            self.toasts.show(&message, geppui::now(cx));
         }
         cx.notify();
     }
@@ -1251,8 +1242,7 @@ impl Workbench {
     /// After a Settings preview opened Edit: catalog closed, message shown.
     pub(crate) fn after_preview(&mut self, cx: &mut Context<Self>) {
         let now = geppui::now(cx);
-        let message = self.session.message().clone();
-        self.edit.toast(&message, now);
+        self.toasts.show(self.session.message(), now);
         self.pending_focus = Some(true);
         cx.notify();
     }
@@ -1294,7 +1284,7 @@ impl Workbench {
                         }
                         Ok(_) => this.session.message().clone(),
                     };
-                    this.edit.toast(&message, geppui::now(cx));
+                    this.toasts.show(&message, geppui::now(cx));
                     cx.notify();
                 }
             });

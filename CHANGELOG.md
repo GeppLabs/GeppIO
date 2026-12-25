@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.104
+
+- While a notice shows at the bottom of the window, GeppIO no longer draws the whole window all the time. Before, it did so at the screen's rate for the 3.2 seconds of each notice, such as the one that Edit shows when it opens or after a widget is moved. Now the window is drawn when the notice comes and when it leaves, and between them only if something else changes.
+- In Edit, when you drag a bar up or down in the rail, the bars that it passes now always slide to their places, also while the pointer stands still. Before, that depended on something else being drawn at that moment, such as a notice; otherwise they waited for the pointer to move again. With reduced motion they change places at once, as before.
+- The rest is not seen: the list behind the bell can tell GeppIO's notifications from a plugin's, and nothing posts to it yet; and the application cases wait longer before they fail.
+
 ## 0.2.0-beta.103
 
 - What the application shows does not change, and every stored file is read and written as before.

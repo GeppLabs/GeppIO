@@ -82,6 +82,11 @@ fn every_command_parses_with_its_arguments() {
         command(r#"{"id":1,"cmd":"wait_idle","timeout_ms":500}"#),
         Command::WaitIdle { timeout_ms: 500 }
     );
+    // As long as the cases wait (`CONDITION` in `uitest/src/session.rs`).
+    assert_eq!(
+        command(r#"{"id":1,"cmd":"wait_idle","timeout_ms":40000}"#),
+        Command::WaitIdle { timeout_ms: 40_000 }
+    );
     assert_eq!(
         command(r#"{"id":1,"cmd":"capture","path":"run-1/rest.png"}"#),
         Command::Capture("run-1/rest.png".into())

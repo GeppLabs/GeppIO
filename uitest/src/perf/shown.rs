@@ -84,8 +84,8 @@ pub(super) fn shown(s: &mut Session, what: &str) -> Result<Reached, Failure> {
     }
 }
 
-/// Reads the state, which draws nothing, until `until` holds, for at most [`LIMIT`]: what a
-/// wait for idle cannot wait for, a Git check longer than its 10 s.
+/// Reads the state until `until` holds, for at most [`LIMIT`]. This draws nothing, and a wait for
+/// idle draws frames.
 pub(super) fn settled(
     s: &mut Session,
     what: &str,

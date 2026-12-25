@@ -46,8 +46,8 @@ impl Workbench {
         } else if full {
             (Announce::Status, tr.t(Msg::CompositionsLimitReached))
         } else {
-            let message = match &self.edit.toast {
-                Some((Some(message), at)) if *at >= preview.opened_at => tr.text(message),
+            let message = match self.toasts.latest() {
+                Some((Some(message), at)) if at >= preview.opened_at => tr.text(message),
                 _ => SharedString::default(),
             };
             (Announce::Quiet, message)

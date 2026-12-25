@@ -83,6 +83,7 @@ mod terminal_session;
 mod terminal_view;
 #[cfg(test)]
 mod testkit;
+mod toast_view;
 mod tools_fs;
 mod tools_view;
 mod widgets;

@@ -9,6 +9,13 @@ use crate::{
     session::{Recording, Session},
 };
 
+#[cfg(test)]
+mod tests;
+
+/// A step that takes longer is named in the report, also when its launch passes: the cases wait
+/// far longer than what they wait for usually takes, and a slow answer is not to go unseen.
+const SLOW: Duration = Duration::from_secs(10);
+
 /// How one launch of a case ended.
 #[derive(Debug)]
 pub enum Verdict {
@@ -25,6 +32,8 @@ pub struct Outcome {
     pub case: &'static str,
     pub launch: Launch,
     pub took: Duration,
+    /// Its steps, and how long each took.
+    pub steps: Vec<(String, Duration)>,
     pub verdict: Verdict,
 }
 
@@ -58,14 +67,15 @@ pub fn run(
         let missing = case.skip.and_then(|skip| skip());
         for launch in selected.launches() {
             let started = Instant::now();
-            let verdict = match &missing {
-                Some(reason) => Verdict::Skipped(reason.clone()),
+            let (verdict, steps) = match &missing {
+                Some(reason) => (Verdict::Skipped(reason.clone()), Vec::new()),
                 None => run_launch(case, launch, paths, bless),
             };
             let outcome = Outcome {
                 case: case.name,
                 launch: *launch,
                 took: started.elapsed(),
+                steps,
                 verdict,
             };
             report(&outcome);
@@ -75,7 +85,13 @@ pub fn run(
     Ok(outcomes)
 }
 
-fn run_launch(case: &Case, launch: &Launch, paths: &Paths, bless: bool) -> Verdict {
+/// How the launch ended, and its steps with how long each took.
+fn run_launch(
+    case: &Case,
+    launch: &Launch,
+    paths: &Paths,
+    bless: bool,
+) -> (Verdict, Vec<(String, Duration)>) {
     let folder = launch.folder(case.name);
     let recording = Recording {
         bless,
@@ -86,16 +102,19 @@ fn run_launch(case: &Case, launch: &Launch, paths: &Paths, bless: bool) -> Verdi
             .map(|captures| captures.join(&folder)),
         declared: case.snapshots,
     };
+    let mut steps = Vec::new();
     let result = Session::open(&paths.executable, *launch, recording).and_then(|mut s| {
         let ran = (case.run)(&mut s).and_then(|()| all_taken(case, launch, &s.taken));
         let mismatches = std::mem::take(&mut s.mismatches);
+        steps = std::mem::take(&mut s.steps);
         let closed = s.close();
         ran.and(closed).map(|()| mismatches)
     });
-    match result {
+    let verdict = match result {
         Ok(mismatches) => Verdict::Ran(mismatches),
         Err(failure) => Verdict::Failed(failure),
-    }
+    };
+    (verdict, steps)
 }
 
 /// Every snapshot the launch records was taken exactly once.
@@ -123,7 +142,7 @@ fn all_taken(case: &Case, launch: &Launch, taken: &[&str]) -> Result<(), Failure
     }
 }
 
-/// The report lines of one outcome.
+/// The report lines of one outcome: how it ended, then each step that took longer than [`SLOW`].
 pub fn describe(outcome: &Outcome, bless: bool) -> Vec<String> {
     let folder = outcome.launch.folder(outcome.case);
     let name = match outcome.launch.tag {
@@ -131,7 +150,7 @@ pub fn describe(outcome: &Outcome, bless: bool) -> Vec<String> {
         None => folder,
     };
     let took = format!("{:.1} s", outcome.took.as_secs_f64());
-    match &outcome.verdict {
+    let mut lines = match &outcome.verdict {
         Verdict::Failed(failure) => vec![format!("FAIL  {name}  ({took})"), format!("  {failure}")],
         Verdict::Skipped(reason) => vec![format!("SKIP  {name}  (skipped: {reason})")],
         Verdict::Ran(mismatches) if mismatches.is_empty() => {
@@ -146,7 +165,12 @@ pub fn describe(outcome: &Outcome, bless: bool) -> Vec<String> {
             }
             lines
         }
-    }
+    };
+    let slow = outcome.steps.iter().filter(|(_, took)| *took > SLOW);
+    lines.extend(
+        slow.map(|(step, took)| format!("  slow: `{step}` took {:.1} s", took.as_secs_f64())),
+    );
+    lines
 }
 
 /// The closing line: launches, failures, skips and the time of the whole run.

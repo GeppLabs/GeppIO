@@ -23,9 +23,10 @@ pub const PROTOCOL: &str = "geppio-automation-v1";
 const STARTUP: Duration = Duration::from_secs(60);
 /// How long a request may take, beyond its own wait.
 const REPLY: Duration = Duration::from_secs(30);
-/// How long `wait_for` waits for its condition, a click or a hover for its target, and
-/// [`crate::cases::id_with`] for an element.
-pub(crate) const CONDITION: Duration = Duration::from_secs(15);
+/// How long a step waits for the window to be idle, `wait_for` for its condition, a click or a
+/// hover for its target, and [`crate::cases::id_with`] for an element. It is the limit of a
+/// failure only: on a busy machine Git's answer can take longer than ten seconds.
+pub(crate) const CONDITION: Duration = Duration::from_secs(40);
 /// How long the application may take to quit.
 const QUIT: Duration = Duration::from_secs(10);
 
@@ -66,8 +67,8 @@ pub struct Session {
     recording: Recording,
     /// The state fields a snapshot keeps.
     fields: Vec<&'static str>,
-    /// The steps so far, for failure messages.
-    steps: Vec<String>,
+    /// The steps so far and how long each took, for failure messages and the report.
+    pub(crate) steps: Vec<(String, Duration)>,
     /// Snapshots that differ from their baseline, with their differences.
     pub mismatches: Vec<(String, Vec<String>)>,
     /// The declared snapshots this launch took, in order.
@@ -209,8 +210,13 @@ impl Session {
         name: String,
         f: impl FnOnce(&mut Self) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
-        self.steps.push(name.clone());
-        f(self).map_err(|failure| self.explain(&name, failure))
+        let (at, started) = (self.steps.len(), Instant::now());
+        self.steps.push((name.clone(), Duration::ZERO));
+        let done = f(self);
+        if let Some((_, took)) = self.steps.get_mut(at) {
+            *took = started.elapsed();
+        }
+        done.map_err(|failure| self.explain(&name, failure))
     }
 
     fn explain(&mut self, step: &str, failure: Failure) -> Failure {
@@ -244,7 +250,7 @@ impl Session {
     }
 
     /// Waits, as a person would, until element `id` is on screen and, for a click, enabled,
-    /// for at most 15 s. The elements are those of the last frame drawn, which can be one
+    /// for at most [`CONDITION`]. The elements are those of the last frame drawn, which can be one
     /// frame behind the state a step has just waited for; and a click on a disabled element
     /// does nothing, and would only show as a later step that never comes. An element that
     /// never comes is left to the command, which names the ids that are on screen.
@@ -338,7 +344,7 @@ impl Session {
         })
     }
 
-    /// Waits until nothing moves and nothing is pending.
+    /// Waits until nothing moves and nothing is pending, for at most [`CONDITION`].
     pub fn wait_idle(&mut self) -> Result<(), Failure> {
         self.step("wait idle".into(), |s| s.idle())
     }
@@ -350,8 +356,8 @@ impl Session {
     /// Waits until nothing moves and nothing is pending; returns the frames it waited for.
     pub(crate) fn idle_frames(&mut self) -> Result<u64, Failure> {
         let reply = self.request(
-            json!({"cmd": "wait_idle", "timeout_ms": 10_000}),
-            Duration::from_secs(10),
+            json!({"cmd": "wait_idle", "timeout_ms": CONDITION.as_secs() * 1000}),
+            CONDITION,
         )?;
         reply["frames"]
             .as_u64()
@@ -359,7 +365,7 @@ impl Session {
     }
 
     /// Waits until `until` holds for the application state, re-reading it after each idle
-    /// frame, for at most 15 s; returns that state.
+    /// frame, for at most [`CONDITION`]; returns that state.
     pub fn wait_for(
         &mut self,
         description: &str,
