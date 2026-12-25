@@ -27,29 +27,38 @@
 use geppio_fs::Disk;
 use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::protocol::{
-    CallId, DenyReason, Failure, ReplyError, RequestId, StartReason, ToGuest,
+    CallId, DenyReason, Failure, ReplyError, RequestId, StartReason,
 };
 use geppio_plugin_api::{Budget, CallKind, EndpointKey, Json, PluginRef};
 
 use super::Broker;
 use super::chain;
 use super::instance::{
-    Inbound, Instance, InstanceId, Outbound, REPLY_TAKE_MS, Slice, Ticket, Undelivered,
+    Inbound, Instance, InstanceId, Outbound, REPLY_TAKE_MS, Ticket, Undelivered,
 };
 use super::registry::Run;
 use super::tick::QUEUED_BYTES;
+use super::waiting::cost;
 use crate::activity::About;
 use crate::authority::{Need, Permit, Provider, Question, counts_without_grant, decide};
 use crate::grant::{Ended, GrantId, Lifetime, Subject};
 use crate::time::Now;
 
-/// The most calls a provider's instance serves or has waiting at once; the next caller gets
-/// `unavailable`.
+/// The most calls that have a place at a provider's instance at once; the next caller gets
+/// `unavailable`. A call has its place from when it is accepted until the provider answers it
+/// or ends: one its caller gave up (cancelled, timed out, or ended) once the provider took it
+/// keeps it, since its handler still runs, so callers that give up and call again bring a
+/// provider no more than this many at a time. One plugin has at most
+/// `DEFAULTS.pending_calls()` (32) of them at one provider, whichever of its instances called;
+/// its next call to it is refused `budgetExceeded`/`pendingCalls`. So two callers can take all
+/// of them. A handler that never answers keeps its place for as long as its instance runs: an
+/// idle one is suspended ([`IDLE_MS`](super::IDLE_MS)) and starts afresh; one that may stay
+/// alive while idle, or that something reaches within every such span, runs on.
 pub const PROVIDER_CALLS: usize = 64;
 
-/// The most bytes of call inputs one caller has waiting for one provider: past it, that
-/// caller's next call to it is refused `budgetExceeded`/`pendingCalls`, so one caller cannot
-/// fill what a provider may have waiting ([`QUEUED_BYTES`]) and make it unavailable to others.
+/// The most bytes of call inputs one plugin has waiting for one provider: past it, its next
+/// call to it is refused `budgetExceeded`/`pendingCalls`, so one caller cannot fill what a
+/// provider may have waiting ([`QUEUED_BYTES`]) and make it unavailable to others.
 pub const CALLER_BYTES: usize = 1_048_576;
 
 /// Whether a call in flight still counts.
@@ -72,15 +81,6 @@ pub(super) struct Outgoing {
 
 fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
-}
-
-/// What the answer to `outbound` is handled under: the chain it was made under and what its
-/// caller was handling.
-fn slice_of(outbound: Outbound) -> Slice {
-    Slice {
-        chain: outbound.chain,
-        origin: outbound.origin,
-    }
 }
 
 impl<D: Disk> Broker<D> {
@@ -115,10 +115,10 @@ impl<D: Disk> Broker<D> {
     }
 
     /// The checks after authority for a call: the chain, the caller's pending budgets (its
-    /// calls, and its bytes waiting for this provider, [`CALLER_BYTES`]), then a provider that
-    /// may run (an instance is started for it when it runs none) and is not busy, with room
-    /// for `size` bytes more waiting for it. The grants of the chain's plugins the call rests
-    /// on.
+    /// calls; then its plugin's places at this provider and its bytes waiting for it,
+    /// [`CALLER_BYTES`]), then a provider that may run (an instance is started for it when it
+    /// runs none) and is not busy, with room for `size` bytes more waiting for it. The grants of
+    /// the chain's plugins the call rests on.
     fn call_checks(
         &self,
         instance: InstanceId,
@@ -161,20 +161,14 @@ impl<D: Disk> Broker<D> {
             return Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
         }
         let running = target.instance.and_then(|id| self.instances.get(&id));
-        let mine: usize = running.map_or(0, |provider| {
-            provider
-                .undelivered
-                .values()
-                .filter(|waiting| waiting.inbound.caller == instance)
-                .map(|waiting| waiting.input.len())
-                .sum()
-        });
-        if mine.saturating_add(size) > CALLER_BYTES {
+        let from = caller.installation.id();
+        let (places, bytes) = running.map_or((0, 0), |provider| provider.load_of(from));
+        if count(places) >= DEFAULTS.pending_calls() || bytes.saturating_add(size) > CALLER_BYTES {
             return Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
         }
         let full = self
             .queued_bytes(target.installation.id())
-            .saturating_add(size)
+            .saturating_add(cost(size))
             > QUEUED_BYTES;
         if target.run != Run::Enabled || running.is_some_and(|p| p.load() >= PROVIDER_CALLS) || full
         {
@@ -215,10 +209,9 @@ impl<D: Disk> Broker<D> {
             .ok_or(ReplyError::Unavailable)?;
         let caller_ref = caller.installation.plugin().clone();
         let from = caller.installation.id();
-        let origin = caller.slice.as_ref().and_then(|slice| slice.origin);
-        let checked = chain::of(caller);
-        let mut carried = checked.clone();
-        carried.insert(caller.installation.clone());
+        let carried = caller.slice_now();
+        let mut chain = carried.chain.clone();
+        chain.insert(caller.installation.clone());
         // A grant for once is gone once spent: such a call is not decided again by its grant.
         let once = permit
             .allowed()
@@ -246,7 +239,7 @@ impl<D: Disk> Broker<D> {
             deadline,
             request: id,
             kind: outgoing.kind,
-            chain: carried,
+            chain,
         };
         let undelivered = Undelivered {
             inbound,
@@ -262,8 +255,7 @@ impl<D: Disk> Broker<D> {
             ticket,
             key: key.clone(),
             once,
-            chain: checked,
-            origin,
+            carried,
             deadline,
         };
         if let Some(caller) = self.instances.get_mut(&instance) {
@@ -322,34 +314,31 @@ impl<D: Disk> Broker<D> {
             .is_some_and(|o| o.ticket == ticket)
             && let Some(outbound) = current.requests.remove(&request)
         {
-            let reply = ToGuest::Reply {
-                id: request,
-                outcome,
-            };
-            current.answer(&reply, slice_of(outbound));
+            current.answer(request, outcome, outbound.carried);
         }
     }
 
     /// `instance` stopped waiting for its request `request`: a call is withdrawn from its
-    /// provider; no reply is sent.
+    /// provider, and an answer that waits already leaves; no reply is sent.
     pub(super) fn cancel(&mut self, instance: InstanceId, request: RequestId) {
-        let outbound = self
-            .instances
-            .get_mut(&instance)
-            .and_then(|current| current.requests.remove(&request));
-        if let Some(outbound) = outbound {
-            self.withdraw(outbound.provider, outbound.ticket);
+        let Some(current) = self.instances.get_mut(&instance) else {
+            return;
+        };
+        match current.requests.remove(&request) {
+            Some(outbound) => self.withdraw(outbound.provider, outbound.ticket),
+            None => current.outbox.drop_answer(request),
         }
     }
 
     /// Withdraws the call `ticket` from `provider`: not taken yet, it never will be; taken,
-    /// the provider gets `cancel` and the call stays in its chain until it answers.
+    /// the provider gets `cancel`, and the call stays in its chain and keeps its place until it
+    /// answers.
     pub(super) fn withdraw(&mut self, provider: InstanceId, ticket: Ticket) {
         let Some(target) = self.instances.get_mut(&provider) else {
             return;
         };
         if let Some(call) = target.abandon(ticket) {
-            target.send(&ToGuest::Cancel(call));
+            target.cancel(call);
         }
     }
 
@@ -369,11 +358,7 @@ impl<D: Disk> Broker<D> {
         };
         self.withdraw(outbound.provider, outbound.ticket);
         if let Some(current) = self.instances.get_mut(&caller) {
-            let reply = ToGuest::Reply {
-                id: request,
-                outcome,
-            };
-            current.answer(&reply, slice_of(outbound));
+            current.answer(request, outcome, outbound.carried);
         }
     }
 
@@ -486,7 +471,7 @@ impl<D: Disk> Broker<D> {
             .exposure(&outbound.key)
             .is_some_and(|e| e.protected());
         let chained = chain::check(
-            &outbound.chain,
+            &outbound.carried.chain,
             provider,
             &outbound.key,
             protected,

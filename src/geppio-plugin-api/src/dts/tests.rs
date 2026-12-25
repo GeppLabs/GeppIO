@@ -316,15 +316,21 @@ fn the_file_is_deterministic_text() {
     );
     assert!(text.contains(&key));
     assert!(text.contains(
-        "/** Value: not null; at most 65,536 bytes in the host's JSON encoding (enforced by the \
-         host). */"
-    ));
-    assert!(text.contains(
-        "/** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name \
+        "/** Value: not null; at most 32 levels, and 65,536 bytes in the host's JSON encoding \
          (enforced by the host). */"
     ));
     assert!(text.contains(
-        "/** Input and result: at most 253,952 bytes each in the host's JSON encoding. */"
+        "/** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name, but \
+         one that the module sets with the same numbers while it starts goes on as it was. An \
+         event that the timer fired and that waits still comes. Timers last while GeppIO runs, \
+         and end before that with an update, with Stop, Pause and Disable, and when failures \
+         suspend the plugin (enforced by the host). Set them while the module starts, at its top \
+         level or in what that awaits: set later, a timer begins its wait anew at each start. For \
+         a long interval, take a shorter one and keep in storage when the job last ran. */"
+    ));
+    assert!(text.contains(
+        "/** Input and result: each at most 253,952 bytes in the host's JSON encoding, 32 levels, \
+         and 65,520 values, lists and objects included. */"
     ));
     assert!(text.contains("at most 4,096 nodes in 16 levels, the request at most 262,144 bytes."));
     assert!(text.contains(

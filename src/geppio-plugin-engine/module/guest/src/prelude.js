@@ -6,7 +6,7 @@
 //
 // Everything it uses is captured before plugin code runs and called through the captured
 // `Reflect.apply`; the objects it reads or writes itself have no prototype; its state lives
-// in the closure `setup` makes, which only the engine calls, once.
+// in the closures `setup` makes, which only the engine calls, once.
 
 const ObjectCtor = Object;
 const create = ObjectCtor.create;
@@ -29,12 +29,9 @@ const mapDelete = Map.prototype.delete;
 const ErrorCtor = Error;
 const TypeErrorCtor = TypeError;
 const StringCtor = String;
-const charCodeAt = String.prototype.charCodeAt;
 const sliceString = String.prototype.slice;
-const numberValueOf = Number.prototype.valueOf;
-const stringValueOf = String.prototype.valueOf;
-const booleanValueOf = Boolean.prototype.valueOf;
-const isFiniteNumber = Number.isFinite;
+const isWellFormed = String.prototype.isWellFormed;
+const toWellFormed = String.prototype.toWellFormed;
 const isInteger = Number.isInteger;
 const globalObject = globalThis;
 
@@ -45,6 +42,35 @@ const START_FAILED_UNITS = 2000;
 const FAILED_UNITS = 1000;
 // The frames of an error's stack text, fixed.
 const STACK_TRACE_LIMIT = 10;
+
+// What a value may hold so that the host can read any frame it goes out in (`VALUE_DEPTH` and
+// `VALUE_PARTS` of the contract): its levels of lists and objects, and its parts, each list,
+// object, text, number, true, false and null being one. A frame the host cannot read ends the
+// instance, so a value past either is refused here.
+const LEVELS = 32;
+const PARTS = 65520;
+
+// The pace of the requests (`pacer`): while this many await their answer the others wait here,
+// but each thing under way may have one beside them. Those are the start; the calls taken and
+// not answered, 64 at most; a handler of each timer, 16; and the handlers of events, 33: the host
+// hands an event over only when no answer is left to take, so the earlier ones wait for nothing
+// but calls, of which 32 at most are in flight. So with LEFT at most 498 await an answer, unless
+// the plugin's own code heaps up more: handlers of a repeating timer that outlast its interval or
+// never end, and work it leaves running after it answered a call, as often as others call it.
+// OWED bounds those.
+const UNANSWERED = 256;
+// What waits as the handler of a call ends goes out with its answer, when no more than this many
+// await theirs then. So a caller seldom waits for what the plugin has to do besides, and the
+// plugin's other work is seldom done in the name of a caller whose call only waits to be answered.
+const LEFT = 384;
+// The most that may await an answer: with so many waiting for it, the host ends an instance that
+// asks once more (`OWED_ANSWERS`). One more is refused here instead,
+// `budgetExceeded`/`pendingRequests`.
+const OWED = 1024;
+// The UTF-16 units of the requests one delivery sends before the others wait: 3 MiB at most, and
+// a frame more. With an answer to each of 64 calls and the log lines, that stays within what the
+// host takes of one delivery (`MAX_TURN_FRAMES`, `TURN_BYTES`).
+const TURN_UNITS = 1048576;
 
 let used = false;
 
@@ -63,71 +89,19 @@ function fields() {
   return made;
 }
 
-// Whether `value` is an object whose brand `valueOf` accepts (a boxed primitive).
-function branded(value, valueOf) {
-  try {
-    apply(valueOf, value, []);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Whether `value` is a boxed number, string or boolean: the language's JSON serialization
-// would write its primitive without asking the replacer.
-function boxed(value) {
-  return (
-    value !== null && typeof value === "object" &&
-    (branded(value, numberValueOf) || branded(value, stringValueOf) ||
-      branded(value, booleanValueOf))
-  );
-}
-
 // A data property no code can change.
 const fixed = (value) =>
   fields("value", value, "writable", false, "enumerable", false, "configurable", false);
 
 // Whether `text` holds a lone surrogate.
-function lone(text) {
-  const length = text.length;
-  for (let i = 0; i < length; i++) {
-    const unit = apply(charCodeAt, text, [i]);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = i + 1 < length ? apply(charCodeAt, text, [i + 1]) : 0;
-      if (next < 0xdc00 || next > 0xdfff) return true;
-      i++;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      return true;
-    }
-  }
-  return false;
-}
+const lone = (text) => !apply(isWellFormed, text, []);
 
 // `text` well formed (each lone surrogate replaced) and at most `units` UTF-16 units, never
-// cutting a pair.
+// cutting a pair: the first half of one is lone by itself, and no more with the second.
 function bounded(text, units) {
-  let out = "";
-  const length = text.length;
-  for (let i = 0; i < length; i++) {
-    const unit = apply(charCodeAt, text, [i]);
-    let piece;
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = i + 1 < length ? apply(charCodeAt, text, [i + 1]) : 0;
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        piece = apply(sliceString, text, [i, i + 2]);
-        i++;
-      } else {
-        piece = "�";
-      }
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      piece = "�";
-    } else {
-      piece = apply(sliceString, text, [i, i + 1]);
-    }
-    if (out.length + piece.length > units) break;
-    out += piece;
-  }
-  return out;
+  const part = (from, to) => apply(sliceString, text, [from, to]);
+  const cuts = lone(part(units - 1, units)) && !lone(part(units - 1, units + 1));
+  return apply(toWellFormed, part(0, cuts ? units - 1 : units), []);
 }
 
 // The text of a thrown value, for a person: `name: message` of an error, otherwise the value
@@ -173,27 +147,6 @@ function local(code, detail) {
   return geppioError(fields("code", code));
 }
 
-// A plugin value as JSON text: what the language's JSON serialization produces, except that
-// a number that is not finite, a `BigInt`, a cycle, a string or key with a lone surrogate and
-// a boxed primitive are refused (`invalid`/`params`).
-function encode(value) {
-  let refused = false;
-  let text;
-  try {
-    text = stringify(value, function (key, member) {
-      if (lone(key)) refused = true;
-      if (typeof member === "number" && !isFiniteNumber(member)) refused = true;
-      if (typeof member === "string" && lone(member)) refused = true;
-      if (boxed(member)) refused = true;
-      return member;
-    });
-  } catch {
-    refused = true;
-  }
-  if (refused) throw local("invalid", "params");
-  return text === undefined ? "null" : text;
-}
-
 // Whether `object` is a plain object with no own member but those `allowed` names.
 function onlyMembers(object, allowed) {
   if (object === null || typeof object !== "object" || isArray(object)) return false;
@@ -218,7 +171,215 @@ function frozen() {
   return freeze(made);
 }
 
-export function setup(send) {
+// `item` joins the end of `line`, or leaves the place it has there. One that left holds none of
+// those that were beside it.
+function join(line, item) {
+  item.before = line.last;
+  if (line.last === null) line.first = item;
+  else line.last.after = item;
+  line.last = item;
+}
+function leave(line, item) {
+  if (item.before === null) line.first = item.after;
+  else item.before.after = item.after;
+  if (item.after === null) line.last = item.before;
+  else item.after.before = item.before;
+  item.before = null;
+  item.after = null;
+}
+
+// The requests of plugin code, sent at a pace: however much it asks for at once, one delivery
+// sends no more than the host takes of it, and no more answers wait for the instance than may.
+// What is past the pace waits here, in order, and goes out as answers come.
+//
+// Each request keeps to its thing: the start, or the call, the event or the timer's event whose
+// delivery it was made in; an answer goes on with the thing its request was made for. The host
+// decides what a request may do by the delivery it comes in: who called, whose event it is. Sent
+// in another thing's delivery, a request would leave behind the plugin it is made for, or be
+// refused for one it has nothing to do with. So each thing has a line of its own, which only its
+// own deliveries let out, and the first of a line goes out whatever the pace when none of its
+// thing awaits an answer: no other delivery would come to let it go.
+//
+// A call is a thing that ends: once it is answered, what the plugin sends is no longer for its
+// caller. So the answer waits as well, until no request waits that may have been made for the
+// call: one made since it came and before its handler ended, in whatever thing's delivery, as the
+// handler may have waited there for something it shares with others. When all of them fit in LEFT,
+// those of this delivery's line go out for it past UNANSWERED, but never past TURN_UNITS. Any
+// delivery may carry an answer. The wait ends, since a line goes on with each of its answers, and
+// those come at once or within the time of a call: that time also ends the wait of two plugins for
+// each other's answers. But the caller may stop waiting first: where a handler, of its call or of
+// another, asked for thousands of things, or passed on more than one delivery sends to plugins
+// that are slow.
+//
+// What is made after the handler ended holds no answer back, and one case of it escapes the host:
+// made in the delivery of an answer that still carries the caller, past what that delivery sends,
+// a request may go out with another answer of its line, which carries nobody. The host is to
+// judge a request by the delivery it was made in.
+function pacer(send) {
+  let nextRequest = 0;
+  // How many requests await their answer, in all.
+  let unanswered = 0;
+  // How many requests were made, in all: the number of the last. How many wait here, in any line.
+  let made = 0;
+  let waiting = 0;
+  // The calls the plugin has not answered, in the order they came.
+  const calls = fields("first", null, "last", null);
+  // What this delivery sent: the units of its requests, and its cancels.
+  let units = 0;
+  let cancels = 0;
+  // The thing this delivery is about: how many of its requests await their answer, and the first
+  // and the last of those that wait here.
+  let current = null;
+  // Request id -> the request, until its answer comes or the host was told to drop it.
+  const sent = new MapCtor();
+  // Promise -> the request, until it settles.
+  const byPromise = new MapCtor();
+
+  // A delivery begins, about a thing of its own unless it is an answer.
+  function begin() {
+    units = 0;
+    cancels = 0;
+    current = fields("unanswered", 0, "first", null, "last", null);
+  }
+
+  function settle(request, settler, value) {
+    remove(byPromise, request.promise);
+    settler(value);
+  }
+
+  // `request` no longer awaits its answer.
+  function forget(request) {
+    remove(sent, request.id);
+    request.thing.unanswered--;
+    unanswered--;
+  }
+
+  // A call came. `earlier`: how many of those that wait here were made before it.
+  function called() {
+    const call = fields("since", made, "earlier", waiting, "until", 0, "waits", 0, "reply", null,
+      "before", null, "after", null);
+    join(calls, call);
+    return call;
+  }
+
+  // The handler of `call` ended: `reply` sends its answer, now or once none waits that may have
+  // been made for it. It runs no plugin code.
+  function ended(call, reply) {
+    call.until = made;
+    call.waits = waiting - call.earlier;
+    call.reply = reply;
+    if (call.waits === 0) answer(call);
+    else if (unanswered + call.waits <= LEFT) release(LEFT);
+  }
+
+  function answer(call) {
+    leave(calls, call);
+    call.reply();
+  }
+
+  // `request` waits here no more: it went out, was refused here or was given up.
+  function gone(request) {
+    waiting--;
+    let call = calls.first;
+    while (call !== null) {
+      const next = call.after;
+      if (request.number <= call.since) call.earlier--;
+      else if (request.number <= call.until && --call.waits === 0) answer(call);
+      call = next;
+    }
+  }
+
+  // Sends what waits of this delivery's thing, in order, as far as the pace lets it: while fewer
+  // than `most` await their answer.
+  function release(most) {
+    while (current.first !== null) {
+      const paced = unanswered >= most || units >= TURN_UNITS;
+      if (paced && current.unanswered > 0) return;
+      const request = current.first;
+      leave(current, request);
+      const text = '{"type":"request","id":' + (nextRequest + 1) + request.text;
+      request.text = "";
+      const refused =
+        unanswered >= OWED ? "pendingRequests" : send(text) !== 0 ? "messageSize" : null;
+      if (refused === null) {
+        request.id = ++nextRequest;
+        put(sent, request.id, request);
+        current.unanswered++;
+        unanswered++;
+        units += text.length;
+      } else {
+        settle(request, request.reject, local("budgetExceeded", refused));
+      }
+      gone(request);
+    }
+  }
+
+  // A request: its promise. `voided`: the method answers nothing worth keeping.
+  function ask(method, build, voided) {
+    let resolve, reject;
+    const promise = new PromiseCtor((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    try {
+      const text = ',"method":' + stringify(method) + ',"params":' + build() + "}";
+      const request = fields("id", 0, "number", ++made, "text", text, "thing", current,
+        "before", null, "after", null, "promise", promise, "resolve", resolve,
+        "reject", reject, "voided", voided);
+      put(byPromise, promise, request);
+      join(current, request);
+      waiting++;
+      release(UNANSWERED);
+    } catch (error) {
+      reject(error);
+    }
+    return promise;
+  }
+
+  // An answer: this delivery goes on with the thing its request was made for. It is counted
+  // before the promise settles, which can run plugin code (a `then` it gave every object). A
+  // promise that rejected already, given up, stays as it is.
+  function answered(frame) {
+    const request = get(sent, frame.id);
+    if (request === undefined) return;
+    current = request.thing;
+    forget(request);
+    if (hasOwn(frame, "error")) settle(request, request.reject, geppioError(frame.error));
+    else settle(request, request.resolve, request.voided ? undefined : frame.result);
+    release(UNANSWERED);
+  }
+
+  // `geppio.cancel`: the promise rejects now. A request that waits here just leaves. For one that
+  // went out the host is told, and its answer never comes; except when requests of another thing
+  // wait for that answer to go out, or when this delivery sent as much as it may: then the
+  // answer still comes, for nobody.
+  function cancel(promise) {
+    const request = get(byPromise, promise);
+    if (request === undefined) return false;
+    const thing = request.thing;
+    const awaited = thing !== current && thing.unanswered === 1 && thing.first !== null;
+    if (request.id === 0) {
+      leave(thing, request);
+      gone(request);
+    } else if (!awaited && units < TURN_UNITS && cancels < UNANSWERED) {
+      forget(request);
+      cancels++;
+      send(stringify(fields("type", "cancel", "id", request.id)));
+    }
+    settle(request, request.reject, local("cancelled"));
+    release(UNANSWERED);
+    return true;
+  }
+
+  return fields("begin", begin, "ask", ask, "answered", answered, "cancel", cancel,
+    "called", called, "ended", ended);
+}
+
+// The module's own code gives `send(text)`, which hands the host one frame (0: admitted) and
+// never throws; `plain(key, member)`, which gives `member` back, or throws where `encode` refuses
+// it; and `scan(text, levels, parts)`, which looks at the JSON text of a value: 0 when the host can
+// read it, 1 when it holds a lone surrogate or too many levels, 2 when it holds too many parts.
+export function setup(send, plain, scan) {
   if (used) throw new TypeErrorCtor("the prelude is set up once");
   used = true;
 
@@ -227,12 +388,9 @@ export function setup(send) {
   defineProperty(ErrorCtor, "prepareStackTrace", fixed(undefined));
   defineProperty(ErrorCtor, "stackTraceLimit", fixed(STACK_TRACE_LIMIT));
 
-  let nextRequest = 0;
+  const pace = pacer(send);
+  const request = pace.ask;
   let logLines = 0;
-  // Request id -> what waits for its reply.
-  const pending = new MapCtor();
-  // Promise -> request id, for `geppio.cancel`.
-  const byPromise = new MapCtor();
   // Call id -> the call's state.
   const calls = new MapCtor();
   const handlers = new MapCtor();
@@ -242,33 +400,6 @@ export function setup(send) {
 
   // Sends `frame`, a prototype-free record; whether the host admitted it.
   const emitFrame = (frame) => send(stringify(frame)) === 0;
-
-  // A request: its promise. `voided`: the method answers nothing worth keeping.
-  function request(method, build, voided) {
-    let resolve, reject;
-    const promise = new PromiseCtor((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
-    try {
-      const params = build();
-      const id = nextRequest + 1;
-      const text =
-        '{"type":"request","id":' + id + ',"method":' + stringify(method) + ',"params":' +
-        params + "}";
-      if (send(text) !== 0) {
-        reject(local("budgetExceeded", "messageSize"));
-        return promise;
-      }
-      nextRequest = id;
-      put(pending, id, fields("resolve", resolve, "reject", reject, "promise", promise,
-        "voided", voided));
-      put(byPromise, promise, id);
-    } catch (error) {
-      reject(error);
-    }
-    return promise;
-  }
 
   // Params as JSON text from name and encoded value pairs; an undefined value is left out.
   function params() {
@@ -280,6 +411,27 @@ export function setup(send) {
       first = false;
     }
     return text + "}";
+  }
+
+  // A plugin value as JSON text: what the language's JSON serialization produces, except that
+  // these are refused (`invalid`/`params`): a number that is not finite, a `BigInt`, a cycle, a
+  // string or key with a lone surrogate, a number, string or boolean in an object of its own (it
+  // would be written as if it had none), a JSON text to be written as it stands (`JSON.rawJSON`)
+  // and more than LEVELS levels; and so is a value of more than PARTS parts
+  // (`budgetExceeded`/`messageSize`). A value may hold very many members, so `plain` looks at each
+  // and `scan` at the text, and nothing here does.
+  function encode(value) {
+    let text;
+    try {
+      text = stringify(value, plain);
+    } catch {
+      throw local("invalid", "params");
+    }
+    if (text === undefined) return "null";
+    const found = scan(text, LEVELS, PARTS);
+    if (found === 1) throw local("invalid", "params");
+    if (found === 2) throw local("budgetExceeded", "messageSize");
+    return text;
   }
 
   const text = (value) => {
@@ -321,54 +473,45 @@ export function setup(send) {
   }
 
   function answerCall(frame) {
+    const id = frame.id;
+    const service = frame.kind === "service";
     const key = keyOf(frame.kind, frame.name, frame.version);
     const handler = get(handlers, key);
     if (handler === undefined) {
-      emitFrame(fields("type", "reply", "id", frame.id, "error", fields("code", "unavailable")));
+      emitFrame(fields("type", "reply", "id", id, "error", fields("code", "unavailable")));
       return;
     }
     const state = fields("cancelled", false);
-    put(calls, frame.id, state);
+    put(calls, id, state);
+    const call = pace.called();
     const info = create(null);
     defineProperty(info, "caller", fields("value", plainRef(frame.caller), "enumerable", true));
     defineProperty(info, "cancelled", fields("get", () => state.cancelled, "enumerable", true));
     freeze(info);
+    // Written as the handler ends, though it may go out later: the plugin may change its value
+    // meanwhile. An answer that waits keeps nothing of the frame, whose input may be large.
     runHandler(handler, [frame.input, info], (ok, value) => {
-      remove(calls, frame.id);
-      let failure = value;
-      if (ok) {
-        let result = "null";
-        let encoded = true;
-        if (frame.kind === "service") {
-          try {
-            result = encode(value === undefined ? null : value);
-          } catch (error) {
-            encoded = false;
-            failure = error;
-          }
-        }
-        if (encoded) {
-          if (send('{"type":"reply","id":' + frame.id + ',"result":' + result + "}") === 0) return;
-          failure = local("budgetExceeded", "messageSize");
-        }
+      remove(calls, id);
+      let reply;
+      try {
+        if (!ok) throw value;
+        const result = service ? encode(value === undefined ? null : value) : "null";
+        reply = '{"type":"reply","id":' + id + ',"result":' + result + "}";
+      } catch (error) {
+        reply = failed(id, error);
       }
-      const error = fields("code", "failed");
-      const message = describe(failure);
-      if (message !== "") error.message = bounded(message, FAILED_UNITS);
-      emitFrame(fields("type", "reply", "id", frame.id, "error", error));
+      pace.ended(call, () => {
+        if (send(reply) !== 0) send(failed(id, local("budgetExceeded", "messageSize")));
+      });
     });
   }
 
-  function answerReply(frame) {
-    const waiting = get(pending, frame.id);
-    if (waiting === undefined) return;
-    remove(pending, frame.id);
-    remove(byPromise, waiting.promise);
-    if (hasOwn(frame, "error")) {
-      waiting.reject(geppioError(frame.error));
-    } else {
-      waiting.resolve(waiting.voided ? undefined : frame.result);
-    }
+  // The answer to the call `id` whose handler threw `thrown`.
+  function failed(id, thrown) {
+    const error = fields("code", "failed");
+    const message = describe(thrown);
+    if (message !== "") error.message = bounded(message, FAILED_UNITS);
+    return stringify(fields("type", "reply", "id", id, "error", error));
   }
 
   function answerEvent(frame) {
@@ -501,17 +644,6 @@ export function setup(send) {
     },
   );
 
-  function cancel(promise) {
-    const id = get(byPromise, promise);
-    if (id === undefined) return false;
-    const waiting = get(pending, id);
-    remove(byPromise, promise);
-    remove(pending, id);
-    emitFrame(fields("type", "cancel", "id", id));
-    waiting.reject(local("cancelled"));
-    return true;
-  }
-
   // The `geppio` global, frozen, from the `init` frame.
   function install(init) {
     declared = init;
@@ -524,7 +656,7 @@ export function setup(send) {
     ));
     const api = frozen(
       "instance", instance, "storage", storage, "log", logApi, "timer", timer,
-      "endpoints", endpoints, "cancel", cancel,
+      "endpoints", endpoints, "cancel", pace.cancel,
     );
     defineProperty(globalObject, "geppio", fields(
       "value", api, "writable", false, "enumerable", false, "configurable", false,
@@ -535,13 +667,14 @@ export function setup(send) {
   // and the engine ends the instance.
   function deliver(frameText) {
     logLines = 0;
+    pace.begin();
     const frame = parse(frameText);
     switch (frame.type) {
       case "init":
         install(frame);
         return;
       case "reply":
-        answerReply(frame);
+        pace.answered(frame);
         return;
       case "call":
         answerCall(frame);

@@ -38,7 +38,9 @@ pub(crate) mod rate;
 mod registry;
 mod sharing;
 mod tick;
+mod timers;
 mod turns;
+mod waiting;
 
 #[cfg(test)]
 mod tests;
@@ -51,15 +53,16 @@ use geppio_plugin_api::{FrameProblem, Locale, PluginRef, PluginText};
 
 pub use calls::{CALLER_BYTES, PROVIDER_CALLS};
 pub use chain::MAX_CHAIN;
-pub use events::{PENDING_EMITS, QUEUE, ROUTE_BYTES};
+pub use events::{PENDING_EMITS, PROVIDER_BYTES, QUEUE};
 pub use host::{DataChoice, Give, Saved};
-pub use instance::{Handling, InstanceId, ORPHANS, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
+pub use instance::{Handling, InstanceId, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
 pub use lifecycle::{FAILURE_SPAN, FAILURES};
 pub use rate::{LOG_BURST, LOG_PER_SECOND};
 pub use registry::Run;
-pub use tick::{IDLE_MS, QUEUED_BYTES};
+pub use tick::{IDLE_MS, OWED_ANSWERS, QUEUED_BYTES};
 pub use turns::COMPUTED_PERCENT;
 pub(crate) use turns::Measure;
+pub use waiting::ITEM_BYTES;
 
 use crate::authority::{Conditions, Policy, Trust};
 use crate::grant::GrantStore;
@@ -161,10 +164,13 @@ pub enum EndCause {
     /// What it was handling ends as for any end, and the next event starts a new instance.
     /// Not a failure.
     Slow,
-    /// One turn reached its bound
+    /// One turn passed its bound
     /// ([`MAX_TURN_FRAMES`](crate::runtime::MAX_TURN_FRAMES), [`TURN_BYTES`](crate::runtime::TURN_BYTES)):
     /// none of its frames was read. A failure.
     Flood,
+    /// It asked for much more than it took: a request of its own left more answers waiting for
+    /// it than may ([`OWED_ANSWERS`]). That request and all before it took effect. A failure.
+    Owed,
     /// The host stopped it (Stop): its timers are cleared.
     Stopped,
     /// The person paused its plugin.
@@ -193,6 +199,7 @@ impl EndCause {
                 | EndCause::StartTimeout
                 | EndCause::Breach(_)
                 | EndCause::Flood
+                | EndCause::Owed
         )
     }
 }

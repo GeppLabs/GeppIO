@@ -72,7 +72,7 @@ fn a_chained_call_to_a_protected_endpoint_needs_every_plugins_own_grant() {
 }
 
 /// Answering the call first does not take its caller out of what the deputy does in that
-/// turn: a call's slice holds until the next delivery. The stated residual risk is a plugin
+/// turn: a call's slice holds until the next delivery. What is not caught, as stated, is a plugin
 /// that acts later, on an unrelated delivery (here its own timer).
 #[test]
 fn answering_first_is_caught_in_the_same_turn_and_a_later_unrelated_delivery_is_the_residual() {

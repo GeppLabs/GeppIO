@@ -7,10 +7,11 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::limits;
+use geppio_plugin_host::runtime::MAX_TURN_FRAMES;
 use geppio_plugin_host::{Breach, PluginRuntime, TurnEnd};
 
+use super::desk::{Desk, JOINED, open_the_gate};
 use super::*;
 use crate::instance::{Failure, Instance, Mode};
 use crate::{CompileError, Limits, stack_for};
@@ -116,32 +117,32 @@ fn limits_past_any_budget_are_clamped() {
     assert!(engine().compile(b"export const x = 1;", huge).is_ok());
 }
 
-/// More requests in one turn than a turn may hold end it as a flood: the instance is
-/// disposed, and the host reads none of the turn's frames.
+/// More frames in one turn than a turn may hold are a flood, and the turn says so: the instance
+/// is disposed, and the host reads none of them. The prelude paces what plugin code asks for, so
+/// the test brings it more calls than the host ever would, all answered in one turn.
 #[test]
 fn a_turn_past_its_frames_is_a_flood() {
-    let mut started = start("for (let i = 0; i < 1100; i++) geppio.storage.keys();");
-    assert_eq!(started.end, TurnEnd::Breach(Breach::Trap));
-    assert!(started.instance.memory_bytes().is_none(), "disposed");
-    let turn = started
-        .runtime
-        .deliver(&mut started.instance, &init(DEFAULTS), wall());
-    assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap));
-}
+    let mut desk = Desk::new(JOINED);
+    for _ in 0..MAX_TURN_FRAMES {
+        assert_eq!(desk.call(), [] as [String; 0]);
+    }
+    let turn = desk.turn(&open_the_gate());
+    assert!(
+        matches!(turn.end(), TurnEnd::Settled { .. }),
+        "at the bound"
+    );
+    assert_eq!(turn.frames().len(), MAX_TURN_FRAMES);
+    assert!(!turn.frames().flooded());
 
-/// The frames of a flooded turn say so, for the host.
-#[test]
-fn a_flooded_turn_says_so() {
-    let manifest = test_manifest();
-    let mut runtime = runtime();
-    let launch = geppio_plugin_host::Launch {
-        manifest: &manifest,
-        code: b"for (let i = 0; i < 1100; i++) geppio.storage.keys();",
-        budgets: DEFAULTS,
-    };
-    let mut instance = runtime.start(launch, wall()).expect("starts");
-    let turn = runtime.deliver(&mut instance, &init(DEFAULTS), wall());
+    for _ in 0..=MAX_TURN_FRAMES {
+        assert_eq!(desk.call(), [] as [String; 0]);
+    }
+    let turn = desk.turn(&open_the_gate());
+    assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap), "one past");
     assert!(turn.frames().flooded());
+    assert!(desk.plugin.instance.memory_bytes().is_none(), "disposed");
+    let turn = desk.turn(&open_the_gate());
+    assert_eq!(turn.end(), TurnEnd::Breach(Breach::Trap));
 }
 
 /// A host frame larger than any frame may be disposes the instance.

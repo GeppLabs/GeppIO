@@ -8,8 +8,9 @@
 //! it received and can answer no other. Once delivered, the call is in the instance's chain
 //! until the instance itself answers it or ends, whatever happens on the caller's side: a call
 //! the caller cancelled, that timed out, whose caller ended or lost its grant stays in the
-//! chain (as one of at most [`ORPHANS`], then in a union kept for the instance's life), so a
-//! caller cannot take itself out of the chain of a plugin still working for it. Such a call
+//! chain, so a caller cannot take itself out of the chain of a plugin still working for it; and
+//! it keeps its place among those its caller's plugin and the instance may have
+//! ([`PROVIDER_CALLS`](super::PROVIDER_CALLS)), so giving up makes no room for more. Such a call
 //! keeps the instance from being idle only until its deadline.
 //!
 //! **A delivery's slice** ([`Slice`]): from the moment a frame is taken until the next frame is
@@ -19,27 +20,23 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use geppio_plugin_api::protocol::{CallId, RequestId, ToGuest};
+use geppio_plugin_api::protocol::{CallId, ReplyError, RequestId, ToGuest};
 use geppio_plugin_api::{
-    Budgets, CallKind, Channel, EndpointKey, EndpointVersion, Name, PluginRef,
+    Budgets, CallKind, Channel, EndpointKey, EndpointVersion, Json, Name, PluginRef,
 };
 
 use super::chain::Chain;
 use super::rate::Bucket;
+use super::waiting::{Outbox, Waiting};
 use crate::identity::{Installation, InstallationId};
 use crate::time::{Monotonic, SECOND};
-
-/// The most calls an instance keeps in its chain individually after their callers stopped
-/// waiting; beyond, their chains join a union kept until the instance ends.
-pub const ORPHANS: usize = 64;
 
 /// How long an instance has to start (to send `started`), in ms, counting only the time in
 /// which the host owed it nothing: from each frame it takes before it started (its `init`, a
 /// reply), and never while one waits for it (its installation used its time share, the pump
 /// was serving others, or none came yet). One that has not started by then is ended, a
 /// failure. While it waits for the answer to a call of its own, it has until that call's
-/// deadline and [`REPLY_TAKE_MS`] more, if that is later; the answer then waits for it. While it waits for the answer to a call of its
-/// own, it has until that call's deadline and [`REPLY_TAKE_MS`] more, if that is later.
+/// deadline and [`REPLY_TAKE_MS`] more, if that is later; the answer then waits for it.
 pub const START_MS: u64 = 5_000;
 
 /// The time a starting instance has to take the answer to a call it waits for (a `timeout`
@@ -73,11 +70,13 @@ pub(crate) struct Slice {
     pub(crate) origin: Option<Handling>,
 }
 
-/// A call the instance took whose caller stopped waiting: its chain, until the instance
-/// answers it or ends, and its deadline, until which it keeps the instance from being idle.
+/// A call the instance took whose caller stopped waiting, until the instance answers it or
+/// ends: its chain, the installation it came from, and its deadline, until which it keeps the
+/// instance from being idle.
 #[derive(Clone, Debug)]
 pub(crate) struct Orphan {
     pub(crate) chain: Chain,
+    pub(crate) from: InstallationId,
     pub(crate) deadline: Monotonic,
 }
 
@@ -103,21 +102,6 @@ pub struct InstanceId(pub(super) u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Ticket(pub(super) u64);
 
-/// A frame waiting for an instance: a frame of the host, encoded (with whether it may reach
-/// the instance before it started: its `init` and replies; and, for a reply, the chain of the
-/// request it answers, which the instance handles it under), a call that gets its id when the
-/// instance takes it, or a timer that fired, authorized again when the instance takes it.
-#[derive(Clone, Debug)]
-pub(crate) enum Waiting {
-    Frame {
-        early: bool,
-        bytes: Vec<u8>,
-        carried: Option<Slice>,
-    },
-    Call(Ticket),
-    Timer(Name),
-}
-
 /// A call this instance made to a provider, waiting for its answer.
 #[derive(Clone, Debug)]
 pub(crate) struct Outbound {
@@ -131,10 +115,9 @@ pub(crate) struct Outbound {
     pub(crate) key: EndpointKey,
     /// Whether it rested on a grant for once, spent by the call itself.
     pub(crate) once: bool,
-    /// The chain the call was checked against.
-    pub(crate) chain: Chain,
-    /// What the caller was handling when it called: its answer is handled under it too.
-    pub(crate) origin: Option<Handling>,
+    /// What the caller was handling when it called, and the chain the call was checked
+    /// against: its answer is handled under it too.
+    pub(crate) carried: Slice,
     /// When the caller is answered `timeout`.
     pub(crate) deadline: Monotonic,
 }
@@ -175,19 +158,15 @@ pub(crate) struct Undelivered {
 pub(crate) struct Instance {
     pub(crate) installation: Installation,
     pub(crate) channel: Channel,
-    /// Frames for the instance, in order.
-    pub(crate) outbox: VecDeque<Waiting>,
-    /// The bytes of the frames and call inputs waiting for it.
-    pub(crate) waiting_bytes: usize,
+    /// What waits for it, and what that counts.
+    pub(crate) outbox: Outbox,
     pub(crate) requests: BTreeMap<RequestId, Outbound>,
-    /// Calls accepted for it and not taken yet.
-    pub(crate) undelivered: BTreeMap<Ticket, Undelivered>,
+    /// Calls accepted for it and not taken yet, each with its place in the outbox.
+    pub(crate) undelivered: BTreeMap<Ticket, (u64, Undelivered)>,
     /// Calls it took and has not answered, its caller still waiting.
     pub(crate) serving: BTreeMap<CallId, Inbound>,
     /// Calls it took and has not answered, its caller no longer waiting.
     pub(crate) orphans: BTreeMap<CallId, Orphan>,
-    /// The chains of orphans beyond [`ORPHANS`], until the instance ends.
-    pub(crate) sticky: Chain,
     /// What the frame it is handling carries, from that frame's delivery until the next one.
     pub(crate) slice: Option<Slice>,
     pub(crate) rate: Bucket,
@@ -214,13 +193,11 @@ impl Instance {
         let mut instance = Instance {
             installation,
             channel,
-            outbox: VecDeque::new(),
-            waiting_bytes: 0,
+            outbox: Outbox::default(),
             requests: BTreeMap::new(),
             undelivered: BTreeMap::new(),
             serving: BTreeMap::new(),
             orphans: BTreeMap::new(),
-            sticky: Chain::new(),
             slice: None,
             rate: Bucket::requests(now),
             budgets,
@@ -228,19 +205,40 @@ impl Instance {
             start_by: now.after(START_MS),
             active: now,
         };
-        instance.send(&init);
+        instance.outbox.push(Waiting::Init(encoded(&init)));
         instance
     }
 
-    /// Queues a frame of the host, encoded.
-    pub(crate) fn send(&mut self, frame: &ToGuest) {
-        self.queue_frame(frame, None);
+    /// Queues the `cancel` of the call `call`, whose caller stopped waiting.
+    pub(crate) fn cancel(&mut self, call: CallId) {
+        let bytes = encoded(&ToGuest::Cancel(call));
+        self.outbox.push(Waiting::Cancel(bytes));
     }
 
-    /// Queues a reply to a request made under `slice`: the instance handles it under that
-    /// slice, so what it does once the request is answered still carries it.
-    pub(crate) fn answer(&mut self, frame: &ToGuest, slice: Slice) {
-        self.queue_frame(frame, Some(slice));
+    /// Queues the answer to its request `request`, made under `carried`: the instance handles
+    /// it under that slice, so what it does once the request is answered still carries it.
+    pub(crate) fn answer(
+        &mut self,
+        request: RequestId,
+        outcome: Result<Json, ReplyError>,
+        carried: Slice,
+    ) {
+        let id = request;
+        let bytes = encoded(&ToGuest::Reply { id, outcome });
+        self.outbox.push(Waiting::Answer {
+            request,
+            bytes,
+            carried,
+        });
+    }
+
+    /// It takes something that begins: a call, an event or a timer's event, which `origin`
+    /// brought along `chain`.
+    pub(crate) fn begin(&mut self, chain: Chain, origin: Handling) {
+        self.slice = Some(Slice {
+            chain,
+            origin: Some(origin),
+        });
     }
 
     /// What a request it makes now carries, for the delivery of its answer.
@@ -251,64 +249,34 @@ impl Instance {
         }
     }
 
-    fn queue_frame(&mut self, frame: &ToGuest, carried: Option<Slice>) {
-        let early = matches!(frame, ToGuest::Init(_) | ToGuest::Reply { .. });
-        let bytes = frame.encode().into_bytes();
-        self.waiting_bytes = self.waiting_bytes.saturating_add(bytes.len());
-        self.outbox.push_back(Waiting::Frame {
-            early,
-            bytes,
-            carried,
-        });
-    }
-
     /// Queues a call that waits to be taken.
     pub(crate) fn queue_call(&mut self, ticket: Ticket, call: Undelivered) {
-        self.waiting_bytes = self.waiting_bytes.saturating_add(call.input.len());
-        self.undelivered.insert(ticket, call);
-        self.outbox.push_back(Waiting::Call(ticket));
+        let input = call.input.len();
+        let place = self.outbox.push(Waiting::Call { ticket, input });
+        self.undelivered.insert(ticket, (place, call));
     }
 
     /// Queues the event of its timer `name`, which fired, unless one waits already: a timer
     /// has at most one event waiting, so a pause or a throttle brings no burst.
     pub(crate) fn queue_timer(&mut self, name: Name) {
-        let waiting = self
-            .outbox
-            .iter()
-            .any(|w| matches!(w, Waiting::Timer(n) if *n == name));
-        if waiting {
-            return;
+        if self.outbox.timer(&name).is_none() {
+            self.outbox.push(Waiting::Timer(name));
         }
-        self.waiting_bytes = self.waiting_bytes.saturating_add(name.as_str().len());
-        self.outbox.push_back(Waiting::Timer(name));
     }
 
-    /// Takes the call `ticket` out of the waiting ones.
-    pub(crate) fn take_call(&mut self, ticket: Ticket) -> Option<Undelivered> {
-        let call = self.undelivered.remove(&ticket)?;
-        self.waiting_bytes = self.waiting_bytes.saturating_sub(call.input.len());
-        Some(call)
+    /// The event its timer `name` fired leaves, if it waits.
+    pub(crate) fn drop_timer(&mut self, name: &Name) {
+        if let Some(place) = self.outbox.timer(name) {
+            self.outbox.drop_at(place);
+        }
     }
 
-    /// Takes the frame at `position` of the outbox.
-    pub(crate) fn take(&mut self, position: usize) -> Option<Waiting> {
-        let waiting = self.outbox.remove(position)?;
-        let bytes = match &waiting {
-            Waiting::Frame { bytes, .. } => bytes.len(),
-            Waiting::Timer(name) => name.as_str().len(),
-            Waiting::Call(_) => 0,
-        };
-        self.waiting_bytes = self.waiting_bytes.saturating_sub(bytes);
-        Some(waiting)
-    }
-
-    /// The call `ticket` taken, delivered, the caller no longer waiting: it stays in the
-    /// chain. `None` when it was never delivered (it is withdrawn and will never be), or the
-    /// id it was delivered with, for a `cancel`.
+    /// The caller of the call `ticket` stopped waiting. `None` when the call was never
+    /// delivered (it is withdrawn and will never be); otherwise the id it was delivered with,
+    /// for a `cancel`: the call stays in the chain and keeps its place.
     pub(crate) fn abandon(&mut self, ticket: Ticket) -> Option<CallId> {
-        if self.take_call(ticket).is_some() {
-            self.outbox
-                .retain(|waiting| !matches!(waiting, Waiting::Call(t) if *t == ticket));
+        if let Some((place, _)) = self.undelivered.remove(&ticket) {
+            self.outbox.drop_at(place);
             return None;
         }
         let call = self
@@ -317,29 +285,37 @@ impl Instance {
             .find(|(_, inbound)| inbound.ticket == ticket)
             .map(|(call, _)| *call)?;
         let inbound = self.serving.remove(&call)?;
-        if self.orphans.len() >= ORPHANS {
-            self.sticky.extend(inbound.chain);
-        } else {
-            let orphan = Orphan {
-                chain: inbound.chain,
-                deadline: inbound.deadline,
-            };
-            self.orphans.insert(call, orphan);
-        }
+        let orphan = Orphan {
+            chain: inbound.chain,
+            from: inbound.from,
+            deadline: inbound.deadline,
+        };
+        self.orphans.insert(call, orphan);
         Some(call)
     }
 
-    /// Whether a frame it may take before it started (its `init`, a reply) waits for it: the
-    /// host owes it something, so its start cannot be late.
+    /// Whether something waits for it that it may take at any time (its `init`, an answer, a
+    /// `cancel`): the host owes it that, so its start cannot be late.
     pub(crate) fn owed(&self) -> bool {
-        self.outbox
-            .iter()
-            .any(|waiting| matches!(waiting, Waiting::Frame { early: true, .. }))
+        self.outbox.has_next(false)
     }
 
-    /// How many calls it is working on or has waiting: what makes it busy.
+    /// How many calls have a place here: waiting for it, or taken and not answered, whether or
+    /// not their callers still wait.
     pub(crate) fn load(&self) -> usize {
-        self.serving.len() + self.undelivered.len()
+        self.undelivered.len() + self.serving.len() + self.orphans.len()
+    }
+
+    /// How many of them came from the installation `from`, and the bytes of those that wait.
+    pub(crate) fn load_of(&self, from: InstallationId) -> (usize, usize) {
+        let waiting = self.undelivered.values().map(|(_, call)| call);
+        let waiting = waiting.filter(|call| call.inbound.from == from);
+        let (calls, bytes) = waiting.fold((0, 0), |(calls, bytes), call| {
+            (calls + 1, bytes + call.input.len())
+        });
+        let serving = self.serving.values().filter(|call| call.from == from);
+        let given_up = self.orphans.values().filter(|call| call.from == from);
+        (calls + serving.count() + given_up.count(), bytes)
     }
 
     /// Whether it has work at `now`: a frame waiting (a timer's event aside), a call to
@@ -347,14 +323,20 @@ impl Instance {
     /// waiting for an answer. Its own timers never keep it alive: it is suspended without
     /// other work and started again when one fires.
     pub(crate) fn busy(&self, now: Monotonic) -> bool {
-        self.outbox
-            .iter()
-            .any(|waiting| !matches!(waiting, Waiting::Timer(_)))
+        self.owed()
             || !self.requests.is_empty()
             || !self.serving.is_empty()
             || self.orphans.values().any(|orphan| now < orphan.deadline)
             || !self.undelivered.is_empty()
     }
+}
+
+/// `frame` as it waits: encoded, in the room it needs and no more (a text that was written a
+/// piece at a time may hold twice its length).
+fn encoded(frame: &ToGuest) -> Vec<u8> {
+    let mut bytes = frame.encode().into_bytes();
+    bytes.shrink_to_fit();
+    bytes
 }
 
 /// The time share of one installation: the computation of its instances' turns and starts in

@@ -6,6 +6,7 @@ use geppio_plugin_api::protocol::{Method, MethodCall, RequestId, ToHost};
 use geppio_plugin_api::{EndpointKey, ReplyError, ToGuest};
 use geppio_plugin_host::{PluginRuntime, TurnEnd};
 
+use super::desk::Desk;
 use super::*;
 
 /// The `geppio` global holds the instance's facts from `init`, frozen.
@@ -135,17 +136,122 @@ fn values_the_host_would_refuse_are_refused_in_the_instance() {
     );
 }
 
-/// Log lines past the allowance of one delivery are dropped in the instance; a line is cut to
-/// its length, never through a surrogate pair.
+/// Wherever in a value: the member that JSON cannot carry faithfully, or could only by leaving
+/// out what it was, refuses the whole; a value that holds none goes out as it is.
+#[test]
+fn a_value_is_refused_for_any_member_json_cannot_carry() {
+    let started = start(
+        r"const own = new Number(1);
+        Object.setPrototypeOf(own, null);
+        const refused = {
+          'a lone surrogate': ['a', '\ud83d'],
+          'the second half alone': { a: { b: 'x\ude00' } },
+          'a lone surrogate in a key': { '\ud83d': 1 },
+          'no number': [NaN],
+          'an infinity': { a: -Infinity },
+          'a number of its own': [new Number(1)],
+          'a string of its own': { a: new String('x') },
+          'a boolean of its own': [[new Boolean(false)]],
+          'one of no prototype': [own],
+          'a big integer': [1n],
+          'a text to be written as it stands': [JSON.rawJSON('1')],
+        };
+        for (const [what, value] of Object.entries(refused)) {
+          let outcome = 'sent';
+          geppio.storage.set('k', value).catch((error) => { outcome = error.code + ' ' + error.reason; })
+            .then(() => { if (outcome !== 'invalid params') geppio.log.info(what + ': ' + outcome); });
+        }
+        geppio.storage.set('k', { '\u{1F600}': '\u{1F600}', a: [undefined, () => 1, 0.5, -0, 7, true],
+          b: Object.create(Number.prototype), c: undefined, d: new Date(0) });",
+    );
+    let mut sent = started.frames.iter().filter_map(|frame| match frame {
+        ToHost::Request {
+            call: MethodCall::StorageSet { value, .. },
+            ..
+        } => Some(value.encode()),
+        _ => None,
+    });
+    assert_eq!(logs(&started.frames), [] as [String; 0]);
+    assert_eq!(
+        sent.next().as_deref(),
+        Some(
+            "{\"a\":[null,null,0.5,0,7,true],\"b\":{},\"d\":\"1970-01-01T00:00:00.000Z\",\
+             \"\u{1F600}\":\"\u{1F600}\"}"
+        )
+    );
+    assert_eq!(sent.next(), None);
+}
+
+/// A name is no value: its text is looked at by itself, and refused as well.
+#[test]
+fn a_name_with_a_lone_surrogate_is_refused() {
+    let started = start(
+        r"const show = (error) => geppio.log.info(error.code + ' ' + error.reason);
+        await geppio.storage.get('\ud83d').catch(show);
+        await geppio.timer.clear('a\ude00').catch(show);
+        geppio.storage.get('\u{1F600}');",
+    );
+    assert_eq!(logs(&started.frames), ["invalid params"; 2]);
+    assert!(matches!(started.frames.last(), Some(ToHost::Started)));
+}
+
+/// Log lines past the allowance of one delivery are dropped in the instance.
 #[test]
 fn log_lines_past_the_allowance_are_dropped_in_the_instance() {
-    let started = start(
-        "for (let i = 0; i < 150; i++) geppio.log.debug('line ' + i);\n\
-         geppio.log.error('x'.repeat(1999) + '\\u{1F600}');",
-    );
+    let started = start("for (let i = 0; i < 150; i++) geppio.log.debug('line ' + i);");
     let lines = logs(&started.frames);
     assert_eq!(lines.len(), 100);
     assert_eq!(lines.last().map(String::as_str), Some("line 99"));
+}
+
+/// A line is cut to its length, 2,000 units, and never within a pair; what is half of one by
+/// itself is replaced, at the cut as anywhere else.
+#[test]
+fn a_log_line_is_cut_to_its_length_and_never_within_a_pair() {
+    let x = |times: usize| "x".repeat(times);
+    let cases = [
+        // The whole of it, and one more.
+        ("'x'.repeat(2000)", x(2_000)),
+        ("'x'.repeat(2001)", x(2_000)),
+        // A pair over the cut, just before it and just after it.
+        (r"'x'.repeat(1999) + '\u{1F600}'", x(1_999)),
+        (
+            r"'x'.repeat(1998) + '\u{1F600}' + 'x'",
+            x(1_998) + "\u{1F600}",
+        ),
+        (r"'x'.repeat(2000) + '\u{1F600}'", x(2_000)),
+        // Halves: the first of one at the cut, the second there, and both far from it.
+        (r"'x'.repeat(1999) + '\ud83d' + 'x'", x(1_999) + "\u{FFFD}"),
+        (r"'x'.repeat(1999) + '\ude00' + 'x'", x(1_999) + "\u{FFFD}"),
+        (r"'\ude00x\ud83d'", "\u{FFFD}x\u{FFFD}".to_owned()),
+        ("''", String::new()),
+    ];
+    let lines: Vec<&str> = cases.iter().map(|(line, _)| *line).collect();
+    let started = start(&format!(
+        "for (const line of [{}]) geppio.log.info(line);",
+        lines.join(", ")
+    ));
+    let logged = logs(&started.frames);
+    assert_eq!(logged.len(), cases.len());
+    for ((line, wanted), logged) in cases.iter().zip(&logged) {
+        assert_eq!(logged, wanted, "{line}");
+    }
+}
+
+/// A name may hold millions of characters until its frame is found too large, and each is looked
+/// at. The engine's own code looks, so a request takes a few times as long as writing its name
+/// alone; the prelude's own would take many times as long as that.
+#[test]
+fn a_long_name_takes_only_a_few_times_as_long_as_its_text_alone() {
+    let mut desk = Desk::patient(
+        r"const long = '\u20ac'.repeat(500000);
+        geppio.timer.on('ask', () => {
+          for (let i = 0; i < 4; i++) geppio.storage.get(long).catch(() => {});
+        });
+        geppio.timer.on('write', () => { for (let i = 0; i < 4; i++) JSON.stringify(long); });",
+    );
+    let ratio = desk.ratio("ask", "write", |_| {});
+    assert!(ratio < 8.0, "{ratio:.2} times as long as writing it");
 }
 
 /// The time of day is the injected clock's, in whole milliseconds, the same through a turn.
@@ -175,7 +281,9 @@ fn tampering_with_built_ins_leaves_the_prelude_working() {
          Object.prototype.value = 'forged';\n\
          Object.prototype.code = 'denied';\n\
          Array.prototype[Symbol.iterator] = function* () { yield 'forged'; };\n\
-         String.prototype.charCodeAt = () => 0xd800;\n\
+         String.prototype.slice = () => { throw new Error('no'); };\n\
+         String.prototype.isWellFormed = () => false;\n\
+         String.prototype.toWellFormed = () => 'forged';\n\
          geppio.log.info('still');\n\
          geppio.storage.set('kept', 1);",
     );

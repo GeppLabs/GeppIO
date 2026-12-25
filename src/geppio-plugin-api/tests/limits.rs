@@ -48,7 +48,7 @@ fn carrying(value: &str) -> [String; 3] {
         request(
             "endpoints.call",
             format!(
-                r#"{{"provider":{{"publisher":"local","id":"acme.notes"}},"kind":"service","name":"n","version":1,"input":{value}}}"#
+                r#"{{"provider":{{"publisher":"local","id":"acme.notes"}},"kind":"service","name":"n","version":1,"timeoutMs":1,"input":{value}}}"#
             ),
         ),
         request(
@@ -121,6 +121,27 @@ fn every_plugin_value_is_sized_as_the_host_encodes_it() {
         let read = Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
         assert_eq!(refusal(read), too_large);
     }
+}
+
+/// What a plugin is told a value may hold fits in every frame that carries one, however much the
+/// frame holds besides. One that holds as many values as a frame may fits in none.
+#[test]
+fn a_value_of_the_most_parts_is_read_in_every_frame() {
+    let numbers = |parts: usize| format!("[{}]", vec!["0"; parts - 1].join(","));
+    let [most, too_many] = [limits::VALUE_PARTS, limits::FRAME_VALUES].map(numbers);
+    for (at, past) in carrying(&most).iter().zip(&carrying(&too_many)) {
+        let read = |frame: &String| Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+        assert!(matches!(read(at), Ok(Received::Frame(_))));
+        assert_eq!(read(past), Err(FrameProblem::TooManyValues));
+    }
+    assert!(matches!(
+        provider().receive(reply(&most).as_bytes()),
+        Ok(Received::Frame(_))
+    ));
+    assert_eq!(
+        provider().receive(reply(&too_many).as_bytes()),
+        Err(FrameProblem::TooManyValues)
+    );
 }
 
 /// The longest names the grammars allow.

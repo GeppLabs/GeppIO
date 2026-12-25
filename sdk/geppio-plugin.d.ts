@@ -83,7 +83,7 @@ declare global {
       readonly storage: {
         /** Key: 1 to 128 bytes of UTF-8, without control characters, " or \. */
         get(key: string): Promise<Json | null>;
-        /** Value: not null; at most 65,536 bytes in the host's JSON encoding (enforced by the host). */
+        /** Value: not null; at most 32 levels, and 65,536 bytes in the host's JSON encoding (enforced by the host). */
         set(key: string, value: Json): Promise<void>;
         delete(key: string): Promise<void>;
         keys(): Promise<string[]>;
@@ -93,15 +93,16 @@ declare global {
         warn(message: string): void; error(message: string): void;
       };
       readonly timer: {
-        /** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name (enforced by the host). */
+        /** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name, but one that the module sets with the same numbers while it starts goes on as it was. An event that the timer fired and that waits still comes. Timers last while GeppIO runs, and end before that with an update, with Stop, Pause and Disable, and when failures suspend the plugin (enforced by the host). Set them while the module starts, at its top level or in what that awaits: set later, a timer begins its wait anew at each start. For a long interval, take a shorter one and keep in storage when the job last ran. */
         set(name: string, when: { afterMs: number; everyMs?: number }): Promise<void>;
+        /** An event that the timer fired and that waits does not come, except to a module that still starts (enforced by the host). */
         clear(name: string): Promise<void>;
         on(name: string, handler: () => void | Promise<void>): void;
       };
       readonly endpoints: {
-        /** Input and result: at most 253,952 bytes each in the host's JSON encoding. */
+        /** Input and result: each at most 253,952 bytes in the host's JSON encoding, 32 levels, and 65,520 values, lists and objects included. */
         call(target: Target, input?: Json, options?: { timeoutMs?: number }): Promise<Json>;
-        /** Payload: at most 253,952 bytes in the host's JSON encoding. */
+        /** Payload: at most 253,952 bytes in the host's JSON encoding, 32 levels, and 65,520 values, lists and objects included. */
         emit(endpoint: { name: string; version: number }, payload: Json): Promise<void>;
         handle(endpoint: { kind: CallKind; name: string; version: number },
                handler: (input: Json, info: CallInfo) => Json | void | Promise<Json | void>): void;
@@ -119,7 +120,7 @@ declare global {
         /** surface: a widget, a panel or a status item of the manifest, one handler for each: a later one takes its place. Render again at every visible event with shown true, and set the values again in each run: what an earlier run drew and set may still show (enforced by the host). @since 1.1 */
         on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;
       };
-      /** Stops waiting for a pending request; it rejects with "cancelled" (enforced by the host). */
+      /** Stops waiting for a pending request; it rejects with "cancelled" (enforced by the host). One that already went out may have been done. */
       cancel(pending: Promise<unknown>): boolean;
     }
   }

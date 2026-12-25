@@ -1,9 +1,8 @@
 //! Each budget at its limit and one past it, driven by the host with scripted plugins: memory
 //! and computation time end the instance (failures), the time share throttles, log lines past
 //! their limit are dropped and counted (never a failure, and a flood only a thousand past it),
-//! a turn's other frames
-//! are bounded, and a refused request is never a failure, so no plugin can get another
-//! suspended by driving it into refusals.
+//! a turn's other frames are bounded, and a refused request is no failure, so no plugin can get
+//! another suspended by driving it into refusals (what an instance may be owed is in `owed.rs`).
 
 use std::cell::Cell;
 use std::rc::Rc;

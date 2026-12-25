@@ -9,15 +9,18 @@
 //! counts only where the property is a deadline (a computation interrupted at its budget, a
 //! pump's bound), with generous bounds.
 
+mod answers;
 mod data;
 mod deputy;
 mod hogs;
 mod measure;
 mod misbehaving;
+mod pace;
 mod refusals;
 mod rule;
 mod sharing;
 mod ticker;
+mod values;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -355,10 +358,23 @@ impl Lab {
 
     /// Installs a plugin `id` that starts with the host, declares nothing and runs `code`.
     fn install_code(&mut self, id: &str, code: &str) -> InstallationId {
+        self.install_sharing(id, "", "", code)
+    }
+
+    /// Installs a plugin `id` that starts with the host and runs `code`, with the endpoints it
+    /// `exposes` and `consumes` as its manifest declares them.
+    fn install_sharing(
+        &mut self,
+        id: &str,
+        exposes: &str,
+        consumes: &str,
+        code: &str,
+    ) -> InstallationId {
         let text = format!(
             r#"{{"kind": "geppio-plugin", "version": 1, "api": "1.0", "id": "{id}",
                 "name": {{"en": "Test"}}, "pluginVersion": "1.0.0", "entry": "main.js",
-                "activation": "startup", "capabilities": [], "exposes": [], "consumes": []}}"#
+                "activation": "startup", "capabilities": [], "exposes": [{exposes}],
+                "consumes": [{consumes}]}}"#
         );
         let manifest = manifest::parse(text.as_bytes()).expect("a manifest");
         self.next += 1;

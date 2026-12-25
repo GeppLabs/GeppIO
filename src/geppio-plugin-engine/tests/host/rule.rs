@@ -81,10 +81,10 @@ fn no_plugin_code_runs_in_a_frame_step_and_a_pump_keeps_its_deadline() {
         assert_eq!(lab.ends(hog), vec![EndCause::Breach(Breach::Time); 3]);
         assert!(cut_short > 0, "the hostile plugin kept the pumps busy");
         assert!(lab.seen.runs.get() > 200, "{} runs", lab.seen.runs.get());
-        assert_eq!(
-            lab.failures(hostile),
-            0,
-            "everything it did was refused or dropped"
+        let ends = lab.ends(hostile);
+        assert!(
+            !ends.iter().any(EndCause::failure),
+            "everything it did was refused or dropped: {ends:?}"
         );
         assert!(lab.failures(audience) == 0 && lab.failures(ticker) == 0);
 

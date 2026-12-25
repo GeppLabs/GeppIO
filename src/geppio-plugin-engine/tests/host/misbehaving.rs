@@ -1,8 +1,8 @@
 //! Plugins that misbehave at start: code that never returns, memory past the cap, a source
-//! that does not compile, an exception, a flooded turn; and a time breach whose thread did not
-//! compute, which is slowness. The host stays responsive throughout. The test clock reports
-//! the thread as computing all the time that passes, so these breaches are the plugin's on any
-//! machine; one test reads the real processor time.
+//! that does not compile, an exception, requests without an end; and a time breach whose thread
+//! did not compute, which is slowness. The host stays responsive throughout. The test clock
+//! reports the thread as computing all the time that passes, so these breaches are the plugin's
+//! on any machine; one test reads the real processor time.
 
 use geppio_plugin_api::budget::DEFAULTS;
 
@@ -81,21 +81,28 @@ fn an_exception_at_start_is_a_failed_start_with_its_text() {
     assert_eq!(lines, ["about to fail"]);
 }
 
-/// More requests in one turn than a turn may hold is a flood: the instance ends, a failure,
-/// and none of the turn's frames is read (not even the log line sent first).
+/// A thousand requests more for each answer taken: past the pace they wait in the plugin's own
+/// memory, so that is what it breaks, a failure. What it logged before that was read, and the
+/// plugin beside it runs.
 #[test]
-fn a_turn_past_its_frames_is_a_flood_with_nothing_read() {
-    let (ends, lines) = on_host_thread(|| {
+fn a_plugin_that_never_stops_asking_is_ended() {
+    let (ends, lines, beside) = on_host_thread(|| {
         let mut lab = Lab::new();
-        let flooder = lab.install_code(
-            "acme.flooder",
-            "geppio.log.info('before');\nfor (let i = 0; i < 1100; i++) geppio.storage.keys();",
+        let asker = lab.install_code(
+            "acme.asker",
+            "geppio.log.info('before');\n\
+             function ask() {\n\
+               for (let i = 0; i < 1000; i++) geppio.storage.keys().then(ask, ask);\n\
+             }\n\
+             ask();",
         );
+        let calm = lab.install_code("acme.calm", "geppio.log.info('here');");
         lab.start_up();
-        (lab.ends(flooder), lab.lines(flooder))
+        (lab.ends(asker), lab.lines(asker), lab.lines(calm))
     });
-    assert_eq!(ends, [EndCause::Flood]);
-    assert!(lines.is_empty());
+    assert_eq!(ends, [EndCause::Breach(Breach::Memory)]);
+    assert_eq!(lines, ["before"]);
+    assert_eq!(beside, ["here"]);
 }
 
 /// The same loop, on a thread whose processor time did not move (as when the machine was busy

@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.93
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing in the application runs plugins yet.
+- A plugin that asks GeppIO for very much at once now has it done at a pace: a part of what it asked goes out, and the rest follows as the answers come, in order within each thing it works on. What passes its rate is still refused. Before, such a plugin was ended as a faulty one, and the answers that waited for one that kept asking could grow for as long as it ran.
+- A request that a plugin gives up leaves less behind: one that had not gone out is not done, and an answer that waits is dropped.
+- A call that a plugin took from another counts until it is answered, also when the caller stopped waiting, so giving up and calling again brings a plugin no more work than it may have. Two callers together can still take all the room it has for calls, and what one alone sends can still use up its memory.
+- A plugin's answer to a call goes out after what it asked for while it worked on that call, so none of that passes for the plugin's own doing. What it asks for once it has answered still can, when it asks for very much at once or has very much unanswered already; that is to be closed before a plugin gets a real permission. What it asks for later, on another occasion, always can.
+- Once a plugin has started, a timer that it clears brings no event afterwards. One that a plugin sets again as it was, each time it starts, now goes on: before, it began anew, and in a plugin that others start often it never fired.
+- One plugin's events can no longer take all the room that another plugin has for what waits.
+- A plugin that sends very many small values or very long texts needs much less of its time for it. A value with too many levels or too many parts for GeppIO to read is refused by itself; before, it could end the plugin as a faulty one.
+
 ## 0.2.0-beta.92
 
 - In Settings, "Back to settings" puts the keyboard on the entry of the page you came from, and Escape closes Settings from every page. Before, after a page was opened or left, Escape did nothing until you clicked somewhere.

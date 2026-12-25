@@ -149,7 +149,13 @@ fn since(minor: u16) -> String {
 /// The comment before a method, with the limits it states: what the crate enforces, and what
 /// the host does marked so.
 fn doc(spec: &MethodSpec) -> Option<String> {
-    let value = grouped(limits::VALUE_BYTES as u64);
+    let value = format!(
+        "{} bytes in the host's JSON encoding, {} levels, and {} values, lists and objects \
+         included",
+        grouped(limits::VALUE_BYTES as u64),
+        limits::VALUE_DEPTH,
+        grouped(limits::VALUE_PARTS as u64),
+    );
     match spec.method {
         Method::StorageGet => Some(format!(
             "Key: {} to {} bytes of UTF-8, without control characters, \" or \\.",
@@ -157,22 +163,28 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             limits::STORAGE_KEY_BYTES.end(),
         )),
         Method::StorageSet => Some(format!(
-            "Value: not null; at most {} bytes in the host's JSON encoding (enforced by the \
-             host).",
+            "Value: not null; at most {} levels, and {} bytes in the host's JSON encoding \
+             (enforced by the host).",
+            limits::VALUE_DEPTH,
             grouped(limits::STORAGE_VALUE_BYTES as u64),
         )),
         Method::TimerSet => Some(format!(
-            "afterMs and everyMs: {} to {}. Replaces a timer of the same name (enforced by the \
-             host).",
+            "afterMs and everyMs: {} to {}. Replaces a timer of the same name, but one that the \
+             module sets with the same numbers while it starts goes on as it was. An event that \
+             the timer fired and that waits still comes. Timers last while GeppIO runs, and end \
+             before that with an update, with Stop, Pause and Disable, and when failures suspend \
+             the plugin (enforced by the host). Set them while the module starts, at its top \
+             level or in what that awaits: set later, a timer begins its wait anew at each start. \
+             For a long interval, take a shorter one and keep in storage when the job last ran.",
             grouped(*limits::TIMER_MS.start()),
             grouped(*limits::TIMER_MS.end()),
         )),
-        Method::EndpointsCall => Some(format!(
-            "Input and result: at most {value} bytes each in the host's JSON encoding."
+        Method::TimerClear => Some(String::from(
+            "An event that the timer fired and that waits does not come, except to a module that \
+             still starts (enforced by the host).",
         )),
-        Method::EndpointsEmit => Some(format!(
-            "Payload: at most {value} bytes in the host's JSON encoding."
-        )),
+        Method::EndpointsCall => Some(format!("Input and result: each at most {value}.")),
+        Method::EndpointsEmit => Some(format!("Payload: at most {value}.")),
         Method::UiRender => Some(format!(
             "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
              at most {} bytes. A fault in it is refused at its node: field is \
@@ -212,7 +224,7 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              host chooses, and takes a tree and a focus at once (enforced by the host).",
             after_an_act(),
         )),
-        Method::StorageDelete | Method::StorageKeys | Method::TimerClear => None,
+        Method::StorageDelete | Method::StorageKeys => None,
     }
 }
 

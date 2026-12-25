@@ -23,7 +23,7 @@ pub use log::LogRecord;
 pub(crate) use log::Logs;
 pub(crate) use storage::Storage;
 pub use storage::{DataFault, DataStore, MemoryStore, StoreError, StoreProblem, Usage};
-pub(crate) use timers::Timers;
+pub(crate) use timers::{Timers, Wait};
 
 use crate::authority::{Need, Permit};
 use crate::identity::Installation;

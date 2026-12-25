@@ -9,13 +9,14 @@
 //! - **Failures:** an instance that sends a frame the prelude never would, fails to start or
 //!   does not start in time ([`START_MS`](super::START_MS), later while it waits for the
 //!   answer to a call of its own), breaks a budget only the runtime holds (memory, the
-//!   computation of one delivery, a trap) or floods its turn ends, and that is one of its
-//!   plugin's failures. A refused request (`rate`, `pendingRequests`, `pendingCalls`,
-//!   `messageSize`, `storage`, `timers`) only refuses that request and is recorded in the
-//!   activity log: it never counts, so one plugin cannot get another suspended by driving it
-//!   into refusals. Three failures within ten minutes suspend the plugin ([`Run::Suspended`])
-//!   until the person resumes it, as Pause does: its queued events are dropped and its timers
-//!   cleared. How an instance ended keeps what it was handling ([`Handling`](super::Handling)).
+//!   computation of one delivery, a trap), floods its turn or asks for much more than it takes
+//!   ([`EndCause::Owed`]) ends, and that is one of its plugin's failures. A refused request
+//!   (`rate`, `pendingRequests`, `pendingCalls`, `messageSize`, `storage`, `timers`) only
+//!   refuses that request and is recorded in the activity log: it does not count, so no plugin
+//!   can get another suspended by driving it into refusals. Three failures within ten minutes
+//!   suspend the plugin ([`Run::Suspended`]) until the person resumes it, as Pause does: its
+//!   queued events are dropped and its timers cleared. How an instance ended keeps what it was
+//!   handling ([`Handling`](super::Handling)).
 //! - **Idle:** an instance with no pending work for 30 s is suspended quietly unless it may
 //!   stay alive (`background.persistent`); its own timers are not pending work, and a call
 //!   whose caller stopped waiting is only until its deadline. The next event (a timer
@@ -238,7 +239,7 @@ impl<D: Disk> Broker<D> {
             instance
                 .undelivered
                 .values()
-                .map(|waiting| &waiting.inbound),
+                .map(|(_, waiting)| &waiting.inbound),
         );
         for inbound in callers {
             let unavailable = Err(ReplyError::Unavailable);

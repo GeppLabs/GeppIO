@@ -63,7 +63,7 @@ pub const UI_LOCAL: &[&str] = &[
 /// The end of the API, after its namespaces.
 pub const CLOSING: &str =
     "      /** Stops waiting for a pending request; it rejects with \"cancelled\" (enforced by \
-                           the host). */
+                           the host). One that already went out may have been done. */
       cancel(pending: Promise<unknown>): boolean;
     }
   }

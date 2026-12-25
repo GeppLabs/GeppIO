@@ -21,14 +21,31 @@ use crate::time::{Now, SECOND};
 /// alive.
 pub const IDLE_MS: u64 = 30 * SECOND;
 
-/// The most bytes waiting for one installation, in its instance's outbox (frames, call inputs
-/// and replies, encoded) and its event queues together: a call that would pass it is answered
-/// `unavailable`, an event is dropped and counted, and while more waits than this the
-/// instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure),
-/// so the replies it can be owed stay bounded too. One caller toward one provider
-/// ([`CALLER_BYTES`](super::CALLER_BYTES)) and one event route
-/// ([`ROUTE_BYTES`](super::ROUTE_BYTES)) each take at most a quarter of it.
+/// The share of bytes that may wait for one installation, in its instance's outbox (frames,
+/// call inputs and replies, encoded) and its event queues together: a call that would pass it
+/// is answered `unavailable`, an event is dropped and counted, and while more waits than this
+/// the instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure).
+/// What waits in the outbox counts [`ITEM_BYTES`](super::ITEM_BYTES) each beside its text. One
+/// caller toward one provider ([`CALLER_BYTES`](super::CALLER_BYTES)) and one provider's events
+/// ([`PROVIDER_BYTES`](super::PROVIDER_BYTES)) each take at most a quarter of it.
+///
+/// What was asked within the share is still answered past it: at most 13.3 MB can wait, the
+/// share, the last answer it allowed and those of the calls in flight, each of the largest, and
+/// refusals up to [`OWED_ANSWERS`]; a test adds it up.
 pub const QUEUED_BYTES: usize = 4 * 1_048_576;
+
+/// The most answers to its own requests that may wait for an instance, refusals included: a
+/// request that leaves more of them waiting ends it, a failure ([`EndCause::Owed`]). It takes
+/// one frame for each turn and may ask [`MAX_TURN_FRAMES`](crate::runtime::MAX_TURN_FRAMES)
+/// times in it, so without an end what it is owed could grow for as long as it runs. The number
+/// is one turn's worth, four times what the shipped prelude lets a plugin wait for at once
+/// (`UNANSWERED` in the engine module's `prelude.js`, which says what may come beside it).
+///
+/// What else waits for an instance is no answer and never ends it, and what causes it bounds
+/// it: one `init`, the calls it may have at once ([`PROVIDER_CALLS`](super::PROVIDER_CALLS)), a
+/// `cancel` for each of those it took, and one event for each name of a timer, which only its
+/// own requests set, refused while more than its share waits.
+pub const OWED_ANSWERS: usize = crate::runtime::MAX_TURN_FRAMES;
 
 impl<D: Disk> Broker<D> {
     /// The host's tick at `now` (see the module documentation).
@@ -53,7 +70,7 @@ impl<D: Disk> Broker<D> {
             .get(installation)
             .and_then(|plugin| plugin.instance)
             .and_then(|id| self.instances.get(&id))
-            .map_or(0, |instance| instance.waiting_bytes);
+            .map_or(0, |instance| instance.outbox.bytes());
         outbox.saturating_add(self.events.bytes(installation))
     }
 
@@ -84,6 +101,13 @@ impl<D: Disk> Broker<D> {
         self.instances
             .get(&instance)
             .is_some_and(|current| self.queued_bytes(current.installation.id()) > QUEUED_BYTES)
+    }
+
+    /// Whether more is owed to `instance` than may wait ([`OWED_ANSWERS`]).
+    pub(super) fn over_owed(&self, instance: InstanceId) -> bool {
+        self.instances
+            .get(&instance)
+            .is_some_and(|current| current.outbox.answers() > OWED_ANSWERS)
     }
 
     /// Fires every timer due at `now` of an enabled plugin, authorized as it fires (a plugin

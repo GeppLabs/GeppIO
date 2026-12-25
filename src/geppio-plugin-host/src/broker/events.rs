@@ -3,8 +3,9 @@
 //! the oldest dropped); the tick hands it to each installed plugin that consumes that endpoint
 //! and may receive it then, sharing the one payload. So what an emitter's request costs does
 //! not depend on how many plugins receive its events. Each consumer has at most [`QUEUE`]
-//! events and [`ROUTE_BYTES`] waiting per provider and endpoint (the oldest dropped and counted
-//! in the next one's `dropped`); a consumer is served its providers' events in turn. The
+//! events waiting per provider and endpoint and [`PROVIDER_BYTES`] per provider (the oldest of
+//! that endpoint dropped, then the new one, and counted in the next one's `dropped`); a consumer
+//! is served its endpoints in turn, so a provider has a turn for each that it emits on. The
 //! provider learns nothing of who received an event or of a drop.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -19,10 +20,11 @@ use crate::identity::{Installation, InstallationId};
 pub const QUEUE: usize = 16;
 /// The most emits of one provider waiting for the event tick.
 pub const PENDING_EMITS: usize = 64;
-/// The most bytes of payloads waiting on one route (consumer, provider and endpoint): past it
-/// the route drops its oldest, so one provider's events cannot fill what a consumer may have
-/// waiting and make another provider's events drop.
-pub const ROUTE_BYTES: usize = 1_048_576;
+/// The most bytes of payloads one provider has waiting for one consumer, over all its
+/// endpoints, so its events cannot fill what a consumer may have waiting and make another
+/// provider's events drop. Past it an endpoint drops its own oldest, and an event that does not
+/// fit even then is dropped.
+pub const PROVIDER_BYTES: usize = 1_048_576;
 
 /// Where an event goes: a consumer, from a provider's endpoint.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -95,11 +97,20 @@ impl Events {
         self.bytes.get(&consumer).copied().unwrap_or(0)
     }
 
-    /// Queues an event on `route`, dropping the route's oldest beyond [`QUEUE`] events or
-    /// [`ROUTE_BYTES`]; or, when it does not fit the consumer's `room` bytes even then, drops
-    /// it and counts it. Every drop is counted in the route's next delivery.
+    /// Queues an event on `route`, dropping the route's oldest beyond [`QUEUE`] events or what
+    /// [`PROVIDER_BYTES`] leaves it beside its provider's other events here; or, when it does
+    /// not fit that, or the consumer's `room` bytes, even then, drops it and counts it. Every
+    /// drop is counted in the route's next delivery.
     pub(crate) fn push(&mut self, route: Route, queued: Queued, room: usize) {
         let consumer = route.consumer;
+        let beside = |at: &Route| at.provider == route.provider && at.key != route.key;
+        let others: usize = self
+            .queues
+            .iter()
+            .filter(|(at, _)| at.consumer == consumer && beside(at))
+            .map(|(_, queue)| queue.bytes)
+            .sum();
+        let share = PROVIDER_BYTES.saturating_sub(others);
         let queue = self.queues.entry(route).or_default();
         let size = queued.payload.len();
         // The oldest the route gives up for this one, by its own bounds.
@@ -108,7 +119,7 @@ impl Events {
         while let Some(oldest) = queue.items.get(evict) {
             let left = queue.items.len().saturating_sub(evict);
             let kept = queue.bytes.saturating_sub(freed).saturating_add(size);
-            if left < QUEUE && kept <= ROUTE_BYTES {
+            if left < QUEUE && kept <= share {
                 break;
             }
             freed = freed.saturating_add(oldest.payload.len());
@@ -119,7 +130,7 @@ impl Events {
                 .saturating_add(u64::try_from(n).unwrap_or(u64::MAX))
                 .min(limits::DROPPED_MAX)
         };
-        if size > room.saturating_add(freed) || size > ROUTE_BYTES {
+        if size > room.saturating_add(freed) || size > share {
             queue.dropped = count(queue.dropped, 1);
             return;
         }
@@ -139,7 +150,7 @@ impl Events {
     }
 
     /// The routes with events waiting for `consumer`, starting after the one it was last
-    /// served from, so its providers take turns.
+    /// served from, so they take turns: one for each endpoint, whoever the provider is.
     pub(crate) fn routes(&self, consumer: InstallationId) -> Vec<Route> {
         let mut routes: Vec<Route> = self
             .queues

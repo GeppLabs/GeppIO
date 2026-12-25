@@ -2,8 +2,10 @@
 //! own data, ticks by its timer, is suspended when idle and created again by its next tick with
 //! its data, and Stop ends its ticks at once. Its ticks follow the monotonic clock: a wall clock
 //! set forward or back suspends nothing and fires nothing in a burst. The time of day it sees
-//! is its pump's, even while the wall clock moves within the pump.
+//! is its pump's, even while the wall clock moves within the pump. And a job with a long interval,
+//! in the ways a module may set its timer: each start of the plugin runs that code again.
 
+use super::pace::{consumed, exposed};
 use super::*;
 
 const IDLE_MS: u64 = geppio_plugin_host::broker::IDLE_MS;
@@ -131,6 +133,55 @@ fn the_time_of_day_is_the_pumps_through_every_delivery() {
                 .expect("the time it saw");
             assert!(at > last + 1_000, "the clock moved between pumps: {line}");
             last = at;
+        }
+    });
+}
+
+/// A job every ten minutes, and a service. `FIRST` is what the module does before it sets its
+/// timer.
+const JOB: &str = r#"
+geppio.endpoints.handle({ kind: "service", name: "ping", version: 1 }, () => "pong");
+geppio.timer.on("job", () => geppio.log.info("job"));
+FIRST
+await geppio.timer.set("job", { afterMs: 600000, everyMs: 600000 });
+geppio.log.info("start");
+"#;
+
+/// It calls the plugin with the job every hundred seconds.
+const PINGS: &str = r#"
+const provider = { publisher: "local", id: "acme.called" };
+const target = { provider, kind: "service", name: "ping", version: 1 };
+geppio.timer.on("ping", () => geppio.endpoints.call(target, null));
+await geppio.timer.set("ping", { afterMs: 100000, everyMs: 100000 });
+"#;
+
+/// Its timer's event starts a plugin that sleeps, and the module then clears the timer and sets
+/// it anew: the event still comes. And a plugin that others start more often than its timer fires
+/// sets it at every start: the timer goes on.
+#[test]
+fn a_job_with_a_long_interval_runs_whatever_starts_its_plugin() {
+    on_host_thread(|| {
+        let mut lab = Lab::new();
+        let ping = exposed("service", "ping");
+        let clearing = JOB.replace("FIRST", r#"await geppio.timer.clear("job");"#);
+        let cleared = lab.install_sharing("acme.cleared", &ping, "", &clearing);
+        let called = lab.install_sharing("acme.called", &ping, "", &JOB.replace("FIRST", ""));
+        let pings = consumed("acme.called", "service", "ping");
+        let caller = lab.install_sharing("acme.caller", "", &pings, PINGS);
+        lab.give_edge(caller, called, EndpointKind::Service, "ping");
+        lab.start_up();
+        for _ in 0..24 {
+            lab.later(50_000);
+        }
+        // Twenty minutes: how often each started, and how often its job ran.
+        let count = |plugin, word: &str| {
+            let lines = lab.lines(plugin);
+            lines.iter().filter(|line| *line == word).count()
+        };
+        assert_eq!([count(cleared, "start"), count(cleared, "job")], [3, 2]);
+        assert_eq!([count(called, "start"), count(called, "job")], [13, 2]);
+        for plugin in [cleared, called, caller] {
+            assert_eq!(lab.failures(plugin), 0);
         }
     });
 }

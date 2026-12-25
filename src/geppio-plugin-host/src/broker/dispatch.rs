@@ -3,7 +3,7 @@
 
 use geppio_fs::Disk;
 use geppio_plugin_api::protocol::{
-    Failure, GuestError, LogLevel, MethodCall, Received, ReplyError, RequestId, ToGuest, ToHost,
+    Failure, GuestError, LogLevel, MethodCall, Received, ReplyError, RequestId, ToHost,
 };
 use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText};
 
@@ -13,6 +13,7 @@ use super::{Broker, Dispatched, EndCause};
 use crate::activity::{About, Verdict};
 use crate::authority::{Conditions, Need, Permit, Provider, Question, authorize, decide};
 use crate::error::HostError;
+use crate::service::Wait;
 use crate::time::Now;
 
 /// What the activity log records for a refusal.
@@ -34,7 +35,7 @@ fn capability(capability: Capability) -> Need {
 }
 
 /// The need of a capability without a scope, and what its decision is recorded about.
-fn need_of(which: Capability) -> (Need, About) {
+pub(super) fn need_of(which: Capability) -> (Need, About) {
     (capability(which), About::Capability(which))
 }
 
@@ -44,7 +45,9 @@ impl<D: Disk> Broker<D> {
     /// channel, so only a frame that channel accepted is acted on, in that instance's
     /// sequence; the caller is the instance's installation, never anything in the frame. A
     /// frame the shipped prelude never sends ends the instance ([`Dispatched::Ended`]), with
-    /// no effect. `Unknown` for an instance this broker does not hold.
+    /// no effect; so does a request that leaves more owed to it than may wait
+    /// ([`EndCause::Owed`]), once it was answered. `Unknown` for an instance this broker does
+    /// not hold.
     ///
     /// It takes bytes, never a typed frame, so nothing reaches the host around the channel,
     /// and only the runtime's driver ([`PluginHost`](crate::PluginHost)) calls it, with the
@@ -83,7 +86,7 @@ impl<D: Disk> Broker<D> {
                 };
                 self.decided(instance, About::Request, verdict_of(&error), now);
                 self.reply(instance, id, Err(error));
-                Ok(Dispatched::Read)
+                Ok(self.asked(instance, now))
             }
             Ok(Received::ReplyTooLarge { id }) => {
                 self.served(
@@ -97,6 +100,16 @@ impl<D: Disk> Broker<D> {
         }
     }
 
+    /// `instance` made a request: it goes on, unless more is owed to it than may wait. Only a
+    /// request of its own ends it so; what another plugin or the clock brings it never does.
+    fn asked(&mut self, instance: InstanceId, now: Now) -> Dispatched {
+        if !self.over_owed(instance) {
+            return Dispatched::Read;
+        }
+        self.end(instance, EndCause::Owed, now);
+        Dispatched::Ended
+    }
+
     /// Whether `instance`'s next request is within its rate: every request takes one, a
     /// refused one included, and the rate is answered before any other refusal.
     fn within_rate(&mut self, instance: InstanceId, now: Now) -> bool {
@@ -108,8 +121,8 @@ impl<D: Disk> Broker<D> {
     fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Now) -> Dispatched {
         match frame {
             ToHost::Request { id, call } => {
-                // The rate first; then an instance with more waiting for it than it may have
-                // asks nothing more until it took some, so its answers stay bounded.
+                // The rate first; then an instance with more waiting for it than its share
+                // asks nothing more until it took some.
                 let refused = if !self.within_rate(instance, now) {
                     Some(Budget::Rate)
                 } else if self.over_queued(instance) {
@@ -125,6 +138,7 @@ impl<D: Disk> Broker<D> {
                         self.reply(instance, id, Err(error));
                     }
                 }
+                return self.asked(instance, now);
             }
             ToHost::Reply { id, outcome } => {
                 let outcome = outcome.map_err(|error| match error {
@@ -184,20 +198,10 @@ impl<D: Disk> Broker<D> {
                 after_ms,
                 every_ms,
             } => {
-                let (need, about) = need_of(Capability::Timer);
-                let permit = self.gate(instance, need, about, now, |broker| {
-                    broker.timers.fits(&caller, &name)
-                });
-                permit.and_then(|permit| {
-                    self.timers
-                        .set(permit, name, after_ms, every_ms, now.monotonic)
-                })
+                let wait = Wait { after_ms, every_ms };
+                self.timer_set(instance, &caller, name, wait, now)
             }
-            MethodCall::TimerClear { name } => {
-                let (need, about) = need_of(Capability::Timer);
-                self.gate(instance, need, about, now, |_| Ok(()))
-                    .and_then(|permit| self.timers.clear(permit, &name))
-            }
+            MethodCall::TimerClear { name } => self.timer_clear(instance, &name, now),
             MethodCall::EndpointsCall {
                 provider,
                 kind,
@@ -262,7 +266,7 @@ impl<D: Disk> Broker<D> {
     ) {
         if let Some(current) = self.instances.get_mut(&instance) {
             let slice = current.slice_now();
-            current.answer(&ToGuest::Reply { id, outcome }, slice);
+            current.answer(id, outcome, slice);
         }
     }
 

@@ -19,7 +19,8 @@
 //! - `geppio_compile_prelude() -> status` (compile-only): the prelude, which this module holds,
 //!   to bytecode in the output.
 //! - `geppio_prelude(len) -> status` (plugin): the prelude's bytecode in the input evaluated,
-//!   and set up with the function that sends a frame to the host.
+//!   and set up with the function that sends a frame to the host and the two that look at a value
+//!   the plugin sends, one at each member and one at its text.
 //! - `geppio_deliver(len) -> status` (plugin): one host frame (JSON) in the input handed to
 //!   the prelude, then every job it led to.
 //! - `geppio_start(len) -> status` (plugin): the plugin's bytecode in the input evaluated as
@@ -56,7 +57,9 @@ use rquickjs::convert::Coerced;
 use rquickjs::module::Evaluated;
 use rquickjs::promise::PromiseState;
 use rquickjs::qjs;
-use rquickjs::{Context, Ctx, Function, Module, Object, Persistent, Promise, Runtime, Value};
+use rquickjs::{
+    Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime, Value,
+};
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -76,6 +79,9 @@ pub const EXCEPTION: i32 = 1;
 pub const FAILED: i32 = 2;
 /// Not initialised, initialised twice, or not an operation of this context.
 pub const REFUSED: i32 = 3;
+
+/// `geppio_send`'s answer for a frame the host did not take.
+const NOT_ADMITTED: u32 = 1;
 
 /// The engine's own stack limit: half the module's 256 KiB stack, so deep recursion is the
 /// code's `RangeError` and never a fault of the module.
@@ -370,9 +376,9 @@ pub extern "C" fn geppio_prelude(len: usize) -> i32 {
             let result = evaluate(&ctx, &bytecode).and_then(|(module, promise)| {
                 promise.finish::<()>()?;
                 let setup: Function = module.get("setup")?;
-                let send =
-                    Function::new(ctx.clone(), |frame: String| -> u32 { send_frame(frame) })?;
-                let given: Object = setup.call((send,))?;
+                let send = Function::new(ctx.clone(), send)?;
+                let scan = Function::new(ctx.clone(), scan)?;
+                let given: Object = setup.call((send, plain(&ctx)?, scan))?;
                 let deliver: Function = given.get("deliver")?;
                 let started: Function = given.get("started")?;
                 let start_failed: Function = given.get("startFailed")?;
@@ -398,8 +404,101 @@ pub extern "C" fn geppio_prelude(len: usize) -> i32 {
     })
 }
 
-/// The prelude's way out: one frame to the host; the host's admission.
-fn send_frame(frame: String) -> u32 {
+/// The replacer the prelude gives to the language's JSON serialization: it gives each member
+/// back, and throws at one that a value sent to the host may not hold and that its text would not
+/// show: a number that is not finite, which is written as null; a number, string or boolean in an
+/// object of its own, which is written as if it had none; and a JSON text to be written as it
+/// stands, which no other look would reach. It is native because it looks at every member of
+/// every value, within the time of the delivery that sends them.
+fn plain<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
+    let object: Function = ctx.globals().get("Object")?;
+    let json: Object = ctx.globals().get("JSON")?;
+    let as_it_stands: Function = json.get("rawJSON")?;
+    let refused = [
+        class_of(&object.call((0,))?),
+        class_of(&object.call(("",))?),
+        class_of(&object.call((false,))?),
+        class_of(&as_it_stands.call(("0",))?),
+    ];
+    Function::new(
+        ctx.clone(),
+        move |_key: Value<'js>, member: Value<'js>| -> rquickjs::Result<Value<'js>> {
+            if member.as_float().is_some_and(|number| !number.is_finite())
+                || refused.contains(&class_of(&member))
+            {
+                let ctx = member.ctx();
+                return Err(Exception::throw_type(ctx, "not a value JSON can carry"));
+            }
+            Ok(member)
+        },
+    )
+}
+
+/// What [`scan`] finds in a value's text: nothing that the host could not read.
+const READABLE: u32 = 0;
+/// A lone surrogate, or too many levels.
+const UNREADABLE: u32 = 1;
+/// Too many parts.
+const TOO_MANY: u32 = 2;
+
+/// Whether the host can read `text`, a value as the language's JSON serialization wrote it: with at
+/// most `levels` lists and objects one in another, and at most `parts` values, every list, object
+/// and scalar, as the contract's strict reader counts them. It is native, as [`plain`] is.
+fn scan(text: rquickjs::String<'_>, levels: u32, parts: u32) -> rquickjs::Result<u32> {
+    let text = text.to_cstring()?;
+    let mut rest = text.as_bytes().iter();
+    let (mut level, mut count) = (0, 1);
+    while let Some(byte) = rest.next() {
+        match byte {
+            b'"' => {
+                while let Some(byte) = rest.next() {
+                    match byte {
+                        b'"' => break,
+                        // A lone surrogate is written by its number, and nothing else begins so.
+                        b'\\' if rest.as_slice().starts_with(b"ud") => return Ok(UNREADABLE),
+                        b'\\' => {
+                            rest.next();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            b'[' | b'{' => {
+                level += 1;
+                if level > levels {
+                    return Ok(UNREADABLE);
+                }
+                // The first part in it; a comma stands before each other.
+                if !matches!(rest.as_slice().first(), Some(b']' | b'}')) {
+                    count += 1;
+                }
+            }
+            b']' | b'}' => level -= 1,
+            b',' => count += 1,
+            _ => {}
+        }
+        if count > parts {
+            return Ok(TOO_MANY);
+        }
+    }
+    Ok(READABLE)
+}
+
+/// The engine's class of an object; no object's of any other value.
+fn class_of(value: &Value<'_>) -> qjs::JSClassID {
+    // SAFETY: `value` is a live value of this instance's context; the call only reads its tag
+    // and, of an object, its class.
+    unsafe { qjs::JS_GetClassID(value.as_raw()) }
+}
+
+/// The prelude's way out: one frame to the host; the host's admission. It throws nothing, since the
+/// prelude counts what it sent once this returned: a frame that cannot be made (a lone surrogate,
+/// which the prelude lets into none, or no memory left) is told as one not admitted.
+fn send(frame: rquickjs::String<'_>) -> u32 {
+    let Ok(frame) = frame.to_cstring().and_then(|frame| frame.validate()) else {
+        return NOT_ADMITTED;
+    };
+    let frame = frame.as_str();
     // SAFETY: the import reads exactly `frame.len()` bytes at `frame.as_ptr()`, a live string
     // of this instance's memory, and keeps no pointer after it returns.
     unsafe { geppio_send(frame.as_ptr(), frame.len()) }

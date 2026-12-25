@@ -9,14 +9,18 @@ mod chains;
 mod data;
 mod dispatch;
 mod events;
+mod given_up;
 mod host;
 mod lab;
 mod lifecycle;
 mod only;
 mod order;
+mod owed;
 mod pump;
 mod sequences;
 mod starting;
+mod timers;
+mod waiting;
 
 use std::time::Duration;
 

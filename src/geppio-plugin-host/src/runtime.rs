@@ -17,10 +17,10 @@
 //!   to the instance and never handed back), at most [`MAX_TURN_FRAMES`] frames other than log
 //!   lines and [`TURN_BYTES`] in all. Log lines past [`TURN_LOG_LINES`] are dropped and
 //!   counted there, never a failure, up to [`TURN_DROPPED_LOGS`] more (each still costs the
-//!   host a look at it; the shipped prelude drops them itself). A turn that reaches a bound is a
-//!   flood: [`Frames::push`]
-//!   says so, so the runtime can end the turn, and the host ends the instance (a failure)
-//!   without reading any of its frames. So no runtime can hand the host an unbounded turn;
+//!   host a look at it; the shipped prelude drops them itself). A turn that passes a bound is a
+//!   flood: [`Frames::push`] says so, so the runtime can end the turn, and the host ends the
+//!   instance (a failure) without reading any of its frames. So no runtime can hand the host an
+//!   unbounded turn;
 //!   everything else about a frame is read by the host's strict reader;
 //! - the budgets it enforces come with [`Launch`]; it reports how long each turn computed (the
 //!   host also measures each turn itself, and charges the larger to the time share). A turn
@@ -38,8 +38,14 @@ use crate::time::Time;
 
 /// The most frames other than log lines one turn hands back.
 pub const MAX_TURN_FRAMES: usize = 1_024;
-/// The most bytes of the frames one turn hands back: 8 MiB.
-pub const TURN_BYTES: usize = 8 * 1_048_576;
+/// The most bytes of the frames one turn hands back, 24 MiB: an answer of the largest frame to
+/// each call an instance may have at once
+/// ([`PROVIDER_CALLS`](crate::broker::PROVIDER_CALLS)), as when their handlers waited for one
+/// thing together, then what the shipped prelude sends of requests in one delivery
+/// (`TURN_UNITS` in the engine module's `prelude.js`, three bytes at most each, and a frame
+/// more) and the log lines a turn may have; a test adds it up, and one of the engine's writes
+/// that many answers within the time of one event.
+pub const TURN_BYTES: usize = 24 * 1_048_576;
 /// The most log lines one turn hands back (the burst of the log's drop limit); later ones are
 /// dropped and counted as the log's drop limit counts them.
 pub const TURN_LOG_LINES: usize = 100;
@@ -51,7 +57,7 @@ pub const TURN_DROPPED_LOGS: u64 = 1_000;
 pub enum Bound {
     /// Longer than a frame may be: refused to the instance, which goes on.
     Frame,
-    /// The turn reached its bound: it is a flood. The runtime ends the turn; the host ends the
+    /// The turn passed its bound: it is a flood. The runtime ends the turn; the host ends the
     /// instance and reads none of its frames.
     Turn,
 }
@@ -121,7 +127,7 @@ impl Frames {
         Ok(())
     }
 
-    /// Whether the turn reached its bound.
+    /// Whether the turn passed its bound.
     pub fn flooded(&self) -> bool {
         self.flooded
     }

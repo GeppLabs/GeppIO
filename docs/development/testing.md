@@ -406,7 +406,7 @@ cargo test --locked -p geppio --bin geppio measure_ -- --ignored --nocapture --t
 cargo test --locked --release -p geppio-platform measure_ -- --ignored --nocapture --test-threads=1
 ```
 
-`src/geppio-plugin-engine/tests/host/measure.rs` holds `measure_the_largest_trees`, on the optimised build: the private bytes a plugin's tree takes while it is held, and the time to read it, at the limits of a tree and for a list of 200 rows; and what a file of nothing but nested members takes for a moment before it is refused. Its numbers are in [plugin API](../architecture/plugin-api.md#trees).
+`src/geppio-plugin-engine/tests/host/measure.rs` holds `measure_the_largest_trees`, on the optimised build: the private bytes a plugin's tree takes while it is held, and the time to read it, at the limits of a tree and for a list of 200 rows; and what a file of nothing but nested members takes for a moment before it is refused. Its numbers are in [plugin API](../architecture/plugin-api.md#trees). `src/geppio-plugin-engine/src/tests/answers.rs` holds `measure_the_time_of_a_plugins_answers`, which the command below runs too: the time a plugin takes to write 64 large answers in one delivery, for values of five shapes, and how many times as long as writing their texts alone.
 
 ```sh
 cargo test --locked --release -p geppio-plugin-engine measure_ -- --ignored --nocapture --test-threads=1

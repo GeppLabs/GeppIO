@@ -1,0 +1,292 @@
+//! A plugin whose host is the test ([`Desk`]): it sees what each delivery sends, in words, and
+//! answers when it likes and in the order it likes, so it can look at the pace of the requests
+//! and at the order of what goes out (`pacer` in the module's `prelude.js`).
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use geppio_plugin_api::budget::{CAPS, DEFAULTS};
+use geppio_plugin_api::protocol::{Call, Consumed, Event, GuestError, MethodCall, RequestId};
+use geppio_plugin_api::{CallKind, EndpointKind, EndpointVersion, Json, Name, ReplyError};
+use geppio_plugin_host::{PluginRuntime, Turn, TurnEnd};
+
+use super::*;
+
+/// How many requests are unanswered at a time (the prelude's number, which
+/// `the_numbers_of_the_pace_fit_what_the_host_takes` reads).
+pub(super) const UNANSWERED: usize = 256;
+
+/// How many may be as the handler of a call ends and what it leaves goes out (the prelude's too).
+pub(super) const LEFT: usize = 384;
+
+/// Nothing that a delivery said.
+pub(super) const NOTHING: [&str; 0] = [];
+
+/// The number that the prelude has as `name`.
+pub(super) fn number(name: &str) -> usize {
+    const PRELUDE: &str = include_str!("../../module/guest/src/prelude.js");
+    let (_, after) = PRELUDE
+        .split_once(&format!("const {name} = "))
+        .expect("the prelude has it");
+    let (digits, _) = after.split_once(';').expect("a statement");
+    digits.parse().expect("a number")
+}
+
+/// A plugin whose handlers of `x.get` all wait for one gate, which its timer `open` opens; those
+/// called afterwards wait for the next one.
+pub(super) const JOINED: &str = r"
+    let gate, open;
+    const shut = () => { gate = new Promise((resolve) => { open = resolve; }); };
+    shut();
+    geppio.timer.on('open', () => { open(); shut(); });
+    geppio.endpoints.handle({ kind: 'service', name: 'x.get', version: 1 }, () => gate);
+";
+
+/// The event of the timer `name`.
+pub(super) fn timer(name: &str) -> ToGuest {
+    let name = Name::parse(name).expect("a timer's name");
+    ToGuest::Event(Event::Timer { name })
+}
+
+/// What opens the gate of [`JOINED`].
+pub(super) fn open_the_gate() -> ToGuest {
+    timer("open")
+}
+
+/// The endpoint `name`, version 1, of `kind`.
+fn endpoint(kind: EndpointKind, name: &str) -> EndpointKey {
+    EndpointKey {
+        kind,
+        name: Name::parse_endpoint(name).expect("an endpoint's name"),
+        version: EndpointVersion::new(1).expect("a version"),
+    }
+}
+
+/// The plugin whose event `feed.news` the desk's plugin consumes, and which calls it.
+fn feed() -> PluginRef {
+    PluginRef {
+        publisher: Publisher::Local,
+        id: PluginId::parse("acme.feed").expect("id"),
+    }
+}
+
+/// The event `feed.news`.
+pub(super) fn news() -> ToGuest {
+    let key = endpoint(EndpointKind::Event, "feed.news");
+    ToGuest::Event(Event::Endpoint {
+        provider: feed(),
+        name: key.name,
+        version: key.version,
+        payload: Json::null(),
+        dropped: 0,
+    })
+}
+
+/// What `frame` says, in a few words: a request of the storage is its key.
+fn said(frame: &ToHost) -> String {
+    match frame {
+        ToHost::Request {
+            call: MethodCall::StorageGet { key } | MethodCall::StorageSet { key, .. },
+            ..
+        } => key.as_str().to_owned(),
+        ToHost::Request { call, .. } => format!("{:?}", call.method()),
+        ToHost::Cancel(id) => format!("cancel {}", id.get()),
+        ToHost::Reply { id, outcome } => {
+            let answer = match outcome {
+                Ok(value) => value.encode(),
+                Err(GuestError::Failed { message }) => {
+                    format!("failed, {}", message.as_ref().map_or("", |m| m.raw()))
+                }
+                Err(GuestError::Unavailable) => "unavailable".to_owned(),
+            };
+            format!("reply {}: {answer}", id.get())
+        }
+        ToHost::Log { message, .. } => format!("log {}", message.raw()),
+        ToHost::Started => "started".to_owned(),
+        other => format!("{other:?}"),
+    }
+}
+
+/// A plugin whose host is the test.
+pub(super) struct Desk {
+    pub(super) plugin: Started,
+    /// What its start said.
+    pub(super) start: Vec<String>,
+    /// The requests that await their answer, by id, each as [`said`] says it.
+    pub(super) open: BTreeMap<u64, String>,
+    /// The id of its last request.
+    pub(super) last: u64,
+}
+
+impl Desk {
+    /// A plugin running `source`, which exposes the service `x.get` and consumes `feed.news`.
+    pub(super) fn new(source: &str) -> Desk {
+        Desk::with(source, DEFAULTS)
+    }
+
+    /// The same with the most time a manifest may ask for, so that a slow machine ends nothing.
+    pub(super) fn patient(source: &str) -> Desk {
+        let budgets = Budgets::new(DEFAULTS.memory_mib(), CAPS.event_ms()).expect("budgets");
+        Desk::with(source, budgets)
+    }
+
+    fn with(source: &str, budgets: Budgets) -> Desk {
+        let exposes = vec![endpoint(EndpointKind::Service, "x.get")];
+        let consumes = vec![Consumed {
+            provider: feed(),
+            key: endpoint(EndpointKind::Event, "feed.news"),
+        }];
+        let mut plugin = start_sharing(source, budgets, exposes, consumes);
+        assert!(
+            matches!(plugin.end, TurnEnd::Settled { .. }),
+            "{:?}",
+            plugin.end
+        );
+        let first = std::mem::take(&mut plugin.frames);
+        let mut desk = Desk {
+            plugin,
+            start: Vec::new(),
+            open: BTreeMap::new(),
+            last: 0,
+        };
+        desk.start = desk.note(&first);
+        desk
+    }
+
+    /// Keeps count of what `frames` ask and give up; what they say.
+    fn note(&mut self, frames: &[ToHost]) -> Vec<String> {
+        for frame in frames {
+            match frame {
+                ToHost::Request { id, .. } => {
+                    self.last += 1;
+                    assert_eq!(id.get(), self.last, "the ids follow one another");
+                    self.open.insert(self.last, said(frame));
+                }
+                ToHost::Cancel(id) => {
+                    assert!(
+                        self.open.remove(&id.get()).is_some(),
+                        "it awaited an answer"
+                    );
+                }
+                _ => {}
+            }
+        }
+        frames.iter().map(said).collect()
+    }
+
+    /// The turn of `frame`, unread.
+    pub(super) fn turn(&mut self, frame: &ToGuest) -> Turn {
+        self.raw(frame.encode().as_bytes())
+    }
+
+    pub(super) fn raw(&mut self, frame: &[u8]) -> Turn {
+        let Started {
+            runtime, instance, ..
+        } = &mut self.plugin;
+        runtime.deliver(instance, frame, wall())
+    }
+
+    /// What `turn` says.
+    pub(super) fn read(&mut self, turn: &Turn) -> Vec<String> {
+        assert!(
+            matches!(turn.end(), TurnEnd::Settled { .. }),
+            "{:?}",
+            turn.end()
+        );
+        let channel = &mut self.plugin.channel;
+        let frames = turn.frames().iter().map(|bytes| read(channel, bytes));
+        let frames: Vec<ToHost> = frames.collect();
+        self.note(&frames)
+    }
+
+    /// Delivers `frame`; what that delivery says.
+    pub(super) fn deliver(&mut self, frame: &ToGuest) -> Vec<String> {
+        let turn = self.turn(frame);
+        self.read(&turn)
+    }
+
+    /// Delivers a call of `x.get`; what that delivery says.
+    pub(super) fn call(&mut self) -> Vec<String> {
+        self.call_with("null")
+    }
+
+    /// The same with an input, as JSON text.
+    pub(super) fn call_with(&mut self, input: &str) -> Vec<String> {
+        let key = endpoint(EndpointKind::Service, "x.get");
+        let id = self.plugin.channel.next_call_id().expect("a call's id");
+        let call = ToGuest::Call(Call {
+            id,
+            kind: CallKind::Service,
+            name: key.name,
+            version: key.version,
+            caller: feed(),
+            input: Json::null(),
+        });
+        let input = format!(r#""input":{input}"#);
+        let frame = call.encode().replace(r#""input":null"#, &input);
+        let turn = self.raw(frame.as_bytes());
+        self.read(&turn)
+    }
+
+    /// How long the delivery of the timer `name` takes, in seconds, and the bytes it sends.
+    pub(super) fn timed(&mut self, name: &str) -> (f64, usize) {
+        let begun = Instant::now();
+        let turn = self.turn(&timer(name));
+        let took = begun.elapsed().as_secs_f64();
+        assert!(
+            matches!(turn.end(), TurnEnd::Settled { .. }),
+            "{:?}",
+            turn.end()
+        );
+        (took, turn.frames().iter().map(<[u8]>::len).sum())
+    }
+
+    /// How many times as long the delivery of the timer `one` takes as that of the timer `other`,
+    /// each after `ready`: by the least of three of each, taken by turns. What else a machine does
+    /// only adds to a time, and both are of the same machine, so this says what the work takes
+    /// on a fast one and on a slow one.
+    pub(super) fn ratio(&mut self, one: &str, other: &str, ready: impl Fn(&mut Desk)) -> f64 {
+        let mut least = [f64::INFINITY; 2];
+        for _ in 0..3 {
+            for (name, least) in [one, other].into_iter().zip(&mut least) {
+                ready(self);
+                *least = least.min(self.timed(name).0);
+            }
+        }
+        least[0] / least[1]
+    }
+
+    /// Answers the request `id` with `null`; what that delivery says.
+    pub(super) fn answer(&mut self, id: u64) -> Vec<String> {
+        self.answer_with(id, Ok(Json::null()))
+    }
+
+    /// Answers the request `id` with `outcome`; what that delivery says.
+    pub(super) fn answer_with(
+        &mut self,
+        id: u64,
+        outcome: Result<Json, ReplyError>,
+    ) -> Vec<String> {
+        assert!(self.open.remove(&id).is_some(), "{id} awaits no answer");
+        let id = RequestId::new(id).expect("a request's id");
+        self.deliver(&ToGuest::Reply { id, outcome })
+    }
+
+    /// Answers the request made last; what that delivery says.
+    pub(super) fn answer_last(&mut self) -> Vec<String> {
+        self.answer(self.last)
+    }
+
+    /// Answers the request that waited longest, as the host does; `None` when none waits.
+    pub(super) fn answer_next(&mut self) -> Option<Vec<String>> {
+        let id = *self.open.keys().next()?;
+        Some(self.answer(id))
+    }
+
+    /// Answers until nothing awaits an answer; what all those deliveries say.
+    pub(super) fn settle(&mut self) -> Vec<String> {
+        std::iter::from_fn(|| self.answer_next())
+            .flatten()
+            .collect()
+    }
+}

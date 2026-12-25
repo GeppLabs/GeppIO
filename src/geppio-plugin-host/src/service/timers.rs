@@ -1,5 +1,6 @@
 //! A plugin's named timers: at most `budget::DEFAULTS.timers()` (16) per installation; one
-//! more is refused `budgetExceeded`/`timers`, and setting a name already set replaces it.
+//! more is refused `budgetExceeded`/`timers`, and setting a name already set replaces it, except
+//! that a plugin which starts and sets one with the numbers it has leaves it as it is.
 //! The broker fires them at its tick, by the monotonic clock (a change of the time of day moves
 //! none): a timer is authorized when it fires, and fires again no sooner than the minimum
 //! interval (`DEFAULTS.timer_min_ms()`).
@@ -15,11 +16,18 @@ use crate::authority::Permit;
 use crate::identity::Installation;
 use crate::time::Monotonic;
 
-/// One timer: when it is due next, and its period if it repeats.
+/// When a timer fires: `after_ms` from when it is set, then, if it repeats, every `every_ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Wait {
+    pub(crate) after_ms: u64,
+    pub(crate) every_ms: Option<u64>,
+}
+
+/// One timer: when it is due next, and what it was set with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Timer {
     pub(crate) due: Monotonic,
-    pub(crate) every: Option<u64>,
+    pub(crate) wait: Wait,
 }
 
 /// Every installation's timers.
@@ -41,25 +49,26 @@ impl Timers {
         }
     }
 
-    /// Sets the timer `name`, due `after_ms` from `now` and then every `every_ms`.
+    /// Sets the timer `name`: from `now` it fires as `wait` says. While its plugin is `starting`,
+    /// one that was set with the same numbers stays as it is, due when it was due: a module sets
+    /// its timers each time it starts, and one that others start more often than its timer fires
+    /// would never see it fire.
     pub(crate) fn set(
         &mut self,
         permit: Permit,
         name: Name,
-        after_ms: u64,
-        every_ms: Option<u64>,
+        wait: Wait,
+        starting: bool,
         now: Monotonic,
     ) -> Result<Json, ReplyError> {
         let installation = caller_of(&permit, Capability::Timer)?;
         self.fits(&installation, &name)?;
-        let timer = Timer {
-            due: now.after(after_ms),
-            every: every_ms,
-        };
-        self.tables
-            .entry(installation)
-            .or_default()
-            .insert(name, timer);
+        let table = self.tables.entry(installation).or_default();
+        let goes_on = starting && table.get(&name).is_some_and(|timer| timer.wait == wait);
+        if !goes_on {
+            let due = now.after(wait.after_ms);
+            table.insert(name, Timer { due, wait });
+        }
         Ok(Json::null())
     }
 
@@ -94,24 +103,17 @@ impl Timers {
         let Some(table) = self.tables.get_mut(installation) else {
             return;
         };
-        match table.get(name).copied() {
-            Some(Timer {
-                due,
-                every: Some(every),
-            }) => {
-                let next = due.after(every).max(now.after(DEFAULTS.timer_min_ms()));
-                table.insert(
-                    name.clone(),
-                    Timer {
-                        due: next,
-                        every: Some(every),
-                    },
-                );
+        let Some(timer) = table.get_mut(name) else {
+            return;
+        };
+        match timer.wait.every_ms {
+            Some(every) => {
+                let soonest = now.after(DEFAULTS.timer_min_ms());
+                timer.due = timer.due.after(every).max(soonest);
             }
-            Some(_) => {
+            None => {
                 table.remove(name);
             }
-            None => {}
         }
     }
 

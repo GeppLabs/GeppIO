@@ -1,22 +1,22 @@
-//! What may wait for one installation: at most `QUEUED_BYTES` in all, at most `CALLER_BYTES`
-//! from one caller toward one provider and `ROUTE_BYTES` on one event route, so no third party
-//! can fill a plugin's share; and an instance with more than its share waiting asks nothing
-//! more until it took some.
+//! What may wait for one installation: its share, `QUEUED_BYTES`, of which one caller has at most
+//! `CALLER_BYTES` and one provider's events `PROVIDER_BYTES`, a quarter each, so no other plugin
+//! fills it alone; and an instance with more than its share waiting asks nothing more until it
+//! took some. What it is owed for having asked all the same is in `owed.rs`.
 
 use geppio_plugin_api::protocol::{Event, ReplyError, StartReason, ToGuest};
 use geppio_plugin_api::{Budget, EndpointKind};
 use serde_json::json;
 
 use super::*;
-use crate::broker::{CALLER_BYTES, QUEUED_BYTES, ROUTE_BYTES};
+use crate::broker::{CALLER_BYTES, ITEM_BYTES, PROVIDER_BYTES, QUEUED_BYTES};
 
 /// A string that the host writes in `bytes` bytes.
-fn sized(bytes: usize) -> serde_json::Value {
+pub(super) fn sized(bytes: usize) -> serde_json::Value {
     json!("x".repeat(bytes - 2))
 }
 
 /// A plugin `id` (installation byte `n`) that consumes `store.get`, granted, started.
-fn caller<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> Guest {
+pub(super) fn caller<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> Guest {
     let made = manifest(
         id,
         json!([]),
@@ -46,7 +46,7 @@ fn waiting_store() -> World<MemoryDisk> {
     w
 }
 
-fn get(input: serde_json::Value) -> geppio_plugin_api::protocol::MethodCall {
+pub(super) fn get(input: serde_json::Value) -> geppio_plugin_api::protocol::MethodCall {
     call(STORE, CallKind::Service, "store.get", input)
 }
 
@@ -85,8 +85,14 @@ fn the_bytes_waiting_for_one_installation_are_capped() {
         assert!(c.frames(&mut w.broker).is_empty());
     }
     let mut last = caller(&mut w, "acme.last", 30);
-    let room = QUEUED_BYTES - w.broker.queued_bytes(w.store);
+    let room = QUEUED_BYTES - ITEM_BYTES - w.broker.queued_bytes(w.store);
     assert!(room < CALLER_BYTES);
+    let id = last.request(&mut w.broker, get(sized(room + 1)));
+    assert_eq!(
+        last.reply(&mut w.broker, id),
+        Err(ReplyError::Unavailable),
+        "one past"
+    );
     last.request(&mut w.broker, get(sized(room)));
     assert!(last.frames(&mut w.broker).is_empty(), "at the limit");
     assert_eq!(w.broker.queued_bytes(w.store), QUEUED_BYTES);
@@ -94,7 +100,7 @@ fn the_bytes_waiting_for_one_installation_are_capped() {
     assert_eq!(
         last.reply(&mut w.broker, id),
         Err(ReplyError::Unavailable),
-        "one past"
+        "nothing more"
     );
 }
 
@@ -177,7 +183,7 @@ fn one_route_cannot_make_another_route_drop() {
     for _ in 0..16 {
         store.request(&mut w.broker, emit("store.changed", sized(200_000)));
     }
-    const { assert!(5 * 200_000 <= ROUTE_BYTES && 6 * 200_000 > ROUTE_BYTES) };
+    const { assert!(5 * 200_000 <= PROVIDER_BYTES && 6 * 200_000 > PROVIDER_BYTES) };
     feeder.request(&mut w.broker, emit("feed.changed", json!("news")));
     let _ = (store.frames(&mut w.broker), feeder.frames(&mut w.broker));
     w.broker.tick(now());
@@ -209,4 +215,91 @@ fn one_route_cannot_make_another_route_drop() {
         vec![&("acme.feed".to_owned(), 0)],
         "the other route lost nothing"
     );
+}
+
+/// A provider with four events has no more room at a consumer than one with a single event: with
+/// its share taken, another provider's event still comes and a call to the consumer is accepted.
+#[test]
+fn one_provider_has_one_share_for_all_its_events() {
+    const FEEDS: [&str; 4] = ["feed.first", "feed.second", "feed.third", "feed.fourth"];
+    let mut w = world(false);
+    let feed = installation("acme.feed", 5);
+    let tells = FEEDS.map(|name| exposure("event", name, 1, false, "Tells of news."));
+    let feeds = manifest("acme.feed", json!([]), json!(tells), json!([]));
+    let both = installation("acme.both", 6);
+    let mut follows = vec![consumption(
+        STORE,
+        "event",
+        "store.changed",
+        1,
+        "Follows notes.",
+    )];
+    follows.extend(FEEDS.map(|name| consumption("acme.feed", "event", name, 1, "Follows news.")));
+    let lists = exposure("service", "both.list", 1, false, "Lists what came.");
+    let follower = manifest("acme.both", json!([]), json!([lists]), json!(follows));
+    let asks = installation("acme.asks", 7);
+    let list = consumption("acme.both", "service", "both.list", 1, "Shows what came.");
+    let asking = manifest("acme.asks", json!([]), json!([]), json!([list]));
+    for (who, made) in [(&feed, feeds), (&both, follower), (&asks, asking)] {
+        let installed = w.broker.install(who.clone(), made, Vec::new(), now());
+        installed.unwrap();
+    }
+    w.grant(both.id(), w.store, EndpointKind::Event, "store.changed");
+    for name in FEEDS {
+        w.grant(both.id(), feed.id(), EndpointKind::Event, name);
+    }
+    w.grant(asks.id(), both.id(), EndpointKind::Service, "both.list");
+    let mut store = Guest::start(&mut w.broker, w.store);
+    let mut feeder = Guest::start(&mut w.broker, feed.id());
+    let mut caller = Guest::start(&mut w.broker, asks.id());
+    let consumer = Guest::start(&mut w.broker, both.id());
+
+    // One endpoint takes most of the share; of the others only what fits the rest of it stays.
+    let rest = PROVIDER_BYTES - 4 * 250_000;
+    let [first, second, third, fourth] = FEEDS;
+    for (name, bytes) in [
+        (first, 250_000),
+        (first, 250_000),
+        (first, 250_000),
+        (first, 250_000),
+        (second, rest + 1),
+        (second, rest),
+        (third, 2),
+        (fourth, 2),
+    ] {
+        feeder.request(&mut w.broker, emit(name, sized(bytes)));
+    }
+    w.broker.tick(now());
+    assert_eq!(w.broker.queued_bytes(both.id()), PROVIDER_BYTES);
+    store.request(&mut w.broker, emit("store.changed", sized(250_000)));
+    w.broker.tick(now());
+    let lists = call("acme.both", CallKind::Service, "both.list", sized(250_000));
+    caller.request(&mut w.broker, lists);
+    assert!(caller.frames(&mut w.broker).is_empty(), "it is accepted");
+
+    // The endpoint and the count of each event taken; the one call aside.
+    let events = |broker: &mut Broker<MemoryDisk>| -> Vec<(String, u64)> {
+        let frames = consumer.frames(broker).into_iter();
+        let mut events: Vec<(String, u64)> = frames
+            .filter_map(|frame| match frame {
+                ToGuest::Event(Event::Endpoint { name, dropped, .. }) => {
+                    Some((name.as_str().to_owned(), dropped))
+                }
+                ToGuest::Call(_) => None,
+                other => panic!("neither an event nor a call: {other:?}"),
+            })
+            .collect();
+        events.sort();
+        events
+    };
+    let of = |name: &str, dropped: u64| (name.to_owned(), dropped);
+    let mut came = vec![of(first, 0); 4];
+    came.extend([of(second, 1), of("store.changed", 0)]);
+    assert_eq!(events(&mut w.broker), came);
+    // With room again, the endpoints that had none say what they lost.
+    for name in [third, fourth] {
+        feeder.request(&mut w.broker, emit(name, sized(2)));
+    }
+    w.broker.tick(now());
+    assert_eq!(events(&mut w.broker), [of(fourth, 1), of(third, 1)]);
 }

@@ -13,7 +13,12 @@
 //!   at that moment allows it (a call that spent a grant for once, when every other step still
 //!   allows it);
 //! - no plugin receives another plugin's data: a value read from storage is its own, a call
-//!   names its true caller, an event its true provider, a reply answers its own request;
+//!   names its true caller, an event its true provider, a reply answers its own request, and
+//!   none it stopped waiting for;
+//! - what waits for an instance counts what its items count, and its answers and calls are
+//!   those among them;
+//! - the calls that have a place at an instance, those their callers gave up included, are at most
+//!   64, and 32 from one plugin;
 //! - nothing panics.
 //!
 //! Each run counts the states worth reaching and holds a minimum of each.
@@ -31,8 +36,10 @@ use serde_json::{Value, json};
 use super::*;
 use crate::authority::tests::Lcg;
 use crate::authority::{Need, Trust};
-use crate::broker::Measure;
 use crate::broker::Run as Running;
+use crate::broker::instance::Ticket;
+use crate::broker::waiting::Waiting;
+use crate::broker::{Measure, PROVIDER_CALLS};
 use crate::grant::Subject;
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
 use crate::time::DAY;
@@ -54,7 +61,11 @@ enum Asked {
 struct Side {
     next: u64,
     asked: BTreeMap<u64, (Asked, bool)>,
+    /// The requests it stopped waiting for.
+    cancelled: BTreeSet<u64>,
     calls: Vec<(CallId, Value)>,
+    /// Those of `calls` whose callers gave them up.
+    given_up: BTreeSet<CallId>,
 }
 
 /// The states a run should reach, counted.
@@ -71,6 +82,11 @@ struct Seen {
     restarts: usize,
     throttled: usize,
     suspended: usize,
+    /// Answers that waited, and calls not taken yet, that left with a `cancel`.
+    answers_dropped: usize,
+    calls_withdrawn: usize,
+    /// Calls answered after their callers gave them up.
+    answered_late: usize,
 }
 
 struct Run {
@@ -270,8 +286,33 @@ impl Run {
         self.settle();
     }
 
+    /// What waits for each instance adds up to what its queue says, and the calls that have a
+    /// place at it are no more than may.
+    fn counts(&self) {
+        for (id, instance) in &self.broker.instances {
+            let (mut bytes, mut answers) = (0, 0);
+            let mut calls: BTreeSet<Ticket> = BTreeSet::new();
+            for item in instance.outbox.iter() {
+                bytes += item.cost();
+                match item {
+                    Waiting::Answer { .. } => answers += 1,
+                    Waiting::Call { ticket, .. } => assert!(calls.insert(*ticket)),
+                    Waiting::Init(_) | Waiting::Cancel(_) | Waiting::Timer(_) => {}
+                }
+            }
+            assert_eq!(instance.outbox.bytes(), bytes, "{id:?}");
+            assert_eq!(instance.outbox.answers(), answers, "{id:?}");
+            assert!(calls.iter().eq(instance.undelivered.keys()), "{id:?}");
+            assert!(instance.load() <= PROVIDER_CALLS, "{id:?}");
+            let from = self.started.keys().map(|plugin| instance.load_of(*plugin));
+            let most = from.map(|(calls, _)| calls).max().unwrap_or(0);
+            assert!(most <= PROVIDER_CALLS / 2, "{id:?}: {most} from one plugin");
+        }
+    }
+
     /// Forgets the instances that ended and counts the plugins newly suspended.
     fn settle(&mut self) {
+        self.counts();
         let live: BTreeSet<InstanceId> = self.broker.live().into_iter().collect();
         self.sides.retain(|id, _| live.contains(id));
         self.chains.forget(&live);
@@ -412,6 +453,30 @@ impl Run {
             call,
         };
         turn.frames.push(frame.encode().into_bytes());
+    }
+
+    /// `id` stops waiting for one of its last requests, those of this turn included.
+    fn cancel(&mut self, id: InstanceId, turn: &mut Building, rng: &mut Lcg) {
+        let Some(side) = self.sides.get_mut(&id).filter(|side| side.next > 0) else {
+            return;
+        };
+        let back = rng.next() % side.next.min(4);
+        side.cancelled.insert(side.next - back);
+        let request = RequestId::new(side.next - back).unwrap();
+        turn.frames
+            .push(ToHost::Cancel(request).encode().into_bytes());
+        let Some(instance) = self.broker.instances.get(&id) else {
+            return;
+        };
+        let answered =
+            |item: &Waiting| matches!(item, Waiting::Answer { request: r, .. } if *r == request);
+        self.seen.answers_dropped += usize::from(instance.outbox.iter().any(answered));
+        let call = instance.requests.get(&request);
+        let untaken = call.is_some_and(|call| {
+            let provider = self.broker.instances.get(&call.provider);
+            provider.is_some_and(|p| p.undelivered.contains_key(&call.ticket))
+        });
+        self.seen.calls_withdrawn += usize::from(untaken);
     }
 
     /// A random instance takes what waits for it, one frame at a time, each in its own turn.
@@ -593,15 +658,21 @@ impl Run {
                 self.seen.calls += 1;
             }
             ToGuest::Cancel(call) => {
+                // Its handler stops, and never answers it, or answers it all the same.
                 self.chains.took_other(id);
+                let stops = rng.below(2) == 0;
                 if let Some(side) = self.sides.get_mut(&id) {
-                    side.calls.retain(|(c, _)| *c != call);
+                    side.calls.retain(|(c, _)| *c != call || !stops);
+                    side.given_up.insert(call);
                 }
             }
             ToGuest::Reply {
                 id: request,
                 outcome,
             } => {
+                let side = self.sides.get(&id);
+                let cancelled = side.is_some_and(|side| side.cancelled.contains(&request.get()));
+                assert!(!cancelled, "{me} got an answer it stopped waiting for");
                 self.chains.took_reply(id, request.get());
                 self.answered(id, &me, request.get(), outcome);
             }
@@ -616,10 +687,14 @@ impl Run {
                 outcome: Ok(super::json(json!({ "by": me, "for": input }))),
             };
             turn.frames.push(reply.encode().into_bytes());
+            self.seen.answered_late += usize::from(side.given_up.remove(&call));
             self.chains.answered(id, call);
         }
         for _ in 0..rng.below(3) {
             self.request(id, holder, &me, &mut turn, rng, handling_call);
+        }
+        if rng.below(8) == 0 {
+            self.cancel(id, &mut turn, rng);
         }
         self.end_turn(id, turn, rng);
     }
@@ -732,6 +807,9 @@ fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
         total.restarts += seen.restarts;
         total.throttled += seen.throttled;
         total.suspended += seen.suspended;
+        total.answers_dropped += seen.answers_dropped;
+        total.calls_withdrawn += seen.calls_withdrawn;
+        total.answered_late += seen.answered_late;
     }
     // And the run reaches the rarer ones, each many times.
     let rare = [
@@ -743,6 +821,9 @@ fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
         total.revoked_in_flight,
         total.throttled,
         total.suspended,
+        total.answers_dropped,
+        total.calls_withdrawn,
+        total.answered_late,
     ];
     assert!(rare.iter().all(|n| *n >= 10), "{total:?}");
 }

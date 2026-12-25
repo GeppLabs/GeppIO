@@ -3,14 +3,18 @@
 //! starts instances, runs a turn per host frame with the prelude and the `geppio` global,
 //! decides breaches itself, and disposes an instance after any.
 
+mod answers;
+mod desk;
 mod hostile;
+mod pace;
 mod prelude;
 mod runtime;
+mod values;
 
 use std::sync::{Arc, OnceLock};
 
 use geppio_plugin_api::budget::DEFAULTS;
-use geppio_plugin_api::protocol::{Init, StartReason, ToHost};
+use geppio_plugin_api::protocol::{Consumed, Init, StartReason, ToHost};
 use geppio_plugin_api::{
     ApiLevel, Budgets, Channel, EndpointKey, Locale, Manifest, PluginId, PluginRef, Publisher,
     Received, ToGuest, manifest,
@@ -46,7 +50,7 @@ pub(crate) fn test_manifest() -> Manifest {
 
 /// The `init` frame the host sends a plugin with `budgets`.
 pub(crate) fn init(budgets: Budgets) -> Vec<u8> {
-    init_exposing(budgets, Vec::new())
+    init_sharing(budgets, Vec::new(), Vec::new())
 }
 
 /// The plugin the tests run.
@@ -57,8 +61,8 @@ pub(crate) fn test_plugin() -> PluginRef {
     }
 }
 
-/// The `init` frame of a plugin with `budgets` that exposes `exposes`.
-pub(crate) fn init_exposing(budgets: Budgets, exposes: Vec<EndpointKey>) -> Vec<u8> {
+/// The `init` frame of a plugin with `budgets` that exposes `exposes` and consumes `consumes`.
+fn init_sharing(budgets: Budgets, exposes: Vec<EndpointKey>, consumes: Vec<Consumed>) -> Vec<u8> {
     ToGuest::Init(Init {
         api: ApiLevel::parse("1.0").expect("level"),
         plugin: test_plugin(),
@@ -67,7 +71,7 @@ pub(crate) fn init_exposing(budgets: Budgets, exposes: Vec<EndpointKey>) -> Vec<
         persistent: false,
         budgets,
         exposes,
-        consumes: Vec::new(),
+        consumes,
     })
     .encode()
     .into_bytes()
@@ -99,6 +103,15 @@ pub(crate) fn start_with(source: &str, budgets: Budgets) -> Started {
 }
 
 pub(crate) fn start_exposing(source: &str, budgets: Budgets, exposes: Vec<EndpointKey>) -> Started {
+    start_sharing(source, budgets, exposes, Vec::new())
+}
+
+pub(crate) fn start_sharing(
+    source: &str,
+    budgets: Budgets,
+    exposes: Vec<EndpointKey>,
+    consumes: Vec<Consumed>,
+) -> Started {
     let manifest = test_manifest();
     let mut runtime = runtime();
     let launch = Launch {
@@ -107,7 +120,8 @@ pub(crate) fn start_exposing(source: &str, budgets: Budgets, exposes: Vec<Endpoi
         budgets,
     };
     let mut instance = runtime.start(launch, wall()).expect("the instance starts");
-    let turn = runtime.deliver(&mut instance, &init_exposing(budgets, exposes), wall());
+    let init = init_sharing(budgets, exposes, consumes);
+    let turn = runtime.deliver(&mut instance, &init, wall());
     let mut channel = Channel::new(manifest.level());
     let (frames, end) = turn.into_parts();
     let frames = frames

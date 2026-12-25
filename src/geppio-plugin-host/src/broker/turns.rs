@@ -158,8 +158,9 @@ impl<D: Disk> Broker<D> {
     /// One turn of `instance` at `now`, as the host measured it: a flood ends it, a failure,
     /// with none of its frames read; otherwise its frames are dispatched in order, as that
     /// instance's (the log lines the turn dropped counted in its log), then its end: its cost
-    /// charged to the time share, and a breach ending it. A refused request is never a
-    /// failure. Whether the instance still exists.
+    /// charged to the time share, and a breach ending it. A refused request is no failure; one
+    /// that leaves more owed to the instance than may wait ends it, and the rest of the turn is
+    /// not read. Whether the instance still exists.
     pub(crate) fn turn(
         &mut self,
         instance: InstanceId,

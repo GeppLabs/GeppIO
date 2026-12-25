@@ -142,6 +142,9 @@ pub const FRAME_DEPTH: usize = 40;
 pub const FRAME_VALUES: usize = 65_536;
 /// The deepest nesting of a plugin value.
 pub const VALUE_DEPTH: usize = 32;
+/// The most values of a plugin value, counted as a frame's: of [`FRAME_VALUES`], what stays beside
+/// those of the frame that carries it, twelve at most (`endpoints.call`).
+pub const VALUE_PARTS: usize = FRAME_VALUES - 16;
 /// The largest plugin value, as the host encodes it, in bytes.
 pub const VALUE_BYTES: usize = 253_952;
 /// The largest request or call id: 2^53 - 1.

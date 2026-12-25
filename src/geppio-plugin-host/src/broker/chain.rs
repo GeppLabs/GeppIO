@@ -21,11 +21,17 @@
 //!
 //! The rule is conservative: while B serves any call, all its requests carry that call's
 //! chain, even one a timer started. It is exact for a plugin that forwards inside its
-//! handler, awaits included. **Residual risk, stated:** a plugin that keeps data it received
+//! handler, awaits included: the shipped prelude sends a request in the deliveries of the thing
+//! it was asked in and in no other, and answers a call only once what was asked while its
+//! handler ran went out. **Residual risk, stated:** a plugin that keeps data it received
 //! and acts on it on a later, unrelated delivery (a timer, another plugin's call or event)
 //! after it answered the call or handled the event is not caught: neither is in its chain
 //! any more. The consent screen for a protected exposure says so (R-07), and data already
-//! delivered cannot be recalled.
+//! delivered cannot be recalled. **A second one, to be closed:** what the plugin asks after it
+//! answered the call, in the delivery of an answer that still carries the caller, waits in the
+//! prelude when the pace holds it back, and may come with an answer that carries nobody, or
+//! another caller, whose grants then decide. A request is to name the delivery it was made in,
+//! and be judged by what that one carried too.
 
 use std::collections::BTreeSet;
 
@@ -54,7 +60,6 @@ pub(crate) fn of(instance: &Instance) -> Chain {
     for orphan in instance.orphans.values() {
         chain.extend(orphan.chain.iter().cloned());
     }
-    chain.extend(instance.sticky.iter().cloned());
     if let Some(slice) = &instance.slice {
         chain.extend(slice.chain.iter().cloned());
     }
