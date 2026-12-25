@@ -894,7 +894,7 @@ impl Workbench {
         let id = |name: &str| SharedString::from(format!("git-{key}-{name}"));
         let name = git.status.as_ref().map_or_else(
             || SharedString::from("Git"),
-            |s| SharedString::from(s.status().name.clone()),
+            |s| geppui::own_order(s.status().name.clone()),
         );
         let refresh_disabled = git.root.is_none() || git.occupied() || locked || !interactive;
         let header = div()
@@ -1136,7 +1136,7 @@ impl Workbench {
                         .text_size(m.px(10.0))
                         .line_height(m.px(13.0))
                         .opacity(0.8)
-                        .child(SharedString::from(format!(
+                        .child(geppui::own_order(format!(
                             "{} · {}",
                             entry.author, entry.date
                         ))),
@@ -1178,8 +1178,9 @@ impl Workbench {
                     let file_id = SharedString::from(format!("git-{key}-history-file-{}", file.id));
                     let (fid, trigger) = (file.id, file_id.clone());
                     let status = git_text::status(tr, labels::status_label(file.status));
+                    let name = geppui::own_order(file.name.clone());
                     let control = plain_control(file_id.clone(), disabled, t, self.controls, cx)
-                        .accessible_name(SharedString::from(file.name.clone()))
+                        .accessible_name(name.clone())
                         .w_full()
                         .flex()
                         .gap(m.px(6.0))
@@ -1200,11 +1201,7 @@ impl Workbench {
                                 .opacity(0.75)
                                 .child(status),
                         );
-                    section = section.child(titled(
-                        control,
-                        file_id,
-                        Some(SharedString::from(file.name.clone())),
-                    ));
+                    section = section.child(titled(control, file_id, Some(name)));
                 }
                 item = item.child(section);
             }

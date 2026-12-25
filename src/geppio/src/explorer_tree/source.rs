@@ -19,7 +19,7 @@ use std::sync::Arc;
 use geppio_core::explorer::shown::{self, Inline};
 use geppio_core::explorer::{ExplorerNode, ExplorerSession, Listed, NodeId, NodeKind};
 use geppio_core::git::GitSnapshot;
-use geppui::{RowKey, TreeHierarchy, TreeNodes, TreeRow, TreeState};
+use geppui::{RowKey, TreeHierarchy, TreeNodes, TreeRow, TreeState, own_order};
 use gpui::{AnyElement, App, SharedString, Window};
 
 use crate::explorer_rows::{Ink, Look, Prepared};
@@ -197,13 +197,13 @@ impl Source {
             .filter(|map| !map.is_empty())
             .and_then(|map| map.get(&s.path(id)?))
             .map(|d| (tr.arg(&d.badge), tr.text(&d.description)));
-        // The row takes the listing's own text; only a volume's root, which has no name, is
-        // shown by its label.
+        // The row takes the listing's own text, but for a name that would turn its order; only a
+        // volume's root, which has no name, is shown by its label.
         let name = SharedString::from(node.name.shared());
         let label = if name.is_empty() {
             tr.arg(&node.label())
         } else {
-            name.clone()
+            own_order(name.clone())
         };
         let refused = match node.kind {
             NodeKind::Directory | NodeKind::File => None,

@@ -32,6 +32,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
+use crate::catalog::normalize;
 use crate::compositions_controls::{message_line, restore_button, tile_control, tool_button};
 use crate::compositions_fs::{ExportOutcome, read_recipe, selected_path, write_export};
 use crate::i18n::{Msg, Text, Tr};
@@ -1234,9 +1235,9 @@ impl Workbench {
                 None => ordered(&draft, &all, favorites_tab),
             }
         } else {
-            let key = crate::catalog::normalize(&search);
+            let key = normalize(&search);
             all.iter()
-                .filter(|c| crate::catalog::normalize(&display_name(c, tr)).contains(key.trim()))
+                .filter(|c| normalize(&composition_name(c).render(tr.0)).contains(key.trim()))
                 .cloned()
                 .collect()
         };
@@ -1336,24 +1337,23 @@ impl Workbench {
                 let focus = geppui::focus::handle(format!("composition-tile-{id}"), window, cx);
                 let saved_panel = !favorites_tab;
                 // `IconButton` names: `aria-label` and `title`.
-                let pin_label: SharedString = tr
-                    .t(if is_default {
+                let pin_label = tr.f(
+                    if is_default {
                         Msg::CompositionsClearDefaultNamed
                     } else {
                         Msg::CompositionsMakeDefaultNamed
-                    })
-                    .replace("{0}", &name)
-                    .into();
-                let star_label: SharedString = tr
-                    .t(if is_favorite {
+                    },
+                    &[&name],
+                );
+                let star_label = tr.f(
+                    if is_favorite {
                         Msg::CompositionsUnfavoriteNamed
                     } else {
                         Msg::CompositionsFavoriteNamed
-                    })
-                    .replace("{0}", &name)
-                    .into();
-                let options_label: SharedString =
-                    tr.t(Msg::CommonOptionsNamed).replace("{0}", &name).into();
+                    },
+                    &[&name],
+                );
+                let options_label = tr.f(Msg::CommonOptionsNamed, &[&name]);
                 let options_open = self
                     .compositions
                     .options
@@ -1400,10 +1400,7 @@ impl Workbench {
                         div()
                             .automation_id(kebab(&format!("composition-tile-{tile_id}")))
                             .accessible_role(gpui::Role::Button)
-                            .accessible_name(
-                                tr.t(Msg::CompositionsApplyFormatNamed)
-                                    .replace("{0}", &name),
-                            )
+                            .accessible_name(tr.f(Msg::CompositionsApplyFormatNamed, &[&name]))
                             .w_full()
                             .flex()
                             .flex_col()
@@ -1509,9 +1506,7 @@ impl Workbench {
                                     SharedString::from(format!("composition-format-{format_id_a}")),
                                     tr.t(Msg::CompositionsFormat),
                                     false,
-                                    tr.t(Msg::CompositionsApplyFormatNamed)
-                                        .replace("{0}", &name)
-                                        .into(),
+                                    tr.f(Msg::CompositionsApplyFormatNamed, &[&name]),
                                     m,
                                     t,
                                     window,
@@ -1532,9 +1527,7 @@ impl Workbench {
                                         )),
                                         tr.t(Msg::CommonWidgets),
                                         disabled,
-                                        tr.t(Msg::CompositionsRestoreWidgetsNamed)
-                                            .replace("{0}", &name)
-                                            .into(),
+                                        tr.f(Msg::CompositionsRestoreWidgetsNamed, &[&name]),
                                         m,
                                         t,
                                         window,
@@ -2345,8 +2338,7 @@ impl Workbench {
                     .automation_id(kebab(&key))
                     .accessible_role(gpui::Role::Button)
                     .accessible_name(
-                        tr.t(Msg::CompositionsReplaceNamed)
-                            .replace("{0}", &display_name(item, tr)),
+                        tr.f(Msg::CompositionsReplaceNamed, &[&display_name(item, tr)]),
                     )
                     .accessible_toggled(if pressed {
                         gpui::Toggled::True

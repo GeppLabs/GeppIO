@@ -4,7 +4,7 @@
 use geppio_core::search::scan::SearchMatch;
 use geppio_core::search::text::char_to_byte;
 use geppio_core::search::{self, replace};
-use geppui::{Accessible, AutomationId, Metrics, Theme, checkbox};
+use geppui::{Accessible, AutomationId, Metrics, Theme, checkbox, own_order};
 use gpui::{
     AnyElement, Context, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
@@ -82,9 +82,10 @@ fn result_button(
     let key = SharedString::from(format!("{}-result-{index}", surface.key()));
     let focus: FocusHandle = controls.handle(&key, cx);
     let label = crate::i18n::text(&search::result_label(&found.file, found.line, found.column));
-    let snippet = &found.snippet;
-    let start = char_to_byte(snippet, found.highlight_start);
-    let end = char_to_byte(snippet, found.highlight_end).max(start);
+    // The marks take as many bytes as what they stand for, so what was found keeps its place.
+    let snippet = own_order(found.snippet.clone());
+    let start = char_to_byte(&snippet, found.highlight_start);
+    let end = char_to_byte(&snippet, found.highlight_end).max(start);
     let run = |len: usize, bold: bool| gpui::TextRun {
         len,
         font: gpui::Font {
@@ -138,7 +139,7 @@ fn result_button(
                 .flex_wrap()
                 .items_baseline()
                 .gap(m.px(3.0))
-                .child(SharedString::from(found.file.clone()))
+                .child(own_order(found.file.clone()))
                 .child(
                     div()
                         .flex_none()
@@ -155,7 +156,7 @@ fn result_button(
             div()
                 .text_size(m.px(11.0))
                 .line_height(m.px(13.0))
-                .child(gpui::StyledText::new(snippet.clone()).with_runs(runs)),
+                .child(gpui::StyledText::new(snippet).with_runs(runs)),
         )
         .into_any_element()
 }

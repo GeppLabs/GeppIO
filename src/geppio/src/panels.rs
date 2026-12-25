@@ -16,8 +16,8 @@ use geppio_core::workbench::notifications::{
 };
 use geppui::{
     Accessible, AnchorHandle, AutomationId, Brightness, DialogButtonKind, TextField, checkbox,
-    css_weight, dialog, dialog_button, icon, menu_item, popover, popover_heading, select, switch,
-    text_action,
+    css_weight, dialog, dialog_button, icon, menu_item, own_order, popover, popover_heading,
+    select, switch, text_action,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
@@ -845,7 +845,7 @@ impl Workbench {
                                 div()
                                     .text_size(m.px(12.0))
                                     .text_color(t.text_muted)
-                                    .child(d),
+                                    .child(own_order(d)),
                             )
                         })
                         .child(
@@ -1041,7 +1041,7 @@ impl Workbench {
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .font_weight(css_weight(700.0))
-                            .child(self.project_name()),
+                            .child(own_order(self.project_name())),
                     )
                     .child(
                         div()
@@ -1244,7 +1244,7 @@ impl Workbench {
         // The visible scene: the edit draft while editing (`tx.snapshot`).
         let widgets = active_placements(self.session.draft(), true).len();
         let rows = [
-            (tr.t(Msg::CommonName), self.project_name()),
+            (tr.t(Msg::CommonName), own_order(self.project_name())),
             (tr.t(Msg::ProjectInfoPath), "—".into()),
             (tr.t(Msg::CommonOrganization), tr.t(Msg::ProjectInfoRegions)),
             (

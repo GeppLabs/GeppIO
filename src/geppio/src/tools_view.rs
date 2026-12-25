@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
-use geppui::{Accessible, Announce, AutomationId, Metrics, Theme, button, select};
+use geppui::{Accessible, Announce, AutomationId, Metrics, Theme, button, own_order, select};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -169,7 +169,7 @@ impl Workbench {
         let options: Vec<(SharedString, SharedString)> = session
             .reports
             .iter()
-            .map(|r| (r.id.clone().into(), r.title.clone().into()))
+            .map(|r| (r.id.clone().into(), own_order(r.title.clone())))
             .collect();
         let picker = report.as_ref().map(|report| {
             div()
@@ -237,7 +237,7 @@ impl Workbench {
             div()
                 .automation_id("tools-article")
                 .accessible_role(gpui::Role::Article)
-                .accessible_name(SharedString::from(report.title.clone()))
+                .accessible_name(own_order(report.title.clone()))
                 .flex()
                 .flex_col()
                 .gap(m.px(8.0))
@@ -246,7 +246,7 @@ impl Workbench {
                         .id("tools-title")
                         .accessible_role(gpui::Role::Heading)
                         .aria_level(3)
-                        .child(SharedString::from(report.title.clone())),
+                        .child(own_order(report.title.clone())),
                 )
                 .children(blocks)
         });
@@ -284,9 +284,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match block {
-            Block::Text(text) => div()
-                .child(SharedString::from(text.clone()))
-                .into_any_element(),
+            Block::Text(text) => div().child(own_order(text.clone())).into_any_element(),
             Block::List(items) => div()
                 .id(SharedString::from(format!("tools-list-{index}")))
                 .accessible_role(gpui::Role::List)
@@ -304,12 +302,7 @@ impl Workbench {
                                 .justify_center()
                                 .child("•"),
                         )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(SharedString::from(item.clone())),
-                        )
+                        .child(div().flex_1().min_w_0().child(own_order(item.clone())))
                 }))
                 .into_any_element(),
             Block::Table { columns, rows } => {
@@ -337,7 +330,7 @@ impl Workbench {
                         })
                         .child(if head {
                             // `text-transform: uppercase; letter-spacing: .8px` (0.1 em).
-                            geppui::spaced_text(text.to_uppercase(), m)
+                            geppui::spaced_text(own_order(text.to_uppercase()), m)
                                 .size(HEAD, HEAD_LINE)
                                 .weight(gpui::FontWeight::MEDIUM)
                                 .color(t.text_muted)
@@ -345,7 +338,7 @@ impl Workbench {
                                 .truncate()
                                 .into_any_element()
                         } else {
-                            SharedString::from(text.to_owned()).into_any_element()
+                            own_order(text.to_owned()).into_any_element()
                         })
                 };
                 let row = |cells: &[String], head: bool| {

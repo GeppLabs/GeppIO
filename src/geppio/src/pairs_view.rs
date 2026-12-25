@@ -692,9 +692,7 @@ impl Workbench {
         }
         let key = format!("swap-{}", crate::identity::kebab(id));
         let (down_id, click_id) = (id.to_owned(), id.to_owned());
-        let label: SharedString = crate::i18n::t(Msg::EditSwapNamed)
-            .replace("{0}", title)
-            .into();
+        let label = crate::i18n::f(Msg::EditSwapNamed, &[title]);
         let tip: SharedString = crate::i18n::t(Msg::EditSwapHint);
         let ring = t.ring;
         let handle = self.controls.handle(&key, cx);

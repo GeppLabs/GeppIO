@@ -557,9 +557,7 @@ impl Workbench {
         }
         let state = presentation_for(draft, id)?;
         let title = i18n::current().arg(&ty.title);
-        let label: SharedString = i18n::t(Msg::PresentationsControlNamed)
-            .replace("{0}", &title)
-            .into();
+        let label = i18n::f(Msg::PresentationsControlNamed, &[&title]);
         let tooltip: SharedString = format!(
             "{}: {}{}",
             label,
@@ -1031,7 +1029,7 @@ impl Workbench {
                 let bar = div()
                     .automation_id(key)
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(i18n::t(Msg::PresentationsPanelNamed).replace("{0}", &title))
+                    .accessible_name(i18n::f(Msg::PresentationsPanelNamed, &[&title]))
                     .accessible_expanded(shown)
                     .track_focus(&handle)
                     .focus_visible(move |s| {
@@ -1079,7 +1077,7 @@ impl Workbench {
                 let remove = div()
                     .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
                     .accessible_role(gpui::Role::Button)
-                    .accessible_name(i18n::t(Msg::CommonRemoveNamed).replace("{0}", &title))
+                    .accessible_name(i18n::f(Msg::CommonRemoveNamed, &[&title]))
                     .flex_none()
                     .size(m.px(24.0))
                     .flex()
@@ -1211,12 +1209,14 @@ impl Workbench {
             .get(&state.type_id)
             .map(|t| i18n::current().arg(&t.title).to_string())
             .unwrap_or_default();
-        let label = i18n::t(if h {
-            Msg::PresentationsHeightNamed
-        } else {
-            Msg::PresentationsWidthNamed
-        })
-        .replace("{0}", &title);
+        let label = i18n::f(
+            if h {
+                Msg::PresentationsHeightNamed
+            } else {
+                Msg::PresentationsWidthNamed
+            },
+            &[&title],
+        );
         let key = format!("panel-divider-{}", crate::identity::kebab(id));
         let handle = self.controls.handle(&key, cx);
         let active = self.edit.panel.drag.as_ref().is_some_and(|d| d.id == id);

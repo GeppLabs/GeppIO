@@ -622,10 +622,11 @@ impl Workbench {
             .enumerate()
             .map(|(i, (id, file))| {
                 let id = *id;
+                let file = geppui::own_order(file.clone());
                 let focus = self.controls.handle(row_id(i), cx);
                 div()
                     .automation_id(row_id(i))
-                    .accessible(gpui::Role::Button, SharedString::from(file.clone()))
+                    .accessible(gpui::Role::Button, file.clone())
                     .when(!busy, |el| {
                         el.track_focus(&focus).cursor_pointer().on_click(
                             cx.listener(move |this, _, _, cx| this.quick_open_open(id, cx)),
@@ -646,7 +647,7 @@ impl Workbench {
                     .rounded(m.px(7.0))
                     .text_size(m.px(13.0))
                     .line_height(m.px(20.0))
-                    .child(div().min_w_0().child(SharedString::from(file.clone())))
+                    .child(div().min_w_0().child(file))
                     .into_any_element()
             })
             .collect();

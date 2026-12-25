@@ -980,10 +980,7 @@ impl Workbench {
         if let Some(root) = root.as_ref() {
             let selected = focused.and_then(|id| session.node(id));
             let selected_name = selected.map(|node| tr.arg(&node.label()));
-            let selected_title = selected.map(|node| match session.path(node.id) {
-                Some(path) if !path.is_empty() => path.into(),
-                _ => tr.arg(&root.label()),
-            });
+            let selected_title = self.explorer.tree.place(session, tr);
             // `.explorer-write-actions`: the selected (focused) row's writes.
             let selected_kind = selected.map(|node| node.kind);
             let creates = !disabled && live && selected_kind == Some(NodeKind::Directory);

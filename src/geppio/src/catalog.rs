@@ -478,12 +478,9 @@ pub fn render(
         );
         let title = tile.title.clone();
         let tooltip: SharedString = if choosing {
-            tile.reason.map(i18n::t).unwrap_or_else(|| {
-                i18n::t(Msg::CatalogChooseForSlot)
-                    .replace("{0}", &title)
-                    .replace("{1}", &slot_label)
-                    .into()
-            })
+            tile.reason
+                .map(i18n::t)
+                .unwrap_or_else(|| i18n::f(Msg::CatalogChooseForSlot, &[&title, &slot_label]))
         } else if !tile.available.is_empty() {
             i18n::t(Msg::CatalogTileHint)
         } else {
@@ -569,10 +566,10 @@ pub fn render(
             let keep = a.inside.clone();
             let view = view.clone();
             let pid = format!("catalog-presence-{}", crate::identity::kebab(&view));
-            let label: SharedString = i18n::t(Msg::CatalogRemovePresence)
-                .replace("{0}", &title)
-                .replace("{1}", &i18n::t(area.label()))
-                .into();
+            let label = i18n::f(
+                Msg::CatalogRemovePresence,
+                &[&title, &i18n::t(area.label())],
+            );
             let el = div()
                 .automation_id(pid.clone())
                 .accessible(gpui::Role::Button, label.clone())
@@ -595,7 +592,7 @@ pub fn render(
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
             .accessible(
                 gpui::Role::Group,
-                i18n::t(Msg::CatalogPresencesNamed).replace("{0}", &tile.title),
+                i18n::f(Msg::CatalogPresencesNamed, &[&tile.title]),
             )
             .absolute()
             .left(m.px(5.0))
@@ -615,15 +612,16 @@ pub fn render(
         };
         let toggle = a.toggle_area.clone();
         let id = format!("catalog-area-{}", area.map_or("all", Area::key));
-        let label: SharedString = match area {
+        let label = match area {
             None => i18n::t(Msg::CatalogAllAreas),
-            Some(area) => i18n::t(if pressed {
-                Msg::CatalogRemoveAreaFilter
-            } else {
-                Msg::CatalogFilterByArea
-            })
-            .replace("{0}", &i18n::t(area.label()))
-            .into(),
+            Some(area) => i18n::f(
+                if pressed {
+                    Msg::CatalogRemoveAreaFilter
+                } else {
+                    Msg::CatalogFilterByArea
+                },
+                &[&i18n::t(area.label())],
+            ),
         };
         let el = div()
             .automation_id(id.clone())

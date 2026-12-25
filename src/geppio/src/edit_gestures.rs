@@ -460,9 +460,7 @@ impl Workbench {
             }),
             // `title`: "Redimensionar pela {0}".
             zone_title: Rc::new(|d: Direction| -> SharedString {
-                crate::i18n::t(Msg::EditResizeBy)
-                    .replace("{0}", &crate::i18n::t(zone_label(d)))
-                    .into()
+                crate::i18n::f(Msg::EditResizeBy, &[&crate::i18n::t(zone_label(d))])
             }),
             on_press: Rc::new(move |press, e: &MouseDownEvent, _, cx| {
                 let _ = pressed.update(cx, |this, cx| {

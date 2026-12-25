@@ -192,11 +192,16 @@ fn normalize(text: &str) -> String {
 impl Workbench {
     /// A bar's name: the default name's message for a bar the user did not name, else (or
     /// when the stored name is no message id) the stored text.
-    pub(crate) fn bar_label(&self, bar: &UserBar, tr: Tr) -> SharedString {
+    fn bar_name(&self, bar: &UserBar, tr: Tr) -> SharedString {
         match Msg::from_id(&bar.name).filter(|_| !bar.user_named) {
             Some(msg) => tr.t(msg),
             None => bar.name.clone().into(),
         }
+    }
+
+    /// The same name as it is shown.
+    pub(crate) fn bar_label(&self, bar: &UserBar, tr: Tr) -> SharedString {
+        geppui::own_order(self.bar_name(bar, tr))
     }
 
     fn bars_now(&self) -> &WorkbenchSnapshot {
@@ -353,7 +358,7 @@ impl Workbench {
 
     fn open_bar_form(&mut self, bar: UserBar, cx: &mut Context<Self>) {
         let tr = crate::i18n::tr(cx);
-        let name = self.bar_label(&bar, tr);
+        let name = self.bar_name(&bar, tr);
         self.bars.name_field.update(cx, |f, cx| {
             f.set_text(&name, cx);
             f.set_placeholder(tr.t(Msg::BarsNamePlaceholder));
@@ -1218,11 +1223,11 @@ impl Workbench {
                 "archived" => b.archived,
                 _ => true,
             })
-            .filter(|b| normalize(&self.bar_label(b, tr)).contains(&search))
+            .filter(|b| normalize(&self.bar_name(b, tr)).contains(&search))
             .cloned()
             .collect();
         if self.bars.library_sort.as_ref() == "name" {
-            filtered.sort_by_key(|b| normalize(&self.bar_label(b, tr)));
+            filtered.sort_by_key(|b| normalize(&self.bar_name(b, tr)));
         }
         let count = |id: &str| {
             bars.iter()
@@ -1450,9 +1455,7 @@ impl Workbench {
                         el.child(
                             small_button(format!("bar-card-grip-{}", kebab(&grip_id)))
                                 .accessible_role(gpui::Role::Button)
-                                .accessible_name(
-                                    tr.t(Msg::BarsDragToRailNamed).replace("{0}", &grip_label),
-                                )
+                                .accessible_name(tr.f(Msg::BarsDragToRailNamed, &[&grip_label]))
                                 .when(can_restore, |el| el.track_focus(&grip_focus))
                                 .cursor_grab()
                                 .on_mouse_down(
@@ -1479,9 +1482,7 @@ impl Workbench {
                         el.child(
                             small_button(format!("bar-card-more-{}", kebab(&more_id)))
                                 .accessible_role(gpui::Role::Button)
-                                .accessible_name(
-                                    tr.t(Msg::CommonOptionsNamed).replace("{0}", &more_label),
-                                )
+                                .accessible_name(tr.f(Msg::CommonOptionsNamed, &[&more_label]))
                                 .accessible_expanded(more_open)
                                 .track_focus(&more_focus)
                                 .relative()

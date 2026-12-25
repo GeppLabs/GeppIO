@@ -2122,7 +2122,7 @@ impl Workbench {
             }
         };
         let title_text = active.as_ref().map_or(tr.t(status::NO_FILE), |d| {
-            SharedString::from(format!("{}{}", d.name, if dirty { " •" } else { "" }))
+            geppui::own_order(format!("{}{}", d.name, if dirty { " •" } else { "" }))
         });
         // `<strong>` name (and " •" while dirty) with `<small> · scope</small>`.
         let title = div()
@@ -2141,7 +2141,7 @@ impl Workbench {
                     .text_ellipsis()
                     .child(title_text),
             )
-            .when_some(scope.clone(), |el, scope| {
+            .when_some(scope, |el, scope| {
                 el.child(
                     div()
                         .min_w_0()
@@ -2163,10 +2163,7 @@ impl Workbench {
                 .min_w_0()
                 .child(title),
             "code-editor-title",
-            active
-                .as_ref()
-                .zip(scope)
-                .map(|(d, scope)| SharedString::from(format!("{} · {scope}", d.name))),
+            self.document_title_tip(),
         );
         let has_document = active.is_some();
         let toolbar = div()
@@ -2723,7 +2720,7 @@ impl Workbench {
                 .entry((side, id))
                 .or_insert_with(|| cx.focus_handle())
                 .clone();
-            let name = SharedString::from(d.name.clone());
+            let name = geppui::own_order(d.name.clone());
             let tab_id = format!("document-tab-{prefix}{}", id.0);
             let tab =
                 div()

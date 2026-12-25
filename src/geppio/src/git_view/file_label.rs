@@ -39,7 +39,7 @@ pub(super) fn file_label(id: &SharedString, path: &str) -> Div {
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis()
-        .child(StyledText::new(text).with_highlights(folder))
+        .child(StyledText::new(geppui::own_order(text)).with_highlights(folder))
 }
 
 #[cfg(test)]

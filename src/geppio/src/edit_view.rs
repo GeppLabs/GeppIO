@@ -701,9 +701,7 @@ impl Workbench {
             text.map(crate::i18n::t)
         });
         Some(Destination {
-            title: crate::i18n::t(Msg::EditDestinationTitle)
-                .replace("{0}", &tile.title)
-                .into(),
+            title: crate::i18n::f(Msg::EditDestinationTitle, &[&tile.title]),
             policy: crate::i18n::t(if moving.is_some() || ty.presence == Presence::SingleView {
                 Msg::EditSinglePresenceHint
             } else {
@@ -1254,10 +1252,10 @@ impl Workbench {
                                 div()
                                     .automation_id(format!("remove-{}", kebab(&id)))
                                     .accessible_role(gpui::Role::Button)
-                                    .accessible_name(
-                                        crate::i18n::t(Msg::CommonRemoveNamed)
-                                            .replace("{0}", &title),
-                                    )
+                                    .accessible_name(crate::i18n::f(
+                                        Msg::CommonRemoveNamed,
+                                        &[&title],
+                                    ))
                                     .size(m.px(24.0))
                                     .flex()
                                     .items_center()

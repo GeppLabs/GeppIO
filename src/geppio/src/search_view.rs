@@ -1465,7 +1465,7 @@ impl Workbench {
                         .flex()
                         .flex_col()
                         .gap(m.px(8.0))
-                        .child(gpui::StyledText::new(text).with_runs(runs))
+                        .child(gpui::StyledText::new(geppui::own_order(text)).with_runs(runs))
                         .when(preview.partial, |el| {
                             el.child(tr.t(replace::texts::PARTIAL))
                         })

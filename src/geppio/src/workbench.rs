@@ -923,7 +923,7 @@ impl Workbench {
             });
             div().occlude().window_control_area(area).child(b)
         };
-        let name = self.shown_project_name();
+        let name = geppui::own_order(self.shown_project_name());
         let initial: String = name
             .trim()
             .chars()

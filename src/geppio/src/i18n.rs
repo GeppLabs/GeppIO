@@ -4,6 +4,7 @@
 //!   anything else English.
 //! - User content (bar and layout names) is never translated.
 pub use geppio_i18n::{Locale, Msg, Text, TextArg};
+use geppui::own_order;
 use gpui::{App, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,9 +62,10 @@ impl Tr {
         SharedString::new_static(geppio_i18n::text(self.0, msg))
     }
     /// The message with `{0}`, `{1}`… replaced by `params` in one pass, so a parameter that
-    /// contains `{1}` stays literal.
+    /// contains `{1}` stays literal. One can come from outside, such as a file's name: what would
+    /// turn the order of the text is a mark ([`own_order`]), here and in the two below.
     pub fn f(self, msg: Msg, params: &[&str]) -> SharedString {
-        geppio_i18n::format(self.0, msg, params).into()
+        own_order(geppio_i18n::format(self.0, msg, params))
     }
     /// A message with its arguments (from the model) in the current language; a text
     /// without arguments is the static text itself, never a copy.
@@ -71,14 +73,14 @@ impl Tr {
         if text.args().is_empty() {
             self.t(text.msg())
         } else {
-            text.render(self.0).into()
+            own_order(text.render(self.0))
         }
     }
     /// A message or a plain value (a widget title that is either a catalog message or a
     /// plugin's own text) in the current language.
     pub fn arg(self, arg: &TextArg) -> SharedString {
         match arg {
-            TextArg::Plain(value) => value.clone().into(),
+            TextArg::Plain(value) => own_order(value.clone()),
             TextArg::Text(text) => self.text(text),
             TextArg::Number(_) => arg.render(self.0).into(),
         }
@@ -202,6 +204,11 @@ pub fn t(msg: Msg) -> SharedString {
     current().t(msg)
 }
 
+/// The message with its parameters in the current language, for render helpers ([`Tr::f`]).
+pub fn f(msg: Msg, params: &[&str]) -> SharedString {
+    current().f(msg, params)
+}
+
 /// A message with its arguments in the current language, for render helpers.
 pub fn text(text: &Text) -> SharedString {
     current().text(text)
@@ -219,6 +226,19 @@ pub fn system_locale() -> Locale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A name can hold a character that turns the text after it, the message's own words too.
+    #[test]
+    fn a_name_does_not_turn_the_message_around_it() {
+        let en = Tr(Locale::En);
+        let (name, shown) = ("photo\u{202e}gpj.txt", "photo\u{fffd}gpj.txt");
+        let expected = format!("Delete {shown}?");
+        assert_eq!(en.f(Msg::CommonDeleteConfirmTitle, &[name]), expected);
+        let text = Text::with(Msg::CommonDeleteConfirmTitle, [name]);
+        assert_eq!(en.text(&text), expected);
+        assert_eq!(en.arg(&TextArg::Text(text)), expected);
+        assert_eq!(en.arg(&TextArg::Plain(name.into())), shown);
+    }
 
     #[test]
     fn messages_come_from_the_catalogs_by_id() {

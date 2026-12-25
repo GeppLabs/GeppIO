@@ -3,7 +3,7 @@
 //! lists come with the snapshot.
 use geppio_core::git::labels::{self, Group, Layer};
 use geppio_core::git::{GitChange, GitSnapshot};
-use geppui::{Accessible, Metrics, Theme, titled};
+use geppui::{Accessible, Metrics, Theme, own_order, titled};
 use gpui::{
     Context, Div, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder,
@@ -92,7 +92,7 @@ impl Workbench {
         let (id, trigger) = (change.id, file_id.clone());
         let from_window = surface == Surface::Window;
         let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)
-            .accessible_name(SharedString::from(change.name.clone()))
+            .accessible_name(own_order(change.name.clone()))
             .flex()
             .flex_1()
             .min_w_0()
@@ -126,7 +126,7 @@ impl Workbench {
                 el.on_click(cx.listener(move |this, _, _, cx| this.git_mutate(stage, id, cx)))
             })
             .child(label);
-        let title = SharedString::from(labels::row_title(change));
+        let title = own_order(labels::row_title(change));
         div()
             .flex()
             .items_center()

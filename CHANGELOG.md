@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.95
+
+- A name can hold a character that is not seen and turns the direction of the text after it: `photo`, U+202E and `gpj.exe` would be read as `photoexe.jpg`. GeppIO shows such a character as the mark � in the names and texts that come from outside: files, folders, projects, branches and authors, paths, the results of a search and the preview of a replacement, a commit's subject and message, a project's reports, the names of layouts and bars, and what stands inside a message, a question or a tooltip. The rest of the text keeps its order. A screen reader is given the mark in these names too; as the text of a field or of the editor it still gets the character itself. In 0.2.0-beta.94 such a character turned the text there; before that version it did nothing. The editor, the text fields and the consents already showed the mark, the comparison shows the character's number in a box, and the terminal leaves it out.
+- Only what is shown changes. Opening, renaming, searching, staging and saving use the true name and the true text.
+- Still not right in a line with Hebrew or Arabic words: the mark on what a search found can be missing or cover the whole word, a result of two lines has the end of its text on the first, the folder of a file in Git's lists can lose its lighter colour, and in the comparison a word of which only a part changed has its letters out of order.
+
 ## 0.2.0-beta.94
 
 - GeppIO draws its window with a newer version of its UI framework, the published 0.3.0. The screens stay as they were, but for these details.

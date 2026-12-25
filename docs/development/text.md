@@ -14,7 +14,7 @@ The interface is offered in pt-BR and English. "System language" follows the Win
 Model code (`geppio-core`) never formats a sentence and does not know the language. It returns:
 
 - a `Msg` for a fixed text, such as `GitError::message()`;
-- a `Text` for a text with values: `Text::new(Msg::GitDetachedHead).arg(object)`. An argument is a plain value shown as written (a name, a number, a path) or another `Text` or `Msg`, rendered in the same language;
+- a `Text` for a text with values: `Text::new(Msg::GitDetachedHead).arg(object)`. An argument is a plain value (a name, a number, a path) or another `Text` or `Msg`, rendered in the same language. A plain value is shown as written, but for the nine characters that turn the direction of a text and are not seen: each is shown as U+FFFD. A name or a text from outside that is drawn without a message goes through `geppui::own_order`, which does the same;
 - or a typed value the view maps to a `Msg`.
 
 `TextArg` is "a plain value or a message", or a whole number written with the language's digit grouping (`TextArg::Number`, see [Numbers](#numbers)); a field that holds either of the first two (a widget title: a message for a product widget, plain text for a test widget) uses it too.

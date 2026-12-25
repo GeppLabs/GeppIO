@@ -212,13 +212,14 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let title = widgets::title(fixture);
-        let label: SharedString = crate::i18n::t(if expanded {
-            Msg::WidgetsRestoreNamed
-        } else {
-            Msg::WidgetsMaximizeNamed
-        })
-        .replace("{0}", &title)
-        .into();
+        let label = crate::i18n::f(
+            if expanded {
+                Msg::WidgetsRestoreNamed
+            } else {
+                Msg::WidgetsMaximizeNamed
+            },
+            &[&title],
+        );
         let key = SharedString::from(format!("maximize-{}", crate::identity::kebab(id)));
         let surface = id.to_owned();
         let button = geppui::pressable(key)

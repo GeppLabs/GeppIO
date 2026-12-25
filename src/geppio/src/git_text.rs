@@ -1,8 +1,10 @@
 //! The Git views' display values in the current language: status labels, the branch, a
-//! commit's subject and message, and the stable part of a group's automation id.
+//! commit's subject and message, each in its own order ([`own_order`]), and the stable part of a
+//! group's automation id.
 
 use geppio_core::git::GitStatus;
 use geppio_core::git::labels::{Branch, Group, StatusLabel};
+use geppui::own_order;
 use gpui::SharedString;
 
 use crate::i18n::{Locale, Msg, TextArg, Tr};
@@ -18,7 +20,7 @@ pub fn status(tr: Tr, label: StatusLabel) -> SharedString {
 /// A branch: its name as written, or the detached `HEAD` and its object name.
 pub fn branch(tr: Tr, branch: &Branch) -> SharedString {
     match branch {
-        Branch::Name(name) => name.clone().into(),
+        Branch::Name(name) => own_order(name.clone()),
         Branch::Detached(object) => tr.f(Msg::GitDetachedHead, &[object.as_str()]),
     }
 }
@@ -48,7 +50,7 @@ pub fn subject(tr: Tr, subject: &str) -> SharedString {
     if subject.is_empty() {
         tr.t(Msg::GitNoSubject)
     } else {
-        subject.to_owned().into()
+        own_order(subject.to_owned())
     }
 }
 
@@ -58,7 +60,7 @@ pub fn message(tr: Tr, message: &str) -> SharedString {
     if message.is_empty() {
         tr.t(Msg::GitNoMessage)
     } else {
-        message.trim_end_matches('\n').to_owned().into()
+        own_order(message.trim_end_matches('\n').to_owned())
     }
 }
 

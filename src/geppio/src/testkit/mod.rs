@@ -62,9 +62,13 @@ mod tests_git_running;
 #[cfg(test)]
 mod tests_git_written;
 #[cfg(test)]
+mod tests_own_order;
+#[cfg(test)]
 mod tests_rest;
 #[cfg(test)]
 mod tests_said;
+#[cfg(test)]
+mod turned;
 
 use std::{
     path::PathBuf,

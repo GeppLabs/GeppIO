@@ -30,7 +30,7 @@ use geppio_core::explorer::write::Mutation;
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::GitSnapshot;
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
-use geppui::{ScrollTo, Tree, TreeHierarchy, TreeState};
+use geppui::{ScrollTo, Tree, TreeHierarchy, TreeState, own_order};
 use gpui::{
     AnyElement, App, BackgroundExecutor, Context, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
@@ -38,7 +38,7 @@ use gpui::{
 
 use crate::explorer_rows::{EDGE, Intent, Intents, Look, PAD_RIGHT, ROW};
 use crate::explorer_took::{Part, Took};
-use crate::i18n::Msg;
+use crate::i18n::{Msg, Tr};
 use crate::workbench::Workbench;
 
 mod disk;
@@ -153,6 +153,14 @@ impl ExplorerTree {
             .map(|(key, _)| owner(key))
             .filter(|id| session.node(*id).is_some())
             .or_else(|| session.root().map(|root| root.id))
+    }
+
+    /// Where the item with the cursor is in the project, as a person reads it: its path from the
+    /// project's folder, and for that folder its name.
+    pub(crate) fn place(&self, session: &ExplorerSession, tr: Tr) -> Option<SharedString> {
+        let path = session.path(self.focused(session)?);
+        let path = path.filter(|path| !path.is_empty()).map(own_order);
+        path.or_else(|| session.root().map(|root| tr.arg(&root.label())))
     }
 
     /// Puts the cursor on `id` when the tree shows it, and scrolls it into view.

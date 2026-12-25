@@ -8,18 +8,23 @@ use geppio_core::document::groups::{self, Side};
 use geppio_core::document::recovery::controls;
 use geppio_core::document::registry::{Document, DocumentId, named_error};
 use geppio_core::document::status::{self, CursorPosition, DocumentState, FeedbackDocument};
-use geppui::{Accessible, Metrics, Theme, titled};
+use geppui::{Accessible, Metrics, Theme, own_order, titled};
 use gpui::{
     AnyElement, AsyncApp, Context, Div, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _,
 };
 
-use crate::i18n::{Msg, Text};
+use crate::i18n::{Msg, Text, Tr};
 use crate::workbench::Workbench;
 
 /// The window that owns a native dialog, captured on the UI thread when the action starts
 /// ([`geppio_platform::active_window`]); `None` shows the dialog unowned.
 pub(crate) type DialogOwner = Option<geppio_platform::Window>;
+
+/// The message of `dialog` and its detail, as the system's message box shows them.
+pub(crate) fn said(dialog: &MessageBox, tr: Tr) -> [SharedString; 2] {
+    [tr.text(&dialog.message), tr.arg(&dialog.detail)]
+}
 
 /// A native message box on a thread of its own, its texts rendered in the current language
 /// first; Escape and failures answer its cancel. View tests never open one
@@ -32,8 +37,7 @@ pub(crate) async fn ask(cx: &mut AsyncApp, owner: DialogOwner, dialog: MessageBo
     let cancel = dialog.cancel;
     let tr = crate::i18n::current();
     let title = tr.t(dialog.title);
-    let message = tr.text(&dialog.message);
-    let detail = tr.arg(&dialog.detail);
+    let [message, detail] = said(&dialog, tr);
     let buttons: Vec<SharedString> = dialog.buttons.iter().map(|b| tr.t(*b)).collect();
     let (default, warning) = (dialog.default, dialog.warning);
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -182,10 +186,19 @@ impl Workbench {
             Some(error) => tr.text(&self.document_words(error.clone())),
             None => {
                 let name = active.map_or(tr.t(status::NO_FILE), |d| d.name.clone().into());
-                format!("{name} · {}", tr.t(state.label())).into()
+                own_order(format!("{name} · {}", tr.t(state.label())))
             }
         };
         (state, title)
+    }
+
+    /// The tooltip of the title over the code: the document's name, and where it is.
+    pub(crate) fn document_title_tip(&self) -> Option<SharedString> {
+        let document = self.documents.current()?;
+        let root = self.explorer.session().root().map(|root| root.id.0);
+        let scope = self.documents.registry.scope(document.id, root)?;
+        let scope = crate::i18n::current().t(scope.label());
+        Some(own_order(format!("{} · {scope}", document.name)))
     }
 
     /// The feedback line: an operation, a notice, the error, else the document's state.
