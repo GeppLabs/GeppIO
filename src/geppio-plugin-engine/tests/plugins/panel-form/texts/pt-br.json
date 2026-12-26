@@ -1,0 +1,11 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "form.empty": "Nada foi dito ainda",
+    "form.note": "Nota",
+    "form.rows": "Linhas",
+    "form.say": "Dizer",
+    "form.title": "Formulário"
+  }
+}

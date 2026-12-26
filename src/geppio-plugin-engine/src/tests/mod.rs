@@ -14,6 +14,7 @@ mod pace;
 mod packed;
 mod prelude;
 mod runtime;
+mod ui;
 mod values;
 mod weight;
 
@@ -48,15 +49,25 @@ pub(crate) fn runtime() -> EngineRuntime {
 }
 
 pub(crate) fn test_manifest() -> Manifest {
-    let text = br#"{"kind": "geppio-plugin", "version": 1, "api": "1.0", "id": "acme.test",
-        "name": {"en": "Test"}, "pluginVersion": "1.0.0", "entry": "main.js",
-        "activation": "startup", "capabilities": [], "exposes": [], "consumes": []}"#;
-    manifest::parse(text).expect("manifest")
+    manifest_of(FIRST_LEVEL)
+}
+
+/// The level of the plugins of these tests, but for those that draw ([`ui`]).
+const FIRST_LEVEL: &str = "1.0";
+
+/// The manifest of the plugin the tests run, for the API's `level`.
+fn manifest_of(level: &str) -> Manifest {
+    let text = format!(
+        r#"{{"kind": "geppio-plugin", "version": 1, "api": "{level}", "id": "acme.test",
+            "name": {{"en": "Test"}}, "pluginVersion": "1.0.0", "entry": "main.js",
+            "activation": "startup", "capabilities": [], "exposes": [], "consumes": []}}"#
+    );
+    manifest::parse(text.as_bytes()).expect("manifest")
 }
 
 /// The `init` frame the host sends a plugin with `budgets`.
 pub(crate) fn init(budgets: Budgets) -> Vec<u8> {
-    init_sharing(budgets, Vec::new(), Vec::new())
+    init_sharing(FIRST_LEVEL, budgets, Vec::new(), Vec::new())
 }
 
 /// The plugin the tests run.
@@ -67,10 +78,16 @@ pub(crate) fn test_plugin() -> PluginRef {
     }
 }
 
-/// The `init` frame of a plugin with `budgets` that exposes `exposes` and consumes `consumes`.
-fn init_sharing(budgets: Budgets, exposes: Vec<EndpointKey>, consumes: Vec<Consumed>) -> Vec<u8> {
+/// The `init` frame of a plugin of the API's `level` with `budgets` that exposes `exposes` and
+/// consumes `consumes`.
+fn init_sharing(
+    level: &str,
+    budgets: Budgets,
+    exposes: Vec<EndpointKey>,
+    consumes: Vec<Consumed>,
+) -> Vec<u8> {
     ToGuest::Init(Init {
-        api: ApiLevel::parse("1.0").expect("level"),
+        api: ApiLevel::parse(level).expect("level"),
         plugin: test_plugin(),
         reason: StartReason::Startup,
         locale: Locale::En,
@@ -123,7 +140,18 @@ pub(crate) fn start_sharing(
     exposes: Vec<EndpointKey>,
     consumes: Vec<Consumed>,
 ) -> Started {
-    let manifest = test_manifest();
+    start_of(FIRST_LEVEL, source, budgets, exposes, consumes)
+}
+
+/// The same with a plugin of the API's `level`.
+fn start_of(
+    level: &str,
+    source: &str,
+    budgets: Budgets,
+    exposes: Vec<EndpointKey>,
+    consumes: Vec<Consumed>,
+) -> Started {
+    let manifest = manifest_of(level);
     let mut runtime = runtime();
     let launch = Launch {
         manifest: &manifest,
@@ -131,7 +159,7 @@ pub(crate) fn start_sharing(
         budgets,
     };
     let mut instance = runtime.start(launch, wall()).expect("the instance starts");
-    let init = init_sharing(budgets, exposes, consumes);
+    let init = init_sharing(level, budgets, exposes, consumes);
     let turn = runtime.deliver(&mut instance, &init, wall());
     let mut channel = Channel::new(manifest.level());
     let (frames, end) = turn.into_parts();

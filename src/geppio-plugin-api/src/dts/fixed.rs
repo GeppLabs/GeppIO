@@ -68,9 +68,12 @@ pub const ENDPOINTS_LOCAL: &[&str] = &[
 /// `ui`'s local member, after its methods.
 pub const UI_LOCAL: &[&str] = &[
     "/** surface: a widget, a panel or a status item of the manifest, one handler for each: a later \
-     one takes its place. Render again, and set the values again, at every visible event with \
-     shown true: what an earlier run drew and set may still show, or may be gone (enforced by \
-     the host). @since 1.1 */",
+     one takes its place. A name that the manifest does not have is not refused, and hears of \
+     nothing. Set it while the module starts, or the first events are lost. Render \
+     again, and set the values again, at every visible event with shown true: what an earlier \
+     run drew and set may still show, or may be gone (enforced by the host). A handler that \
+     fails writes the event, the surface and the error's name in the log, not its message, \
+     which may quote what the person wrote. @since 1.1 */",
     "on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;",
 ];
 

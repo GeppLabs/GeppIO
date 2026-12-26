@@ -4,10 +4,9 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak, mpsc};
-use std::time::Duration;
 
 use super::super::*;
-use super::fake::{Dice, Fake, ROOT, clock, run};
+use super::fake::{Dice, Fake, LATE, ROOT, clock, run};
 use crate::explorer::limits;
 use crate::explorer::listing::StatKind;
 use crate::order::compare_names;
@@ -720,10 +719,10 @@ fn a_folder_never_waits_for_the_window() {
         let job = job.clone();
         std::thread::spawn(move || job.run(&mut fake, Some((ROOT, &chain))))
     };
-    assert_eq!(at.recv_timeout(Duration::from_secs(20)), Ok("listing"));
+    assert_eq!(at.recv_timeout(LATE), Ok("listing"));
     let held = job.lock();
     go.send(()).unwrap();
-    let step = at.recv_timeout(Duration::from_secs(20));
+    let step = at.recv_timeout(LATE);
     drop(held);
     walk.join().unwrap();
     assert_eq!(step, Ok("passed"));

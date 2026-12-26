@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.122
+
+- Nothing visible changes, and every stored file is read and written as before.
+- Inside GeppIO, the engine that runs plugins now lets one draw in its widget or panel, change what it shows there and hear what you do in it. A drawing that is too large or too deep to be sent is refused in the plugin, which goes on. When a plugin fails over something you did, GeppIO's line about it in the plugin's log names the error and leaves out its message, which could quote what you wrote. No plugin has an area on screen yet: none can be installed, and no widget or panel is a plugin's.
+- A timer that repeats and that a plugin clears while it starts will no longer come back when a busy computer cuts that start short.
+
 ## 0.2.0-beta.121
 
 - In "Saved bars", most of the menu of a bar at the right of the list, or alone in it, did not work: a press on "Edit", "Archive bar" or "Delete bar" past the edge of the list only closed both. The whole menu works now.

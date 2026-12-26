@@ -9,7 +9,7 @@ use super::desk::{Desk, timer};
 use super::weight::shapes;
 
 /// The number that the module's own code has as `name`.
-fn number(name: &str) -> usize {
+pub(super) fn number(name: &str) -> usize {
     const GUEST: &str = include_str!("../../module/guest/src/values.rs");
     let begins = format!("\nconst {name}: ");
     let (_, after) = GUEST.split_once(&begins).expect("the module has it");
@@ -21,7 +21,7 @@ fn number(name: &str) -> usize {
 /// Values to send. `nested(levels)`: lists and objects one in another, by turns.
 /// `full(parts)`: of so many values, itself included, in every shape, some of them texts with
 /// what stands around a value elsewhere; `parts` counts them by going through them.
-const MAKERS: &str = r##"
+pub(super) const MAKERS: &str = r##"
 const nested = (levels) => {
   let value = 0;
   for (let i = 0; i < levels; i++) value = i % 2 === 0 ? [value] : { in: value };

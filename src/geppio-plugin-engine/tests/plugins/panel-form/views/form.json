@@ -1,0 +1,19 @@
+{
+  "kind": "geppio-plugin-view",
+  "version": 1,
+  "view": {
+    "kind": "column",
+    "children": [
+      {
+        "kind": "textField",
+        "key": "note",
+        "label": { "text": "form.note" }
+      },
+      {
+        "kind": "button",
+        "key": "say",
+        "label": { "text": "form.say" }
+      }
+    ]
+  }
+}

@@ -1,8 +1,8 @@
 //! What a plugin that draws costs the host, printed on demand (`docs/development/testing.md`,
 //! "Measurements on demand"): the broker and scripted plugins on the machine's clocks, without a
-//! window. The plugins are scripted and not JavaScript, since the engine's prelude knows no event
-//! of the interface yet, so none of these numbers holds what a plugin's own code computes, nor
-//! the copies of a frame that the engine makes, nor the way to the interface's thread.
+//! window. The plugins are scripted and not JavaScript, so none of these numbers holds what a
+//! plugin's own code computes, nor the copies of a frame that the engine makes, nor the way to the
+//! interface's thread.
 //!
 //! - `measure_reading_a_tree`: the time to read a frame that holds a tree, then to read the tree
 //!   and check its texts, and the time to drop it.

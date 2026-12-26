@@ -15,8 +15,9 @@ use crate::explorer::listing::{Stat, StatKind};
 use crate::host::Expect;
 use geppio_fs::name::ListedName;
 
-/// Long enough for threads that run, and never waited for by a test that passes.
-pub const LATE: Duration = Duration::from_secs(60);
+/// Never waited for by a test that passes, so it is long enough for threads that get little of the
+/// processors: one of these tests took more than a minute in a whole run on a busy computer.
+pub const LATE: Duration = Duration::from_secs(600);
 
 /// Runs `test` on a thread of its own, so that a search that never ends fails it.
 pub fn in_time(test: impl FnOnce() + Send + 'static) {

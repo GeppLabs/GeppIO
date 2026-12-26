@@ -27,19 +27,25 @@ const mapSet = Map.prototype.set;
 const mapHas = Map.prototype.has;
 const mapDelete = Map.prototype.delete;
 const ErrorCtor = Error;
+const isError = Error.isError;
 const TypeErrorCtor = TypeError;
 const StringCtor = String;
 const sliceString = String.prototype.slice;
+const charCodeAt = String.prototype.charCodeAt;
 const isWellFormed = String.prototype.isWellFormed;
 const toWellFormed = String.prototype.toWellFormed;
 const isInteger = Number.isInteger;
 const globalObject = globalThis;
+
+// The level of the API without `ui`, as `init` has it.
+const FIRST_LEVEL = "1.0";
 
 // The most log lines one delivery sends; later ones are dropped here (the host drops them too).
 const TURN_LOG_LINES = 100;
 const LOG_UNITS = 2000;
 const START_FAILED_UNITS = 2000;
 const FAILED_UNITS = 1000;
+const NAME_UNITS = 64;
 // The frames of an error's stack text, fixed.
 const STACK_TRACE_LIMIT = 10;
 
@@ -116,6 +122,31 @@ function describe(thrown) {
   }
 }
 
+// The name of a thrown error, for a line that the plugin does not write itself: `Error` where it
+// has none that is a plain word, and for what is no error, whose `name` may be what a person wrote.
+// The plugin chooses it, and reading it may run the plugin's code, so it is read once, and what
+// that throws is dropped.
+function nameOf(thrown) {
+  if (!isError(thrown)) return "Error";
+  let name;
+  try {
+    name = thrown.name;
+  } catch {
+    return "Error";
+  }
+  if (typeof name !== "string" || name === "") return "Error";
+  const word = apply(sliceString, name, [0, NAME_UNITS]);
+  for (let i = 0; i < word.length; i++) {
+    if (!inWord(apply(charCodeAt, word, [i]))) return "Error";
+  }
+  return word;
+}
+
+// Whether the UTF-16 unit is a letter of a to z, a digit, `_` or `$`.
+const inWord = (unit) =>
+  (unit >= 97 && unit <= 122) || (unit >= 65 && unit <= 90) || (unit >= 48 && unit <= 57) ||
+  unit === 95 || unit === 36;
+
 const DETAILS = freeze(["reason", "budget", "field", "failure"]);
 
 // A `GeppioError` for the error object `error` of a host frame (or made here).
@@ -154,13 +185,27 @@ function onlyMembers(object, allowed) {
   return true;
 }
 
+// What the plugin is told of something that happened in a surface.
+const HAPPENED = freeze(["event", "surface", "list", "row", "key", "value", "shown", "dropped"]);
+
+function happened(frame) {
+  const made = create(null);
+  for (let i = 0; i < HAPPENED.length; i++) {
+    const member = HAPPENED[i];
+    if (hasOwn(frame, member)) made[member] = frame[member];
+  }
+  return freeze(made);
+}
+
 const plainRef = (ref) => freeze(fields("publisher", ref.publisher, "id", ref.id));
 
-// A frozen record of name and value pairs, each function in it frozen too.
+// A frozen record of name and value pairs, each function in it frozen too; one that is undefined is
+// left out.
 function frozen() {
   const made = create(null);
   for (let i = 0; i < arguments.length; i += 2) {
     const value = arguments[i + 1];
+    if (value === undefined) continue;
     made[arguments[i]] = typeof value === "function" ? freeze(value) : value;
   }
   return freeze(made);
@@ -388,10 +433,11 @@ function pacer(send) {
 }
 
 // The module's own code gives `send(text)`, which hands the host one frame (0: admitted), and
-// `write(value, another, answer)`, the JSON text of a value, `undefined` where there is none, or
-// `NO_VALUE` or `TOO_LARGE`; `another`: the value goes to another plugin, so it may weigh less;
+// `write(value, another, answer, tree)`, the JSON text of a value, `undefined` where there is none,
+// or `NO_VALUE` or `TOO_LARGE`; `another`: the value goes to another plugin, so it may weigh less;
 // `answer`: it answers a call, and counts for how much of answers one turn writes before the jobs
-// left wait for the next. Neither throws.
+// left wait for the next; `tree`: it is one for a surface, which may have more levels. Neither
+// throws.
 export function setup(send, write) {
   if (used) throw new TypeErrorCtor("the prelude is set up once");
   used = true;
@@ -409,6 +455,8 @@ export function setup(send, write) {
   const handlers = new MapCtor();
   const listeners = new MapCtor();
   const timers = new MapCtor();
+  // The name of a surface -> what hears of it.
+  const surfaces = new MapCtor();
   let declared = null;
 
   // Sends `frame`, a prototype-free record; whether the host admitted it.
@@ -432,8 +480,13 @@ export function setup(send, write) {
   // would be written as if it had none), a JSON text to be written as it stands (`JSON.rawJSON`)
   // and too many levels; and so is a value of too many parts, or too heavy for `another` plugin
   // (`budgetExceeded`/`messageSize`).
-  function encode(value, another) {
-    const text = write(value, another, false);
+  const encode = (value, another) => encoded(write(value, another, false, false));
+
+  // The tree of a surface: the same, with as many levels as a request has room for. A tree within
+  // the limits of one has fewer.
+  const encodeTree = (value) => encoded(write(value, false, false, true));
+
+  function encoded(text) {
     if (text === NO_VALUE) throw local("invalid", "params");
     if (text === TOO_LARGE) throw local("budgetExceeded", "messageSize");
     return text === undefined ? "null" : text;
@@ -443,6 +496,7 @@ export function setup(send, write) {
     if (typeof value !== "string" || lone(value)) throw local("invalid", "params");
     return stringify(value);
   };
+  const textIfAny = (value) => (value === undefined ? undefined : text(value));
   const number = (value) => {
     if (typeof value !== "number" || !isInteger(value)) throw local("invalid", "params");
     return stringify(value);
@@ -455,6 +509,7 @@ export function setup(send, write) {
       emitFrame(fields("type", "log", "level", level,
         "message", bounded(StringCtor(message), LOG_UNITS)));
     });
+  const logError = log("error");
 
   const keyOf = (kind, name, version) => kind + ":" + name + ":" + version;
   const sourceOf = (provider, name, version) =>
@@ -502,7 +557,7 @@ export function setup(send, write) {
 
   // The answer to the call `id` whose handler gave `value`.
   function given(id, value) {
-    const text = write(value, true, true);
+    const text = write(value, true, true, false);
     if (text === NO_VALUE) return failed(id, local("invalid", "params"));
     if (text === TOO_LARGE) return tooLarge(id);
     return '{"type":"reply","id":' + id + ',"result":' + (text === undefined ? "null" : text) + "}";
@@ -519,9 +574,13 @@ export function setup(send, write) {
     return stringify(fields("type", "reply", "id", id, "error", error));
   }
 
-  // An event's handler, if there is one, runs with `args`; what it gives is nobody's.
-  const heard = (handler, args) => {
-    if (handler !== undefined) runHandler(handler, args, () => {});
+  // An event's handler, if there is one, runs with `args`; what it gives is nobody's, and what it
+  // throws goes to `failed`, if there is that.
+  const heard = (handler, args, failed) => {
+    if (handler === undefined) return;
+    runHandler(handler, args, (ok, value) => {
+      if (!ok && failed !== undefined) failed(value);
+    });
   };
 
   // What an event does, by its source: the one place that knows the sources.
@@ -532,6 +591,12 @@ export function setup(send, write) {
         frame.payload,
         freeze(fields("provider", plainRef(frame.provider), "dropped", frame.dropped)),
       ]),
+    // The line says where a handler failed and the name of the error, never the error's message:
+    // that may quote what the person wrote there, which goes into no log by itself.
+    "ui", (frame) =>
+      heard(get(surfaces, frame.surface), [happened(frame)], (thrown) =>
+        logError("The handler of " + frame.event + " in " + frame.surface + " failed: " +
+          nameOf(thrown))),
   );
 
   function declaresExposure(kind, name, version) {
@@ -649,6 +714,32 @@ export function setup(send, write) {
     },
   );
 
+  // What the plugin draws and sets, and what it hears of its surfaces: from level 1.1 on.
+  const ui = frozen(
+    "render", (surface, tree) =>
+      request("ui.render",
+        () => params("surface", text(surface), "tree", encodeTree(tree)), true),
+    "values", (source, values) =>
+      request("ui.values",
+        () => params("source", text(source), "values", encode(values, false)), true),
+    // An event may be given as the target: only what names a node is sent.
+    "focus", (surface, target) =>
+      request("ui.focus", () => {
+        if (target === null || typeof target !== "object") throw local("invalid", "params");
+        return params(
+          "surface", text(surface), "list", textIfAny(target.list), "row", textIfAny(target.row),
+          "key", textIfAny(target.key),
+        );
+      }, true),
+    "show", (surface) => request("ui.show", () => params("surface", text(surface)), true),
+    "on", (surface, handler) => {
+      if (typeof surface !== "string" || typeof handler !== "function") {
+        throw local("invalid", "params");
+      }
+      put(surfaces, surface, handler);
+    },
+  );
+
   // The `geppio` global, frozen, from the `init` frame.
   function install(init) {
     declared = init;
@@ -661,7 +752,8 @@ export function setup(send, write) {
     ));
     const api = frozen(
       "instance", instance, "storage", storage, "log", logApi, "timer", timer,
-      "endpoints", endpoints, "cancel", pace.cancel,
+      "endpoints", endpoints, "ui", init.api === FIRST_LEVEL ? undefined : ui,
+      "cancel", pace.cancel,
     );
     defineProperty(globalObject, "geppio", fields(
       "value", api, "writable", false, "enumerable", false, "configurable", false,

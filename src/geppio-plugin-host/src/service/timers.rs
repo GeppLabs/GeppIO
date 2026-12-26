@@ -126,7 +126,8 @@ impl Timers {
 
     /// The event that the timer `name`, set with `wait`, fired left the instance untaken, and the
     /// timer is due again from `now` on: also one that fired its only time, while its plugin has no
-    /// more timers than it may.
+    /// more timers than it may. One that repeated and is not there was cleared as the instance
+    /// started, which leaves that event: it comes this once.
     pub(crate) fn again(
         &mut self,
         installation: &Installation,
@@ -136,7 +137,17 @@ impl Timers {
     ) {
         if self.fits(installation, &name).is_ok() {
             let table = self.tables.entry(installation.clone()).or_default();
-            table.entry(name).or_insert(Timer { due: now, wait }).due = now;
+            let once = Wait {
+                every_ms: None,
+                ..wait
+            };
+            let timer = table.entry(name);
+            timer
+                .or_insert(Timer {
+                    due: now,
+                    wait: once,
+                })
+                .due = now;
         }
     }
 

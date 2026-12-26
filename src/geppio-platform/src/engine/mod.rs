@@ -34,7 +34,7 @@
 /// The SHA-256 of the one precompiled engine module this build trusts, in lowercase
 /// hexadecimal. `scripts/engine.sh write` prints it for a new module. Changing it changes the
 /// machine code the application runs: it is a change at the native-code boundary.
-pub const MODULE_SHA256: &str = "86c6913ab7859c1c594c80a85fedfb826518fa9d2e2c59b6b543547d0127fe54";
+pub const MODULE_SHA256: &str = "298acd2bdb3aef1b8967342b9b8765165cc932c24298f7ac670616de1e407bdf";
 
 /// The target the module is precompiled for and loaded on: x86-64 Windows, with no processor
 /// feature beyond the target's baseline (none of the build machine's).

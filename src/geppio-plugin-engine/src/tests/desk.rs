@@ -20,14 +20,19 @@ pub(super) const CALLED: usize = 32;
 /// Nothing that a delivery said.
 pub(super) const NOTHING: [&str; 0] = [];
 
-/// The number that the prelude has as `name`.
-pub(super) fn number(name: &str) -> usize {
+/// What the prelude has as the constant `name`, as it is written there.
+pub(super) fn constant(name: &str) -> &'static str {
     const PRELUDE: &str = include_str!("../../module/guest/src/prelude.js");
     let (_, after) = PRELUDE
         .split_once(&format!("const {name} = "))
         .expect("the prelude has it");
-    let (digits, _) = after.split_once(';').expect("a statement");
-    digits.parse().expect("a number")
+    let (value, _) = after.split_once(';').expect("a statement");
+    value
+}
+
+/// The number that the prelude has as `name`.
+pub(super) fn number(name: &str) -> usize {
+    constant(name).parse().expect("a number")
 }
 
 /// A plugin whose handlers of `x.get` all wait for one gate, which its timer `open` opens; those
@@ -138,13 +143,22 @@ impl Desk {
         Desk::with(source, budgets)
     }
 
+    /// A plugin that may draw: the same of the level that has `geppio.ui`.
+    pub(super) fn drawing(source: &str) -> Desk {
+        Desk::of("1.1", source, DEFAULTS)
+    }
+
     fn with(source: &str, budgets: Budgets) -> Desk {
+        Desk::of(FIRST_LEVEL, source, budgets)
+    }
+
+    fn of(level: &str, source: &str, budgets: Budgets) -> Desk {
         let exposes = vec![endpoint(EndpointKind::Service, "x.get")];
         let consumes = vec![Consumed {
             provider: feed(),
             key: endpoint(EndpointKind::Event, "feed.news"),
         }];
-        let mut plugin = start_sharing(source, budgets, exposes, consumes);
+        let mut plugin = start_of(level, source, budgets, exposes, consumes);
         assert!(
             matches!(plugin.end, TurnEnd::Settled { .. }),
             "{:?}",

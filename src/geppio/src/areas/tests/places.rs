@@ -118,6 +118,33 @@ fn an_area_shows_nothing_from_when_its_plugin_may_not_have_it(cx: &mut TestAppCo
     assert_eq!(held.says("one", "file").as_deref(), Some("File"));
 }
 
+/// An area opens as its plugin is updated and the person takes the permission back. The refusal for
+/// the version before counts for nothing, so the area is asked for again; the one for the version
+/// that is there counts, and it is asked for once more only when the permission is given.
+#[gpui::test]
+fn a_refusal_for_the_version_that_is_there_counts(cx: &mut TestAppContext) {
+    let mut held = Held::new(cx);
+    held.updates("one", "2.0.0");
+    held.revokes("one");
+    let report = held.plugins.take();
+    let said = held.said();
+    held.asks_for(&[("one", Placement::Shown)]);
+    held.follows(report);
+    held.follow();
+    // The place, the text tables of the version that is there, and the place again.
+    assert_eq!(held.said(), said + 3);
+    assert_eq!(placed(&held, "one"), Placement::Closed);
+    assert!(held.area("one", |area| area.refused));
+    assert_eq!(held.says("one", "file"), None);
+    let said = held.said();
+    held.look();
+    assert_eq!(held.said(), said);
+    held.gives("one");
+    held.follow();
+    assert_eq!(placed(&held, "one"), Placement::Shown);
+    assert_eq!(held.says("one", "file").as_deref(), Some("File"));
+}
+
 /// The person takes the permission back and gives it again before the window looks, which then hears
 /// that the plugin may have its widgets, as before, and that the host closed the area: it opens
 /// again, and shows its view file.

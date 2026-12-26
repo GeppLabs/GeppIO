@@ -9,6 +9,9 @@ use crate::profile::locate;
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 const FOLDER: &str = r"C:\Users\x\AppData\Roaming\GeppLabs\GeppIO";
 const LIMIT: usize = 1024;
+/// How long the writer may take for what these tests give it. None that passes waits for it, so it is
+/// long enough for a thread that gets little of the processors, as in a whole run on a busy computer.
+const LATE: Duration = Duration::from_secs(600);
 
 /// An owner data folder on a new in-memory disk, bound to whatever writer starts for it.
 fn profile() -> (MemoryDisk, Profile<MemoryDisk>) {
@@ -64,7 +67,7 @@ fn writes_run_on_the_writer_thread_in_order() {
     );
     writer.write(ProfileFile::Preferences, b"p".to_vec(), Expect::Any, LIMIT);
     writer.write(ProfileFile::Workbench, b"w".to_vec(), Expect::Any, LIMIT);
-    let flushed = writer.flush(Duration::from_secs(10));
+    let flushed = writer.flush(LATE);
     assert_eq!(
         flushed,
         Flushed {
@@ -111,7 +114,7 @@ fn a_newer_job_replaces_a_queued_one_but_never_one_in_progress() {
     // Held: a bounded flush reports that it is not complete.
     assert!(!writer.flush(Duration::from_millis(20)).complete);
     release.send(()).unwrap();
-    assert!(writer.flush(Duration::from_secs(10)).complete);
+    assert!(writer.flush(LATE).complete);
     // The last content wins, in the place the first one took.
     assert_eq!(*log.lock().unwrap(), ["after-held", "w3", "p1"]);
     // The real writes coalesce the same way.
@@ -121,7 +124,7 @@ fn a_newer_job_replaces_a_queued_one_but_never_one_in_progress() {
     }
     let before = disk.count(Step::Create);
     release.send(()).unwrap();
-    writer.flush(Duration::from_secs(10));
+    writer.flush(LATE);
     assert_eq!(disk.file(&file("workbench.json")).unwrap(), b"3");
     assert_eq!(disk.count(Step::Create) - before, 1, "one write for three");
 }
@@ -145,7 +148,7 @@ fn failures_come_back_typed_and_the_thread_goes_on() {
         Expect::Any,
         LIMIT,
     );
-    let flushed = writer.flush(Duration::from_secs(10));
+    let flushed = writer.flush(LATE);
     let expected = [
         Failure {
             key: ProfileFile::Preferences.into(),
@@ -214,7 +217,7 @@ fn a_bounded_wait_cancels_a_job_that_has_not_started() {
     let (writer, failures) = Writer::start(profile).unwrap();
     // Within the bound: the result.
     assert_eq!(
-        writer.run_within(ProfileFile::Workbench, Duration::from_secs(10), |_| 7),
+        writer.run_within(ProfileFile::Workbench, LATE, |_| 7),
         Ok(7)
     );
     // Past it, with the writer held: unconfirmed, and the job never runs.
@@ -226,7 +229,7 @@ fn a_bounded_wait_cancels_a_job_that_has_not_started() {
     );
     assert_eq!(late.err(), Some(FsError::Unconfirmed));
     release.send(()).unwrap();
-    assert!(writer.flush(Duration::from_secs(10)).complete);
+    assert!(writer.flush(LATE).complete);
     assert_eq!(disk.file(&file("workbench.json")), None);
     assert_eq!(failures.try_next(), None);
     // A job that had started when the bound passed runs to its end.
@@ -250,7 +253,7 @@ fn a_bounded_wait_cancels_a_job_that_has_not_started() {
         late
     });
     assert_eq!(late.err(), Some(FsError::Unconfirmed));
-    assert!(writer.flush(Duration::from_secs(10)).complete);
+    assert!(writer.flush(LATE).complete);
     assert_eq!(disk.file(&file("workbench.json")).unwrap(), b"late");
 }
 
@@ -258,11 +261,11 @@ fn a_bounded_wait_cancels_a_job_that_has_not_started() {
 fn a_crash_flush_never_waits_on_a_held_lock() {
     let (_disk, profile) = profile();
     let (writer, _failures) = Writer::start(profile).unwrap();
-    let flushed = writer.try_flush(Duration::from_secs(10));
+    let flushed = writer.try_flush(LATE);
     assert_eq!(flushed.map(|flushed| flushed.complete), Some(true));
     // The queue's lock held (here by this very thread, as a failing thread would): no wait.
     writer.inner.shared.while_locked(|| {
-        assert_eq!(writer.try_flush(Duration::from_secs(10)), None);
+        assert_eq!(writer.try_flush(LATE), None);
     });
 }
 
@@ -271,11 +274,11 @@ fn a_process_killed_during_a_write_leaves_the_old_content_and_the_next_one_clean
     let (disk, profile) = profile();
     let (writer, failures) = Writer::start(profile).unwrap();
     writer.write(ProfileFile::Workbench, b"old".to_vec(), Expect::Any, LIMIT);
-    writer.flush(Duration::from_secs(10));
+    writer.flush(LATE);
     // The process ends while the new content is staged, before the rename.
     disk.kill(Step::Replace, disk.count(Step::Replace) + 1);
     writer.write(ProfileFile::Workbench, b"new".to_vec(), Expect::Any, LIMIT);
-    writer.flush(Duration::from_secs(10));
+    writer.flush(LATE);
     assert!(disk.killed());
     assert!(failures.try_next().is_some());
     drop(writer);
@@ -291,10 +294,10 @@ fn a_process_killed_during_a_write_leaves_the_old_content_and_the_next_one_clean
     disk.revive();
     let location = locate::owner(&disk, Some(APP_DATA)).unwrap();
     let (writer, _failures) = Writer::start(Profile::new(disk.clone(), location).unwrap()).unwrap();
-    assert!(writer.flush(Duration::from_secs(10)).complete);
+    assert!(writer.flush(LATE).complete);
     assert_eq!(staged(), 0, "the writer cleared it first");
     writer.write(ProfileFile::Workbench, b"new".to_vec(), Expect::Any, LIMIT);
-    assert!(writer.flush(Duration::from_secs(10)).complete);
+    assert!(writer.flush(LATE).complete);
     assert_eq!(disk.file(&file("workbench.json")).unwrap(), b"new");
 }
 

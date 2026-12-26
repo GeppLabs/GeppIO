@@ -221,11 +221,14 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
              at most {} bytes; a segmented has at most {} options and a tabs {} tabs. The latest \
              trees of all surfaces, as their requests, take at most \
-             {} bytes ({}), and so do those asked for in one delivery. A fault in it is refused at its node: field is \
-             /tree/children/3/label, and what is wrong there is in the plugin's log. While the \
-             surface is closed, \"unavailable\", unless the plugin just asked to show it; right \
-             after an update too, and a visible event comes once it can be drawn. Accepted is \
-             not drawn: of several, the latest one is (enforced by the host).",
+             {} bytes ({}), and so do those asked for in one delivery. One past {} levels of \
+             lists and objects, or {} values, is not sent. A fault in it is refused at its node: \
+             field is /tree/children/3/label, and what is wrong there is in the plugin's log. \
+             While the surface is closed, as every widget and panel still is, since GeppIO shows \
+             none yet, \"unavailable\", unless the plugin just asked to show it; right after an \
+             update too, and a visible event comes once it can be drawn. Accepted is not drawn: of \
+             several, the one that reached GeppIO last is, and what is asked for in two events has \
+             no order (enforced by the host).",
             grouped(limits::TREE_NODES as u64),
             limits::TREE_DEPTH,
             grouped(limits::FRAME_BYTES as u64),
@@ -233,6 +236,8 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             limits::TABS,
             grouped(limits::UI_TREES_BYTES as u64),
             Budget::UiTrees.name(),
+            limits::FRAME_DEPTH - 2,
+            grouped(limits::VALUE_PARTS as u64),
         )),
         Method::UiValues => Some(format!(
             "Values: {} to {} fields, each a text of at most {} UTF-16 units, true or false, or \
@@ -261,7 +266,8 @@ fn doc(spec: &MethodSpec) -> Option<String> {
         )),
         Method::UiShow => Some(format!(
             "{} one surface for each act, otherwise \"unavailable\". A closed one opens where the \
-             host chooses, and takes a tree and a focus at once (enforced by the host).",
+             host chooses, and takes a tree and a focus at once. Accepted does not say that it \
+             opened, and GeppIO opens none yet (enforced by the host).",
             after_an_act(),
         )),
         Method::StorageDelete | Method::StorageKeys => None,

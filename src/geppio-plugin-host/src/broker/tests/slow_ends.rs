@@ -231,6 +231,30 @@ fn a_timer_whose_event_nobody_took_fires_again() {
     }
 }
 
+/// A plugin that clears a timer as it starts still takes the event that started it. A slow machine
+/// ends that run first: the event comes in the next one, and the timer does not repeat again.
+#[test]
+fn a_timer_cleared_at_the_start_comes_once_more() {
+    let [_, first] = RESTART_WAITS_MS;
+    let mut desk = ticking(false);
+    let run = running(&desk).unwrap();
+    desk.broker.end(run, EndCause::Idle, at(0));
+    desk.broker.tick(at(1_000));
+    let id = running(&desk).unwrap();
+    let name = Name::parse("tick").unwrap();
+    let clear = MethodCall::TimerClear { name };
+    Guest { id, next: 0 }.request_at(&mut desk.broker, clear, at(1_000));
+    assert_eq!(running(&desk), Some(id));
+    desk.broker.end(id, EndCause::Slow, at(1_000));
+    let later = 1_000 + first;
+    desk.broker.tick(at(later));
+    assert_eq!(fired(&mut desk, later), 1);
+    let run = running(&desk).unwrap();
+    desk.broker.end(run, EndCause::Idle, at(later));
+    desk.broker.tick(at(HOUR));
+    assert_eq!(running(&desk), None, "nothing starts it again");
+}
+
 /// The event of a timer comes back only within what a plugin may have of them: those it set since
 /// stay.
 #[test]

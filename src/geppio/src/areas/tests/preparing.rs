@@ -220,16 +220,20 @@ fn a_view_file_is_read_beside_what_is_prepared(cx: &mut TestAppContext) {
     assert_eq!(held.read(), ["five", "one", "three", "two"], "each once");
 }
 
-/// A plugin is updated, or uninstalled and installed again, as an area of it opens and while its
-/// view file is being read: what is read then is of what is gone, does not show and holds up
-/// nothing, and the host has the area once it has the text tables of the plugin that is there now,
-/// whose files the areas show.
+/// A plugin is updated, once or twice, or uninstalled and installed again, as an area of it opens
+/// and while its view file is being read: what is read then is of what is gone, does not show and
+/// holds up nothing, and the host has the area once it has the text tables of the plugin that is
+/// there now, whose files the areas show.
 #[gpui::test]
 fn a_view_file_that_is_read_as_its_plugin_goes_holds_up_none(cx: &mut TestAppContext) {
-    for gone in [false, true] {
+    for goes in ["updated", "updated twice", "installed again"] {
         let mut held = Held::new(cx);
         let mut reports = Vec::new();
-        if gone {
+        if goes == "updated twice" {
+            held.updates("one", "1.5.0");
+            reports.push(held.plugins.take());
+        }
+        if goes == "installed again" {
             let uninstall = Message::Uninstall(at("one").0, DataChoice::Keep);
             assert!(held.plugins.send(uninstall).is_ok());
             held.host.settle();
@@ -266,11 +270,11 @@ fn a_view_file_that_is_read_as_its_plugin_goes_holds_up_none(cx: &mut TestAppCon
         assert_eq!(held.read(), ["one"], "the other one waited");
         let mut read = std::mem::take(&mut folder(&next).read);
         read.sort();
-        assert_eq!(read, both, "{gone}");
+        assert_eq!(read, both, "{goes}");
         for widget in both {
             assert_eq!(held.says(widget, "file").as_deref(), Some("Another"));
             let told = held.area(widget, |area| (area.told, area.refused));
-            assert_eq!(told, (Placement::Shown, false), "{widget}, {gone}");
+            assert_eq!(told, (Placement::Shown, false), "{widget}, {goes}");
         }
     }
 }

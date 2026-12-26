@@ -19,6 +19,10 @@ use crate::names::Names;
 const LEVELS: u32 = 32;
 const PARTS: u32 = 65_520;
 
+/// The levels of a tree for a surface: those of a frame (`FRAME_DEPTH` of the contract) without the
+/// two that the request around it takes. One within the limits of a tree has fewer.
+const TREE_LEVELS: u32 = 38;
+
 /// How long a value for another plugin may be, what it may weigh, and what its parts weigh beside
 /// their text: the contract's numbers of the same names.
 const VALUE_BYTES: usize = 253_952;
@@ -55,13 +59,14 @@ pub fn turn_is_full() -> bool {
 const NO_VALUE: i32 = 1;
 const TOO_LARGE: i32 = 2;
 
-/// The prelude's way to write a value that plugin code sends: `write(value, another, answer)` gives
-/// the JSON text the language's serialization makes, `undefined` where that makes none, or
+/// The prelude's way to write a value that plugin code sends: `write(value, another, answer, tree)`
+/// gives the JSON text the language's serialization makes, `undefined` where that makes none, or
 /// [`NO_VALUE`] or [`TOO_LARGE`]; it throws nothing. `another`: the value goes to another plugin,
 /// so writing ends before the part with which it would be too long or too heavy ([`Scale`]), and
 /// many large answers in one delivery take about as long as so many of the most that may be sent.
 /// The host weighs it whole. `answer`: it is one to a call, whose parts count for the turn
-/// ([`TURN_ANSWERS`]), those before the one that was too much included.
+/// ([`TURN_ANSWERS`]), those before the one that was too much included. `tree`: it is one for a
+/// surface, which may have [`TREE_LEVELS`] instead of [`LEVELS`].
 ///
 /// The value is looked at twice, since a member may be written as what it is not: each member as
 /// it is reached ([`refused`]), then the text ([`scan`]). Both are native because a value may
@@ -70,7 +75,13 @@ pub fn writer<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
     let refused = refused(ctx)?;
     Function::new(
         ctx.clone(),
-        move |ctx: Ctx<'js>, value: Value<'js>, another: bool, answer: bool| -> Value<'js> {
+        move |ctx: Ctx<'js>,
+              value: Value<'js>,
+              another: bool,
+              answer: bool,
+              tree: bool|
+              -> Value<'js> {
+            let levels = if tree { TREE_LEVELS } else { LEVELS };
             let end = Rc::new(Cell::new(NO_VALUE));
             let scale = another.then(|| Scale {
                 answer,
@@ -79,7 +90,7 @@ pub fn writer<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
             let written = member(&ctx, refused, scale, &end)
                 .and_then(|member| ctx.json_stringify_replacer(value, member))
                 .and_then(|text| match text {
-                    Some(text) => Ok((scan(&text)?, text.into_value())),
+                    Some(text) => Ok((scan(&text, levels)?, text.into_value())),
                     None => Ok((None, Value::new_undefined(ctx.clone()))),
                 });
             match written {
@@ -391,10 +402,10 @@ fn characters(text: &Value<'_>) -> usize {
 }
 
 /// Why the host could not read `text`, a value as the serialization wrote it: [`NO_VALUE`] for a
-/// lone surrogate or more than [`LEVELS`] lists and objects one in another, and [`TOO_LARGE`] for
+/// lone surrogate or more than `levels` lists and objects one in another, and [`TOO_LARGE`] for
 /// more than [`PARTS`] values, every list, object and scalar, as the contract's strict reader
 /// counts them.
-fn scan(text: &rquickjs::String<'_>) -> rquickjs::Result<Option<i32>> {
+fn scan(text: &rquickjs::String<'_>, levels: u32) -> rquickjs::Result<Option<i32>> {
     let text = text.clone().to_cstring()?;
     let mut rest = text.as_bytes().iter();
     let (mut level, mut count) = (0, 1);
@@ -415,7 +426,7 @@ fn scan(text: &rquickjs::String<'_>) -> rquickjs::Result<Option<i32>> {
             }
             b'[' | b'{' => {
                 level += 1;
-                if level > LEVELS {
+                if level > levels {
                     return Ok(Some(NO_VALUE));
                 }
                 // The first part in it; a comma stands before each other.

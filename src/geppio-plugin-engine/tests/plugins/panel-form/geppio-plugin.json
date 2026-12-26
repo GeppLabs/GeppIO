@@ -1,0 +1,49 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.1",
+  "id": "acme.panel-form",
+  "name": {
+    "en": "Form",
+    "pt-BR": "Formulário"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "texts": {
+    "en": "texts/en.json",
+    "pt-BR": "texts/pt-br.json"
+  },
+  "capabilities": [
+    {
+      "name": "ui.widget",
+      "purpose": {
+        "en": "Shows a form.",
+        "pt-BR": "Mostra um formulário."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": [],
+  "contributes": {
+    "widgets": [
+      {
+        "name": "form",
+        "title": "form.title",
+        "category": "development",
+        "sizes": {
+          "min": {
+            "width": 320,
+            "height": 240
+          },
+          "default": {
+            "width": 480,
+            "height": 640
+          }
+        },
+        "regions": ["main", "sidebar"],
+        "view": "views/form.json"
+      }
+    ]
+  }
+}

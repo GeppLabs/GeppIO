@@ -209,9 +209,22 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
         "at most 262,144 bytes (messageSize), and the plugin's values at most 1,024 fields and \
          1,048,576 bytes (uiValues); one that is refused sets nothing"
     ));
-    assert!(before("on(surface: string,").contains("a widget, a panel or a status item"));
+    let on = before("on(surface: string,");
+    for said in [
+        "a widget, a panel or a status item",
+        "A name that the manifest does not have is not refused, and hears of nothing.",
+        "Set it while the module starts, or the first events are lost.",
+        "not its message, which may quote what the person wrote.",
+    ] {
+        assert!(on.contains(said), "{said}");
+    }
+    assert!(before("show(surface: string)").contains("Accepted does not say that it opened"));
     let render = before("render(surface: string,");
-    assert!(render.contains("closed, \"unavailable\""));
+    assert!(render.contains("While the surface is closed, as every widget and panel still is,"));
+    assert!(render.contains("what is asked for in two events has no order"));
+    assert!(
+        render.contains("One past 38 levels of lists and objects, or 65,520 values, is not sent")
+    );
     assert!(render.contains("at most 1,048,576 bytes (uiTrees)"));
     for refused in ["focus(surface: string,", "show(surface: string)"] {
         let when =

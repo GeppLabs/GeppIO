@@ -19,6 +19,7 @@ mod measure_areas;
 mod measure_drawing;
 mod misbehaving;
 mod pace;
+mod panel;
 mod refusals;
 mod rule;
 mod sharing;
