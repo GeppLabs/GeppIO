@@ -140,7 +140,7 @@ fn stranger(with_file: bool) -> (Vec<String>, Vec<String>, bool, usize) {
         let profile = Profile::unbound(disk.clone(), location).expect("a profile");
         let grants = GrantsFile::new(profile, None);
         setup.grants = grants
-            .load(&installed, Time::from_millis(WALL_MS))
+            .load(&installed, &Policy::open(), Time::from_millis(WALL_MS))
             .expect("the file reads");
         setup.file = Some(grants);
     }

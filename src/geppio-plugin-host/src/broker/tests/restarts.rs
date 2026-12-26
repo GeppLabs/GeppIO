@@ -27,7 +27,7 @@ fn settled(writer: &Writer<MemoryDisk>) {
 /// What a start over `file` begins from, when the plugins of `known` were installed before.
 fn over(file: &GrantsFile<MemoryDisk>, known: &[Installation]) -> Setup<MemoryDisk> {
     Setup {
-        grants: file.load(known, now().wall).unwrap(),
+        grants: file.load(known, &Policy::open(), now().wall).unwrap(),
         file: Some(file.clone()),
         known: known.to_vec(),
         ..setup(Policy::open())
@@ -126,7 +126,10 @@ fn nothing_taken_away_is_told_as_saved_while_the_file_was_not_read() {
     drop(granted(&file, &writer));
     let kept = disk.file(&path(tag)).unwrap();
     disk.write_file(&path(tag), b"{").unwrap();
-    assert!(file.load(&installed(), now().wall).is_err());
+    assert!(
+        file.load(&installed(), &Policy::open(), now().wall)
+            .is_err()
+    );
     let start = Setup {
         file: Some(file.clone()),
         known: installed(),
@@ -154,7 +157,9 @@ fn nothing_taken_away_is_told_as_saved_while_the_file_was_not_read() {
     assert_eq!(next.settle(now()), Saved::Written);
     assert_eq!(edges_on_disk(&disk, tag), 0);
     // Known from here on: nothing of it is left to come back.
-    let read = file.load(&installed(), now().wall).unwrap();
+    let read = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     assert_eq!(read.grants().count(), 0);
 }
 
@@ -299,7 +304,9 @@ fn a_plugin_whose_files_cannot_be_read_is_uninstalled_like_any_other() {
     assert_eq!(removed, Ok(Saved::Written));
     settled(&writer);
     assert_eq!((edges_on_disk(&disk, tag), data_files(&disk, tag)), (0, 0));
-    let read = file.load(&installed(), now().wall).unwrap();
+    let read = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     assert!(!read.advanced(&reader));
     let twice = broker.uninstall(reader.id(), DataChoice::Remove, now());
     assert_eq!(twice, Err(HostError::Unknown));
@@ -331,7 +338,9 @@ fn what_waits_to_be_saved_again_is_handed_over_as_the_host_goes() {
     assert_eq!(off, Ok(Saved::Queued));
     drop(release);
     settled(&writer);
-    let read = file.load(&installed(), now().wall).unwrap();
+    let read = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     assert!(!read.advanced(&installation(READER, 1)));
 }
 

@@ -438,7 +438,7 @@ impl<D: Disk> Control<'_, D> {
         &mut self,
         installation: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
     ) -> Result<Saved, HostError> {
         self.broker.install(installation, manifest, code, self.now)
     }
@@ -448,7 +448,7 @@ impl<D: Disk> Control<'_, D> {
         &mut self,
         installation: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
     ) -> Result<Saved, HostError> {
         self.broker
             .install_new(installation, manifest, code, self.now)
@@ -460,7 +460,7 @@ impl<D: Disk> Control<'_, D> {
         installation: InstallationId,
         after: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
     ) -> Result<Saved, HostError> {
         self.broker
             .update(installation, after, manifest, code, self.now)

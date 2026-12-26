@@ -10,8 +10,9 @@ use geppio_plugin_api::Name;
 use geppio_plugin_api::protocol::Event;
 use geppio_plugin_host::broker::{DataChoice, RETRY_FIRST_MS, Saved};
 use geppio_plugin_host::data_file::HANDOVER_MS;
+use geppio_plugin_host::grants_file::FileProblem;
 use geppio_plugin_host::testing::quiet;
-use geppio_plugin_host::{DataFiles, DataStore};
+use geppio_plugin_host::{DataFiles, DataStore, StoreError, StoreProblem};
 
 use super::stored::{both, granted, on_disk};
 use super::*;
@@ -69,6 +70,86 @@ fn the_host_is_dropped_before_the_last_flush() {
     assert_eq!(plugins.take().over, Some(Over::Ended));
 }
 
+/// A host over `folder` with something of each kind left for its end, once it was told what came
+/// before: an uninstall that the disk refused twice, and the second value of the reader. From here
+/// on the disk refuses every new file.
+fn with_writes_left(folder: &Folder) -> Plugins {
+    granted(folder);
+    let (plugins, clock) = (Plugins::default(), ManualClock::new(now()));
+    let rests = plugins.rests();
+    let start = folder.with(vec![plugin(READER, 1, true), plugin(STORE, 2, false)]);
+    started_at(&plugins, start, clock.clone(), |runtime| {
+        runtime.script(READER, keeps_twice);
+    });
+    while next_rest(&rests) == Next::Again {}
+    clock.pass(1_000, 0);
+    asked(&plugins, Message::Show(id(1)));
+    let left = Duration::from_millis(HANDOVER_MS - 1_000);
+    while next_rest(&rests) != Next::After(left) {}
+    folder.settle();
+    folder.disk.revive();
+    for nth in 1..=16 {
+        folder.disk.fail(Step::Create, nth);
+    }
+    let answer = asked(&plugins, Message::Uninstall(id(2), DataChoice::Keep));
+    assert!(matches!(answer, Answer::Saved(Saved::NotSaved(_))));
+    let delay = Duration::from_millis(RETRY_FIRST_MS);
+    while next_rest(&rests) != Next::After(delay) {}
+    plugins.take();
+    plugins
+}
+
+/// Whether `report` says that neither of the writes [`with_writes_left`] leaves reached the disk.
+fn both_refused(report: &Report) -> bool {
+    let data = StoreProblem {
+        installation: id(1),
+        error: StoreError::Write,
+    };
+    let grants = matches!(&report.grant_problems[..], [one]
+        if matches!(one.problem, FileProblem::NotSaved(_)));
+    grants && report.data_problems == [data]
+}
+
+/// The disk refuses what the host hands over as it goes, once nothing of the host is left.
+#[test]
+fn what_the_disk_refuses_of_the_last_writes_is_told_after_the_flush() {
+    let folder = Folder::new("refused");
+    let plugins = with_writes_left(&folder);
+    assert!(plugins.leave(Some(&folder.writer), PATIENCE));
+    let report = plugins.take();
+    assert!(both_refused(&report), "{report:?}");
+    assert_eq!((report.over, report.late), (Some(Over::Ended), false));
+}
+
+/// The same where the application goes on and starts another host.
+#[test]
+fn what_the_disk_refused_of_the_last_host_is_told_with_the_next() {
+    let folder = Folder::new("next");
+    let plugins = with_writes_left(&folder);
+    assert!(plugins.end(PATIENCE));
+    folder.settle();
+    folder.disk.revive();
+    started(&plugins, only(vec![plugin(READER, 1, false)]), |_| {});
+    let report = until(&plugins, |report| report.started.is_some());
+    assert!(both_refused(&report), "{report:?}");
+    assert!(plugins.end(PATIENCE));
+}
+
+/// Where no host ever ran, a write that is late is no plugin's.
+#[test]
+fn an_end_without_a_host_says_nothing_of_plugins() {
+    let folder = Folder::new("none");
+    let (release, held) = channel::<()>();
+    folder.writer.submit(ProfileFile::Preferences, move |_| {
+        let _ = held.recv();
+        Ok(())
+    });
+    let plugins = Plugins::default();
+    assert!(!plugins.leave(Some(&folder.writer), Duration::ZERO));
+    assert_eq!(plugins.take(), Report::default());
+    drop(release);
+}
+
 #[test]
 fn a_host_that_does_not_end_does_not_hold_the_exit() {
     let folder = Folder::new("late");
@@ -93,6 +174,7 @@ fn a_host_that_does_not_end_does_not_hold_the_exit() {
         "and no more: the writer has the rest"
     );
     assert_eq!(written.try_recv(), Ok(()), "the writer was flushed");
+    assert!(plugins.take().late, "which is told");
     // Asked and not over: nothing is sent, nothing waits again, and no other host starts.
     assert!(!plugins.running());
     let refused = plugins.send(Message::Show(id(1)));

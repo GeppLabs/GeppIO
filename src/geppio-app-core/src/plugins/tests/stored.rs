@@ -43,7 +43,7 @@ pub(super) fn granted(folder: &Folder) {
 pub(super) fn on_disk(folder: &Folder) -> GrantStore {
     let all: Vec<_> = both().into_iter().map(|p| p.installation).collect();
     let file = GrantsFile::new(folder.profile.clone(), None);
-    file.load(&all, now().wall).unwrap()
+    file.load(&all, &Policy::open(), now().wall).unwrap()
 }
 
 #[test]
@@ -61,6 +61,28 @@ fn grants_are_loaded_only_with_the_installed_list() {
     for plugin in both() {
         assert!(store.advanced(&plugin.installation));
     }
+}
+
+/// What the application lets nobody have now is out of the file with the start, and does not wait
+/// there for a start that allows it.
+#[test]
+fn what_the_policy_forbids_is_gone_with_the_start() {
+    let folder = Folder::new("closed");
+    granted(&folder);
+    let plugins = Plugins::default();
+    let start = Start {
+        policy: Policy::closed(),
+        ..folder.with(both())
+    };
+    started(&plugins, start, |_| {});
+    let told = until(&plugins, |report| report.started.is_some()).started;
+    // Unchanged: what the first install queued was there before the start looked.
+    let gone = matches!(told, Some(Saved::Written | Saved::Unchanged));
+    assert!(gone, "{told:?}");
+    let store = on_disk(&folder);
+    let kept = (store.grants().count(), store.advanced_modes().count());
+    assert_eq!(kept, (0, 0), "as the start told so");
+    assert!(plugins.leave(Some(&folder.writer), PATIENCE));
 }
 
 #[test]
@@ -81,6 +103,6 @@ fn an_unreadable_grants_file_is_kept_and_reported() {
     let kept = folder.disk.file(&folder.grants_file()).unwrap();
     assert_eq!(kept, broken);
     let file = GrantsFile::new(folder.profile.clone(), None);
-    let read = file.load(&[], now().wall);
+    let read = file.load(&[], &Policy::open(), now().wall);
     assert!(matches!(read, Err(HostError::Format(_))), "{read:?}");
 }

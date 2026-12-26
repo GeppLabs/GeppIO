@@ -44,13 +44,13 @@ cargo deny --locked check -W unmaintained
 | `src/geppio-fs` | The path authority: file names, paths, size limits, the data folder and the atomic file every stored file is written with. |
 | `src/geppio-format` | The strict reading rules every stored and exchanged JSON file follows: size, unique keys, depth, kind and version, typed records. |
 | `src/geppio-plugin-api` | The plugin contract: the manifest, the capability vocabulary, the protocol between plugins and the host, budgets. |
-| `src/geppio-plugin-host` | The plugin host: the grants the person gives plugins, their stored file, the activity log, the authority check, the broker every message of a plugin passes, and the lifecycle and budgets of instances behind a runtime trait. Nothing runs plugins yet. |
-| `src/geppio-plugin-engine` | The plugin engine: a JavaScript engine compiled to WebAssembly, precompiled and pinned by its hash, run one sandboxed instance per plugin. Not used by the application yet. |
+| `src/geppio-plugin-host` | The plugin host: the grants the person gives plugins, their stored file, the activity log, the authority check, the broker every message of a plugin passes, and the lifecycle and budgets of instances behind a runtime trait. |
+| `src/geppio-plugin-engine` | The plugin engine: a JavaScript engine compiled to WebAssembly, precompiled and pinned by its hash, run one sandboxed instance per plugin. The application holds it and loads it only for a plugin that is enabled; nothing installs one yet. |
 | `src/geppio-plugin-ui` | What a plugin's area looks like: its tree of components drawn with GeppUI. Not used by the application yet. |
 | `sdk` | The declaration file for plugin authors, generated from the plugin contract. |
 | `src/geppio-i18n` | The interface text: message ids, the English and pt-BR catalogs, messages with arguments, plural forms and dates. |
 | `src/geppio-core` | The product model, with no window and no I/O, and the stored formats. |
-| `src/geppio-app-core` | What the parts of the application's interface share: texts, questions, layers, small controls, and the plugins' thread, which nothing starts yet. |
+| `src/geppio-app-core` | What the parts of the application's interface share: texts, questions, layers, small controls, and the plugins' thread. |
 | `src/geppio` | The desktop application. |
 | `xtask` | The repository checks, and `bless`, which rewrites the model's recorded results. |
 | `uitest` | The runner of the application cases (`geppio-uitest`). |

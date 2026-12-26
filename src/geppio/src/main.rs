@@ -64,6 +64,9 @@ mod options;
 mod pairs_view;
 mod panels;
 mod plugins_panel;
+mod plugins_start;
+mod plugins_told;
+mod plugins_ui;
 mod prefs;
 mod presentations_view;
 mod projects_fs;
@@ -161,6 +164,7 @@ fn main() {
     let mut options = options;
     options.writes = options.profile.as_ref().and_then(writes::Writes::start);
     crash::install(
+        plugins_start::on_panic,
         options.profile.clone(),
         writes::writer(&options.writes).cloned(),
     );

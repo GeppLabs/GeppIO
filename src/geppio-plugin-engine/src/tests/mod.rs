@@ -4,9 +4,13 @@
 //! decides breaches itself, and disposes an instance after any.
 
 mod answers;
+mod broken;
+mod deepest;
 mod desk;
 mod hostile;
+mod measure;
 mod pace;
+mod packed;
 mod prelude;
 mod runtime;
 mod values;

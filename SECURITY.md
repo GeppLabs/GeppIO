@@ -25,6 +25,6 @@ A way past one of the boundaries the application keeps, for example:
 - a plugin reaching what its grants do not allow, learning about another plugin, or running outside its sandbox;
 - a stored file, a project file or a program's output that makes the application act beyond reading it;
 - the application reaching files or starting programs beyond what [docs/architecture/security.md](docs/architecture/security.md) allows (it allows, for example, the files the person picks, Git's temporary copies and the person's own shell);
-- the test-only automation channel, sample widgets or test hooks present in a released executable.
+- the test-only automation channel or sample widgets present in a released executable, or a test hook that acts without a disposable test profile.
 
 A problem that needs an attacker who already controls the person's account or machine is not a vulnerability of GeppIO, though a report that shows otherwise is welcome.

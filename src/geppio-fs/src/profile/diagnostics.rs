@@ -10,8 +10,9 @@ use super::{Profile, ProfileFolder};
 
 /// The data folder's diagnostics folder ([`ProfileFolder::Diagnostics`]), written from any
 /// thread: for a process that is ending (the crash report), whose failing thread may be the
-/// writer's own. It reaches nothing outside that folder: it creates, lists, inspects and
-/// removes files there, and nothing else ([`Profile::diagnostics`]).
+/// writer's own, and for what is noted there as the application runs. It reaches nothing outside
+/// that folder: it creates, lists, inspects and removes files there, and nothing else
+/// ([`Profile::diagnostics`]).
 #[derive(Clone)]
 pub struct Diagnostics<D: Disk = RealDisk> {
     /// A copy of the profile that writes from any thread; never handed out.

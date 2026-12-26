@@ -29,7 +29,7 @@ use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::{Json, StorageKey, limits};
 use serde::{Deserialize, Serialize};
 
-pub use store::{DataFiles, HANDOVER_MS, LARGE_BYTES, LARGE_HANDOVER_MS};
+pub use store::{DataFiles, DataProblems, HANDOVER_MS, LARGE_BYTES, LARGE_HANDOVER_MS};
 
 use crate::identity::Installation;
 use crate::service::DataFault;

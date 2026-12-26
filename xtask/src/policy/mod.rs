@@ -1,12 +1,13 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
 //! no I/O or clock, a plugin host that reads no clock and reaches the file system only through
-//! its grants file, record types that hold no value type of the JSON library, libraries that
-//! name no product and hold all their code in their own folders, Rust files that these checks
-//! read as the compiler does, messages of the interface said through the library's one way,
-//! paint priorities set only by the library's layer stack, the file of the project list named
-//! by its one module, and the absence of cargo configuration directories. The libraries' files
-//! are GeppUI's, beside the repository ([`crate::sibling`]).
+//! its grants file, an application that starts its plugins in one place, record types that hold
+//! no value type of the JSON library, libraries that name no product and hold all their code in
+//! their own folders, Rust files that these checks read as the compiler does, messages of the
+//! interface said through the library's one way, paint priorities set only by the library's layer
+//! stack, the file of the project list named by its one module, and the absence of cargo
+//! configuration directories. The libraries' files are GeppUI's, beside the repository
+//! ([`crate::sibling`]).
 
 mod containment;
 mod directions;
@@ -16,6 +17,7 @@ mod layers;
 mod libraries;
 mod lockfiles;
 mod manifests;
+mod plugins;
 mod projects;
 mod purity;
 mod readable;
@@ -139,6 +141,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(containment::check_source(path, text));
         violations.extend(purity::check_pure(path, text));
         violations.extend(host::check_host(path, text));
+        violations.extend(plugins::check_plugins(path, text));
         violations.extend(records::check_records(path, text));
     }
     violations.extend(purity::check_roots(inputs.rust_sources));

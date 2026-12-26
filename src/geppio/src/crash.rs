@@ -6,10 +6,10 @@
 //! diagnostics folder ([`geppio_fs::ProfileFolder::Diagnostics`]), which keeps at most [`KEEP`]
 //! reports.
 //!
-//! A panic on the plugins' thread is contained there and the application goes on ([`Effect`]). It
-//! shows no message, and its report is of another family ([`Report::plugins`]): it pushes out none
-//! of the application's, says nothing that was put together as the plugins ran, and is written for
-//! the first panic of each place in the code, at most [`PLACES`] in a run.
+//! A panic on a thread of the plugins ([`THREADS`]) is contained there and the application goes on
+//! ([`Effect`]). It shows no message, and its report is of another family ([`Report::plugins`]): it
+//! pushes out none of the application's, says nothing that was put together as the plugins ran, and
+//! is written for the first panic of each place in the code, at most [`PLACES`] in a run.
 use std::{
     backtrace::Backtrace,
     fmt::Write as _,
@@ -19,27 +19,27 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use geppio_app_core::plugins::THREAD_NAME;
 use geppio_fs::{AbsPath, Diagnostics, Disk, FileName, Kind, ListedName, Profile};
 
 use crate::i18n::{self, Msg};
+use crate::plugins_start::THREADS;
 
 /// Reports kept of each family; older ones are removed when a new one is written.
 const KEEP: usize = 10;
 
-/// The most reports of the plugins' thread in a run.
+/// The most reports of the plugins' threads in a run.
 const PLACES: usize = 4;
 
 const TITLE: &str = "GeppIO";
 
 /// Only the first panic of a run shows a message; every panic writes its report, but for those
-/// of the plugins' thread ([`Effect`]).
+/// of the plugins' threads ([`Effect`]).
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// A place in the code: its file and its line.
 type Place = (String, u32);
 
-/// The places where a panic of the plugins' thread wrote its report in this run.
+/// The places where a panic of the plugins' threads wrote its report in this run.
 static PLUGIN_PLACES: Mutex<Vec<Place>> = Mutex::new(Vec::new());
 
 /// What a panic does besides ending what it interrupts, by the thread it is on.
@@ -48,9 +48,9 @@ enum Effect {
     /// The application is in an unknown state: the queued writes are flushed, a report is
     /// written, and the first of a run tells the user.
     ReportAndMessage,
-    /// The first at its place on the plugins' thread, where it is contained: a report, this one of
-    /// them in the run, from 1. The user is told what became of the plugins by the interface, and
-    /// the application's one message is not spent.
+    /// The first at its place on a thread of the plugins, where it is contained: a report, this one
+    /// of them in the run, from 1. The user is told what became of the plugins by the interface,
+    /// and the application's one message is not spent.
     Report(usize),
     /// Another one there: nothing. A plugin that provokes one after another writes no file each
     /// time, and one of the host itself that comes after still leaves its trace, while fewer than
@@ -58,9 +58,9 @@ enum Effect {
     Nothing,
 }
 
-/// What a panic on `thread` at `place` does; `places` remembers those of the plugins' thread.
+/// What a panic on `thread` at `place` does; `places` remembers those of the plugins' threads.
 fn effect(thread: Option<&str>, place: Option<Place>, places: &Mutex<Vec<Place>>) -> Effect {
-    if thread != Some(THREAD_NAME) {
+    if !thread.is_some_and(|name| THREADS.contains(&name)) {
         return Effect::ReportAndMessage;
     }
     let place = place.unwrap_or_default();
@@ -77,7 +77,8 @@ fn place(location: &Location<'_>) -> Place {
 }
 
 /// Installs the panic hook. `profile` is the data folder in use, when there is one, and
-/// `writer` the writer of its files.
+/// `writer` the writer of its files. `first` is what cannot wait for a report: it is done before
+/// all else, on the thread that failed.
 ///
 /// Before the report is written, what the writer has queued is flushed, waiting at most
 /// [`crate::writes::CRASH_BOUND`]; when the failure is on the writer's own thread, the writer's
@@ -85,9 +86,14 @@ fn place(location: &Location<'_>) -> Place {
 /// flush is skipped and the report says so. The report itself is written from the failing
 /// thread, through the diagnostics folder's handle ([`Profile::diagnostics`]), the one write
 /// allowed off the writer's thread: the writer may be the thread that failed.
-pub fn install(profile: Option<Profile>, writer: Option<geppio_fs::Writer>) {
+pub fn install(
+    first: impl Fn() + Send + Sync + 'static,
+    profile: Option<Profile>,
+    writer: Option<geppio_fs::Writer>,
+) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        first();
         let thread = std::thread::current();
         let effect = effect(thread.name(), info.location().map(place), &PLUGIN_PLACES);
         if effect == Effect::Nothing {
@@ -189,14 +195,14 @@ struct Report {
     location: Option<String>,
     /// What became of the writes queued when it failed (`None`: no data folder).
     writes: Option<Writes>,
-    /// Which one of the plugins' thread it is in this run; `None` for the application's own.
+    /// Which one of the plugins' threads it is in this run; `None` for the application's own.
     plugins: Option<usize>,
     backtrace: String,
 }
 
 /// How the names of the application's reports begin.
 const APPLICATION: &str = "crash-";
-/// How those of the plugins' thread do.
+/// How those of the plugins' threads do.
 const PLUGINS: &str = "plugins-";
 
 /// What became of the queued writes before the report.
@@ -209,7 +215,7 @@ enum Writes {
     Busy,
     /// They were not all done within the bound.
     TimedOut,
-    /// The failure is on the plugins' thread: the application goes on, and so does the writer.
+    /// The failure is on a thread of the plugins: the application goes on, and so does the writer.
     GoesOn,
 }
 
@@ -238,7 +244,7 @@ impl Report {
         }
     }
 
-    /// Its file's name. Two of the plugins' thread may come in one second, the second the one that
+    /// Its file's name. Two of the plugins' threads may come in one second, the second the one that
     /// ends it, and none refuses the other.
     fn name(&self) -> String {
         let number = self.plugins.map(|number| format!("-{number}"));
@@ -280,8 +286,8 @@ fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 /// The message of a panic when it is text of the code itself, and what stands for it when it was
-/// put together as the code ran: on the plugins' thread that may hold words of a plugin, or that
-/// the person typed in one.
+/// put together as the code ran: on a thread of the plugins that may hold words of a plugin, or
+/// what the person typed in one.
 fn fixed_text(payload: &(dyn std::any::Any + Send)) -> String {
     let fixed = payload.downcast_ref::<&'static str>().copied();
     fixed.unwrap_or(LEFT_OUT).to_owned()
@@ -290,18 +296,29 @@ fn fixed_text(payload: &(dyn std::any::Any + Send)) -> String {
 /// See [`fixed_text`].
 const LEFT_OUT: &str = "left out: it was not a fixed text";
 
-fn now_seconds() -> u64 {
+/// The time of day, in seconds since the Unix epoch.
+pub(crate) fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Writes the report into the diagnostics folder (created when missing) and trims it; where
-/// it went. `None` when the folder or the file cannot be written.
 fn write<D: Disk>(diagnostics: &Diagnostics<D>, report: &Report) -> Option<AbsPath> {
-    let name = FileName::new(&report.name()).ok()?;
-    diagnostics.create(&name, report.text().as_bytes()).ok()?;
-    trim(diagnostics, report.family());
+    keep(diagnostics, report.family(), &report.name(), &report.text())
+}
+
+/// Writes `text` as the new file `name` of `family` into the diagnostics folder (created when
+/// missing) and trims the family; where it went. `None` when the folder or the file cannot be
+/// written.
+pub(crate) fn keep<D: Disk>(
+    diagnostics: &Diagnostics<D>,
+    family: &str,
+    name: &str,
+    text: &str,
+) -> Option<AbsPath> {
+    let name = FileName::new(name).ok()?;
+    diagnostics.create(&name, text.as_bytes()).ok()?;
+    trim(diagnostics, family, &name);
     diagnostics
         .path()
         .and_then(|folder| folder.join(&name))
@@ -309,8 +326,9 @@ fn write<D: Disk>(diagnostics: &Diagnostics<D>, report: &Report) -> Option<AbsPa
 }
 
 /// Removes the oldest reports of `family` beyond [`KEEP`], each only while it is the file listed.
-/// The names sort by time.
-fn trim<D: Disk>(diagnostics: &Diagnostics<D>, family: &str) {
+/// The names sort by time; `newest`, the one just written, stays whatever its name says, since the
+/// clock may have been set back.
+fn trim<D: Disk>(diagnostics: &Diagnostics<D>, family: &str, newest: &FileName) {
     let mut reports: Vec<FileName> = Vec::new();
     let _ = diagnostics.list(&mut |entry| {
         if let Ok(entry) = entry
@@ -318,13 +336,14 @@ fn trim<D: Disk>(diagnostics: &Diagnostics<D>, family: &str) {
             && let ListedName::Text(name) = entry.name
             && is_report(&name, family)
             && let Ok(name) = FileName::new(&name)
+            && name != *newest
         {
             reports.push(name);
         }
         true
     });
     reports.sort();
-    let excess = reports.len().saturating_sub(KEEP);
+    let excess = (reports.len() + 1).saturating_sub(KEEP);
     for name in reports.into_iter().take(excess) {
         if let Ok(Some(entry)) = diagnostics.entry(&name) {
             let _ = diagnostics.remove(&name, &entry.witness);
@@ -338,7 +357,7 @@ fn is_report(name: &str, family: &str) -> bool {
 
 /// `seconds` since the Unix epoch as UTC: `2026-12-04 18:30:05` when `readable`, else the
 /// file-name form `20261204-183005`.
-fn timestamp(seconds: u64, readable: bool) -> String {
+pub(crate) fn timestamp(seconds: u64, readable: bool) -> String {
     let (days, rest) = (seconds / 86_400, seconds % 86_400);
     let (hour, minute, second) = (rest / 3600, rest % 3600 / 60, rest % 60);
     let (year, month, day) = civil_from_days(days);
@@ -367,6 +386,9 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
     let year = year_of_era + era * 400 + u64::from(month <= 2);
     (year, month, day)
 }
+
+#[cfg(all(test, windows))]
+mod stack_tests;
 
 #[cfg(test)]
 mod tests {
@@ -438,8 +460,10 @@ mod tests {
     fn a_panic_on_the_plugins_thread_shows_no_crash_message() {
         let places = Mutex::default();
         for line in 0..2 * PLACES as u32 {
-            let effect = effect(Some(THREAD_NAME), at("engine.rs", line), &places);
-            assert_ne!(effect, Effect::ReportAndMessage);
+            for thread in THREADS {
+                let effect = effect(Some(thread), at("engine.rs", line), &places);
+                assert_ne!(effect, Effect::ReportAndMessage);
+            }
         }
         // Any other thread's does, also after one there.
         for thread in [None, Some("main"), Some(geppio_fs::writer::THREAD)] {
@@ -454,17 +478,18 @@ mod tests {
     fn the_first_panic_of_each_place_writes_a_report() {
         let places = Mutex::default();
         let does = |thread, place| effect(Some(thread), place, &places);
+        let [plugins, ticker] = THREADS;
         let first = does("main", at("engine.rs", 1));
         assert_eq!(first, Effect::ReportAndMessage, "and it does not count");
-        assert_eq!(does(THREAD_NAME, at("engine.rs", 1)), Effect::Report(1));
+        assert_eq!(does(plugins, at("engine.rs", 1)), Effect::Report(1));
         for _ in 0..100 {
-            assert_eq!(does(THREAD_NAME, at("engine.rs", 1)), Effect::Nothing);
+            assert_eq!(does(plugins, at("engine.rs", 1)), Effect::Nothing);
         }
-        assert_eq!(does(THREAD_NAME, at("host.rs", 1)), Effect::Report(2));
-        assert_eq!(does(THREAD_NAME, at("engine.rs", 2)), Effect::Report(3));
-        assert_eq!(does(THREAD_NAME, None), Effect::Report(4));
+        assert_eq!(does(plugins, at("host.rs", 1)), Effect::Report(2));
+        assert_eq!(does(ticker, at("engine.rs", 2)), Effect::Report(3));
+        assert_eq!(does(plugins, None), Effect::Report(4));
         // As many as may be in a run.
-        assert_eq!(does(THREAD_NAME, at("engine.rs", 3)), Effect::Nothing);
+        assert_eq!(does(plugins, at("engine.rs", 3)), Effect::Nothing);
     }
 
     #[test]

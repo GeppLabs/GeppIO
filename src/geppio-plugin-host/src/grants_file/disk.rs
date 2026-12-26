@@ -5,7 +5,8 @@
 //! anywhere): an absent file is an empty store; a file that cannot be read (too large, a link
 //! or hard link, not the format, an invalid grant) is an error, and the file is then kept as
 //! it is: this `GrantsFile` never writes over it. What the file holds for installations the
-//! host no longer has is dropped as it is read. [`GrantsFile::save`] reads the store's bytes
+//! host no longer has, and what the hosting app's policy forbids, is dropped as it is read.
+//! [`GrantsFile::save`] reads the store's bytes
 //! back by the same rules first, so it never writes a file the reader would refuse, then hands
 //! them to the writer, which keeps only the newest content queued; on its thread the write
 //! replaces the file atomically (staged, flushed, renamed over and read back,
@@ -34,6 +35,7 @@ use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Witness, 
 
 use super::problems::{FileProblem, Problems};
 use super::{FORMAT, decode, encode, read};
+use crate::authority::Policy;
 use crate::error::HostError;
 use crate::grant::GrantStore;
 use crate::identity::Installation;
@@ -113,10 +115,17 @@ impl<D: Disk> GrantsFile<D> {
     /// times later than `now` are brought back to `now`, and only what concerns `installed`,
     /// the plugins that were installed before the start, is kept
     /// ([`GrantStore::retain_installed`]): grants and advanced modes never come back with a
-    /// plugin installed again. On an error the file is kept as it is and [`GrantsFile::save`]
-    /// refuses to write until a later load reads it.
-    pub fn load(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
-        let loaded = self.read_file(installed, now);
+    /// plugin installed again. Of that, only what `policy` allows is kept
+    /// ([`GrantStore::retain_allowed`]): what it forbids does not wait in the file for a policy
+    /// that allows it. On an error the file is kept as it is and [`GrantsFile::save`] refuses to
+    /// write until a later load reads it.
+    pub fn load(
+        &self,
+        installed: &[Installation],
+        policy: &Policy,
+        now: Time,
+    ) -> Result<GrantStore, HostError> {
+        let loaded = self.read_file(installed, policy, now);
         if let Err(error) = &loaded {
             self.problems.push(FileProblem::Unreadable(error.clone()));
         }
@@ -144,7 +153,12 @@ impl<D: Disk> GrantsFile<D> {
         }
     }
 
-    fn read_file(&self, installed: &[Installation], now: Time) -> Result<GrantStore, HostError> {
+    fn read_file(
+        &self,
+        installed: &[Installation],
+        policy: &Policy,
+        now: Time,
+    ) -> Result<GrantStore, HostError> {
         let mut seen = lock(&self.seen);
         *seen = Seen {
             asked: seen.asked,
@@ -158,6 +172,7 @@ impl<D: Disk> GrantsFile<D> {
             Ok(Some(contents)) => {
                 let mut store = decode(&contents.bytes, now)?;
                 store.retain_installed(installed, now);
+                store.retain_allowed(policy, now);
                 seen.expect = Some(Expect::Unchanged(contents.witness));
                 seen.confirmed = Some(contents.bytes);
                 Ok(store)

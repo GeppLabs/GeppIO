@@ -86,7 +86,8 @@ const RULE: &str = "it reads no clock and reaches no environment, process, netwo
                     standard stream, and only `grants_file/` and `data_file/` reach the file \
                     system (docs/architecture/crates.md)";
 
-fn is_test_file(path: &str) -> bool {
+/// Whether the file at `path` holds tests only, by its name or its folder's.
+pub(super) fn is_test_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
     path.contains("/tests/") || name == "tests.rs" || name.ends_with("_tests.rs")
 }

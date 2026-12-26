@@ -21,6 +21,11 @@ geppio-core.workspace = true
 geppio-i18n.workspace = true
 geppio-fs.workspace = true
 geppio-platform.workspace = true
+# What the plugins' thread is started with: the plugins, what the application allows them, and
+# the engine that runs them.
+geppio-plugin-api.workspace = true
+geppio-plugin-engine.workspace = true
+geppio-plugin-host.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 serde.workspace = true

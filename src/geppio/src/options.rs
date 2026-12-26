@@ -18,6 +18,8 @@ pub struct Options {
     /// The writer of the data folder, started by `main` once the profile is known; `None`
     /// without a data folder and in view tests.
     pub writes: Option<crate::writes::Writes>,
+    /// The plugins the application has. No build has one: nothing installs a plugin yet.
+    pub plugins: crate::plugins_start::Had,
     pub theme: Option<ThemeName>,
     /// Emulated zoom for 125% comparisons on a 100% display.
     pub zoom: f32,
@@ -209,6 +211,7 @@ impl Options {
             samples: get("GEPPIO_TEST_SAMPLES").as_deref() == Some("1"),
             profile: Some(test_profile),
             writes: None,
+            plugins: Default::default(),
         }
     }
 
@@ -345,6 +348,33 @@ mod tests {
 
     fn path(profile: &Option<Profile>) -> Option<&str> {
         profile.as_ref().map(|profile| profile.path().as_str())
+    }
+
+    /// Whatever its environment asks of a launch, in test mode or not, it has no plugin: only a
+    /// build that records the ones the person installed will.
+    #[test]
+    fn nothing_in_the_environment_gives_the_application_a_plugin() {
+        let disk = disk();
+        let asked = std::cell::Cell::new(0);
+        for test in [
+            None,
+            Some(r"C:\Temp\geppio-test-a"),
+            Some(r"C:\Temp\project"),
+        ] {
+            let every = |name: &str| {
+                asked.set(asked.get() + 1);
+                let value = match name {
+                    "APPDATA" => APP_DATA,
+                    "GEPPIO_TEST_PROFILE" => return test.map(str::to_owned),
+                    "GEPPIO_TEST_PROJECT" => r"C:\Temp\geppio-test-a-project",
+                    _ => "1",
+                };
+                Some(value.to_owned())
+            };
+            let options = Options::from_env(every, Path::new(r"C:\Temp"), &disk);
+            assert_eq!(options.plugins, crate::plugins_start::Had::default());
+        }
+        assert!(asked.get() > 10, "the hooks were read");
     }
 
     #[test]

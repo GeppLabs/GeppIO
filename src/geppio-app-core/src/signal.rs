@@ -31,6 +31,30 @@ impl Signal {
     pub fn wait(self: &Arc<Self>) -> Wait {
         Wait(self.clone())
     }
+
+    /// Holds this thread until the signal is marked, at most `patience`; whether it was. For a
+    /// test that waits for a thread, without a task.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold(self: &Arc<Self>, patience: std::time::Duration) -> bool {
+        struct Unpark(std::thread::Thread);
+        impl std::task::Wake for Unpark {
+            fn wake(self: Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+        let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+        let mut cx = std::task::Context::from_waker(&waker);
+        let mut wait = self.wait();
+        let late = std::time::Instant::now() + patience;
+        while Pin::new(&mut wait).poll(&mut cx).is_pending() {
+            let left = late.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            std::thread::park_timeout(left);
+        }
+        true
+    }
 }
 
 /// The future of [`Signal::wait`].

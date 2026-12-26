@@ -6,10 +6,12 @@
 //! wakes it, or the first moment something is due, if any. Nothing else does: no interval, no
 //! question asked again and again.
 //!
-//! It ends when it is asked to, before anything else a cycle does, or on a panic. Either way
-//! the host is dropped first (its plugins stopped, their data handed to the writer), and only
-//! then does the thread say it is over, together with how it ended: whoever hears that finds
-//! the host gone.
+//! It ends when it is asked to, before anything else a cycle does, on a panic, or once the runtime
+//! can run nothing any more. Either way the host is dropped first (its plugins stopped, their data
+//! handed to the writer), and only then does the thread say it is over, together with how it ended:
+//! whoever hears that finds the host gone. The end may be asked while it starts too: it is looked
+//! at once the earlier writes are done, once the runtime is made and before each plugin is
+//! installed, so whoever leaves waits for one of those steps and not for the rest of them.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -107,49 +109,77 @@ pub(super) fn host<R: PluginRuntime, D: Disk>(
     {
         return Over::WritesLate;
     }
+    let mut came = Vec::new();
+    if leaves(seat, &mut came) {
+        return Over::Ended;
+    }
     match runtime() {
+        Ok(_) if leaves(seat, &mut came) => Over::Ended,
         Ok((runtime, clock)) => {
             let numbers = Arc::clone(&seat.numbers);
             let (cycle, installed) = Cycle::open(start, (wake, numbers), runtime, clock);
-            drive(cycle, installed, seat)
+            seat.out.follow(cycle.lists());
+            drive(cycle, installed, came, seat)
         }
         Err(problem) => Over::NoRuntime(problem),
     }
 }
 
-/// Installs `installed` and runs cycles until the end is asked, then drops the host.
+/// Whether the end was asked before there is a host, and none is needed for it: of the messages
+/// that came, which go to `came`, none changes for good what is stored
+/// ([`Message::lasts`](super::Message)). None is sent after the end was asked.
+fn leaves(seat: &Seat, came: &mut Vec<Letter>) -> bool {
+    if !seat.fate.asked() {
+        return false;
+    }
+    came.extend(seat.inbox.try_iter());
+    let lasts = |letter: &Letter| matches!(letter, Letter::Message(one) if one.message.lasts());
+    !came.iter().any(lasts)
+}
+
+/// Installs `installed` and runs cycles until the end is asked, or the runtime is broken, then
+/// drops the host. The letters of `came` are read first.
 fn drive<R: PluginRuntime, D: Disk>(
     mut cycle: Cycle<R, D>,
     installed: Vec<Installed>,
+    came: Vec<Letter>,
     seat: &Seat,
 ) -> Over {
     let ran = catch_unwind(AssertUnwindSafe(|| {
-        cycle.install(installed, &seat.out);
-        rounds(&mut cycle, seat);
+        cycle.install(installed, seat);
+        rounds(&mut cycle, came, seat)
     }));
     // Dropped here, never while unwinding: the drop hands plugins' data over, and a second
     // panic there would then abort the process.
     let dropped = catch_unwind(AssertUnwindSafe(move || drop(cycle)));
-    if ran.is_ok() && dropped.is_ok() {
-        Over::Ended
-    } else {
-        Over::Panicked
+    match ran {
+        Ok(over) if dropped.is_ok() => over,
+        _ => Over::Panicked,
     }
 }
 
-fn rounds<R: PluginRuntime, D: Disk>(cycle: &mut Cycle<R, D>, seat: &Seat) {
-    let mut first = None;
+fn rounds<R: PluginRuntime, D: Disk>(
+    cycle: &mut Cycle<R, D>,
+    mut came: Vec<Letter>,
+    seat: &Seat,
+) -> Over {
+    let mut over = Over::Ended;
     while !seat.fate.asked() {
-        let next = cycle.turn(first.take(), seat);
+        let next = cycle.turn(came.drain(..), seat);
+        if cycle.broken() {
+            over = Over::Panicked;
+            break;
+        }
         #[cfg(test)]
         seat.out.rests(next);
         match sleep(next, &seat.inbox) {
-            Ok(letter) => first = letter,
+            Ok(letter) => came.extend(letter),
             // Nobody is left to send anything.
             Err(RecvError) => break,
         }
     }
-    cycle.close(first, seat);
+    cycle.close(came, seat);
+    over
 }
 
 /// Waits as `next` says; the letter that ended the wait, if one did.

@@ -137,6 +137,8 @@ pub enum EndReason {
     Narrowed,
     /// An update changed a purpose the person saw: it waits for a confirmation.
     Waiting,
+    /// The hosting app's policy forbade it as the grants file was read.
+    Policy,
 }
 
 /// A grant that stopped counting: the broker ends what it allowed in flight.

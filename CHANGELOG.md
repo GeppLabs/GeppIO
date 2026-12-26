@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.109
+
+- The part of GeppIO that runs plugins is now inside the application, before any plugin can be installed: the executable grows by 3.3 MB. What it shows does not change, and without a plugin every stored file is read and written as before.
+- That part is kept compressed in the executable, and is unpacked, checked and loaded only when there is a plugin that is enabled. There is still no way to install one, so nothing is unpacked, and GeppIO starts, works and uses memory as before.
+- Until GeppIO has the screens where a person approves what a plugin may do, a plugin can do nothing that needs approval. What the file with the permissions says beyond that was approved by nobody, and is taken out of it when plugins start.
+- When something of the plugins fails and no screen can say it yet, GeppIO notes it in its diagnostics folder, when that can be written and, as GeppIO closes, when there is time for it: permissions or a plugin's data that could not be read or saved, a plugin that was refused, or why none runs. The notes hold nothing that a plugin or a person wrote, the ten most recent files are kept, and nothing is sent anywhere.
+
 ## 0.2.0-beta.108
 
 - GeppIO builds with GeppUI 0.1.8, which changes some of its controls. The next points say what you see; no text changes, and every stored file is read and written as before.

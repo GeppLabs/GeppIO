@@ -267,6 +267,12 @@ pub trait PluginRuntime {
 
     /// Stops an instance at once and frees what it holds.
     fn stop(&mut self, instance: Self::Instance);
+
+    /// Whether a defect of the runtime itself keeps it from running anything any more, whatever
+    /// plugin is started: whoever drives the host then ends it.
+    fn broken(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

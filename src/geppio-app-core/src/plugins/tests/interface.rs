@@ -2,12 +2,15 @@
 //! taken, always the latest; what the person did is as old as it is, whatever it waited; and what
 //! was shown ends with the host.
 
+use std::collections::BTreeSet;
+
 use geppio_plugin_api::protocol::{Event, UiEvent, UiHappened};
 use geppio_plugin_api::view::{NodeKey, Target};
 use geppio_plugin_api::{ApiLevel, Capability, SurfaceName, Texts, Tree, limits};
 use geppio_plugin_host::broker::{Act, Edition, Give, InterfaceChange, Placement, Saved};
+use geppio_plugin_host::grants_file::{FileProblem, Reported};
 use geppio_plugin_host::testing;
-use geppio_plugin_host::{HostError, Lifetime};
+use geppio_plugin_host::{HostError, Lifetime, StoreError, StoreProblem};
 
 use super::super::cycle::Cycle;
 use super::cycle::{Alone, opened};
@@ -33,7 +36,7 @@ fn agents() -> Installed {
     Installed {
         installation: Installation::new(plugin, id(3)),
         manifest: manifest::parse(text.as_bytes()).unwrap(),
-        code: Vec::new(),
+        code: Arc::default(),
         enabled: true,
     }
 }
@@ -231,7 +234,7 @@ fn taking_the_last_wakes_the_thread_for_the_rest() {
         say.send(matches!(letter, Ok(Letter::Wake))).unwrap();
         Over::Ended
     };
-    plugins.spawn(Builder::new(), work).unwrap();
+    plugins.spawn(Builder::new(), true, work).unwrap();
     left.recv_timeout(PATIENCE).unwrap();
     assert_eq!(plugins.take().interface.len(), 1);
     // Longer than the thread itself waits, which then says that nothing came.
@@ -322,6 +325,64 @@ fn what_asks_for_attention_is_not_followed_late() {
     assert_eq!(*first, cleared, "it says how things are, however late");
     let left = limits::UI_ACT_MS - 1_000;
     assert!((1..=left).contains(left_ms), "{left_ms} ms");
+}
+
+/// Where nothing shows a plugin, what one drew stays with the host and nobody is woken because one
+/// moved: that is there when something else is told.
+#[test]
+fn where_nothing_shows_a_plugin_only_what_is_to_be_acted_on_wakes() {
+    let out = Out::default();
+    out.restart(false);
+    let signal = out.changed();
+    let moved = || Report {
+        changed: BTreeSet::from([id(1)]),
+        waited: Duration::from_millis(1),
+        ..Report::default()
+    };
+    out.put(moved());
+    assert!(!signal.hold(Duration::ZERO), "woken because one moved");
+    assert!(!out.takes_interface() && !out.take(Instant::now()).1);
+    let failed = HostError::Unknown;
+    let news = [
+        Report {
+            answers: vec![(RequestNo(1), Answer::Done)],
+            ..moved()
+        },
+        Report {
+            started: Some(Saved::Unchanged),
+            ..moved()
+        },
+        Report {
+            refused: vec![(id(1), failed.clone())],
+            ..moved()
+        },
+        Report {
+            grant_problems: vec![Reported {
+                problem: FileProblem::NotSaved(failed),
+                times: 1,
+            }],
+            ..moved()
+        },
+        Report {
+            data_problems: vec![StoreProblem {
+                installation: id(1),
+                error: StoreError::Write,
+            }],
+            ..moved()
+        },
+    ];
+    for one in news {
+        out.put(moved());
+        out.put(one.clone());
+        assert!(signal.hold(Duration::ZERO), "{one:?}");
+        assert_eq!(out.take(Instant::now()).0, one, "and what waited with it");
+    }
+    out.end(Over::Ended, || {});
+    assert!(signal.hold(Duration::ZERO), "the end");
+    // The next start may be shown.
+    out.restart(true);
+    out.put(moved());
+    assert!(signal.hold(Duration::ZERO) && out.takes_interface());
 }
 
 #[test]

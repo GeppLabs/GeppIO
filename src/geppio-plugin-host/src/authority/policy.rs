@@ -6,6 +6,7 @@ use geppio_plugin_api::protocol::DenyReason;
 use geppio_plugin_api::{Capability, Tier};
 
 use super::Need;
+use crate::grant::Subject;
 
 /// Whether the open workspace is trusted. The trust model itself is a later version's; until
 /// then nothing is trusted unless the host says so.
@@ -27,18 +28,14 @@ pub enum TrustNeed {
     Workspace,
 }
 
-/// The hosting app's policy: it can only take authority away. The default takes nothing.
+/// The hosting app's policy: it can only take authority away. There is no default: whoever makes
+/// one says whether it takes nothing ([`Policy::open`]) or everything a grant could give
+/// ([`Policy::closed`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Policy {
     pub(super) deny: Vec<Capability>,
     pub(super) advanced: bool,
     pub(super) edges: bool,
-}
-
-impl Default for Policy {
-    fn default() -> Policy {
-        Policy::open()
-    }
 }
 
 impl Policy {
@@ -48,6 +45,16 @@ impl Policy {
             deny: Vec::new(),
             advanced: true,
             edges: true,
+        }
+    }
+
+    /// The policy that leaves plugins only what each has without a grant.
+    pub fn closed() -> Policy {
+        let asked = Capability::ALL.iter().filter(|one| !one.implicit());
+        Policy {
+            deny: asked.copied().collect(),
+            advanced: false,
+            edges: false,
         }
     }
 
@@ -75,6 +82,14 @@ impl Policy {
     /// Whether it lets plugins use `capability`.
     pub fn allows(&self, capability: Capability) -> bool {
         !self.deny.contains(&capability) && (self.advanced || capability.tier() != Tier::Advanced)
+    }
+
+    /// Whether it lets plugins hold a grant for `subject`.
+    pub fn allows_subject(&self, subject: &Subject) -> bool {
+        match subject {
+            Subject::Capability(capability) => self.allows(*capability),
+            Subject::Edge(_) => self.edges,
+        }
     }
 
     /// Whether it lets plugins turn advanced mode on.

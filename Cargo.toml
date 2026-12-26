@@ -20,7 +20,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.108"
+version = "0.2.0-beta.109"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -52,6 +52,7 @@ geppio-app-core = { path = "src/geppio-app-core" }
 geppio-format = { path = "src/geppio-format" }
 geppio-plugin-api = { path = "src/geppio-plugin-api" }
 geppio-plugin-host = { path = "src/geppio-plugin-host" }
+geppio-plugin-engine = { path = "src/geppio-plugin-engine" }
 geppio-i18n = { path = "src/geppio-i18n" }
 geppio-platform = { path = "src/geppio-platform" }
 geppio-fs = { path = "src/geppio-fs" }
@@ -62,6 +63,9 @@ alacritty_terminal = { version = "=0.26.0", default-features = false }
 # src/geppio-plugin-engine/module), no system interface, no component model, no threads, no
 # garbage-collected proposals, no cache, profiling or debugger support.
 wasmtime = { version = "=48.0.12", default-features = false, features = ["runtime", "std"] }
+# The plugin engine's module, kept compressed in the executable: compressed by the engine
+# crate's build script, unpacked when the engine loads.
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

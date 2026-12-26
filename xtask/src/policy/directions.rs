@@ -35,6 +35,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
         &[
             "geppio-platform",
             ENGINE_RUNTIME,
+            "miniz_oxide",
             "geppio-plugin-host",
             "geppio-plugin-api",
             "geppio-fs",
@@ -77,6 +78,9 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "geppio-platform",
             "geppio-fs",
             "geppio-core",
+            "geppio-plugin-api",
+            "geppio-plugin-host",
+            ENGINE,
             "gpui",
             "gpui_platform",
             "serde",

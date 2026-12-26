@@ -20,11 +20,14 @@ wasmtime.workspace = true
 geppio-plugin-host.workspace = true
 # The contract's limits (a frame, a bundle) and the budgets of a launch.
 geppio-plugin-api.workspace = true
+# Unpacks the embedded module as an engine loads.
+miniz_oxide.workspace = true
 
-# The build script checks that the embedded module is the pinned one (its SHA-256, by the
-# system's library), so a build never embeds another.
+# The build script checks that the module is the pinned one (its SHA-256, by the system's
+# library), so a build never embeds another, and packs it.
 [build-dependencies]
 geppio-platform.workspace = true
+miniz_oxide.workspace = true
 
 # The broker the integration tests drive the engine with runs on the in-memory disk, on a
 # clock the tests set by hand.

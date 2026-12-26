@@ -11,8 +11,8 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
 | `projects.json` | `geppio-projects` | 1 | the data folder | 4 MiB |
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
-| `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written by nothing yet) | 3 MiB |
-| `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written by nothing yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
+| `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written only while plugins run, and nothing installs one yet) | 3 MiB |
+| `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written only while plugins run, and nothing installs one yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
 | `geppio-plugin.json` | `geppio-plugin` | 1 | a plugin's folder (exchanged; read by nothing yet) | 64 KiB |
@@ -205,7 +205,7 @@ A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header 
 
 ## Plugin grants
 
-`plugin-grants.json` holds the grants the person gave plugins until revoked and the plugin installations whose advanced mode is on (`src/geppio-plugin-host/src/grants_file/`; what grants mean is in [plugins](plugins.md#grants)). Grants given once or for the session are never stored. No plugin can read it. Nothing in the application reads or writes it yet.
+`plugin-grants.json` holds the grants the person gave plugins until revoked and the plugin installations whose advanced mode is on (`src/geppio-plugin-host/src/grants_file/`; what grants mean is in [plugins](plugins.md#grants)). Grants given once or for the session are never stored. No plugin can read it. The application reads it as it starts the plugins, and takes out of it for good what its policy of the moment lets nobody give ([plugins](plugins.md#time-and-the-plugins-thread)); without a plugin that is enabled it neither reads nor writes it, and nothing installs one yet.
 
 ```json
 {"kind":"geppio-plugin-grants","version":1,
@@ -234,7 +234,7 @@ At most 1,024 grants in all; the largest file that many grants make, every id, n
 
 ## A plugin's own data
 
-`plugin-data/<name>.json` holds the data one plugin installation keeps with `geppio.storage` (`src/geppio-plugin-host/src/data_file/`; what a plugin may keep is in [plugin API](plugin-api.md#protocol)). The application does not write it yet: nothing in it runs plugins.
+`plugin-data/<name>.json` holds the data one plugin installation keeps with `geppio.storage` (`src/geppio-plugin-host/src/data_file/`; what a plugin may keep is in [plugin API](plugin-api.md#protocol)). Only a plugin that runs has one, and nothing installs one yet.
 
 ```json
 {"kind":"geppio-plugin-data","version":1,
@@ -326,4 +326,6 @@ The preferences are lenient: a new optional field with a default may be added wi
 
 ## Diagnostics
 
-When the application hits an unexpected error it writes `diagnostics/crash-<UTC time>.txt` in the data folder: version, time, thread, the error message, its source location, what became of the writes queued then (flushed first, waiting at most 2 seconds; not flushed when the error is on the writer's thread, the writer's queue is locked at that moment, or the wait runs out) and a backtrace. It holds no file contents. The ten most recent reports are kept. An error on the plugins' thread is contained there and the application goes on, with no message to the person and without flushing the writes. Its report is `diagnostics/plugins-<UTC time>-<number>.txt`, the first of each place in the code and at most four in a run, and the ten most recent of these are kept apart, so they push out none of the others; the error message is in it only when it is a fixed text of the code, since one put together as a plugin ran could hold what the plugin or the person wrote. Nothing is sent anywhere.
+When the application hits an unexpected error it writes `diagnostics/crash-<UTC time>.txt` in the data folder: version, time, thread, the error message, its source location, what became of the writes queued then (flushed first, waiting at most 2 seconds; not flushed when the error is on the writer's thread, the writer's queue is locked at that moment, or the wait runs out) and a backtrace. It holds no file contents. The ten most recent reports are kept. An error on the plugins' thread, or on the one that counts the time of their code, is contained there and the application goes on, with no message to the person and without flushing the writes. Its report is `diagnostics/plugins-<UTC time>-<number>.txt`, the first of each place in the code and at most four in a run, and the ten most recent of these are kept apart, so they push out none of the others; the error message is in it only when it is a fixed text of the code, since one put together as a plugin ran could hold what the plugin or the person wrote. Nothing is sent anywhere.
+
+What is missing of the plugins while the application goes on (grants or a plugin's own data that could not be read or saved, a plugin refused, why none runs) is noted in `diagnostics/plugin-notes-<UTC time>-<process id>-<number>.txt`: the version, the time and fixed texts, with the plugins' installation ids and nothing that a plugin or the person wrote. A run notes each thing once, in a new file with all it noted before; what could not be written is in the next one, and what the plugins' thread told last, what the disk refused of the last writes and that some were late are noted as the application ends, when the 2 seconds it takes at most leave time for it. The ten most recent files are kept, and always the one just written, apart from the reports.

@@ -15,8 +15,20 @@ pub(super) fn opened(start: Start<MemoryDisk>) -> Cycle<MemoryRuntime, MemoryDis
     let clock = ManualClock::new(now()).boxed();
     let nothing = (Wake::default(), Arc::default());
     let (mut cycle, installed) = Cycle::open(start, nothing, MemoryRuntime::new(), clock);
-    cycle.install(installed, &Out::default());
+    cycle.install(installed, &seat(&Arc::default()).1);
     cycle
+}
+
+/// The place of a thread that is not there, and what sends it letters.
+pub(super) fn seat(numbers: &Arc<Numbers>) -> (SyncSender<Letter>, Seat) {
+    let (letters, inbox) = sync_channel(INBOX);
+    let seat = Seat {
+        inbox,
+        out: Arc::default(),
+        fate: Arc::default(),
+        numbers: Arc::clone(numbers),
+    };
+    (letters, seat)
 }
 
 /// A thread's work without the thread.
@@ -45,14 +57,8 @@ impl Alone {
         set_up(&runtime);
         let nothing = (Wake::default(), Arc::clone(numbers));
         let (mut cycle, installed) = Cycle::open(only(installed), nothing, runtime, clock.boxed());
-        let (letters, inbox) = sync_channel(INBOX);
-        let seat = Seat {
-            inbox,
-            out: Arc::default(),
-            fate: Arc::default(),
-            numbers: Arc::clone(numbers),
-        };
-        cycle.install(installed, &seat.out);
+        let (letters, seat) = seat(numbers);
+        cycle.install(installed, &seat);
         Alone {
             cycle,
             clock,

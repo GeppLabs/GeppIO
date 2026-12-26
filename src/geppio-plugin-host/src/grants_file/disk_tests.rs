@@ -11,8 +11,9 @@ use geppio_fs::{FsError, Profile, ProfileFile, Writer};
 
 use super::tests::sample;
 use super::*;
+use crate::authority::Policy;
 use crate::fixtures::*;
-use crate::grant::Lifetime;
+use crate::grant::{Lifetime, Subject};
 use crate::time::Time;
 
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
@@ -81,7 +82,11 @@ fn grants_survive_a_restart() {
     let disk = disk("restart");
     let first = grants(&disk, "restart");
     assert_eq!(
-        first.load(&installed(), now()).unwrap().grants().count(),
+        first
+            .load(&installed(), &Policy::open(), now())
+            .unwrap()
+            .grants()
+            .count(),
         0,
         "no file: no grant"
     );
@@ -90,7 +95,9 @@ fn grants_survive_a_restart() {
         disk.file(&file("restart")).unwrap(),
         encode(&sample()).unwrap().into_bytes()
     );
-    let next = grants(&disk, "restart").load(&installed(), now()).unwrap();
+    let next = grants(&disk, "restart")
+        .load(&installed(), &Policy::open(), now())
+        .unwrap();
     assert_eq!(encode(&next).unwrap(), encode(&sample()).unwrap());
     assert!(
         next.grants()
@@ -117,7 +124,10 @@ fn a_file_not_read_is_never_written() {
         let held = disk(tag);
         held.add_file(&file(tag), &bytes).unwrap();
         let file_ = grants(&held, tag);
-        assert!(file_.load(&installed(), now()).is_err(), "{tag}");
+        assert!(
+            file_.load(&installed(), &Policy::open(), now()).is_err(),
+            "{tag}"
+        );
         assert_eq!(
             file_.save(&GrantStore::new()),
             Err(HostError::NotLoaded),
@@ -153,14 +163,19 @@ fn a_killed_write_leaves_the_previous_file() {
             let tag = "killed";
             let memory = disk(tag);
             let file_ = grants(&memory, tag);
-            file_.load(&installed(), now()).unwrap();
+            file_.load(&installed(), &Policy::open(), now()).unwrap();
             file_.save(&smaller()).unwrap();
             memory.revive();
             memory.kill(step, nth);
             let saved = file_.save(&sample());
             let killed = memory.killed();
             memory.revive();
-            let found = encode(&grants(&memory, tag).load(&installed(), now()).unwrap()).unwrap();
+            let found = encode(
+                &grants(&memory, tag)
+                    .load(&installed(), &Policy::open(), now())
+                    .unwrap(),
+            )
+            .unwrap();
             if !killed {
                 assert!(saved.is_ok(), "{step:?} {nth}: no kill, no failure");
                 assert_eq!(found, new);
@@ -185,7 +200,7 @@ fn another_programs_content_is_never_written_over() {
     let tag = "conflict";
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     file_.save(&smaller()).unwrap();
     let theirs = encode(&GrantStore::new()).unwrap();
     disk.write_file(&file(tag), theirs.as_bytes()).unwrap();
@@ -201,7 +216,7 @@ fn its_own_content_under_a_new_witness_or_none_is_written_again() {
     let tag = "own";
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     file_.save(&smaller()).unwrap();
     let own = disk.file(&file(tag)).unwrap();
     disk.write_file(&file(tag), &own).unwrap();
@@ -225,7 +240,7 @@ fn writes_run_on_the_writer_and_a_failure_comes_back_through_it() {
     let profile = Profile::new(disk.clone(), location(&disk, tag)).unwrap();
     let (writer, failures) = Writer::start(profile.clone()).unwrap();
     let file_ = GrantsFile::new(profile, Some(writer.clone()));
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     file_.save(&smaller()).unwrap();
     file_.save(&sample()).unwrap();
     let flushed = writer.flush(Duration::from_secs(30));
@@ -268,7 +283,7 @@ fn a_file_is_known_to_hold_what_its_bytes_say_and_nothing_else() {
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
     assert!(!file_.holds(&GrantStore::new()), "it was not read");
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     assert!(file_.holds(&GrantStore::new()), "no file: no grant");
     assert!(!file_.holds(&smaller()));
     file_.save(&smaller()).unwrap();
@@ -283,7 +298,7 @@ fn a_file_is_not_known_to_hold_what_it_held_before_a_save_that_failed() {
     let tag = "landed";
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     file_.save(&smaller()).unwrap();
     assert!(file_.holds(&smaller()));
     disk.revive();
@@ -304,7 +319,7 @@ fn a_store_the_reader_would_refuse_is_not_written() {
     let tag = "refused";
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     let mut store = sample();
     store
         .set_advanced(&installation(OTHER, 1), true, Time::from_millis(1))
@@ -323,10 +338,10 @@ fn a_load_drops_what_concerns_installations_no_longer_there() {
     let tag = "leftovers";
     let disk = disk(tag);
     let file_ = grants(&disk, tag);
-    file_.load(&installed(), now()).unwrap();
+    file_.load(&installed(), &Policy::open(), now()).unwrap();
     file_.save(&sample()).unwrap();
     let without_store = grants(&disk, tag)
-        .load(&[installation(READER, 1)], now())
+        .load(&[installation(READER, 1)], &Policy::open(), now())
         .unwrap();
     assert_eq!(
         without_store.grants().count(),
@@ -335,9 +350,53 @@ fn a_load_drops_what_concerns_installations_no_longer_there() {
     );
     assert!(without_store.advanced(&installation(READER, 1)));
     let without_reader = grants(&disk, tag)
-        .load(&[installation(STORE, 2)], now())
+        .load(&[installation(STORE, 2)], &Policy::open(), now())
         .unwrap();
     assert_eq!(without_reader.grants().count(), 0);
     assert_eq!(without_reader.advanced_modes().count(), 0);
     assert!(without_reader.revision() != 0, "a change to write");
+}
+
+/// A load keeps only what the policy of the moment allows, and what it left out does not wait in
+/// the file: once the store is saved, a load that allows everything finds none of it.
+#[test]
+fn a_load_drops_for_good_what_the_policy_forbids() {
+    let held = |store: &GrantStore| {
+        let edges = store
+            .grants()
+            .filter(|grant| matches!(grant.subject(), Subject::Edge(_)));
+        let edges = edges.count();
+        let modes = store.advanced_modes().count();
+        (modes, store.grants().count() - edges, edges)
+    };
+    let policies = [
+        ("open", Policy::open(), (1, 1, 2)),
+        ("closed", Policy::closed(), (0, 0, 0)),
+        ("advanced", Policy::open().without_advanced(), (0, 0, 2)),
+        ("edges", Policy::open().without_edges(), (1, 1, 0)),
+        (
+            "memory",
+            Policy::open().denying(Capability::BudgetMemory),
+            (1, 0, 2),
+        ),
+    ];
+    for (tag, policy, kept) in policies {
+        let disk = disk(tag);
+        let earlier = grants(&disk, tag);
+        earlier.load(&installed(), &Policy::open(), now()).unwrap();
+        earlier.save(&sample()).unwrap();
+        let file_ = grants(&disk, tag);
+        let store = file_.load(&installed(), &policy, now()).unwrap();
+        assert_eq!(held(&store), kept, "{tag}");
+        assert_eq!(
+            store.revision() != 0,
+            tag != "open",
+            "{tag}: a change to write"
+        );
+        file_.save(&store).unwrap();
+        let later = grants(&disk, tag)
+            .load(&installed(), &Policy::open(), now())
+            .unwrap();
+        assert_eq!(held(&later), kept, "{tag}, once saved");
+    }
 }

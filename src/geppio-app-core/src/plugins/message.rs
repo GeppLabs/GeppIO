@@ -20,8 +20,8 @@ pub struct Installed {
     pub installation: Installation,
     /// Its manifest, checked.
     pub manifest: Manifest,
-    /// Its entry file's bytes.
-    pub code: Vec<u8>,
+    /// Its entry file's bytes, shared: they may be megabytes, and nothing copies them.
+    pub code: Arc<[u8]>,
     /// Whether the person left it enabled. A disabled one is there, with what it was granted, and
     /// nothing starts it until [`Message::Resume`]. The host stores nothing of this. Whoever sends
     /// the two keeps it for the next start: [`Message::Disable`] as it is sent, since the end may
@@ -38,7 +38,7 @@ impl Installed {
             &mut Control<'a, D>,
             Installation,
             Manifest,
-            Vec<u8>,
+            Arc<[u8]>,
         ) -> Result<Saved, HostError>,
     ) -> Result<Saved, HostError> {
         let id = self.installation.id();

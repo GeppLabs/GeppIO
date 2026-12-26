@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use geppio_plugin_host::broker::{InterfaceChange, Saved};
-use geppio_plugin_host::grants_file::Reported;
-use geppio_plugin_host::{HostError, InstallationId, StoreProblem};
+use geppio_plugin_host::grants_file::{Problems, Reported};
+use geppio_plugin_host::{DataProblems, HostError, InstallationId, StoreProblem};
 
 use super::message::{Answer, Message, RequestNo};
 use super::{INBOX, RESERVED, RuntimeProblem, SendProblem};
@@ -46,7 +46,8 @@ pub struct Report {
     /// The answers to messages, in the order they were read.
     pub answers: Vec<(RequestNo, Answer)>,
     /// A host started, and this became on disk of what the grants file held of the plugins that
-    /// are not among [`Start::known`](super::Start::known): for those new at this start, what the
+    /// are not among [`Start::known`](super::Start::known), and of what
+    /// [`Start::policy`](super::Start::policy) forbids: for those new at this start, what the
     /// answer to [`Message::Install`] is for one installed later. It comes before every answer.
     pub started: Option<Saved>,
     /// The plugins the host refused as it started, and why; the others run.
@@ -68,6 +69,18 @@ pub struct Report {
     /// has no answer may or may not have been done; after [`Over::Panicked`] an answer that was
     /// left out may be of one that was.
     pub over: Option<Over>,
+    /// The end of the application ([`Plugins::leave`](super::Plugins::leave)) did not wait for all
+    /// that was left to do: the thread or a write was late, so what the plugins or the person
+    /// changed last may not be on the disk.
+    pub late: bool,
+}
+
+/// Where a host and the writer's thread leave the problems with the host's files. The writer goes
+/// on after the host is gone, so these are looked at after it too.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Lists {
+    pub(super) grants: Problems,
+    pub(super) data: DataProblems,
 }
 
 impl Report {
@@ -88,6 +101,18 @@ impl Report {
     /// Whether it says nothing.
     pub fn is_empty(&self) -> bool {
         *self == Report::default()
+    }
+
+    /// Whether whoever waits is woken for it where nothing shows a plugin: that one moved, and
+    /// what one drew, wait for the next thing that is to be acted on.
+    fn calls(&self) -> bool {
+        !self.answers.is_empty()
+            || self.started.is_some()
+            || !self.refused.is_empty()
+            || !self.grant_problems.is_empty()
+            || !self.data_problems.is_empty()
+            || self.over.is_some()
+            || self.late
     }
 
     /// Adds what happened after it.
@@ -115,6 +140,7 @@ impl Report {
         self.interface.extend(later.interface);
         self.waited = self.waited.max(later.waited);
         self.over = later.over.or_else(|| self.over.take());
+        self.late |= later.late;
     }
 }
 
@@ -130,6 +156,10 @@ struct Kept {
     /// The thread left what changed in the interface with the host, since the last of it was still
     /// here: once that is taken, the thread is to look again.
     behind: bool,
+    /// Nothing shows a plugin ([`Start::shown`](super::Start::shown)).
+    unseen: bool,
+    /// Those of the last host.
+    lists: Lists,
 }
 
 /// Where the thread leaves what happened and the application takes it.
@@ -147,18 +177,22 @@ impl Out {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Leaves `news`, if any, and wakes whoever waits for them.
+    /// Leaves `news`, if any, and wakes whoever waits for them; where nothing shows a plugin, only
+    /// for what is to be acted on ([`Report::calls`]).
     pub(super) fn put(&self, news: Report) {
         if news.is_empty() {
             return;
         }
         let mut kept = self.kept();
+        let calls = !kept.unseen || news.calls();
         if !news.interface.is_empty() {
             kept.handed = Some(Instant::now());
         }
         kept.report.add(news);
         drop(kept);
-        self.changed.notify();
+        if calls {
+            self.changed.notify();
+        }
     }
 
     /// Leaves how the thread ended and `tell`s that it is over in one step, so whoever finds
@@ -173,6 +207,25 @@ impl Out {
         self.changed.notify();
         // Whole trees, which the interface would wait for behind the lock.
         drop(shown);
+    }
+
+    /// A host begins that leaves its problems in `lists`. What came into those of the last one
+    /// after it was gone is told first: its writes are over.
+    pub(super) fn follow(&self, lists: Lists) {
+        self.look_back(false);
+        self.kept().lists = lists;
+    }
+
+    /// Leaves the problems that came since the host looked last, and whether the application's end
+    /// was too `late` for some of what was left to do.
+    pub(super) fn look_back(&self, late: bool) {
+        let lists = self.kept().lists.clone();
+        self.put(Report {
+            grant_problems: lists.grants.take(),
+            data_problems: lists.data.take(),
+            late,
+            ..Report::default()
+        });
     }
 
     /// Takes, at `now`, everything left since the last time and still of use; and whether the
@@ -191,10 +244,13 @@ impl Out {
         (report, behind)
     }
 
-    /// Whether what changed in the interface may be left here: all that was is taken. Otherwise
-    /// whoever takes it is told to have the thread look again.
+    /// Whether what changed in the interface may be left here: something shows it, and all that was
+    /// is taken. When it is not, whoever takes it is told to have the thread look again.
     pub(super) fn takes_interface(&self) -> bool {
         let mut kept = self.kept();
+        if kept.unseen {
+            return false;
+        }
         kept.behind = !kept.report.interface.is_empty();
         !kept.behind
     }
@@ -228,10 +284,11 @@ impl Out {
         kept.shows.retain(|_, show| *show != no);
     }
 
-    /// Another thread starts: what the last one never answered is no longer out, and what it told
-    /// of its own start is not of this one's.
-    pub(super) fn restart(&self) {
+    /// Another thread starts, what its plugins draw `shown` or not: what the last one never
+    /// answered is no longer out, and what it told of its own start is not of this one's.
+    pub(super) fn restart(&self, shown: bool) {
         let mut kept = self.kept();
+        kept.unseen = !shown;
         let Kept {
             report, out, shows, ..
         } = &mut *kept;

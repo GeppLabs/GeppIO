@@ -57,8 +57,8 @@ pub struct Workbench {
     pub(crate) profile: Option<geppio_fs::Profile>,
     /// The writer every write to the data folder runs on, with its failures.
     pub(crate) writes: Option<crate::writes::Writes>,
-    /// The plugins' thread. Idle: nothing installs a plugin yet, so nothing starts it.
-    pub(crate) plugins: geppio_app_core::plugins::Plugins,
+    /// The plugins' thread. Idle while no plugin is there to run ([`Options::plugins`]).
+    pub(crate) plugins: crate::plugins_ui::PluginsHeld,
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
@@ -335,7 +335,7 @@ impl Workbench {
         this.explorer_load(window, cx);
         // The draft recovery copies of earlier sessions (read off the UI thread).
         this.recovery_start(cx);
-        this.serve_writes(closed.0, cx);
+        this.serve_writes(options, closed.0, cx);
         this
     }
 

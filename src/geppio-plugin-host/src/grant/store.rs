@@ -59,7 +59,7 @@ pub enum Ask<'a> {
 /// let store = geppio_plugin_host::GrantStore::new();
 /// let copy = store.clone();
 /// ```
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct GrantStore {
     pub(super) grants: Vec<Grant>,
     pub(super) advanced: BTreeSet<Installation>,
@@ -78,21 +78,36 @@ pub(super) struct Current {
     pub(super) protected: bool,
 }
 
+impl Default for GrantStore {
+    fn default() -> GrantStore {
+        GrantStore::new()
+    }
+}
+
 impl GrantStore {
     /// The revision of every store as it was made or read, before anything changed it: what the
     /// grants file holds of it.
     pub(crate) const AS_READ: u64 = 0;
 
-    /// An empty store: no grant, every advanced mode off.
+    /// An empty store: no grant, every advanced mode off. Nothing is forbidden in it until the
+    /// broker takes it, which sets the hosting app's policy ([`GrantStore::set_policy`]).
     pub fn new() -> GrantStore {
-        GrantStore::default()
+        GrantStore {
+            grants: Vec::new(),
+            advanced: BTreeSet::new(),
+            activity: Activity::default(),
+            policy: Policy::open(),
+            next: 0,
+            revision: GrantStore::AS_READ,
+            spent: false,
+        }
     }
 
     /// A store holding what the grants file held.
     pub(crate) fn restore(advanced: BTreeSet<Installation>, grants: Vec<Grant>) -> GrantStore {
         let mut store = GrantStore {
             advanced,
-            ..GrantStore::default()
+            ..GrantStore::new()
         };
         for mut grant in grants {
             grant.id = store.next_id();
@@ -194,13 +209,15 @@ impl GrantStore {
     }
 
     /// The hosting app's policy, which [`GrantStore::give`] and
-    /// [`GrantStore::set_advanced`] keep to: nothing it forbids is given or turned on.
-    pub fn policy(&self) -> &Policy {
+    /// [`GrantStore::set_advanced`] keep to: nothing it forbids is given or turned on. Not for
+    /// other crates: that of a new store is open, and an open one is to be asked for by name.
+    pub(crate) fn policy(&self) -> &Policy {
         &self.policy
     }
 
     /// Sets the hosting app's policy. Grants already given that it now forbids stay stored
-    /// and count for nothing while it forbids them (the decision checks the policy too).
+    /// and count for nothing while it forbids them (the decision checks the policy too), until a
+    /// load of the file under such a policy drops them ([`GrantStore::retain_allowed`]).
     pub fn set_policy(&mut self, policy: Policy) {
         self.policy = policy;
     }
@@ -228,11 +245,7 @@ impl GrantStore {
             Ask::Capability { lifetime, .. } | Ask::Edge { lifetime, .. } => *lifetime,
         };
         let (subject, scope, current) = self.seen(holder, manifest, ask)?;
-        let forbidden = match &subject {
-            Subject::Capability(capability) => !self.policy.allows(*capability),
-            Subject::Edge(_) => !self.policy.allows_edges(),
-        };
-        if forbidden {
+        if !self.policy.allows_subject(&subject) {
             return Err(HostError::Policy);
         }
         let replaced = self.position(holder, &subject);

@@ -46,7 +46,9 @@ fn a_queued_save_that_failed_wakes_the_host_and_is_due_at_its_delay() {
     let (disk, writer, file) = on_disk("due-retry", None);
     let (wake, calls) = counted();
     let file = file.waking(wake);
-    let grants = file.load(&installed(), now().wall).unwrap();
+    let grants = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     let mut w = over(file, grants);
     settled(&writer);
     disk.revive();
@@ -74,7 +76,9 @@ fn a_queued_save_that_failed_wakes_the_host_and_is_due_at_its_delay() {
 #[test]
 fn a_save_still_out_or_replaced_by_a_newer_one_is_not_due() {
     let (_disk, writer, file) = on_disk("due-out", None);
-    let grants = file.load(&installed(), now().wall).unwrap();
+    let grants = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     let mut w = over(file, grants);
     settled(&writer);
     // The writer's thread is held, so both saves wait in its queue: the newer replaces the
@@ -93,7 +97,10 @@ fn a_save_still_out_or_replaced_by_a_newer_one_is_not_due() {
 fn a_save_that_was_refused_is_tried_again_only_after_a_change() {
     let (_disk, _writer, file) = on_disk("due-refused", Some(b"{\"kind\":"));
     let problems = file.problems();
-    assert!(file.load(&installed(), now().wall).is_err());
+    assert!(
+        file.load(&installed(), &Policy::open(), now().wall)
+            .is_err()
+    );
     let _ = problems.take();
     let mut w = over(file, GrantStore::new());
     let refused = Saved::NotSaved(HostError::NotLoaded);
@@ -126,7 +133,9 @@ fn a_save_that_was_refused_is_tried_again_only_after_a_change() {
 #[test]
 fn a_revocation_that_was_not_saved_is_due_at_once() {
     let (disk, writer, file) = on_disk("due-revoked", None);
-    let grants = file.load(&installed(), now().wall).unwrap();
+    let grants = file
+        .load(&installed(), &Policy::open(), now().wall)
+        .unwrap();
     let mut w = over(file, grants);
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     settled(&writer);

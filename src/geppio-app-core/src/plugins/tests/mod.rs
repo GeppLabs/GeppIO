@@ -4,6 +4,7 @@
 //! but for the bounds of the exit (`end`) and of a start behind a late writer (`restarts`).
 
 mod cycle;
+mod early;
 mod end;
 mod first;
 mod handle;
@@ -13,10 +14,8 @@ mod restarts;
 mod stored;
 
 use std::path::Path;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::task::{Context, Waker};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
 
@@ -76,7 +75,7 @@ fn plugin(name: &str, n: u8, startup: bool) -> Installed {
     Installed {
         installation: Installation::new(plugin, id(n)),
         manifest: manifest::parse(text.as_bytes()).unwrap(),
-        code: Vec::new(),
+        code: Arc::default(),
         enabled: true,
     }
 }
@@ -90,6 +89,7 @@ fn only(installed: Vec<Installed>) -> Start<MemoryDisk> {
         policy: Policy::open(),
         trust: Trust::NotTrusted,
         locale: Locale::En,
+        shown: true,
     }
 }
 
@@ -218,26 +218,10 @@ fn keep(value: u64) -> MethodCall {
     }
 }
 
-/// Wakes the test's thread.
-struct Unpark(std::thread::Thread);
-
-impl std::task::Wake for Unpark {
-    fn wake(self: Arc<Self>) {
-        self.0.unpark();
-    }
-}
-
 /// Waits for the handle's signal.
 fn marked(signal: &Arc<Signal>) {
-    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
-    let mut cx = Context::from_waker(&waker);
-    let mut wait = signal.wait();
-    let late = Instant::now() + PATIENCE;
-    while Pin::new(&mut wait).poll(&mut cx).is_pending() {
-        let left = late.saturating_duration_since(Instant::now());
-        assert!(!left.is_zero(), "nothing came from the plugins' thread");
-        std::thread::park_timeout(left);
-    }
+    let came = signal.hold(PATIENCE);
+    assert!(came, "nothing came from the plugins' thread");
 }
 
 /// Takes reports until `enough` says so of all of them together.

@@ -1,11 +1,12 @@
 //! The window's side of the writer ([`crate::writes`]): the failures shown as messages as they
 //! come back, the end of the plugins' thread and the flush when the window closes or the
 //! application quits, and the Workbench's preference saves.
-use geppio_app_core::plugins::Plugins;
-use geppio_fs::{FsError, Writer};
+use geppio_fs::{FsError, Profile, Writer};
 use gpui::Context;
 
 use crate::i18n::Text;
+use crate::options::Options;
+use crate::plugins_ui::PluginsHeld;
 use crate::workbench::Workbench;
 use crate::writes::{EXIT_BOUND, writer};
 
@@ -13,20 +14,22 @@ use crate::writes::{EXIT_BOUND, writer};
 /// the application quits, waiting at most [`EXIT_BOUND`] each time for both, before the process
 /// ends. Without a data folder there is nothing to flush, and the thread is ended all the same.
 pub fn flush_on_exit(
+    profile: Option<Profile>,
     writer: Option<Writer>,
-    plugins: Plugins,
+    plugins: PluginsHeld,
     window: gpui::WindowId,
     cx: &mut gpui::App,
 ) {
-    let closing = (writer.clone(), plugins.clone());
+    let leave = move || plugins.leave(profile.as_ref(), writer.as_ref(), EXIT_BOUND);
+    let closing = leave.clone();
     cx.on_window_closed(move |_, id| {
         if id == window {
-            closing.1.leave(closing.0.as_ref(), EXIT_BOUND);
+            closing();
         }
     })
     .detach();
     cx.on_app_quit(move |_| {
-        plugins.leave(writer.as_ref(), EXIT_BOUND);
+        leave();
         async {}
     })
     .detach();
@@ -34,11 +37,18 @@ pub fn flush_on_exit(
 
 impl Workbench {
     /// Shows the writer's failures as they come back; ends the plugins' thread and flushes the
-    /// writes when this window closes or the application quits.
-    pub(crate) fn serve_writes(&mut self, window: gpui::WindowId, cx: &mut Context<Self>) {
-        let writer = writer(&self.writes).cloned();
-        flush_on_exit(writer, self.plugins.clone(), window, cx);
+    /// writes when this window closes or the application quits. With both seen to, the plugins the
+    /// application has start.
+    pub(crate) fn serve_writes(
+        &mut self,
+        options: &Options,
+        window: gpui::WindowId,
+        cx: &mut Context<Self>,
+    ) {
+        let (profile, writer) = (self.profile.clone(), writer(&self.writes).cloned());
+        flush_on_exit(profile, writer, self.plugins.clone(), window, cx);
         self.watch_write_failures(cx);
+        self.start_plugins(&options.plugins, cx);
     }
 
     /// Writes preferences.json; false when the write failed (the session keeps the value).

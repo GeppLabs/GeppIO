@@ -55,7 +55,7 @@ pub mod time;
 mod wake;
 
 pub use broker::Due;
-pub use data_file::DataFiles;
+pub use data_file::{DataFiles, DataProblems};
 pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;

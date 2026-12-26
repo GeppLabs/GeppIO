@@ -9,14 +9,13 @@ use std::time::Duration;
 
 use geppio_fs::Disk;
 use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, Numbers, PluginMark, Setup};
-use geppio_plugin_host::grants_file::Problems;
 use geppio_plugin_host::{
     Clock, Control, DataFiles, DataStore, Due, GrantStore, GrantsFile, InstallationId, MemoryStore,
     PluginHost, PluginRuntime, Pumped, Time, Wake,
 };
 
 use super::message::{Installed, Message};
-use super::report::{Out, Report};
+use super::report::{Lists, Report};
 use super::thread::{Letter, Seat};
 use super::waiting::{Asked, Waiting};
 use super::{ROUND, SAVE_BOUND, SLICE_MS, Start};
@@ -35,8 +34,8 @@ pub(super) enum Next {
 /// The host and what the application was last told of it.
 pub(super) struct Cycle<R: PluginRuntime, D: Disk> {
     host: PluginHost<R, D>,
-    /// The grants file's problems, when there is a file.
-    problems: Option<Problems>,
+    /// The problems with its files.
+    lists: Lists,
     marks: BTreeMap<InstallationId, PluginMark>,
     waiting: Waiting,
 }
@@ -57,8 +56,10 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
             policy,
             trust,
             locale,
+            shown: _,
         } = start;
         let (mut grants, mut file) = (GrantStore::new(), None);
+        let mut lists = Lists::default();
         let mut data: Box<dyn DataStore> = Box::new(MemoryStore::new());
         if let Some((profile, writer)) = folder {
             let stored =
@@ -66,11 +67,15 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
             // A file that cannot be read is among its problems, gives no grant and is never written
             // over.
             let now = Time::from_millis(clock.wall_ms());
-            grants = stored.load(&known, now).unwrap_or_default();
+            grants = stored.load(&known, &policy, now).unwrap_or_default();
+            let files = DataFiles::new(profile, Some(writer)).waking(wake);
+            lists = Lists {
+                grants: stored.problems(),
+                data: files.problem_list(),
+            };
             file = Some(stored);
-            data = Box::new(DataFiles::new(profile, Some(writer)).waking(wake));
+            data = Box::new(files);
         }
-        let problems = file.as_ref().map(GrantsFile::problems);
         let broker = Broker::new(Setup {
             grants,
             file,
@@ -84,35 +89,52 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
         });
         let cycle = Cycle {
             host: PluginHost::new(broker, runtime, clock),
-            problems,
+            lists,
             marks: BTreeMap::new(),
             waiting: Waiting::default(),
         };
         (cycle, installed)
     }
 
+    /// Where the problems with its files are left, also those of the writes that end after it.
+    pub(super) fn lists(&self) -> Lists {
+        self.lists.clone()
+    }
+
     /// Installs what the application has, one the host refuses left out and told; takes out of the
-    /// grants file what the load left out; and starts those that start with the host.
-    pub(super) fn install(&mut self, installed: Vec<Installed>, out: &Out) {
+    /// grants file what the load left out; and starts those that start with the host. Once the end
+    /// is asked nothing more of this is begun: what is to go out of the file goes with
+    /// [`Cycle::close`], which waits for nothing.
+    pub(super) fn install(&mut self, installed: Vec<Installed>, seat: &Seat) {
         let mut news = Report::default();
         for plugin in installed {
+            if seat.fate.asked() {
+                break;
+            }
             let id = plugin.installation.id();
             let outcome = plugin.install(&mut self.host.control(), Control::install);
             if let Err(error) = outcome {
                 news.refused.push((id, error));
             }
         }
-        news.started = Some(self.host.control().settle());
-        self.host.start_up();
-        out.put(news);
+        if !seat.fate.asked() {
+            news.started = Some(self.host.control().settle());
+            self.host.start_up();
+        }
+        seat.out.put(news);
     }
 
-    /// One cycle: of `first`, if a letter ended the wait, and of the letters that came, those that
-    /// go first ([`Waiting::forward`]) and at most [`ROUND`] others, one install at most among
+    /// Whether the runtime can run nothing any more: the host is to end.
+    pub(super) fn broken(&self) -> bool {
+        self.host.runtime().broken()
+    }
+
+    /// One cycle: of `first`, what came before this, and of the letters in the inbox, those that go
+    /// first ([`Waiting::forward`]) and at most [`ROUND`] others, one install at most among
     /// these; the tick; a slice of plugin code; and what moved, left for the application, with what
     /// changed in the interface when the last of that was taken. Once the end is asked nothing more
     /// is begun.
-    pub(super) fn turn(&mut self, first: Option<Letter>, seat: &Seat) -> Next {
+    pub(super) fn turn(&mut self, first: impl IntoIterator<Item = Letter>, seat: &Seat) -> Next {
         let mut news = Report::default();
         self.waiting
             .add(first.into_iter().chain(seat.inbox.try_iter()));
@@ -165,7 +187,7 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
     /// messages not done, what changes for good what is stored
     /// ([`Message::lasts`](super::Message)). Nothing waits for the disk: whoever asked for the end
     /// flushes the writer. No plugin runs any more, and nothing more is told of the interface.
-    pub(super) fn close(&mut self, first: Option<Letter>, seat: &Seat) {
+    pub(super) fn close(&mut self, first: impl IntoIterator<Item = Letter>, seat: &Seat) {
         let mut news = Report::default();
         // A save that cannot be queued is among the grants file's problems.
         let _ = self.host.control().leave();
@@ -191,10 +213,8 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
 
     /// The problems since the last look, and the plugins that moved.
     fn look(&mut self, news: &mut Report) {
-        if let Some(problems) = &self.problems {
-            news.grant_problems = problems.take();
-        }
-        news.data_problems = self.host.control().data_problems();
+        news.grant_problems = self.lists.grants.take();
+        news.data_problems = self.lists.data.take();
         let broker = self.host.broker();
         let mut installed = 0;
         for (id, mark) in broker.marks() {

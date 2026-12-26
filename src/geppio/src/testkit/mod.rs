@@ -260,16 +260,25 @@ impl Drop for Denied {
 /// [`temp_folder`], on the real disk, written from any thread (tests that drive it without a
 /// writer).
 pub fn real_profile(path: &std::path::Path) -> geppio_fs::Profile {
+    geppio_fs::Profile::unbound(geppio_fs::RealDisk, location(path)).expect("a data folder")
+}
+
+/// As [`real_profile`], written only by the writer that serves it, as the application's is.
+pub fn served_profile(path: &std::path::Path) -> geppio_fs::Profile {
+    geppio_fs::Profile::new(geppio_fs::RealDisk, location(path)).expect("a data folder")
+}
+
+/// Where the data folder of a test is, once it was found to be one.
+fn location(path: &std::path::Path) -> geppio_fs::profile::locate::Location {
     let text = path.to_str().expect("a Unicode test folder");
     let app_data = std::env::var("APPDATA").ok();
-    let location = geppio_fs::profile::locate::test(
+    geppio_fs::profile::locate::test(
         &geppio_fs::RealDisk,
         text,
         &temp_folder(),
         app_data.as_deref(),
     )
-    .expect("a disposable test folder");
-    geppio_fs::Profile::unbound(geppio_fs::RealDisk, location).expect("a data folder")
+    .expect("a disposable test folder")
 }
 
 /// A disk in memory for the tests.

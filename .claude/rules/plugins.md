@@ -2,7 +2,9 @@
 paths:
   - "src/geppio-plugin*/**"
   - "src/geppio-app-core/src/plugins/**"
-  - "src/geppio/src/plugins_panel.rs"
+  - "src/geppio/src/plugins_*.rs"
+  - "src/geppio/src/plugins_start/**"
+  - "src/geppio/src/plugins_ui/**"
   - "tests/plugins/**"
 ---
 

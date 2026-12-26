@@ -126,7 +126,7 @@ impl ResourceLimiter for State {
 
 /// The frame the instance sends at `ptr`, `len` bytes, appended to the turn's frames; the
 /// admission. A turn that reaches its bound traps the instance there.
-fn send(mut caller: Caller<'_, State>, ptr: u32, len: u32) -> wasmtime::Result<u32> {
+pub(crate) fn send(mut caller: Caller<'_, State>, ptr: u32, len: u32) -> wasmtime::Result<u32> {
     let len = len as usize;
     if len > limits::FRAME_BYTES {
         return Ok(TOO_LARGE);
@@ -250,17 +250,19 @@ impl Instance {
     }
 
     /// Runs `body` with a deadline `time_ms` (at most [`MAX_TIME_MS`]) from now in real
-    /// time: past it the code is interrupted (a time breach).
+    /// time: past it the code is interrupted (a time breach). Nothing runs without the ticker
+    /// that makes the deadline come.
     pub(crate) fn run<T>(
         &mut self,
         ticker: &Ticker,
         time_ms: u64,
         body: impl FnOnce(&mut Instance) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
-        let _run = ticker.run();
         // One tick more than the budget: the deadline is never early.
         let ticks = time_ms.min(MAX_TIME_MS).div_ceil(TICK_MS) + 1;
-        self.store.set_epoch_deadline(ticks);
+        let Some(_run) = ticker.run(|| self.store.set_epoch_deadline(ticks)) else {
+            return self.die(Breach::Trap);
+        };
         let result = body(self);
         self.store.set_epoch_deadline(NO_DEADLINE);
         result

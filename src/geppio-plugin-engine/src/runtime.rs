@@ -183,4 +183,9 @@ impl PluginRuntime for EngineRuntime {
     fn stop(&mut self, instance: EngineInstance) {
         drop(instance);
     }
+
+    /// Without the ticker no deadline comes, so nothing runs.
+    fn broken(&self) -> bool {
+        self.engine.ticker().broken()
+    }
 }

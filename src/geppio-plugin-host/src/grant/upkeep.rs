@@ -1,5 +1,5 @@
-//! The store's upkeep: advanced modes, expiry and the clock, the end of a run, and the
-//! installations a load finds no longer installed.
+//! The store's upkeep: advanced modes, expiry and the clock, the end of a run, and what a load
+//! leaves out: the installations it finds no longer installed, and what the policy forbids.
 //!
 //! **Times and a clock that moves.** A grant's `given` and `used` come from the caller's
 //! clock. A time later than now (a clock set back since, or a forged file) is brought back to
@@ -13,6 +13,7 @@ use geppio_plugin_api::Tier;
 
 use super::{EndReason, Ended, GrantStore, MAX_ADVANCED, Subject};
 use crate::activity::{About, Change};
+use crate::authority::Policy;
 use crate::error::HostError;
 use crate::identity::Installation;
 use crate::time::Time;
@@ -137,6 +138,25 @@ impl GrantStore {
             // The log is kept by installation id: never forget one an installed plugin has.
             if !installed.iter().any(|kept| kept.id() == installation.id()) {
                 self.forget_activity(installation.id());
+            }
+        }
+        ended
+    }
+
+    /// Keeps only what `policy` lets plugins have: every grant it forbids ends, and where it
+    /// forbids advanced capabilities every advanced mode is off. For a store as it was read: what
+    /// the file holds that the application of the moment lets nobody give is not there when a
+    /// later one does.
+    pub fn retain_allowed(&mut self, policy: &Policy, now: Time) -> Vec<Ended> {
+        let ended = self.remove_where(
+            |grant| !policy.allows_subject(&grant.subject),
+            EndReason::Policy,
+            now,
+        );
+        if !policy.allows_advanced() {
+            for installation in std::mem::take(&mut self.advanced) {
+                self.changed();
+                self.record_change(installation.id(), About::AdvancedMode, Change::Off, now);
             }
         }
         ended

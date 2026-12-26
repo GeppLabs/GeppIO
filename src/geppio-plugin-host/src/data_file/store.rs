@@ -80,12 +80,24 @@ type Job<D> = Box<dyn FnOnce(&Profile<D>) -> Result<(), FsError> + Send>;
 /// The most problems kept unread.
 const PROBLEMS: usize = 64;
 
+/// The problems with plugins' own data, as the host and the writer's thread add them; clones share
+/// one list. One kept after the host is gone tells what the disk refused of its last writes.
+#[derive(Clone, Debug, Default)]
+pub struct DataProblems(Arc<Mutex<Vec<StoreProblem>>>);
+
+impl DataProblems {
+    /// Takes every problem not read yet.
+    pub fn take(&self) -> Vec<StoreProblem> {
+        std::mem::take(&mut *lock(&self.0))
+    }
+}
+
 /// Plugins' own data in the data folder (see the module documentation).
 pub struct DataFiles<D: Disk = RealDisk> {
     profile: Profile<D>,
     writer: Option<Writer<D>>,
     files: BTreeMap<Installation, File>,
-    problems: Arc<Mutex<Vec<StoreProblem>>>,
+    problems: DataProblems,
     /// Called once a write failed.
     wake: Wake,
     /// How many times values were encoded, for the tests that hold what that costs.
@@ -227,8 +239,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn report(problems: &Mutex<Vec<StoreProblem>>, owner: &Installation, error: StoreError) {
-    let mut problems = lock(problems);
+fn report(problems: &DataProblems, owner: &Installation, error: StoreError) {
+    let mut problems = lock(&problems.0);
     if problems.len() < PROBLEMS {
         problems.push(StoreProblem {
             installation: owner.id(),
@@ -245,7 +257,7 @@ impl<D: Disk> DataFiles<D> {
             profile,
             writer,
             files: BTreeMap::new(),
-            problems: Arc::default(),
+            problems: DataProblems::default(),
             wake: Wake::default(),
             #[cfg(test)]
             encoded: 0,
@@ -255,6 +267,11 @@ impl<D: Disk> DataFiles<D> {
     /// The same store, calling `wake` when a write failed.
     pub fn waking(self, wake: Wake) -> DataFiles<D> {
         DataFiles { wake, ..self }
+    }
+
+    /// Where its problems are left, also those of the writes that end after it is gone.
+    pub fn problem_list(&self) -> DataProblems {
+        self.problems.clone()
     }
 
     /// `owner`'s file, as this store holds it.
@@ -363,7 +380,7 @@ impl<D: Disk> DataFiles<D> {
             }
             shared.hand(Some(bytes.clone()))
         };
-        let (shared, problems) = (Arc::clone(&file.shared), Arc::clone(&self.problems));
+        let (shared, problems) = (Arc::clone(&file.shared), self.problems.clone());
         let (name, who) = (file.name.clone(), owner.clone());
         let wake = self.wake.clone();
         let job = move |profile: &Profile<D>| {
@@ -499,7 +516,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
     }
 
     fn forget(&mut self, owner: &Installation) -> Result<(), StoreError> {
-        let (problems, wake) = (Arc::clone(&self.problems), self.wake.clone());
+        let (problems, wake) = (self.problems.clone(), self.wake.clone());
         let file = self.file(owner)?;
         file.state = State::Kept(Values::default());
         file.dirty = false;
@@ -573,7 +590,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
     }
 
     fn problems(&mut self) -> Vec<StoreProblem> {
-        std::mem::take(&mut *lock(&self.problems))
+        self.problems.take()
     }
 }
 
@@ -587,7 +604,7 @@ fn may_pass(error: FsError) -> bool {
 /// that ends after a newer one, as a removal may, says nothing of what is left to write.
 fn finish(
     shared: &Mutex<Shared>,
-    problems: &Mutex<Vec<StoreProblem>>,
+    problems: &DataProblems,
     owner: &Installation,
     id: u64,
     outcome: Result<(), FsError>,

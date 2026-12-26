@@ -5,18 +5,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use geppio_platform::engine::{self as platform, LoadError, MAX_WASM_STACK};
+use geppio_platform::engine::{LoadError, MAX_WASM_STACK};
 use geppio_plugin_host::Breach;
 use wasmtime::InstancePre;
 
 use crate::bytecode::Bytecode;
 use crate::instance::{self, Failure, Instance, Mode, State};
+use crate::packed;
 use crate::ticker::Ticker;
-
-/// The precompiled engine module as the repository holds it (`module/engine.cwasm`). Its
-/// SHA-256 is checked against the platform crate's pin when this crate is built and again,
-/// by the platform crate, before the runtime reads it.
-static MODULE: &[u8] = include_bytes!("../module/engine.cwasm");
 
 /// The stack the host's own frames need beside the WebAssembly code's on the thread that
 /// runs an instance: the runtime's entry into the code and the imports the code calls (a frame
@@ -45,6 +41,8 @@ const PRELUDE_LIMITS: Limits = Limits {
 /// Why the engine could not be loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineError {
+    /// The embedded module could not be unpacked.
+    Unpack,
     /// The runtime could not be set up, the embedded module is not the pinned one, or the
     /// runtime refused it.
     Module(LoadError),
@@ -64,6 +62,7 @@ pub enum EngineError {
 impl std::fmt::Display for EngineError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            EngineError::Unpack => f.write_str("the embedded engine module could not be unpacked"),
             EngineError::Module(error) => error.fmt(f),
             EngineError::Link => f.write_str("the engine module's imports are not the engine's"),
             EngineError::Ticker => f.write_str("the engine's ticker could not be started"),
@@ -117,13 +116,11 @@ const HOST_THREAD_FRAMES: usize = 512 * 1_024;
 /// The stack the plugins' thread is made with ([`host_thread`]).
 pub const HOST_THREAD_STACK: usize = stack_for(HOST_THREAD_FRAMES);
 
-/// The builder of the one thread the plugin host runs on (`docs/architecture/plugins.md`): named,
-/// with [`HOST_THREAD_STACK`] of stack, so every run of plugin code on it has
-/// [`REQUIRED_STACK`] left.
+/// The builder of the one thread the plugin host runs on (`docs/architecture/plugins.md`), with
+/// [`HOST_THREAD_STACK`] of stack, so every run of plugin code on it has [`REQUIRED_STACK`] left.
+/// Whoever makes the thread names it.
 pub fn host_thread() -> std::thread::Builder {
-    std::thread::Builder::new()
-        .name("geppio-plugins".to_owned())
-        .stack_size(HOST_THREAD_STACK)
+    std::thread::Builder::new().stack_size(HOST_THREAD_STACK)
 }
 
 /// Whether an engine is loaded in this process: there is one, so one ticker.
@@ -159,16 +156,16 @@ pub(crate) fn left(started: Instant, budget_ms: u64) -> Result<u64, Breach> {
 }
 
 /// The runtime and the pinned module, linked to the engine's imports, with its ticker and the
-/// prelude's bytecode. Loading it checks the module's SHA-256 (a few milliseconds over a few
-/// megabytes) and copies the module once, so it is made once and shared; never on the UI
-/// thread.
+/// prelude's bytecode. Loading it unpacks the module, checks its SHA-256 (each some milliseconds
+/// over a few megabytes) and copies it to where it runs from, so while it loads the module is
+/// there twice; it is made once and shared, never on the UI thread.
 pub struct Engine {
     pre: InstancePre<State>,
     prelude: Bytecode,
     // Dropped after the instances' code: it stops and joins the ticker's thread.
     ticker: Ticker,
     // Dropped last, once the ticker is gone: another engine may then be loaded.
-    _claim: Claim,
+    _claim: Option<Claim>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -178,7 +175,7 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
-    /// Loads the embedded module with the shared configuration, starts the ticker and
+    /// Unpacks the embedded module, loads it with the shared configuration, starts the ticker and
     /// compiles the prelude; on a thread with [`REQUIRED_STACK`]. One engine per process:
     /// another load while it lives is refused ([`EngineError::Loaded`]).
     pub fn load() -> Result<Engine, EngineError> {
@@ -186,17 +183,26 @@ impl Engine {
             return Err(EngineError::Stack);
         }
         let claim = Claim::take().ok_or(EngineError::Loaded)?;
-        Engine::load_with(claim)
+        Engine::load_with(Some(claim), Instant::now)
     }
 
-    /// Loads the engine under `claim`, which a failure (or a panic) drops.
-    fn load_with(claim: Claim) -> Result<Engine, EngineError> {
-        let (engine, module) = platform::load(MODULE).map_err(EngineError::Module)?;
+    /// Another engine beside the one of the tests, its ticker by `clock`.
+    #[cfg(test)]
+    pub(crate) fn beside(clock: impl Fn() -> Instant + Send + Sync + 'static) -> Engine {
+        Engine::load_with(None, clock).expect("the engine loads")
+    }
+
+    /// Loads the engine under `claim`, which a failure (or a panic) drops, its ticker by `clock`.
+    fn load_with(
+        claim: Option<Claim>,
+        clock: impl Fn() -> Instant + Send + Sync + 'static,
+    ) -> Result<Engine, EngineError> {
+        let (engine, module) = packed::load(packed::PACKED)?;
         let linker = instance::linker(&engine).map_err(|_| EngineError::Link)?;
         let pre = linker
             .instantiate_pre(&module)
             .map_err(|_| EngineError::Link)?;
-        let ticker = Ticker::start(engine).map_err(|_| EngineError::Ticker)?;
+        let ticker = Ticker::start(engine, clock).map_err(|_| EngineError::Ticker)?;
         let mut compiler = Instance::start(
             &pre,
             &ticker,

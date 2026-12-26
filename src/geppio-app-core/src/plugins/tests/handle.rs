@@ -29,6 +29,32 @@ fn no_plugin_installed_starts_no_thread() {
     assert!(plugins.take().is_empty());
 }
 
+/// Disabled plugins run nothing, so they start nothing either: the first one that is enabled does.
+#[test]
+fn disabled_plugins_alone_start_no_thread() {
+    let folder = Folder::new("disabled");
+    folder.disk.forget_touched();
+    let plugins = Plugins::default();
+    let disabled = |name, n| Installed {
+        enabled: false,
+        ..plugin(name, n, true)
+    };
+    let all = |reader| folder.with(vec![reader, disabled(STORE, 2)]);
+    let (ran, never) = channel::<()>();
+    let started = plugins.start(Builder::new(), all(disabled(READER, 1)), move || {
+        ran.send(()).unwrap();
+        Ok((MemoryRuntime::new(), ManualClock::new(now()).boxed()))
+    });
+    assert_eq!(started, Ok(()));
+    assert!(never.recv().is_err());
+    assert!(!plugins.running());
+    assert!(folder.disk.touched().is_empty(), "no file was read");
+    self::started(&plugins, all(plugin(READER, 1, true)), |_| {});
+    let shown = asked(&plugins, Message::Show(id(2)));
+    assert!(matches!(shown, Answer::Shown(_)), "it is there too");
+    assert!(plugins.end(PATIENCE));
+}
+
 #[test]
 fn a_message_reaches_the_host_and_its_answer_returns() {
     let plugins = Plugins::default();
@@ -160,7 +186,7 @@ fn one_show_of_a_plugin_is_out_at_a_time() {
     assert_eq!(show(6, 2), Err(SendProblem::Asked), "not answered yet");
     // The thread ended without answering any of them.
     out.put(answered(3));
-    out.restart();
+    out.restart(true);
     assert_eq!(show(7, 1), Ok(()));
     assert_eq!(show(8, 2), Err(SendProblem::Asked), "this one was");
 }
@@ -175,7 +201,7 @@ fn a_start_is_not_told_what_became_of_the_last_one() {
         answers: vec![(RequestNo(1), Answer::Done)],
         ..Report::default()
     });
-    out.restart();
+    out.restart(true);
     let (report, _) = out.take(Instant::now());
     assert_eq!(report.started, None);
     assert_eq!(report.answers.len(), 1, "its answers are still to be taken");

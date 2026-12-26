@@ -74,8 +74,8 @@ pub enum Give {
 }
 
 impl<D: Disk> Broker<D> {
-    /// Installs a plugin with its code (its entry file's bytes, at most
-    /// [`limits::BUNDLE_BYTES`]); the grants it holds
+    /// Installs a plugin with its code (its entry file's bytes, at most [`limits::BUNDLE_BYTES`],
+    /// shared with whoever holds them); the grants it holds
     /// or provides that its manifest no longer matches wait for the person
     /// ([`GrantStore::reconcile`](crate::GrantStore::reconcile)). Refused when its installation
     /// id was given to another plugin.
@@ -83,10 +83,10 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
         now: Now,
     ) -> Result<Saved, HostError> {
-        self.add(installation, manifest, code, now)?;
+        self.add(installation, manifest, code.into(), now)?;
         Ok(self.save(false, now))
     }
 
@@ -94,7 +94,7 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: Arc<[u8]>,
         now: Now,
     ) -> Result<(), HostError> {
         if code.len() > limits::BUNDLE_BYTES {
@@ -108,7 +108,7 @@ impl<D: Disk> Broker<D> {
             return Err(HostError::Installed);
         }
         self.registry
-            .install(installation.clone(), manifest, Arc::from(code))?;
+            .install(installation.clone(), manifest, code)?;
         self.known
             .insert(installation.id(), installation.plugin().clone());
         self.absent.remove(&installation.id());
@@ -142,10 +142,10 @@ impl<D: Disk> Broker<D> {
         &mut self,
         installation: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
         now: Now,
     ) -> Result<Saved, HostError> {
-        self.add(installation.clone(), manifest, code, now)?;
+        self.add(installation.clone(), manifest, code.into(), now)?;
         let ended = self.grants.uninstall(&installation, now.wall);
         self.recheck(now, &ended);
         let saved = self.save(true, now);
@@ -163,9 +163,10 @@ impl<D: Disk> Broker<D> {
         installation: InstallationId,
         after: Installation,
         manifest: Manifest,
-        code: Vec<u8>,
+        code: impl Into<Arc<[u8]>>,
         now: Now,
     ) -> Result<Saved, HostError> {
+        let code = code.into();
         if code.len() > limits::BUNDLE_BYTES {
             return Err(HostError::TooLarge);
         }
@@ -201,7 +202,7 @@ impl<D: Disk> Broker<D> {
             plugin.edition = edition;
             plugin.installation = after;
             plugin.manifest = manifest;
-            plugin.code = Arc::from(code);
+            plugin.code = code;
             plugin.texts = None;
             plugin.instance = None;
         }

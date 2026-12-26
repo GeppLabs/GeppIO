@@ -12,23 +12,28 @@
 //! - **Out:** what happened is one [`Report`], taken with [`Plugins::take`] when
 //!   [`Plugins::changed`] says so, at most twice per cycle: once for the answers, once for the
 //!   rest. What the plugins draw and set waits with the host, the latest of each, until the last
-//!   of it was taken: an interface that is late is handed the present, not a queue.
+//!   of it was taken: an interface that is late is handed the present, not a queue. Where nothing
+//!   shows a plugin ([`Start::shown`]) it stays there, and nobody is woken because one moved.
 //! - **At rest:** the thread sleeps until the first moment the host has something to do, and
 //!   without a timer when there is none: a plugin that does nothing costs nothing.
 //! - **The end:** [`Plugins::leave`] ends it within a bound and then flushes the writer. What the
-//!   disk refuses then is lost, and so are the messages not read, but for the uninstalls. A plugin
-//!   in the middle of a long turn makes the thread late; the process then ends anyway, and what is
-//!   lost is what was not handed to the writer yet: of plugins' data, what came in that turn and in
-//!   the 5 s before it (30 s for data above 128 KiB), or since its last write that succeeded when
-//!   the one after failed; a save of the grants that failed and waited to be tried again; and every
-//!   message not read. The grants of a plugin whose uninstall was lost so go at the next start all
-//!   the same ([`Start::known`]); its data stays.
+//!   disk refuses then is lost, which the last [`Report`] says, and so are the messages not read,
+//!   but for the uninstalls: a host does them before it goes, so one is lost only where none came
+//!   to be ([`Over::NoRuntime`], [`Over::WritesLate`]). A plugin in the middle of a long turn makes
+//!   the thread late; the process then ends anyway, and what is lost is what was not handed to the
+//!   writer yet: of plugins' data, what came in that turn and in the 5 s before it (30 s for data
+//!   above 128 KiB), or since its last write that succeeded when the one after failed; a save of
+//!   the grants that failed and waited to be tried again; and every message not read. The grants of
+//!   a plugin whose uninstall was lost so go at the next start all the same ([`Start::known`]); its
+//!   data stays.
 //! - **A panic** of a plugin's runtime is that plugin's failure; one of the host itself ends
-//!   the thread, told as [`Over::Panicked`], and the application goes on without plugins. What was
+//!   the thread, told as [`Over::Panicked`], and so does a runtime that can run nothing any more
+//!   ([`PluginRuntime::broken`]); the application goes on without plugins. What was
 //!   not saved of the grants, and the messages not read, are lost as above.
 //!
-//! Nothing runs before the first plugin: a start without one makes no thread, no runtime, and
-//! reads no file. The runtime is the caller's: this crate names no engine.
+//! Nothing runs before the first plugin that is to run: a start with none, or with disabled ones
+//! alone, makes no thread, no runtime, and reads no file. The runtime is the caller's: this crate
+//! names no engine.
 
 mod cycle;
 mod message;
@@ -125,6 +130,17 @@ pub struct Start<D: Disk> {
     pub trust: Trust,
     /// The interface's language.
     pub locale: Locale,
+    /// Whether the interface shows plugins. Where it does not, what they draw and set stays with
+    /// the host, and only what is to be acted on wakes who waits for a [`Report`]: an answer, a
+    /// start, a refusal, a problem and the end.
+    pub shown: bool,
+}
+
+impl<D: Disk> Start<D> {
+    /// Whether one of its plugins is to run: without one there is nothing to start.
+    pub fn runs(&self) -> bool {
+        self.installed.iter().any(|plugin| plugin.enabled)
+    }
 }
 
 /// Why the runtime could not be made: a text for the diagnostics, never shown as it is.
@@ -215,8 +231,8 @@ impl fmt::Debug for Plugins {
 impl Plugins {
     /// Starts the thread `builder` makes (with the stack the runtime needs; its name is
     /// [`THREAD_NAME`], whatever `builder` has) over `start`, with the runtime and the clocks
-    /// `runtime` makes there; without a plugin to install, nothing. Whatever goes wrong after this
-    /// returned is told in a [`Report`].
+    /// `runtime` makes there; without a plugin that is enabled, nothing. Whatever goes wrong after
+    /// this returned is told in a [`Report`].
     pub fn start<R, D>(
         &self,
         builder: Builder,
@@ -227,10 +243,10 @@ impl Plugins {
         R: PluginRuntime + 'static,
         D: Disk,
     {
-        if start.installed.is_empty() {
+        if !start.runs() {
             return Ok(());
         }
-        self.spawn(builder, move |seat, wake| {
+        self.spawn(builder, start.shown, move |seat, wake| {
             thread::host(seat, start, wake, runtime)
         })
     }
@@ -238,6 +254,7 @@ impl Plugins {
     fn spawn(
         &self,
         builder: Builder,
+        shown: bool,
         work: impl FnOnce(&Seat, Wake) -> Over + Send + 'static,
     ) -> Result<(), StartProblem> {
         let mut run = self.inner.run();
@@ -257,7 +274,7 @@ impl Plugins {
             // Full: the thread has letters to read, so it looks again without this one.
             let _ = bell.try_send(Letter::Wake);
         });
-        self.inner.out.restart();
+        self.inner.out.restart(shown);
         builder
             .name(THREAD_NAME.to_owned())
             .spawn(move || thread::live(&seat, |seat| work(seat, wake)))
@@ -324,13 +341,20 @@ impl Plugins {
 
     /// What the application does before its process ends: ends the host within half of `within`,
     /// so what it hands over as it goes reaches `writer`, then flushes `writer` for the rest.
-    /// Whether both were done in time; past it the process ends anyway.
+    /// Whether both were done in time; past it the process ends anyway. The last [`Report`] says
+    /// which of the host's last writes the disk refused, known only now, and whether this was late
+    /// ([`Report::late`]).
     pub fn leave<D: Disk>(&self, writer: Option<&Writer<D>>, within: Duration) -> bool {
         let from = Instant::now();
         let ended = self.end(within / 2);
         let left = within.saturating_sub(from.elapsed());
         let flushed = writer.is_none_or(|writer| writer.flush(left).complete);
-        ended && flushed
+        let done = ended && flushed;
+        // Without a host nothing of this is about plugins.
+        if self.inner.run().is_some() {
+            self.inner.out.look_back(!done);
+        }
+        done
     }
 
     /// How the thread is about to sleep, each time from here on.

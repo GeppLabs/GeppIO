@@ -26,7 +26,7 @@ Expanding native or plugin authority, accounts, telemetry, persistent services o
 - Reject before effect. When a write may already have happened, reconcile and keep the user's data.
 - Only fixed, validated process executions. Never build a command line from untrusted text.
 - Secrets never enter the workspace, logs, traces, Issues or commit messages. Never read `.local/private/`.
-- Test hooks work only with a validated disposable profile and are absent from release builds.
+- Test hooks (`GEPPIO_TEST_*`) work only with a validated disposable profile (`src/geppio/src/options.rs`), in the released program too: there they choose how it looks and starts, a disposable project, a scripted motion, a trace or a crash, and never reach the owner's data or give it a plugin. The automation channel and the sample widgets exist only in the test builds.
 - Discovery never executes project or plugin code.
 
 ## Verify
