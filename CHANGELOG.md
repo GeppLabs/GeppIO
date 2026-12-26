@@ -2,6 +2,26 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.108
+
+- GeppIO builds with GeppUI 0.1.8, which changes some of its controls. The next points say what you see; no text changes, and every stored file is read and written as before.
+- A list of options that opens upwards no longer covers its control, such as that of the document's language in the status bar. With no room for one option on either side, it covers a part of it. Any list of options is at most 12 options high, or fewer in a low window, and scrolls past that. What does not fit, in an option or in the closed control, ends with an ellipsis. A press on the control of an open list closes it; before, the list came back.
+- With a screen reader, each option of an open list also says its place among all of them. That a row or a tab has the focus is said only while its list or its strip has it.
+- In a text field, undo takes back in one step a word composed with an input method.
+- Tab brings the control that it comes to into view where the place around it scrolls, as in the Sidebar, in Settings and in the catalog. Before, the keys could go to a control that nobody saw. A press moves nothing.
+- In the Explorer, a press on "Try again" or "Stop" no longer chooses the row under it. When the chosen row goes and another one takes its place, Enter first chooses that one, and the next Enter opens it. This is rare: the folder above the item that went, and the neighbour the Explorer goes to when another program deletes it, count as chosen, as before.
+- A press on a control that is turned off leaves the keyboard where it was.
+- The switcher of applications in the title bar is no wider than its place, and scrolls sideways when it does not fit.
+- A widget that you hold still while you move or resize it no longer keeps the window drawing.
+- GeppIO now has the part that is to draw a plugin's areas, `geppio-plugin-ui`, with the components and the theme of the rest of GeppIO. Nothing in the application runs plugins yet, and no window shows an area of one. The next points say how an area works once one does.
+- It draws every component of the plugin API: the layout, texts, icons, badges, buttons, text fields, toggles, checkboxes, menus of options, options side by side, lists, tabs and what an area shows when it has nothing.
+- What you type, choose, turn on or scroll in an area stays from one drawing to the next until the plugin changes it on purpose or starts again, and so does the focus. A plugin takes the focus neither by what it draws nor late: only its answer to the last thing you did moves it, and not while a dialog is open or opens at that moment, or once you left the area. When what has the focus goes away, is hidden or is turned off, the area itself takes the focus, so that no key acts where you cannot see it.
+- A row of an area is activated only when it is the chosen one. When another row comes to its place, the first Enter only chooses it, and a double click counts only when both presses were on the same row.
+- An area whose content is higher than its place scrolls by itself, so nothing that you should read is cut without a sign of it. Something that scrolls inside it keeps at least the height of two rows, or of all that it holds, when that is less.
+- One drawing of an area has a limit, counted in all that it builds and not only in its text. What it has no room for is not drawn, and an ellipsis shows that there is more. The field that you are writing in is always drawn.
+- Assistive technology finds each area as a group with a name that says whose it is.
+- In the plugin API, options side by side are at most 32 and tabs at most 64; a menu of options and a list take as many as before. It also says how much room each component takes, what each key does, which act chooses a row and which activates it, and how much one drawing takes.
+
 ## 0.2.0-beta.107
 
 - GeppIO now keeps the list of the projects you open, in the file `projects.json` of its data folder. A folder enters the list when you open it, and also when GeppIO restores the last project. Nothing shows the list yet, and no plugin can read it.

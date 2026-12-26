@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::report::Violation;
-use crate::rust_source;
+use crate::{rust_source, size};
 
 mod libraries;
 mod literals;
@@ -187,9 +187,10 @@ fn variants_used(sources: &[(String, String)]) -> BTreeSet<String> {
     variants
 }
 
-/// Test files are `tests.rs` and the files under a `tests/` folder.
+/// Test files are those that `check size` does not measure, by their names or their folder: that
+/// check holds each of them to be declared for tests alone.
 fn is_test_file(path: &str) -> bool {
-    path.ends_with("/tests.rs") || path.split('/').any(|part| part == "tests")
+    !size::is_measured(path)
 }
 
 /// The source up to the first line that is exactly `#[cfg(test)]`.

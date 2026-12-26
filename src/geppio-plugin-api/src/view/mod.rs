@@ -1,5 +1,5 @@
-//! What a plugin's area shows: one tree of components for the host to draw ([`Tree`]); nothing
-//! draws one yet. The plugin's code is to be on the path of no keystroke, no frame and no
+//! What a plugin's area shows: one tree of components for the host to draw ([`Tree`]); no window
+//! shows one yet. The plugin's code is to be on the path of no keystroke, no frame and no
 //! scrolling: the host draws from the checked, immutable tree, and the plugin gives another one
 //! when something changed.
 //!
@@ -12,8 +12,9 @@
 //! 1. a file: the steps of every file of a plugin (size, one byte-order mark skipped, UTF-8,
 //!    syntax, `kind` `geppio-plugin-view`, `version` 1), and exactly `kind`, `version` and
 //!    `view`;
-//! 2. each node from the root down, a parent before its children, its depth and then the count
-//!    of nodes before anything of it is looked at;
+//! 2. each node from the root down, a parent before its children, whether a `tabs` or a
+//!    `segmented` has room for one more, its depth and then the count of nodes before anything of
+//!    it is looked at;
 //! 3. of one node: its kind; whether it may be there; its reserved fields; an unknown field,
 //!    named by the node and never quoted; a field newer than the plugin's level; its key, which
 //!    no sibling has; `visible`; its own fields in the order of the vocabulary, the option it
@@ -27,7 +28,7 @@
 //! **What binds the renderer** is in `docs/architecture/plugin-api.md`, "Trees": which node of two
 //! trees is the same one, when the value of a control is applied, where the focus goes and what
 //! may leave a surface. A text is drawn and announced only as [`filled`] or [`drawable`] gives
-//! it, and never refused for a character in it.
+//! it, what a field holds as [`drawable_in_place`] does, and none is refused for a character in it.
 
 mod at;
 mod draw;
@@ -44,7 +45,7 @@ use alloc::vec::Vec;
 use serde::Serialize;
 use serde_json::Value;
 
-pub use draw::{Lines, drawable, filled};
+pub use draw::{Lines, drawable, drawable_in_place, filled};
 pub use kind::Kind;
 pub use node::{
     BadgeNode, ButtonNode, Choice, ChoiceNode, Content, EmptyNode, IconNode, ListItemNode,

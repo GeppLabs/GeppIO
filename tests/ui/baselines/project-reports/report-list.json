@@ -376,16 +376,16 @@
     {
       "bounds": [646.0, 290.0, 361.0, 28.0],
       "id": "tools-report-option-sizes",
-      "name": null,
-      "role": null,
+      "name": "Sizes",
+      "role": "list-box-option",
       "states": []
     },
     {
       "bounds": [646.0, 262.0, 361.0, 28.0],
       "id": "tools-report-option-summary",
-      "name": null,
-      "role": null,
-      "states": []
+      "name": "Summary",
+      "role": "list-box-option",
+      "states": ["selected"]
     },
     {
       "bounds": [629.0, 203.0, 478.0, 362.0],

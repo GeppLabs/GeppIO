@@ -216,6 +216,12 @@ fn sentence_literals_outside_the_allowlist_fail() {
     // Tests, comments and other folders are not checked.
     for other in [
         ("src/a/src/tests.rs", "fn t() { f(\"Ação\"); }\n"),
+        ("src/a/src/tests_held.rs", "fn t() { f(\"Ação\"); }\n"),
+        ("src/a/src/held_tests.rs", "fn t() { f(\"Ação\"); }\n"),
+        (
+            "../GeppUI/src/a/src/tests_held.rs",
+            "fn t() { f(\"Ação\"); }\n",
+        ),
         (
             "src/a/src/c.rs",
             "// \"Ação\"\nfn g() {}\n#[cfg(test)]\nfn t() { f(\"Ação\"); }\n",

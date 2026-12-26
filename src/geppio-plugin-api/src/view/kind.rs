@@ -8,6 +8,7 @@
 //! the answer of each name at 1.1.
 
 use super::draw::Lines;
+use crate::limits;
 
 /// A closed set of words, each a member of an enum, under the minor that introduced it.
 macro_rules! words {
@@ -391,6 +392,16 @@ impl Kind {
             key,
             fields,
             children,
+        }
+    }
+
+    /// The most options or tabs that a node of it has, if it shows all of them at once. Any other
+    /// kind has as many children and options as the tree has nodes.
+    pub fn most(self) -> Option<usize> {
+        match self {
+            Kind::Segmented => Some(limits::SEGMENTS),
+            Kind::Tabs => Some(limits::TABS),
+            _ => None,
         }
     }
 }

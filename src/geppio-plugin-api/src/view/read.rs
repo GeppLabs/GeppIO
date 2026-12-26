@@ -48,6 +48,14 @@ struct Reader<'v> {
 }
 
 impl<'v> Reader<'v> {
+    /// Refuses the child or the option `index` of a node of `kind` that has no room for so many.
+    fn room(kind: Kind, index: usize, at: &At<'_>) -> Result<(), ApiError> {
+        match kind.most() {
+            Some(max) if index >= max => Err(at.refuse(ViewProblem::TooMany { max })),
+            _ => Ok(()),
+        }
+    }
+
     /// One more node or option.
     fn count(&mut self, at: &At<'_>) -> Result<(), ApiError> {
         self.nodes += 1;
@@ -172,6 +180,7 @@ impl<'v> Reader<'v> {
         let mut children = Vec::new();
         for (index, item) in items.iter().enumerate() {
             let at = at.item(index);
+            Self::room(kind, index, &at)?;
             children.push(self.node(item, &at, depth + 1, Some(kind), &mut siblings)?);
         }
         if kind == Kind::ListItem {
@@ -225,8 +234,8 @@ impl<'v> Reader<'v> {
             }),
             Kind::Toggle => Content::Toggle(switch(f)?),
             Kind::Checkbox => Content::Checkbox(switch(f)?),
-            Kind::Select => Content::Select(self.choice(f)?),
-            Kind::Segmented => Content::Segmented(self.choice(f)?),
+            Kind::Select => Content::Select(self.choice(kind, f)?),
+            Kind::Segmented => Content::Segmented(self.choice(kind, f)?),
             Kind::List => Content::List(ListNode {
                 label: f.required("label", text)?,
                 selected: f.optional("selected", node_key)?,
@@ -246,9 +255,10 @@ impl<'v> Reader<'v> {
         })
     }
 
-    fn choice(&mut self, f: &Fields<'v, '_>) -> Result<ChoiceNode, ApiError> {
+    /// What a `select` or a `segmented` holds.
+    fn choice(&mut self, kind: Kind, f: &Fields<'v, '_>) -> Result<ChoiceNode, ApiError> {
         let label = f.required("label", text)?;
-        let options = f.required("options", |value, at| self.options(value, at))?;
+        let options = f.required("options", |value, at| self.options(kind, value, at))?;
         let value = f.optional("value", node_key)?;
         if let Some(key) = &value
             && !options.iter().any(|option| option.key == *key)
@@ -264,7 +274,12 @@ impl<'v> Reader<'v> {
         })
     }
 
-    fn options(&mut self, value: &'v Value, at: &At<'_>) -> Result<Vec<Choice>, ApiError> {
+    fn options(
+        &mut self,
+        kind: Kind,
+        value: &'v Value,
+        at: &At<'_>,
+    ) -> Result<Vec<Choice>, ApiError> {
         let items = value
             .as_array()
             .ok_or_else(|| at.refuse(ViewProblem::Malformed))?;
@@ -272,6 +287,7 @@ impl<'v> Reader<'v> {
         let mut options = Vec::new();
         for (index, item) in items.iter().enumerate() {
             let at = at.item(index);
+            Self::room(kind, index, &at)?;
             self.count(&at)?;
             let members = item
                 .as_object()

@@ -336,7 +336,10 @@ fn the_file_is_deterministic_text() {
         "/** Input and result: each at most 253,952 bytes in the host's JSON encoding, 32 levels, \
          and 65,520 values, lists and objects included. */"
     ));
-    assert!(text.contains("at most 4,096 nodes in 16 levels, the request at most 262,144 bytes."));
+    assert!(text.contains(
+        "at most 4,096 nodes in 16 levels, the request at most 262,144 bytes; a segmented has at \
+         most 32 options and a tabs 64 tabs."
+    ));
     assert!(text.contains(
         "/** Only while the plugin handles activate, select, change or submit, less than 2,000 ms \
          after the person did it; otherwise \"unavailable\". Accepted does not say that the focus \

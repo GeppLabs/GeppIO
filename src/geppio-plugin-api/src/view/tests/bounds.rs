@@ -60,6 +60,46 @@ fn the_node_and_depth_limits_are_exact() {
     );
 }
 
+/// What a node shows all at once has a limit of its own, and one past it is not looked at; what
+/// shows a few at a time has the tree's alone.
+#[test]
+fn a_segmented_and_a_tabs_have_room_for_so_many() {
+    let option = |i: usize| json!({ "key": format!("{i}"), "label": { "data": "" } });
+    let choice = |kind: &str, n: usize| {
+        let options: Vec<Value> = (0..n).map(option).collect();
+        json!({ "kind": kind, "key": "n", "label": { "data": "" }, "options": options })
+    };
+    let tab = |i: usize| with(option(i), "kind", json!("tab"));
+    let tabs = |n: usize| {
+        let children: Vec<Value> = (0..n).map(tab).collect();
+        json!({
+            "kind": "tabs", "key": "n", "label": { "data": "" }, "value": "0",
+            "children": children,
+        })
+    };
+    let max = limits::SEGMENTS;
+    assert_eq!(max, 32);
+    assert!(read(&choice("segmented", max)).is_ok());
+    let mut past = choice("segmented", max + 1);
+    past["options"][max] = json!(null);
+    assert_eq!(
+        problem(&past),
+        at("/options/32", ViewProblem::TooMany { max })
+    );
+    let max = limits::TABS;
+    assert_eq!(max, 64);
+    assert!(read(&tabs(max)).is_ok());
+    let mut past = tabs(max + 1);
+    past["children"][max] = json!(null);
+    assert_eq!(
+        problem(&past),
+        at("/children/64", ViewProblem::TooMany { max })
+    );
+    assert!(read(&choice("select", 200)).is_ok());
+    let limited = Kind::ALL.iter().filter(|kind| kind.most().is_some());
+    assert_eq!(limited.count(), 2);
+}
+
 /// The deepest tree of this level: the arguments of an option's label, at the last level.
 fn deepest() -> Value {
     let select = json!({

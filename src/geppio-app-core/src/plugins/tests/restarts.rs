@@ -16,13 +16,14 @@ fn left(folder: &Folder) -> (usize, usize) {
 }
 
 /// Runs a host over `folder` with `installed`, of which those of `known` are not new, then
-/// `during`, to its end; what it told of what its load left out.
+/// `during`, to its end; what it told of what its load left out, and what was [`left`] on the disk
+/// as it told so.
 fn ran(
     folder: &Folder,
     installed: Vec<Installed>,
     known: &[Installed],
     during: Vec<Message>,
-) -> Option<Saved> {
+) -> (Option<Saved>, (usize, usize)) {
     let plugins = Plugins::default();
     let start = Start {
         known: known.iter().map(|p| p.installation.clone()).collect(),
@@ -30,6 +31,7 @@ fn ran(
     };
     started(&plugins, start, |_| {});
     let told = until(&plugins, |report| report.started.is_some()).started;
+    let then = left(folder);
     for message in during {
         let answer = asked(&plugins, message);
         let there = Answer::Saved(Saved::Written);
@@ -37,7 +39,13 @@ fn ran(
         assert!(answer == there || answer == already, "{answer:?}");
     }
     assert!(plugins.leave(Some(&folder.writer), PATIENCE));
-    told
+    (told, then)
+}
+
+/// What the load left out was gone from the disk as the start told so: written by then, or found
+/// written, when what the first install queued was there before the start looked.
+fn is_gone((told, then): &(Option<Saved>, (usize, usize))) -> bool {
+    matches!(told, Some(Saved::Written | Saved::Unchanged)) && *then == (0, 0)
 }
 
 /// The store was uninstalled, and the process ended before the file knew.
@@ -50,7 +58,7 @@ fn what_an_interrupted_uninstall_left_is_not_there_when_the_plugin_comes_back() 
     let [reader, store] = both().try_into().unwrap();
     let again = vec![Message::Install(Box::new(store))];
     let told = ran(&folder, vec![reader.clone()], &[reader], again);
-    assert_eq!(told, Some(Saved::Written));
+    assert!(is_gone(&told), "{told:?}");
     ran(&folder, both(), &both(), Vec::new());
     assert_eq!(left(&folder), (0, 0));
 }
@@ -62,9 +70,9 @@ fn a_new_plugin_of_a_start_has_nothing_of_one_with_its_id() {
     granted(&folder);
     let [reader, _] = both().try_into().unwrap();
     let told = ran(&folder, both(), &[reader], Vec::new());
-    assert_eq!(told, Some(Saved::Written), "it is known from here on");
+    assert!(is_gone(&told), "{told:?}: it is known from here on");
     let told = ran(&folder, both(), &both(), Vec::new());
-    assert_eq!(told, Some(Saved::Unchanged));
+    assert_eq!(told, (Some(Saved::Unchanged), (0, 0)));
     assert_eq!(left(&folder), (0, 0));
 }
 
@@ -122,8 +130,36 @@ fn what_was_taken_away_while_the_file_was_not_read_never_counts_again() {
         known.push(store);
     }
     let told = ran(&folder, both(), &known, Vec::new());
-    assert_eq!(told, Some(Saved::Written));
+    assert!(is_gone(&told), "{told:?}");
     assert_eq!(left(&folder), (0, 0));
+}
+
+/// The disk is late with what the load left out: the start does not say that it is gone.
+#[test]
+fn a_start_over_a_late_disk_does_not_say_that_what_it_left_out_is_gone() {
+    let folder = Folder::new("late");
+    granted(&folder);
+    let [reader, _] = both().try_into().unwrap();
+    let start = Start {
+        known: vec![reader.installation],
+        ..folder.with(both())
+    };
+    let plugins = Plugins::default();
+    let (release, held) = channel::<()>();
+    let writer = folder.writer.clone();
+    // Held once the start has waited for what came before it, and before it opens the file.
+    started(&plugins, start, move |_| {
+        writer.submit(ProfileFile::Preferences, move |_| {
+            let _ = held.recv();
+            Ok(())
+        });
+    });
+    let told = until(&plugins, |report| report.started.is_some()).started;
+    assert!(matches!(told, Some(Saved::NotSaved(_))), "{told:?}");
+    assert_eq!(left(&folder), (1, 1), "the writer is still held");
+    release.send(()).unwrap();
+    assert!(plugins.leave(Some(&folder.writer), PATIENCE));
+    assert_eq!(left(&folder), (0, 0), "it went as the host ended");
 }
 
 /// The disk is late with what the host before took away: no plugin runs over what it held until
@@ -155,7 +191,7 @@ fn no_plugin_starts_while_what_the_host_before_left_is_not_written() {
     release.send(()).unwrap();
     assert_eq!(
         ran(&folder, both(), &both(), Vec::new()),
-        Some(Saved::Unchanged)
+        (Some(Saved::Unchanged), (1, 0))
     );
     assert_eq!(left(&folder), (1, 0));
 }

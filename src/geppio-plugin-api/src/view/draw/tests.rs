@@ -192,3 +192,25 @@ fn a_cut_leaves_the_longest_start_and_every_line_whole() {
         }
     }
 }
+
+/// What a field draws has as many characters as what it holds, each in its place, and shows no
+/// more than any other text does.
+#[test]
+fn a_field_draws_one_character_for_each() {
+    for (held, drawn) in [
+        ("", ""),
+        ("plain \u{e9}", "plain \u{e9}"),
+        ("a\r\nb\tc\rd", "a  b c d"),
+        ("\u{202e}gpj\u{0}", "\u{fffd}gpj\u{fffd}"),
+        ("\u{1f469}\u{200d}\u{1f680}", "\u{1f469}\u{200d}\u{1f680}"),
+        (
+            "o\u{301}\u{301}\u{301}\u{301}\u{301}x\u{301}",
+            "o\u{301}\u{301}\u{301}\u{fffd}\u{fffd}x\u{301}",
+        ),
+    ] {
+        assert_eq!(drawable_in_place(held), drawn, "{held:?}");
+        assert_eq!(held.chars().count(), drawn.chars().count(), "{held:?}");
+    }
+    let long = "\u{1f600}".repeat(MAX);
+    assert_eq!(drawable_in_place(&long), long, "nothing is cut");
+}

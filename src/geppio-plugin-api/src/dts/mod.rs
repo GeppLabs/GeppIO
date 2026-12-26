@@ -187,7 +187,8 @@ fn doc(spec: &MethodSpec) -> Option<String> {
         Method::EndpointsEmit => Some(format!("Payload: at most {value}.")),
         Method::UiRender => Some(format!(
             "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
-             at most {} bytes. The latest trees of all surfaces, as their requests, take at most \
+             at most {} bytes; a segmented has at most {} options and a tabs {} tabs. The latest \
+             trees of all surfaces, as their requests, take at most \
              {} bytes ({}), and so do those asked for in one delivery. A fault in it is refused at its node: field is \
              /tree/children/3/label, and what is wrong there is in the plugin's log. While the \
              surface is closed, \"unavailable\", unless the plugin just asked to show it; right \
@@ -196,6 +197,8 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             grouped(limits::TREE_NODES as u64),
             limits::TREE_DEPTH,
             grouped(limits::FRAME_BYTES as u64),
+            limits::SEGMENTS,
+            limits::TABS,
             grouped(limits::UI_TREES_BYTES as u64),
             Budget::UiTrees.name(),
         )),

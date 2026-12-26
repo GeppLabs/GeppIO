@@ -1,0 +1,26 @@
+[package]
+name = "geppio-plugin-ui"
+description = "The GeppIO renderer of plugins' areas: a checked tree of components worked out for drawing off the interface's thread, and the view that draws it with GeppUI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# It knows no plugin host: what an area shows comes in as values, and what the person does in it
+# goes out as the contract's events.
+[dependencies]
+# The tree, its texts and the events.
+geppio-plugin-api.workspace = true
+# Every component an area draws.
+geppui.workspace = true
+gpui.workspace = true
+
+# The view-test kit and the record of the elements on screen. Tests only.
+[dev-dependencies]
+geppui = { workspace = true, features = ["test-support", "automation"] }
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

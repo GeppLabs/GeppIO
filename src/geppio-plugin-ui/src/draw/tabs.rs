@@ -1,0 +1,145 @@
+//! Parts of which one shows at a time, under their titles.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use geppio_plugin_api::view::kind::Kind;
+use geppui::{Accessible, AutomationId, TabItems, TabKey, TabState};
+use gpui::{
+    AnyElement, App, Axis, IntoElement, ParentElement, Pixels, Role, SharedString, Styled, Window,
+    div, px,
+};
+
+use super::{Drawn, HEIGHT, Pen, id, placed, stack, wide};
+use crate::act::Did;
+use crate::prepared::{Piece, What, Worded};
+use crate::words::MORE;
+
+/// A title is never wider: past it, it is cut.
+const WIDEST: f32 = 200.0;
+
+/// The titles of the tabs that show.
+struct Titles {
+    tabs: Vec<Title>,
+    widest: Pixels,
+}
+
+struct Title {
+    number: TabKey,
+    /// What it is called, and what is drawn of that.
+    name: SharedString,
+    text: SharedString,
+}
+
+impl TabItems for Titles {
+    fn count(&self) -> usize {
+        self.tabs.len()
+    }
+
+    fn key(&self, index: usize) -> TabKey {
+        self.tabs[index].number
+    }
+
+    fn title(&self, index: usize) -> SharedString {
+        self.tabs[index].name.clone()
+    }
+
+    fn closable(&self, _: usize) -> bool {
+        false
+    }
+
+    fn render(&self, tabs: &[TabState], _: &mut Window, _: &mut App) -> Vec<AnyElement> {
+        tabs.iter()
+            .map(|tab| {
+                div()
+                    .max_w(self.widest)
+                    .truncate()
+                    .child(self.tabs[tab.index].text.clone())
+                    .into_any_element()
+            })
+            .collect()
+    }
+}
+
+/// `tabs`: the titles in a line, which scrolls when they do not fit, and under it what the open
+/// tab holds, from top to bottom. One that is open and hidden stays open, and shows nothing.
+///
+/// Past the budget it is drawn only when the field that the person is in is in it: then the open
+/// tab is there alone, and a sign stands for what the titles say.
+pub(super) fn tabs(
+    own: &Arc<Piece>,
+    label: &Worded,
+    along: Axis,
+    pen: &mut Pen<'_>,
+) -> Option<Drawn> {
+    let same = own.same()?;
+    let name = pen.name(label, Kind::Tabs);
+    let (state, numbers) = pen.kept.strip(own, same);
+    let chosen = pen.kept.chosen(same);
+    let unpaid = pen.spent;
+    let mut titles = Vec::with_capacity(numbers.len());
+    let mut open = None;
+    for (tab, number) in std::iter::zip(own.children(), numbers) {
+        let What::Tab { label } = tab.what() else {
+            continue;
+        };
+        if !tab.is_shown(pen.values) {
+            continue;
+        }
+        let is_open = tab.key() == chosen;
+        if unpaid && !is_open {
+            continue;
+        }
+        let name = pen.name(label, Kind::Tab);
+        if is_open {
+            open = Some((number, tab, name.clone()));
+        }
+        let text = if unpaid {
+            MORE.into()
+        } else {
+            pen.line(label).unwrap_or_default()
+        };
+        titles.push(Title { number, name, text });
+    }
+    state.set_active(open.as_ref().map(|(number, ..)| *number));
+    let m = pen.look.metrics;
+    let titles = Rc::new(Titles {
+        tabs: titles,
+        widest: m.px(WIDEST),
+    });
+    let focus = pen.stop(same, None);
+    let teller = pen.teller(own, same);
+    let strip = geppui::tab_strip(id(own), &state, titles)
+        .name(name)
+        .height(HEIGHT)
+        .focus(focus)
+        .on_select(move |number, _, _, cx| teller.say(Did::WentTo(number), cx))
+        .flex_none()
+        .w_full()
+        .border_b(m.border(1.0))
+        .border_color(pen.look.theme.border);
+    let mut least = m.px(HEIGHT);
+    let mut yields = false;
+    let part = open.map(|(_, tab, name)| {
+        let children = stack::children(tab, Axis::Vertical, pen);
+        let inside = children.under_each_other(px(0.0));
+        least += inside;
+        yields = children.yields;
+        placed(div(), Axis::Vertical, yields.then_some(inside), false)
+            .automation_id(id(tab))
+            .accessible(Role::TabPanel, name)
+            .flex()
+            .flex_col()
+            .children(children.elements)
+    });
+    let element = wide(div(), along, yields.then_some(least))
+        .flex()
+        .flex_col()
+        .child(strip)
+        .children(part);
+    Some(Drawn {
+        element: element.into_any_element(),
+        yields,
+        least,
+    })
+}

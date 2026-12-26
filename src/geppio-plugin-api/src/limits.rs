@@ -101,6 +101,11 @@ pub const TREE_NODES: usize = 4_096;
 /// frame may nest; the deepest value inside a node of 1.1 (the arguments of an option's label)
 /// is four below it, and three stay free for the styles of a later minor.
 pub const TREE_DEPTH: usize = 16;
+/// Options of one `segmented`, which shows them all at once: more are for a `select`, which shows
+/// a few at a time.
+pub const SEGMENTS: usize = 32;
+/// Tabs of one `tabs`, whose titles are all in one line: more are for a `list`.
+pub const TABS: usize = 64;
 /// A text a person or a program wrote, in UTF-16 units, and what a node draws of any text.
 /// Longer content is for the kinds of a later minor.
 pub const TEXT_DATA_UNITS: usize = 4_096;

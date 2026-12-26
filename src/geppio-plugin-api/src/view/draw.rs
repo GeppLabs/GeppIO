@@ -36,6 +36,18 @@ pub fn drawable(text: &str, lines: Lines) -> String {
     drawn.out
 }
 
+/// `text` as a field draws it while it holds it: by the rules of [`drawable`] for one line, but
+/// one character for each, in its place, since the caret and the selection go by them. So nothing
+/// is cut, and a carriage return is a space too.
+pub fn drawable_in_place(text: &str) -> String {
+    let mut drawn = Drawn::new(Lines::One);
+    let one = |character| match character {
+        '\r' => drawn.safe(' '),
+        _ => drawn.safe(character),
+    };
+    text.chars().map(one).collect()
+}
+
 /// The text of a table as it is drawn, with `args` in the places of its placeholders, once and
 /// from left to right, by the rules of [`drawable`] over the whole of it. A placeholder without
 /// an argument stays as it was written. Each line of an argument is between U+2068 and U+2069,

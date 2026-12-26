@@ -40,6 +40,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "geppio-fs",
         ],
     ),
+    ("geppio-plugin-ui", &["geppio-plugin-api", "geppui", "gpui"]),
     (
         "geppio-core",
         &[

@@ -63,8 +63,12 @@ const MODEL_MAY_NAME: [&str; 10] = [
 const PARTLY_NAMED: [&str; 1] = ["path"];
 
 /// The sources that draw the application's messages: its own and what the parts of its interface
-/// share.
-const INTERFACE_SOURCES: [&str; 2] = ["src/geppio/src/", "src/geppio-app-core/src/"];
+/// share. And those that draw a plugin's area, which has none.
+const INTERFACE_SOURCES: [&str; 3] = [
+    "src/geppio/src/",
+    "src/geppio-app-core/src/",
+    "src/geppio-plugin-ui/src/",
+];
 /// The roles of a message. Alone they say nothing: `geppui::Announce` gives the role, the name
 /// and the setting together.
 const MESSAGE_ROLES: [&str; 2] = ["Status", "Alert"];

@@ -9,6 +9,7 @@ members = [
     "src/geppio-plugin-api",
     "src/geppio-plugin-host",
     "src/geppio-plugin-engine",
+    "src/geppio-plugin-ui",
     "src/geppio-core",
     "src/geppio-app-core",
     "src/geppio",
@@ -19,7 +20,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.107"
+version = "0.2.0-beta.108"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
